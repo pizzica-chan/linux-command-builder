@@ -76,6 +76,8 @@ flow('cat a | crontab -', ['!a の中身を出力する | 受け取ったもの�
 flow('set -Eeuo pipefail', ['[どこかで失敗したら、そこで終わる。決めていない変数を使ったら、エラーにする。パイプのどれかが失敗したら、全体を失敗とみなすようにする]'.slice(1, -1)]);
 flow("trap 'rm x' EXIT 2\ntrap - EXIT\ntrap '' HUP", ['!シェルやスクリプトが終わるときか、Ctrl+C で止められたときに、次のコマンドを実行するようにする', 'シェルやスクリプトが終わるときの動きを元に戻す', '端末が切れたとき（HUP）に、何もしないようにする（無視する）']);
 flow('mv a.log{,.bak}', ['!a.log を a.log.bak へ移動する（移動先が今ないなら、その名前に変える）']);
+flow('set x -a "$@"', ['スクリプトの引数を x、-a、"$@" に決め直す']);
+flow('eval apt-get -y update', ['?apt-get -y update の文字をコマンドとして実行する']);
 flow('./mvnw package', ['!Maven で package（JAR などにまとめる）をする']);
 
 // ---------- 注意 ----------

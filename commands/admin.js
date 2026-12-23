@@ -12,7 +12,12 @@
   add('htop', { cat: 'process', sum: 'CPU やメモリの使用量をプロセスごとに見る（top より見やすく、矢印キーで操作できる。q で終わる）', args: '', opts: '* -u --user [=ユーザー] | ユーザー {v} のプロセスだけを表示する\n* -p --pid =番号 | 番号が {v} のプロセスだけを表示する\n* -t --tree | 親子の関係を木の形で表示する\n* -s --sort-key =項目 | {v} の順に並べる\n-d --delay =時間:num | 更新の間隔を {v} にする（10 で 1 秒）\n-C --no-color | 色を付けない', shortOptional: ['-u'], valueNext: ['-u'] });
   const EVERY = '間隔? 回数?';
   const every = (x) => (x.arg(0) ? `${x.arg(0)} 秒ごとに${x.arg(1) ? ` ${x.arg(1)} 回` : ''}` : '');
-  add('iostat', { cat: 'process', sum: 'CPU の使用率と、ディスクの読み書きの量を表示する', args: '間隔やディスク*', opts: '* -x | 待ち時間なども詳しく表示する\n* -d | ディスクだけを表示する\n* -c | CPU だけを表示する\n* -h | 見やすい単位で表示する\n* -k | キロバイトで表示する\n-m | メガバイトで表示する\n-p [=ディスク] | パーティションごとにも表示する\n-t | 時刻も表示する\n-y | 起動してからの平均（1 回目の結果）を表示しない\n-z | 動きのないディスクを表示しない', shortOptional: ['-p'], valueNext: ['-p'] });
+  add('iostat', { cat: 'process', sum: 'CPU の使用率と、ディスクの読み書きの量を表示する', args: '間隔やディスク*', opts: '* -x | 待ち時間なども詳しく表示する\n* -d | ディスクだけを表示する\n* -c | CPU だけを表示する\n* -h | 見やすい単位で表示する\n* -k | キロバイトで表示する\n-m | メガバイトで表示する\n-p [=ディスク] | パーティションごとにも表示する\n-t | 時刻も表示する\n-y | 起動してからの平均（1 回目の結果）を表示しない\n-z | 動きのないディスクを表示しない', shortOptional: ['-p'], valueNext: ['-p'], say: (x) => {
+    const nums = x.args.filter((w, i) => /^\d+$/.test(x.texts[i].text));
+    const disks = x.args.filter((w, i) => !/^\d+$/.test(x.texts[i].text));
+    const what = x.has('-c') ? 'CPU の使用率' : `${disks.length ? `${x.join(disks)} の` : 'ディスクの'}読み書きの量${x.has('-x') ? 'や待ち時間' : ''}`;
+    return `${x.has('-c', '-d') ? '' : 'CPU の使用率と、'}${what}を${nums[0] ? `${nums[0]} 秒ごとに${nums[1] ? ` ${nums[1]} 回` : ''}` : ''}表示する`;
+  } });
   add('mpstat', { cat: 'process', sum: 'CPU の使用率を詳しく表示する', args: EVERY, opts: '* -P =番号 | 番号が {v} の CPU を表示する（ALL ですべて）\n-u | 使用率を表示する（はじめからこの動き）\n-I =種類 | 割り込みの統計を表示する\n-A | すべての統計を表示する', say: (x) => `CPU の使用率を${x.has('-P') ? (x.raw('-P') === 'ALL' ? '1 つずつの CPU に分けて' : `番号 ${x.val('-P')} の CPU について`) : ''}${every(x)}表示する` });
   add('sar', { cat: 'process', noman: true, sum: 'マシンの動き（CPU、メモリ、通信など）の記録を表示する', args: EVERY, opts: '* -u | CPU の使用率を表示する\n* -r | メモリの使用量を表示する\n* -d | ディスクの読み書きを表示する\n* -n =種類 | 通信の統計を表示する（DEV は口ごと、TCP など）\n* -q | 実行を待っているプロセスの数を表示する\n* -f =ファイル:path | 記録のファイル {v} を読む\n-s =時刻 | {v} からあとを表示する（10:00:00 の形）\n-e =時刻 | {v} までを表示する\n-b | 読み書きの回数を表示する\n-S | スワップの使用量を表示する\n-W | スワップの出し入れを表示する\n-P =番号 | 番号が {v} の CPU を表示する（ALL ですべて）\n-A | すべてを表示する\n-o =ファイル:path | 記録を {v} に書き込む', say: (x) => {
     const NET = { DEV: 'ネットワークの口ごとの通信量', EDEV: 'ネットワークの口ごとの誤りの数', TCP: 'TCP の通信', SOCK: 'ソケットの数' };
@@ -53,7 +58,7 @@
 
   // ---------- ネットワーク ----------
 
-  add('mtr', { cat: 'net', sum: '相手までの経路と、途中の遅れや失われた割合を調べ続ける（q で終わる）', args: '相手:host', opts: '* -r --report | 調べ終わってから、結果をまとめて表示する\n* -c --report-cycles =回数:num | {v} 回調べる\n* -n --no-dns | IP アドレスを名前に変えない\n* -w --report-wide | 名前を省略せずに、結果をまとめて表示する\n-T --tcp | ICMP の代わりに TCP で調べる\n-P --port =ポート:num | ポート {v} で調べる\n-i --interval =秒数:num | {v} 秒ごとに送る\n-4 | IPv4 を使う\n-6 | IPv6 を使う' });
+  add('mtr', { cat: 'net', sum: '相手までの経路と、途中の遅れや失われた割合を調べ続ける（q で終わる）', args: '相手:host', opts: '* -r --report | 調べ終わってから、結果をまとめて表示する\n* -c --report-cycles =回数:num | {v} 回調べる\n* -n --no-dns | IP アドレスを名前に変えない\n* -w --report-wide | 名前を省略せずに、結果をまとめて表示する\n-T --tcp | ICMP の代わりに TCP で調べる\n-P --port =ポート:num | ポート {v} で調べる\n-i --interval =秒数:num | {v} 秒ごとに送る\n-4 | IPv4 を使う\n-6 | IPv6 を使う', say: (x) => (x.arg(0) ? `${x.arg(0)} までの経路と、途中の遅れや失われた割合を${x.has('-r', '-w') ? `${x.has('-c') ? `${x.val('-c')} 回` : '10 回'}調べて、まとめて表示する` : x.has('-c') ? `${x.val('-c')} 回調べる` : '調べ続ける（q で終わる）'}` : null) });
   add('arp', { cat: 'net', sum: '同じネットワークの機器の、IP アドレスと MAC アドレスの対応を表示する（古いコマンド。今は ip neigh を使う）', args: '相手:host*', opts: '* -n --numeric | 名前に変えず、番号で表示する\n* -a | BSD の形で表示する\n* -d --delete | 対応を消す\n-s --set | 対応を手で加える（IP アドレスのあとに MAC アドレスを書く）\n-i --device =口 | 口 {v} だけを対象にする\n-e | Linux の形で表示する' });
   add('nmap', { cat: 'net', longNames: true, glued: ['-p'], sum: '相手のマシンで開いているポートを調べる（許可のある相手だけに使う）', args: '相手:host+', opts: '* -p =ポート:ports | ポート {v} だけを調べる（- ですべて）\n* -sV | 動いているソフトウェアの種類と版も調べる\n* -sT | つないでみて調べる\n* -sS | つなぎ切らずに調べる（管理者だけ）\n* -sn | ポートを調べず、動いているかだけを調べる\n* -Pn | 動いているかを確かめずに、ポートを調べる\n-sU | UDP のポートを調べる\n-A | OS や版などをまとめて詳しく調べる\n-O | OS の種類を調べる\n-F | よく使うポートだけを速く調べる\n-n | 名前に変えない\n-v | 詳しく表示する\n-T4 | 速めに調べる\n--open | 開いているポートだけを表示する\n-oN =ファイル:path | 結果を {v} にも書き込む\n-oX =ファイル:path | 結果を XML で {v} にも書き込む' });
   add('ethtool', { cat: 'net', sum: 'ネットワークの口の速さや、つながっているかを表示する', args: '口', opts: '* -i --driver | ドライバーの情報を表示する\n* -S --statistics | 統計を表示する\n-k --show-features --show-offload | 機器に任せている処理の設定を表示する\n-s --change | 速さなどの設定を変える\n-p --identify | ランプを光らせて、どの口かを確かめられるようにする' });
@@ -88,7 +93,7 @@
   // ---------- ディスク ----------
 
   add('findmnt', { cat: 'disk', sum: 'マウントしているものの一覧を木の形で表示する', args: '場所か機器:path*', opts: '* -t --types =種類 | 種類が {v} のものだけを表示する\n* -T --target =場所:path | {v} が入っているファイルシステムを表示する\n* -l --list | 木の形にせず、一覧で表示する\n-o --output =項目 | 項目 {v} を表示する\n-n --noheadings | 見出しを表示しない\n--verify | /etc/fstab の書き方の誤りを調べる\n-J --json | JSON で表示する' });
-  const LVM = '* -a --all | 中で使われているものも表示する\n* -o --options =項目 | 項目 {v} を表示する（+ で始めると加える）\n--units =単位 | 大きさを {v} の単位で表示する\n--noheadings | 見出しを表示しない';
+  const LVM = '-S --select =条件 | {v} に合うものだけを表示する\n--nameprefixes | 項目の名前を付けて表示する\n* -a --all | 中で使われているものも表示する\n* -o --options =項目 | 項目 {v} を表示する（+ で始めると加える）\n--units =単位 | 大きさを {v} の単位で表示する\n--noheadings | 見出しを表示しない';
   add('pvs', { cat: 'disk', sum: 'LVM で使っているディスク（物理ボリューム）の一覧を表示する', args: '機器:path*', opts: LVM });
   add('vgs', { cat: 'disk', sum: 'LVM のディスクのまとまり（ボリュームグループ）の一覧を表示する', args: '名前*', opts: LVM });
   add('lvs', { cat: 'disk', sum: 'LVM で切り出した領域（論理ボリューム）の一覧を表示する', args: '名前*', opts: LVM });
@@ -96,8 +101,14 @@
   add('vgcreate', { cat: 'disk', sum: 'ディスクをまとめて、LVM のまとまりを作る', args: '名前 機器:path+', opts: '-s --physicalextentsize =大きさ | 割り当ての単位を {v} にする\n-t --test | 変えずに試す' });
   add('vgextend', { cat: 'disk', sum: 'LVM のまとまりに、ディスクを加える', args: '名前 機器:path+', opts: '-t --test | 変えずに試す' });
   const LVSIZE = '* -L --size =大きさ | 大きさを {v} にする（+ で始めると、その分だけ増やす）\n* -l --extents =大きさ | 大きさを割り当ての単位や割合で指定する（+100%FREE で、空きのすべて）';
+  const SIZED = (x, verb) => {
+    const raw = x.raw('-L') || x.raw('-l') || '';
+    const to = x.has('-L') ? x.val('-L') : x.val('-l');
+    const how = !raw ? '' : raw === '+100%FREE' ? 'を、空きのすべてを使って' : raw[0] === '+' ? `を ${to} だけ` : raw[0] === '-' ? `を ${to} だけ` : `の大きさを ${to} まで`;
+    return x.arg(0) ? `LVM の領域 ${x.arg(0)} ${how || 'を'}${verb}${x.has('-r') ? '。中のファイルシステムも一緒に変える' : ''}` : null;
+  };
   add('lvcreate', { cat: 'disk', sum: 'LVM のまとまりから領域を切り出す', args: 'まとまり', opts: `${LVSIZE}\n* -n --name =名前 | 名前を {v} にする\n-s --snapshot | 今の状態の写し（スナップショット）を作る\n-t --test | 変えずに試す\n-y --yes | すべての確認に「はい」と答える` });
-  add('lvextend', { cat: 'disk', sum: 'LVM の領域を広げる', args: '領域:path 機器:path*', opts: `${LVSIZE}\n* -r --resizefs | 中のファイルシステムも一緒に広げる\n-t --test | 変えずに試す` });
+  add('lvextend', { cat: 'disk', sum: 'LVM の領域を広げる', args: '領域:path 機器:path*', opts: `${LVSIZE}\n* -r --resizefs | 中のファイルシステムも一緒に広げる\n-t --test | 変えずに試す`, say: (x) => SIZED(x, '広げる') });
   add('lvremove', { cat: 'disk', sum: 'LVM の領域を中のデータごと消す', args: '領域:path+', opts: '-f --force | 確認せずに消す\n-y --yes | すべての確認に「はい」と答える\n-t --test | 変えずに試す' });
   add('resize2fs', { cat: 'disk', sum: 'ext4 などのファイルシステムの大きさを変える（大きさを書かないと、領域いっぱいに広げる）', args: '機器:path 大きさ?', opts: '* -p | 進み具合を表示する\n* -M | いちばん小さくする\n-P | いちばん小さくできる大きさを調べるだけにする\n-f | 確かめる処理を省いて進める' });
   add('xfs_growfs', { cat: 'disk', sum: 'XFS のファイルシステムを広げる', args: '場所:path', opts: '* -d | データの部分をいっぱいまで広げる\n-D =大きさ | データの部分を {v} にする\n-n | 変えずに、今の情報を表示する' });

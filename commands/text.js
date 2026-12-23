@@ -418,6 +418,7 @@
       --suppress-common-lines | -y のとき、同じ行を表示しない
       --strip-trailing-cr | 行末の CR（Windows の改行の一部）を無視する
       --color [=いつ]{auto:画面に出すときだけ;always:いつも;never:付けない} | 色を付ける
+      --label =名前 | 見出しのファイルの名前を {v} にする
     `,
     say: (x) => `${x.arg(0) || '1 つ目'} と ${x.arg(1) || '2 つ目'} を比べて、${x.has('-q') ? '違うかどうかだけ' : '違う行'}を表示する`,
   });
@@ -511,7 +512,7 @@
     `,
     say: (x) => {
       const files = x.role('ファイル');
-      return `${files.length ? x.join(files) : `${x.input}受け取ったもの`} の JSON から、${x.role('フィルター')[0] || 'フィルター'} の結果を取り出す`;
+      return `${files.length ? x.join(files) : `${x.input}受け取ったもの`} の JSON ${x.texts[0] && /^(['"]?)\.\1$/.test(x.texts[0].text) && !x.has('-f') ? `を${x.has('-c') ? ' 1 行に縮めて' : '読みやすく整えて'}表示する` : `から、${x.role('フィルター')[0] || 'フィルター'} の結果を取り出す`}`;
     },
   });
   add('printf', { cat: 'shell', sum: '形を決めて文字を表示する（最後に改行は付かない）', args: '形 値*', raw: true, opts: '-v =変数 | （bash の機能）表示する代わりに、変数 {v} に入れる', say: (x) => `${x.arg(0) || '文字'} の形で${x.args.length > 1 ? `、${x.join(x.args.slice(1))} を` : ''}表示する` });
@@ -545,7 +546,7 @@
   add('unix2dos', { cat: 'text', sum: '改行を Linux の形（LF）から Windows の形（CRLF）に変える（ファイルを直接書き換える）', args: 'ファイル:path*', opts: '* -n --newfile | 元のファイルを残し、次に書いた名前で作る（元 先 の順に書く）\n* -k --keepdate | 更新日時を変えない\n-q --quiet | 表示を減らす' });
   add('expand', { cat: 'text', sum: 'タブを空白に変えて出力する', args: 'ファイル:path*', opts: '* -t --tabs =幅 | タブの幅を {v} にする\n-i --initial | 行の始めのタブだけを変える' });
   add('unexpand', { cat: 'text', sum: '空白をタブに変えて出力する', args: 'ファイル:path*', opts: '* -t --tabs =幅 | タブの幅を {v} にする\n-a --all | 行の始めだけでなく、すべて変える\n--first-only | 行の始めの空白だけを変える' });
-  add('fmt', { cat: 'text', sum: '文章を、決まった幅で折り返し直して出力する', args: 'ファイル:path*', opts: '* -w --width =幅:num | 幅を {v} 文字にする\n-s --split-only | 長い行を分けるだけで、短い行をつなげない\n-u --uniform-spacing | 空白の数をそろえる' });
+  add('fmt', { cat: 'text', sum: '文章を、決まった幅で折り返し直して出力する', args: 'ファイル:path*', opts: '* -w --width =幅:num | 幅を {v} 文字にする\n-s --split-only | 長い行を分けるだけで、短い行をつなげない\n-u --uniform-spacing | 空白の数をそろえる\n-t --tagged-paragraph | 1 行目と続きの行の字下げを別に扱う' });
   add('strings', { cat: 'view', noman: true, sum: 'プログラムなどのファイルから、読める文字だけを取り出して表示する', args: 'ファイル:path+', opts: '* -n --bytes =文字数:num | {v} 文字以上続くものだけを表示する\n* -a --all | ファイル全体を調べる\n-t --radix =形{d:10 進数;x:16 進数;o:8 進数} | 見つけた位置も{v}で表示する\n-e --encoding =種類 | 文字の種類を {v} とする' });
   add('hexdump hd', { cat: 'view', sum: 'ファイルの中身を 16 進数で表示する', args: 'ファイル:path*', opts: '* -C --canonical | 16 進数と文字を並べて表示する\n* -n --length =長さ | 先頭の {v} バイトだけを表示する\n* -s --skip =長さ | 先頭の {v} バイトを飛ばす\n-v --no-squeezing | 同じ行も省略せずに表示する\n-e --format =形 | {v} の形で表示する' });
   add('cksum', { cat: 'text', sum: 'ファイルが壊れていないか確かめるための値（CRC）と大きさを表示する', args: 'ファイル:path*', opts: '-a --algorithm =方式 | 計算の方式を {v} にする（sha256 など）\n-c --check | ファイルに書いた値と比べる' });
@@ -557,7 +558,7 @@
   add('parallel', { cat: 'text', noman: true, style: 'posix', sum: '受け取った行ごとに、コマンドを同時にいくつも動かす', args: 'コマンド*', opts: '* -j --jobs =数 | 同時に {v} 個まで動かす\n* -0 --null | 入力を NUL 文字で区切る（find -print0 と一緒に使う）\n* --dry-run | 実行せずに、動かすコマンドを表示する\n* --bar | 進み具合を表示する\n-k --keep-order | 結果を入力の順に出す\n-n --max-args =数:num | 1 回に {v} 個ずつ渡す\n--halt =条件 | 失敗したときの止め方を {v} にする' });
   add('pv', { cat: 'text', sum: 'パイプを流れるデータの量と速さを表示する', args: 'ファイル:path*', opts: '* -s --size =大きさ | 全体の大きさを {v} として、残りの割合を出す\n* -L --rate-limit =速さ | 速さを 1 秒に {v} までにする\n-p --progress | 進み具合の棒を表示する\n-t --timer | かかった時間を表示する\n-e --eta | 終わるまでの見込みを表示する\n-r --rate | 今の速さを表示する\n-b --bytes | 流れた量を表示する\n-l --line-mode | バイトではなく行で数える\n-N --name =名前 | 表示の始めに {v} を付ける' });
   add('sdiff', { cat: 'text', sum: '2 つのファイルを左右に並べて、違いを見る', args: 'ファイル1:path ファイル2:path', opts: '* -s --suppress-common-lines | 同じ行を表示しない\n* -w --width =幅:num | 幅を {v} 文字にする\n-b --ignore-space-change | 空白の数の違いを無視する\n-i --ignore-case | 大文字と小文字の違いを無視する\n-o --output =ファイル:path | 選びながら 1 つにまとめて、{v} に書き込む' });
-  add('diff3', { cat: 'text', sum: '3 つのファイルを比べる', args: '自分の:path 元の:path 相手の:path', opts: '* -m --merge | 1 つにまとめて出力する\n-e --ed | まとめるための ed の命令を出力する\n-A --show-all | ぶつかった所に印を付けて、すべての違いを出力する' });
+  add('diff3', { cat: 'text', sum: '3 つのファイルを比べる', args: '自分の:path 元の:path 相手の:path', opts: '* -m --merge | 1 つにまとめて出力する\n-e --ed | まとめるための ed の命令を出力する\n-A --show-all | ぶつかった所に印を付けて、すべての違いを出力する\n-L --label =名前 | 印に使うファイルの名前を {v} にする' });
   add('zdiff', { cat: 'text', noman: true, sum: 'gzip で圧縮したファイルどうしを展開せずに比べる', args: 'ファイル1:path ファイル2:path?', opts: '-u | 前後の行も付けた形で表示する\n-q | 違うかどうかだけを表示する' });
   add('rg', { cat: 'find', sum: 'ディレクトリの中のファイルから、パターンに合う行を速く探す（ripgrep）', args: 'パターン:pattern 場所:path*', opts: '* -i --ignore-case | 大文字と小文字を区別しない\n* -n --line-number | 行番号も表示する（端末では、はじめからこの動き）\n* -l --files-with-matches | ファイルの名前だけを表示する\n* -t --type =種類 | 種類が {v} のファイルだけを調べる（java など）\n* -g --glob =パターン:pattern | 名前が {v} に合うファイルだけを調べる（! で始めると除く）\n* -F --fixed-strings | ただの文字として扱う\n* -w --word-regexp | 単語としてまるごと合うものだけを選ぶ\n-v --invert-match | 合わない行を選ぶ\n-c --count | 合った行の数を表示する\n-o --only-matching | 合った部分だけを表示する\n-A --after-context =行数:num | 合った行のあとの {v} 行も表示する\n-B --before-context =行数:num | 合った行の前の {v} 行も表示する\n-C --context =行数:num | 合った行の前後 {v} 行も表示する\n-e --regexp =パターン:pattern | 探すパターンを {v} にする\n-S --smart-case | すべて小文字で書いたときだけ、大文字と小文字を区別しない\n-. --hidden | 隠しファイルも調べる\n-u --unrestricted | 無視する設定のファイルも調べる\n--no-ignore | .gitignore などの設定を使わない\n--files | 探さずに、調べるファイルの一覧を表示する\n-r --replace =文字 | 合った部分を {v} に置き換えて表示する（ファイルは変えない）', say: (x) => { const pat = x.has('-e') ? x.val('-e') : x.arg(0); const places = x.has('-e') ? x.args : x.args.slice(1); if (x.has('--files')) return '探す対象になるファイルの一覧を表示する'; return pat ? `${places.length ? x.join(places) : x.stdin ? '受け取ったもの' : '今いるディレクトリの中のファイル'} から、${pat} に合${x.has('-v') ? 'わない' : 'う'}${x.has('-l') ? '行があるファイルの名前' : x.has('-c') ? '行の数' : x.has('-o') ? '部分' : '行'}を${x.has('-l', '-c', '-o') ? '' : '探して'}表示する` : null; } });
   add('fd fdfind', { cat: 'find', noman: true, nestAfter: ['-x'], nestNote: '見つけたものの名前は {} の所に入る（書かないと、最後に付く）', sum: '名前からファイルを速く探す（find より書き方が短い）', args: 'パターン:pattern? 場所:path*', opts: '* -t --type =種類{f:ファイル;d:ディレクトリ;l:シンボリックリンク;x:実行できるファイル;e:空のもの} | {v}だけを探す\n* -e --extension =拡張子 | 拡張子が {v} のものだけを探す\n* -H --hidden | 隠しファイルも探す\n* -I --no-ignore | .gitignore などの設定を使わない\n* -d --max-depth =深さ:num | {v} 段の深さまで探す\n-E --exclude =パターン:pattern | {v} に合うものを除く\n-g --glob | パターンを正規表現ではなく、* などの書き方として扱う\n-a --absolute-path | / から始まる場所で表示する\n-x --exec | 見つけたもの 1 つごとに、このあとに書いたコマンドを実行する\n-l --list-details | ls -l の形で表示する', say: (x) => { const kind = { f: 'ファイル', d: 'ディレクトリ', l: 'シンボリックリンク', x: '実行できるファイル', e: '空のもの' }[x.raw('-t')] || 'ファイルやディレクトリ'; const cond = [x.args.length && `名前が ${x.arg(0)} に合う`, x.has('-e') && `拡張子が ${x.val('-e')} の`].filter(Boolean).join('、'); return `${x.args.length > 1 ? x.join(x.args.slice(1)) : '今いるディレクトリ'} の中から、${cond}${kind}を探す${x.nested ? '。見つけたもの 1 つごとに、次のコマンドを実行する' : ''}`; } });

@@ -37,7 +37,7 @@ Linux のコマンドを画面で組み立て、内容を日本語で説明す�
 
 ## 対応しているコマンド
 
-433 のコマンドと、406 のサブコマンド（`git commit`、`docker run`、`kubectl get` など）です。
+434 のコマンドと、413 のサブコマンド（`git commit`、`docker run`、`kubectl get` など）です。
 
 | 分類 | コマンド |
 |---|---|

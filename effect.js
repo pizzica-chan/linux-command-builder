@@ -346,6 +346,9 @@ return sedEffect(code);
     // ---- パッケージ ----
     apt: () => maybe('操作による'),
     'apt-get': () => maybe('操作による'),
+    'apt-mark': () => maybe('操作による'),
+    ...all(READ, 'apt-mark showhold, apt-mark showauto, apt-mark showmanual'),
+    ...Object.fromEntries(['hold', 'unhold', 'auto', 'manual'].map((n) => [`apt-mark ${n}`, () => change('パッケージの印を変える')])),
     ...Object.fromEntries(['update', 'upgrade', 'install', 'remove', 'purge', 'autoremove', 'clean', 'autoclean', 'download', 'full-upgrade', 'dist-upgrade', 'source', 'build-dep', 'edit-sources']
       .flatMap((n) => [`apt ${n}`, `apt-get ${n}`].map((k) => [k, (x) => (x.has('-s') ? READ : change())]))),
     dpkg: (x) => (x.has('-i', '-r', '-P', '-x', '--configure') ? change(x.has('-i') ? 'パッケージを入れる' : x.has('-x') ? 'ファイルを取り出す' : x.has('--configure') ? 'パッケージの設定を終える' : 'パッケージを消す') : x.has('-l', '-L', '-S', '-s', '-c', '-I', '--get-selections') ? READ : maybe('することを決めるオプションがない')),

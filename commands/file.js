@@ -38,6 +38,7 @@
       --time-style =形{full-iso:秒より細かい所まで;long-iso:2026-01-31 09:30 の形;iso:短い形;locale:言語の設定に合わせた形} | -l の日時の形を {v} にする
       --full-time | -l と同じ表示で、日時を秒より細かい所まで表示する
       --group-directories-first | ディレクトリをファイルより先に並べる
+      -Q --quote-name | 名前を " で囲んで表示する
     `,
     say: (x) => {
       const where = x.args.length ? `${x.join(x.args)} の` : '今いるディレクトリの';
@@ -103,6 +104,7 @@
       -S --suffix =文字 | バックアップのファイル名の終わりを {v} にする
       -t --target-directory =移動先:path | {v} の中へ移動する
       -T --no-target-directory | 移動先をいつもファイルとして扱う（中に入れない）
+      -Z --context | SELinux の情報を移動先の決まりに合わせる
     `,
     say: (x) => (x.pair ? `${x.pair[0]} を ${x.pair[1]} へ移動する（移動先が今ないなら、その名前に変える）` : `${x.join(x.role('移動元')) || 'ファイル'} を ${x.val('-t') || x.role('移動先')[0] || '指定した場所'} へ移動する（移動先が今ないなら、その名前に変える）`),
   });
@@ -393,6 +395,7 @@
       -e --canonicalize-existing | リンクを最後までたどり、本当の絶対パスを表示する（すべて存在しなければならない）
       -m --canonicalize-missing | リンクを最後までたどり、本当の絶対パスを表示する（存在しなくてもよい）
       -n --no-newline | 最後に改行を付けない
+      -q -s --quiet --silent | エラーを表示しない
     `,
   });
   add('truncate', {
@@ -489,6 +492,10 @@
       -H | 引数に書いたシンボリックリンクだけ、先をたどる
       -L | シンボリックリンクの先をたどる
       -P | シンボリックリンクの先をたどらない（はじめからこの動き）
+      -lname =パターン:pattern | リンク先が {v} に合うシンボリックリンク
+      -ilname =パターン:pattern | リンク先が {v} に合うシンボリックリンク（大文字と小文字を区別しない）
+      -context =パターン:pattern | SELinux の情報が {v} に合うもの
+      -ignore_readdir_race | 探している間に消えたファイルがあっても、エラーにしない
     `,
     sizeNote: SIZE,
   });
@@ -575,6 +582,7 @@
       --one-file-system | 別のファイルシステムのディレクトリには入らない
       --owner =所有者 | 加えるファイルの所有者を {v} として記録する
       --group =グループ | 加えるファイルのグループを {v} として記録する
+      --force-local | 名前に : があっても、別のマシンの場所とみなさない
     `,
     say: (x) => {
       const f = x.val('-f') || (x.has('-c') ? '標準出力' : '標準入力のアーカイブ');
@@ -641,7 +649,7 @@
     `,
     say: zipSay('.bz2', 'bzip2'),
   });
-  add('bunzip2', { cat: 'archive', sum: 'bzip2（.bz2）で圧縮したファイルを元に戻す', args: 'ファイル:path*', man: 'bzip2', opts: '* -k --keep | 圧縮したファイルを残す\n-f --force | 同じ名前のファイルがあっても、上書きする\n-c --stdout | 結果を標準出力に出す\n-v --verbose | 詳しい情報を表示する', say: zipSay('.bz2', 'bzip2', true) });
+  add('bunzip2', { cat: 'archive', sum: 'bzip2（.bz2）で圧縮したファイルを元に戻す', args: 'ファイル:path*', man: 'bzip2', opts: '* -k --keep | 圧縮したファイルを残す\n-f --force | 同じ名前のファイルがあっても、上書きする\n-c --stdout | 結果を標準出力に出す\n-v --verbose | 詳しい情報を表示する\n-d --decompress | 元に戻す（はじめからこの動き）', say: zipSay('.bz2', 'bzip2', true) });
   add('xz', {
     cat: 'archive',
     sum: 'ファイルを xz（.xz）で圧縮する',
