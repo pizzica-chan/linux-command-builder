@@ -152,7 +152,10 @@
   const MAX_DOCK_RATIO = 0.5;
   function fitDock() {
     const dock = document.querySelector('.command-dock');
-    dock.classList.toggle('tall', dock.offsetHeight > document.documentElement.clientHeight * MAX_DOCK_RATIO);
+    const tall = dock.offsetHeight > document.documentElement.clientHeight * MAX_DOCK_RATIO;
+    dock.classList.toggle('tall', tall);
+    // 横に並べた「意味」の欄も、組み立てる欄をスクロールしている間は、コマンドの欄のすぐ下に残す
+    board.style.setProperty('--dock', tall ? '0px' : `${dock.offsetHeight}px`);
   }
 
   // ---------- 意味 ----------
@@ -820,6 +823,7 @@
   function chooseExample(x) {
     const before = past.i;
     picker = null;
+    closeExamples();
     commit({ text: x.cmd, at: 0 }, { select: 0 });
     showBuildTop();
     toast(`「${x.name}」の例を入れました`, () => travel(before - past.i));
@@ -833,14 +837,48 @@
     return effectBadge('maybe');
   }
 
+  const exampleLevels = new Map();
+  function exampleLevel(x) {
+    if (!exampleLevels.has(x)) {
+      const e = window.CommandExplain.explain(x.cmd);
+      exampleLevels.set(x, window.CommandEffect.summary(e.commands, e.asts).level);
+    }
+    return exampleLevels.get(x);
+  }
+  const exampleButton = (x) => h('button', { type: 'button', class: 'pick example', onclick: () => chooseExample(x) }, h('span', {}, `${x.name} `, effectBadge(exampleLevel(x))), h('code', { text: x.cmd }));
+  const section = (title, items) => (items.length ? [h('h3', { text: title }), h('div', { class: 'pick-list' }, items)] : []);
+
+  // 例を選ぶ画面。例が多いので、探す欄と分類で絞り込めるようにする
+  const examplesEl = $('examples');
+  let exampleCat = '';
+  function fillExamples() {
+    const q = $('examples-query').value.trim();
+    const found = q ? search(q).examples : EXAMPLES;
+    const list = found.filter((x) => (!exampleCat || x.cat === exampleCat) && (!$('examples-read').checked || exampleLevel(x) === 'read'));
+    for (const b of $('examples-cats').children) b.setAttribute('aria-pressed', String(b.dataset.cat === exampleCat));
+    // 探したときは近いものから、探していないときは分類ごとに並べる
+    const parts = q ? section(`${list.length} 件`, list.map(exampleButton)) : CATEGORIES.flatMap(([id, name]) => section(name, list.filter((x) => x.cat === id).map(exampleButton)));
+    $('examples-list').replaceChildren(...parts, ...(list.length ? [] : [h('p', { class: 'hint', text: '見つかりません。別の言葉で探すか、分類の印を外してください。' })]));
+    $('examples-list').scrollTop = 0;
+  }
+  function openExamples(query, cat) {
+    $('examples-query').value = query || '';
+    exampleCat = cat || '';
+    fillExamples();
+    if (examplesEl.showModal) examplesEl.showModal(); else examplesEl.setAttribute('open', '');
+    // スマートフォンでは、キーボードが出て一覧が隠れるので、探す欄を自動では選ばない
+    (touch ? $('examples-close') : $('examples-query')).focus();
+  }
+  function closeExamples() {
+    if (examplesEl.close) examplesEl.close(); else examplesEl.removeAttribute('open');
+  }
+
   function pickerPanel(list) {
     if (!picker) picker = { mode: 'new', query: '', cat: '' };
     if (picker.mode !== 'new' && !list.length) picker.mode = 'new';
     const { mode } = picker;
     const results = h('div', {});
     const commandButton = (s) => h('button', { type: 'button', class: 'pick', onclick: () => choose(s.name) }, h('code', { text: s.name }), h('span', {}, `${s.sum} `, listEffect(s)));
-    const exampleButton = (x) => h('button', { type: 'button', class: 'pick example', onclick: () => chooseExample(x) }, h('span', { text: x.name }), h('code', { text: x.cmd }));
-    const section = (title, items) => (items.length ? [h('h3', { text: title }), h('div', { class: 'pick-list' }, items)] : []);
     const fill = () => {
       const q = picker.query.trim();
       let commands;
@@ -857,7 +895,12 @@
       // 例はコマンドをまるごと入れ替えるので、つなぐときには出さない
       if (mode !== 'new') examples = [];
       const max = q ? 30 : 300;
-      results.replaceChildren(...section('やりたいこと', examples.slice(0, 8).map(exampleButton)), ...section(title, commands.slice(0, max).map(commandButton)));
+      const FEW = 6;
+      const rest = examples.length - FEW;
+      results.replaceChildren(
+        ...section('やりたいこと', examples.slice(0, rest > 1 ? FEW : examples.length).map(exampleButton)),
+        ...(rest > 1 ? [h('button', { type: 'button', class: 'link-button', text: `ほかの例も見る（あと ${rest} 件）`, onclick: () => openExamples(picker.query, picker.cat) })] : []),
+        ...section(title, commands.slice(0, max).map(commandButton)));
       if (!commands.length && !examples.length) results.append(h('p', { class: 'hint', text: '見つかりません。別の言葉で探すか、上の欄にコマンドを直接書いてください。' }));
       for (const b of cats.querySelectorAll('.chip')) b.setAttribute('aria-pressed', String(!q && b.dataset.cat === picker.cat));
     };
@@ -984,17 +1027,15 @@
   function setupTools() {
     $('undo').addEventListener('click', () => travel(-1));
     $('redo').addEventListener('click', () => travel(1));
-    const sel = $('preset');
-    CATEGORIES.forEach(([id, name]) => {
-      const list = EXAMPLES.map((x, k) => [x, k]).filter(([x]) => x.cat === id);
-      if (list.length) sel.append(h('optgroup', { label: name }, list.map(([x, k]) => h('option', { value: String(k), text: x.name }))));
-    });
-    sel.addEventListener('change', () => {
-      const x = EXAMPLES[Number(sel.value)];
-      if (sel.value === '' || !x) return;
-      sel.value = '';
-      chooseExample(x);
-    });
+    $('examples-cats').append(...CATEGORIES.filter(([id]) => EXAMPLES.some((x) => x.cat === id)).map(([id, name]) => h('button', {
+      type: 'button', class: 'chip', text: name, 'data-cat': id, onclick: () => { exampleCat = exampleCat === id ? '' : id; fillExamples(); },
+    })));
+    $('examples-open').addEventListener('click', () => openExamples());
+    $('examples-close').addEventListener('click', closeExamples);
+    $('examples-query').addEventListener('input', fillExamples);
+    $('examples-read').addEventListener('change', fillExamples);
+    // 外側の暗い所を押したら閉じる
+    examplesEl.addEventListener('click', (e) => { if (e.target === examplesEl) closeExamples(); });
     $('copy').addEventListener('click', () => {
       if (!inputEl.value.trim()) { toast('コマンドがありません'); return; }
       copy(inputEl.value, now.warnings.some((w) => w.level === 'danger') ? 'コピーしました。危険な操作が入っているので、実行する前に「意味」の注意を確かめてください' : 'コピーしました');

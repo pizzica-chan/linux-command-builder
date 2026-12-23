@@ -154,7 +154,7 @@ is('辞書にないコマンドは場合による', a.$('effect-badge').textCont
 // ---------- 探す ----------
 a.$('clear').click();
 is('消去', a.cmd(), '');
-for (const [q, want] of [['圧縮', 'gzip'], ['ポート', 'ss'], ['ファイル 削除', 'rm'], ['プロセス 止める', 'kill'], ['空き容量', 'df'], ['tar', 'tar'], ['権限', 'chmod'], ['フォルダ 作成', 'mkdir'], ['ダウンロード', 'wget'], ['解凍', 'unzip'], ['違い', 'diff'], ['移動', 'mv'], ['コピー', 'cp'], ['メモリ', 'free'], ['ログ', 'journalctl'], ['並べ替え', 'sort'], ['文字 数える', 'wc'], ['ユーザー 作成', 'useradd'], ['シンボリックリンク', 'ln'], ['接続', 'ssh'], ['置換', 'sed'], ['コンテナ', 'docker'], ['重複', 'uniq'], ['予定', 'crontab'], ['サービス', 'systemctl']]) {
+for (const [q, want] of [['圧縮', 'gzip'], ['ポート', 'ss'], ['ファイル 削除', 'rm'], ['プロセス 止める', 'kill'], ['空き容量', 'df'], ['tar', 'tar'], ['権限', 'chmod'], ['フォルダ 作成', 'mkdir'], ['ダウンロード', 'wget'], ['解凍', 'unzip'], ['違い', 'diff'], ['移動', 'mv'], ['コピー', 'cp'], ['メモリ', 'free'], ['ログ', 'journalctl'], ['並べ替え', 'sort'], ['文字 数える', 'wc'], ['ユーザー 作成', 'useradd'], ['シンボリックリンク', 'ln'], ['接続', 'ssh'], ['置換', 'sed'], ['コンテナ', 'docker'], ['重複', 'uniq'], ['予定', 'crontab'], ['サービス', 'systemctl'], ['ファイル 握っている', 'lsof'], ['ポート 使っている', 'fuser'], ['k8s', 'kubectl'], ['postgres', 'psql'], ['ダンプ', 'mysqldump']]) {
   a.fill(a.key('pick'), q);
   const names = [...a.d.querySelectorAll('.pick:not(.example) code')].map((x) => x.textContent);
   ok(`「${q}」で ${want} が見つかる（${names.slice(0, 6)}）`, names.slice(0, 8).includes(want));
@@ -162,6 +162,23 @@ for (const [q, want] of [['圧縮', 'gzip'], ['ポート', 'ss'], ['ファイル
 a.fill(a.key('pick'), 'log を見る');
 a.d.querySelector('.pick.example').click();
 ok('例を入れる', a.cmd().length > 5);
+{
+  const rows = () => [...a.d.querySelectorAll('#examples-list .pick')];
+  a.$('examples-open').click();
+  ok('例を選ぶ画面を開く', a.$('examples').hasAttribute('open'));
+  is('例をすべて出す', rows().length, a.w.CommandExamples.length);
+  a.$('examples-cats').querySelector('[data-cat="db"]').click();
+  is('分類で絞り込む', rows().length, a.w.CommandExamples.filter((x) => x.cat === 'db').length);
+  a.fill(a.$('examples-query'), 'バックアップ PostgreSQL');
+  ok('分類の中を探す', rows().length >= 2 && rows().every((r) => /pg_/.test(r.textContent)));
+  a.$('examples-read').click();
+  ok('参照のみで絞り込む', rows().length === 1 && /pg_restore -l/.test(rows()[0].textContent));
+  a.fill(a.$('examples-query'), 'ない言葉');
+  ok('見つからないとき', !rows().length && /見つかりません/.test(a.$('examples-list').textContent));
+  a.fill(a.$('examples-query'), 'バックアップ 中身');
+  rows()[0].click();
+  is('選んだ例を入れて閉じる', [a.cmd(), a.$('examples').hasAttribute('open')].join(' '), 'pg_restore -l mydb.dump false');
+}
 
 // ---------- 注意、誤り、cron ----------
 a.type('rm -rf /');

@@ -40,9 +40,7 @@
         </div>
         <p id="error" class="error" role="alert" hidden></p>
         <div class="tool-buttons">
-          <select id="preset" aria-label="やりたいことから例を選ぶ">
-            <option value="">やりたいことから例を選ぶ</option>
-          </select>
+          <button type="button" id="examples-open" class="examples-open" aria-haspopup="dialog">やりたいことから例を選ぶ</button>
           <button type="button" id="copy">コピー</button>
           <button type="button" id="copy-link" title="今のコマンドを開く URL をコピー">共有</button>
           <button type="button" id="clear" title="コマンドを消す（Ctrl+Z で戻せます）">消去</button>
@@ -88,6 +86,19 @@
       </section>
     </div>
   </main>
+
+  <dialog id="examples" class="examples" aria-labelledby="examples-title">
+    <div class="examples-head">
+      <div class="card-head">
+        <h2 id="examples-title">やりたいことから例を選ぶ</h2>
+        <div class="head-tools"><button type="button" id="examples-close" class="head-button">閉じる</button></div>
+      </div>
+      <input type="search" id="examples-query" placeholder="したいことで探す（例: ポート、バックアップ、diff）" aria-label="例を探す" spellcheck="false" autocomplete="off" autocapitalize="off">
+      <div id="examples-cats" class="chips cats" role="group" aria-label="分類"></div>
+      <label class="examples-read"><input type="checkbox" id="examples-read"> 参照のみの例だけを出す</label>
+    </div>
+    <div id="examples-list" class="examples-list"></div>
+  </dialog>
 
   <div id="toast-area" class="toast-area" role="status" aria-live="polite"></div>
 
