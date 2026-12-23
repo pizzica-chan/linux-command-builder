@@ -132,6 +132,7 @@
         ended = true;
         info.items.push({ type: 'end', start: w.start, end: w.end, word: w });
         info.afterDash = info.afterDash || info.operands.length;
+        if (spec.dashNest && words[ctx.i]) { nestFrom(ctx, spec); return undefined; }
         continue;
       }
       if (!ended && spec.dashIs && v === '-') {
@@ -156,9 +157,15 @@
         if (/^\+[a-zA-Z]*o$/.test(v) && words[ctx.i]) addOperand(ctx, words[ctx.i++]);
         continue;
       }
-      if (!ended && /^\+[dD]$/.test(v) && spec.optMap.has(v)) {
+      if (!ended && /^\+[a-zA-Z]/.test(v) && spec.optMap.has(v.slice(0, 2))) {
+        // lsof の +D や +L1 のように、+ で始まるオプション
+        const name = v.slice(0, 2);
+        const opt = spec.optMap.get(name);
         ctx.i++;
-        takeNext(ctx, push(info, makeOpt(spec, spec.optMap.get(v), v, w.start, w.end, w)));
+        const plain = plainTo(w, 2);
+        const o = push(info, makeOpt(spec, opt, name, w.start, plain ? w.start + 2 : w.end, w));
+        if (v.length > 2) setValue(o, v.slice(2), plain ? w.text.slice(2) : v.slice(2), plain ? w.start + 2 : w.start, w.end, w, true);
+        else if (opt.arg && (!opt.arg.optional || wantsNext(spec, opt, name, ctx))) takeNext(ctx, o);
         continue;
       }
       if (looksOpt && !(spec.dashOperand && spec.dashOperand.test(v)) && !(spec.numericArgs && /^-\d/.test(v)) && !(spec.looseDash && !spec.optMap.has(v.replace(/=.*/, '')) && !/^-/.test(v))) {
@@ -371,7 +378,7 @@
     const next = ctx.words[ctx.i];
     if (!next) return false;
     if ((spec.valueNextSigned || []).includes(name)) return /^[-+]?\d+$/.test(next.value);
-    if (/^-/.test(next.value)) return false;
+    if (/^-/.test(next.value) || (spec.optMap.has(next.value.slice(0, 2)) && next.value[0] === '+')) return false;
     if ((spec.valueNext || []).includes(name)) return true;
     return (spec.valueNextNum || []).includes(name) && /^\d+$/.test(next.value);
   }

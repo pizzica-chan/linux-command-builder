@@ -1,4 +1,4 @@
-/* コマンドの辞書: データベースと Java。書き方は base.js */
+/* コマンドの辞書: データベース。書き方は base.js */
 (function (root) {
   'use strict';
   const { add } = root.CommandDict;
@@ -19,7 +19,7 @@
   const at = (x) => (x.has('-h') ? `サーバー ${x.val('-h')} の ` : '');
 
   add('mysql', {
-    cat: 'dev',
+    cat: 'db',
     sum: 'MySQL につないで、SQL を実行する',
     args: 'データベース?',
     shortOptional: ['-p'],
@@ -51,7 +51,7 @@
   });
 
   add('mysqldump', {
-    cat: 'dev',
+    cat: 'db',
     sum: 'MySQL のデータを、元に戻すための SQL として書き出す',
     args: (x) => (x.has('-A') ? '名前*' : x.has('-B') ? 'データベース+' : 'データベース テーブル*'),
     shortOptional: ['-p'],
@@ -89,11 +89,12 @@
     },
   });
 
-  add('redis-cli', {
-    cat: 'dev',
+  // Valkey は Redis から分かれたもので、使い方はほとんど同じ
+  const redisLike = (NAME, OWN) => ({
+    cat: 'db',
     style: 'posix',
-    sum: 'Redis につないで、Redis のコマンドを実行する',
-    args: 'Redisのコマンド 引数*',
+    sum: `${NAME} につないで、${NAME} のコマンドを実行する`,
+    args: `${NAME}のコマンド 引数*`,
     noman: true,
     opts: `
       * -h =ホスト | サーバー {v} につなぐ（指定しないと 127.0.0.1）
@@ -124,7 +125,7 @@
       --csv | CSV の形で表示する
       --json | JSON の形で表示する
       --rdb =ファイル:path | サーバーのデータを RDB の形で取ってきて、{v} に書き込む
-      --pipe | 標準入力から読んだ Redis の通信の形のデータをそのまま送る
+      --pipe | 標準入力から読んだ ${NAME} の通信の形のデータをそのまま送る
       --eval =ファイル:path | {v} に書いた Lua のスクリプトを実行する
       --cacert =ファイル:path | サーバーの証明書を {v} の認証局で確かめる
       --cert =ファイル:path | クライアント証明書 {v} を使う
@@ -132,11 +133,11 @@
       --sni =ホスト | TLS で、サーバーの名前として {v} を伝える
       --insecure | サーバーの証明書を確かめない（偽のサーバーでも気づけない）
       --verbose | 詳しい情報を表示する
-      --version | 版を表示する
+      --version | 版を表示する${OWN}
     `,
     extraOpts: { '--cluster': 'クラスターを管理する操作 {v} をする' },
     say: (x) => {
-      const where = `${x.has('-h') ? `サーバー ${x.val('-h')} の ` : ''}Redis`;
+      const where = `${x.has('-h') ? `サーバー ${x.val('-h')} の ` : ''}${NAME}`;
       if (x.has('--scan')) return `${where} の、${x.has('--pattern') ? `${x.val('--pattern')} に合う` : ''}キーの一覧を表示する`;
       if (x.has('--bigkeys')) return `${where} で、要素の数が多いキーを探す`;
       if (x.has('--memkeys')) return `${where} で、メモリを多く使っているキーを探す`;
@@ -146,45 +147,311 @@
       return `${where} につなぐ`;
     },
   });
+  add('redis-cli', redisLike('Redis', ''));
+  add('valkey-cli', redisLike('Valkey', '\n      --count =個数:num | --scan や --bigkeys のとき、1 回に調べる目安を {v} 個にする（指定しないと 10）'));
 
-  add('java', {
-    cat: 'dev',
+  const MYSQLADMIN = { status: '動いている時間や、つながっている数を表示する', 'extended-status': '状態を表す値をすべて表示する', ping: 'サーバーが動いているかを調べる', processlist: '今つないでいる相手と、実行している処理の一覧を表示する', variables: '設定の値をすべて表示する', version: 'サーバーの版を表示する', create: 'データベースを作る', drop: 'データベースを中のデータごと消す', shutdown: 'サーバーを止める', kill: '指定した番号のつながりを切る', password: 'パスワードを変える', 'flush-logs': 'ログのファイルを開き直す', 'flush-privileges': '権限の設定を読み直す', 'flush-tables': '開いているテーブルを閉じる', reload: '権限の設定を読み直す', refresh: 'テーブルを閉じて、ログのファイルを開き直す' };
+  add('mysqladmin', {
+    cat: 'db',
+    sum: 'MySQL のサーバーを管理する',
+    args: '操作 引数*',
+    shortOptional: ['-p'],
+    opts: `${MYSQL_CONNECT}
+      * -i --sleep =秒数:num | {v} 秒ごとに繰り返す
+      -c --count =回数:num | {v} 回だけ繰り返す（-i と一緒に使う）
+      -r --relative | -i のとき、前の回との差を表示する
+      -f --force | 確認せずに進める
+      -s --silent | つながらないとき、メッセージを出さずに終わる
+      -w --wait | つながらないとき、やめずに待ってやり直す
+      -v --verbose | 詳しい情報を表示する
+      -V --version | 版を表示する`,
+    say: (x) => (MYSQLADMIN[x.rawArg(0)] ? `${at(x)}MySQL の${MYSQLADMIN[x.rawArg(0)]}${x.args.length > 1 ? `（${x.join(x.args.slice(1))}）` : ''}` : null),
+  });
+
+  // ---------- PostgreSQL ----------
+
+  const PG_CONNECT = `
+      * -h --host =ホスト | サーバー {v} につなぐ（/ で始まる値はソケットのあるディレクトリ）
+      * -p --port =ポート:num | ポート {v} につなぐ（指定しないと 5432）
+      * -U --username =ユーザー | ユーザー {v} としてつなぐ
+      -w --no-password | パスワードを聞かない（要るときは失敗する）
+      -W --password | つなぐ前に、いつもパスワードを聞く`;
+  const PG_PICK = `
+      * -t --table =テーブル:pattern | テーブル {v} だけを対象にする
+      * -n --schema =スキーマ:pattern | スキーマ {v} だけを対象にする
+      * -s --schema-only | データは入れず、テーブルなどの定義だけにする
+      * -a --data-only | 定義は入れず、データだけにする
+      * -c --clean | 作る前に、今あるものを消す
+      * -C --create | データベースそのものも作る
+      --if-exists | -c で消すとき、なくてもエラーにしない
+      -O --no-owner | 所有者を元のとおりに設定しない
+      -x --no-privileges --no-acl | 権限（GRANT と REVOKE）を入れない
+      -N --exclude-schema =スキーマ:pattern | スキーマ {v} を除く
+      -j --jobs =数:num | 同時に {v} 個の処理で進める
+      --disable-triggers | データを戻す間、トリガーを止める
+      --role =ロール | つないだあと、ロール {v} に切り替える
+      -v --verbose | 詳しい情報を表示する
+      -V --version | 版を表示する`;
+  const PG_FORMAT = '{c:pg_restore で戻す、圧縮した形;d:ディレクトリの形;t:tar の形;p:SQL のテキストの形}';
+  const PG_META = [[/^\\d[tT]\+?$/, 'テーブルの一覧を表示する'], [/^\\d\+?$/, 'テーブルやビューの一覧を表示する'], [/^\\d\+?\s+\S/, 'テーブルなどの定義を表示する'], [/^\\l\+?\b/, 'データベースの一覧を表示する'], [/^\\d[ug]\+?$/, 'ユーザー（ロール）の一覧を表示する'], [/^\\dn\+?$/, 'スキーマの一覧を表示する'], [/^\\di\+?/, 'インデックスの一覧を表示する'], [/^\\dv\+?/, 'ビューの一覧を表示する'], [/^\\df\+?/, '関数の一覧を表示する'], [/^\\conninfo/, '今つないでいる相手を表示する'], [/^\\copy\b/, '手元のファイルとの間で、データをコピーする']];
+  const pgWhere = (x, db) => `${at(x)}PostgreSQL${db ? `（データベース ${db}）` : ''}`;
+  add('psql', {
+    cat: 'db',
+    sum: 'PostgreSQL につないで、SQL を実行する',
+    args: (x) => (x.has('-d') ? 'ユーザー?' : 'データベース? ユーザー?'),
+    opts: `${PG_CONNECT}
+      * -d --dbname =データベース | データベース {v} につなぐ
+      * -c --command =SQL:sql | {v} を実行して終わる
+      * -f --file =ファイル:path | {v} に書いた SQL を実行して終わる
+      * -l --list | データベースの一覧を表示して終わる
+      * -t --tuples-only | 列の名前と件数を表示しない
+      * -A --no-align | 桁をそろえずに表示する
+      * --csv | CSV の形で表示する
+      * -x --expanded | 1 列を 1 行にして、縦に並べて表示する
+      * -o --output =ファイル:path | 結果を {v} に書き込む
+      * -v --set --variable =名前=値 | 変数 {v} を決める（ON_ERROR_STOP=1 で、エラーのときに止まる）
+      -F --field-separator =文字 | -A のとき、列を {v} で区切る
+      -R --record-separator =文字 | -A のとき、行を {v} で区切る
+      -P --pset =設定 | 表示の設定 {v} を変える
+      -1 --single-transaction | -c と -f の全体を 1 つのトランザクションで実行する
+      -X --no-psqlrc | 自分用の設定ファイル（~/.psqlrc）を読まない
+      -q --quiet | 案内を表示しない
+      -a --echo-all | 読んだ行をすべて表示しながら実行する
+      -e --echo-queries | 送った SQL も表示する
+      -b --echo-errors | 失敗した SQL を表示する
+      -E --echo-hidden | \\d などが中で使う SQL も表示する
+      -L --log-file =ファイル:path | やり取りを {v} にも書き込む
+      -H --html | HTML で表示する
+      -s --single-step | SQL ごとに、実行してよいかを聞く
+      -V --version | 版を表示する`,
+    say: (x) => {
+      const w = pgWhere(x, x.val('-d') || x.arg(0));
+      const out = x.has('-o') ? `、結果を ${x.val('-o')} に書き込む` : '';
+      if (x.has('-l')) return `${at(x)}PostgreSQL のデータベースの一覧を表示する`;
+      const meta = x.opts('-c').length === 1 && PG_META.find(([re]) => re.test(x.raw('-c').trim()));
+      if (meta) return `${w}に ${x.val('-c')} を送って、${meta[1]}`.replace(/^PostgreSQLに/, 'PostgreSQL に');
+      if (x.has('-c')) return `${w} で ${x.vals('-c').join(' と ')} を実行${out ? `し${out}` : 'する'}`;
+      if (x.has('-f')) return `${x.val('-f')} に書いた SQL を${w} で実行${out ? `し${out}` : 'する'}`;
+      if (x.stdin) return `${x.input}受け取った SQL を${w} で実行${out ? `し${out}` : 'する'}`;
+      return `${w} につなぐ`;
+    },
+  });
+  add('pg_dump', {
+    cat: 'db',
+    sum: 'PostgreSQL のデータベースを 1 つ、あとで戻せる形で書き出す',
+    args: (x) => (x.has('-d') ? '' : 'データベース?'),
+    opts: `${PG_CONNECT}
+      * -d --dbname =データベース | データベース {v} を書き出す
+      * -f --file =ファイル:path | 結果を {v} に書き込む
+      * -F --format =形${PG_FORMAT} | {v}で書き出す${PG_PICK.replace('今あるものを消す', '今あるものを消す文も書き出す').replace('データベースそのものも作る', 'データベースそのものを作る文も書き出す').replace('で進める', 'で進める（-Fd のときだけ）')}
+      -T --exclude-table =テーブル:pattern | テーブル {v} を除く
+      --exclude-table-data =テーブル:pattern | テーブル {v} は定義だけにする
+      -Z --compress =圧縮 | {v} で圧縮する（0 から 9 の数か、gzip などの方式）
+      --inserts | COPY の代わりに INSERT の文で書き出す
+      --column-inserts --attribute-inserts | 列の名前を書いた INSERT の文で書き出す
+      -E --encoding =文字コード | 文字コードを {v} にする`,
+    say: (x) => {
+      const db = x.val('-d') || x.arg(0);
+      const only = x.has('-s') ? 'の、定義だけ' : x.has('-a') ? 'の、データだけ' : '';
+      return `${at(x)}PostgreSQL のデータベース${db ? ` ${db}` : ''}${x.has('-t') ? ` のテーブル ${x.vals('-t').join(' と ')}` : ''}${only}を書き出す${x.has('-f') ? `（${x.val('-f')} に書き込む）` : ''}`;
+    },
+  });
+  add('pg_dumpall', {
+    cat: 'db',
+    sum: 'PostgreSQL のすべてのデータベースをユーザーなどの情報も含めて SQL として書き出す',
+    args: '',
+    opts: `${PG_CONNECT}
+      * -f --file =ファイル:path | 結果を {v} に書き込む
+      * -g --globals-only | ユーザーなどの、全体で共通の情報だけを書き出す
+      * -r --roles-only | ユーザー（ロール）だけを書き出す
+      * -s --schema-only | データは入れず、定義だけにする
+      -a --data-only | 定義は入れず、データだけにする
+      -c --clean | 作る前に、今あるものを消す文も書き出す
+      --exclude-database =データベース:pattern | データベース {v} を除く
+      -V --version | 版を表示する`,
+  });
+  add('pg_restore', {
+    cat: 'db',
+    sum: 'pg_dump で書き出したファイル（SQL のテキストの形のほか）から、PostgreSQL のデータを戻す',
+    args: 'ファイル:path?',
+    opts: `${PG_CONNECT}
+      * -d --dbname =データベース | データベース {v} に戻す
+      * -l --list | ファイルの中身の一覧を表示する（戻さない）
+      * -f --file =ファイル:path | データベースに入れる代わりに、SQL として {v} に書き込む
+      -F --format =形{c:pg_dump の -Fc の形;d:ディレクトリの形;t:tar の形} | {v}として読む（ふつうは自動で見分ける）${PG_PICK}
+      -1 --single-transaction | 全体を 1 つのトランザクションで戻す（途中で失敗したら、すべて取り消す）
+      -e --exit-on-error | エラーが出たら止まる
+      -L --use-list =ファイル:path | {v} に書いた一覧のものだけをその順に戻す
+      -I --index =名前 | インデックス {v} だけを対象にする`,
+    say: (x) => {
+      const src = x.arg(0) || '標準入力';
+      if (x.has('-l')) return `${src} の中身の一覧を表示する（戻さない）`;
+      if (x.has('-d')) return `${src} の中身を${at(x)}PostgreSQL のデータベース ${x.val('-d')} に戻す${x.has('-c') ? '（今あるものは先に消す）' : ''}`;
+      return `${src} の中身を SQL にして${x.has('-f') ? ` ${x.val('-f')} に書き込む` : '出力する'}`;
+    },
+  });
+  add('createdb', { cat: 'db', sum: 'PostgreSQL のデータベースを作る', args: 'データベース? 説明?', opts: `${PG_CONNECT}\n* -O --owner =ユーザー | 持ち主を {v} にする\n* -E --encoding =文字コード | 文字コードを {v} にする\n* -T --template =データベース | {v} を元にして作る\n-l --locale =ロケール | 言語と地域の設定を {v} にする\n-e --echo | サーバーに送る文も表示する\n-V --version | 版を表示する` });
+  add('dropdb', { cat: 'db', sum: 'PostgreSQL のデータベースを中のデータごと消す', args: 'データベース', opts: `${PG_CONNECT}\n* --if-exists | なくてもエラーにしない\n* -i --interactive | 消す前に確認する\n* -f --force | 使っている人のつながりを切って消す\n-e --echo | サーバーに送る文も表示する\n-V --version | 版を表示する` });
+  add('pg_isready', { cat: 'db', sum: 'PostgreSQL が接続を受け付けているかを調べる', args: '', opts: '* -h --host =ホスト | サーバー {v} を調べる\n* -p --port =ポート:num | ポート {v} を調べる\n-d --dbname =データベース | データベース {v} を指定する\n-U --username =ユーザー | ユーザー {v} を指定する\n-t --timeout =秒数:num | {v} 秒まで待つ（指定しないと 3 秒）\n-q --quiet | 結果を表示せず、終了コードだけで返す\n-V --version | 版を表示する' });
+
+  // ---------- SQLite ----------
+
+  const LITE_DOT = [[/^\.tables?\b/, 'テーブルの一覧を表示する'], [/^\.schema\b/, 'テーブルの定義を表示する'], [/^\.dump\b/, '中身を、元に戻すための SQL として書き出す'], [/^\.databases\b/, '開いているファイルの一覧を表示する'], [/^\.indexes\b|^\.indices\b/, 'インデックスの一覧を表示する'], [/^\.backup\b/, 'バックアップを別のファイルに取る'], [/^\.restore\b/, '中身をバックアップから戻す']];
+  add('sqlite3', {
+    cat: 'db',
     style: 'long',
-    sum: 'Java のプログラムを動かす',
-    args: (x) => (x.has('-jar') || x.has('-m') ? 'プログラムへの引数*' : '動かすクラス プログラムへの引数*'),
-    endAfter: ['-jar', '-m'],
-    passThrough: true,
-    glued: ['-Xmx', '-Xms', '-Xmn', '-Xss', '-D', '-Xlog:', '-XX:', '-javaagent:', '-agentlib:', '-verbose:'],
+    sum: 'SQLite のデータベース（1 つのファイル）を開いて、SQL を実行する',
+    args: 'ファイル:path? SQL:sql*',
     opts: `
-      * -jar =ファイル:path | JAR ファイル {v} のプログラムを動かす
-      * -cp -classpath --class-path =場所:text | クラスを探す場所を {v} にする（: で区切って、いくつも書ける）
-      * -Xmx =大きさ | ヒープ（プログラムが使うメモリ）を {v} までにする
-      * -Xms =大きさ | ヒープの、はじめの大きさを {v} にする
-      * -D =名前=値 | システムプロパティ {v} を決める
-      * -XX: =設定{+UseG1GC:G1 というガベージコレクターを使う;+UseZGC:ZGC というガベージコレクターを使う;+UseParallelGC:Parallel というガベージコレクターを使う;+UseSerialGC:Serial というガベージコレクターを使う;+HeapDumpOnOutOfMemoryError:メモリが足りなくなったら、ヒープの中身をファイルに書き出す} | JVM の設定を変える: {v}
-      -Xss =大きさ | スレッドごとのスタックの大きさを {v} にする
-      -Xmn =大きさ | ヒープのうち、新しいものを置く部分の大きさを {v} にする
-      -Xlog: =項目 | JVM の記録 {v} を出す
-      -javaagent: =ファイル:path | Java エージェント {v} を読み込む
-      -agentlib: =設定 | JVM のエージェント {v} を読み込む（jdwp はデバッガーをつなぐためのもの）
-      -verbose: =種類{class:読み込んだクラス;gc:ガベージコレクション;module:モジュール;jni:JNI} | {v} の情報を表示する
-      -m --module =モジュール | モジュール {v} を動かす
-      -p --module-path =場所 | モジュールを探す場所を {v} にする
-      -ea -enableassertions | アサーション（assert の文）を働かせる
-      --enable-preview | プレビュー中の機能を使えるようにする
-      --add-opens =モジュール/パッケージ=相手 | {v} の形で、パッケージの中身へのリフレクションを許す
-      -version | 版を表示する（標準エラー出力に出す）
-      --version | 版を表示する
-      -showversion | 版を表示してから動かす
+      * -header | 列の名前も表示する
+      * -csv | CSV の形で表示する
+      * -json | JSON の形で表示する
+      * -column | 桁をそろえて表示する
+      * -box | 罫線の付いた表で表示する
+      * -line | 1 列を 1 行にして、縦に並べて表示する
+      * -readonly | 読むだけで開く（書き込めないようにする）
+      * -separator =文字 | 列を {v} で区切る
+      * -cmd =コマンド | はじめに {v} を実行する
+      -table | 表の形で表示する
+      -markdown | Markdown の表で表示する
+      -list | 列を区切りの文字でつなげて表示する（はじめからこの動き）
+      -tabs | 列をタブで区切って表示する
+      -html | HTML で表示する
+      -noheader | 列の名前を表示しない
+      -nullvalue =文字 | NULL を {v} と表示する
+      -init =ファイル:path | はじめに {v} を読んで実行する
+      -bail | エラーが出たら止まる
+      -batch | 対話しない動きにする
+      -echo | 実行する前に、SQL を表示する
+      -version | 版を表示する
     `,
     say: (x) => {
-      const heap = x.has('-Xmx') ? `（ヒープは ${x.val('-Xmx')} まで）` : '';
-      const args = x.has('-jar') || x.has('-m') ? x.args : x.args.slice(1);
-      const withArgs = args.length ? `に、引数 ${x.words(args)} を渡して動かす` : 'を動かす';
-      if (x.has('-jar')) return `${x.val('-jar')} のプログラム${withArgs}${heap}`;
-      if (x.has('-m')) return `モジュール ${x.val('-m')} ${withArgs}${heap}`;
-      if (x.has('-version', '--version')) return 'Java の版を表示する';
-      return x.args.length ? `Java のクラス ${x.arg(0)} ${withArgs}${heap}` : null;
+      const file = x.arg(0) ? `SQLite のファイル ${x.arg(0)}` : 'SQLite の、メモリの上だけの一時的なデータベース';
+      const dot = LITE_DOT.find(([re]) => re.test(x.rawArg(1) || ''));
+      if (dot) return `${file} の${dot[1]}`;
+      if (x.args.length > 1) return `${file} で ${x.join(x.args.slice(1))} を実行する`;
+      if (x.stdin) return `${x.input}受け取った SQL を ${file} で実行する`;
+      return `${file} を開く（なければ作る）`;
     },
+  });
+
+  // ---------- Oracle Database ----------
+
+  add('sqlplus', {
+    cat: 'db',
+    style: 'long',
+    noman: true,
+    sum: 'Oracle Database につないで、SQL を実行する（SQL*Plus）',
+    args: 'つなぎ方 役割やスクリプト*',
+    opts: `
+      * -S -s -SILENT -silent | はじめの案内や入力を待つ印を表示しない
+      * -L -l -LOGON -logon | ログインに失敗したら、聞き直さずに終わる
+      * -M -m -MARKUP -markup =形 | 結果を {v} の形で出力する（"CSV ON" で CSV、"HTML ON" で HTML）
+      -F -f -FAST -fast | スクリプトなどが速くなるように、設定をまとめて変える
+      -R -r -RESTRICT -restrict =段階{1:少し;2:中くらい;3:いちばん強い} | OS のコマンドやファイルを扱う機能を制限する（強さは{v}）
+      -C -c -COMPATIBILITY -compatibility =版 | 版 {v} と同じ動きにする
+      -NOLOGINTIME -nologintime | 前にログインした日時を表示しない
+      -V -v -VERSION -version | 版を表示する
+      -H -h -HELP -help | 使い方を表示する
+    `,
+    say: (x) => {
+      if (x.has('-V')) return 'SQL*Plus の版を表示する';
+      if (x.has('-H')) return 'SQL*Plus の使い方を表示する';
+      const words = x.args.map((_, k) => x.rawArg(k) || '');
+      const script = words.findIndex((w) => w[0] === '@');
+      const as = words.findIndex((w) => /^as$/i.test(w));
+      const run = script >= 0 ? `、スクリプト ${x.arg(script).replace('@', '')} を実行する` : '';
+      const first = words[0] || '';
+      if (/^\/nolog$/i.test(first)) return `SQL*Plus をデータベースにつながずに始め${run || 'る'}`;
+      const user = /^([^/@]*)/.exec(first)[1];
+      const target = (/@(.+)$/.exec(first) || [])[1];
+      const who = first === '/' ? 'OS のユーザーの認証で' : user && script !== 0 ? `ユーザー ${x.words([user])} として` : '';
+      const role = as >= 0 && words[as + 1] ? `管理者の権限（${x.words([words[as + 1].toUpperCase()])}）で` : '';
+      return `Oracle Database${target ? `（${x.words([target])}）` : ''} に${who ? ` ${who}` : ''}${role ? `、${role}` : ''}つな${run ? `ぎ${run}` : x.stdin ? `ぎ、${x.input}受け取った SQL を実行する` : 'ぐ'}`;
+    },
+  });
+
+  // ---------- MongoDB ----------
+
+  const MONGO_CONNECT = (short) => `
+      * --host${short} =ホスト | サーバー {v} につなぐ（指定しないと localhost）
+      * --port =ポート:num | ポート {v} につなぐ（指定しないと 27017）
+      * -u --username =ユーザー | ユーザー {v} としてつなぐ
+      * -p --password [=パスワード] | パスワード {v} でつなぐ（値を書かないと、聞いてくる）
+      * --authenticationDatabase =データベース | ユーザーを登録したデータベースを {v} とする
+      --authenticationMechanism =方式 | {v} の方式で認証する`;
+  add('mongosh', {
+    cat: 'db',
+    shortOptional: ['-p'],
+    valueNext: ['-p', '--password'],
+    noman: true,
+    sum: 'MongoDB につないで、JavaScript の形のコマンドを実行する',
+    args: 'つなぐ先やデータベース:url? ファイル:path*',
+    opts: `${MONGO_CONNECT('')}
+      * --eval =処理:code | {v} を実行して終わる
+      * --quiet | はじめの案内を表示しない
+      * -f --file =ファイル:path | {v} に書いた処理を実行する
+      * --json [=形]{canonical:型の情報を残した形;relaxed:読みやすい形} | --eval の結果を JSON で表示する
+      * --tls | TLS で暗号化してつなぐ
+      --tlsCAFile =ファイル:path | サーバーの証明書を {v} の認証局で確かめる
+      --tlsCertificateKeyFile =ファイル:path | クライアントの証明書と秘密鍵として {v} を使う
+      --tlsAllowInvalidCertificates | サーバーの証明書を確かめない（偽のサーバーでも気づけない）
+      --nodb | データベースにつながずに始める
+      --norc | 自分用の設定ファイル（~/.mongoshrc.js）を読まない
+      --shell | --eval などのあと、終わらずに入力を待つ
+      --verbose | 詳しい情報を表示する
+      --version | 版を表示する`,
+    say: (x) => {
+      const where = `${x.has('--host') ? `サーバー ${x.val('--host')} の ` : ''}MongoDB${x.arg(0) ? `（${x.arg(0)}）` : ''}`;
+      if (x.has('--version')) return 'mongosh の版を表示する';
+      if (x.has('--eval')) return `${where} で ${x.vals('--eval').join(' と ')} を実行する`;
+      if (x.has('-f')) return `${x.val('-f')} に書いた処理を${where} で実行する`;
+      return `${where} につなぐ`;
+    },
+  });
+  const MONGO_TOOL = `${MONGO_CONNECT(' -h')}
+      * --uri =つなぐ先:url | {v} につなぐ（mongodb:// で始まる形）
+      * -d --db =データベース | データベース {v} を対象にする
+      * -c --collection =コレクション | コレクション {v} を対象にする
+      * --gzip | gzip の圧縮を使う
+      * --archive [=ファイル:path] | 1 つのファイル {v} にまとめる
+      -j --numParallelCollections =数:num | 同時に {v} 個のコレクションを進める
+      --config =ファイル:path | パスワードなどを {v} から読む
+      --quiet | 表示を減らす
+      -v --verbose | 詳しい情報を表示する
+      --version | 版を表示する`;
+  add('mongodump', {
+    cat: 'db',
+    shortOptional: ['-p'],
+    valueNext: ['-p', '--password'],
+    noman: true,
+    sum: 'MongoDB のデータを、あとで戻せる形で書き出す',
+    args: 'つなぐ先:url?',
+    opts: `${MONGO_TOOL}
+      * -o --out =場所:path | ディレクトリ {v} に書き出す（指定しないと dump）
+      * -q --query =条件 | 条件 {v} に合うものだけを書き出す（-c も要る）
+      --excludeCollection =コレクション | コレクション {v} を除く
+      --oplog | 書き出す間の変更も記録し、終わった時点の内容にそろえる`,
+    say: (x) => `${x.has('--host') ? `サーバー ${x.val('--host')} の ` : ''}MongoDB の${x.has('-d') ? `データベース ${x.val('-d')}` : 'すべてのデータベース'}${x.has('-c') ? ` のコレクション ${x.val('-c')}` : ''} を${x.has('--archive') ? `${x.val('--archive') || '標準出力'} に` : x.has('-o') ? `${x.val('-o')} に` : 'ディレクトリ dump に'}書き出す`,
+  });
+  add('mongorestore', {
+    cat: 'db',
+    shortOptional: ['-p'],
+    valueNext: ['-p', '--password'],
+    noman: true,
+    sum: 'mongodump で書き出したデータを MongoDB に戻す',
+    args: '戻す場所:path?',
+    opts: `${MONGO_TOOL}
+      * --drop | 戻す前に、同じ名前のコレクションを消す
+      * --dryRun | データを入れずに、試すだけにする
+      * --nsInclude =名前:pattern | {v} に合うもの（データベース.コレクション）だけを戻す
+      --nsExclude =名前:pattern | {v} に合うものを除く
+      --nsFrom =名前:pattern | --nsTo と一緒に使い、{v} の名前を変えて戻す
+      --nsTo =名前:pattern | --nsFrom に合うものを {v} の名前で戻す
+      --dir =場所:path | ディレクトリ {v} から戻す
+      --stopOnError | エラーが出たら止まる
+      --noIndexRestore | インデックスを戻さない
+      --oplogReplay | 一緒に記録した変更も反映する`,
+    say: (x) => `${x.has('--archive') ? x.val('--archive') || '標準入力' : x.val('--dir') || x.arg(0) || 'ディレクトリ dump'} のデータを${x.has('--host') ? `サーバー ${x.val('--host')} の ` : ''}MongoDB に${x.has('--dryRun') ? '戻せるかを試す（データは入れない）' : `戻す${x.has('--drop') ? '（同じ名前のコレクションは先に消す）' : ''}`}`,
   });
 })(typeof window !== 'undefined' ? window : globalThis);

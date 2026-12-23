@@ -455,6 +455,9 @@
       -perm =権限:perm | 権限が {v}
       -newer =ファイル:path | {v} より新しく更新したもの
       -newermt =日時 | {v} より新しく更新したもの
+      -newerct =日時 | 権限などの属性か中身を {v} よりあとに変えたもの
+      -newerat =日時 | {v} よりあとに読んだもの
+      -newerBt =日時 | {v} よりあとに作ったもの
       -atime =日数:days | 最後に読んだのが {v}
       -ctime =日数:days | 権限などの属性か中身を最後に変えたのが {v}
       -amin =分:minutes | 最後に読んだのが {v}

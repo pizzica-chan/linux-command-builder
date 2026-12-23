@@ -29,7 +29,7 @@ Linux のコマンドを画面で組み立て、内容を日本語で説明す�
 
 ## 対応しているコマンド
 
-237 のコマンドと、240 のサブコマンド（`git commit`、`docker run`、`systemctl status` など）です。
+267 のコマンドと、318 のサブコマンド（`git commit`、`docker run`、`kubectl get` など）です。
 
 | 分類 | コマンド |
 |---|---|
@@ -38,13 +38,14 @@ Linux のコマンドを画面で組み立て、内容を日本語で説明す�
 | 中身を見る | file cat tac zcat nl less more head tail od xxd vi |
 | 文字を加工する | grep sed awk sort uniq cut tr paste join column wc tee xargs diff cmp comm split seq rev shuf fold base64 md5sum sha256sum jq など |
 | 圧縮と展開 | tar gzip gunzip bzip2 bunzip2 xz unxz zip unzip zstd |
-| プロセスとメモリ | ps top pgrep pkill kill killall nohup nice ionice timeout watch time free uptime vmstat lsof fuser jobs など |
+| プロセスとメモリ | ps top pgrep pstree pkill kill killall nohup nice ionice timeout watch time free uptime vmstat lsof fuser jobs など |
 | サービスと予定 | systemctl journalctl service shutdown reboot crontab at dmesg logger など |
-| ネットワーク | curl wget ssh scp sftp rsync ssh-keygen ping traceroute ip ss netstat dig nslookup nc telnet tcpdump ufw firewall-cmd iptables など |
+| ネットワーク | curl wget ssh scp sftp rsync ssh-keygen ping traceroute ip ss netstat dig nslookup nc telnet tcpdump route ufw firewall-cmd iptables など |
 | ユーザーと権限 | chmod chown chgrp sudo su useradd usermod userdel groupadd passwd chage id who last setfacl getfacl など |
 | ディスク | du df mount umount lsblk blkid fdisk parted mkfs mkswap swapon dd fsck wipefs など |
 | ソフトウェアの導入 | apt apt-get apt-cache dpkg dnf yum rpm |
-| 開発 | git docker openssl make patch strace mysql mysqldump redis-cli java |
+| データベース | mysql mysqldump mysqladmin psql pg_dump pg_restore sqlite3 sqlplus mongosh mongodump mongorestore redis-cli valkey-cli など |
+| 開発 | git svn docker kubectl java jstack jcmd jmap jstat mvn npm npx node openssl make patch strace など |
 | シェルの機能 | echo printf cd export source set alias history env test read bash date bc man tmux など。パイプ、リダイレクト、変数、`if`、`for`、`while`、関数などの構文も読めます |
 
 辞書にないコマンドとオプションは「説明はまだありません」のように出し、意味を推測しません。
@@ -58,7 +59,7 @@ Linux のコマンドを画面で組み立て、内容を日本語で説明す�
 | 変更あり | 変更が起きることがある。何が変わるかも出す |
 | 場合による | スクリプトの中身や、つないだ先でする操作などによるので、コマンドの文字だけでは決められない |
 
-同じコマンドでも、オプションや引数を見て決めます（`sed` は参照のみ、`sed -i` は変更あり。`crontab -l` は参照のみ、`crontab -r` は変更あり）。`>` での書き込みと、`sudo`、`xargs`、`sh -c`、`find -exec`、`$( )` などの中で動くコマンドも調べます。`mysql -e` は SQL の文、`redis-cli` は Redis のコマンドで決めます。
+同じコマンドでも、オプションや引数を見て決めます（`sed` は参照のみ、`sed -i` は変更あり。`crontab -l` は参照のみ、`crontab -r` は変更あり）。`>` での書き込みと、`sudo`、`xargs`、`sh -c`、`find -exec`、`$( )` などの中で動くコマンドも調べます。`mysql -e`、`psql -c`、`sqlite3` は SQL の文、`redis-cli` と `valkey-cli` は送るコマンド、`mongosh --eval` は呼び出すメソッドの名前で決めます。
 
 アクセスした時刻の更新や、接続先のアクセスログへの記録のように、読むだけの操作でも起きることは変更に数えていません。`GET` の要求で相手のデータが変わる作りのサーバーも見分けられません。
 

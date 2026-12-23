@@ -105,18 +105,39 @@
         if (/run$/.test(sub) && has('--privileged')) add('caution', at, 'コンテナから、ホストのほとんどすべてを操作できるようになります');
       }
 
-      if (name === 'redis-cli') {
+      if (name === 'redis-cli' || name === 'valkey-cli') {
         const cmd = words[0] ? words[0].value.toUpperCase() : '';
         if (cmd === 'FLUSHALL' || cmd === 'FLUSHDB') add('danger', words[0], `${cmd === 'FLUSHALL' ? 'すべてのデータベース' : 'つないだデータベース'}のキーがすべて消えます。元に戻せません`);
-        if (cmd === 'KEYS') add('caution', words[0], `キーが多いと、調べ終わるまで Redis がほかの処理を受け付けなくなります。--scan のほうが安全です`);
-        if (has('-a')) add('caution', at, 'パスワードをコマンドに書くと、履歴に残り、同じマシンのほかの人から見えることがあります。環境変数 REDISCLI_AUTH で渡すほうが安全です');
+        if (cmd === 'KEYS') add('caution', words[0], `キーが多いと、調べ終わるまで、サーバーがほかの処理を受け付けなくなります。--scan のほうが安全です`);
+        if (has('-a')) add('caution', at, `パスワードをコマンドに書くと、履歴に残り、同じマシンのほかの人から見えることがあります。環境変数 REDISCLI_AUTH${name === 'valkey-cli' ? '（新しい版では VALKEYCLI_AUTH）' : ''} で渡すほうが安全です`);
       }
-      if (name === 'mysql') {
-        const e = info.opts.find((o) => o.key === '-e' && o.value);
-        const m = e && /\b(drop\s+(?:database|schema|table)|truncate)\b/i.exec(e.value);
-        if (m) add('danger', e, `${C(m[1].replace(/\s+/g, ' ').toUpperCase())} で消したデータは元に戻せません`);
-        else if (e && /\b(?:delete\s+from|update)\b/i.test(e.value) && !/\bwhere\b|\blimit\b/i.test(e.value)) add('danger', e, 'WHERE がないので、テーブルのすべての行が対象になります');
+      const sqls = name === 'mysql' || name === 'psql' ? info.opts.filter((o) => (o.key === '-e' || o.key === '-c') && o.value).map((o) => [o, o.value]) : name === 'sqlite3' ? words.slice(1).map((w) => [w, w.value]) : [];
+      for (const [place, sql] of sqls) {
+        const m = /\b(drop\s+(?:database|schema|table)|truncate)\b/i.exec(sql);
+        if (m) add('danger', place, `${C(m[1].replace(/\s+/g, ' ').toUpperCase())} で消したデータは元に戻せません`);
+        else if (/\b(?:delete\s+from|update)\b/i.test(sql) && !/\bwhere\b|\blimit\b/i.test(sql)) add('danger', place, 'WHERE がないので、テーブルのすべての行が対象になります');
       }
+      if (name === 'mongosh') {
+        for (const o of info.opts.filter((q) => q.key === '--eval' && q.value)) {
+          if (/\b(?:dropDatabase|drop)\s*\(/.test(o.value)) add('danger', o, '消したデータは元に戻せません');
+          else if (/\b(?:deleteMany|remove|updateMany)\s*\(\s*\{\s*\}/.test(o.value)) add('danger', o, '条件がないので、コレクションのすべてのデータが対象になります');
+        }
+      }
+      if (name === 'dropdb' || (name === 'mysqladmin' && words[0] && words[0].value === 'drop')) add('danger', at, 'データベースのデータは元に戻せません。先にバックアップがあるか確かめてください');
+      if (name === 'pg_restore' && has('-c') && has('-d')) add('danger', at, '今あるテーブルなどを消してから戻します。つなぐ先が合っているか確かめてください');
+      if (name === 'mongorestore' && has('--drop') && !has('--dryRun')) add('danger', at, '今あるコレクションを消してから戻します。つなぐ先が合っているか確かめてください');
+      if (name === 'sqlplus' && words[0] && /^[^/@]+\/[^@]/.test(words[0].value)) add('caution', words[0], `パスワードをコマンドに書くと、履歴に残り、同じマシンのほかの人から見えることがあります。${C(words[0].value.replace(/\/[^@]*/, ''))} のように省くと、聞いてくれます`);
+      if (/^(?:mongosh|mongodump|mongorestore|psql|pg_dump|pg_restore)$/.test(name || '') && [...words.map((w) => w.value), ...info.opts.map((o) => o.value)].some((v) => /^(?:mongodb(?:\+srv)?|postgres(?:ql)?):\/\/[^/@\s:]+:[^/@\s]+@/.test(v || ''))) add('caution', at, 'つなぐ先の URL にパスワードを書くと、履歴に残り、同じマシンのほかの人から見えることがあります');
+
+      if (name === 'kubectl') {
+        if (sub === 'delete' && !has('--dry-run')) add(has('--all') || words.some((w) => /^(?:ns|namespaces?|pvc|persistentvolumeclaims?|pv)(?:\/|$)/.test(w.value)) ? 'danger' : 'caution', at, has('--all') ? 'その種類のものがすべて消えます' : words.some((w) => /^(?:ns|namespaces?)(?:\/|$)/.test(w.value)) ? '名前空間の中のものがすべて消えて、元に戻せません' : words.some((w) => /^(?:pvc|persistentvolumeclaims?|pv)(?:\/|$)/.test(w.value)) ? '保存しているデータも消えることがあります' : `つなぐ先が合っているか、先に ${C('kubectl config current-context')} で確かめてください`);
+        if (sub === 'config view' && has('--raw')) add('caution', at, '隠してある証明書やパスワードがそのまま表示されます。ほかの人に渡さないでください');
+      }
+      if (name === 'svn') {
+        if (sub === 'revert') add('caution', at, '手元の変更を捨てます。元に戻せません');
+        if (sub === 'cleanup' && has('--remove-unversioned')) add('danger', at, '管理していないファイルは元に戻せません');
+      }
+      if ((name === 'jmap' && has('-dump:')) || (name === 'jcmd' && words[1] && words[1].value === 'GC.heap_dump')) add('caution', at, '書き出す間は、プログラムが止まります。ファイルはヒープと同じくらい大きくなり、パスワードなどが入っていることもあります');
 
       if (name === 'crontab' && has('-r')) add('danger', at, has('-u') ? 'そのユーザーの cron の予定がすべて消えます。先に crontab -l で控えを取ってください' : 'cron の予定がすべて消えます。先に crontab -l で控えを取ってください（-e と打ち間違えやすいので、気を付けてください）');
       if (name === 'userdel' && has('-r')) add('danger', at, 'ホームディレクトリの中身も消えて、元に戻せません');
@@ -131,7 +152,7 @@
       if (name === 'zip' && has('-m')) add('caution', at, 'まとめたあとで、元のファイルを消します');
       if (name === 'curl' && has('-k')) add('caution', at, 'サーバーの証明書を確かめないので、相手が偽物でも気づけません');
       if (name === 'wget' && has('--no-check-certificate')) add('caution', at, 'サーバーの証明書を確かめないので、相手が偽物でも気づけません');
-      if ((name === 'curl' && info.opts.some((o) => o.key === '-u' && /:./.test(o.value || ''))) || (name === 'wget' && has('--password')) || (name === 'docker' && sub === 'login' && has('-p')) || ((name === 'zip' || name === 'unzip') && has('-P')) || (/^mysql/.test(name || '') && info.opts.some((o) => o.key === '-p' && o.value))) add('caution', at, 'パスワードをコマンドに書くと、履歴に残り、同じマシンのほかの人から見えることがあります');
+      if ((name === 'curl' && info.opts.some((o) => o.key === '-u' && /:./.test(o.value || ''))) || (name === 'wget' && has('--password')) || (name === 'docker' && sub === 'login' && has('-p')) || ((name === 'zip' || name === 'unzip') && has('-P')) || (/^(?:mysql|mongo)/.test(name || '') && info.opts.some((o) => (o.key === '-p' || o.key === '-u') && o.name !== '-u' && o.name !== '--username' && o.value))) add('caution', at, 'パスワードをコマンドに書くと、履歴に残り、同じマシンのほかの人から見えることがあります');
       if (name === 'sed' && info.opts.some((o) => o.key === '-i' && !o.value) && !viaXargs) add('caution', at, `ファイルを直接書き換えます。${C('-i.bak')} と書くと、元のファイルを残せます`);
       if (name === 'dnf' || name === 'yum' || name === 'apt' || name === 'apt-get') {
         if (/^(?:purge|autoremove|remove)$/.test(sub)) add('caution', at, '一緒に消えるパッケージの一覧を確かめてから進めてください');

@@ -43,9 +43,10 @@
       const SORT = { '%mem': 'メモリの使用率', pmem: 'メモリの使用率', '%cpu': 'CPU の使用率', pcpu: 'CPU の使用率', rss: 'メモリの使用量', time: '使った CPU の時間', pid: 'プロセスの番号', etime: '動いている時間', vsz: '仮想メモリの量' };
       const by = /^([-+]?)([%\w]+)$/.exec(x.raw('--sort'));
       const sort = !x.has('--sort') ? '' : by && SORT[by[2]] ? `、${SORT[by[2]]}の${by[1] === '-' ? '大きい' : '小さい'}順に` : `、${x.val('--sort')} の順に`;
-      const who = x.has('-p') ? `番号が ${x.val('-p')} の` : x.has('-u') ? `${x.val('-u')} の` : x.has('-C') ? `${x.val('-C')} の` : all ? 'すべての' : '';
+      const who = x.has('-p') ? `番号が ${x.val('-p')} のプロセスの情報` : x.has('-u') ? `ユーザー ${x.val('-u')} のプロセスの一覧` : x.has('-C') ? `名前が ${x.val('-C')} のプロセスの一覧` : x.has('--ppid') ? `番号が ${x.val('--ppid')} のプロセスから作られたプロセスの一覧` : `動いている${all ? 'すべての' : ''}プロセスの一覧`;
+      const thread = x.has('-L', '-T') ? '、スレッドごとに' : '';
       const how = x.has('u') ? '、CPU やメモリの使用率付きで' : x.has('-f', '-F') ? '、詳しい情報付きで' : x.has('-o') ? `、${x.val('-o')} の項目で` : '';
-      return `動いている${who}プロセスの一覧を${how}${sort}表示する`;
+      return `${who}を${thread}${how}${sort}表示する`;
     },
   });
   add('top', {
@@ -63,6 +64,12 @@
       -H | スレッドごとに表示する
       -i | 動いていないプロセスを表示しない
     `,
+    say: (x) => {
+      const who = x.has('-p') ? `番号が ${x.val('-p')} のプロセスの、` : x.has('-u') ? `ユーザー ${x.val('-u')} のプロセスの、` : '';
+      const by = `CPU やメモリの使用量を${x.has('-H') ? 'スレッド' : 'プロセス'}ごとに`;
+      const times = x.has('-n') ? `${x.val('-n')} 回だけ` : '';
+      return `${who}${by}${times}${x.has('-b') ? '出力する' : '表示する'}${x.has('-n') ? '' : x.has('-b') ? '（止めるまで繰り返す）' : '（表示を更新し続ける。q で終わる）'}`;
+    },
   });
   add('pgrep', {
     cat: 'process',
@@ -80,7 +87,38 @@
       -x --exact | 名前全体が合うものだけを選ぶ
       -i --ignore-case | 大文字と小文字を区別しない
       -P --parent =番号 | 親プロセスの番号が {v} のものだけを対象にする
+      -t --terminal =端末 | 端末 {v} のプロセスだけを対象にする
+      -d --delimiter =文字 | 番号を {v} で区切って表示する
     `,
+    say: (x) => {
+      const where = x.has('-f') ? '引数まで含めた全体' : '名前';
+      const user = x.has('-u') ? `ユーザー ${x.val('-u')} の` : '';
+      const who = x.args.length ? `${user ? `${user}、` : ''}${where}が ${x.arg(0)} に合${x.has('-v') ? 'わない' : 'う'}プロセス` : user ? `${user}プロセス` : '';
+      if (!who) return null;
+      const one = x.has('-n') ? 'のうち、いちばん新しいもの' : x.has('-o') ? 'のうち、いちばん古いもの' : '';
+      return `${who}${one}の${x.has('-c') ? '数' : x.has('-a') ? '番号と、引数まで含めた全体' : x.has('-l') ? '番号と名前' : '番号'}を表示する`;
+    },
+  });
+  add('pstree', {
+    cat: 'process',
+    sum: 'プロセスの親子の関係を木の形で表示する',
+    args: '番号かユーザー?',
+    opts: `
+      * -p --show-pids | プロセスの番号も表示する
+      * -a --arguments | コマンドの引数も表示する
+      * -s --show-parents | 親のプロセスもさかのぼって表示する
+      * -u --uid-changes | 動かしているユーザーが変わる所に、その名前を表示する
+      -c --compact-not | 同じものをまとめずに表示する
+      -g --show-pgids | プロセスグループの番号も表示する
+      -h --highlight-all | 今のプロセスと、その親を目立たせる
+      -H --highlight-pid =番号 | 番号が {v} のプロセスと、その親を目立たせる
+      -l --long | 長い行を省略しない
+      -n --numeric-sort | 名前ではなく、番号の順に並べる
+      -t --thread-names | スレッドの名前を省略せずに表示する
+      -T --hide-threads | スレッドを表示しない
+      -V --version | 版を表示する
+    `,
+    say: (x) => (x.args.length ? `${/^\d+$/.test(x.rawArg(0)) ? '番号が' : 'ユーザー'} ${x.arg(0)} のプロセス${x.has('-s') ? 'の親と、' : 'と、'}そこから作られたプロセスの関係を木の形で表示する` : null),
   });
   add('pkill', {
     cat: 'process',
@@ -201,7 +239,8 @@
     cat: 'process',
     sum: '開いているファイルやポートと、それを使っているプロセスを表示する',
     args: 'ファイル:path*',
-    shortOptional: ['-i', '-s'],
+    shortOptional: ['-i', '-s', '-r', '-F', '+L'],
+    valueNext: ['-i', '-s', '-r', '-F', '+L'],
     opts: `
       * -i [=条件] | ネットワークの接続を表示する（:80 のように続けて書くと、そのポートだけ）
       * -p =番号 | 番号が {v} のプロセスだけを表示する
@@ -214,9 +253,45 @@
       +D =場所:path | ディレクトリ {v} の中をすべてたどって調べる
       +d =場所:path | ディレクトリ {v} のすぐ下を調べる
       -s [=形] | 大きさを表示する。TCP:LISTEN のように続けて書くと、その状態の接続だけを表示する
+      +L [=数:num] | リンクの数が {v} より少ないファイルだけを表示する（+L1 と書くと、消したのにまだ使われているもの）
+      -d =種類 | {v} の番号や種類のものだけを表示する（cwd は作業しているディレクトリ、txt はプログラム）
+      -R | 親プロセスの番号も表示する
+      -U | UNIX ドメインソケットだけを表示する
+      -l | ユーザーを名前に直さず、番号で表示する
+      -r [=秒数:num] | {v} 秒ごとに繰り返す（指定しないと 15 秒）
+      -F [=項目] | ほかのプログラムで読みやすい形で表示する
+      +c =文字数:num | コマンドの名前を {v} 文字まで表示する
+      -w | 注意のメッセージを表示しない
     `,
+    say: (x) => {
+      const pid = x.has('-p') ? `番号が ${x.val('-p')} のプロセス` : x.has('-c') ? `名前が ${x.val('-c')} で始まるプロセス` : x.has('-u') ? `ユーザー ${x.val('-u')} のプロセス` : '';
+      const only = x.has('-t') ? 'の番号だけ' : '';
+      const user = pid && x.has('-a') ? `${pid}が使っている` : '';
+      if (x.has('-i')) {
+        const m = /^([46]?)(tcp|udp)?(@[^:]+)?(?::(.+))?$/i.exec(x.raw('-i') || '');
+        const listen = /^tcp:listen$/i.test(x.raw('-s'));
+        const kind = m && m[2] ? `${m[2].toUpperCase()} の` : '';
+        const what = m && m[4] ? `${kind}ポート ${x.words([m[4]])} ` : m && m[3] ? `${x.words([m[3].slice(1)])} との${kind}通信` : `${kind}ネットワークの通信`;
+        if (pid && user) return `${pid}の、${what.trim()}${m && m[4] ? 'の通信' : ''}${listen ? 'のうち、待ち受けているもの' : ''}を表示する`;
+        return `${what}${listen ? `${m && m[4] ? 'で' : 'を'}待ち受けている` : m && m[4] ? 'を使っている' : 'をしている'}プロセス${only}を表示する`;
+      }
+      if (x.has('+L')) return x.raw('+L') === '1' ? '消したのに、まだ使われているファイルと、それを使っているプロセスを表示する' : null;
+      const place = x.has('+D') ? `ディレクトリ ${x.val('+D')} の中のファイル` : x.has('+d') ? `ディレクトリ ${x.val('+d')} のすぐ下のファイル` : x.args.length ? x.join(x.args) : '';
+      if (place) return `${place}${place.endsWith('ル') ? '' : ' '}を使っているプロセス${only}を表示する`;
+      if (pid) return `${pid}が使っているファイルや通信を表示する`;
+      return `使われているすべてのファイルや通信と、それを使っているプロセス${only}を表示する`;
+    },
   });
-  add('fuser', { cat: 'process', sum: 'ファイルやポートを使っているプロセスの番号を表示する', args: 'ファイルか番号/tcp:path+', signal: true, opts: '* -k --kill | 使っているプロセスを終わらせる\n* -v --verbose | ユーザーやコマンドの名前も表示する\n* -n --namespace =種類{file:ファイル;tcp:TCP のポート;udp:UDP のポート} | 引数を {v} として扱う\n* -m --mount | そのファイルシステムにあるファイルを使っている、すべてのプロセスを表示する\n-i --interactive | -k のとき、1 つずつ確認する\n-u --user | ユーザーの名前も表示する' });
+  add('fuser', { cat: 'process', sum: 'ファイルやポートを使っているプロセスの番号を表示する', args: 'ファイルか番号/tcp:path+', signal: true, opts: '* -k --kill | 使っているプロセスを終わらせる\n* -v --verbose | ユーザーやコマンドの名前も表示する\n* -n --namespace =種類{file:ファイル;tcp:TCP のポート;udp:UDP のポート} | 引数を {v} として扱う\n* -m --mount | そのファイルシステムにあるファイルを使っている、すべてのプロセスを表示する\n-i --interactive | -k のとき、1 つずつ確認する\n-u --user | ユーザーの名前も表示する', say: (x) => {
+    if (!x.args.length) return null;
+    const ns = { tcp: 'TCP', udp: 'UDP' };
+    const what = x.args.map((a, k) => {
+      const m = /^(\d+)\/(tcp|udp)$/.exec(x.rawArg(k) || '') || (ns[x.raw('-n')] ? [0, x.rawArg(k), x.raw('-n')] : null);
+      return m ? `${ns[m[2]]} のポート ${x.words([m[1]])}` : a;
+    }).join(' と ');
+    const who = `${what} ${x.has('-m') ? 'のあるファイルシステムのファイル' : ''}を使っているプロセス`;
+    return x.has('-k') ? `${who}に、${x.signal || '強制的に終わらせるシグナル（KILL）'}を送る` : `${who}の番号${x.has('-v') ? '、ユーザー、コマンドの名前' : ''}を表示する`;
+  } });
   add('jobs', { cat: 'process', builtin: true, sum: 'このシェルから動かした、裏で動いているものと止めているものの一覧を表示する', args: '', opts: '* -l | プロセスの番号も表示する\n-p | プロセスの番号だけを表示する\n-r | 動いているものだけを表示する\n-s | 止めているものだけを表示する' });
   add('fg', { cat: 'process', builtin: true, sum: '裏で動いているものや止めているものを、手前（端末で操作できる状態）で動かす', args: 'ジョブ?', opts: '' });
   add('bg', { cat: 'process', builtin: true, sum: '止めているものを裏で動かし続ける', args: 'ジョブ*', opts: '' });
@@ -491,6 +566,8 @@
   add('passwd', { cat: 'user', sum: 'パスワードを変える（ユーザーを書かないと自分の）', args: 'ユーザー?', opts: '* -l --lock | パスワードでログインできないようにする\n* -u --unlock | -l を取り消す\n* -e --expire | 次のログインで、パスワードを変えさせる\n* -S --status | パスワードの状態を表示する\n-d --delete | パスワードをなくす' });
   add('chage', { cat: 'user', sum: 'パスワードの期限を変える', args: 'ユーザー', opts: '* -l --list | 今の期限の設定を表示する\n* -M --maxdays =日数:num | パスワードを使える日数を {v} 日までにする\n-m --mindays =日数:num | 次に変えられるまでの日数を {v} 日にする\n-W --warndays =日数:num | 期限の {v} 日前から知らせる\n-E --expiredate =日付 | {v} で、このユーザーを使えなくする\n-d --lastday =日付 | 最後にパスワードを変えた日を {v} にする（0 なら、次のログインで変えさせる）\n-I --inactive =日数:num | パスワードの期限が切れてから {v} 日で使えなくする' });
   add('id', { cat: 'user', sum: 'ユーザーとグループの番号と名前を表示する', args: 'ユーザー*', opts: '* -u --user | ユーザーの番号だけを表示する\n* -g --group | 主なグループの番号だけを表示する\n* -G --groups | 入っているグループの番号をすべて表示する\n* -n --name | 番号の代わりに名前を表示する（-u、-g、-G と一緒に使う）\n-r --real | 実効ではなく実際の番号を表示する' });
+  add('getenforce', { cat: 'user', sum: 'SELinux（アクセスを厳しく制限する仕組み）が、働いているかを表示する', args: '', opts: '' });
+  add('setenforce', { cat: 'user', sum: 'SELinux の制限を次に起動するまで切り替える（1 で制限する、0 で記録だけにする）', args: '状態', opts: '' });
   add('groups', { cat: 'user', sum: '入っているグループの名前を表示する', args: 'ユーザー*', opts: '' });
   add('whoami', { cat: 'user', sum: '今のユーザーの名前を表示する', args: '', opts: '' });
   add('who', { cat: 'user', sum: '今ログインしている人の一覧を表示する', args: 'ファイル:path*', opts: '* -b --boot | 最後に起動した日時を表示する\n-H --heading | 見出しを付ける\n-a --all | いろいろな情報をすべて表示する\n-r --runlevel | 今のランレベルを表示する\n-q --count | 名前と人数だけを表示する' });

@@ -48,13 +48,19 @@
 
   const SQL_READ = /^(?:select|show|desc|describe|explain|use|set\s+names|status|help)\b/i;
   const SQL_CHANGE = /^(?:insert|update|delete|replace|create|alter|drop|truncate|rename|grant|revoke|load|flush|kill|reset|purge|lock|call|analyze|optimize|repair|start|stop|change|set\s+(?:global|persist|password))\b/i;
-  function sqlEffect(sql) {
+  // MySQL のほかでは、\ は文字列の終わりを打ち消さず、# はコメントにならない
+  const MYSQL_SKIP = [/'(?:[^'\\]|\\.|'')*'|"(?:[^"\\]|\\.|"")*"|`[^`]*`/g, /\/\*(?!!)[\s\S]*?\*\/|--\s[^\n]*|#[^\n]*/g];
+  const SQL_SKIP = [/'(?:[^']|'')*'|"(?:[^"]|"")*"/g, /\/\*[\s\S]*?\*\/|--[^\n]*/g];
+  function sqlEffect(sql, mysql) {
     // 文字列とコメントの中の ; や語を文の区切りや命令と間違えない
-    const plain = sql.replace(/'(?:[^'\\]|\\.|'')*'|"(?:[^"\\]|\\.|"")*"|`[^`]*`/g, "''").replace(/\/\*(?!!)[\s\S]*?\*\/|--\s[^\n]*|#[^\n]*/g, ' ');
+    const [text, comment] = mysql ? MYSQL_SKIP : SQL_SKIP;
+    const plain = sql.replace(text, "''").replace(comment, ' ');
     const list = plain.split(/;|\\G|\\g/).map((s) => s.trim().replace(/^\(+\s*/, '')).filter(Boolean);
     if (!list.length) return maybe('SQL の内容による');
-    const hit = list.find((s) => SQL_CHANGE.test(s) || /\binto\s+(?:out|dump)file\b/i.test(s));
-    if (hit) return change(`${C(/^\w+/.exec(hit)[0].toUpperCase())} で、データベースを変える`);
+    // EXPLAIN ANALYZE は調べるために実際に実行する。SELECT … INTO は、MySQL のほかでは新しい表を作る
+    const run = (s) => (/^explain\b[^]*?\banaly[sz]e\b/i.test(s) ? s.replace(/^explain\s*(?:\([^)]*\)|(?:(?:analy[sz]e|verbose)\s+)+|\w+\s*=\s*\w+\s+)*\s*/i, '') : s);
+    const hit = list.map(run).find((s) => SQL_CHANGE.test(s) || /\binto\s+(?:out|dump)file\b/i.test(s) || (!mysql && (/^(?:vacuum|reindex|cluster|refresh|comment|merge|attach|detach|do)\b|^copy\b[^]*\bfrom\b|^(?:begin|start)\b/i.test(s) || /^select\b[^]*\sinto\s/i.test(s))));
+    if (hit) return /^(?:begin|start)\b/i.test(hit) && list.length === 1 ? maybe('SQL の内容による') : change(`${C(/^\w+/.exec(hit)[0].toUpperCase())} で、データベースを変える`);
     return list.every((s) => SQL_READ.test(s)) ? READ : maybe('SQL の内容による');
   }
 
@@ -63,18 +69,70 @@
   const REDIS_WRITE = new Set('set setnx setex psetex mset msetnx append setrange incr incrby incrbyfloat decr decrby getset getdel getex del unlink expire pexpire expireat pexpireat persist rename renamenx copy move restore migrate flushdb flushall swapdb hset hmset hsetnx hdel hincrby hincrbyfloat hexpire lpush rpush lpushx rpushx lpop rpop lmpop lset lrem ltrim linsert lmove rpoplpush blpop brpop sadd srem spop smove sinterstore sunionstore sdiffstore zadd zrem zincrby zpopmin zpopmax zremrangebyrank zremrangebyscore zremrangebylex zrangestore zinterstore zunionstore zdiffstore xadd xdel xtrim xack xclaim xautoclaim xgroup xreadgroup setbit bitop pfadd pfmerge geoadd geosearchstore publish save bgsave bgrewriteaof blmove blmpop brpoplpush bzpopmin bzpopmax bzmpop zmpop bitfield georadius georadiusbymember xsetid shutdown failover replicaof slaveof'.split(' '));
   const REDIS_SUB = { memory: /^(?:usage|stats|doctor|malloc-stats|help)$/i, config: /^(?:get|help)$/i, client: /^(?:list|info|id|getname|help)$/i, cluster: /^(?:info|nodes|slots|shards|myid|keyslot|countkeysinslot|help)$/i, slowlog: /^(?:get|len|help)$/i, latency: /^(?:latest|history|graph|doctor|histogram|help)$/i, acl: /^(?:list|whoami|users|cat|getuser|help)$/i };
 
+  function redisEffect(x, server) {
+    if (x.has('--rdb')) return change(writes(x.val('--rdb'), x.raw('--rdb')));
+    if (x.has('--pipe', '--eval')) return maybe('送る内容による');
+    if (x.has('--scan', '--bigkeys', '--memkeys', '--hotkeys', '--stat', '--latency', '--latency-history', '--version')) return READ;
+    const name = (x.args[0] || '').toLowerCase();
+    if (name === 'sort') return x.args.some((a) => /^store$/i.test(a)) ? change('並べ替えた結果を別のキーに書き込む') : READ;
+    if (REDIS_READ.has(name)) return READ;
+    if (REDIS_WRITE.has(name)) return change(`${server} のデータや状態を変える（${C(name.toUpperCase())}）`);
+    if (REDIS_SUB[name] && x.args[1]) return REDIS_SUB[name].test(x.args[1]) ? READ : change(`${server} の設定や状態を変える`);
+    return maybe(`実行する ${server} のコマンドによる`);
+  }
+
+  const RANK = { read: 0, shell: 1, maybe: 2, change: 3 };
+  // いくつも実行するときは、いちばん影響の大きいものにそろえる
+  const worst = (list) => {
+    const top = list.reduce((a, b) => (RANK[b.level] > RANK[a.level] ? b : a), READ);
+    return top.what ? { level: top.level, what: [...new Set(list.filter((e) => e.level === top.level).flatMap((e) => e.what))] } : top;
+  };
+  // psql の \ で始まる命令
+  function psqlEffect(sql) {
+    const s = sql.trim();
+    if (s[0] !== '\\') return sqlEffect(s);
+    if (/^\\(?:d\w*[+S]*|l\+?|z|sf|sv|x|t|a|timing|conninfo|encoding|echo|\?|h)(?:\s|$)/.test(s)) return READ;
+    if (/^\\copy\b/i.test(s)) return /\bfrom\b/i.test(s.replace(/\([^]*\)/, '')) ? change('データベースにデータを入れる') : change('ファイルに書き込む');
+    return maybe('実行する SQL による');
+  }
+  // sqlite3 の . で始まる命令
+  function liteEffect(sql) {
+    const s = sql.trim();
+    if (s[0] !== '.') return /^pragma\s+\w+(?:\(\s*\w+\s*\))?\s*;?$/i.test(s) ? READ : sqlEffect(s);
+    if (/^\.(?:tables?|schema|dump|databases|indexes|indices|fullschema|headers?|mode|show|help|separator|width|nullvalue|timeout|timer|version|dbinfo|quit|exit)\b/.test(s)) return READ;
+    if (/^\.(?:backup|save|output|once|clone|excel)\b/.test(s)) return change('ファイルに書き込む');
+    if (/^\.(?:import|restore)\b/.test(s)) return change('データベースにデータを入れる');
+    return maybe('実行する命令による');
+  }
+  const MONGO_READ = new Set('find findOne count countDocuments estimatedDocumentCount distinct sort limit skip project toArray pretty explain hint getCollection getCollectionNames getCollectionInfos getSiblingDB getIndexes stats serverStatus currentOp version hello isMaster hostInfo getName getUsers getRoles getMongo getDBNames getDBs status conf printReplicationInfo printSecondaryReplicationInfo print printjson dataSize storageSize totalSize totalIndexSize latencyStats ObjectId ISODate Date NumberLong NumberInt'.split(' '));
+  function mongoEffect(code) {
+    const plain = code.replace(/'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"/g, (t) => (/^.\$(?:out|merge).$/.test(t) ? '$out' : "''"));
+    const calls = [...plain.matchAll(/([\w$]+)\s*\(/g)].map((m) => m[1]);
+    const hit = calls.find((n) => /^(?:insert|update|delete|replace|drop|create|rename|remove|save|bulkWrite|findOneAnd|findAndModify|shutdown|kill|grant|revoke|compact|reIndex|convertToCapped|hide|unhide|setProfilingLevel|changeUserPassword)/.test(n));
+    if (hit) return change(`${C(hit)} で、データベースを変える`);
+    if (calls.includes('aggregate') && /\$(?:out|merge)\b/.test(plain)) return change('集計の結果をコレクションに書き込む');
+    if (/^\s*show\s+(?:dbs|databases|collections|tables|users|roles|profile|logs?)\s*;?\s*$/.test(plain)) return READ;
+    return calls.length && calls.every((n) => MONGO_READ.has(n) || n === 'aggregate') ? READ : maybe('実行する内容による');
+  }
+
   const SHOW = /^(?:s|sh|sho|show|l|li|lis|list|ls|g|ge|get)$/; // ip では短く書いてもよい
   const ipSub = (x) => (x.args[0] === undefined || SHOW.test(x.args[0]) ? READ : change('ネットワークの設定を変える'));
 
   const RULES = {
     ...all(READ, `ls, file, stat, du, df, basename, dirname, realpath, readlink, locate, which, whereis, zcat, cat, tac, nl, less, more, head, tail, wc,
       grep, egrep, fgrep, zgrep, cut, tr, paste, join, column, diff, cmp, comm, seq, rev, fold, od, base64, md5sum, sha1sum, sha256sum, sha512sum, jq, printf, echo,
-      ps, top, pgrep, free, uptime, vmstat, lsof, sleep, id, groups, whoami, who, w, last, getfacl, lsblk, blkid, sync,
+      ps, top, pgrep, pstree, free, uptime, vmstat, lsof, sleep, id, groups, whoami, who, w, last, getfacl, lsblk, blkid, sync,
       ping, traceroute, tracepath, netstat, dig, nslookup, host, whois, pwd, printenv, test, [, true, false, type, man, clear, cal, uname, nproc, yes, expr, bc,
       apt search, apt show, apt list, apt depends, apt rdepends, apt policy, apt-get check, apt-cache, apt-cache search, apt-cache show, apt-cache policy, apt-cache depends, apt-cache rdepends,
       systemctl, systemctl status, systemctl is-active, systemctl is-enabled, systemctl is-failed, systemctl list-units, systemctl list-unit-files, systemctl list-timers, systemctl list-dependencies, systemctl cat, systemctl show, systemctl get-default,
       ip, ip monitor,
       git, git status, git log, git diff, git show, git blame, git grep, git rev-parse, git describe, git ls-files, git shortlog, git stash list, git stash show, git remote, git remote show, git remote get-url,
+      docker context, docker context show, docker context ls, docker context inspect, docker compose ls, docker compose top, docker compose images,
+      jps, jstack, jstat, getenforce, pg_isready,
+      svn, svn log, svn diff, svn blame, svn info, svn status, svn cat, svn list,
+      npm, npm list, npm outdated, npm view,
+      kubectl, kubectl get, kubectl describe, kubectl logs, kubectl explain, kubectl events, kubectl diff, kubectl cluster-info, kubectl api-resources, kubectl version, kubectl top, kubectl top pod, kubectl top node,
+      kubectl rollout, kubectl rollout status, kubectl rollout history, kubectl config, kubectl config view, kubectl config current-context, kubectl config get-contexts,
       docker, docker ps, docker logs, docker images, docker inspect, docker stats, docker top, docker info, docker version, docker history,
       docker container, docker container ls, docker container logs, docker image, docker image ls, docker volume, docker volume ls, docker volume inspect, docker network, docker network ls, docker network inspect, docker system, docker system df, docker system info,
       docker compose, docker compose ps, docker compose logs, docker compose config,
@@ -86,6 +144,10 @@
       shutdown, reboot, poweroff, halt, useradd, usermod, userdel, groupadd, groupdel, setfacl, umount, mkswap, swapoff, logger,
       ssh-copy-id, scp,
       git init, git clone, git commit, git pull, git fetch, git checkout, git switch, git restore, git merge, git rebase, git reset, git revert, git cherry-pick, git stash, git stash push, git stash pop, git stash apply, git stash drop, git stash clear, git remote add, git remote remove, git remote set-url, git remote rename, git remote prune,
+      docker update, docker context use, docker compose run, docker compose rm, docker compose kill, setenforce, createdb, dropdb,
+      svn update, svn checkout, svn commit, svn add, svn delete, svn revert, svn switch, svn resolve, svn copy, svn move, svn export, svn cleanup,
+      npm install, npm ci, npm uninstall, npm update, npm init,
+      kubectl edit, kubectl rollout restart, kubectl rollout pause, kubectl rollout resume, kubectl cp, kubectl config use-context, kubectl config set-context,
       docker run, docker stop, docker start, docker restart, docker kill, docker rm, docker rmi, docker pull, docker push, docker build, docker tag, docker login, docker logout, docker rename, docker commit, docker load,
       docker container run, docker container stop, docker container rm, docker container prune, docker image rm, docker image build, docker image prune, docker volume create, docker volume rm, docker volume prune,
       docker network create, docker network rm, docker network connect, docker network disconnect, docker network prune, docker system prune,
@@ -245,20 +307,66 @@ return sedEffect(code);
     mysql: (x) => {
       if (x.has('-V')) return READ;
       const list = x.raws('-e');
-      return list.length && !x.dynamic ? sqlEffect(list.join(';')) : maybe('実行する SQL による');
+      return list.length && !x.dynamic ? sqlEffect(list.join(';'), true) : maybe('実行する SQL による');
     },
     mysqldump: (x) => toFile(x.has('-r') && writes(x.val('-r'), x.raw('-r'))),
-    'redis-cli': (x) => {
-      if (x.has('--rdb')) return change(writes(x.val('--rdb'), x.raw('--rdb')));
-      if (x.has('--pipe', '--eval')) return maybe('送る内容による');
-      if (x.has('--scan', '--bigkeys', '--memkeys', '--hotkeys', '--stat', '--latency', '--latency-history', '--version')) return READ;
-      const name = (x.args[0] || '').toLowerCase();
-      if (name === 'sort') return x.args.some((a) => /^store$/i.test(a)) ? change('並べ替えた結果を別のキーに書き込む') : READ;
-      if (REDIS_READ.has(name)) return READ;
-      if (REDIS_WRITE.has(name)) return change(`Redis のデータや状態を変える（${C(name.toUpperCase())}）`);
-      if (REDIS_SUB[name] && x.args[1]) return REDIS_SUB[name].test(x.args[1]) ? READ : change('Redis の設定や状態を変える');
-      return maybe('実行する Redis のコマンドによる');
+    'redis-cli': (x) => redisEffect(x, 'Redis'),
+    'valkey-cli': (x) => redisEffect(x, 'Valkey'),
+    mysqladmin: (x) => (/^(?:status|extended-status|ping|processlist|proc|variables|version)$/.test(x.args[0] || '') || x.has('-V') ? READ : x.args.length ? change('サーバーの状態やデータベースを変える') : maybe('指定する操作による')),
+    psql: (x) => {
+      const out = x.has('-o') && writes(x.val('-o'), x.raw('-o'));
+      const list = x.raws('-c');
+      if (x.has('-l', '-V') && !list.length) return toFile(out);
+      if (x.has('-f') || !list.length || x.dynamic) return maybe('実行する SQL による');
+      return worst(list.map(psqlEffect).concat(out ? change(out) : READ));
     },
+    pg_dump: (x) => toFile(x.has('-f') && writes(x.val('-f'), x.raw('-f'))),
+    pg_dumpall: (x) => toFile(x.has('-f') && writes(x.val('-f'), x.raw('-f'))),
+    pg_restore: (x) => (x.has('-l') ? READ : x.has('-d') ? change('データベースに、データや定義を入れる', x.has('-c') && '今あるものを消す') : toFile(x.has('-f') && writes(x.val('-f'), x.raw('-f')))),
+    sqlite3: (x) => {
+      const list = [...x.raws('-cmd'), ...x.args.slice(1)];
+      if (x.has('-version')) return READ;
+      if (x.has('-init') || !list.length || x.dynamic) return x.has('-readonly') ? READ : maybe('実行する SQL による');
+      const e = worst(list.map(liteEffect));
+      return x.has('-readonly') && e.level === 'change' && !/ファイル/.test(e.what.join('')) ? READ : e;
+    },
+    sqlplus: (x) => (x.has('-V', '-H') ? READ : maybe('実行する SQL による')),
+    mongosh: (x) => {
+      const list = [...x.raws('--eval')];
+      if (x.has('--version')) return READ;
+      return list.length && !x.has('-f') && !x.has('--shell') && x.args.length < 2 && !x.dynamic ? worst(list.map(mongoEffect)) : maybe('実行する内容による');
+    },
+    mongodump: (x) => {
+      if (x.has('--archive')) return toFile(x.val('--archive') && writes(x.val('--archive'), x.raw('--archive')));
+      return x.has('-o') ? toFile(writes(x.val('-o'), x.raw('-o'))) : change('ディレクトリ dump に書き込む');
+    },
+    mongorestore: (x) => (x.has('--dryRun') ? READ : change('データベースにデータを入れる', x.has('--drop') && '同じ名前のコレクションを消す')),
+    jmap: (x) => (x.has('-dump:') ? change('ヒープの中身を書き出したファイルを作る') : READ),
+    jinfo: (x) => (x.raws('-flag').some((v) => /[=+-]/.test(v)) ? change('動いている Java の設定を変える') : READ),
+    jcmd: (x) => {
+      const cmd = x.args[1] || '';
+      if (!cmd || /^(?:help|Thread\.print|GC\.(?:heap_info|class_histogram|finalizer_info)|VM\.(?:flags|system_properties|command_line|version|uptime|info|classloader_stats|metaspace)|JFR\.check)$/.test(cmd)) return x.has('-f') ? maybe('送る命令による') : READ;
+      if (/^(?:GC\.heap_dump|JFR\.dump|JFR\.stop)$/.test(cmd)) return change('ファイルを作る');
+      return /^(?:GC\.run|VM\.set_flag|JFR\.start|VM\.log)$/.test(cmd) ? change('動いている Java の状態を変える') : maybe('送る命令による');
+    },
+    mvn: (x) => {
+      if (x.has('-v')) return READ;
+      const has = (re) => x.args.some((a) => re.test(a));
+      const what = [has(/^clean$/) && '前に作ったものを消す', has(/^(?:compile|test-compile|test|package|verify|install|deploy|integration-test)$/) && '作ったファイルを書き込む', has(/^install$/) && '自分のマシンのリポジトリに入れる', has(/^deploy$/) && '共有のリポジトリに送る'].filter(Boolean);
+      return what.length ? change(...what) : maybe('必要なライブラリを取ってくることがある。ほかは動かす作業による');
+    },
+    'npm run': (x) => (x.args.length ? maybe('スクリプトの内容による') : READ),
+    'npm start': () => maybe('スクリプトの内容による'),
+    'npm test': () => maybe('スクリプトの内容による'),
+    'npm audit': (x) => (x.args[0] === 'fix' || x.has('--fix') ? change('パッケージを入れ替える') : READ),
+    npx: () => maybe('動かすコマンドによる'),
+    node: (x) => (x.has('-v', '-c') ? READ : maybe('プログラムの内容による')),
+    'svn merge': (x) => (x.has('--dry-run') ? READ : change()),
+    route: (x) => (x.args.length ? change('通信の経路を変える') : READ),
+    ...Object.fromEntries(['apply', 'create', 'delete', 'scale', 'rollout undo'].map((n) => [`kubectl ${n}`, (x) => (x.has('--dry-run') && x.raw('--dry-run') !== 'none' ? READ : change())])),
+    'kubectl exec': (x) => (x.nested ? PASS : maybe('中で動かすコマンドによる')),
+    'kubectl port-forward': () => maybe('つないだあとの操作による'),
+    'docker compose cp': (x) => (x.args[1] === '-' ? READ : change()),
     java: (x) => (x.has('-version', '--version') ? READ : maybe('プログラムの内容による')),
 
     // ---- シェル ----

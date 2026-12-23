@@ -51,6 +51,7 @@ ncurses-bin
 net-tools
 netcat-openbsd
 nftables
+openjdk-17-jdk-headless
 openjdk-21-jre-headless
 openssh-client
 openssh-server
@@ -59,6 +60,7 @@ parted
 passwd
 patch
 plocate
+postgresql-client-16
 procps
 psmisc
 python3-dnf
@@ -66,6 +68,8 @@ redis-tools
 rpm
 rsync
 sed
+selinux-utils
+sqlite3
 ssh
 strace
 sudo

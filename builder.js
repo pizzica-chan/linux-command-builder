@@ -15,7 +15,7 @@
   // 引用符がなくても、書いたままの文字になるもの。日本語などの文字も、引用符は要らない
   const SAFE = /^[\w@%+=:,./^\u0080-\u2fff\u3001-\uffff-]+$/;
   // 値の中の * や $ を、シェルに置き換えさせない種類
-  const LITERAL = new Set(['pattern', 'patterns', 'script', 'sql', 'sed', 'awk', 'jq', 'trset']);
+  const LITERAL = new Set(['pattern', 'patterns', 'script', 'code', 'sql', 'sed', 'awk', 'jq', 'trset']);
   const GLOBBED = new Set(['path', 'remote']);
 
   function literal(value, not) {

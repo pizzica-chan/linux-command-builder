@@ -372,6 +372,13 @@
       -e --extend | 詳しい情報も表示する
       -c --continuous | 1 秒ごとに表示し続ける
     `,
+    say: (x) => {
+      const old = '（古いコマンド。今は ss や ip を使う）';
+      if (x.has('-r')) return `通信の経路の一覧を表示する${old}`;
+      if (x.has('-i') || x.has('-s')) return `${x.has('-i') ? 'ネットワークの口' : 'プロトコル（TCP など）'}ごとの統計を表示する${old}`;
+      const p = [x.has('-t') && 'TCP', x.has('-u') && 'UDP'].filter(Boolean).join(' と ');
+      return `${p ? `${p} の` : 'ネットワークの'}${x.has('-l') ? '、待ち受けているポート' : x.has('-a') ? '接続と、待ち受けているポート' : 'つながっている接続'}を表示する${x.has('-p') ? '。使っているプロセスも表示する' : ''}${old}`;
+    },
   });
   add('ifconfig', { cat: 'net', sum: 'ネットワークの口の設定を表示する。または、変える（古いコマンド。今は ip を使う）', args: '口? 設定*', opts: '* -a | 止まっているものも表示する\n-s | 短い形で表示する' });
   add('dig', {
@@ -439,6 +446,7 @@
       -G =秒数:num | {v} 秒ごとに、次のファイルに書く
     `,
   });
+  add('route', { cat: 'net', sum: '通信の経路の一覧を表示する。または、変える（古いコマンド。今は ip route を使う）', args: '操作? 設定*', opts: '* -n --numeric | 名前に直さず、数字のアドレスで表示する\n-e --extend | netstat と同じ形で表示する\n-v --verbose | 詳しい情報を表示する\n-V --version | 版を表示する', say: (x) => (x.args.length ? ({ add: '通信の経路を加える', del: '通信の経路を消す' }[x.rawArg(0)] || null) : `通信の経路の一覧を表示する${x.has('-n') ? '（数字のアドレスで）' : ''}`) });
   add('hostname', { cat: 'net', sum: 'このマシンの名前を表示する。または、変える', args: '新しい名前?', opts: '* -I --all-ip-addresses | このマシンの IP アドレスをすべて表示する\n* -f --fqdn --long | ドメインまで含めた名前を表示する\n-s --short | 最初の . までの短い名前を表示する\n-d --domain | ドメインの名前を表示する\n-i --ip-address | ホスト名に当たる IP アドレスを表示する', say: (x) => (x.arg(0) ? `このマシンの名前を ${x.arg(0)} に変える` : x.has('-I') ? 'このマシンの IP アドレスをすべて表示する' : 'このマシンの名前を表示する') });
   add('hostnamectl', { cat: 'net', sum: 'このマシンの名前などを表示する。または、変える', args: '操作? 名前?', opts: '--static | 固定の名前を対象にする\n--pretty | 表示用の名前（空白や記号も使える）を対象にする\n--transient | 一時的な名前を対象にする' });
   add('ufw', { cat: 'net', noman: true, sum: 'ファイアウォール（通信を通すか止めるかの設定）を操作する', args: '操作 その他*', opts: '', say: (x) => ({ status: 'ファイアウォールの設定を表示する', enable: 'ファイアウォールを働かせる', disable: 'ファイアウォールを止める', reload: 'ファイアウォールの設定を読み直す', allow: `${x.args.slice(1).join(' ')} の通信を通す`, deny: `${x.args.slice(1).join(' ')} の通信を止める` }[x.rawArg(0)] || null) });
