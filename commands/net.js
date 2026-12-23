@@ -163,7 +163,8 @@
       const h = x.arg(0) || '別のマシン';
       if (x.nested) return `${h} につないで、次のコマンドを実行する`;
       if (x.has('-N')) return `${h} につないで、ポートの転送だけをする${x.vals('-L').length === 1 ? `（${x.val('-L')}）` : ''}`;
-      return `${h} につないで、操作できるようにする`;
+      const via = [x.has('-L') && `手元のポートを、つないだ先から見た場所へ転送する（${x.vals('-L').join('、')}）`, x.has('-R') && `つないだ先のポートを、手元から見た場所へ転送する（${x.vals('-R').join('、')}）`, x.has('-D') && `手元のポート ${x.val('-D')} を、つないだ先を通る SOCKS の入り口にする`].filter(Boolean);
+      return `${h} につないで、操作できるようにする${via.length ? `。つないでいる間、${via.join('。また、')}` : ''}`;
     },
   });
   add('scp', {
@@ -180,7 +181,7 @@
     `,
     say: (x) => `${x.join(x.role('コピー元')) || 'ファイル'} を${x.has('-r') ? '、中身ごと' : ''} ${x.role('コピー先')[0] || '指定した場所'} へ、ネットワーク越しにコピーする`,
   });
-  add('sftp', { cat: 'net', sum: '別のマシンにつないで、ファイルを送ったり受け取ったりする（対話しながら使う）', args: 'つなぐ先:host', opts: `${SSH_COMMON}
+  add('sftp', { say: (x) => (x.args.length ? `${x.arg(0)} につないで、ファイルを送ったり受け取ったりする${x.has('-b') ? `（${x.val('-b')} に書いた操作をする）` : '（対話しながら使う）'}` : null), cat: 'net', sum: '別のマシンにつないで、ファイルを送ったり受け取ったりする（対話しながら使う）', args: 'つなぐ先:host', opts: `${SSH_COMMON}
       * -P =ポート:num | ポート {v} につなぐ
       * -b =ファイル:path | 対話する代わりに、{v} に書いた操作をする
       -r | ディレクトリを中身ごと扱う` });
@@ -205,7 +206,7 @@
     `,
     say: (x) => (x.has('-R') ? `known_hosts に記録した、${x.val('-R')} の鍵を消す` : x.has('-l') ? `${x.val('-f') || '鍵'} の指紋を表示する` : x.has('-p') ? `${x.val('-f') || '秘密鍵'} のパスフレーズを変える` : x.has('-y') ? '秘密鍵から、公開鍵を作って表示する' : null),
   });
-  add('ssh-copy-id', { cat: 'net', sum: '自分の公開鍵を別のマシンに登録する（次からパスワードなしでつなげる）', args: 'つなぐ先:host', opts: '* -i [=鍵:path] | 公開鍵 {v} を登録する\n* -p =ポート:num | ポート {v} につなぐ\n-f | もう登録してあるかを確かめない\n-n | 実際には登録せず、登録するはずの鍵を表示する\n-o =設定 | ssh の設定 {v} を指定する', valueNext: ['-i'] });
+  add('ssh-copy-id', { say: (x) => (x.args.length ? `公開鍵${x.val('-i') ? ` ${x.val('-i')} ` : ''}を ${x.arg(0)} に登録する（次からパスワードなしでつなげる）` : null), cat: 'net', sum: '自分の公開鍵を別のマシンに登録する（次からパスワードなしでつなげる）', args: 'つなぐ先:host', opts: '* -i [=鍵:path] | 公開鍵 {v} を登録する\n* -p =ポート:num | ポート {v} につなぐ\n-f | もう登録してあるかを確かめない\n-n | 実際には登録せず、登録するはずの鍵を表示する\n-o =設定 | ssh の設定 {v} を指定する', valueNext: ['-i'] });
   add('ssh-add', { cat: 'net', sum: '秘密鍵を、認証エージェント（鍵を覚えておくもの）に登録する', args: '鍵:path*', opts: '* -l | 登録してある鍵の指紋を表示する\n* -d | 登録から外す\n* -D | すべての鍵を登録から外す\n-L | 登録してある公開鍵を表示する\n-t =時間 | {v} たったら登録から外す' });
 
   add('rsync', {
@@ -292,7 +293,7 @@
     `,
     say: (x) => `${x.arg(0) || '相手のマシン'} に届くかと、返事が来るまでの時間を${x.has('-c') ? `、${x.val('-c')} 回送って` : ''}調べる${x.has('-c', '-w') ? '' : '（Ctrl+C で終わる）'}`,
   });
-  add('traceroute', { cat: 'net', sum: '相手のマシンまでに通る機器を順に表示する', args: '相手:host 大きさ?', man: 'traceroute.db traceroute', opts: '* -n | アドレスを名前に変えない（速くなる）\n* -m =数:num | {v} 台先まで調べる\n-I --icmp | ICMP を使う\n-T --tcp | TCP を使う\n-p =ポート:num | ポート {v} を使う\n-w =秒数 | 返事を {v} 秒まで待つ\n-q =回数:num | 1 台ごとに {v} 回送る' });
+  add('traceroute', { say: (x) => (x.args.length ? `${x.arg(0)} までに通る機器を順に表示する` : null), cat: 'net', sum: '相手のマシンまでに通る機器を順に表示する', args: '相手:host 大きさ?', man: 'traceroute.db traceroute', opts: '* -n | アドレスを名前に変えない（速くなる）\n* -m =数:num | {v} 台先まで調べる\n-I --icmp | ICMP を使う\n-T --tcp | TCP を使う\n-p =ポート:num | ポート {v} を使う\n-w =秒数 | 返事を {v} 秒まで待つ\n-q =回数:num | 1 台ごとに {v} 回送る' });
   add('tracepath', { cat: 'net', sum: '相手のマシンまでに通る機器を順に表示する（管理者でなくても使える）', args: '相手:host', opts: '* -n | アドレスを名前に変えない\n-m =数:num | {v} 台先まで調べる\n-b | 名前とアドレスの両方を表示する' });
 
   add('ip', {
@@ -394,10 +395,15 @@
       -f =ファイル:path | 調べるものを {v} から読む
     `,
     argNote: (v) => (/^@/.test(v) ? 'このサーバーに問い合わせる' : /^(A|AAAA|MX|NS|TXT|CNAME|SOA|PTR|SRV|CAA|ANY|DS|DNSKEY)$/i.test(v) ? ({ A: '記録の種類。IPv4 アドレス', AAAA: '記録の種類。IPv6 アドレス', MX: '記録の種類。メールのサーバー', NS: '記録の種類。この名前を管理するサーバー', TXT: '記録の種類。文字の情報（SPF など）', CNAME: '記録の種類。別名', SOA: '記録の種類。管理の情報', PTR: '記録の種類。アドレスから引く名前', SRV: '記録の種類。サービスの場所', CAA: '記録の種類。証明書を出してよい認証局', ANY: '記録の種類。すべて', DS: '記録の種類。DNSSEC の鍵の情報', DNSKEY: '記録の種類。DNSSEC の公開鍵' }[v.toUpperCase()]) : null),
-    say: (x) => (x.has('-x') ? `IP アドレス ${x.val('-x')} の名前を DNS に問い合わせて調べる` : null),
+    say: (x) => (x.has('-x') ? `IP アドレス ${x.val('-x')} の名前を DNS に問い合わせて調べる` : (() => {
+      const at = x.args.filter((a) => a.startsWith('\u0001@'));
+      const type = x.texts.map((w) => w.value).find((v) => /^(?:A|AAAA|MX|NS|TXT|CNAME|SOA|PTR|SRV|CAA|ANY|DS|DNSKEY)$/i.test(v)) || x.raw('-t');
+      const names = x.args.filter((a, k) => !at.includes(a) && x.rawArg(k) !== type);
+      return names.length ? `${x.join(names)} の${type ? ` ${x.code(type)} の記録` : 'IP アドレス'}を DNS に問い合わせて調べる${at.length ? `（聞く相手は ${x.code(at[0].replace(/[\u0001\u0002@]/g, ''))}）` : ''}` : null;
+    })()),
   });
-  add('nslookup', { cat: 'net', sum: 'DNS に問い合わせて、名前や IP アドレスを調べる', args: '調べるもの? サーバー?', style: 'long', looseDash: true, opts: '* -type -query =種類 | {v} の種類の記録を調べる\n-debug | 詳しい情報を表示する' });
-  add('host', { cat: 'net', sum: 'DNS に問い合わせて、名前や IP アドレスを調べる', args: '調べるもの サーバー?', opts: '* -t =種類 | {v} の種類の記録を調べる\n* -a | 詳しい情報をすべて表示する\n-v | 詳しく表示する\n-W =秒数:num | 返事を {v} 秒まで待つ' });
+  add('nslookup', { say: (x) => (x.args.length ? `${x.arg(0)} の${x.has('-type') ? ` ${x.val('-type')} の記録` : '名前や IP アドレス'}を DNS で調べる${x.args.length > 1 ? `（聞く相手は ${x.arg(1)}）` : ''}` : null), cat: 'net', sum: 'DNS に問い合わせて、名前や IP アドレスを調べる', args: '調べるもの? サーバー?', style: 'long', looseDash: true, opts: '* -type -query =種類 | {v} の種類の記録を調べる\n-debug | 詳しい情報を表示する' });
+  add('host', { say: (x) => (x.args.length ? `${x.arg(0)} の${x.has('-t') ? ` ${x.val('-t')} の記録` : '名前や IP アドレス'}を DNS で調べる${x.args.length > 1 ? `（聞く相手は ${x.arg(1)}）` : ''}` : null), cat: 'net', sum: 'DNS に問い合わせて、名前や IP アドレスを調べる', args: '調べるもの サーバー?', opts: '* -t =種類 | {v} の種類の記録を調べる\n* -a | 詳しい情報をすべて表示する\n-v | 詳しく表示する\n-W =秒数:num | 返事を {v} 秒まで待つ' });
   add('nc ncat netcat', {
     cat: 'net',
     sum: 'TCP や UDP で、つないだり待ち受けたりして、データをやり取りする',
@@ -422,6 +428,7 @@
   });
   add('telnet', { cat: 'net', noman: true, sum: '相手のマシンのポートにつなぐ（暗号化しない。つながるかを調べるのによく使う）', args: '相手:host? ポート?', opts: '' });
   add('tcpdump', {
+    say: (x) => (x.has('-r') ? `${x.val('-r')} に保存したパケット` : `${x.has('-i') ? `${x.raw('-i') === 'any' ? 'すべての口' : x.val('-i')} を` : ''}流れているパケット`) + (x.args.length ? `のうち、${x.code(x.texts.map((w) => w.value).join(' '))} に合うもの` : '') + (x.has('-w') ? `を ${x.val('-w')} に保存する` : 'を表示する') + (x.has('-c') ? `（${x.val('-c')} 個で終わる）` : '') + (x.has('-r') ? '' : '（管理者の権限が要る）'),
     cat: 'net',
     sum: '流れているパケットを表示する（管理者の権限が要る）',
     args: '条件:raw*',
@@ -448,7 +455,7 @@
   });
   add('route', { cat: 'net', sum: '通信の経路の一覧を表示する。または、変える（古いコマンド。今は ip route を使う）', args: '操作? 設定*', opts: '* -n --numeric | 名前に直さず、数字のアドレスで表示する\n-e --extend | netstat と同じ形で表示する\n-v --verbose | 詳しい情報を表示する\n-V --version | 版を表示する', say: (x) => (x.args.length ? ({ add: '通信の経路を加える', del: '通信の経路を消す' }[x.rawArg(0)] || null) : `通信の経路の一覧を表示する${x.has('-n') ? '（数字のアドレスで）' : ''}`) });
   add('hostname', { cat: 'net', sum: 'このマシンの名前を表示する。または、変える', args: '新しい名前?', opts: '* -I --all-ip-addresses | このマシンの IP アドレスをすべて表示する\n* -f --fqdn --long | ドメインまで含めた名前を表示する\n-s --short | 最初の . までの短い名前を表示する\n-d --domain | ドメインの名前を表示する\n-i --ip-address | ホスト名に当たる IP アドレスを表示する', say: (x) => (x.arg(0) ? `このマシンの名前を ${x.arg(0)} に変える` : x.has('-I') ? 'このマシンの IP アドレスをすべて表示する' : 'このマシンの名前を表示する') });
-  add('hostnamectl', { cat: 'net', sum: 'このマシンの名前などを表示する。または、変える', args: '操作? 名前?', opts: '--static | 固定の名前を対象にする\n--pretty | 表示用の名前（空白や記号も使える）を対象にする\n--transient | 一時的な名前を対象にする' });
+  add('hostnamectl', { say: (x) => (x.rawArg(0) === 'set-hostname' || x.rawArg(0) === 'hostname' ? (x.args.length > 1 ? `このマシンの名前を ${x.arg(1)} に変える` : 'このマシンの名前を表示する') : !x.args.length || x.rawArg(0) === 'status' ? 'このマシンの名前や OS などの情報を表示する' : null), cat: 'net', sum: 'このマシンの名前などを表示する。または、変える', args: '操作? 名前?', opts: '--static | 固定の名前を対象にする\n--pretty | 表示用の名前（空白や記号も使える）を対象にする\n--transient | 一時的な名前を対象にする' });
   add('ufw', { cat: 'net', noman: true, sum: 'ファイアウォール（通信を通すか止めるかの設定）を操作する', args: '操作 その他*', opts: '', say: (x) => ({ status: 'ファイアウォールの設定を表示する', enable: 'ファイアウォールを働かせる', disable: 'ファイアウォールを止める', reload: 'ファイアウォールの設定を読み直す', allow: `${x.args.slice(1).join(' ')} の通信を通す`, deny: `${x.args.slice(1).join(' ')} の通信を止める`, reject: `${x.args.slice(1).join(' ')} の通信を断る（相手に知らせる）`, limit: `${x.args.slice(1).join(' ')} の通信を通す。ただし、短い間に何度もつないでくる相手は止める`, delete: `ルール ${x.args.slice(1).join(' ')} を消す`, reset: 'ルールをすべて消して、ファイアウォールを止める（入れたばかりの状態に戻す）', default: `ルールに当てはまらないとき、${{ incoming: '外から入る', outgoing: '外へ出る', routed: 'このマシンを通り抜ける' }[x.rawArg(2)] || '外から入る'}通信を、${{ allow: '通す', deny: '止める', reject: '断る（相手に知らせる）' }[x.rawArg(1)] || `${x.arg(1)} にする`}` }[x.rawArg(0)] || null) });
   add('firewall-cmd', {
     cat: 'net',

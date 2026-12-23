@@ -239,7 +239,7 @@
       -b --bytes | バイト単位で表示する
     `,
   });
-  add('uptime', { cat: 'process', sum: '起動してからの時間と、負荷の平均を表示する', args: '', opts: '* -p --pretty | 起動してからの時間だけを読みやすい形で表示する\n* -s --since | 起動した日時を表示する' });
+  add('uptime', { say: (x) => (x.has('-p') ? '起動してからの時間を表示する' : x.has('-s') ? '起動した日時を表示する' : null), cat: 'process', sum: '起動してからの時間と、負荷の平均を表示する', args: '', opts: '* -p --pretty | 起動してからの時間だけを読みやすい形で表示する\n* -s --since | 起動した日時を表示する' });
   add('vmstat', { cat: 'process', sum: 'メモリ、ディスク、CPU の様子を表示する', args: '間隔の秒数:num? 回数:num?', opts: '* -S --unit =単位 | {v} の単位で表示する（m や M など）\n-a --active | 使っているメモリと、使っていないメモリの量を表示する\n-d --disk | ディスクの統計を表示する\n-s --stats | いろいろな数の一覧を表示する\n-w --wide | 幅を広く表示する\n-t --timestamp | 日時も表示する', say: (x) => (x.has('-s') ? 'メモリや CPU などのいろいろな数の一覧を表示する' : `${x.has('-d') ? 'ディスクの統計' : 'メモリ、ディスク、CPU の様子'}を${x.arg(0) ? `${x.arg(0)} 秒ごとに${x.arg(1) ? ` ${x.arg(1)} 回` : ''}` : ''}表示する${x.arg(0) && !x.arg(1) ? '（Ctrl+C で終わる）' : ''}`) });
   add('lsof', {
     cat: 'process',
@@ -453,7 +453,7 @@
       return x.args.length ? `${x.arg(0)} の中身を${who} cron の予定にする（今の予定は置き換わる）` : null;
     },
   });
-  add('at', { cat: 'service', sum: '決まった日時に 1 回だけ、コマンドを動かす予定を入れる', args: '日時+', opts: '* -f =ファイル:path | 動かすコマンドを {v} から読む\n* -l | 予定の一覧を表示する\n-d | 予定を消す\n-m | 終わったらメールで知らせる\n-t =日時 | {v}（[[CC]YY]MMDDhhmm[.ss] の形）に動かす' });
+  add('at', { say: (x) => (x.args.length && !x.has('-l', '-d') ? `${x.code(x.texts.map((w) => w.value).join(' '))} に 1 回だけ、コマンドを動かす予定を入れる${x.has('-f') ? `（動かすものは ${x.val('-f')} から読む）` : ''}` : null), cat: 'service', sum: '決まった日時に 1 回だけ、コマンドを動かす予定を入れる', args: '日時+', opts: '* -f =ファイル:path | 動かすコマンドを {v} から読む\n* -l | 予定の一覧を表示する\n-d | 予定を消す\n-m | 終わったらメールで知らせる\n-t =日時 | {v}（[[CC]YY]MMDDhhmm[.ss] の形）に動かす' });
   add('dmesg', {
     cat: 'service',
     sum: 'カーネルのメッセージを表示する',
@@ -572,12 +572,12 @@
   add('userdel', { cat: 'user', sum: 'ユーザーを消す', args: 'ユーザー', opts: '* -r --remove | ホームディレクトリとメールも消す\n-f --force | ログインしているときなども消す', say: (x) => `ユーザー ${x.arg(0) || ''} を消す${x.has('-r') ? '。ホームディレクトリの中身も消す' : '（ホームディレクトリは残る）'}` });
   add('groupadd', { cat: 'user', sum: 'グループを作る', args: 'グループ', opts: '* -g --gid =番号:num | グループの番号を {v} にする\n-r --system | システム用のグループにする\n-f --force | もうあるときも、エラーにしない' });
   add('groupdel', { cat: 'user', sum: 'グループを消す', args: 'グループ', opts: '' });
-  add('passwd', { cat: 'user', sum: 'パスワードを変える（ユーザーを書かないと自分の）', args: 'ユーザー?', opts: '* -l --lock | パスワードでログインできないようにする\n* -u --unlock | -l を取り消す\n* -e --expire | 次のログインで、パスワードを変えさせる\n* -S --status | パスワードの状態を表示する\n-d --delete | パスワードをなくす' });
+  add('passwd', { say: (x) => { const who = x.args.length ? `ユーザー ${x.arg(0)}` : '自分'; return x.has('-l') ? `${who} が、パスワードでログインできないようにする` : x.has('-u') ? `${who} が、またパスワードでログインできるようにする` : x.has('-e') ? `${who} が、次のログインでパスワードを変えるようにする` : x.has('-d') ? `${who} のパスワードをなくす` : x.has('-S') ? `${who} のパスワードの状態を表示する` : `${who} のパスワードを変える`; }, cat: 'user', sum: 'パスワードを変える（ユーザーを書かないと自分の）', args: 'ユーザー?', opts: '* -l --lock | パスワードでログインできないようにする\n* -u --unlock | -l を取り消す\n* -e --expire | 次のログインで、パスワードを変えさせる\n* -S --status | パスワードの状態を表示する\n-d --delete | パスワードをなくす' });
   add('chage', { cat: 'user', sum: 'パスワードの期限を変える', args: 'ユーザー', opts: '* -l --list | 今の期限の設定を表示する\n* -M --maxdays =日数:num | パスワードを使える日数を {v} 日までにする\n-m --mindays =日数:num | 次に変えられるまでの日数を {v} 日にする\n-W --warndays =日数:num | 期限の {v} 日前から知らせる\n-E --expiredate =日付 | {v} で、このユーザーを使えなくする\n-d --lastday =日付 | 最後にパスワードを変えた日を {v} にする（0 なら、次のログインで変えさせる）\n-I --inactive =日数:num | パスワードの期限が切れてから {v} 日で使えなくする', say: (x) => (x.has('-l') ? `ユーザー ${x.arg(0) || ''} のパスワードの期限を表示する` : x.arg(0) ? `ユーザー ${x.arg(0)} のパスワードの期限を変える` : null) });
-  add('id', { cat: 'user', sum: 'ユーザーとグループの番号と名前を表示する', args: 'ユーザー*', opts: '* -u --user | ユーザーの番号だけを表示する\n* -g --group | 主なグループの番号だけを表示する\n* -G --groups | 入っているグループの番号をすべて表示する\n* -n --name | 番号の代わりに名前を表示する（-u、-g、-G と一緒に使う）\n-r --real | 実効ではなく実際の番号を表示する' });
+  add('id', { say: (x) => { const who = x.args.length ? `ユーザー ${x.join(x.args)}` : '自分'; return x.has('-G') ? `${who} が入っているグループの${x.has('-n') ? '名前' : '番号'}をすべて表示する` : x.has('-g') ? `${who} の主なグループの${x.has('-n') ? '名前' : '番号'}を表示する` : x.has('-u') ? `${who} の${x.has('-n') ? '名前' : 'ユーザー番号'}を表示する` : `${who} の、ユーザーとグループの番号と名前を表示する`; }, cat: 'user', sum: 'ユーザーとグループの番号と名前を表示する', args: 'ユーザー*', opts: '* -u --user | ユーザーの番号だけを表示する\n* -g --group | 主なグループの番号だけを表示する\n* -G --groups | 入っているグループの番号をすべて表示する\n* -n --name | 番号の代わりに名前を表示する（-u、-g、-G と一緒に使う）\n-r --real | 実効ではなく実際の番号を表示する' });
   add('getenforce', { cat: 'user', sum: 'SELinux（アクセスを厳しく制限する仕組み）が、働いているかを表示する', args: '', opts: '' });
   add('setenforce', { cat: 'user', sum: 'SELinux の制限を次に起動するまで切り替える（1 で制限する、0 で記録だけにする）', args: '状態', opts: '' });
-  add('groups', { cat: 'user', sum: '入っているグループの名前を表示する', args: 'ユーザー*', opts: '' });
+  add('groups', { say: (x) => `${x.args.length ? `ユーザー ${x.join(x.args)}` : '自分'} が入っているグループの名前を表示する`, cat: 'user', sum: '入っているグループの名前を表示する', args: 'ユーザー*', opts: '' });
   add('whoami', { cat: 'user', sum: '今のユーザーの名前を表示する', args: '', opts: '' });
   add('who', { cat: 'user', sum: '今ログインしている人の一覧を表示する', args: 'ファイル:path*', opts: '* -b --boot | 最後に起動した日時を表示する\n-H --heading | 見出しを付ける\n-a --all | いろいろな情報をすべて表示する\n-r --runlevel | 今のランレベルを表示する\n-q --count | 名前と人数だけを表示する' });
   add('w', { cat: 'user', sum: 'ログインしている人と、その人が何を動かしているかを表示する', args: 'ユーザー?', opts: '-h --no-header | 見出しを表示しない\n-s --short | 短い形で表示する\n-i --ip-addr | ホスト名の代わりに IP アドレスを表示する' });
@@ -610,10 +610,10 @@
       -U --uuid =UUID | UUID が {v} のものをつなげる
       -n --no-mtab | /etc/mtab に書かない
     `,
-    say: (x) => (x.has('-a') ? '/etc/fstab に書いてあるものをすべてつなげる' : x.args.length === 2 ? `${x.arg(0)} を ${x.arg(1)} につなげて、使えるようにする` : x.args.length ? `${x.arg(0)} を/etc/fstab の設定に従ってつなげる` : '今つなげてあるファイルシステムの一覧を表示する'),
+    say: (x) => (/(?:^|,)remount(?:,|$)/.test(x.raw('-o') || '') && x.args.length ? `${x.arg(x.args.length - 1)} を外さずに、設定 ${x.val('-o')} でつなげ直す` : x.has('-a') ? '/etc/fstab に書いてあるものをすべてつなげる' : x.args.length === 2 ? `${x.arg(0)} を ${x.arg(1)} につなげて、使えるようにする` : x.args.length ? `${x.arg(0)} を、/etc/fstab の設定に従ってつなげる` : '今つなげてあるファイルシステムの一覧を表示する'),
   });
-  add('umount', { cat: 'disk', sum: 'つなげたディスクなどを外す', args: 'デバイスか場所:path*', opts: '* -l --lazy | 今すぐ見えなくして、使っているものがなくなってから外す\n* -f --force | 応答しない NFS などを無理に外す\n-a --all | つなげてあるものをすべて外す\n-R --recursive | その下につなげてあるものも外す\n-v --verbose | 詳しい情報を表示する' });
-  add('lsblk', { cat: 'disk', sum: 'ディスクとパーティションの一覧を表示する', args: 'デバイス:path*', opts: '* -f --fs | ファイルシステムの種類や UUID を表示する\n* -o --output =項目 | 表示する項目を {v} にする\n* -p --paths | 名前を /dev/ から始まる形で表示する\n-a --all | 空のデバイスなども表示する\n-d --nodeps | パーティションを表示しない\n-l --list | 木の形ではなく、一覧の形で表示する\n-n --noheadings | 見出しを表示しない\n-b --bytes | 大きさをバイトで表示する\n-J --json | JSON の形で表示する\n-m --perms | 所有者や権限を表示する\n-P --pairs | 名前="値" の形で表示する' });
+  add('umount', { say: (x) => (x.has('-a') ? 'つなげてあるものを、すべて外す' : x.args.length ? `${x.join(x.args)} につなげたディスクなどを外す${x.has('-l') ? '（使っているものがなくなってから）' : x.has('-f') ? '（応答がなくても無理に）' : ''}` : null), cat: 'disk', sum: 'つなげたディスクなどを外す', args: 'デバイスか場所:path*', opts: '* -l --lazy | 今すぐ見えなくして、使っているものがなくなってから外す\n* -f --force | 応答しない NFS などを無理に外す\n-a --all | つなげてあるものをすべて外す\n-R --recursive | その下につなげてあるものも外す\n-v --verbose | 詳しい情報を表示する' });
+  add('lsblk', { say: (x) => `${x.args.length ? `${x.join(x.args)} の` : 'ディスクと'}パーティションの一覧を${x.has('-f') ? '、ファイルシステムの種類や UUID も付けて' : ''}表示する`, cat: 'disk', sum: 'ディスクとパーティションの一覧を表示する', args: 'デバイス:path*', opts: '* -f --fs | ファイルシステムの種類や UUID を表示する\n* -o --output =項目 | 表示する項目を {v} にする\n* -p --paths | 名前を /dev/ から始まる形で表示する\n-a --all | 空のデバイスなども表示する\n-d --nodeps | パーティションを表示しない\n-l --list | 木の形ではなく、一覧の形で表示する\n-n --noheadings | 見出しを表示しない\n-b --bytes | 大きさをバイトで表示する\n-J --json | JSON の形で表示する\n-m --perms | 所有者や権限を表示する\n-P --pairs | 名前="値" の形で表示する' });
   add('blkid', { cat: 'disk', sum: 'ディスクの UUID やファイルシステムの種類を表示する', args: 'デバイス:path*', opts: '* -s --match-tag =項目 | 項目 {v} だけを表示する\n* -o --output =形{full:すべて;value:値だけ;device:デバイスの名前だけ;list:表の形;export:名前=値の形} | {v} の形で表示する\n-U --uuid =UUID | UUID が {v} のデバイスを探す\n-L --label =ラベル | ラベルが {v} のデバイスを探す' });
   add('fdisk', { cat: 'disk', sum: 'ディスクのパーティションを対話しながら変える', args: 'デバイス:path*', opts: '* -l --list | 変えずに、パーティションの一覧を表示する\n-u --units [=単位] | {v} の単位で表示する\n-x --list-details | -l より詳しく表示する', say: (x) => (x.has('-l') ? `${x.join(x.args) || 'すべてのディスク'} のパーティションの一覧を表示する（変えない）` : null) });
   const MKFS = (type) => ({ cat: 'disk', sum: `ディスクに ${type} のファイルシステムを作る（中のデータは消える）`, args: 'デバイス:path 大きさ?', opts: '* -L =ラベル | ラベルを {v} にする\n* -F | 対象がディスクではないときなども、無理に作る\n-m =割合:num | 管理者のために残しておく割合を {v} % にする\n-n | 作らずに、何をするかだけを表示する\n-q | 表示を減らす' , man: 'mke2fs' });
@@ -623,7 +623,7 @@
   add('mkfs.xfs', { cat: 'disk', noman: true, sum: 'ディスクに XFS のファイルシステムを作る（中のデータは消える）', args: 'デバイス:path', opts: '' });
   add('mkswap', { cat: 'disk', sum: 'ディスクやファイルを、スワップ（メモリの代わりに使う場所）として使えるようにする（中のデータは消える）', args: 'デバイス:path', opts: '-L --label =ラベル | ラベルを {v} にする\n-f --force | 無理に作る', say: (x) => (x.args.length ? `${x.arg(0)} を、スワップ（メモリの代わりに使う場所）として使えるようにする（中のデータは消える）` : null) });
   add('swapon', { cat: 'disk', sum: 'スワップ（メモリの代わりに使う場所）を使い始める', args: 'デバイス:path*', opts: '* -s --summary | 使っている量を表示する（古い書き方）\n* --show [=項目] | 今のスワップを表の形で表示する\n-a --all | /etc/fstab に書いてあるものをすべて使い始める', say: (x) => (x.has('-s', '--show') ? '今のスワップ（メモリの代わりに使う場所）を表示する' : x.has('-a') ? '/etc/fstab に書いてあるスワップ（メモリの代わりに使う場所）を、すべて使い始める' : x.args.length ? `${x.join(x.args)} を、スワップ（メモリの代わりに使う場所）として使い始める` : null) });
-  add('swapoff', { cat: 'disk', sum: 'スワップを使うのをやめる', args: 'デバイス:path*', opts: '* -a --all | 使っているものをすべてやめる' });
+  add('swapoff', { say: (x) => (x.has('-a') ? '使っているスワップ（メモリの代わりに使う場所）を、すべてやめる' : x.args.length ? `${x.join(x.args)} を、スワップ（メモリの代わりに使う場所）として使うのをやめる` : null), cat: 'disk', sum: 'スワップを使うのをやめる', args: 'デバイス:path*', opts: '* -a --all | 使っているものをすべてやめる' });
   add('dd', {
     cat: 'disk',
     style: 'dd',

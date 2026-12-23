@@ -22,6 +22,7 @@
   });
   add('tac', { cat: 'view', sum: 'ファイルの中身を最後の行から逆の順に表示する', args: 'ファイル:path*', opts: '-s --separator =区切り | 改行の代わりに {v} で区切る' });
   add('nl', {
+    say: (x) => `${x.args.length ? x.join(x.args) : `${x.input}受け取ったもの`} に行番号を付けて表示する`,
     cat: 'view',
     sum: '行番号を付けて表示する',
     args: 'ファイル:path*',
@@ -74,7 +75,7 @@
     say: (x) => {
       const n = x.raw('-n') || (x.num ? x.num : '10');
       const from = x.args.length ? `${x.join(x.args)} の` : `${x.input}受け取ったものの`;
-      if (x.has('-c')) return `${from}最初の部分だけを表示する`;
+      if (x.has('-c')) { const c = x.raw('-c') || ''; const unit = (v) => (/^\d+$/.test(v) ? `${v} バイト` : /^\d+[KMG]$/.test(v) ? `${v.slice(0, -1)} ${v.slice(-1)}iB` : x.val('-c')); return /^-/.test(c) ? `${from}最後の ${unit(c.slice(1))} を除いて、残りを表示する` : `${from}最初の ${unit(c)} を表示する`; }
       return /^-/.test(n) ? `${from}最後の ${n.slice(1)} 行を除いて、残りを表示する` : `${from}最初の ${n} 行を表示する`;
     },
   });
@@ -206,7 +207,7 @@
       --posix | GNU だけの機能を使わない
     `,
     say: (x) => {
-      const prog = x.has('-e') ? x.opts('-e').map((o) => x.sed(o.value)).filter(Boolean).join('、続けて') : x.has('-f') ? `${x.val('-f')} に書いた編集をする` : x.sed(x.word('編集の内容'));
+      const prog = x.has('-e') ? x.opts('-e').map((o) => x.sed(o.value) || `${x.code(o.text)} の編集をする`).join('。続けて、') : x.has('-f') ? `${x.val('-f')} に書いた編集をする` : x.sed(x.word('編集の内容'));
       const files = x.role('ファイル');
       const from = files.length ? x.join(files) : `${x.input}受け取ったもの`;
       return `${from} の各行を編集する${prog ? `: ${prog}` : ''}${x.has('-i') ? `。結果でファイルを直接書き換える${x.val('-i') ? `（元のファイルは名前の終わりに ${x.val('-i')} を付けて残す）` : ''}` : ''}`;
@@ -330,8 +331,9 @@
       return `${from}${x.arg(0) || '指定した文字'} ${not}を ${x.arg(1) || '別の文字'} に置き換える（1 文字ずつ対応させる）${x.has('-s') ? '。続いたものは 1 つにまとめる' : ''}`;
     },
   });
-  add('paste', { cat: 'text', sum: 'いくつものファイルの同じ行を横につなげる', args: 'ファイル:path*', opts: '* -d --delimiters =区切り | タブの代わりに {v} でつなげる\n* -s --serial | ファイルごとに、すべての行を 1 行につなげる' });
+  add('paste', { say: (x) => (x.has('-s') ? `${x.args.length && x.rawArg(0) !== '-' ? x.join(x.args) : `${x.input}受け取ったもの`} のすべての行を、${x.has('-d') ? x.val('-d') : 'タブ'} でつなげて 1 行にする` : x.args.length > 1 ? `${x.join(x.args)} の同じ行を、${x.has('-d') ? x.val('-d') : 'タブ'} で横につなげる` : null), cat: 'text', sum: 'いくつものファイルの同じ行を横につなげる', args: 'ファイル:path*', opts: '* -d --delimiters =区切り | タブの代わりに {v} でつなげる\n* -s --serial | ファイルごとに、すべての行を 1 行につなげる' });
   add('join', {
+    say: (x) => (x.args.length === 2 ? `${x.arg(0)} と ${x.arg(1)} から、共通の列が同じ行をつなげる（先に、その列で並べ替えておく）` : null),
     cat: 'text',
     sum: '2 つのファイルから、共通の列が同じ行をつなげる（先に、その列で並べ替えておく）',
     args: '1つ目:path 2つ目:path',
@@ -357,6 +359,7 @@
       -N --table-columns =名前 | 列の名前を {v} にする
       -J --json | JSON の形で表示する
     `,
+    say: (x) => `${x.args.length ? x.join(x.args) : `${x.input}受け取ったもの`} の列をそろえて、${x.has('-J') ? 'JSON の形' : '表の形'}で表示する${x.has('-s') ? `（読むときの区切りは ${x.val('-s')}）` : ''}`,
   });
   add('tee', {
     cat: 'text',
@@ -444,6 +447,7 @@
     say: (x) => { const from = x.has('-i') ? `パッチ ${x.val('-i')} ` : x.args.length > 1 ? `パッチ ${x.arg(1)} ` : x.from ? `パッチ ${x.from} ` : x.stdin ? '受け取ったパッチ' : null; return from ? `${from}を${x.args.length ? ` ${x.arg(0)} に` : '、中に書いてあるファイルに'}${x.has('-R') ? '逆向きに' : ''}${x.has('--dry-run') ? '当てはめられるかを試す（ファイルは変えない）' : '当てはめる'}` : null; },
   });
   add('split', {
+    say: (x) => { const how = x.has('-l') ? `${x.val('-l')} 行ずつ` : x.has('-b', '-C') ? `${x.val('-b') || x.val('-C')} ずつ` : x.has('-n') ? `${x.val('-n')} の分け方で` : '1000 行ずつ'; return `${x.args.length && x.rawArg(0) !== '-' ? x.arg(0) : `${x.input}受け取ったもの`} を${how}、別のファイルに分ける（名前は ${x.args.length > 1 ? x.arg(1) : x.code('x')} で始まる）`; },
     cat: 'text',
     sum: '1 つのファイルをいくつかのファイルに分ける',
     args: 'ファイル:path? 名前の始まり?',
@@ -457,12 +461,13 @@
       --additional-suffix =文字 | 名前の最後に {v} も付ける
     `,
   });
+  add('factor', { cat: 'text', sum: '数を素因数分解する', args: '数*', opts: '-h --exponents | 同じ数の掛け算を、2^3 のような形で表示する', say: (x) => (x.args.length ? `${x.join(x.args)} を素因数分解して表示する` : null) });
   add('seq', { cat: 'text', sum: '続いた数を、1 行に 1 つずつ表示する', args: '数:num+', numericArgs: true, opts: '* -w --equal-width | 先頭に 0 を付けて、桁をそろえる\n* -s --separator =区切り | 改行の代わりに {v} で区切る\n-f --format =形 | {v} の形で表示する', say: (x) => { const a = x.args; return a.length === 3 ? `${a[0]} から ${a[2]} まで、${a[1]} ずつ変えて数を表示する` : a.length === 2 ? `${a[0]} から ${a[1]} までの数を表示する` : `1 から ${a[0] || '指定した数'} までの数を表示する`; } });
-  add('rev', { cat: 'text', sum: '各行の文字を逆の順にする', args: 'ファイル:path*', opts: '' });
-  add('shuf', { cat: 'text', sum: '行をばらばらに並べ替える', args: 'ファイル:path?', opts: '* -n --head-count =行数:num | {v} 行まで表示する\n-e --echo | 引数そのものを 1 行ずつの入力として扱う\n-i --input-range =範囲 | {v}（1-100 の形）の数を入力として扱う\n-r --repeat | 同じ行が何度出てもよい' });
-  add('fold', { cat: 'text', sum: '長い行を、決まった幅で折り返す', args: 'ファイル:path*', opts: '* -w --width =幅:num | {v} 桁で折り返す（指定しないと 80）\n* -s --spaces | 空白の所で折り返す\n-b --bytes | 桁ではなくバイトで数える' });
-  add('od', { cat: 'view', sum: 'ファイルの中身を 8 進数などで表示する', args: 'ファイル:path*', opts: '* -t --format =形 | {v} の形で表示する（x1 は 1 バイトずつの 16 進数、c は文字）\n* -A --address-radix =基数{d:10 進数;o:8 進数;x:16 進数;n:表示しない} | 位置の表示を {v} にする\n-c | 文字で表示する（目に見えない文字は \\n のように書く）\n-N --read-bytes =量:num | {v} バイトまで読む\n-j --skip-bytes =量:num | 最初の {v} バイトを飛ばす\n-v --output-duplicates | 同じ行が続いても省かない' });
-  add('xxd', { cat: 'view', sum: 'ファイルの中身を 16 進数で表示する', args: 'ファイル:path? 書くファイル:path?', longNames: true, opts: '* -r | 16 進数の表示から、元のファイルに戻す\n* -p -ps -plain | 位置や文字を付けず、16 進数だけを続けて表示する\n* -l -len =量 | {v} バイトまで表示する\n-s =位置 | {v} バイト目から表示する\n-c -cols =数:num | 1 行に {v} バイトずつ表示する\n-g =数:num | {v} バイトごとに空白で区切る\n-u | 16 進数の英字を大文字にする\n-i | C 言語の配列の形で表示する\n-b | 16 進数の代わりに 2 進数で表示する' });
+  add('rev', { say: (x) => `${x.args.length ? x.join(x.args) : `${x.input}受け取ったもの`} の、各行の文字を逆の順にする`, cat: 'text', sum: '各行の文字を逆の順にする', args: 'ファイル:path*', opts: '' });
+  add('shuf', { say: (x) => { const from = x.has('-e') ? x.join(x.args) : x.has('-i') ? `${x.val('-i')} の数` : x.args.length ? `${x.arg(0)} の行` : `${x.input}受け取ったものの行`; return x.has('-n') ? `${from}から、${x.val('-n')} 個をでたらめに選んで表示する` : `${from}を、でたらめな順に並べ替えて表示する`; }, cat: 'text', sum: '行をばらばらに並べ替える', args: 'ファイル:path?', opts: '* -n --head-count =行数:num | {v} 行まで表示する\n-e --echo | 引数そのものを 1 行ずつの入力として扱う\n-i --input-range =範囲 | {v}（1-100 の形）の数を入力として扱う\n-r --repeat | 同じ行が何度出てもよい' });
+  add('fold', { say: (x) => `${x.args.length ? x.join(x.args) : `${x.input}受け取ったもの`} の長い行を、${x.has('-w') ? x.val('-w') : 80} 桁で折り返す${x.has('-s') ? '（空白の所で）' : ''}`, cat: 'text', sum: '長い行を、決まった幅で折り返す', args: 'ファイル:path*', opts: '* -w --width =幅:num | {v} 桁で折り返す（指定しないと 80）\n* -s --spaces | 空白の所で折り返す\n-b --bytes | 桁ではなくバイトで数える' });
+  add('od', { say: (x) => `${x.args.length ? x.join(x.args) : `${x.input}受け取ったもの`} の中身を、${x.has('-c') ? '1 バイトずつ文字で' : x.has('-t') ? `${x.val('-t')} の形で` : /-x/.test(x.has('-x') ? '-x' : '') ? '16 進数で' : '8 進数などで'}表示する`, cat: 'view', sum: 'ファイルの中身を 8 進数などで表示する', args: 'ファイル:path*', opts: '* -t --format =形 | {v} の形で表示する（x1 は 1 バイトずつの 16 進数、c は文字）\n* -A --address-radix =基数{d:10 進数;o:8 進数;x:16 進数;n:表示しない} | 位置の表示を {v} にする\n-c | 文字で表示する（目に見えない文字は \\n のように書く）\n-N --read-bytes =量:num | {v} バイトまで読む\n-j --skip-bytes =量:num | 最初の {v} バイトを飛ばす\n-v --output-duplicates | 同じ行が続いても省かない' });
+  add('xxd', { say: (x) => (x.has('-r') ? null : `${x.args.length ? x.arg(0) : `${x.input}受け取ったもの`} を 16 進数で表示する`), cat: 'view', sum: 'ファイルの中身を 16 進数で表示する', args: 'ファイル:path? 書くファイル:path?', longNames: true, opts: '* -r | 16 進数の表示から、元のファイルに戻す\n* -p -ps -plain | 位置や文字を付けず、16 進数だけを続けて表示する\n* -l -len =量 | {v} バイトまで表示する\n-s =位置 | {v} バイト目から表示する\n-c -cols =数:num | 1 行に {v} バイトずつ表示する\n-g =数:num | {v} バイトごとに空白で区切る\n-u | 16 進数の英字を大文字にする\n-i | C 言語の配列の形で表示する\n-b | 16 進数の代わりに 2 進数で表示する' });
   add('base64', {
     cat: 'text',
     sum: 'データを Base64 の文字に変える',
@@ -485,6 +490,7 @@
       --quiet | -c のとき、合っていたファイルを表示しない
       --status | -c のとき、何も表示せず終了コードで返す
     `,
+    say: (x) => { const f = x.args.length ? x.join(x.args) : `${x.input}受け取ったもの`; return x.has('-c') ? `${f} に書いてある ${name} のハッシュ値と、それぞれのファイルの中身が合っているかを確かめる` : `${f} の ${name} のハッシュ値（中身が同じかを確かめるための値）を表示する`; },
   });
   add('md5sum', SUM('MD5'));
   add('sha1sum', SUM('SHA-1'));
@@ -551,14 +557,14 @@
   } });
   add('dos2unix', { cat: 'text', sum: '改行を Windows の形（CRLF）から Linux の形（LF）に変える（ファイルを直接書き換える）', args: 'ファイル:path*', opts: '* -n --newfile | 元のファイルを残し、次に書いた名前で作る（元 先 の順に書く）\n* -k --keepdate | 更新日時を変えない\n-i --info [=項目] | 変えずに、改行の種類などを表示する\n-b --keep-bom | 先頭の BOM を残す\n-q --quiet | 表示を減らす', say: (x) => (x.has('-i') || !x.args.length ? null : `${x.has('-n') && x.args.length === 2 ? x.arg(0) : x.join(x.args)} の改行を Windows の形（CRLF）から Linux の形（LF）に変え${x.has('-n') && x.args.length === 2 ? `て、${x.arg(1)} に書き込む` : 'る（ファイルを直接書き換える）'}`) });
   add('unix2dos', { cat: 'text', sum: '改行を Linux の形（LF）から Windows の形（CRLF）に変える（ファイルを直接書き換える）', args: 'ファイル:path*', opts: '* -n --newfile | 元のファイルを残し、次に書いた名前で作る（元 先 の順に書く）\n* -k --keepdate | 更新日時を変えない\n-q --quiet | 表示を減らす' });
-  add('expand', { cat: 'text', sum: 'タブを空白に変えて出力する', args: 'ファイル:path*', opts: '* -t --tabs =幅 | タブの幅を {v} にする\n-i --initial | 行の始めのタブだけを変える' });
+  add('expand', { say: (x) => `${x.args.length ? x.join(x.args) : `${x.input}受け取ったもの`} のタブを空白に変えて出力する${x.has('-t') ? `（幅は ${x.val('-t')}）` : ''}`, cat: 'text', sum: 'タブを空白に変えて出力する', args: 'ファイル:path*', opts: '* -t --tabs =幅 | タブの幅を {v} にする\n-i --initial | 行の始めのタブだけを変える' });
   add('unexpand', { cat: 'text', sum: '空白をタブに変えて出力する', args: 'ファイル:path*', opts: '* -t --tabs =幅 | タブの幅を {v} にする\n-a --all | 行の始めだけでなく、すべて変える\n--first-only | 行の始めの空白だけを変える' });
   add('fmt', { cat: 'text', sum: '文章を、決まった幅で折り返し直して出力する', args: 'ファイル:path*', opts: '* -w --width =幅:num | 幅を {v} 文字にする\n-s --split-only | 長い行を分けるだけで、短い行をつなげない\n-u --uniform-spacing | 空白の数をそろえる\n-t --tagged-paragraph | 1 行目と続きの行の字下げを別に扱う' });
-  add('strings', { cat: 'view', noman: true, sum: 'プログラムなどのファイルから、読める文字だけを取り出して表示する', args: 'ファイル:path+', opts: '* -n --bytes =文字数:num | {v} 文字以上続くものだけを表示する\n* -a --all | ファイル全体を調べる\n-t --radix =形{d:10 進数;x:16 進数;o:8 進数} | 見つけた位置も{v}で表示する\n-e --encoding =種類 | 文字の種類を {v} とする' });
+  add('strings', { say: (x) => (x.args.length ? `${x.join(x.args)} から、読める文字だけを取り出して表示する` : null), cat: 'view', noman: true, sum: 'プログラムなどのファイルから、読める文字だけを取り出して表示する', args: 'ファイル:path+', opts: '* -n --bytes =文字数:num | {v} 文字以上続くものだけを表示する\n* -a --all | ファイル全体を調べる\n-t --radix =形{d:10 進数;x:16 進数;o:8 進数} | 見つけた位置も{v}で表示する\n-e --encoding =種類 | 文字の種類を {v} とする' });
   add('hexdump hd', { cat: 'view', sum: 'ファイルの中身を 16 進数で表示する', args: 'ファイル:path*', opts: '* -C --canonical | 16 進数と文字を並べて表示する\n* -n --length =長さ | 先頭の {v} バイトだけを表示する\n* -s --skip =長さ | 先頭の {v} バイトを飛ばす\n-v --no-squeezing | 同じ行も省略せずに表示する\n-e --format =形 | {v} の形で表示する' });
   add('cksum', { cat: 'text', sum: 'ファイルが壊れていないか確かめるための値（CRC）と大きさを表示する', args: 'ファイル:path*', opts: '-a --algorithm =方式 | 計算の方式を {v} にする（sha256 など）\n-c --check | ファイルに書いた値と比べる' });
   add('sha224sum sha384sum b2sum', { cat: 'text', man: 'sha224sum', sum: 'ファイルが同じか、壊れていないかを確かめるための値を計算する', args: 'ファイル:path*', opts: '* -c --check | ファイルに書いた値と比べる\n--quiet | 合っていたものを表示しない\n--status | 何も表示せず、終了コードだけで返す' });
-  add('csplit', { cat: 'text', sum: 'ファイルを、決まった行やパターンの所で分ける', args: 'ファイル:path 分ける所+', opts: '* -f --prefix =文字 | 作るファイルの名前の始まりを {v} にする\n* -n --digits =桁数:num | 番号を {v} 桁にする\n-z --elide-empty-files | 空のファイルを作らない\n-s --quiet --silent | 大きさを表示しない\n-k --keep-files | 途中で失敗しても、作ったファイルを消さない' });
+  add('csplit', { say: (x) => (x.args.length > 1 ? `${x.arg(0)} を、${x.join(x.args.slice(1))} の所で、いくつかのファイルに分ける` : null), cat: 'text', sum: 'ファイルを、決まった行やパターンの所で分ける', args: 'ファイル:path 分ける所+', opts: '* -f --prefix =文字 | 作るファイルの名前の始まりを {v} にする\n* -n --digits =桁数:num | 番号を {v} 桁にする\n-z --elide-empty-files | 空のファイルを作らない\n-s --quiet --silent | 大きさを表示しない\n-k --keep-files | 途中で失敗しても、作ったファイルを消さない' });
   add('numfmt', { cat: 'text', sum: '数を見やすい単位（K や M）に変える。または、単位の付いた数を元に戻す', args: '数*', opts: '* --to =形{iec:1024 で上がる単位;si:1000 で上がる単位;iec-i:Ki や Mi の単位;none:単位なし} | {v}に変える\n* --from =形{iec:1024 で上がる単位;si:1000 で上がる単位;iec-i:Ki や Mi の単位;auto:自動;none:単位なし} | 元の数を{v}として読む\n* --field =列 | {v} 列目を変える\n-d --delimiter =文字 | 列を {v} で区切る\n--grouping | 3 桁ごとに区切る\n--suffix =文字 | 数のあとに {v} を付ける' });
   add('envsubst', { cat: 'text', sum: '文章の中の $変数 を環境変数の値に置き換えて出力する', args: '対象の変数?', opts: '-v --variables | 置き換えずに、変数の名前だけを表示する' });
   add('xmllint', { cat: 'text', longNames: true, sum: 'XML の書き方の誤りを調べる。整えたり、値を取り出したりもする', args: 'ファイル:path*', opts: '* --format | 字下げを付けて、読みやすく整える\n* --noout | 結果の XML を表示しない（誤りだけを調べるとき）\n* --xpath =式 | {v} に合う部分を取り出す\n* --html | HTML として読む\n--schema =ファイル:path | XML スキーマ {v} に合うかを調べる\n--dtdvalid =場所 | DTD {v} に合うかを調べる\n--output =ファイル:path | 結果を {v} に書き込む\n--encode =文字コード | 結果の文字コードを {v} にする\n--recover | 誤りがあっても、読める所を出力する', say: (x) => { const f = x.args.length ? x.join(x.args) : '受け取った XML'; if (x.has('--xpath')) return `${f} から ${x.val('--xpath')} に合う部分を取り出す`; if (x.has('--schema')) return `${f} が XML スキーマ ${x.val('--schema')} に合うかを調べる`; if (x.has('--format')) return `${f} を、字下げを付けて読みやすく整える`; return x.has('--noout') ? `${f} の書き方に誤りがないかを調べる` : null; } });

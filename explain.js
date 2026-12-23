@@ -425,7 +425,7 @@
       val: (key) => { const l = find([key]).filter((o) => o.value !== null); const o = l[l.length - 1]; return o ? valueInfo(o).text : ''; },
       vals: (key) => find([key]).filter((o) => o.value !== null).map((o) => valueInfo(o).text),
       raw: (key) => { const l = find([key]).filter((o) => o.value !== null); return l.length ? l[l.length - 1].value : ''; },
-      opts: (key) => find([key]).filter((o) => o.value !== null).map((o) => ({ value: { value: o.value, dynamic: o.valueWord && o.valueWord.dynamic } })),
+      opts: (key) => find([key]).filter((o) => o.value !== null).map((o) => ({ text: o.valueText, value: o.valueWord && !o.attached ? o.valueWord : { value: o.value, dynamic: o.valueWord && o.valueWord.dynamic } })),
       args: own.map(word),
       arg: (k) => (own[k] ? word(own[k]) : ''),
       rawArg: (k) => (own[k] ? own[k].word.value : undefined),

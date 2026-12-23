@@ -190,6 +190,7 @@
   });
 
   add('file', {
+    say: (x) => (x.args.length ? `${x.join(x.args)} の中身を調べて、${x.has('-i') ? '種類を MIME の形で' : 'ファイルの種類を'}表示する` : null),
     cat: 'view',
     sum: '中身を調べて、ファイルの種類を表示する',
     args: 'ファイル:path+',
@@ -214,6 +215,14 @@
       -t --terse | 1 行の短い形で表示する
       --printf =形 | -c と同じで、\\n などの書き方を使え、最後に改行を付けない
     `,
+    say: (x) => {
+      const NAMES = { a: '権限の数字', A: '権限', s: '大きさ（バイト）', n: '名前', N: '名前', U: '所有者', G: 'グループ', u: '所有者の番号', g: 'グループの番号', y: '更新日時', Y: '更新日時（1970 年からの秒数）', x: '最後に読んだ日時', w: '作った日時', i: 'inode の番号', h: 'ハードリンクの数', F: '種類' };
+      const form = x.has('-c') ? '-c' : x.has('--printf') ? '--printf' : '';
+      const of = x.has('-f') ? `${x.join(x.args)} があるファイルシステム` : x.join(x.args);
+      if (!x.args.length) return null;
+      const items = form && !x.has('-f') ? [...new Set([...(x.raw(form) || '').matchAll(/%[-#0\d.]*([A-Za-z])/g)].map((m) => NAMES[m[1]]))] : [];
+      return items.length && items.every(Boolean) ? `${of} の${items.join('、')}を表示する` : `${of} の${x.has('-f') ? '情報' : '大きさ、権限、日時などの詳しい情報'}を${form ? `、${x.val(form)} の形で` : ''}表示する`;
+    },
   });
 
   add('chmod', {
@@ -360,6 +369,7 @@
   });
 
   add('basename', {
+    say: (x) => (x.has('-a') || x.has('-s') ? (x.args.length ? `${x.join(x.args)} から、ファイル名の部分だけを取り出す${x.has('-s') ? `（終わりの ${x.val('-s')} も除く）` : ''}` : null) : x.args.length ? `${x.arg(0)} から、ファイル名の部分だけを取り出す${x.args.length > 1 ? `（終わりの ${x.arg(1)} も除く）` : ''}` : null),
     cat: 'file',
     sum: 'パスから、最後の名前だけを取り出す',
     args: (x) => (x.has('-a', '-s') ? 'パス:path+' : 'パス:path 除く終わり?'),
@@ -370,12 +380,14 @@
     `,
   });
   add('dirname', {
+    say: (x) => (x.args.length ? `${x.join(x.args)} から、ディレクトリの部分だけを取り出す` : null),
     cat: 'file',
     sum: 'パスから、最後の名前を除いたディレクトリの部分を取り出す',
     args: 'パス:path+',
     opts: '-z --zero | 行の終わりを改行の代わりにヌル文字にする',
   });
   add('realpath', {
+    say: (x) => (x.args.length ? (x.has('--relative-to') ? `${x.join(x.args)} の、${x.val('--relative-to')} から見た相対パスを表示する` : `${x.join(x.args)} の${x.has('-s') ? '絶対パスを表示する（シンボリックリンクはそのまま）' : '本当の絶対パスを表示する（シンボリックリンクや .. はたどる）'}`) : null),
     cat: 'file',
     sum: 'シンボリックリンクや .. をなくした、本当の絶対パスを表示する',
     args: 'パス:path+',
@@ -388,6 +400,7 @@
     `,
   });
   add('readlink', {
+    say: (x) => (x.args.length ? (x.has('-f', '-e', '-m') ? `${x.join(x.args)} の本当の絶対パスを表示する（シンボリックリンクは最後までたどる）` : `シンボリックリンク ${x.join(x.args)} が指している先を表示する`) : null),
     cat: 'file',
     sum: 'シンボリックリンクが指している先を表示する',
     args: 'リンク:path+',
@@ -411,6 +424,7 @@
     say: (x) => (x.raw('-s') === '0' ? `${x.join(x.args)} の中身を空にする（ファイルは残す）` : `${x.join(x.args)} の大きさを ${x.val('-s') || `${x.val('-r')} と同じ`} にする（縮めた分の中身は消える）`),
   });
   add('shred', {
+    say: (x) => (x.args.length ? `${x.join(x.args)} を${x.has('-n') ? ` ${x.val('-n')} 回` : '繰り返し'}上書きして、中身を復元しにくくする${x.has('-u') ? '。そのあと消す' : ''}` : null),
     cat: 'file',
     sum: 'ファイルを繰り返し上書きして、中身を復元しにくくする',
     args: 'ファイル:path+',

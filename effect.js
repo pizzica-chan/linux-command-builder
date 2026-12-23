@@ -138,7 +138,7 @@
   const ipSub = (x) => (x.args[0] === undefined || SHOW.test(x.args[0]) ? READ : change('ネットワークの設定を変える'));
 
   const RULES = {
-    ...all(READ, `ls, getopt, file, stat, du, df, basename, dirname, realpath, readlink, locate, which, whereis, zcat, cat, tac, nl, less, more, head, tail, wc,
+    ...all(READ, `ls, factor, getopt, file, stat, du, df, basename, dirname, realpath, readlink, locate, which, whereis, zcat, cat, tac, nl, less, more, head, tail, wc,
       grep, egrep, fgrep, zgrep, cut, tr, paste, join, column, diff, cmp, comm, seq, rev, fold, od, base64, md5sum, sha1sum, sha256sum, sha512sum, jq, printf, echo,
       ps, top, pgrep, pstree, free, uptime, vmstat, lsof, sleep, id, groups, whoami, who, w, last, getfacl, lsblk, blkid, sync,
       ping, traceroute, tracepath, netstat, dig, nslookup, host, whois, pwd, printenv, test, [, true, false, type, man, clear, cal, uname, nproc, yes, expr, bc,
@@ -362,13 +362,16 @@
     sed: (x) => {
       if (x.has('-i')) return change('ファイルを直接書き換える');
       const code = [...x.raws('-e'), x.word('編集の内容')].filter((v) => v !== undefined).join('\n');
-      if (x.has('-f') || x.dynamic) return maybe('編集の内容による');
+      // "s|__TAG__|$TAG|g" のように、置き換える文字にだけ変数が入っているものは、出力を変えるだけ
+      const plain = x.texts('-e', '編集の内容').every((t) => /^"s([^\w\s\\"$])(?:(?!\1)[^\n])*\1(?:(?!\1)[^\n])*\1[gIip\d]*"$/.test(t) || !/[$`]/.test(t));
+      if (x.has('-f') || (x.loose('-e', '編集の内容') && !plain)) return maybe('編集の内容による');
+      if (plain && x.loose('-e', '編集の内容')) return READ;
 return sedEffect(code);
     },
     awk: (x) => {
       const code = x.word('プログラム') || '';
       // 文字列と正規表現の中は見ない。比べる > と書き込む > を見分けるため、print のあとだけを調べる
-      if (x.has('-f') || x.dynamic) return maybe('プログラムの内容による');
+      if (x.has('-f') || x.loose('プログラム')) return maybe('プログラムの内容による');
       if (/\bsystem\s*\(|\|\s*(?:"|getline|&)|"\s*\|\s*getline/.test(code)) return maybe('プログラムの中で、別のコマンドを動かす');
       return /\bprintf?\b[^;}\n]*>/.test(code) ? change('プログラムの中で、ファイルに書き込む') : READ;
     },
@@ -500,7 +503,7 @@ return sedEffect(code);
       if (x.has('-V')) return READ;
       const list = x.raws('-e');
       if (!list.length && x.doc !== undefined) return sqlEffect(x.doc, true);
-      return list.length && !x.dynamic ? sqlEffect(list.join(';'), true) : maybe('実行する SQL による');
+      return list.length && !x.loose('-e') ? sqlEffect(list.join(';'), true) : maybe('実行する SQL による');
     },
     mysqldump: (x) => toFile(x.has('-r') && writes(x.val('-r'), x.raw('-r'))),
     'redis-cli': (x) => redisEffect(x, 'Redis'),
@@ -511,7 +514,7 @@ return sedEffect(code);
       const list = x.raws('-c');
       if (x.has('-l', '-V') && !list.length) return toFile(out);
       if (!x.has('-f') && !list.length && x.doc !== undefined) list.push(x.doc);
-      if (x.has('-f') || !list.length || x.dynamic) return maybe('実行する SQL による');
+      if (x.has('-f') || !list.length || x.loose('-c')) return maybe('実行する SQL による');
       return worst(list.map(psqlEffect).concat(out ? change(out) : READ));
     },
     pg_dump: (x) => toFile(x.has('-f') && writes(x.val('-f'), x.raw('-f'))),
@@ -521,7 +524,7 @@ return sedEffect(code);
       const list = [...x.raws('-cmd'), ...x.args.slice(1)];
       if (x.has('-version')) return READ;
       if (!list.length && x.doc !== undefined) list.push(x.doc);
-      if (x.has('-init') || !list.length || x.dynamic) return x.has('-readonly') ? READ : maybe('実行する SQL による');
+      if (x.has('-init') || !list.length || x.loose('-cmd', 'SQL')) return x.has('-readonly') ? READ : maybe('実行する SQL による');
       const e = worst(list.map(liteEffect));
       return x.has('-readonly') && e.level === 'change' && !/ファイル/.test(e.what.join('')) ? READ : e;
     },
@@ -532,7 +535,7 @@ return sedEffect(code);
     mongosh: (x) => {
       const list = [...x.raws('--eval')];
       if (x.has('--version')) return READ;
-      return list.length && !x.has('-f') && !x.has('--shell') && x.args.length < 2 && !x.dynamic ? worst(list.map(mongoEffect)) : maybe('実行する内容による');
+      return list.length && !x.has('-f') && !x.has('--shell') && x.args.length < 2 && !x.loose('--eval') ? worst(list.map(mongoEffect)) : maybe('実行する内容による');
     },
     mongodump: (x) => {
       if (x.has('--archive')) return toFile(x.val('--archive') && writes(x.val('--archive'), x.raw('--archive')));
@@ -593,6 +596,7 @@ return sedEffect(code);
     const find = (keys) => info.opts.filter((o) => keys.includes(o.key) || keys.some((k) => o.opt.names.includes(k)));
     const own = info.operands.filter((o) => !o.fixedRole);
     const code = (w) => C(w.value === undefined ? '' : w.text);
+    const pick = (keys) => [...find(keys).map((o) => o.valueWord).filter(Boolean), ...own.filter((o) => o.role && keys.includes(o.role.name)).map((o) => o.word)];
     const last = (key) => { const l = find([key]).filter((o) => o.value !== null); return l[l.length - 1]; };
     return {
       has: (...keys) => find(keys).length > 0,
@@ -604,7 +608,10 @@ return sedEffect(code);
       arg: (k) => (own[k] ? code(own[k].word) : ''),
       words: (list) => C(list.join(' ')),
       word: (role) => { const o = own.find((x) => x.role && x.role.name === role); return o ? o.word.value : undefined; },
-      // 変数などが入っていて、内容が決まらないか
+      // 名前を渡したオプションの値や引数に、変数などが入っているか。loose は判定だけ、texts は書いたままの文字
+      loose: (...keys) => pick(keys).some((w) => w.dynamic),
+      texts: (...keys) => pick(keys).map((w) => w.text),
+      // どこかに変数などが入っていて、内容が決まらないか
       dynamic: own.some((o) => o.word.dynamic) || info.opts.some((o) => o.valueWord && o.valueWord.dynamic),
       nested: info.nested.length > 0,
       signal: info.signal,

@@ -589,9 +589,9 @@ body.wide .site-header { max-width: 1500px; }
 .box.change { border-left: 4px solid var(--warn); }
 .box.ends { background: var(--lit-bg); }
 .box.def { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; border-style: dashed; color: var(--muted); font-size: 0.9rem; }
-.box.list ul { list-style: none; margin: 0; padding: 0; }
-.box.list li { padding: 3px 0; }
-.box.list li + li { border-top: 1px dotted var(--border); }
+.box.list > ul { list-style: none; margin: 0; padding: 0; }
+.box.list > ul > li { padding: 3px 0; }
+.box.list > ul > li + li { border-top: 1px dotted var(--border); }
 .pickable { cursor: pointer; }
 .box.chosen, .area.chosen, li.chosen, .fork.chosen > .ask { box-shadow: 0 0 0 2px var(--accent); border-radius: 8px; }
 .say { display: inline; }
@@ -603,7 +603,9 @@ body.wide .site-header { max-width: 1500px; }
 .code-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-top: 4px; }
 .code-row .code { flex: 1 1 auto; min-width: 0; padding: 2px 8px; border-radius: 4px; background: var(--bg); color: var(--muted); font-size: 0.82rem; white-space: pre-wrap; }
 .detail { flex: 0 0 auto; padding: 1px 4px; }
-.box.list .detail { float: right; }
+/* 文の行数が変わっても、ボタンは 1 行目の右端に置く */
+.item-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.item-row > .say { flex: 1 1 auto; min-width: 0; }
 .tag { display: inline-block; margin-left: 6px; padding: 0 8px; border-radius: 4px; background: var(--lit-bg); color: var(--muted); font-size: 0.8rem; }
 .tag.end { background: var(--text); color: var(--surface); }
 .box .alert, .ask .alert, .area > .alert { margin: 8px 0 0; font-size: 0.86rem; padding: 6px 10px; }

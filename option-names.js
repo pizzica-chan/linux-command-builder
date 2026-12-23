@@ -179,6 +179,7 @@
 "expand": " --help --initial --tabs= --version -i -t= ",
 "expect": " -echo -i -re= -reset -v ",
 "expr": " --help --version ",
+"factor": " --exponents --help --version -h ",
 "fallocate": " --collapse-range --dig-holes --help --insert-range --keep-size --length= --offset= --posix --punch-hole --verbose --version --zero-range -V -c -d -h -i -l= -n -o= -p -v -x -z ",
 "false": " --help --version ",
 "fd": " --absolute-path --and= --base-directory= --batch-size= --case-sensitive --change-newer-than --change-older-than= --changed-before= --changed-within= --color= --exact-depth= --exclude= --exec-batch= --exec= --extension= --fixed-strings --follow --full-path --glob --help --hidden --ignore-case --ignore-file= --list-details --max-depth= --max-results= --min-depth= --mount --newer= --no-ignore --no-ignore-parent --no-ignore-vcs --no-require-git --one-file-system --owner= --path-separator= --print0 --prune --quiet --regex --search-path= --show-errors --size= --strip-cwd-prefix --threads= --type= --unrestricted --version --xdev -0 -1 -E= -F -H -I -L -S= -V -X= -a -c= -d= -e= -g -h -i -j= -l -o= -p -q -s -t= -u -x= ",

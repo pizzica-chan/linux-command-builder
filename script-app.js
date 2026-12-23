@@ -217,7 +217,7 @@
 
   /** @param {Step[]} steps */
   function stepsEl(steps) {
-    if (steps.length === 1 && !steps[0].kids.length) return h('span', { html: rich(steps[0].text) });
+    if (steps.length === 1 && !steps[0].kids.length && !steps[0].link) return h('span', { html: rich(steps[0].text) });
     return h('ol', { class: `steps${steps.length === 1 ? ' single' : ''}` }, steps.map((s) => h('li', {},
       h('span', { class: 'step-text', html: `${s.link ? `<span class="step-link">${esc(s.link)}</span>` : ''}${rich(s.text)}` }),
       s.kids.length ? stepsEl(s.kids) : null)));
@@ -288,7 +288,7 @@
         return h('div', { class: 'node' }, link(box, model, b));
       }
       case 'list': return h('div', { class: 'node' }, h('div', { class: 'box list' }, memo, h('ul', {}, b.items.map((x) => {
-        const li = h('li', {}, h('span', { class: 'say' }, stepsEl(x.steps), badgeOf(x)), detailButton(model, x), memoEl(x.side), x.calls.map((c) => callEl(c, trail)).filter(Boolean));
+        const li = h('li', {}, h('div', { class: 'item-row' }, h('div', { class: 'say' }, stepsEl(x.steps), badgeOf(x)), detailButton(model, x)), memoEl(x.side), x.calls.map((c) => callEl(c, trail)).filter(Boolean));
         return link(li, model, x);
       }))));
       case 'def': return h('div', { class: 'node' }, link(h('div', { class: 'box def' }, h('span', { text: '関数を用意する（呼ばれるまで動かない）' }), h('span', { class: 'chips' }, b.names.map((n) => h('button', { type: 'button', class: 'chip', text: n, onclick: () => jumpToFunc(model, n) })))), model, b));
@@ -394,7 +394,7 @@
     for (const f of model.funcs) from(f.blocks, f.name);
     alerts.sort((a, b) => a.w.start - b.w.start);
     const kinds = ['danger', 'caution', 'pitfall'];
-    const args = model.vars.args.map((a) => (/^\d+$/.test(a) ? `${a} つ目（\u0001$${a}\u0002）` : a === '#' ? '' : `全部（\u0001$${a}\u0002）`)).filter(Boolean);
+    const args = model.vars.args.map((a) => (/^\d+$/.test(a) ? `${a} 番目（\u0001$${a}\u0002）` : a === '#' ? '' : `全部（\u0001$${a}\u0002）`)).filter(Boolean);
     const facts = [
       args.length && ['受け取る引数', args.join('、')],
       model.vars.outside.length && ['この中で決めていない変数', `${model.vars.outside.map((v) => `\u0001$${v.name}\u0002`).join('、')}（動かす前に決めておくか、環境変数で渡す）`],
