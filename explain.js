@@ -462,6 +462,9 @@
       input: env.passed ? '引数で' : node.redirs.some((r) => r.op === '<<<' && r.target) ? `文字 ${C((node.redirs.find((r) => r.op === '<<<' && r.target) || node).target.text)} から` : node.redirs.some((r) => /^<<-?$/.test(r.op)) ? '下に書いた文（ヒアドキュメント）から' : env.piped ? '' : stdinFile ? `${C(stdinFile.target.text)} から` : '標準入力から',
       // xargs から、引数を受け取るとき
       passed: Boolean(env.passed),
+      name: info.name,
+      // less +F
+      plusF: node.words.some((w) => w.value === '+F'),
       // 前に付けた変数の代入。IFS=, read のときの , を取り出す
       set: (/** @type {string} */ name) => { const a = node.assigns.find((y) => y.assign.name === name); return a ? a.value.slice(a.assign.valueStart - a.start) : null; },
       here: node.redirs.filter((r) => r.op === '<<<' && r.target).map((r) => C(r.target.text))[0] || '',
@@ -555,8 +558,36 @@
     return rest === 'を切り替える' ? `${noun[0]}を ${arg} に切り替える` : `${noun[0]} ${arg} ${rest}`;
   }
 
+  // 図の文に書き足すほどではない、表示の細かい違いなどのオプション
+  const MINOR = /詳し|減らす|色|進み具合|版を表示|「はい」|1 画面ずつ|使い方|名前に(?:変え|直さ)|はじめからこの動き|案内|パスワード|見やす|読みやす|確認|質問|待つ印|長い(?:行|文字)を省略/;
+  // 要約の文に、オプションで変わることを書き足す。辞書の also に並べたもの（say のないコマンドでは、よく使うもの）だけ
   /** @param {CommandInfo} info @param {ShellSimple} node @param {any} env */
   function sentence(info, node, env) {
+    const text = mainText(info, node, env);
+    const use = info.sub || info.spec;
+    if (!use || info.unknownSub || !info.nameWord || use.style === 'find' || /の(?:使い方|版)を表示する$/.test(text)) return text;
+    let also = '';
+    let said = false;
+    for (let s = use; s; s = s.parent) { also += ` ${s.also || ''}`; said = said || Boolean(s.say); }
+    const keys = also.split(' ');
+    // よく使うものを書き足してよいか
+    const auto = !said && use.also === undefined;
+    const main = modeOpts(info);
+    const seen = new Set();
+    const more = info.opts.filter((o) => o.opt && !main.includes(o) && !seen.has(o.key) && seen.add(o.key) && (keys.includes(o.key) || auto && o.opt.common && !MINOR.test(o.opt.desc) && use.optList.includes(o.opt)))
+      .filter((o) => !o.opt.arg || o.opt.arg.optional || o.value !== null && !text.includes(valueInfo(o).text)).slice(0, 4).map((o) => optText(o).replace(/（[^（）]*）$/, '')).filter((t) => t && !/^\u0001[^\u0002]*\u0002$/.test(t));
+    if (!more.length) return text;
+    return /）$/.test(text) ? `${text.slice(0, -1)}。${more.join('。')}）` : `${text}（${more.join('。')}）`;
+  }
+  // 付けると、コマンドのすること自体が変わるオプション（辞書の modes）
+  /** @param {CommandInfo} info */
+  function modeOpts(info) {
+    const use = info.sub || info.spec;
+    const list = use && use.modes ? use.modes.split(' ') : [];
+    return info.opts.filter((o) => o.opt && list.includes(o.key));
+  }
+  /** @param {CommandInfo} info @param {ShellSimple} node @param {any} env */
+  function mainText(info, node, env) {
     if (!info.nameWord) {
       const names = node.assigns.map((a) => assignText(a));
       if (names.length) return names.join('。');
@@ -586,6 +617,8 @@
     if (x.has('--help') || info.items.some((i) => i.type === 'unknown' && i.name === '--help')) return `${C(info.nameWord.text)} の使い方を表示する`;
     if (info.items.some((i) => i.type === 'unknown' && i.name === '--version')) return `${C(info.nameWord.text)} の版を表示する`;
     const use = info.sub || info.spec;
+    const modes = modeOpts(info);
+    if (modes.length) return `${modes.map((o) => optText(o).replace(/（[^（）]*）$/, '')).join('。')}${x.args.length ? `（対象は ${join(x.args)}）` : ''}`;
     // サブコマンドに say がなければ、親の say を使う（systemctl など）
     for (let s = use; s; s = s.parent) {
       if (!s.say) continue;

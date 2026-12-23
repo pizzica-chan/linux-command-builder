@@ -82,7 +82,7 @@
 
       if ((name === 'chmod' || name === 'chown') && has('-R')) {
         const t = info.operands.filter((o) => o.role && o.role.name === '対象').find((o) => SYSTEM.test(o.word.value) && !o.word.dynamic);
-        if (t) add('danger', t, `${C(t.word.text)} の中身すべての${name === 'chmod' ? '権限' : '所有者'}が変わり、マシンが動かなくなることがあります。元の状態には、簡単には戻せません`);
+        if (t) add('danger', t, `${C(t.word.text)} の中身すべての${name === 'chmod' ? '権限' : '所有者'}が変わ${/^\/(?:home|opt|srv)\b/.test(t.word.value) ? 'ります' : 'り、マシンが動かなくなることがあります'}。元の状態には、簡単には戻せません`);
       }
       if (name === 'chmod') {
         const m = info.operands.find((o) => o.role && o.role.name === '権限');

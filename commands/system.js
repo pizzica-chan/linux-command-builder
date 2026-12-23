@@ -47,7 +47,8 @@
       const all = x.has('-e') || (x.has('a') && x.has('x'));
       const SORT = { '%mem': 'メモリの使用率', pmem: 'メモリの使用率', '%cpu': 'CPU の使用率', pcpu: 'CPU の使用率', rss: 'メモリの使用量', time: '使った CPU の時間', pid: 'プロセスの番号', etime: '動いている時間', vsz: '仮想メモリの量' };
       const by = /^([-+]?)([%\w]+)$/.exec(x.raw('--sort'));
-      const sort = !x.has('--sort') ? '' : by && SORT[by[2]] ? `、${SORT[by[2]]}の${by[1] === '-' ? '大きい' : '小さい'}順に` : `、${x.val('--sort')} の順に`;
+      const LONG = by && by[2] === 'etime';
+      const sort = !x.has('--sort') ? '' : LONG ? `、動いている時間の${by[1] === '-' ? '長い' : '短い'}順に` : by && SORT[by[2]] ? `、${SORT[by[2]]}の${by[1] === '-' ? '大きい' : '小さい'}順に` : `、${x.val('--sort')} の順に`;
       const who = x.has('-p') ? `番号が ${x.val('-p')} のプロセスの情報` : x.has('-u') ? `ユーザー ${x.val('-u')} のプロセスの一覧` : x.has('-C') ? `名前が ${x.val('-C')} のプロセスの一覧` : x.has('--ppid') ? `番号が ${x.val('--ppid')} のプロセスから作られたプロセスの一覧` : `動いている${all ? 'すべての' : ''}プロセスの一覧`;
       const thread = x.has('-L', '-T') ? '、スレッドごとに' : '';
       const how = x.has('u') ? '、CPU やメモリの使用率付きで' : x.has('-f', '-F') ? '、詳しい情報付きで' : x.has('-o') ? `、${x.val('-o')} の項目で` : '';
@@ -126,6 +127,7 @@
     say: (x) => (x.args.length ? `${/^\d+$/.test(x.rawArg(0)) ? '番号が' : 'ユーザー'} ${x.arg(0)} のプロセス${x.has('-s') ? 'の親と、' : 'と、'}そこから作られたプロセスの関係を木の形で表示する` : null),
   });
   add('pkill', {
+   also: '-x',
     cat: 'process',
     sum: '名前などの条件に合うプロセスに、シグナルを送る（指定しないと終了を求める）',
     args: 'パターン:pattern?',
@@ -158,6 +160,7 @@
     say: (x) => (x.has('-l', '-L') ? 'シグナルの名前を表示する' : /何も送らず/.test(x.signal || '') ? `プロセス ${x.join(x.args)} が動いているかを確かめる（シグナルは送らない）` : `プロセス ${x.join(x.args)} に、${x.signal || '終了を求めるシグナル（TERM）'}を送る`),
   });
   add('killall', {
+   also: '-w',
     cat: 'process',
     sum: '名前が同じプロセスのすべてに、シグナルを送る（指定しないと終了を求める）',
     args: '名前+',
@@ -176,11 +179,12 @@
     say: (x) => `名前が ${x.join(x.args) || '指定したもの'} のプロセスのすべてに、${x.signal || '終了を求めるシグナル（TERM）'}を送る`,
   });
   add('nohup', { cat: 'process', sum: 'ログアウトしても終わらないようにして、コマンドを実行する', style: 'posix', nest: 0, args: '実行するコマンド:cmd', opts: '', say: () => 'ログアウトしても終わらないようにして、次のコマンドを実行する（出力先が端末なら、nohup.out に書き足す）' });
-  add('nice', { cat: 'process', sum: '優先度を変えて、コマンドを実行する', style: 'posix', nest: 0, args: '実行するコマンド:cmd', opts: '* -n --adjustment =値:num | 優先度の値に {v} を足す（指定しないと 10。大きいほど、ほかのプロセスに譲る）' });
+  add('nice', { say: (x) => { const n = x.raw('-n'); return !x.nested ? null : n === '' || /^\+?\d+$/.test(n) ? `優先度を ${n.replace('+', '') || 10} だけ下げて（ほかのプロセスに譲って）、コマンドを実行する` : /^-\d+$/.test(n) ? `優先度を ${n.slice(1)} だけ上げて、コマンドを実行する（管理者の権限が要る）` : null; }, cat: 'process', sum: '優先度を変えて、コマンドを実行する', style: 'posix', nest: 0, args: '実行するコマンド:cmd', opts: '* -n --adjustment =値:num | 優先度の値に {v} を足す（指定しないと 10。大きいほど、ほかのプロセスに譲る）' });
   add('ionice', { cat: 'process', sum: 'ディスクの読み書きの優先度を変えて、コマンドを実行する', style: 'posix', nest: 0, args: '実行するコマンド:cmd', opts: '* -c --class =種類{0:指定なし;1:最優先;2:できるだけ;3:ほかが使っていないときだけ} | 優先度の種類を {v} にする\n* -n --classdata =値:num | 種類の中での優先度を {v} にする（0 から 7。小さいほど優先）\n-p --pid =番号 | コマンドを実行する代わりに、動いているプロセス {v} の優先度を変える', say: (x) => (x.has('-p') ? `動いているプロセス ${x.val('-p')} の、ディスクの読み書きの優先度を${x.has('-c', '-n') ? '変える' : '表示する'}` : null) });
   add('gosu su-exec', { cat: 'user', noman: true, sum: 'ユーザーを変えて、コマンドを実行する（コンテナの中でよく使う）', style: 'posix', nest: 1, args: 'ユーザー 実行するコマンド:cmd', opts: '', say: (x) => (x.args.length ? `ユーザー ${x.arg(0)} として、次のコマンドを実行する` : null) });
   add('setpriv', { cat: 'user', sum: 'ユーザーや権限を変えて、コマンドを実行する', style: 'posix', nest: 0, args: '実行するコマンド:cmd', opts: '* --reuid =ユーザー | ユーザーを {v} にする\n* --regid =グループ | グループを {v} にする\n--ruid =ユーザー | 実ユーザーだけを {v} にする\n--euid =ユーザー | 実効ユーザーだけを {v} にする\n--rgid =グループ | 実グループだけを {v} にする\n--egid =グループ | 実効グループだけを {v} にする\n* --clear-groups | ほかに入っているグループをすべて外す\n--groups =グループ | ほかに入るグループを {v} にする\n* --init-groups | ほかに入るグループを、そのユーザーの設定に合わせる\n--keep-groups | ほかに入っているグループをそのままにする\n--inh-caps =権限 | 引き継ぐ特別な権限（capability）を {v} のとおりに変える（+名前 で足し、-名前 で外す）\n--ambient-caps =権限 | 自動で引き継がれる特別な権限を {v} のとおりに変える\n--bounding-set =権限 | 持てる特別な権限の範囲を {v} のとおりに変える\n--no-new-privs | setuid などで、今より強い権限を持てないようにする\n--reset-env | TERM 以外の環境変数を消して、HOME などをユーザーに合わせて決め直す\n--pdeathsig =シグナル | 親が終わったときに {v} を受け取るようにする（keep は今のまま、clear は受け取らない）\n--securebits =設定 | 権限の細かい扱い（securebits）を {v} のとおりに変える\n--selinux-label =ラベル | SELinux のラベル {v} で動かす\n--apparmor-profile =名前 | AppArmor のプロファイル {v} で動かす\n-d --dump | 今の権限を表示する\n--list-caps | 特別な権限の一覧を表示する', say: (x) => (x.has('-d') ? '今の権限を表示する' : x.nested ? `${x.has('--reuid') ? `ユーザー ${x.val('--reuid')} として` : 'ユーザーや権限を変えて'}、次のコマンドを実行する` : null) });
   add('timeout', {
+   also: '-s -k',
     cat: 'process',
     sum: '決まった時間を過ぎたら終わらせることにして、コマンドを実行する',
     style: 'posix',
@@ -225,6 +229,7 @@
     opts: '* -p | POSIX の決まった形で表示する',
   });
   add('free', {
+   also: '-s',
     cat: 'process',
     sum: 'メモリの使用量と空きを表示する',
     args: '',
@@ -243,6 +248,7 @@
   add('uptime', { say: (x) => (x.has('-p') ? '起動してからの時間を表示する' : x.has('-s') ? '起動した日時を表示する' : null), cat: 'process', sum: '起動してからの時間と、負荷の平均を表示する', args: '', opts: '* -p --pretty | 起動してからの時間だけを読みやすい形で表示する\n* -s --since | 起動した日時を表示する' });
   add('vmstat', { cat: 'process', sum: 'メモリ、ディスク、CPU の様子を表示する', args: '間隔の秒数:num? 回数:num?', opts: '* -S --unit =単位 | {v} の単位で表示する（m や M など）\n-a --active | 使っているメモリと、使っていないメモリの量を表示する\n-d --disk | ディスクの統計を表示する\n-s --stats | いろいろな数の一覧を表示する\n-w --wide | 幅を広く表示する\n-t --timestamp | 日時も表示する', say: (x) => (x.has('-s') ? 'メモリや CPU などのいろいろな数の一覧を表示する' : `${x.has('-d') ? 'ディスクの統計' : 'メモリ、ディスク、CPU の様子'}を${x.arg(0) ? `${x.arg(0)} 秒ごとに${x.arg(1) ? ` ${x.arg(1)} 回` : ''}` : ''}表示する${x.arg(0) && !x.arg(1) ? '（Ctrl+C で終わる）' : ''}`) });
   add('lsof', {
+   also: '-p -c',
     cat: 'process',
     sum: '開いているファイルやポートと、それを使っているプロセスを表示する',
     args: 'ファイル:path*',
@@ -310,6 +316,7 @@
 
   const UNIT = 'サービス*';
   add('systemctl', {
+   also: '--user',
     cat: 'service',
     sum: 'systemd のサービスを操作する',
     args: '',
@@ -366,6 +373,10 @@
     },
     say: (x) => {
       if (!x.sub) return x.has('--failed') ? '失敗したサービスなどの一覧を表示する' : 'systemd が動かしているサービスなどの一覧を表示する';
+      if (x.sub.name === 'list-units' && (x.has('--type') || x.has('--state'))) {
+        const st = x.raw('--state');
+        return `${st === 'running' ? '動いている' : st === 'failed' ? '失敗した' : st ? `状態が ${x.val('--state')} の` : '読み込まれている'}${/^services?$/.test(x.raw('--type')) ? 'サービス' : /^timers?$/.test(x.raw('--type')) ? 'タイマー' : x.has('--type') ? `種類が ${x.val('--type')} のもの` : 'サービスなど'}の一覧を表示する`;
+      }
       const what = x.args.length ? `サービス ${x.join(x.args)} ` : '';
       const now = x.has('--now') ? (x.sub.name === 'enable' ? '。今すぐ起動もする' : x.sub.name === 'disable' ? '。今すぐ停止もする' : '') : '';
       const p = /^(今の状態|設定|失敗した|必要と|プロセス)/.test(x.sub.sum) ? 'の' : /^(動いているか|自動で起動する設定か|失敗しているか)/.test(x.sub.sum) ? 'が' : 'を';
@@ -405,6 +416,8 @@
     `,
     say: (x) => {
       const parts = [];
+      const boot = x.raw('-b');
+      if (x.has('-b')) parts.push(/^-\d+$/.test(boot) ? `${boot.slice(1)} つ前に起動してから、次に止まるまでの` : boot && boot !== '0' ? `起動 ${x.val('-b')} のときの` : '今回起動してからの');
       if (x.has('-u')) parts.push(`サービス ${x.val('-u')} の`);
       if (x.has('-k')) parts.push('カーネルの');
       if (x.has('-p')) parts.push(`重要度が ${x.code(x.raw('-p') || '')} 以上の`);
@@ -412,7 +425,7 @@
       if (x.has('-U')) parts.push(`${x.val('-U')} までの`);
       if (x.has('--disk-usage')) return 'ログが使っているディスクの量を表示する';
       if (x.has('--vacuum-size', '--vacuum-time')) return `古いログを消す（${x.val('--vacuum-size') ? `${x.val('--vacuum-size')} より小さくなるまで` : `${x.val('--vacuum-time')} より古いもの`}）`;
-      return `systemd が集めた${parts.join('、')}ログを${x.has('-r') ? '新しい順に' : ''}表示する${x.has('-f') ? '。そのあとも、新しく出たログを表示し続ける（Ctrl+C で終わる）' : ''}`;
+      return `systemd が集めた${x.has('-b') ? '、' : ''}${parts.join('、')}ログを${x.has('-n') && x.raw('-n') ? `、最後の ${x.raw('-n')} 行だけ` : ''}${x.has('-r') ? '新しい順に' : ''}表示する${x.has('-f') ? '。そのあとも、新しく出たログを表示し続ける（Ctrl+C で終わる）' : ''}`;
     },
   });
   add('service', { cat: 'service', sum: 'サービスを操作する（systemd より前からある書き方）', args: 'サービス 操作 その他*', opts: '* --status-all | すべてのサービスの状態を表示する', say: (x) => ({ start: `サービス ${x.arg(0)} を起動する`, stop: `サービス ${x.arg(0)} を停止する`, restart: `サービス ${x.arg(0)} を起動し直す`, status: `サービス ${x.arg(0)} の今の状態を表示する`, reload: `サービス ${x.arg(0)} に設定を読み直させる` }[x.rawArg(1)] || null) });
@@ -456,6 +469,7 @@
   });
   add('at', { say: (x) => (x.args.length && !x.has('-l', '-d') ? `${x.code(x.texts.map((w) => w.value).join(' '))} に 1 回だけ、コマンドを動かす予定を入れる${x.has('-f') ? `（動かすものは ${x.val('-f')} から読む）` : ''}` : null), cat: 'service', sum: '決まった日時に 1 回だけ、コマンドを動かす予定を入れる', args: '日時+', opts: '* -f =ファイル:path | 動かすコマンドを {v} から読む\n* -l | 予定の一覧を表示する\n-d | 予定を消す\n-m | 終わったらメールで知らせる\n-t =日時 | {v}（[[CC]YY]MMDDhhmm[.ss] の形）に動かす' });
   add('dmesg', {
+   also: '-w -l',
     cat: 'service',
     sum: 'カーネルのメッセージを表示する',
     args: '',
@@ -474,6 +488,7 @@
   // ---------- ユーザーと権限 ----------
 
   add('sudo', {
+   also: '-E',
     cat: 'user',
     sum: '管理者（root）として、コマンドを実行する',
     style: 'posix',
@@ -522,6 +537,7 @@
     say: (x) => `${x.arg(0) ? `ユーザー ${x.arg(0)}` : 'root'} に切り替え${x.has('-c') ? `て、${x.val('-c')} を実行す` : x.nested ? 'て、次のコマンドを実行す' : ''}る${x.has('-l') ? '（ログインしたときと同じ環境にする）' : ''}`,
   });
   add('useradd', {
+   also: '-g -d -u',
     cat: 'user',
     sum: 'ユーザーを作る',
     args: 'ユーザー?',
@@ -541,7 +557,7 @@
       -D --defaults | はじめの設定を表示する。または、変える
       -k --skel =場所:path | ホームディレクトリに入れるひな形を {v} にする
     `,
-    say: (x) => (x.arg(0) ? `ユーザー ${x.arg(0)} を作る${x.has('-m') ? '。ホームディレクトリも作る' : ''}` : null),
+    say: (x) => (x.arg(0) ? `${x.has('-r') ? 'システム用の' : ''}ユーザー ${x.arg(0)} を作る${[x.has('-m') && 'ホームディレクトリも作る', x.has('-G') && `グループ ${x.val('-G')} にも入れる`, x.has('-s') && `ログインしたときのシェルは ${x.val('-s')}`].filter(Boolean).map((t) => `。${t}`).join('')}` : null),
   });
   add('usermod', {
     cat: 'user',
@@ -580,7 +596,7 @@
   add('setenforce', { cat: 'user', sum: 'SELinux の制限を次に起動するまで切り替える（1 で制限する、0 で記録だけにする）', args: '状態', opts: '' });
   add('groups', { say: (x) => `${x.args.length ? `ユーザー ${x.join(x.args)}` : '自分'} が入っているグループの名前を表示する`, cat: 'user', sum: '入っているグループの名前を表示する', args: 'ユーザー*', opts: '' });
   add('whoami', { cat: 'user', sum: '今のユーザーの名前を表示する', args: '', opts: '' });
-  add('who', { cat: 'user', sum: '今ログインしている人の一覧を表示する', args: 'ファイル:path*', opts: '* -b --boot | 最後に起動した日時を表示する\n-H --heading | 見出しを付ける\n-a --all | いろいろな情報をすべて表示する\n-r --runlevel | 今のランレベルを表示する\n-q --count | 名前と人数だけを表示する' });
+  add('who', { modes: '-b -r', cat: 'user', sum: '今ログインしている人の一覧を表示する', args: 'ファイル:path*', opts: '* -b --boot | 最後に起動した日時を表示する\n-H --heading | 見出しを付ける\n-a --all | いろいろな情報をすべて表示する\n-r --runlevel | 今のランレベルを表示する\n-q --count | 名前と人数だけを表示する' });
   add('w', { cat: 'user', sum: 'ログインしている人と、その人が何を動かしているかを表示する', args: 'ユーザー?', opts: '-h --no-header | 見出しを表示しない\n-s --short | 短い形で表示する\n-i --ip-addr | ホスト名の代わりに IP アドレスを表示する' });
   add('last', { say: (x) => (x.has('-n') || x.num ? `${x.args.length ? `${x.join(x.args)} の、` : ''}ログインとログアウトの記録を、新しい順に ${x.has('-n') ? x.val('-n') : x.num} 行まで表示する` : x.args.length ? `${x.join(x.args)} の、ログインとログアウトの記録を新しい順に表示する` : null), cat: 'user', sum: 'ログインとログアウトの記録を新しい順に表示する', args: 'ユーザーか端末*', num: '{v} 行まで表示する', opts: '* -n --limit =行数:num | {v} 行まで表示する\n-x --system | 電源を切った記録なども表示する\n-F --fulltimes | 日時を省略せずに表示する\n-i --ip | ホスト名の代わりに IP アドレスを表示する\n-a --hostlast | ホスト名を最後の列に表示する\n-f --file =ファイル:path | {v} の記録を読む' });
   add('setfacl', { cat: 'user', sum: 'ファイルに、細かい権限（ACL）を付ける', args: 'ファイル:path+', opts: '* -m --modify =権限 | {v}（u:名前:rwx の形）の権限を加えるか、変える\n* -x --remove =権限 | {v} の権限を消す\n* -b --remove-all | 加えた権限をすべて消す\n* -R --recursive | ディレクトリの中身も、すべてたどって変える\n-d --default | 中に新しく作るファイルに受け継がせる権限を対象にする', say: (x) => {
@@ -597,6 +613,7 @@
   // ---------- ディスク ----------
 
   add('mount', {
+   also: '-o -r -t',
     cat: 'disk',
     sum: 'ディスクなどをディレクトリにつなげて使えるようにする（引数がないと、今の一覧を表示する）',
     args: 'デバイス:path? つなげる場所:path?',
@@ -648,7 +665,7 @@
   });
   add('fsck', { cat: 'disk', sum: 'ファイルシステムを調べて直す（つなげたまま使わない）', args: 'デバイス:path*', opts: '* -A | /etc/fstab に書いてあるものをすべて調べる\n* -N | 調べずに、何をするかだけを表示する\n-t =種類 | 種類が {v} のものを調べる\n-y | 質問にすべて「はい」と答える（多くのファイルシステムの検査で使える）' });
   add('sync', { cat: 'disk', sum: 'メモリにためてある書き込みをディスクに書き終える', args: 'ファイル:path*', opts: '-d --data | 中身だけを書き終える\n-f --file-system | そのファイルがあるファイルシステム全体を書き終える' });
-  add('parted', { cat: 'disk', sum: 'ディスクのパーティションを変える', args: 'デバイス:path? 操作*', opts: '* -l --list | パーティションの一覧を表示する\n* -s --script | 質問をしない' });
+  add('parted', { modes: '-l', cat: 'disk', sum: 'ディスクのパーティションを変える', args: 'デバイス:path? 操作*', opts: '* -l --list | パーティションの一覧を表示する\n* -s --script | 質問をしない' });
   add('wipefs', { say: (x) => (x.has('-a') && !x.has('-n') && x.args.length ? `ディスク ${x.join(x.args)} に残っている、ファイルシステムなどの印をすべて消す` : null), cat: 'disk', sum: 'ディスクに残っている、ファイルシステムなどの印を表示する。または、消す', args: 'デバイス:path+', opts: '* -a --all | 見つけた印をすべて消す\n* -n --no-act | 書き込まずに、試すだけにする\n-f --force | 使っているディスクでも進める\n-t --types =種類 | 種類が {v} のものだけを対象にする' });
 
   // ---------- ソフトウェアの導入 ----------
@@ -679,6 +696,7 @@
     download: { sum: 'パッケージのファイルを、今いるディレクトリにダウンロードする', args: PKG },
   };
   add('apt', {
+   also: '-s --only-upgrade',
     cat: 'package',
     sum: 'Debian や Ubuntu で、パッケージ（ソフトウェア）を管理する',
     args: '',
@@ -697,7 +715,7 @@
       'edit-sources': '取り寄せ先の設定を編集する',
     },
   });
-  add('apt-get', { cat: 'package', sum: 'Debian や Ubuntu で、パッケージ（ソフトウェア）を管理する（スクリプト向け）', args: '', globalAnywhere: true, opts: APT_OPTS, subs: { ...APT_SUBS, 'dist-upgrade': '入っているパッケージをすべて新しくする（要るときは、今あるパッケージを消すこともある）', source: { sum: 'パッケージのソースをダウンロードする', args: PKG }, 'build-dep': { sum: 'パッケージを作るのに必要なものを入れる', args: PKG }, check: '足りないものがないか調べる' } });
+  add('apt-get', { also: '-s --only-upgrade', cat: 'package', sum: 'Debian や Ubuntu で、パッケージ（ソフトウェア）を管理する（スクリプト向け）', args: '', globalAnywhere: true, opts: APT_OPTS, subs: { ...APT_SUBS, 'dist-upgrade': '入っているパッケージをすべて新しくする（要るときは、今あるパッケージを消すこともある）', source: { sum: 'パッケージのソースをダウンロードする', args: PKG }, 'build-dep': { sum: 'パッケージを作るのに必要なものを入れる', args: PKG }, check: '足りないものがないか調べる' } });
   add('apt-mark', { cat: 'package', sum: 'パッケージを今の版のままにするなどの印を付ける', args: '', opts: '', subs: {
     hold: { sum: 'パッケージに、今の版のままにする印を付ける（まとめて新しくするときも変えない）', args: 'パッケージ+' },
     unhold: { sum: '今の版のままにする印を外す', given: ['パッケージ {*} から、今の版のままにする印を外す'], args: 'パッケージ+' },

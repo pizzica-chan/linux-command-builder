@@ -229,7 +229,7 @@
   // pod/app-1 か、pod app-1 app-2 の形で書いた対象
   const kObj = (x) => (x.args.length > 1 && !/\//.test(x.rawArg(0) || '') ? `${x.arg(0)} の ${x.join(x.args.slice(1))}` : x.join(x.args));
   const kTry = (x) => (x.has('--dry-run') && x.raw('--dry-run') !== 'none' ? '（試すだけで、実際には変えない）' : '');
-  add('kubectl', {
+  add('kubectl', { also: '-n --context',
     cat: 'dev',
     noman: true,
     globalAnywhere: true,
@@ -362,7 +362,7 @@
   const AWS_S3 = '* --dryrun | 実際にはせずに、することだけを表示する\n* --exclude =パターン:pattern | {v} に合うものを除く\n* --include =パターン:pattern | 除いたもののうち、{v} に合うものは含める\n--acl =決まり | 見える範囲を {v} にする（public-read で、だれでも読める）\n--storage-class =種類 | 保存の種類を {v} にする\n--sse =方式 | {v} で暗号にして保存する\n--content-type =種類 | 中身の種類を {v} とする\n--cache-control =決まり | キャッシュの決まりを {v} にする\n--quiet | 表示しない\n--only-show-errors | エラーだけを表示する\n--no-progress | 進み具合を表示しない\n--no-follow-symlinks | シンボリックリンクの先をたどらない';
   const ec2 = (x, verb) => (x.has('--instance-ids') ? `仮想のマシン ${x.join([x.val('--instance-ids'), ...x.args])} を${verb}` : null);
   const s3Where = (x, i) => `${/^s3:/.test(x.rawArg(i) || '') ? 'S3 の ' : ''}${x.arg(i)}`;
-  add('aws', { cat: 'dev', noman: true, globalAnywhere: true, sum: 'Amazon Web Services（AWS）を操作する', args: '', opts: AWS_G, subs: {
+  add('aws', { also: '--dryrun --exclude --include --profile --region', cat: 'dev', noman: true, globalAnywhere: true, sum: 'Amazon Web Services（AWS）を操作する', args: '', opts: AWS_G, subs: {
     configure: { sum: 'つなぐための設定（キーや地域）を決める', args: '', subs: { list: '今の設定を表示する', 'list-profiles': '設定の名前の一覧を表示する', sso: 'SSO でログインするための設定を決める' } },
     sso: { sum: 'SSO でのログインを扱う', args: '', subs: { login: 'ブラウザで SSO にログインする', logout: 'SSO からログアウトする' } },
     s3: { sum: 'S3（ファイルの置き場所）を扱う', args: '', subs: {
@@ -408,7 +408,7 @@
 
   const TF_VAR = '* -var =名前=値 | 変数を {v} にする\n* -var-file =ファイル:path | 変数の値を {v} から読む\n* -target =対象 | {v} と、それに必要なものだけを対象にする\n-replace =対象 | {v} を作り直す\n-refresh-only | 今の様子を記録に写すだけにする\n-refresh =値{true:調べる;false:調べない} | 先に今の様子を調べるかを決める\n-parallelism =数:num | 同時に {v} 個まで進める\n-lock =値{true:取る;false:取らない} | ほかの人が同時に変えないように、ロックを取るかを決める\n-lock-timeout =時間 | ロックが取れるのを {v} まで待つ\n-input =値{true:聞く;false:聞かない} | 足りない値を聞くかを決める\n-no-color | 色を付けない\n-compact-warnings | 警告を短く表示する\n-json | JSON で表示する';
 
-  add('terraform tofu', { cat: 'dev', noman: true, style: 'long', sum: '設定のファイルのとおりに、クラウドなどの環境を作る', args: '', opts: '* -chdir =場所:path | {v} に移ってから動かす', subs: {
+  add('terraform tofu', { also: '-target -var-file -chdir', cat: 'dev', noman: true, style: 'long', sum: '設定のファイルのとおりに、クラウドなどの環境を作る', args: '', opts: '* -chdir =場所:path | {v} に移ってから動かす', subs: {
     init: { sum: '使う部品（プロバイダーなど）を取ってきて、使えるようにする', style: 'long', args: '', opts: '* -upgrade | 部品を決まりの中でいちばん新しい版にする\n* -reconfigure | 前の記録の置き場所の設定を使わずに、設定し直す\n-migrate-state | 記録を新しい置き場所に移す\n* -backend-config =設定 | 記録の置き場所の設定に {v} を加える\n-input =値{true:聞く;false:聞かない} | 足りない値を聞くかを決める\n-no-color | 色を付けない' },
     plan: { sum: '何が変わるかを表示する（実際には変えない）', style: 'long', args: '', opts: `* -out =ファイル:path | することを {v} に保存する（apply に渡せる）\n* -destroy | すべて消すときに何が起きるかを表示する\n-detailed-exitcode | 変わるものがあれば、終了コードを 2 にする\n-generate-config-out =ファイル:path | 取り込むものの設定を {v} に作る\n${TF_VAR}` },
     apply: { sum: '設定のファイルのとおりに、環境を変える', style: 'long', args: '保存した計画:path?', opts: `* -auto-approve | 確かめずに進める\n-destroy | すべて消す\n${TF_VAR}`, say: (x) => (x.has('-destroy') ? '作ったものをすべて消す' : x.args.length ? `${x.arg(0)} に保存した計画のとおりに、確かめずに環境を変える` : `設定のファイルのとおりに、${x.has('-auto-approve') ? '確かめずに' : '確かめてから'}環境を変える`) },
@@ -426,7 +426,7 @@
   const HELM_G = '* -n --namespace =名前空間 | 名前空間 {v} を対象にする\n--kube-context =名前 | つなぐ先を {v} にする\n--kubeconfig =ファイル:path | つなぐ先の設定を {v} から読む\n--debug | 動きを詳しく表示する';
   const HELM_V = '* -f --values =ファイル:path | 設定の値を {v} から読む\n* --set =名前=値 | 値を {v} にする\n--set-string =名前=値 | 値を文字として {v} にする\n--set-file =名前=ファイル | 値をファイルの中身にする（{v}）\n--set-json =名前=値 | 値を JSON で {v} にする\n* --version =版 | 版 {v} を使う\n--repo =場所 | {v} から取ってくる';
   const HELM_DO = `${HELM_V}\n* --create-namespace | 名前空間がなければ作る\n* --wait | 動き出すまで待つ\n--wait-for-jobs | 1 回だけの作業（Job）が終わるまで待つ\n* --atomic | 失敗したら、元に戻す\n* --timeout =時間 | {v} まで待つ\n* --dry-run [=方法] | 実際には変えずに試す\n--description =文 | 説明の文を {v} にする\n-o --output =形 | {v} の形で表示する`;
-  add('helm', { cat: 'dev', noman: true, globalAnywhere: true, sum: 'Kubernetes に、アプリをまとめて入れる', args: '', opts: HELM_G, subs: {
+  add('helm', { also: '-n --kube-context --dry-run -f --set', cat: 'dev', noman: true, globalAnywhere: true, sum: 'Kubernetes に、アプリをまとめて入れる', args: '', opts: HELM_G, subs: {
     install: { sum: 'アプリを入れる', given: ['アプリを {1} の名前で入れる', 'チャート {2} のアプリを、{1} の名前で入れる'], args: '名前 チャート:path?', opts: `${HELM_DO}\n-g --generate-name | 名前を自動で決める` },
     upgrade: { sum: '入れたアプリを新しくする', args: '名前 チャート:path', opts: `* -i --install | まだ入れていなければ、入れる\n--reuse-values | 前の値を引き継ぐ\n--reset-values | 値をはじめの設定に戻す\n--force | 作り直して置き換える\n--cleanup-on-fail | 失敗したら、作ったものを消す\n--history-max =数:num | 記録を {v} 回分まで残す\n${HELM_DO}`, say: (x) => (x.args.length === 2 ? `アプリ ${x.arg(0)} をチャート ${x.arg(1)} の内容に新しくする${x.has('-i') ? '（まだなければ入れる）' : ''}` : null) },
     uninstall: { sum: '入れたアプリを消す', given: ['入れたアプリ {*} を消す'], args: '名前+', opts: '--keep-history | 記録は残す\n--wait | 消え終わるまで待つ\n--dry-run | 実際には変えずに試す' },

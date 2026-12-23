@@ -54,6 +54,7 @@
   });
 
   add('cp', {
+   also: '-n -u -p',
     cat: 'file',
     sum: 'ファイルやディレクトリをコピーする',
     args: (x) => (x.has('-t') ? 'コピー元:path+' : 'コピー元:path+ コピー先:path'),
@@ -91,6 +92,7 @@
   });
 
   add('mv', {
+   also: '-n -u',
     cat: 'file',
     sum: 'ファイルやディレクトリを移動する。名前も変えられる',
     args: (x) => (x.has('-t') ? '移動元:path+' : '移動元:path+ 移動先:path'),
@@ -154,6 +156,7 @@
   });
 
   add('ln', {
+   also: '-f',
     cat: 'file',
     sum: 'ファイルを指すリンクを作る',
     args: (x) => (x.has('-t') ? 'リンク先:path+' : 'リンク先:path 作るリンク:path?'),
@@ -266,7 +269,14 @@
       --reference =ファイル:path | {v} と同じ所有者とグループにする
       --from =今の所有者 | 今の所有者とグループが {v} のものだけを変える
     `,
-    say: (x) => `${x.join(x.role('対象'))} の所有者を ${x.role('所有者')[0] || `${x.val('--reference')} と同じ`} に${x.has('-R') ? '、中身もすべてたどって' : ''}変える`,
+    say: (x) => {
+      const who = x.word('所有者');
+      const m = who && !who.dynamic && !x.has('--reference') && /^([\w.-]*)([:.]?)([\w-]*)$/.exec(who.value);
+      const deep = x.has('-R') ? '、中身もすべてたどって' : '';
+      const on = x.join(x.role('対象'));
+      if (m && m[2] === ':' && (m[1] || m[3])) return m[1] ? `${on} の所有者を ${x.code(m[1])} に、グループを ${m[3] ? x.code(m[3]) : `${x.code(m[1])} がログインしたときのグループ`} に${deep}変える` : `${on} のグループを ${x.code(m[3])} に${deep}変える`;
+      return `${on} の所有者を ${x.role('所有者')[0] || `${x.val('--reference')} と同じ`} に${deep}変える`;
+    },
   });
 
   add('chgrp', {
@@ -283,6 +293,7 @@
   });
 
   add('tree', {
+   also: '-a -I -P',
     cat: 'file',
     sum: 'ディレクトリの中身を木の形で表示する',
     args: '見る場所:path*',
@@ -306,6 +317,7 @@
   });
 
   add('du', {
+   also: '-a -c',
     cat: 'disk',
     sum: 'ファイルとディレクトリが使っているディスクの量を表示する',
     args: '調べる場所:path*',
@@ -331,6 +343,7 @@
   });
 
   add('df', {
+   also: '-T',
     cat: 'disk',
     sum: 'ファイルシステムごとの空き容量を表示する',
     args: '場所:path*',
@@ -605,7 +618,7 @@
       const zip = x.has('-z') ? 'gzip で' : x.has('-j') ? 'bzip2 で' : x.has('-J') ? 'xz で' : x.has('--zstd') ? 'zstd で' : x.has('-a') ? 'ファイル名に合わせた方式で' : '';
       const dir = x.val('-C');
       if (x.has('-c')) return `${dir ? `${dir} に移ってから、` : ''}${x.join(x.args) || 'ファイル'} を ${x.raw('-f') === '-' || !x.has('-f') ? '1 つにまとめて、標準出力に出す' : `${f} にまとめる`}${zip ? `（${zip}圧縮する）` : '（圧縮はしない）'}`;
-      if (x.has('-x')) return `${f} の中身${x.args.length ? `のうち ${x.join(x.args)}` : ''} を${dir || '今いるディレクトリ'} に取り出す（同じ名前のファイルは${x.has('-k', '--skip-old-files') ? '上書きしない' : x.has('--keep-newer-files') ? '、古いものだけ置き換える' : '置き換える'}）`;
+      if (x.has('-x')) return `${f} の中身${x.args.length ? `のうち ${x.join(x.args)}` : ''} を${dir || '今いるディレクトリ'} に${x.has('--strip-components') ? `、名前の先頭のディレクトリを ${x.val('--strip-components')} 段除いて` : ''}取り出す（同じ名前のファイルは${x.has('-k', '--skip-old-files') ? '上書きしない' : x.has('--keep-newer-files') ? '、古いものだけ置き換える' : '置き換える'}）`;
       if (x.has('-t')) return `${f} の中身の一覧を表示する（取り出さない）`;
       if (x.has('-r', '-u')) return `${f} の最後に、${x.join(x.args) || 'ファイル'} を加える`;
       return null;
@@ -644,7 +657,7 @@
     if (x.has('-c') || !x.args.length) return `${what} を ${tool} で${un ? '展開' : '圧縮'}して、標準出力に出す`;
     return un ? `${what} を展開して、元のファイルに戻す${x.has('-k') ? '（圧縮したファイルも残す）' : '（圧縮したファイルは残らない）'}` : `${what} を ${tool} で圧縮して、名前の最後に ${ext} を付けたファイルにする${keep}`;
   };
-  add('gzip', { cat: 'archive', sum: 'ファイルを gzip（.gz）で圧縮する', args: 'ファイル:path*', opts: GZ, say: zipSay('.gz', 'gzip') });
+  add('gzip', { also: '-r -k', cat: 'archive', sum: 'ファイルを gzip（.gz）で圧縮する', args: 'ファイル:path*', opts: GZ, say: zipSay('.gz', 'gzip') });
   add('gunzip', { cat: 'archive', sum: 'gzip（.gz）で圧縮したファイルを元に戻す', args: 'ファイル:path*', opts: GZ, man: 'gzip', say: zipSay('.gz', 'gzip', true) });
   add('zcat', { cat: 'view', sum: 'gzip（.gz）で圧縮したファイルの中身を、展開して表示する', args: 'ファイル:path*', opts: '-f --force | 圧縮していないファイルもそのまま表示する', man: 'gzip' });
 
@@ -698,6 +711,7 @@
   add('unxz', { cat: 'archive', sum: 'xz（.xz）で圧縮したファイルを元に戻す', args: 'ファイル:path*', man: 'xz', opts: '* -k --keep | 圧縮したファイルを残す\n-f --force | 同じ名前のファイルがあっても、上書きする\n-c --stdout | 結果を標準出力に出す\n-v --verbose | 進み具合などを表示する', say: zipSay('.xz', 'xz', true) });
 
   add('zip', {
+   also: '-j',
     cat: 'archive',
     // zip は -sf のように、2 文字の名前のオプションがある
     longNames: true,
@@ -723,7 +737,7 @@
       -9 | 小ささを優先する（時間がかかる）
       -i --include =パターン:patterns | {v} に合うものだけを入れる
     `,
-    say: (x) => (x.has('-d') ? `${x.role('zipファイル')[0]} の中から ${x.join(x.role('まとめるもの'))} を消す` : `${x.join(x.role('まとめるもの')) || 'ファイル'} を${x.has('-r') ? '、中身ごと' : ''} ${x.role('zipファイル')[0] || 'zip'} にまとめて圧縮する`),
+    say: (x) => (x.has('-d') ? `${x.role('zipファイル')[0]} の中から ${x.join(x.role('まとめるもの'))} を消す` : `${x.join(x.role('まとめるもの')) || 'ファイル'} を${x.has('-r') ? '、中身ごと' : ''} ${x.role('zipファイル')[0] || 'zip'} にまとめて圧縮する${x.has('-x') ? `（${x.val('-x')} に合うものは除く）` : ''}`),
   });
   add('unzip', {
     cat: 'archive',
@@ -750,10 +764,10 @@
       if (x.has('-l')) return `${z} の中身の一覧を表示する（取り出さない）`;
       if (x.has('-t')) return `${z} が壊れていないか調べる（取り出さない）`;
       const some = x.role('取り出すもの');
-      return `${z} の中身${some.length ? `のうち ${x.join(some)}` : ''} を${x.val('-d') || '今いるディレクトリ'} に取り出す`;
+      return `${z} の中身${some.length ? `のうち ${x.join(some)}` : ''} を${x.val('-d') || '今いるディレクトリ'} に取り出す${x.has('-o') ? '（同じ名前のファイルは、確認せずに置き換える）' : x.has('-n') ? '（同じ名前のファイルは置き換えない）' : ''}`;
     },
   });
-  add('zstd', {
+  add('zstd', { modes: '-d -t -l',
     cat: 'archive',
     sum: 'ファイルを zstd（.zst）で圧縮する',
     args: 'ファイル:path*',

@@ -53,7 +53,7 @@
       -g --hilite-search | 検索で見つけた所のうち、最後に見つけた所だけに色を付ける
       -M --LONG-PROMPT | 下の案内を詳しくする
     `,
-    say: (x) => `${x.args.length ? `${x.join(x.args)} の中身` : `${x.input}受け取ったもの`}を、1 画面ずつ見る（q で終わる）`,
+    say: (x) => `${x.args.length ? `${x.join(x.args)} の中身` : `${x.input}受け取ったもの`}を、1 画面ずつ見る${x.plusF ? '。書き足された分も表示し続ける（Ctrl+C で止めて、' : '（'}q で終わる）`,
   });
   add('more', { cat: 'view', sum: 'ファイルの中身を、1 画面ずつ表示する', args: 'ファイル:path*', opts: '-d --silent | 案内を表示する\n-s --squeeze | 続いた空の行を 1 行にまとめる' });
 
@@ -125,7 +125,23 @@
     },
   });
 
+  // よく使う形のパターンを言葉にする。ほかの形は ''
+  const grepLines = (/** @type {string} */ v, /** @type {boolean} */ ext, /** @type {(s: string) => string} */ code) => {
+    const lit = '[^\\\\^$.*+?()[\\]{}|]+';
+    let m;
+    if (v === '^$') return '空の行';
+    if (/^\^(?:\\s|\[\[:space:\]\]|\[ \\t\])\*\$$/.test(v)) return '空か、空白だけの行';
+    if ((m = new RegExp(`^\\^(${lit})\\$$`).exec(v))) return `${code(m[1])} だけの行`;
+    if ((m = new RegExp(`^\\^(${lit})$`).exec(v))) return `${code(m[1])} で始まる行`;
+    if ((m = new RegExp(`^(${lit})\\$$`).exec(v))) return `${code(m[1])} で終わる行`;
+    const list = v.split(ext ? '|' : '\\|');
+    if (list.length > 1 && list.every((s) => new RegExp(`^${lit}$`).test(s))) return `${list.map(code).join(' か ')} がある行`;
+    // [j]ava のように書いて、grep 自身のプロセスに合わないようにする形
+    if ((m = new RegExp(`^\\[([A-Za-z0-9])\\](${lit})$`).exec(v))) return `${code(m[1] + m[2])} に合う行（grep 自身の行には合わない）`;
+    return '';
+  };
   const GREP = {
+    also: '-w --include --exclude --exclude-dir',
     cat: 'text',
     sum: 'パターンに合う行を探して表示する',
     args: (x) => (x.has('-e', '-f') ? '調べるファイル:path*' : 'パターン:pattern 調べるファイル:path*'),
@@ -175,7 +191,9 @@
       const from = files.length ? `${x.join(files)}${x.has('-r', '-R') ? ' の中のすべてのファイル' : ''} から` : x.has('-r', '-R') ? '今いるディレクトリの中のすべてのファイルから' : `${x.input}受け取ったものから`;
       const cond = `${pat} ${x.has('-F') ? 'という文字がある' : 'に合う'}`;
       const cs = x.has('-i') ? '（大文字と小文字は区別しない）' : '';
-      const line = `${cond}行${x.has('-v') ? '以外' : ''}${cs}`;
+      const w = x.has('-e', '-f', '-F', '-P', '-w', '-x') || x.rawArg(0) === undefined || x.texts[0].dynamic ? '' : x.rawArg(0);
+      const easy = grepLines(w, x.has('-E') || x.name === 'egrep', x.code);
+      const line = `${easy || `${cond}行`}${x.has('-v') ? '以外' : ''}${cs}`;
       if (x.has('-q')) return `${from}、${line}があるかだけを調べる（何も表示しない）`;
       if (x.has('-l')) return `${from}、${line}があるファイルを探し、名前を表示する`;
       if (x.has('-L')) return `${from}、${line}がないファイルを探し、名前を表示する`;
@@ -263,6 +281,19 @@
     say: (x) => {
       const from = x.args.length ? x.join(x.args) : `${x.input}受け取ったもの`;
       if (x.has('-c')) return `${from} の行が並んでいるかどうかを調べる`;
+      const keys = x.opts('-k').map((/** @type {any} */ o) => o.value.value);
+      if (keys.length > 1) {
+        const all = ['h', 'n', 'g', 'V', 'r'].filter((k) => x.has(`-${k}`)).join('');
+        const list = keys.map((/** @type {string} */ k) => {
+          const m = /^(\d+)([hngVr]*)(?:,(\d+)([hngVr]*))?$/.exec(k);
+          if (!m) return '';
+          const f = m[2] + (m[4] || '') || all;
+          const rev = f.includes('r');
+          const how = f.includes('h') ? `単位付きの数の${rev ? '大きい' : '小さい'}順` : /[ng]/.test(f) ? `数の${rev ? '大きい' : '小さい'}順` : f.includes('V') ? `バージョン番号の${rev ? '逆の' : ''}順` : rev ? '逆の順' : '順';
+          return `${m[1]} 列目${!m[3] ? 'からあと' : m[3] !== m[1] ? `から ${m[3]} 列目まで` : ''}の${how.replace(/^順$/, '文字の順')}`;
+        });
+        if (list.every(Boolean)) return `${from} の行を、${list.join('、それが同じなら ')}に並べ替える${x.has('-u') ? '（同じものは 1 つだけにする）' : ''}`;
+      }
       const by = x.has('-h') || /h/.test(x.raw('-k')) ? '単位付きの数の大きさで' : x.has('-n', '-g') || /n/.test(x.raw('-k')) ? '数の大きさで' : x.has('-V') ? 'バージョン番号の順に' : x.has('-R') ? 'ばらばらに' : '';
       const key = x.has('-k') ? `${x.val('-k')}を見て` : '';
       const order = x.has('-r') || /r/.test(x.raw('-k')) ? (by ? '大きい順に' : '逆の順に') : '';
@@ -271,6 +302,7 @@
     },
   });
   add('uniq', {
+   also: '-i',
     cat: 'text',
     sum: '続いている同じ行を 1 つにまとめる（離れた所の同じ行はまとめないので、先に sort で並べる）',
     args: '読むファイル:path? 書くファイル:path?',
@@ -333,7 +365,7 @@
   });
   add('paste', { say: (x) => (x.has('-s') ? `${x.args.length && x.rawArg(0) !== '-' ? x.join(x.args) : `${x.input}受け取ったもの`} のすべての行を、${x.has('-d') ? x.val('-d') : 'タブ'} でつなげて 1 行にする` : x.args.length > 1 ? `${x.join(x.args)} の同じ行を、${x.has('-d') ? x.val('-d') : 'タブ'} で横につなげる` : null), cat: 'text', sum: 'いくつものファイルの同じ行を横につなげる', args: 'ファイル:path*', opts: '* -d --delimiters =区切り | タブの代わりに {v} でつなげる\n* -s --serial | ファイルごとに、すべての行を 1 行につなげる' });
   add('join', {
-    say: (x) => (x.args.length === 2 ? `${x.arg(0)} と ${x.arg(1)} から、共通の列が同じ行をつなげる（先に、その列で並べ替えておく）` : null),
+    say: (x) => (x.args.length === 2 ? `${x.arg(0)} と ${x.arg(1)} から、${x.has('-1') || x.has('-2') ? `1 つ目の ${x.raw('-1') || 1} 列目と、2 つ目の ${x.raw('-2') || 1} 列目` : '最初の列'}が同じ行をつなげる（先に、その列で並べ替えておく）` : null),
     cat: 'text',
     sum: '2 つのファイルから、共通の列が同じ行をつなげる（先に、その列で並べ替えておく）',
     args: '1つ目:path 2つ目:path',
@@ -398,6 +430,7 @@
     },
   });
   add('diff', {
+   also: '-i -w -b -B -y',
     cat: 'text',
     sum: '2 つのファイルの違いを行ごとに表示する',
     args: '1つ目:path 2つ目:path',
@@ -423,7 +456,7 @@
       --color [=いつ]{auto:画面に出すときだけ;always:いつも;never:付けない} | 色を付ける
       --label =名前 | 見出しのファイルの名前を {v} にする
     `,
-    say: (x) => `${x.arg(0) || '1 つ目'} と ${x.arg(1) || '2 つ目'} を比べて、${x.has('-q') ? '違うかどうかだけ' : '違う行'}を表示する`,
+    say: (x) => `${x.arg(0) || '1 つ目'} と ${x.arg(1) || '2 つ目'} を${x.has('-r') ? '、中のファイルもすべて' : ''}比べて、${x.has('-q') ? (x.has('-r') ? '違うファイルの名前だけ' : '違うかどうかだけ') : '違う行'}を表示する`,
   });
   add('cmp', { cat: 'text', sum: '2 つのファイルを 1 バイトずつ比べて、最初に違う所を表示する', args: '1つ目:path 2つ目:path', opts: '* -s --quiet --silent | 何も表示せず、同じかどうかを終了コードで返す\n-l --verbose | 違うバイトをすべて表示する\n-n --bytes =量 | {v} バイトまでを比べる' });
   add('comm', { cat: 'text', sum: '並べ替え済みの 2 つのファイルを比べて、片方だけにある行と、両方にある行を 3 列で表示する', args: '1つ目:path 2つ目:path', opts: '* -1 | 1 列目（1 つ目だけにある行）を表示しない\n* -2 | 2 列目（2 つ目だけにある行）を表示しない\n* -3 | 3 列目（両方にある行）を表示しない', say: (x) => { const left = [!x.has('-1') && '1 つ目だけにある行', !x.has('-2') && '2 つ目だけにある行', !x.has('-3') && '両方にある行'].filter(Boolean); return x.args.length === 2 && left.length && left.length < 3 ? `並べ替え済みの ${x.arg(0)} と ${x.arg(1)} を比べて、${left.join('と、')}を表示する` : null; } });
