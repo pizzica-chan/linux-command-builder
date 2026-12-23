@@ -175,6 +175,7 @@
         const before = info.opts.length;
         readOption(ctx, spec, w, style);
         // java -jar a.jar のあとのように、ここから先はすべて引数になるもの
+        if (spec.nestAfter && words[ctx.i] && info.opts.slice(before).some((o) => spec.nestAfter.includes(o.key))) { nestFrom(ctx, spec); return undefined; }
         if (spec.endAfter && info.opts.slice(before).some((o) => spec.endAfter.includes(o.key))) ended = true;
         continue;
       }

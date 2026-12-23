@@ -15,6 +15,7 @@
  *        find、tar、ps、dd、test、long（-name のように、- 1 つで長い名前を書く）
  * nest   引数の途中から、別のコマンドになる（sudo など）。その前にある引数の数
  * dashNest  -- のあとが別のコマンドになる（kubectl exec）
+ * nestAfter  そのオプションのあとが、すべて別のコマンドになる（fd -x）
  * subs   サブコマンド。中身はコマンドと同じ形
  */
 (function (root) {

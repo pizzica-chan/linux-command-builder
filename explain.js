@@ -498,7 +498,7 @@
           const near = it.valueSpan && !ctx.detached && it.valueSpan.start >= it.end && it.valueSpan.start - it.end <= 1 && !isScript;
           const text = it.missing ? `${optText(it)}（値がまだありません）` : optText(it);
           add({ start: it.start, end: near ? it.valueSpan.end : it.end }, text, { kind: 'opt', note: tidy(v.note || ''), kids });
-          // -ltn のようにまとめて書いたものも、1 つずつ - を付けて見せる
+          // -ltn のようにまとめて書いたものも 1 つずつ - を付けて見せる
           const last = rows[rows.length - 1];
           if (it.bundle && /^-/.test(it.word.value) && !/^-/.test(last.src)) last.src = `-${last.src}`;
           if (it.valueSpan && !near && !isScript && !it.attached) rows.push(row(ctx, it.valueSpan.start, it.valueSpan.end, `${C(it.name)} の値（${it.opt.arg.name}）`, { kind: 'arg' }));

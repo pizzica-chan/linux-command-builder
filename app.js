@@ -751,7 +751,7 @@
 
   // ---- コマンドを選ぶ ----
 
-  const POPULAR = ['ls', 'cp', 'mv', 'rm', 'find', 'grep', 'tail', 'tar', 'chmod', 'ps', 'df', 'du', 'curl', 'ssh', 'rsync', 'systemctl', 'docker', 'git'];
+  const POPULAR = ['ls', 'cp', 'mv', 'rm', 'ln', 'find', 'grep', 'tail', 'tar', 'chmod', 'ps', 'df', 'du', 'curl', 'ssh', 'rsync', 'systemctl', 'docker', 'git'];
   const FILTERS = ['grep', 'sort', 'uniq', 'wc', 'head', 'tail', 'awk', 'sed', 'cut', 'tr', 'xargs', 'jq', 'tee', 'less', 'gzip'];
   const TITLES = {
     new: 'コマンドを選ぶ', replace: '替えるコマンドを選ぶ', inner: '中で動かすコマンドを選ぶ',
@@ -816,7 +816,9 @@
   }
   function search(query) {
     const words = wordsOf(query);
-    const commands = specs.map((s) => ({ s, p: Math.max(...[s.name, ...s.aliases].map((n) => score(words, n, norm(s.sum), moreOf(s)))) })).filter((x) => x.p).sort((a, b) => b.p - a.p).map((x) => x.s);
+    // 同じくらい合うものはよく使うコマンドを先に出す
+    const usual = (s) => (POPULAR.includes(s.name) || FILTERS.includes(s.name) ? 4 : 0);
+    const commands = specs.map((s) => { const p = Math.max(...[s.name, ...s.aliases].map((n) => score(words, n, norm(s.sum), moreOf(s)))); return { s, p: p && p + usual(s) }; }).filter((x) => x.p).sort((a, b) => b.p - a.p).map((x) => x.s);
     const examples = EXAMPLES.map((x) => ({ x, p: score(words, x.cmd.split(' ')[0], norm(x.name), norm(x.cmd)) })).filter((x) => x.p).sort((a, b) => b.p - a.p).map((x) => x.x);
     return { commands, examples };
   }

@@ -168,7 +168,7 @@
   const I_LS = { sum: '手元にあるイメージの一覧を表示する', args: 'イメージ?', opts: '* -a --all | 途中で作られたイメージも表示する\n* -q --quiet | 番号だけを表示する\n-f --filter =条件 | {v} に合うものだけを表示する\n--format =形 | {v} の形で表示する' };
   const I_RM = { sum: 'イメージを消す', args: 'イメージ+', opts: '* -f --force | 使われていても消す' };
   const I_BUILD = { sum: 'Dockerfile から、イメージを作る', args: '場所:path', man: 'docker-build docker-image-build', opts: '* -t --tag =名前 | イメージの名前とタグを {v} にする\n* -f --file =ファイル:path | Dockerfile として {v} を使う\n* --no-cache | 前に作ったときの途中の結果を使わない\n* --build-arg =変数=値 | 作るときの変数 {v} を渡す\n--pull | 元にするイメージの新しいものをいつも取りに行く\n--target =段階 | {v} の段階まで作る\n--platform =種類 | {v} の種類のイメージを作る\n-q --quiet | 終わったら番号だけを表示する', say: (x) => `${x.val('-f') || 'Dockerfile'} から、イメージ${x.val('-t') ? ` ${x.val('-t')} ` : ''}を作る（使うファイルは ${x.arg(0) || '指定した場所'} から読む）` };
-  add('docker', {
+  add('docker podman', {
     cat: 'dev',
     sum: 'コンテナ（アプリを動かすための、分けられた環境）を扱う',
     style: 'posix',
@@ -300,4 +300,29 @@
   add('tmux', { cat: 'shell', noman: true, sum: '1 つの端末で、いくつもの画面を使う。つなぎ直しても続きから使える', args: '操作? その他*', passThrough: true, opts: '' , say: (x) => ({ new: '新しいセッションを始める', 'new-session': '新しいセッションを始める', attach: '動いているセッションにつなぎ直す', a: '動いているセッションにつなぎ直す', 'attach-session': '動いているセッションにつなぎ直す', ls: 'セッションの一覧を表示する', 'list-sessions': 'セッションの一覧を表示する', 'kill-session': 'セッションを終える', 'kill-server': 'すべてのセッションを終える' }[x.rawArg(0)] || null) });
   add('vi vim nano', { cat: 'view', noman: true, sum: 'ファイルを端末の中のエディターで開いて編集する', args: 'ファイル:path*', plus: '開いたときに {v} の行（または操作）へ移る', opts: '', say: (x) => `${x.join(x.args) || 'ファイル'} を端末の中のエディターで開いて編集する` });
   add('logger', { cat: 'service', sum: 'システムのログに、文を書き込む', args: '文*', opts: '* -t --tag =名前 | {v} という名前で記録する\n* -p --priority =重要度 | 種類と重要度を {v} にする\n-s --stderr | 画面（標準エラー出力）にも表示する' });
+
+  // ---------- 使い方や種類を調べる、画面を扱う ----------
+
+  add('whatis', { cat: 'shell', noman: true, sum: 'コマンドの説明を 1 行で表示する', args: '名前+', opts: '' });
+  add('apropos', { cat: 'shell', noman: true, sum: 'コマンドの説明から、言葉に合うものを探す', args: '言葉+', opts: '-a --and | すべての言葉に合うものだけを表示する\n-s --sections =章 | {v} 章だけを探す' });
+  add('info', { cat: 'shell', noman: true, sum: '詳しいマニュアル（info）を表示する（q で終わる）', args: '名前*', opts: '' });
+  add('arch', { cat: 'shell', sum: 'CPU の種類（x86_64 など）を表示する', args: '', opts: '' });
+  add('tty', { cat: 'shell', sum: '今使っている端末の名前を表示する', args: '', opts: '-s --silent --quiet | 何も表示せず、終了コードだけで返す' });
+  add('logname', { cat: 'shell', sum: 'ログインしたユーザーの名前を表示する', args: '', opts: '' });
+  add('logout', { cat: 'shell', builtin: true, sum: 'ログインしたシェルを終わる', args: '終了コード?', opts: '' });
+  add('hash', { cat: 'shell', builtin: true, sum: 'シェルが覚えているコマンドの場所を表示する。または、忘れさせる', args: '名前*', opts: '* -r | 覚えている場所をすべて忘れる\n-d | 引数の名前の場所だけを忘れる\n-t | 引数の名前の場所を表示する' });
+  add('builtin', { cat: 'shell', builtin: true, style: 'posix', nest: 0, sum: '同じ名前の関数があっても、シェルの組み込みコマンドを使う', args: '実行するコマンド:cmd', opts: '' });
+  add('getopts', { cat: 'shell', builtin: true, sum: 'スクリプトに渡されたオプションを、1 つずつ読む', args: '使えるオプション 変数 引数*', opts: '' });
+  add('mapfile readarray', { cat: 'shell', builtin: true, man: 'mapfile', sum: '入力を 1 行ずつ読んで、配列に入れる', args: '配列?', opts: '* -t | 行の終わりの改行を外す\n-n =行数:num | {v} 行まで読む\n-s =行数:num | 始めの {v} 行を飛ばす\n-d =文字 | 行の区切りを {v} にする' });
+  add('pushd', { cat: 'shell', builtin: true, sum: '今いる場所を覚えてから、別のディレクトリに移る（popd で戻る）', args: '場所:path?', opts: '-n | 移らずに、覚えるだけにする' });
+  add('popd', { cat: 'shell', builtin: true, sum: 'pushd で覚えた前の場所に戻る', args: '', opts: '-n | 移らずに、覚えた場所を消すだけにする' });
+  add('dirs', { cat: 'shell', builtin: true, sum: 'pushd で覚えた場所の一覧を表示する', args: '', opts: '* -v | 番号を付けて、1 行に 1 つ表示する\n-p | 1 行に 1 つ表示する\n-c | 覚えた場所をすべて消す\n-l | ~ を使わずに表示する' });
+  add('tput', { cat: 'shell', sum: '端末の色や位置を変える文字を出力する。大きさも調べられる', args: '項目 値*', opts: '-T =種類 | 端末の種類を {v} とする', say: (x) => ({ cols: '端末の幅（文字の数）を表示する', lines: '端末の高さ（行の数）を表示する', clear: '画面を消す', bold: 'このあとの文字を太くする', sgr0: '文字の色や太さを元に戻す', setaf: `このあとの文字の色を番号 ${x.arg(1)} にする`, setab: `このあとの背景の色を番号 ${x.arg(1)} にする` })[x.rawArg(0)] || null });
+  add('stty', { cat: 'shell', dashOperand: /^-[a-z]{3,}$/, sum: '端末の設定を表示する。または、変える', args: '設定*', opts: '* -a --all | すべての設定を表示する\n-g --save | あとで元に戻せる形で表示する', say: (x) => (x.args.length === 1 ? ({ size: '端末の高さと幅を表示する', '-echo': '打った文字を表示しないようにする', echo: '打った文字を表示するようにする', sane: '端末の設定をふつうの状態に戻す' })[x.rawArg(0)] || null : null) });
+  add('reset', { cat: 'shell', noman: true, sum: '乱れた端末の表示を元に戻す', args: '', opts: '' });
+  add('script', { cat: 'shell', sum: '端末の画面に出たものをファイルに記録する（exit で終わる）', args: 'ファイル:path?', opts: '* -a --append | ファイルに書き足す\n* -c --command =コマンド:script | {v} を動かして、その画面を記録する\n* -q --quiet | 始まりと終わりの案内を表示しない\n-f --flush | 出力のたびに書き込む' });
+  add('screen', { cat: 'shell', noman: true, style: 'posix', sum: '接続が切れても残る画面を使う（tmux と同じ役目）', args: 'コマンド*', opts: '* -S =名前 | 画面に名前 {v} を付ける\n* -r [=名前] | 前に離れた画面（{v}）に戻る\n* -ls -list | 画面の一覧を表示する\n* -d | ほかでつないでいる画面を離す\n* -x [=名前] | ほかの人もつないでいる画面に、一緒につなぐ\n-dm | 画面を開かずに、裏で始める\n-L | 出力をファイルに記録する\n-X | 動いている画面に命令を送る', longNames: true, valueNext: ['-r', '-x'], say: (x) => (x.has('-ls') ? '残っている画面の一覧を表示する' : x.has('-r') ? `前に離れた画面${x.val('-r') ? ` ${x.val('-r')} ` : ''}に戻る` : x.has('-S') && !x.has('-X') ? `接続が切れても残る画面を名前 ${x.val('-S')} で始める` : null) });
+  add('gpg', { cat: 'dev', noman: true, sum: 'ファイルを暗号化する。署名したり、確かめたりもする', args: 'ファイル:path*', opts: '* -c --symmetric | パスワードで暗号化する\n* -d --decrypt | 暗号を元に戻す\n* -e --encrypt | 相手の公開鍵で暗号化する\n* -r --recipient =相手 | {v} の鍵を使う\n* -s --sign | 署名する\n* --verify | 署名を確かめる\n* --import | 鍵を取り込む\n* -k --list-keys --list-public-keys | 公開鍵の一覧を表示する\n* -o --output =ファイル:path | 結果を {v} に書き込む\n-a --armor | 文字の形で出力する\n-b --detach-sign | 署名だけを別のファイルに作る\n-K --list-secret-keys | 秘密鍵の一覧を表示する\n--export | 公開鍵を取り出す\n--gen-key --full-generate-key | 鍵を作る\n--dearmor | 文字の形から元の形に戻す\n--batch | 対話しない\n--yes | 確認に「はい」と答える', say: (x) => { const f = x.args.length ? `${x.join(x.args)} ` : ''; const to = x.has('-o') ? `、${x.val('-o')} に書き込む` : ''; if (x.has('-c')) return `${f}をパスワードで暗号化${to ? `し${to}` : 'する'}`; if (x.has('-d')) return `${f}の暗号を元に戻${to ? `し${to}` : 'して、出力する'}`; if (x.has('--verify')) return `${f}の署名が正しいかを確かめる`; if (x.has('-e')) return `${f}を${x.has('-r') ? ` ${x.val('-r')} の` : '相手の'}公開鍵で暗号化${to ? `し${to}` : 'する'}`; if (x.has('--import')) return `${f}の鍵を取り込む`; if (x.has('-k')) return '持っている公開鍵の一覧を表示する'; if (x.has('-K')) return '持っている秘密鍵の一覧を表示する'; return null; } });
+  const { sum, opts, subs } = root.CommandDict.get('docker').subMap.get('compose');
+  add('docker-compose', { cat: 'dev', noman: true, sum, opts, subs });
 })(typeof window !== 'undefined' ? window : globalThis);

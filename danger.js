@@ -98,6 +98,17 @@
         if (sub === 'stash drop' || sub === 'stash clear') add('caution', at, 'よけておいた変更は元に戻しにくくなります');
       }
 
+      if (name === 'docker-compose' && sub === 'down' && has('-v')) add('danger', at, 'ボリュームの中のデータ（データベースの中身など）も消えて、元に戻せません');
+      if (name === 'lvremove' && !has('-t')) add('danger', at, '領域の中のデータは元に戻せません');
+      if (name === 'pvcreate' && !has('-t')) add('danger', at, 'ディスクに入っているデータが使えなくなります。機器の名前が合っているか確かめてください');
+      if (name === 'mdadm' && has('-C')) add('danger', at, 'ディスクに入っているデータが使えなくなります。機器の名前が合っているか確かめてください');
+      if (name === 'cryptsetup' && words[0] && words[0].value === 'luksFormat') add('danger', at, '入っているデータが消えて、元に戻せません。機器の名前が合っているか確かめてください');
+      if (name === 'resize2fs' && has('-M')) add('caution', at, 'マウントを外してから進めてください。小さくする前に、バックアップを取ってください');
+      if (name === 'keytool' && has('-storepass')) add('caution', at, 'パスワードをコマンドに書くと、履歴に残り、同じマシンのほかの人から見えることがあります');
+      if (name === 'sshpass' && has('-p')) add('caution', at, 'パスワードをコマンドに書くと、履歴に残り、同じマシンのほかの人から見えることがあります。鍵を使うほうが安全です');
+      if (name === 'nmap' || name === 'ab' || name === 'iperf3') add('caution', at, '許可をもらった相手だけに使ってください');
+      if (name === 'gpasswd' && has('-M')) add('caution', at, '書いていないユーザーはグループから外れます');
+      if (name === 'sysctl' && words.some((w) => /=/.test(w.value))) add('caution', at, `再起動すると元に戻ります。残すには ${C('/etc/sysctl.d/')} のファイルに書きます`);
       if (name === 'docker') {
         if (/^(?:system|volume|image|container|network) prune$/.test(sub)) add(has('--volumes') || sub === 'volume prune' ? 'danger' : 'caution', at, has('--volumes') || sub === 'volume prune' ? '使っていないボリュームの中のデータも消えて、元に戻せません' : '使っていないものをまとめて消します');
         if (sub === 'volume rm') add('danger', at, 'ボリュームの中のデータは元に戻せません');

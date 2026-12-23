@@ -499,4 +499,10 @@
   add('iptables', { cat: 'net', sum: 'Linux のファイアウォール（通信を通すか止めるかの決まり）を操作する', args: '番号など:raw*', opts: IPT, extraOpts: { '--dport': '送り先のポートが {v} のものを対象にする', '--sport': '送り元のポートが {v} のものを対象にする', '--state': '接続の状態が {v} のものを対象にする', '--ctstate': '接続の状態が {v} のものを対象にする', '--dports': '送り先のポートが {v} のどれかのものを対象にする' } });
   add('ip6tables', { cat: 'net', man: 'iptables', sum: 'Linux の IPv6 のファイアウォールを操作する', args: '番号など:raw*', opts: IPT, extraOpts: { '--dport': '送り先のポートが {v} のものを対象にする', '--sport': '送り元のポートが {v} のものを対象にする' } });
   add('whois', { cat: 'net', sum: 'ドメインや IP アドレスの登録の情報を調べる', args: '調べるもの+', opts: '-h =サーバー:host | {v} に問い合わせる' });
+
+  add('mail mailx', { cat: 'net', noman: true, sum: 'メールを送る。または、このマシンに届いたメールを読む', args: '宛先*', opts: '* -s =件名 | 件名を {v} にする\n* -c =宛先 | 写しを {v} にも送る\n-b =宛先 | ほかの人に見えない写しを {v} に送る\n-u =ユーザー | ユーザー {v} に届いたメールを読む\n-a =内容 | ヘッダーを加える。版によってはファイルを付ける', say: (x) => (x.args.length ? `${x.input}受け取った文を ${x.join(x.args)} にメールで送る${x.has('-s') ? `（件名は ${x.val('-s')}）` : ''}` : null) });
+  add('ftp', { cat: 'net', noman: true, sum: 'FTP でファイルをやり取りする（暗号化されない。今は sftp を使う）', args: '相手:host? ポート?', opts: '-i | まとめてやり取りするとき、確認しない\n-n | 自動でログインしない\n-p | 受け身の方式（パッシブ）でつなぐ\n-v | 詳しい情報を表示する' });
+  add('sshfs', { cat: 'net', sum: 'SSH で、離れたマシンのディレクトリを手元につなげる', args: '相手の場所:remote 手元の場所:path', opts: '* -p =ポート:num | ポート {v} につなぐ\n* -o =設定 | 設定 {v} を使う\n-C | 通信を圧縮する' });
+  add('sshpass', { cat: 'net', noman: true, style: 'posix', nest: 0, sum: 'SSH のパスワードを自動で入れて、コマンドを実行する', args: '実行するコマンド:cmd', opts: '* -p =パスワード | パスワード {v} を使う（ほかの人に見られることがある）\n* -e | 環境変数 SSHPASS のパスワードを使う\n* -f =ファイル:path | {v} の 1 行目をパスワードとして使う' });
+  add('dhclient', { cat: 'net', noman: true, sum: 'DHCP で IP アドレスを取り直す', args: '口*', opts: '* -r | 今の IP アドレスを返す\n* -v | 詳しい情報を表示する' });
 })(typeof window !== 'undefined' ? window : globalThis);

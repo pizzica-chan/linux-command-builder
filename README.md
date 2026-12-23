@@ -29,23 +29,23 @@ Linux のコマンドを画面で組み立て、内容を日本語で説明す�
 
 ## 対応しているコマンド
 
-267 のコマンドと、318 のサブコマンド（`git commit`、`docker run`、`kubectl get` など）です。
+428 のコマンドと、406 のサブコマンド（`git commit`、`docker run`、`kubectl get` など）です。
 
 | 分類 | コマンド |
 |---|---|
-| ファイルとディレクトリ | ls cp mv rm mkdir rmdir ln touch stat tree mktemp basename dirname realpath readlink truncate shred |
-| 探す | find locate which whereis |
-| 中身を見る | file cat tac zcat nl less more head tail od xxd vi |
-| 文字を加工する | grep sed awk sort uniq cut tr paste join column wc tee xargs diff cmp comm split seq rev shuf fold base64 md5sum sha256sum jq など |
-| 圧縮と展開 | tar gzip gunzip bzip2 bunzip2 xz unxz zip unzip zstd |
-| プロセスとメモリ | ps top pgrep pstree pkill kill killall nohup nice ionice timeout watch time free uptime vmstat lsof fuser jobs など |
-| サービスと予定 | systemctl journalctl service shutdown reboot crontab at dmesg logger など |
-| ネットワーク | curl wget ssh scp sftp rsync ssh-keygen ping traceroute ip ss netstat dig nslookup nc telnet tcpdump route ufw firewall-cmd iptables など |
-| ユーザーと権限 | chmod chown chgrp sudo su useradd usermod userdel groupadd passwd chage id who last setfacl getfacl など |
-| ディスク | du df mount umount lsblk blkid fdisk parted mkfs mkswap swapon dd fsck wipefs など |
-| ソフトウェアの導入 | apt apt-get apt-cache dpkg dnf yum rpm |
-| データベース | mysql mysqldump mysqladmin psql pg_dump pg_restore sqlite3 sqlplus mongosh mongodump mongorestore redis-cli valkey-cli など |
-| 開発 | git svn docker kubectl java jstack jcmd jmap jstat mvn npm npx node openssl make patch strace など |
+| ファイルとディレクトリ | ls cp mv rm mkdir rmdir ln touch stat tree mktemp basename dirname realpath readlink truncate shred install rename chattr など |
+| 探す | find locate which whereis rg fd など |
+| 中身を見る | file cat tac zcat nl less more head tail od xxd hexdump strings vi など |
+| 文字を加工する | grep sed awk sort uniq cut tr paste join column wc tee xargs diff cmp comm split iconv nkf dos2unix jq xmllint md5sum sha256sum base64 など |
+| 圧縮と展開 | tar gzip gunzip bzip2 xz zip unzip zstd 7z cpio など |
+| プロセスとメモリ | ps top htop pgrep pidof pstree pkill kill killall nohup nice renice timeout watch time free uptime vmstat iostat sar lsof fuser taskset lscpu など |
+| サービスと予定 | systemctl journalctl service nginx apachectl shutdown reboot crontab at logrotate timedatectl sysctl dmesg など |
+| ネットワーク | curl wget ssh scp sftp rsync ssh-keygen ping traceroute mtr ip ss netstat route arp dig nslookup nc nmap telnet tcpdump nmcli ufw firewall-cmd iptables ab など |
+| ユーザーと権限 | chmod chown chgrp sudo su visudo useradd usermod userdel gpasswd passwd chage id who last lastlog getent setfacl getenforce など |
+| ディスク | du df ncdu mount umount findmnt lsblk blkid fdisk parted mkfs dd fsck pvs vgs lvs lvextend resize2fs xfs_growfs mdadm smartctl など |
+| ソフトウェアの導入 | apt apt-get dpkg dnf yum rpm apk snap pip update-alternatives など |
+| データベース | mysql mysqldump mysqladmin mysqlbinlog psql pg_dump pg_restore sqlite3 sqlplus lsnrctl mongosh mongodump mongorestore redis-cli valkey-cli など |
+| 開発 | git svn docker podman docker-compose kubectl java javac jar keytool jstack jcmd jmap jstat mvn gradle npm npx node python3 perl php gcc openssl gpg make strace など |
 | シェルの機能 | echo printf cd export source set alias history env test read bash date bc man tmux など。パイプ、リダイレクト、変数、`if`、`for`、`while`、関数などの構文も読めます |
 
 辞書にないコマンドとオプションは「説明はまだありません」のように出し、意味を推測しません。
