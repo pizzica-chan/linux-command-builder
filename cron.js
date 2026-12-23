@@ -1,0 +1,134 @@
+/*
+ * crontab の 1 行（分 時 日 月 曜日 コマンド）を読んで、いつ動くかを日本語にする。
+ * 決まりは crontab(5) のマニュアルに合わせる
+ */
+(function (root) {
+  'use strict';
+
+  const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+  const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+  const WEEK = ['日', '月', '火', '水', '木', '金', '土'];
+  const FIELDS = [
+    { name: '分', min: 0, max: 59 },
+    { name: '時', min: 0, max: 23 },
+    { name: '日', min: 1, max: 31 },
+    { name: '月', min: 1, max: 12, names: MONTHS, base: 1 },
+    { name: '曜日', min: 0, max: 7, names: DAYS, base: 0 },
+  ];
+  const SPECIAL = { '@reboot': 'マシンが起動したとき', '@yearly': '毎年 1 月 1 日の 0:00', '@annually': '毎年 1 月 1 日の 0:00', '@monthly': '毎月 1 日の 0:00', '@weekly': '毎週日曜日の 0:00', '@daily': '毎日 0:00', '@midnight': '毎日 0:00', '@hourly': '毎時 0 分' };
+
+  function parseField(text, f) {
+    const num = (s) => {
+      if (/^\d+$/.test(s)) return Number(s);
+      const k = f.names ? f.names.indexOf(s.toLowerCase()) : -1;
+      return k < 0 ? NaN : k + f.base;
+    };
+    const parts = [];
+    for (const p of text.split(',')) {
+      const m = /^(\*|[A-Za-z]+|\d+)(?:-([A-Za-z]+|\d+))?(?:\/(\d+))?$/.exec(p);
+      if (!m || (m[1] === '*' && m[2])) return null;
+      const all = m[1] === '*';
+      const from = all ? f.min : num(m[1]);
+      const to = all ? f.max : m[2] !== undefined ? num(m[2]) : from;
+      const stepBy = m[3] ? Number(m[3]) : 1;
+      // 5/10 のような、範囲のない / は、cron の種類によって扱いが違うので読まない
+      if (m[3] && !all && m[2] === undefined) return null;
+      if ([from, to].some((x) => Number.isNaN(x) || x < f.min || x > f.max) || from > to || stepBy < 1) return null;
+      parts.push({ all, from, to, step: stepBy });
+    }
+    const values = new Set();
+    for (const p of parts) for (let v = p.from; v <= p.to; v += p.step) values.add(f.name === '曜日' && v === 7 ? 0 : v);
+    return { text, any: text === '*', star: text[0] === '*', parts, values: [...values].sort((a, b) => a - b) };
+  }
+
+  const two = (n) => String(n).padStart(2, '0');
+
+  function describePart(p, unit, show = String) {
+    if (p.all) return p.step === 1 ? '' : `${p.step} ${unit}ごと`;
+    const range = p.from === p.to ? show(p.from) : `${show(p.from)} から ${show(p.to)} まで`;
+    return p.step > 1 ? `${range}の間の ${p.step} ${unit}ごと` : range;
+  }
+
+  function describe(min, hour, dom, mon, dow) {
+    // 日付
+    const month = mon.any ? '' : mon.parts.map((p) => describePart(p, 'か月', (n) => `${n} 月`)).join('と');
+    const day = dom.any ? '' : dom.parts.map((p) => describePart(p, '日', (n) => `${n} 日`)).join('と');
+    let week = '';
+    if (!dow.any) {
+      const v = dow.values.join(',');
+      week = v === '1,2,3,4,5' ? '平日（月曜から金曜）' : v === '0,6' ? '土曜と日曜' : v === '0,1,2,3,4,5,6' ? '毎日' : dow.values.map((d) => `${WEEK[d]}曜`).join('と');
+    }
+    const WK = (w) => (w === '毎日' || w.startsWith('平日') ? w : `毎週${w}`);
+    let date;
+    if (!day && !week) date = month ? `${month}の毎日` : '毎日';
+    else if (day && week) date = `${month ? `${month}の、` : '毎月 '}${day}と、${WK(week)}${dom.star || dow.star ? 'の両方に当たる日' : 'のどちらか'}`;
+    else if (day) date = month ? (mon.parts.length === 1 && dom.parts.length === 1 && mon.values.length === 1 ? `毎年 ${month} ${day}` : `${month}の ${day}`) : `毎月 ${day}`;
+    else date = `${month ? `${month}の` : ''}${WK(week)}`;
+
+    // 時刻
+    const m = min.values;
+    const h = hour.values;
+    let time;
+    const simpleMin = min.parts.every((p) => !p.all && p.from === p.to);
+    const simpleHour = hour.parts.every((p) => !p.all && p.from === p.to);
+    if (simpleMin && simpleHour && m.length * h.length <= 6) {
+      time = `${h.flatMap((x) => m.map((y) => `${x}:${two(y)}`)).join('と')}`;
+      return `${date.startsWith('平日') ? `${date}の` : date} ${time}`;
+    }
+    const minutes = min.any ? '1 分ごと' : min.parts.map((p) => describePart(p, '分', (n) => `${n} 分`)).join('と');
+    if (hour.any) {
+      if (min.any || (min.parts.length === 1 && min.parts[0].all)) return date === '毎日' ? minutes : `${date}の、${minutes}`;
+      return date === '毎日' ? `毎時 ${minutes}` : `${date}の、毎時 ${minutes}`;
+    }
+    const hours = hour.parts.map((p) => (p.all ? `${p.step} 時間ごと（${h.length > 6 ? `${h.slice(0, 3).join('、')} 時など` : `${h.join('、')} 時`}）` : p.step > 1 ? `${p.from} 時から ${p.to} 時台までの ${p.step} 時間ごと` : p.from === p.to ? `${p.from} 時台` : `${p.from} 時台から ${p.to} 時台まで`)).join('と');
+    // 9-18 のように続いた時間で、分が 1 つのとき
+    if (simpleMin && hour.parts.length === 1 && hour.parts[0].step === 1) return `${date}の、${hour.parts[0].from} 時から ${hour.parts[0].to} 時まで、毎時 ${minutes}`;
+    return `${date}の、${hours}の、${minutes}`;
+  }
+
+  // 次に動く日時を count 個返す
+  function nextRuns(fields, from, count) {
+    const [min, hour, dom, mon, dow] = fields;
+    const out = [];
+    const d = new Date(from.getTime());
+    d.setSeconds(0, 0);
+    d.setMinutes(d.getMinutes() + 1);
+    for (let guard = 0; guard < 4000 && out.length < count; guard++) {
+      const domOk = dom.values.includes(d.getDate());
+      const dowOk = dow.values.includes(d.getDay());
+      // 日と曜日の両方を決めたときは、どちらかに合えば動く
+      const dayOk = dom.star || dow.star ? domOk && dowOk : domOk || dowOk;
+      if (mon.values.includes(d.getMonth() + 1) && dayOk) {
+        const day = d.getDate();
+        for (; d.getDate() === day && out.length < count; d.setMinutes(d.getMinutes() + 1)) {
+          if (hour.values.includes(d.getHours()) && min.values.includes(d.getMinutes())) out.push(new Date(d.getTime()));
+        }
+      } else {
+        d.setDate(d.getDate() + 1);
+        d.setHours(0, 0, 0, 0);
+      }
+    }
+    return out;
+  }
+
+  // cron の行なら { when, start, cmdStart, fields } を返す。そうでなければ null
+  function parseLine(line) {
+    const sp = /^(\s*)(@[a-z]+)(\s+)(?=\S)/.exec(line);
+    if (sp && SPECIAL[sp[2]]) return { when: SPECIAL[sp[2]], start: sp[1].length, end: sp[1].length + sp[2].length, cmdStart: sp[0].length, fields: null, spans: [] };
+    const m = /^(\s*)(\S+)(\s+)(\S+)(\s+)(\S+)(\s+)(\S+)(\s+)(\S+)(?:(\s+)(?=\S)|\s*$)/.exec(line);
+    if (!m || !/^[\d*]/.test(m[2])) return null;
+    const texts = [m[2], m[4], m[6], m[8], m[10]];
+    const fields = texts.map((t, k) => parseField(t, FIELDS[k]));
+    if (!fields.every(Boolean)) return null;
+    let at = m[1].length;
+    const spans = texts.map((t, k) => {
+      const s = { start: at, end: at + t.length, name: FIELDS[k].name };
+      at += t.length + ([m[3], m[5], m[7], m[9]][k] || '').length;
+      return s;
+    });
+    const hasCmd = m[11] !== undefined;
+    return { when: describe(...fields), start: m[1].length, end: spans[4].end, cmdStart: hasCmd ? m[0].length : line.length, fields, spans };
+  }
+
+  root.CronText = { parseLine, nextRuns };
+})(typeof window !== 'undefined' ? window : globalThis);

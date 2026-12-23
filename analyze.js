@@ -1,0 +1,507 @@
+/*
+ * 1 つのコマンド（ShellParse の simple）を辞書と照らし合わせて、
+ * どの語がサブコマンドで、どれがオプションで、どれがその値で、どれが引数かを決める。
+ *
+ * 返すもの
+ *   name、spec      コマンドの名前と辞書（辞書になければ spec は null）
+ *   path、sub       通ったサブコマンド（いちばん下が sub）
+ *   items           左から順の部品。type は name / sub / opt / arg / end / unknown / nest / assign など
+ *   opts、operands  オプションと引数だけを抜き出したもの
+ *   nested          中で動く別のコマンド（sudo や xargs のあと、sh -c の文字列など）の一覧
+ */
+(function (root) {
+  'use strict';
+
+  const { COMMANDS } = root.CommandDict;
+  const { parse } = root.ShellParse;
+
+  const wordsOf = (node) => node.words;
+  // 引用符などを使わずに書いた、先頭の k 文字分の位置をそのまま使えるか
+  const plainTo = (w, k) => w.text.slice(0, k) === w.value.slice(0, k);
+
+  function commandName(word) {
+    if (word.dynamic) return null;
+    const v = word.value.replace(/^\\/, '');
+    // /usr/bin/ls のように、決まった場所のパスで書いたとき
+    const m = /^(?:\/usr\/local|\/usr)?\/s?bin\/([^/]+)$/.exec(v);
+    return m ? m[1] : v;
+  }
+
+  // 辞書にないオプションを man の名前の一覧で調べる。{ known, arg } を返す。一覧がなければ null
+  function lookupName(spec, name) {
+    const table = root.OptionNames;
+    if (!table) return null;
+    for (let s = spec; s; s = s.parent) {
+      const list = table[specPath(s)];
+      if (!list) continue;
+      if (list.includes(` ${name} `)) return { known: true, arg: false };
+      if (list.includes(` ${name}= `)) return { known: true, arg: true };
+      if (list.includes(` ${name}? `)) return { known: true, arg: false, optional: true };
+    }
+    return table[specPath(spec)] ? { known: false, arg: false } : null;
+  }
+  function specPath(spec) {
+    return spec.parent ? `${specPath(spec.parent)} ${spec.name}` : spec.name;
+  }
+
+  function makeOpt(spec, opt, name, start, end, word) {
+    return { type: 'opt', spec, opt, key: opt.key, name, start, end, word, value: null, valueText: '', valueSpan: null, valueWord: null, attached: false };
+  }
+  function setValue(o, value, text, start, end, word, attached) {
+    o.value = value;
+    o.valueText = text;
+    o.valueSpan = { start, end };
+    o.valueWord = word;
+    o.attached = attached;
+  }
+
+  // funcs は同じ入力の中で作った関数の名前
+  function analyze(node, funcs) {
+    const words = wordsOf(node);
+    const info = { node, name: null, nameWord: null, spec: null, path: [], sub: null, items: [], opts: [], operands: [], nested: [], num: null, signal: null, afterDash: null };
+    for (const a of node.assigns) info.items.push({ type: 'assign', start: a.start, end: a.end, word: a });
+    if (!words.length) return info;
+    info.nameWord = words[0];
+    info.name = commandName(words[0]);
+    info.func = Boolean(funcs && info.name && funcs.has(info.name));
+    info.spec = (!info.func && info.name && COMMANDS.get(info.name)) || null;
+    info.items.push({ type: 'name', start: words[0].start, end: words[0].end, word: words[0] });
+    const ctx = { info, words, i: 1, funcs };
+    if (!info.spec) {
+      for (const w of words.slice(1)) {
+        const isOpt = !w.quoted && /^-./.test(w.value);
+        info.items.push({ type: isOpt ? 'unknown' : 'arg', reason: info.func ? 'func' : 'command', role: null, start: w.start, end: w.end, word: w });
+        if (!isOpt) info.operands.push({ word: w, role: null });
+      }
+      return info;
+    }
+    runSpec(ctx, info.spec);
+    assignRoles(info);
+    return info;
+  }
+
+  function runSpec(ctx, spec) {
+    const style = spec.style || 'gnu';
+    if (style === 'find') return runFind(ctx, spec);
+    if (style === 'dd') return runDd(ctx, spec);
+    if (style === 'test') return runTest(ctx);
+    return runGetopt(ctx, spec, style);
+  }
+
+  const push = (info, item) => {
+    info.items.push(item);
+    if (item.type === 'opt') info.opts.push(item);
+    return item;
+  };
+
+  function addOperand(ctx, w, extra) {
+    const item = { type: 'arg', start: w.start, end: w.end, word: w, role: null, ...extra };
+    ctx.info.items.push(item);
+    ctx.info.operands.push(item);
+    return item;
+  }
+
+  // name のオプションを今のコマンドと、その親（どこにでも書けるもの）から探す
+  function findOpt(spec, name) {
+    for (let s = spec; s; s = s.parent) {
+      const o = s.optMap.get(name);
+      if (o && (s === spec || s.globalAnywhere)) return { opt: o, spec: s };
+    }
+    return null;
+  }
+
+  function takeNext(ctx, o) {
+    const w = ctx.words[ctx.i];
+    if (!w) { o.missing = true; return; }
+    ctx.i++;
+    setValue(o, w.value, w.text, w.start, w.end, w, false);
+  }
+
+  function runGetopt(ctx, spec, style) {
+    const { info, words } = ctx;
+    let ended = false;
+    let count = 0; // このコマンドで読んだ引数の数
+    if (style === 'tar') oldStyle(ctx, spec);
+    while (ctx.i < words.length) {
+      const w = words[ctx.i];
+      const v = w.value;
+      const looksOpt = !ended && v.length > 1 && v[0] === '-' && !(w.dynamic && w.parts[0].type !== 'text');
+
+      if (!ended && v === '--' && !w.quoted && !spec.noDoubleDash) {
+        ctx.i++;
+        ended = true;
+        info.items.push({ type: 'end', start: w.start, end: w.end, word: w });
+        info.afterDash = info.afterDash || info.operands.length;
+        continue;
+      }
+      if (!ended && spec.dashIs && v === '-') {
+        ctx.i++;
+        const f = findOpt(spec, spec.dashIs);
+        push(info, makeOpt(f.spec, f.opt, '-', w.start, w.end, w));
+        continue;
+      }
+      if (!ended && spec.plus && /^\+./.test(v)) {
+        ctx.i++;
+        info.items.push({ type: 'plus', start: w.start, end: w.end, word: w, text: spec.plus });
+        continue;
+      }
+      if (!ended && spec.plusWords && /^\+./.test(v)) {
+        ctx.i++;
+        info.items.push({ type: 'plusword', start: w.start, end: w.end, word: w, text: spec.plusWords[v] || null });
+        continue;
+      }
+      if (!ended && spec.plusToggle && /^\+./.test(v)) {
+        ctx.i++;
+        info.items.push({ type: 'plusoff', start: w.start, end: w.end, word: w });
+        if (/^\+[a-zA-Z]*o$/.test(v) && words[ctx.i]) addOperand(ctx, words[ctx.i++]);
+        continue;
+      }
+      if (!ended && /^\+[dD]$/.test(v) && spec.optMap.has(v)) {
+        ctx.i++;
+        takeNext(ctx, push(info, makeOpt(spec, spec.optMap.get(v), v, w.start, w.end, w)));
+        continue;
+      }
+      if (looksOpt && !(spec.dashOperand && spec.dashOperand.test(v)) && !(spec.numericArgs && /^-\d/.test(v)) && !(spec.looseDash && !spec.optMap.has(v.replace(/=.*/, '')) && !/^-/.test(v))) {
+        // echo -x のように、知らないオプションはただの文字になるコマンド
+        if (spec.onlyKnown && !(v.length > 1 && [...v.slice(1)].every((c) => spec.optMap.has(`-${c}`)))) { ended = true; continue; }
+        if (style === 'ps' && readPsWord(ctx, spec, w)) continue;
+        const before = info.opts.length;
+        readOption(ctx, spec, w, style);
+        // java -jar a.jar のあとのように、ここから先はすべて引数になるもの
+        if (spec.endAfter && info.opts.slice(before).some((o) => spec.endAfter.includes(o.key))) ended = true;
+        continue;
+      }
+      if (style === 'ps' && !ended && /^[a-zA-Z]+$/.test(v) && readPsWord(ctx, spec, w)) continue;
+
+      // サブコマンド
+      if (spec.subMap && !count && !w.dynamic) {
+        const sub = spec.subMap.get(v);
+        if (sub) {
+          ctx.i++;
+          info.path.push(sub);
+          info.sub = sub;
+          info.items.push({ type: 'sub', start: w.start, end: w.end, word: w, spec: sub });
+          return runSpec(ctx, sub);
+        }
+        if (!spec.allowArgs && !(typeof spec.roles === 'function' || spec.roles.length)) {
+          ctx.i++;
+          info.unknownSub = w;
+          info.items.push({ type: 'unknownsub', start: w.start, end: w.end, word: w, spec });
+          for (const r of words.slice(ctx.i)) {
+            const isOpt = !r.quoted && /^-./.test(r.value);
+            info.items.push({ type: isOpt ? 'unknown' : 'arg', reason: 'sub', start: r.start, end: r.end, word: r, role: null });
+          }
+          ctx.i = words.length;
+          return undefined;
+        }
+      }
+
+      // ここから先が別のコマンド
+      if (spec.nest !== undefined && count >= spec.nest && !(spec.nestAssign && /^[A-Za-z_]\w*=/.test(v))) {
+        nestFrom(ctx, spec);
+        return undefined;
+      }
+      ctx.i++;
+      const item = addOperand(ctx, w);
+      if (spec.nestAssign && /^[A-Za-z_]\w*=/.test(v)) item.fixedRole = '変数=値';
+      else count++;
+      if (spec.argNote) item.note = spec.argNote(v);
+      if (style === 'posix' && spec.nest === undefined) ended = true;
+      if (spec.passThrough) {
+        for (; ctx.i < words.length; ctx.i++) addOperand(ctx, words[ctx.i]);
+      }
+    }
+    return undefined;
+  }
+
+  // tar xzf のように、- を付けない古い書き方。値はあとの語から順に取る
+  function oldStyle(ctx, spec) {
+    const w = ctx.words[ctx.i];
+    if (!w || w.value[0] === '-' || !/^[A-Za-z]+$/.test(w.value) || w.text !== w.value) return;
+    if (![...w.value].every((c) => spec.optMap.has(`-${c}`))) return;
+    ctx.i++;
+    ctx.info.oldStyle = w;
+    const waiting = [];
+    [...w.value].forEach((c, k) => {
+      const opt = spec.optMap.get(`-${c}`);
+      const o = push(ctx.info, makeOpt(spec, opt, c, w.start + k, w.start + k + 1, w));
+      o.bundle = true;
+      if (opt.arg && !opt.arg.optional) waiting.push(o);
+    });
+    for (const o of waiting) takeNext(ctx, o);
+  }
+
+  // ps aux のように、- を付けない書き方と、-aux のように付けた書き方
+  function readPsWord(ctx, spec, w) {
+    const v = w.value;
+    if (v.startsWith('--')) return false;
+    const dash = v[0] === '-';
+    const letters = dash ? v.slice(1) : v;
+    if (w.text !== v) return false;
+    const pick = (c) => spec.optMap.get(dash ? `-${c}` : c);
+    // ps -aux は、GNU/Linux の ps では ps aux と同じになる（x というユーザーがいなければ）
+    const compat = dash && /^a?ux$/.test(letters);
+    const get = (c) => (compat ? spec.optMap.get(c) : pick(c));
+    if (![...letters].every((c, k) => { const o = get(c); return o || k > 0; }) || !get(letters[0])) return false;
+    ctx.i++;
+    for (let k = 0; k < letters.length; k++) {
+      const c = letters[k];
+      const opt = get(c);
+      const s = w.start + k + (dash ? 1 : 0);
+      if (!opt) { ctx.info.items.push({ type: 'unknown', reason: 'opt', name: (dash ? '-' : '') + c, start: s, end: s + 1, word: w, spec }); continue; }
+      const o = push(ctx.info, makeOpt(spec, opt, (dash && !compat ? '-' : '') + c, k ? s : w.start, s + 1, w));
+      o.bundle = letters.length > 1;
+      if (compat) ctx.info.psCompat = w;
+      if (opt.arg && !(!dash && c === 'u') && !compat) {
+        const rest = letters.slice(k + 1);
+        if (rest) setValue(o, rest, rest, s + 1, w.end, w, true);
+        else takeNext(ctx, o);
+        return true;
+      }
+    }
+    return true;
+  }
+
+  function readOption(ctx, spec, w, style) {
+    const { info } = ctx;
+    const v = w.value;
+    ctx.i++;
+    const eq = v.indexOf('=');
+
+    // --name、--name=値。- 1 つで長い名前を書くコマンドもある
+    const longStyle = style === 'long' || spec.longNames;
+    // java の -Xmx2g や -Dname=value のように、長い名前に値をくっつけて書くもの
+    const glued = (spec.glued || []).filter((p) => v.startsWith(p) && v.length > p.length && !spec.optMap.has(v)).sort((a, b) => b.length - a.length)[0];
+    if (glued) {
+      const k = glued.length;
+      const plain = plainTo(w, k);
+      const o = push(info, makeOpt(spec, spec.optMap.get(glued), glued, w.start, plain ? w.start + k : w.end, w));
+      setValue(o, v.slice(k), plain ? w.text.slice(k) : v.slice(k), plain ? w.start + k : w.start, w.end, w, true);
+      return;
+    }
+    if (v.startsWith('--') || longStyle) {
+      const name = eq > 0 ? v.slice(0, eq) : v;
+      const f = findOpt(spec, name);
+      if (f) {
+        const nameEnd = eq > 0 && plainTo(w, eq) ? w.start + eq : w.end;
+        const o = push(info, makeOpt(f.spec, f.opt, name, w.start, nameEnd, w));
+        if (eq > 0) {
+          if (f.opt.arg) setValue(o, v.slice(eq + 1), plainTo(w, eq) ? w.text.slice(eq + 1) : v.slice(eq + 1), plainTo(w, eq) ? w.start + eq + 1 : w.start, w.end, w, true);
+          else o.extraValue = v.slice(eq + 1);
+        } else if (f.opt.arg && (!f.opt.arg.optional || wantsNext(spec, f.opt, name, ctx))) takeNext(ctx, o);
+        return;
+      }
+      if (v.startsWith('--') || style === 'long') {
+        const extra = spec.extraOpts && spec.extraOpts[name];
+        if (extra) {
+          const o = push(info, makeOpt(spec, { key: name, names: [name], arg: { name: '値', kind: 'text', optional: false }, desc: extra }, name, w.start, eq > 0 ? w.start + eq : w.end, w));
+          if (eq > 0) setValue(o, v.slice(eq + 1), w.text.slice(eq + 1), w.start + eq + 1, w.end, w, true); else takeNext(ctx, o);
+          return;
+        }
+        const n = lookupName(spec, name);
+        const item = { type: 'unknown', reason: 'opt', name, start: w.start, end: w.end, word: w, spec, man: n };
+        info.items.push(item);
+        if (n && n.arg && eq < 0 && ctx.words[ctx.i]) unknownValue(ctx, item);
+        return;
+      }
+    }
+
+    // -9 や -20 のような数
+    if (/^-\d+$/.test(v) && !spec.optMap.has(v.slice(0, 2))) {
+      if (spec.num) {
+        info.num = v.slice(1);
+        info.items.push({ type: 'num', start: w.start, end: w.end, word: w, value: v.slice(1), text: spec.num });
+        return;
+      }
+    }
+    if (spec.signal && !spec.optMap.has(v.slice(0, 2)) || (spec.signal && /^-(?:\d+|(?:SIG)?[A-Z][A-Z0-9]+)$/.test(v))) {
+      const m = /^-(\d+|(?:SIG)?[A-Z][A-Z0-9]*)$/.exec(v);
+      if (m && root.CommandValues.signalName(m[1])) {
+        info.signal = m[1];
+        info.items.push({ type: 'signal', start: w.start, end: w.end, word: w, value: m[1] });
+        return;
+      }
+    }
+
+    // まとめて書いた短いオプション
+    for (let k = 1; k < v.length; k++) {
+      const plain = plainTo(w, k + 1);
+      const s = plain ? w.start + k : w.start;
+      const e = plain ? w.start + k + 1 : w.end;
+      const name = `-${v[k]}`;
+      const f = findOpt(spec, name);
+      if (!f) {
+        const n = lookupName(spec, name);
+        const item = { type: 'unknown', reason: 'opt', name, start: k === 1 ? w.start : s, end: plain ? w.start + k + 1 : w.end, word: w, spec, man: n };
+        info.items.push(item);
+        // 値を取るかどうかが分からないので、残りの文字は読み分けられない
+        if (!n || !n.known) {
+          if (k + 1 < v.length) { item.end = w.end; item.name = `-${v.slice(k)}`; }
+          return;
+        }
+        if (n.arg) {
+          if (k + 1 < v.length) item.end = w.end;
+          else if (ctx.words[ctx.i]) unknownValue(ctx, item);
+          return;
+        }
+        continue;
+      }
+      const o = push(info, makeOpt(f.spec, f.opt, name, k === 1 ? w.start : s, e, w));
+      o.bundle = v.length > 2;
+      const arg = f.opt.arg;
+      if (!arg) continue;
+      const rest = v.slice(k + 1);
+      if (arg.optional) {
+        if (!(spec.shortOptional || []).includes(name)) {
+          if (wantsNext(spec, f.opt, name, ctx) && !rest) { takeNext(ctx, o); return; }
+          continue;
+        }
+        if (rest) { setValue(o, rest, plain ? w.text.slice(k + 1) : rest, plain ? w.start + k + 1 : w.start, w.end, w, true); return; }
+        if (wantsNext(spec, f.opt, name, ctx)) takeNext(ctx, o);
+        return;
+      }
+      if (rest) setValue(o, rest, plain ? w.text.slice(k + 1) : rest, plain ? w.start + k + 1 : w.start, w.end, w, true);
+      else takeNext(ctx, o);
+      return;
+    }
+  }
+
+  // 省ける値を、次の語に書くコマンドもある（make -j 4、set -o pipefail など）
+  function wantsNext(spec, opt, name, ctx) {
+    const next = ctx.words[ctx.i];
+    if (!next) return false;
+    if ((spec.valueNextSigned || []).includes(name)) return /^[-+]?\d+$/.test(next.value);
+    if (/^-/.test(next.value)) return false;
+    if ((spec.valueNext || []).includes(name)) return true;
+    return (spec.valueNextNum || []).includes(name) && /^\d+$/.test(next.value);
+  }
+
+  function unknownValue(ctx, item) {
+    const w = ctx.words[ctx.i++];
+    ctx.info.items.push({ type: 'unknownvalue', start: w.start, end: w.end, word: w, name: item.name });
+  }
+
+  // ---------- 決まった形のコマンド ----------
+
+  function runFind(ctx, spec) {
+    const { info, words } = ctx;
+    const isExpr = (w) => /^(?:-.|\(|\)|!|,)/.test(w.value);
+    // 場所より前に書くオプション
+    while (ctx.i < words.length && spec.preOpts.includes(words[ctx.i].value)) {
+      const w = words[ctx.i++];
+      push(info, makeOpt(spec, spec.optMap.get(w.value) || { key: w.value, names: [w.value], arg: null, desc: '' }, w.value, w.start, w.end, w));
+    }
+    while (ctx.i < words.length && !isExpr(words[ctx.i])) addOperand(ctx, words[ctx.i++]);
+    while (ctx.i < words.length) {
+      const w = words[ctx.i++];
+      const v = w.value;
+      if (v === '(' || v === ')' || v === '!' || v === ',') {
+        info.items.push({ type: 'findsym', start: w.start, end: w.end, word: w });
+        continue;
+      }
+      const opt = spec.optMap.get(v);
+      if (!opt) {
+        if (v[0] === '-') info.items.push({ type: 'unknown', reason: 'opt', name: v, start: w.start, end: w.end, word: w, spec, man: lookupName(spec, v) });
+        else info.items.push({ type: 'misplaced', start: w.start, end: w.end, word: w });
+        continue;
+      }
+      const o = push(info, makeOpt(spec, opt, v, w.start, w.end, w));
+      if (!opt.arg) continue;
+      if (opt.arg.kind === 'cmd') {
+        const from = ctx.i;
+        // + は {} のすぐあとに書いたときだけ、終わりの印になる
+        while (ctx.i < words.length && words[ctx.i].value !== ';' && !(words[ctx.i].value === '+' && ctx.i > from && words[ctx.i - 1].value === '{}')) ctx.i++;
+        const inner = words.slice(from, ctx.i);
+        const end = words[ctx.i];
+        if (inner.length) nestWords(ctx, inner, { note: '見つけたものの名前は {} の所に入る', placeholder: '{}', owner: o });
+        else o.missing = true;
+        if (end) {
+          ctx.i++;
+          o.batch = end.value === '+';
+          info.items.push({ type: 'execend', start: end.start, end: end.end, word: end, batch: o.batch });
+        } else o.noEnd = true;
+      } else takeNext(ctx, o);
+    }
+  }
+
+  function runDd(ctx, spec) {
+    for (const w of ctx.words.slice(1)) {
+      const m = /^([a-z]+)=/.exec(w.value);
+      const opt = m && spec.optMap.get(m[1]);
+      if (!opt) { ctx.info.items.push({ type: 'unknown', reason: 'opt', name: w.value, start: w.start, end: w.end, word: w, spec }); continue; }
+      const k = m[0].length;
+      const o = push(ctx.info, makeOpt(spec, opt, m[1], w.start, w.start + k - 1, w));
+      setValue(o, w.value.slice(k), w.text.slice(k), w.start + k, w.end, w, true);
+    }
+    ctx.i = ctx.words.length;
+  }
+
+  function runTest(ctx) {
+    for (const w of ctx.words.slice(1)) ctx.info.items.push({ type: 'testword', start: w.start, end: w.end, word: w });
+    ctx.i = ctx.words.length;
+  }
+
+  // ---------- 中で動く別のコマンド ----------
+
+  function nestWords(ctx, words, extra) {
+    const node = { type: 'simple', assigns: [], words, redirs: [], start: words[0].start, end: words[words.length - 1].end };
+    const nested = { type: 'command', node, info: analyze(node, ctx.funcs), start: node.start, end: node.end, ...extra };
+    ctx.info.nested.push(nested);
+    ctx.info.items.push({ type: 'nest', start: node.start, end: node.end, nested });
+    return nested;
+  }
+
+  // 引用符で囲んだ 1 つの語の中身をコマンドとして読む
+  function nestScript(ctx, word, extra) {
+    const p = word.parts.length === 1 ? word.parts[0] : null;
+    let result;
+    let detached = false;
+    if (p && p.type === 'single' && !p.ansi) result = parse(p.value, p.start + 1);
+    else if (p && p.type === 'double' && !/\\/.test(word.text)) result = parse(word.text.slice(1, -1), p.start + 1);
+    else if (p && p.type === 'text') result = parse(p.value, p.start);
+    else { result = parse(word.value, 0); detached = true; }
+    const nested = { type: 'script', ast: result.ast, errors: result.errors, detached, start: word.start, end: word.end, source: detached ? word.value : null, ...extra };
+    ctx.info.nested.push(nested);
+    ctx.info.items.push({ type: 'nest', start: word.start, end: word.end, nested });
+    return nested;
+  }
+
+  function nestFrom(ctx, spec) {
+    const rest = ctx.words.slice(ctx.i);
+    ctx.i = ctx.words.length;
+    const extra = { note: spec.nestNote || '' };
+    if (spec.nestString && rest.length === 1 && rest[0].quoted) nestScript(ctx, rest[0], extra);
+    else nestWords(ctx, rest, extra);
+  }
+
+  // ---------- 引数の役割 ----------
+
+  function assignRoles(info) {
+    const spec = info.sub || info.spec;
+    const has = (...keys) => info.opts.some((o) => keys.includes(o.key) || keys.some((k) => o.opt.names.includes(k)));
+    const roles = typeof spec.roles === 'function' ? root.CommandDict.parseArgs(spec.roles({ has })) : spec.roles;
+    info.roles = roles;
+    const list = info.operands.filter((o) => {
+      if (o.fixedRole) o.role = { name: o.fixedRole, kind: 'assign' };
+      return !o.fixedRole;
+    });
+    const n = list.length;
+    const many = roles.findIndex((r) => r.many);
+    const after = many < 0 ? 0 : roles.length - many - 1;
+    list.forEach((o, k) => {
+      if (many < 0) o.role = roles[k] || null;
+      else if (k < many) o.role = roles[k];
+      else if (after && k >= n - after && k > many) o.role = roles[roles.length - (n - k)];
+      else o.role = roles[many];
+    });
+    for (const o of info.opts) {
+      if (o.value !== null && o.opt.arg && o.opt.arg.kind === 'script' && o.valueWord && !o.attached) {
+        const ctx = { info };
+        nestScript(ctx, o.valueWord, { owner: o, note: '' });
+      }
+    }
+    for (const o of info.operands) if (o.role && o.role.kind === 'script') nestScript({ info }, o.word, { note: '' });
+  }
+
+  root.CommandAnalyze = { analyze, commandName, specPath, lookupName };
+})(typeof window !== 'undefined' ? window : globalThis);

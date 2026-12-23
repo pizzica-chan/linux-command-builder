@@ -1,0 +1,464 @@
+/*
+ * オプションの値や引数の意味を日本語にする。
+ * 種類（kind）ごとの関数は { text, note } を返す。text は説明の {v} に入り、note は値の下に添える。
+ * 読めない形の値は null を返す。推測で説明しない
+ */
+(function (root) {
+  'use strict';
+
+  // 入力した文字を、画面でコードとして見せる印を付ける（app.js が <code> にする）
+  const MAX = 80;
+  const C = (s) => `\u0001${String(s).length > MAX ? `${String(s).slice(0, MAX)}…` : s}\u0002`;
+  const uncode = (s) => s.replace(/[\u0001\u0002]/g, '');
+
+  const SIGNALS = {
+    HUP: [1, 'つながりが切れたことを知らせる。設定を読み直させるのにもよく使う'],
+    INT: [2, 'Ctrl+C と同じ割り込み'],
+    QUIT: [3, '終わらせて、異常終了の記録（コアファイル）を残させる'],
+    KILL: [9, '強制的に終わらせる。相手は後始末ができない'],
+    USR1: [10, '意味はプログラムが決める'],
+    USR2: [12, '意味はプログラムが決める'],
+    TERM: [15, '終わるように頼む。相手は後始末をしてから終われる'],
+    CHLD: [17, '子プロセスの状態が変わったことを知らせる'],
+    CONT: [18, '止めていたものを、また動かす'],
+    STOP: [19, '一時的に止める'],
+    TSTP: [20, 'Ctrl+Z と同じ一時停止'],
+  };
+  function signalName(s) {
+    const v = String(s).toUpperCase().replace(/^SIG/, '');
+    if (SIGNALS[v]) return { name: v, num: SIGNALS[v][0], desc: SIGNALS[v][1] };
+    const hit = Object.entries(SIGNALS).find(([, x]) => String(x[0]) === v);
+    if (hit) return { name: hit[0], num: hit[1][0], desc: hit[1][1] };
+    if (v === '0') return { name: '0', num: 0, desc: '何も送らず、プロセスがあるかどうかだけを確かめる' };
+    return /^\d+$/.test(v) && Number(v) <= 64 ? { name: v, num: Number(v), desc: '' } : null;
+  }
+
+  // ---------- 権限 ----------
+
+  const BITS = [[4, '読み'], [2, '書き'], [1, '実行']];
+  const bits = (d) => (d === 0 ? 'なし' : BITS.filter(([b]) => d & b).map(([, t]) => t).join('と'));
+  function octalMode(v) {
+    const m = /^=?([0-7])?([0-7])([0-7])([0-7])$/.exec(v);
+    if (!m) return null;
+    const [u, g, o] = [m[2], m[3], m[4]].map(Number);
+    const same = g === o;
+    const list = same ? [`所有者は${bits(u)}`, `ほかの人は${bits(g)}`] : [`所有者は${bits(u)}`, `グループは${bits(g)}`, `そのほかの人は${bits(o)}`];
+    if (u === g && g === o) list.splice(0, list.length, `誰でも${u === 0 ? '何もできない' : bits(u)}`);
+    const sp = Number(m[1] || 0);
+    const extra = [sp & 4 && 'setuid（所有者として実行される）', sp & 2 && 'setgid（グループとして実行される。ディレクトリでは、中に作るものが同じグループになる）', sp & 1 && 'スティッキービット（ディレクトリの中のものを持ち主しか消せない）'].filter(Boolean);
+    return list.join('、') + (extra.length ? `。${extra.join('、')}も付ける` : '');
+  }
+  function symbolicMode(v) {
+    const WHO = { u: '所有者', g: 'グループ', o: 'そのほかの人', a: '全員' };
+    const PERM = { r: '読み', w: '書き', x: '実行', X: '実行（ディレクトリか、もう誰かが実行できるものだけ）', s: 'setuid や setgid', t: 'スティッキービット' };
+    const out = [];
+    for (const part of v.split(',')) {
+      const m = /^([ugoa]*)((?:[-+=](?:[rwxXst]*|[ugo]))+)$/.exec(part);
+      if (!m) return null;
+      const who = m[1] ? (m[1].includes('a') || new Set(m[1]).size === 3 ? '全員' : [...new Set(m[1])].map((c) => WHO[c]).join('と')) : '全員（umask で外す権限を除く）';
+      for (const a of m[2].match(/[-+=][^-+=]*/g)) {
+        const p = a.slice(1);
+        const perm = /^[ugo]$/.test(p) ? `${WHO[p]}と同じ権限` : p ? [...p].map((c) => PERM[c]).join('と') : 'すべての権限';
+        if (a[0] === '+') out.push(`${who}に${perm}を加える`);
+        else if (a[0] === '-') out.push(`${who}から${perm}を外す`);
+        else out.push(p ? `${who}の権限を${perm}だけにする` : `${who}の権限をなくす`);
+      }
+    }
+    return out.join('。');
+  }
+
+  // ---------- 日時の形（date の +%Y など） ----------
+
+  const DATE = { Y: '年（4 桁）', y: '年の下 2 桁', m: '月', d: '日', e: '日（1 桁のときは空白を付ける）', H: '時（24 時間）', I: '時（12 時間）', M: '分', S: '秒', F: '年-月-日', T: '時:分:秒', D: '月/日/年の下 2 桁', R: '時:分', s: '1970 年からの秒数', N: 'ナノ秒', j: '1 年の中の何日目か', a: '曜日（短い形）', A: '曜日', b: '月の名前（短い形）', B: '月の名前', u: '曜日の番号（1 が月曜）', w: '曜日の番号（0 が日曜）', Z: 'タイムゾーンの名前', z: 'タイムゾーンの時差', p: '午前か午後', V: '週の番号（ISO）', n: '改行', t: 'タブ', '%': '% の文字', c: '日時（言語の設定に合わせた形）', x: '日付（言語の設定に合わせた形）', X: '時刻（言語の設定に合わせた形）', '3N': 'ミリ秒' };
+  function dateFormat(v) {
+    const list = [];
+    for (const m of v.matchAll(/%[-_0^#]?(3N|:*[A-Za-z%])/g)) {
+      const d = DATE[m[1]];
+      if (!d) return null;
+      if (!list.some((x) => x[0] === m[0])) list.push([m[0], d]);
+    }
+    return list.length ? list.map(([k, d]) => `${C(k)} は${d}`).join('、') : null;
+  }
+
+  // ---------- 種類ごとの値 ----------
+
+  const num = (v) => /^\d+$/.test(v);
+  const UNIT = { c: 'バイト', w: '2 バイト', b: '512 バイト', k: 'KiB', M: 'MiB', G: 'GiB', '': '512 バイト' };
+
+  const KINDS = {
+    mode(v) {
+      const t = octalMode(v) || symbolicMode(v);
+      return t ? { text: C(v), note: t } : null;
+    },
+    signal(v) {
+      const s = signalName(v);
+      return s ? { text: `${C(v)}${s.desc ? `（${s.desc}）` : ''}` } : null;
+    },
+    datefmt(v) {
+      const t = v[0] === '+' ? dateFormat(v.slice(1)) : null;
+      return t ? { text: C(v), note: t } : null;
+    },
+    // find の -mtime など。24 時間を 1 日と数え、端数は切り捨てて比べる
+    days(v) {
+      const m = /^([-+]?)(\d+)$/.exec(v);
+      if (!m) return null;
+      const d = Number(m[2]);
+      if (m[1] === '+') return { text: `${d + 1} 日以上前のもの` };
+      if (m[1] === '-') return { text: d === 0 ? '今より先のもの' : `${d} 日以内のもの` };
+      return { text: d === 0 ? '24 時間以内のもの' : `${d} 日以上、${d + 1} 日より短い前のもの` };
+    },
+    minutes(v) {
+      const m = /^([-+]?)(\d+)$/.exec(v);
+      if (!m) return null;
+      if (m[1] === '+') return { text: `${m[2]} 分より前のもの` };
+      if (m[1] === '-') return { text: `${m[2]} 分以内のもの` };
+      return { text: `ちょうど ${m[2]} 分前のもの` };
+    },
+    // find の -size は単位の大きさに切り上げてから比べる
+    fsize(v) {
+      const m = /^([-+]?)(\d+)([cwbkMG]?)$/.exec(v);
+      if (!m) return null;
+      const n = Number(m[2]);
+      const show = (x) => (m[3] === 'w' || m[3] === 'b' || m[3] === '' ? `${x} × ${UNIT[m[3]]}` : `${x} ${UNIT[m[3]]}`);
+      if (m[1] === '+') return { text: `${show(n)} より大きいもの` };
+      if (m[1] === '-') return n <= 1 && m[3] !== 'c' ? { text: '0 バイトのもの', note: '大きさを単位に切り上げてから比べるので、1 バイトのファイルも 1 と数えます。そのため、空のファイルだけが合います' } : { text: m[3] === 'c' ? `${show(n)} より小さいもの` : `${show(n - 1)} 以下のもの` };
+      return { text: m[3] === 'c' || n === 0 ? `ちょうど ${show(n)} のもの` : `${show(n - 1)} より大きく、${show(n)} 以下のもの` };
+    },
+    perm(v) {
+      const m = /^([-/]?)([0-7]{3,4})$/.exec(v);
+      if (m) {
+        const t = octalMode(m[2]);
+        if (!m[1]) return { text: `ちょうど ${C(m[2])} のもの`, note: t };
+        return { text: m[1] === '-' ? `${C(m[2])} の権限をすべて含むもの` : `${C(m[2])} の権限のどれかを含むもの`, note: `${C(m[2])} は、${t}` };
+      }
+      return { text: `${C(v)} に合うもの` };
+    },
+    headnum(v, opt) {
+      const unit = opt.key === '-c' ? '' : ' 行';
+      const what = (s) => (unit ? `${s} 行` : byteSize(s));
+      const m = /^(-?)(\d+\w*)$/.exec(v);
+      if (!m) return null;
+      return { text: m[1] ? `最後の ${what(m[2])}を除いて、残りを` : `最初の ${what(m[2])}を` };
+    },
+    tailnum(v, opt) {
+      const what = (s) => (opt.key === '-c' ? byteSize(s) : `${s} 行`);
+      const m = /^([-+]?)(\d+\w*)$/.exec(v);
+      if (!m) return null;
+      if (m[1] === '+') return { text: `${m[2]} ${opt.key === '-c' ? 'バイト目' : '行目'}から最後までを` };
+      return { text: `最後の ${what(m[2])}を` };
+    },
+    sortkey(v) {
+      const m = /^(\d+)(?:\.(\d+))?([bdfgiMhnRrV]*)(?:,(\d+)(?:\.(\d+))?([bdfgiMhnRrV]*))?$/.exec(v);
+      if (!m) return null;
+      const from = `${m[1]} 列目${m[2] ? `の ${m[2]} 文字目` : ''}`;
+      const where = !m[4] ? `${from}から行の終わりまで` : m[4] === m[1] && !m[2] && !m[5] ? from : `${from}から ${m[4]} 列目${m[5] ? `の ${m[5]} 文字目` : 'の終わり'}まで`;
+      const FLAGS = { n: '数の大きさで比べる', r: '逆の順', h: '単位付きの数で比べる', f: '大文字と小文字を区別しない', V: 'バージョン番号で比べる', g: '小数なども含む数で比べる', b: '先頭の空白を無視する', M: '月の名前で比べる', d: '英数字と空白だけで比べる', i: '表示できない文字を無視する', R: 'ばらばらに並べる' };
+      const fl = [...new Set(m[3] + (m[6] || ''))].map((c) => FLAGS[c]);
+      return { text: where, note: fl.length ? `この列は${fl.join('、')}` : '' };
+    },
+    cutlist(v, opt) {
+      const unit = { '-f': '列目', '-c': '文字目', '-b': 'バイト目' }[opt.key];
+      const out = [];
+      for (const p of v.split(',')) {
+        const m = /^(\d*)(-?)(\d*)$/.exec(p);
+        if (!m || !p || p === '-') return null;
+        out.push(!m[2] ? `${m[1]} ${unit}` : m[1] && m[3] ? `${m[1]} から ${m[3]} ${unit}まで` : m[1] ? `${m[1]} ${unit}から最後まで` : `最初から ${m[3]} ${unit}まで`);
+      }
+      return { text: out.join('と') };
+    },
+    duration(v) {
+      const m = /^(\d+(?:\.\d+)?)([smhd]?)$/.exec(v);
+      return m ? { text: `${m[1]} ${{ s: '秒', m: '分', h: '時間', d: '日', '': '秒' }[m[2]]}` } : null;
+    },
+    owner(v) {
+      const m = /^([^:]*)(:?)([^:]*)$/.exec(v);
+      if (!m) return null;
+      if (m[1] && m[3]) return { text: C(v), note: `所有者を ${C(m[1])}、グループを ${C(m[3])} にする` };
+      if (m[1] && m[2]) return { text: C(v), note: `所有者を ${C(m[1])}、グループをそのユーザーの主なグループにする` };
+      if (m[3]) return { text: C(v), note: `グループだけを ${C(m[3])} にする` };
+      return { text: C(v) };
+    },
+    remote(v) {
+      const m = /^(?:([^@/:\s]+)@)?([^/:\s]+):(?!\/\/)(.*)$/.exec(v);
+      if (!m) return null;
+      return { text: C(v), note: `マシン ${C(m[2])}${m[1] ? ` に、ユーザー ${C(m[1])} としてつないだとき` : ' '}の ${m[3] ? C(m[3]) : 'ホームディレクトリ'}` };
+    },
+    host(v) {
+      const m = /^([^@\s]+)@([^@\s]+)$/.exec(v);
+      return m ? { text: C(v), note: `マシン ${C(m[2])} に、ユーザー ${C(m[1])} として` } : null;
+    },
+    forward(v) {
+      const m = /^(?:([^:]*):)?(\d+):([^:]+):(\d+)$/.exec(v);
+      return m ? { text: `手元のポート ${m[2]} への接続を、つないだ先から見た ${C(`${m[3]}:${m[4]}`)} に転送する` } : { text: `手元への接続を、つないだ先を通して転送する（${C(v)}）` };
+    },
+    ports(v) {
+      const m = /^(?:([\d.]+):)?(\d+):(\d+)(?:\/(tcp|udp))?$/.exec(v);
+      return m ? { text: `手元のポート ${m[2]} への接続をコンテナのポート ${m[3]} につなぐ${m[1] ? `（手元のアドレス ${C(m[1])} だけ）` : ''}` } : { text: `ポートを公開する（${C(v)}）` };
+    },
+    volume(v) {
+      const m = /^([^:]+):([^:]+)(?::([a-zA-Z,]+))?$/.exec(v);
+      if (!m) return { text: `ボリュームをつなげる（${C(v)}）` };
+      const src = /^[/.~$]/.test(m[1]) ? `手元の ${C(m[1])}` : `ボリューム ${C(m[1])}`;
+      return { text: `${src} をコンテナの中の ${C(m[2])} として使えるようにする${m[3] && m[3].split(',').includes('ro') ? '（読むだけ）' : ''}` };
+    },
+    sed(v) { const t = explainSed(v); return { text: C(v), note: t || '' }; },
+    awk(v) { const t = explainAwk(v); return { text: C(v), note: t || '' }; },
+    trset(v) {
+      const CLASS = { alpha: '英字', digit: '数字', alnum: '英数字', upper: '大文字', lower: '小文字', space: '空白や改行', blank: '空白とタブ', punct: '記号', cntrl: '制御文字', print: '表示できる文字', graph: '空白以外の表示できる文字', xdigit: '16 進数の文字' };
+      const m = /^\[?:?([a-z]+):\]$/.exec(v);
+      if (m && CLASS[m[1]]) return { text: C(v), note: CLASS[m[1]] };
+      const E = { '\\n': '改行', '\\t': 'タブ', '\\r': 'CR（Windows の改行の一部）', '\\0': 'ヌル文字', '\\000': 'ヌル文字', ' ': '空白' };
+      if (E[v]) return { text: C(v), note: E[v] };
+      const R = { 'a-z': '小文字の英字', 'A-Z': '大文字の英字', '0-9': '数字', 'a-zA-Z': '英字', 'A-Za-z': '英字', 'a-zA-Z0-9': '英数字', 'A-Za-z0-9': '英数字' };
+      return R[v] ? { text: C(v), note: R[v] } : null;
+    },
+    jq(v) {
+      if (v === '.') return { text: C(v), note: '入力をそのまま（読みやすく整えて）出力する' };
+      if (v === 'keys') return { text: C(v), note: 'キーの一覧' };
+      if (v === 'length') return { text: C(v), note: '長さや、項目の数' };
+      const m = /^(?:\.(?:[A-Za-z_]\w*|"[^"]+")?(?:\[\d*\])?)+$/.exec(v);
+      if (!m) return null;
+      const steps = v.match(/\.?(?:[A-Za-z_]\w*|"[^"]+")|\[\d*\]/g) || [];
+      const out = steps.map((s) => (s === '[]' ? 'すべての要素' : s[0] === '[' ? `${Number(s.slice(1, -1)) + 1} 番目の要素` : `項目 ${C(s.replace(/^\./, ''))}`));
+      return { text: C(v), note: `${out.join(' の中の ')} を取り出す` };
+    },
+  };
+  function byteSize(s) {
+    const m = /^(\d+)(.*)$/.exec(s);
+    return m[2] ? `${C(s)} バイト`.replace(' バイト', '') : `${m[1]} バイト`;
+  }
+
+  // ---------- sed ----------
+
+  // 区切りの文字までを、\ で消した区切りを飛ばして読む
+  function until(s, i, d) {
+    let out = '';
+    let cls = false;
+    while (i < s.length) {
+      if (s[i] === '\\' && i + 1 < s.length) { out += s[i + 1] === d && d !== '/' ? s[i + 1] : s.slice(i, i + 2); i += 2; continue; }
+      if (s[i] === '[' && !cls) cls = true;
+      else if (s[i] === ']' && cls) cls = false;
+      if (s[i] === d && !cls) return [out, i + 1];
+      if (s[i] === d) return [out, i + 1];
+      out += s[i++];
+    }
+    return null;
+  }
+
+  function explainSed(src) {
+    let i = 0;
+    const out = [];
+    const skip = () => { while (i < src.length && /[\s;]/.test(src[i])) i++; };
+    function address() {
+      const m = /^(\d+(?:~\d+)?|\$)/.exec(src.slice(i));
+      if (m) {
+        i += m[0].length;
+        if (m[0] === '$') return { t: '最後の行', line: true };
+        if (m[0].includes('~')) { const [a, b] = m[0].split('~'); return { t: `${a} 行目から ${b} 行ごとの行`, line: false }; }
+        return { t: `${m[0]} 行目`, line: true };
+      }
+      if (src[i] === '/' || (src[i] === '\\' && src[i + 1])) {
+        const d = src[i] === '/' ? '/' : src[i + 1];
+        const r = until(src, i + (src[i] === '/' ? 1 : 2), d);
+        if (!r) return null;
+        i = r[1];
+        const f = /^[IM]*/.exec(src.slice(i))[0];
+        i += f.length;
+        return { t: `${C(r[0])} に合う行${f.includes('I') ? '（大文字と小文字を区別しない）' : ''}`, line: false };
+      }
+      return undefined;
+    }
+    while (i < src.length) {
+      skip();
+      if (i >= src.length) break;
+      let where = '';
+      const a = address();
+      if (a === null) return null;
+      if (a) {
+        while (src[i] === ' ') i++;
+        where = a.t;
+        if (src[i] === ',') {
+          i++;
+          while (src[i] === ' ') i++;
+          const plus = /^\+(\d+)/.exec(src.slice(i));
+          if (plus) { i += plus[0].length; where = `${a.t}と、そのあとの ${plus[1]} 行`; } else {
+            const b = address();
+            if (!b) return null;
+            where = `${a.t}から${b.t}まで`;
+          }
+        }
+      }
+      while (src[i] === ' ') i++;
+      if (src[i] === '!') { i++; where = `${where || 'すべての行'}以外`; }
+      while (src[i] === ' ') i++;
+      const c = src[i++];
+      const target = where ? `${where}` : '';
+      if (c === 's') {
+        const d = src[i++];
+        if (!d || d === '\n' || d === '\\') return null;
+        const from = until(src, i, d);
+        if (!from) return null;
+        const to = until(src, from[1], d);
+        if (!to) return null;
+        i = to[1];
+        const f = /^[gpiIme\d]*/.exec(src.slice(i))[0];
+        i += f.length;
+        if (/[me]/.test(f)) return null;
+        const n = /\d+/.exec(f);
+        const which = f.includes('g') ? (n ? `${n[0]} 番目からあとのすべて` : 'すべて') : n ? `${n[0]} 番目だけ` : '最初の 1 つだけ';
+        const act = to[0] ? `${C(to[0])} に置き換える` : '消す';
+        out.push(`${target ? `${target}で、` : ''}${C(from[0])} に合う部分を${to[0] ? ' ' : ''}${act}（1 行の中で${which}${/i/i.test(f) ? '。大文字と小文字を区別しない' : ''}${f.includes('p') ? '。置き換えた行を表示する' : ''}）`);
+      } else if (c === 'd') out.push(`${target || 'すべての行'}を消す`);
+      else if (c === 'p') out.push(`${target || 'すべての行'}を表示する`);
+      else if (c === 'q') { i += /^\s*\d*/.exec(src.slice(i))[0].length; out.push(`${target || '最初の行'}まで表示したら終わる`); }
+      else if (c === '=') out.push(`${target || 'すべての行'}の行番号を表示する`);
+      else if (c === 'a' || c === 'i' || c === 'c') {
+        const m = /^\s*\\?\n?([\s\S]*)$/.exec(src.slice(i));
+        i = src.length;
+        if (!m[1]) return null; // 加える文字がまだない
+        out.push(`${target || 'すべての行'}${c === 'a' ? 'の後ろに' : c === 'i' ? 'の前に' : 'を'} ${C(m[1])} ${c === 'c' ? 'に置き換える' : 'の行を加える'}`);
+      } else if (c === 'y') {
+        const d = src[i++];
+        const from = d && until(src, i, d);
+        const to = from && until(src, from[1], d);
+        if (!to) return null;
+        i = to[1];
+        out.push(`${target ? `${target}で、` : ''}${C(from[0])} の文字をそれぞれ ${C(to[0])} の文字に置き換える`);
+      } else return null;
+      while (src[i] === ' ') i++;
+      if (i < src.length && !/[;\n]/.test(src[i])) return null;
+    }
+    return out.length ? out.join('。続けて、') : null;
+  }
+
+  // ---------- awk ----------
+
+  // print の中の 1 つの値
+  function awkExpr(e) {
+    const s = e.trim();
+    let m;
+    if (s === '$0') return '行全体';
+    if ((m = /^\$(\d+)$/.exec(s))) return `${m[1]} 列目`;
+    if (s === '$NF') return '最後の列';
+    if ((m = /^\$\(NF-(\d+)\)$/.exec(s))) return `最後から ${Number(m[1]) + 1} 番目の列`;
+    if (s === 'NR') return '行の番号';
+    if (s === 'NF') return '列の数';
+    if (s === 'FILENAME') return 'ファイルの名前';
+    if ((m = /^"((?:[^"\\]|\\.)*)"$/.exec(s))) return `文字 ${C(m[1])}`;
+    return /^[A-Za-z_]\w*(?:\/NR)?$/.test(s) ? C(s) : null;
+  }
+  function awkCond(p) {
+    const s = p.trim();
+    let m;
+    if ((m = /^\/((?:[^/\\]|\\.)*)\/$/.exec(s))) return `${C(m[1])} に合う行`;
+    if ((m = /^!\s*\/((?:[^/\\]|\\.)*)\/$/.exec(s))) return `${C(m[1])} に合わない行`;
+    if ((m = /^(\$\w+|NR|NF)\s*(==|!=|>=|<=|>|<|~|!~)\s*(.+)$/.exec(s)) && !/&&|\|\|/.test(m[3])) {
+      const l = awkExpr(m[1]);
+      const raw = m[3].trim();
+      const r = /^-?\d+(?:\.\d+)?$/.test(raw) ? raw : /^"[^"]*"$/.test(raw) ? C(raw.slice(1, -1)) : /^\/.*\/$/.test(raw) ? C(raw.slice(1, -1)) : null;
+      if (!l || !r) return null;
+      if (m[1] === 'NR') return { '==': `${raw} 行目`, '!=': `${raw} 行目以外の行`, '>': `${raw} 行目よりあとの行`, '>=': `${raw} 行目からあとの行`, '<': `${raw} 行目より前の行`, '<=': `${raw} 行目までの行` }[m[2]] || null;
+      return { '==': `${l}が ${r} の行`, '!=': `${l}が ${r} ではない行`, '>': `${l}が ${r} より大きい行`, '>=': `${l}が ${r} 以上の行`, '<': `${l}が ${r} より小さい行`, '<=': `${l}が ${r} 以下の行`, '~': `${l}が ${r} に合う行`, '!~': `${l}が ${r} に合わない行` }[m[2]];
+    }
+    if (/&&/.test(s) && !/\|\||[()"/]/.test(s)) {
+      const parts = s.split('&&').map(awkCond);
+      return parts.every(Boolean) ? parts.join('で、') : null;
+    }
+    return null;
+  }
+  // 区切りの文字で分ける。文字列と正規表現の中では分けない
+  function splitOut(s, sep) {
+    const out = [];
+    let cur = '';
+    let q = '';
+    let depth = 0;
+    for (let i = 0; i < s.length; i++) {
+      const c = s[i];
+      if (c === '\\') { cur += c + (s[i + 1] || ''); i++; continue; }
+      if (q) { if (c === q) q = ''; cur += c; continue; }
+      if (c === '"') q = c;
+      if (c === '(') depth++;
+      if (c === ')') depth--;
+      if (c === sep && !depth) { out.push(cur); cur = ''; } else cur += c;
+    }
+    out.push(cur);
+    return out;
+  }
+  function awkBody(b) {
+    const out = [];
+    for (const raw of splitOut(b, ';')) {
+      const s = raw.trim();
+      let m;
+      if (!s) continue;
+      if (s === 'print') out.push('行全体を表示する');
+      else if ((m = /^print\s*(.+)$/.exec(s)) && !/[>|]/.test(m[1].replace(/"[^"]*"/g, ''))) {
+        const list = splitOut(m[1], ',').map((p) => {
+          const one = awkExpr(p);
+          if (one) return one;
+          // 空白で並べた値はつなげて 1 つになる
+          const parts = p.trim().match(/"(?:[^"\\]|\\.)*"|\$\(NF-\d+\)|\$?\w+(?:\/NR)?/g);
+          if (!parts || parts.join('') !== p.replace(/\s+(?=(?:[^"]*"[^"]*")*[^"]*$)/g, '')) return null;
+          const each = parts.map(awkExpr);
+          return each.every(Boolean) ? `${each.join('、')}をつなげたもの` : null;
+        });
+        if (!list.every(Boolean)) return null;
+        out.push(`${list.join('と、')}を表示する`);
+      } else if ((m = /^(\w+)\s*\+=\s*(\S+)$/.exec(s)) && awkExpr(m[2])) out.push(`${C(m[1])} に${/^[A-Za-z]/.test(m[2]) ? ' ' : ' '}${awkExpr(m[2])}を足していく`);
+      else if ((m = /^(\w+)\+\+$/.exec(s))) out.push(`${C(m[1])} を 1 増やす`);
+      else if ((m = /^(FS|OFS|RS|ORS)\s*=\s*"((?:[^"\\]|\\.)*)"$/.exec(s))) out.push(`${{ FS: '読むときの列の区切り', OFS: '表示するときの列の区切り', RS: '読むときの行の区切り', ORS: '表示するときの行の区切り' }[m[1]]}を ${C(m[2])} にする`);
+      else return null;
+    }
+    return out.length ? out.join('。次に、') : null;
+  }
+  function explainAwk(src) {
+    const out = [];
+    let rest = src.trim();
+    if (!rest) return null;
+    if (/^!seen\[\$0\]\+\+$|^!\w+\[\$0\]\+\+$/.test(rest)) return '初めて出てきた行だけを表示する（並べ替えずに、同じ行を 1 つにする）';
+    while (rest) {
+      // { の前の条件
+      let k = 0;
+      let q = '';
+      for (; k < rest.length; k++) {
+        const c = rest[k];
+        if (c === '\\') { k++; continue; }
+        if (q) { if (c === q) q = ''; continue; }
+        if (c === '"' || (c === '/' && !rest.slice(0, k).trim().match(/[\w$)]$/))) q = c;
+        else if (c === '{') break;
+      }
+      const cond = rest.slice(0, k).trim();
+      let body = null;
+      if (k < rest.length) {
+        let depth = 0;
+        let e = k;
+        let s = '';
+        for (; e < rest.length; e++) {
+          const c = rest[e];
+          if (c === '\\') { e++; continue; }
+          if (s) { if (c === s) s = ''; continue; }
+          if (c === '"') s = c;
+          else if (c === '{') depth++;
+          else if (c === '}' && --depth === 0) break;
+        }
+        if (depth) return null;
+        body = rest.slice(k + 1, e);
+        rest = rest.slice(e + 1).trim();
+      } else rest = '';
+      const act = body === null ? '行全体を表示する' : awkBody(body);
+      if (!act) return null;
+      if (cond === 'BEGIN') out.push(`読む前に、${act}`);
+      else if (cond === 'END') out.push(`すべて読み終えたら、${act}`);
+      else if (!cond) out.push(`各行で、${act}`);
+      else if (/^\d+$/.test(cond)) out.push(Number(cond) ? `すべての行で、${act}` : `どの行でも何もしない`);
+      else { const c = awkCond(cond); if (!c) return null; out.push(`${c}で、${act}`); }
+    }
+    return out.join('。');
+  }
+
+  function explainValue(kind, raw, opt) {
+    const f = KINDS[kind];
+    return f ? f(raw, opt || {}) : null;
+  }
+
+  root.CommandValues = { C, uncode, explainValue, signalName, explainSed, explainAwk, octalMode, symbolicMode };
+})(typeof window !== 'undefined' ? window : globalThis);

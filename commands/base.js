@@ -1,0 +1,117 @@
+/*
+ * コマンドの辞書の入れ物と、短い書き方で書いたオプションの表を読む処理。
+ *
+ * opts の 1 行の形（空白で区切る）
+ *   * -n --lines =行数:num | 最後の {v} 行を表示する
+ *   先頭の *        よく使うもの（「組み立てる」の欄で先に出す）
+ *   =名前:種類      値が要る。[=名前:種類] は値を省ける（省けるときは、くっつけて書く）
+ *   {a:説明;b:説明}  値の候補（いちばん後ろに書く）
+ *   | のあと        説明。{v} は書かれた値に置き換わる
+ * args は、オプションではない引数の役割の一覧。 * は 0 個以上、+ は 1 個以上、? は省ける
+ *
+ * 省ける値は -- で始まる名前だけに付けて書ける。-i.bak のように短い名前にも付けられるものは shortOptional に書く
+ *
+ * style  gnu（既定。引数のあとにもオプションを書ける）、posix（最初の引数で終わる）、
+ *        find、tar、ps、dd、test、long（-name のように、- 1 つで長い名前を書く）
+ * nest   引数の途中から、別のコマンドになる（sudo など）。その前にある引数の数
+ * subs   サブコマンド。中身はコマンドと同じ形
+ */
+(function (root) {
+  'use strict';
+
+  const COMMANDS = new Map();
+  const CATEGORIES = [
+    ['file', 'ファイルとディレクトリ'],
+    ['find', '探す'],
+    ['view', '中身を見る'],
+    ['text', '文字を加工する'],
+    ['archive', '圧縮と展開'],
+    ['process', 'プロセスとメモリ'],
+    ['service', 'サービスと予定'],
+    ['net', 'ネットワーク'],
+    ['user', 'ユーザーと権限'],
+    ['disk', 'ディスク'],
+    ['package', 'ソフトウェアの導入'],
+    ['dev', '開発'],
+    ['shell', 'シェルの機能'],
+  ];
+
+  const ARG = /^(\[)?=([^{\]]+?)(?::([a-z]+))?\]?(?:\{([\s\S]*)\})?$/;
+
+  function parseArg(text) {
+    const m = ARG.exec(text);
+    if (!m) throw new Error(`引数の書き方が違います: ${text}`);
+    const arg = { name: m[2], kind: m[3] || 'text', optional: Boolean(m[1]), choices: null };
+    if (m[4]) {
+      arg.choices = m[4].split(';').map((c) => {
+        const k = c.indexOf(':');
+        return k < 0 ? { value: c, desc: '' } : { value: c.slice(0, k), desc: c.slice(k + 1) };
+      });
+    }
+    return arg;
+  }
+
+  function parseOpts(text) {
+    const list = [];
+    for (const raw of (text || '').split('\n')) {
+      const line = raw.trim();
+      if (!line) continue;
+      const bar = line.indexOf(' | ');
+      if (bar < 0) throw new Error(`説明がありません: ${line}`);
+      let head = line.slice(0, bar).trim();
+      const opt = { names: [], arg: null, common: false, desc: line.slice(bar + 3).trim() };
+      if (head.startsWith('* ')) { opt.common = true; head = head.slice(2); }
+      // 値の候補の説明には空白を書けるように、値の形は先に取り出す
+      const eq = head.search(/(?:^| )\[?=/);
+      if (eq >= 0) { opt.arg = parseArg(head.slice(eq).trim()); head = head.slice(0, eq); }
+      opt.names = head.trim().split(/\s+/).filter(Boolean);
+      opt.key = opt.names[0];
+      list.push(opt);
+    }
+    return list;
+  }
+
+  function parseArgs(text) {
+    return (text || '').split(/\s+/).filter(Boolean).map((t) => {
+      const m = /^([^:*+?]+)(?::([a-z]+))?([*+?]?)$/.exec(t);
+      if (!m) throw new Error(`引数の役割の書き方が違います: ${t}`);
+      return { name: m[1], kind: m[2] || 'text', many: m[3] === '*' || m[3] === '+', optional: m[3] === '*' || m[3] === '?' };
+    });
+  }
+
+  function build(name, def, parent) {
+    const spec = { ...def, name, parent: parent || null };
+    spec.optList = parseOpts(def.opts);
+    spec.optMap = new Map();
+    for (const o of spec.optList) {
+      for (const n of o.names) {
+        if (spec.optMap.has(n)) throw new Error(`${name} の ${n} が 2 つあります`);
+        spec.optMap.set(n, o);
+      }
+    }
+    spec.roles = typeof def.args === 'function' ? def.args : parseArgs(def.args);
+    spec.subMap = null;
+    if (def.subs) {
+      spec.subMap = new Map();
+      for (const [key, d] of Object.entries(def.subs)) {
+        const names = key.split(' ');
+        const sub = build(names[0], typeof d === 'string' ? { sum: d } : d, spec);
+        for (const n of names) spec.subMap.set(n, sub);
+      }
+    }
+    return spec;
+  }
+
+  // names は空白で区切って、別名も書ける（1 つ目が代表）
+  function add(names, def) {
+    const list = names.split(' ');
+    const spec = build(list[0], def);
+    spec.aliases = list.slice(1);
+    for (const n of list) {
+      if (COMMANDS.has(n)) throw new Error(`${n} が 2 つあります`);
+      COMMANDS.set(n, spec);
+    }
+  }
+
+  root.CommandDict = { COMMANDS, CATEGORIES, add, parseArgs, get: (name) => COMMANDS.get(name) || null };
+})(typeof window !== 'undefined' ? window : globalThis);

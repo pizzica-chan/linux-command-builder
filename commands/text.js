@@ -1,0 +1,533 @@
+/* 中身を見る、文字を加工するコマンド。書き方は base.js を参照 */
+(function (root) {
+  'use strict';
+  const { add } = root.CommandDict;
+
+  add('cat', {
+    cat: 'view',
+    sum: 'ファイルの中身をそのまま表示する。いくつか指定すると、つなげて表示する',
+    args: 'ファイル:path*',
+    opts: `
+      * -n --number | すべての行に行番号を付ける
+      * -b --number-nonblank | 空でない行に行番号を付ける
+      * -A --show-all | タブや行末など、目に見えない文字も分かるように表示する（-vET と同じ）
+      -s --squeeze-blank | 続いた空の行を 1 行にまとめる
+      -E --show-ends | 行の終わりに $ を表示する
+      -T --show-tabs | タブを ^I と表示する
+      -v --show-nonprinting | 目に見えない文字を ^ や M- を使って表示する
+      -e | -vE と同じ
+      -t | -vT と同じ
+    `,
+    say: (x) => (x.args.length ? `${x.join(x.args)} の中身を${x.args.length > 1 ? 'つなげて' : ''}${x.has('-n', '-b') ? '、行番号を付けて' : ''}出力する` : `${x.input}受け取ったものを、そのまま出力する`),
+  });
+  add('tac', { cat: 'view', sum: 'ファイルの中身を最後の行から逆の順に表示する', args: 'ファイル:path*', opts: '-s --separator =区切り | 改行の代わりに {v} で区切る' });
+  add('nl', {
+    cat: 'view',
+    sum: '行番号を付けて表示する',
+    args: 'ファイル:path*',
+    opts: `
+      * -b --body-numbering =付け方{a:すべての行;t:空でない行;n:付けない} | 行番号を付ける行を {v} にする
+      -w --number-width =桁数:num | 行番号の幅を {v} 桁にする
+      -s --number-separator =文字 | 行番号と中身の間に {v} を入れる
+      -v --starting-line-number =番号:num | 最初の番号を {v} にする
+    `,
+  });
+  add('less', {
+    cat: 'view',
+    sum: 'ファイルの中身を、1 画面ずつ見る（q で終わる。/ で検索する）',
+    args: 'ファイル:path*',
+    // less +F や less +G のように、最初に動かす操作を + で書ける
+    plus: '開いたときに、`{v}` を less の中で打ったのと同じことをする（`+F` は増えた分を表示し続け、`+G` は最後へ移る）',
+    opts: `
+      * -N --LINE-NUMBERS | 行番号を付ける
+      * -S --chop-long-lines | 長い行を折り返さない（横にスクロールして見る）
+      * -R --RAW-CONTROL-CHARS | 色を付ける制御文字を色として表示する
+      * -i --ignore-case | 検索で大文字と小文字を区別しない（大文字を入れて検索したときは区別する）
+      * -F --quit-if-one-screen | 1 画面に収まるときは、表示してすぐに終わる
+      * -X --no-init | 終わったときに画面を消さない
+      -I --IGNORE-CASE | 検索で、いつも大文字と小文字を区別しない
+      -n --line-numbers | 行番号を数えない（とても大きいファイルで速くなる）
+      -p --pattern =パターン:pattern | {v} が最初に出てくる所から表示する
+      -s --squeeze-blank-lines | 続いた空の行を 1 行にまとめる
+      -g --hilite-search | 検索で見つけた所のうち、最後に見つけた所だけに色を付ける
+      -M --LONG-PROMPT | 下の案内を詳しくする
+    `,
+    say: (x) => `${x.args.length ? `${x.join(x.args)} の中身` : `${x.input}受け取ったもの`}を、1 画面ずつ見る（q で終わる）`,
+  });
+  add('more', { cat: 'view', sum: 'ファイルの中身を、1 画面ずつ表示する', args: 'ファイル:path*', opts: '-d --silent | 案内を表示する\n-s --squeeze | 続いた空の行を 1 行にまとめる' });
+
+  const COUNT = (first) => ({
+    num: `${first} {v} 行を表示する（古い書き方。-n {v} と同じ）`,
+  });
+  add('head', {
+    cat: 'view',
+    sum: 'ファイルの最初の部分を表示する（指定しないと 10 行）',
+    args: 'ファイル:path*',
+    ...COUNT('最初の'),
+    opts: `
+      * -n --lines =行数:headnum | {v}表示する
+      * -c --bytes =量:headnum | {v}表示する
+      -q --quiet --silent | ファイルがいくつあっても、名前の見出しを付けない
+      -v --verbose | いつも、名前の見出しを付ける
+      -z --zero-terminated | 改行の代わりに、ヌル文字を行の区切りとする
+    `,
+    say: (x) => {
+      const n = x.raw('-n') || (x.num ? x.num : '10');
+      const from = x.args.length ? `${x.join(x.args)} の` : `${x.input}受け取ったものの`;
+      if (x.has('-c')) return `${from}最初の部分だけを表示する`;
+      return /^-/.test(n) ? `${from}最後の ${n.slice(1)} 行を除いて、残りを表示する` : `${from}最初の ${n} 行を表示する`;
+    },
+  });
+  add('tail', {
+    cat: 'view',
+    sum: 'ファイルの最後の部分を表示する（指定しないと 10 行）',
+    args: 'ファイル:path*',
+    ...COUNT('最後の'),
+    opts: `
+      * -f --follow [=方式]{name:名前で追いかける;descriptor:開いたファイルを追いかける} | ファイルに書き足された分をそのまま表示し続ける（Ctrl+C で終わる）
+      * -n --lines =行数:tailnum | {v}表示する
+      * -F | -f と同じで、ファイルが作り直されたり名前が変わったりしても、同じ名前のファイルを開き直して追いかける（--follow=name --retry と同じ）
+      * -c --bytes =量:tailnum | {v}表示する
+      -q --quiet --silent | ファイルがいくつあっても、名前の見出しを付けない
+      -v --verbose | いつも、名前の見出しを付ける
+      -s --sleep-interval =秒数:num | -f のとき、およそ {v} 秒ごとに調べる
+      --pid =番号:num | -f のとき、プロセス {v} が終わったら終わる
+      --retry | ファイルを開けなくても、開けるまで試し続ける
+      -z --zero-terminated | 改行の代わりに、ヌル文字を行の区切りとする
+    `,
+    say: (x) => {
+      const n = x.raw('-n') || (x.num ? x.num : '10');
+      const from = x.args.length ? `${x.join(x.args)} の` : `${x.input}受け取ったものの`;
+      const what = x.has('-c') ? '最後の部分' : /^\+/.test(n) ? `${n.slice(1)} 行目から最後まで` : `最後の ${n.replace(/^-/, '')} 行`;
+      return `${from}${what}を表示する${x.has('-f', '-F') ? '。そのあとも、書き足された分を表示し続ける（Ctrl+C で終わる）' : ''}`;
+    },
+  });
+  add('wc', {
+    cat: 'text',
+    sum: '行、単語、バイトの数を数える',
+    args: 'ファイル:path*',
+    opts: `
+      * -l --lines | 行（改行）の数を表示する
+      * -w --words | 単語の数を表示する
+      * -c --bytes | バイトの数を表示する
+      * -m --chars | 文字の数を表示する
+      -L --max-line-length | いちばん長い行の幅を表示する
+      --files0-from =一覧:path | {v} から、ヌル文字で区切ったファイル名を読む
+    `,
+    say: (x) => {
+      const k = [];
+      if (x.has('-l')) k.push('行');
+      if (x.has('-w')) k.push('単語');
+      if (x.has('-m')) k.push('文字');
+      if (x.has('-c')) k.push('バイト');
+      return `${x.args.length ? x.join(x.args) : `${x.input}受け取ったもの`} の${k.length ? k.join('、') : x.has('-L') ? 'いちばん長い行の幅' : '行、単語、バイト'}${k.length || !x.has('-L') ? 'の数を数える' : 'を調べる'}`;
+    },
+  });
+
+  const GREP = {
+    cat: 'text',
+    sum: 'パターンに合う行を探して表示する',
+    args: (x) => (x.has('-e', '-f') ? '調べるファイル:path*' : 'パターン:pattern 調べるファイル:path*'),
+    num: '合った行の前後 {v} 行も表示する',
+    opts: `
+      * -i --ignore-case | 大文字と小文字を区別しない
+      * -v --invert-match | パターンに合わない行を選ぶ
+      * -r --recursive | ディレクトリの中のファイルも、すべてたどって調べる（途中で見つけたシンボリックリンクはたどらない）
+      * -n --line-number | 行番号も表示する
+      * -E --extended-regexp | パターンを拡張正規表現（+ ? | ( ) をそのまま使える書き方）として扱う
+      * -l --files-with-matches | 合った行ではなく、合った行があるファイルの名前だけを表示する
+      * -c --count | 合った行の数だけを表示する
+      * -o --only-matching | 行全体ではなく、合った部分だけを表示する
+      * -w --word-regexp | 単語としてまるごと合うものだけを選ぶ
+      * -F --fixed-strings | パターンを正規表現ではなくただの文字として扱う
+      * -A --after-context =行数:num | 合った行のあとの {v} 行も表示する
+      * -B --before-context =行数:num | 合った行の前の {v} 行も表示する
+      * -C --context =行数:num | 合った行の前後 {v} 行も表示する
+      * -q --quiet --silent | 何も表示せず、合う行があったかどうかだけを終了コードで返す
+      * --include =パターン:pattern | 名前が {v} に合うファイルだけを調べる
+      * --exclude =パターン:pattern | 名前が {v} に合うファイルを調べない
+      * --exclude-dir =パターン:pattern | 名前が {v} に合うディレクトリの中を調べない
+      -R --dereference-recursive | -r と同じで、シンボリックリンクもすべてたどる
+      -e --regexp =パターン:pattern | パターンを {v} にする（いくつも書ける。- で始まるパターンにも使う）
+      -f --file =ファイル:path | パターンを {v} から 1 行に 1 つずつ読む
+      -P --perl-regexp | パターンを Perl と同じ書き方の正規表現（\\d などを使える）として扱う
+      -G --basic-regexp | パターンを基本正規表現として扱う（はじめからこの動き）
+      -x --line-regexp | 行全体が合うものだけを選ぶ
+      -L --files-without-match | 合う行がなかったファイルの名前だけを表示する
+      -m --max-count =行数:num | 合った行が {v} 行になったら、そのファイルを調べるのをやめる
+      -h --no-filename | ファイル名を表示しない
+      -H --with-filename | いつもファイル名を表示する
+      -s --no-messages | ない、読めないというファイルのエラーを表示しない
+      -a --text | バイナリのファイルもテキストとして調べる
+      -I | バイナリのファイルは合わないものとして扱う
+      -b --byte-offset | 行の始まりがファイルの先頭から何バイト目かも表示する
+      -z --null-data | 改行の代わりに、ヌル文字を行の区切りとする
+      -Z --null | ファイル名のあとに、改行などの代わりにヌル文字を出す（xargs -0 と組み合わせる）
+      -y | -i と同じ（古い書き方）
+      --color --colour [=いつ]{auto:画面に出すときだけ;always:いつも;never:付けない} | 合った部分に色を付ける
+      --line-buffered | 1 行ごとに出力する（tail -f などのあとで、すぐに結果を出したいとき）
+      --binary-files =種類 | バイナリのファイルを {v} として扱う
+    `,
+    say: (x) => {
+      const pat = x.has('-e') ? x.vals('-e').join(' か ') : x.has('-f') ? `${x.val('-f')} に書いたパターン` : x.role('パターン')[0] || 'パターン';
+      const files = x.role('調べるファイル');
+      const from = files.length ? `${x.join(files)}${x.has('-r', '-R') ? ' の中のすべてのファイル' : ''} から` : x.has('-r', '-R') ? '今いるディレクトリの中のすべてのファイルから' : `${x.input}受け取ったものから`;
+      const cond = `${pat} ${x.has('-F') ? 'という文字がある' : 'に合う'}`;
+      const cs = x.has('-i') ? '（大文字と小文字は区別しない）' : '';
+      const line = `${cond}行${x.has('-v') ? '以外' : ''}${cs}`;
+      if (x.has('-q')) return `${from}、${line}があるかだけを調べる（何も表示しない）`;
+      if (x.has('-l')) return `${from}、${line}があるファイルを探し、名前を表示する`;
+      if (x.has('-L')) return `${from}、${line}がないファイルを探し、名前を表示する`;
+      if (x.has('-c')) return `${from}、${line}を数えて表示する`;
+      if (x.has('-o')) return `${from}、${pat} に合う部分${cs}だけを取り出す`;
+      const around = x.val('-C') ? `前後 ${x.val('-C')} 行も` : [x.val('-B') && `前の ${x.val('-B')} 行も`, x.val('-A') && `あとの ${x.val('-A')} 行も`].filter(Boolean).join('、');
+      return `${from}、${line}を選んで${x.has('-n') ? '、行番号付きで' : ''}表示する${around ? `（${around}）` : ''}`;
+    },
+  };
+  add('grep', GREP);
+  add('egrep', { ...GREP, sum: '拡張正規表現のパターンに合う行を探して表示する（grep -E と同じ。今は grep -E を使う）', man: 'grep' });
+  add('fgrep', { ...GREP, sum: 'その文字を含む行を探して表示する（grep -F と同じ。今は grep -F を使う）', man: 'grep' });
+  add('zgrep', { ...GREP, sum: 'gzip で圧縮したファイルの中から、パターンに合う行を探して表示する', man: 'grep' });
+
+  add('sed', {
+    cat: 'text',
+    shortOptional: ['-i'],
+    sum: '1 行ずつ、置き換えや削除などの編集をして出力する',
+    args: (x) => (x.has('-e', '-f') ? 'ファイル:path*' : '編集の内容:sed ファイル:path*'),
+    opts: `
+      * -i --in-place [=終わり] | 結果を表示する代わりに、ファイルを直接書き換える（.bak のように続けて書くと、元のファイルをその名前で残す）
+      * -n --quiet --silent | 編集した行を自動では表示しない（p で指定した行だけを表示する）
+      * -E -r --regexp-extended | 拡張正規表現（+ ? | ( ) をそのまま使える書き方）を使う
+      * -e --expression =編集の内容:sed | 編集の内容を加える（いくつも書ける）
+      -f --file =ファイル:path | 編集の内容を {v} から読む
+      -s --separate | ファイルをつなげず、別々に扱う
+      -u --unbuffered | 1 行ごとに出力する
+      -z --null-data | 改行の代わりに、ヌル文字を行の区切りとする
+      --posix | GNU だけの機能を使わない
+    `,
+    say: (x) => {
+      const prog = x.has('-e') ? x.opts('-e').map((o) => x.sed(o.value)).filter(Boolean).join('、続けて') : x.has('-f') ? `${x.val('-f')} に書いた編集をする` : x.sed(x.word('編集の内容'));
+      const files = x.role('ファイル');
+      const from = files.length ? x.join(files) : `${x.input}受け取ったもの`;
+      return `${from} の各行を編集する${prog ? `: ${prog}` : ''}${x.has('-i') ? `。結果でファイルを直接書き換える${x.val('-i') ? `（元のファイルは名前の終わりに ${x.val('-i')} を付けて残す）` : ''}` : ''}`;
+    },
+  });
+
+  add('awk gawk mawk nawk', {
+    cat: 'text',
+    sum: '1 行ずつ読んで、列に分けて処理する',
+    args: (x) => (x.has('-f') ? '読むファイル:path*' : 'プログラム:awk 読むファイル:path*'),
+    style: 'posix',
+    man: 'gawk',
+    opts: `
+      * -F --field-separator =区切り:pattern | 列の区切りを {v} にする（指定しないと、空白とタブ）
+      * -v --assign =変数=値 | 始める前に、変数を {v} にする
+      -f --file =ファイル:path | プログラムを {v} から読む
+    `,
+    say: (x) => {
+      const files = x.role('読むファイル');
+      const from = files.length ? x.join(files) : `${x.input}受け取ったもの`;
+      const prog = x.awk(x.word('プログラム'));
+      return `${from} を 1 行ずつ、${x.val('-F') ? `${x.val('-F')} で` : '空白で'}列に分けて処理する${prog ? `: ${prog}` : ''}`;
+    },
+  });
+
+  add('sort', {
+    cat: 'text',
+    sum: '行を並べ替える',
+    args: 'ファイル:path*',
+    opts: `
+      * -n --numeric-sort | 文字としてではなく、数の大きさで並べる
+      * -r --reverse | 逆の順に並べる
+      * -k --key =列:sortkey | {v} を見て並べる
+      * -t --field-separator =区切り | 列の区切りを {v} にする
+      * -u --unique | 同じ行を 1 つだけにする（-k などを付けたときは、そこが同じ行を 1 つだけにする）
+      * -h --human-numeric-sort | 2K や 1G のような、単位付きの数の大きさで並べる
+      * -V --version-sort | 1.2 と 1.10 のような、バージョン番号の順に並べる
+      -o --output =ファイル:path | 結果を {v} に書き込む（読むファイルと同じでもよい）
+      -f --ignore-case | 大文字と小文字を区別しない
+      -b --ignore-leading-blanks | 先頭の空白を無視する
+      -g --general-numeric-sort | 1.5e3 のような書き方も含む数の大きさで並べる
+      -M --month-sort | JAN、FEB のような月の名前の順に並べる
+      -R --random-sort | 並びをばらばらにする（同じ行はまとまる）
+      -s --stable | 比べた所が同じ行は元の順のままにする
+      -c --check [=形] | 並べ替えずに、並んでいるかどうかを調べる
+      -m --merge | 並べ替え済みのファイルを 1 つに合わせる
+      -z --zero-terminated | 改行の代わりに、ヌル文字を行の区切りとする
+      -d --dictionary-order | 空白、英字、数字だけを見て並べる
+      -S --buffer-size =大きさ | 使うメモリの量を {v} にする
+      -T --temporary-directory =場所:path | 一時ファイルを {v} に作る
+      --parallel =数:num | 同時に {v} 個まで並べ替えを動かす
+    `,
+    say: (x) => {
+      const from = x.args.length ? x.join(x.args) : `${x.input}受け取ったもの`;
+      if (x.has('-c')) return `${from} の行が並んでいるかどうかを調べる`;
+      const by = x.has('-h') || /h/.test(x.raw('-k')) ? '単位付きの数の大きさで' : x.has('-n', '-g') || /n/.test(x.raw('-k')) ? '数の大きさで' : x.has('-V') ? 'バージョン番号の順に' : x.has('-R') ? 'ばらばらに' : '';
+      const key = x.has('-k') ? `${x.val('-k')}を見て` : '';
+      const order = x.has('-r') || /r/.test(x.raw('-k')) ? (by ? '大きい順に' : '逆の順に') : '';
+      const parts = [key, by, order].filter(Boolean);
+      return `${from} の行を${parts.length ? `、${parts.join('、')}` : ''}並べ替える${x.has('-u') ? '（同じ行は 1 つだけにする）' : ''}`;
+    },
+  });
+  add('uniq', {
+    cat: 'text',
+    sum: '続いている同じ行を 1 つにまとめる（離れた所の同じ行はまとめないので、先に sort で並べる）',
+    args: '読むファイル:path? 書くファイル:path?',
+    opts: `
+      * -c --count | 行の前に、続いていた回数を付ける
+      * -d --repeated | 2 回以上続いた行だけを、1 つずつ表示する
+      * -u --unique | 続かなかった行だけを表示する
+      * -i --ignore-case | 大文字と小文字を区別しない
+      -D | 2 回以上続いた行をすべて表示する
+      -f --skip-fields =列数:num | 最初の {v} 列を見ずに比べる
+      -s --skip-chars =文字数:num | 最初の {v} 文字を見ずに比べる
+      -w --check-chars =文字数:num | {v} 文字までを比べる
+      -z --zero-terminated | 改行の代わりに、ヌル文字を行の区切りとする
+    `,
+    say: (x) => {
+      const r = x.role('読むファイル')[0];
+      const from = r ? `${r} の` : `${x.input}受け取ったものの`;
+      if (x.has('-d')) return `${from}中で、2 回以上続いた行だけを表示する${x.has('-c') ? '（回数付き）' : ''}`;
+      if (x.has('-u')) return `${from}中で、続かなかった行だけを表示する`;
+      return `${from}続いている同じ行を 1 つにまとめる${x.has('-c') ? '。行の前に回数を付ける' : ''}`;
+    },
+  });
+  add('cut', {
+    cat: 'text',
+    sum: '各行から、決まった列や文字だけを取り出す',
+    args: 'ファイル:path*',
+    opts: `
+      * -d --delimiter =区切り | 列の区切りを {v} にする（指定しないとタブ）
+      * -f --fields =列:cutlist | {v}を取り出す
+      * -c --characters =位置:cutlist | {v}を取り出す（GNU の cut では、今は -b と同じでバイト単位になる）
+      -b --bytes =位置:cutlist | {v}を取り出す
+      -s --only-delimited | 区切りのない行を表示しない
+      --complement | 指定した所以外を取り出す
+      --output-delimiter =区切り | 取り出したものを {v} で区切る
+      -z --zero-terminated | 改行の代わりに、ヌル文字を行の区切りとする
+    `,
+    say: (x) => {
+      const from = x.args.length ? `${x.join(x.args)} の` : `${x.input}受け取ったものの`;
+      const what = x.has('-f') ? `${x.has('-d') ? `${x.val('-d')} で` : 'タブで'}区切った ${x.val('-f')}` : x.has('-c') ? `${x.val('-c')}` : x.has('-b') ? `${x.val('-b')}` : '決まった部分';
+      return `${from}各行から、${what}${x.has('--complement') ? '以外' : ''}を取り出す`;
+    },
+  });
+  add('tr', {
+    cat: 'text',
+    sum: '文字を別の文字に置き換える。または、消す（ファイルは指定できず、標準入力から読む）',
+    args: (x) => (x.has('-d') && !x.has('-s') ? '消す文字:trset' : x.has('-s') && !x.has('-d') ? '元の文字:trset 変える文字:trset?' : '元の文字:trset 変える文字:trset'),
+    opts: `
+      * -d --delete | 指定した文字を消す（置き換えない）
+      * -s --squeeze-repeats | 最後に指定した文字が続いていたら、1 つにまとめる
+      * -c -C --complement | 指定した文字以外を対象にする
+      -t --truncate-set1 | 元の文字の数を、変える文字の数に合わせて切り詰める
+    `,
+    say: (x) => {
+      const from = `${x.input}受け取ったものの`;
+      const not = x.has('-c') ? '以外の文字' : '';
+      if (x.has('-d')) return `${from}うち、${x.arg(0) || '指定した文字'} ${not}を消す`.replace(' を', ' を');
+      if (x.has('-s') && x.args.length < 2) return `${from}うち、続いている ${x.arg(0) || '同じ文字'} ${not}を 1 つにまとめる`;
+      return `${from}${x.arg(0) || '指定した文字'} ${not}を ${x.arg(1) || '別の文字'} に置き換える（1 文字ずつ対応させる）${x.has('-s') ? '。続いたものは 1 つにまとめる' : ''}`;
+    },
+  });
+  add('paste', { cat: 'text', sum: 'いくつものファイルの同じ行を横につなげる', args: 'ファイル:path*', opts: '* -d --delimiters =区切り | タブの代わりに {v} でつなげる\n* -s --serial | ファイルごとに、すべての行を 1 行につなげる' });
+  add('join', {
+    cat: 'text',
+    sum: '2 つのファイルから、共通の列が同じ行をつなげる（先に、その列で並べ替えておく）',
+    args: '1つ目:path 2つ目:path',
+    opts: `
+      * -t =区切り | 列の区切りを {v} にする
+      * -1 =列:num | 1 つ目のファイルは {v} 列目で合わせる
+      * -2 =列:num | 2 つ目のファイルは {v} 列目で合わせる
+      -a =番号:num | つなげる相手のない行も、{v} 番目のファイルの分は表示する
+      -v =番号:num | つなげる相手のない行だけを {v} 番目のファイルから表示する
+      -i --ignore-case | 大文字と小文字を区別しない
+      -o =形 | {v} の形で表示する
+      -e =文字 | ない列を {v} で埋める
+    `,
+  });
+  add('column', {
+    cat: 'text',
+    sum: '列をそろえて、表の形で表示する',
+    args: 'ファイル:path*',
+    opts: `
+      * -t --table | 列の数を調べて、表の形にする
+      * -s --separator =区切り | 読むときの列の区切りを {v} にする（-t と一緒に使う）
+      -o --output-separator =区切り | 表示するときの列の区切りを {v} にする
+      -N --table-columns =名前 | 列の名前を {v} にする
+      -J --json | JSON の形で表示する
+    `,
+  });
+  add('tee', {
+    cat: 'text',
+    sum: '受け取ったものを画面に出しながら、ファイルにも書き込む',
+    args: 'ファイル:path*',
+    opts: `
+      * -a --append | 上書きせずに、ファイルの最後に書き足す
+      -i --ignore-interrupts | Ctrl+C などの割り込みを無視する
+    `,
+    say: (x) => `${x.input}受け取ったものを、${x.join(x.args) || 'ファイル'} に${x.has('-a') ? '書き足しながら' : '書き込みながら（中身は置き換わる）'}、そのまま次にも渡す`,
+  });
+  add('xargs', {
+    cat: 'text',
+    sum: '受け取ったものを引数にして、コマンドを実行する',
+    style: 'posix',
+    nest: 0,
+    args: '実行するコマンド:cmd',
+    opts: `
+      * -0 --null | 空白や改行ではなく、ヌル文字で区切って読む（find -print0 と組み合わせる）
+      * -I =目印 | コマンドの中の {v} を、受け取った 1 行ごとの値に置き換えて、1 行に 1 回実行する
+      * -n --max-args =数:num | 1 回の実行に渡す引数を {v} 個までにする
+      * -P --max-procs =数:num | 同時に {v} 個まで実行する（0 なら、できるだけ多く）
+      * -t --verbose | 実行する前に、コマンドを表示する
+      * -r --no-run-if-empty | 受け取ったものが空なら、実行しない
+      -p --interactive | 実行する前に、1 回ずつ確認する
+      -d --delimiter =区切り | {v} で区切って読む
+      -L =行数:num | 1 回の実行に、空でない行を {v} 行まで渡す
+      -a --arg-file =ファイル:path | 標準入力の代わりに {v} から読む
+      -s --max-chars =文字数:num | 1 回のコマンドの長さを {v} 文字までにする
+      -x --exit | コマンドが長くなりすぎるときは終わる
+      -E =印 | {v} の行で読むのをやめる
+    `,
+    say: (x) => {
+      const each = x.raw('-I') ? `1 行ずつ ${x.val('-I')} の所に入れて` : x.has('-n') ? `${x.val('-n')} 個ずつ引数にして` : 'まとめて引数にして';
+      return `${x.input}受け取ったものを、${each}、次のコマンドを実行する${x.has('-P') ? `（同時に ${x.val('-P')} 個まで）` : ''}`;
+    },
+  });
+  add('diff', {
+    cat: 'text',
+    sum: '2 つのファイルの違いを行ごとに表示する',
+    args: '1つ目:path 2つ目:path',
+    opts: `
+      * -u | 違う行の前後 3 行も付けて、+ と - の印で表示する
+      * -r --recursive | ディレクトリどうしを中までたどって比べる
+      * -q --brief | 違いの中身ではなく、違うかどうかだけを表示する
+      * -i --ignore-case | 大文字と小文字の違いを無視する
+      * -w --ignore-all-space | 空白の違いをすべて無視する
+      * -b --ignore-space-change | 空白の数の違いを無視する
+      * -B --ignore-blank-lines | 空の行の違いを無視する
+      * -y --side-by-side | 左右に並べて表示する
+      -U =行数:num | 違う行の前後 {v} 行も付けて、+ と - の印で表示する
+      --unified [=行数:num] | 違う行の前後（指定しないと 3 行）も付けて、+ と - の印で表示する
+      -N --new-file | 片方にしかないファイルを、もう片方では空のファイルとして比べる
+      -s --report-identical-files | 同じだったときも知らせる
+      -c | 違う行の前後 3 行も付けて、別の形（コンテキスト形式）で表示する
+      -a --text | どのファイルもテキストとして比べる
+      -x --exclude =パターン:pattern | 名前が {v} に合うファイルを除く
+      -W --width =幅:num | -y のときの幅を {v} 文字にする
+      --suppress-common-lines | -y のとき、同じ行を表示しない
+      --strip-trailing-cr | 行末の CR（Windows の改行の一部）を無視する
+      --color [=いつ]{auto:画面に出すときだけ;always:いつも;never:付けない} | 色を付ける
+    `,
+    say: (x) => `${x.arg(0) || '1 つ目'} と ${x.arg(1) || '2 つ目'} を比べて、${x.has('-q') ? '違うかどうかだけ' : '違う行'}を表示する`,
+  });
+  add('cmp', { cat: 'text', sum: '2 つのファイルを 1 バイトずつ比べて、最初に違う所を表示する', args: '1つ目:path 2つ目:path', opts: '* -s --quiet --silent | 何も表示せず、同じかどうかを終了コードで返す\n-l --verbose | 違うバイトをすべて表示する\n-n --bytes =量 | {v} バイトまでを比べる' });
+  add('comm', { cat: 'text', sum: '並べ替え済みの 2 つのファイルを比べて、片方だけにある行と、両方にある行を 3 列で表示する', args: '1つ目:path 2つ目:path', opts: '* -1 | 1 列目（1 つ目だけにある行）を表示しない\n* -2 | 2 列目（2 つ目だけにある行）を表示しない\n* -3 | 3 列目（両方にある行）を表示しない' });
+  add('patch', {
+    cat: 'dev',
+    sum: 'diff で作った違い（パッチ）を、ファイルに当てはめる',
+    args: '直すファイル:path? パッチ:path?',
+    opts: `
+      * -p --strip =段数:num | パッチに書いてあるファイル名の先頭から、{v} 段のディレクトリを除く
+      * -R --reverse | 逆向きに当てはめる（当てたパッチを取り消す）
+      * -i --input =ファイル:path | パッチを {v} から読む
+      * --dry-run | ファイルを変えずに、当てはめられるかだけを試す
+      -b --backup | 元のファイルのバックアップを作る
+      -d --directory =場所:path | {v} に移ってから処理する
+      -N --forward | もう当ててあるように見えるパッチを飛ばす
+      -o --output =ファイル:path | 結果を {v} に書き込む
+      -E --remove-empty-files | 当てたあとで空になったファイルを消す
+      -f --force | 質問せずに進める
+      -s --silent --quiet | エラーがなければ何も表示しない
+    `,
+  });
+  add('split', {
+    cat: 'text',
+    sum: '1 つのファイルをいくつかのファイルに分ける',
+    args: 'ファイル:path? 名前の始まり?',
+    opts: `
+      * -l --lines =行数:num | {v} 行ずつに分ける
+      * -b --bytes =大きさ | {v} ずつに分ける
+      * -n --number =数 | {v} 個に分ける
+      * -d | 分けたファイルの名前の終わりを、英字ではなく数字にする
+      -a --suffix-length =桁数:num | 名前の終わりを {v} 文字にする
+      -C --line-bytes =大きさ | 行の途中で切らずに、{v} までに分ける
+      --additional-suffix =文字 | 名前の最後に {v} も付ける
+    `,
+  });
+  add('seq', { cat: 'text', sum: '続いた数を、1 行に 1 つずつ表示する', args: '数:num+', numericArgs: true, opts: '* -w --equal-width | 先頭に 0 を付けて、桁をそろえる\n* -s --separator =区切り | 改行の代わりに {v} で区切る\n-f --format =形 | {v} の形で表示する', say: (x) => { const a = x.args; return a.length === 3 ? `${a[0]} から ${a[2]} まで、${a[1]} ずつ変えて数を表示する` : a.length === 2 ? `${a[0]} から ${a[1]} までの数を表示する` : `1 から ${a[0] || '指定した数'} までの数を表示する`; } });
+  add('rev', { cat: 'text', sum: '各行の文字を逆の順にする', args: 'ファイル:path*', opts: '' });
+  add('shuf', { cat: 'text', sum: '行をばらばらに並べ替える', args: 'ファイル:path?', opts: '* -n --head-count =行数:num | {v} 行まで表示する\n-e --echo | 引数そのものを 1 行ずつの入力として扱う\n-i --input-range =範囲 | {v}（1-100 の形）の数を入力として扱う\n-r --repeat | 同じ行が何度出てもよい' });
+  add('fold', { cat: 'text', sum: '長い行を、決まった幅で折り返す', args: 'ファイル:path*', opts: '* -w --width =幅:num | {v} 桁で折り返す（指定しないと 80）\n* -s --spaces | 空白の所で折り返す\n-b --bytes | 桁ではなくバイトで数える' });
+  add('od', { cat: 'view', sum: 'ファイルの中身を 8 進数などで表示する', args: 'ファイル:path*', opts: '* -t --format =形 | {v} の形で表示する（x1 は 1 バイトずつの 16 進数、c は文字）\n* -A --address-radix =基数{d:10 進数;o:8 進数;x:16 進数;n:表示しない} | 位置の表示を {v} にする\n-c | 文字で表示する（目に見えない文字は \\n のように書く）\n-N --read-bytes =量:num | {v} バイトまで読む\n-j --skip-bytes =量:num | 最初の {v} バイトを飛ばす\n-v --output-duplicates | 同じ行が続いても省かない' });
+  add('xxd', { cat: 'view', sum: 'ファイルの中身を 16 進数で表示する', args: 'ファイル:path? 書くファイル:path?', longNames: true, opts: '* -r | 16 進数の表示から、元のファイルに戻す\n* -p -ps -plain | 位置や文字を付けず、16 進数だけを続けて表示する\n* -l -len =量 | {v} バイトまで表示する\n-s =位置 | {v} バイト目から表示する\n-c -cols =数:num | 1 行に {v} バイトずつ表示する\n-g =数:num | {v} バイトごとに空白で区切る\n-u | 16 進数の英字を大文字にする\n-i | C 言語の配列の形で表示する\n-b | 16 進数の代わりに 2 進数で表示する' });
+  add('base64', {
+    cat: 'text',
+    sum: 'データを Base64 の文字に変える',
+    args: 'ファイル:path?',
+    opts: `
+      * -d --decode | Base64 の文字を元のデータに戻す
+      * -w --wrap =桁数:num | {v} 文字ごとに改行する（0 なら改行しない。指定しないと 76）
+      -i --ignore-garbage | 戻すとき、Base64 で使わない文字を無視する
+    `,
+    say: (x) => `${x.arg(0) || `${x.input}受け取ったもの`} を${x.has('-d') ? 'Base64 から元のデータに戻す' : ' Base64 の文字に変える'}`,
+  });
+  const SUM = (name) => ({
+    cat: 'text',
+    sum: `ファイルの ${name} のハッシュ値（中身が同じかを確かめるための値）を表示する`,
+    args: 'ファイル:path*',
+    opts: `
+      * -c --check | ハッシュ値を書いたファイルを読み、ファイルの中身が合っているか確かめる
+      -b --binary | バイナリとして読む
+      -t --text | テキストとして読む（指定しないときと同じ）
+      --quiet | -c のとき、合っていたファイルを表示しない
+      --status | -c のとき、何も表示せず終了コードで返す
+    `,
+  });
+  add('md5sum', SUM('MD5'));
+  add('sha1sum', SUM('SHA-1'));
+  add('sha256sum', SUM('SHA-256'));
+  add('sha512sum', SUM('SHA-512'));
+
+  add('jq', {
+    cat: 'text',
+    sum: 'JSON から、必要な部分を取り出したり、形を変えたりする',
+    args: (x) => (x.has('-f') ? 'ファイル:path*' : 'フィルター:jq ファイル:path*'),
+    opts: `
+      * -r --raw-output | 文字列を、" を付けずに表示する
+      * -c --compact-output | 整形せず、1 つを 1 行で表示する
+      * -s --slurp | 入力の JSON をすべて読んで、1 つの配列にしてから処理する
+      * -e --exit-status | 最後の結果が false か null なら、終了コードを 1 にする
+      * -n --null-input | 入力を読まずに処理する
+      * -S --sort-keys | キーの順に並べて表示する
+      -R --raw-input | JSON ではなく、1 行ずつの文字列として読む
+      -j --join-output | -r と同じで、最後に改行も付けない
+      -a --ascii-output | 英数字と記号以外を \\uXXXX の形で表示する
+      -C --color-output | いつも色を付ける
+      -M --monochrome-output | 色を付けない
+      -f --from-file | フィルターをファイルから読む
+      --tab | 字下げにタブを使う
+      --indent =数:num | 字下げを {v} 文字の空白にする
+    `,
+    say: (x) => {
+      const files = x.role('ファイル');
+      return `${files.length ? x.join(files) : `${x.input}受け取ったもの`} の JSON から、${x.role('フィルター')[0] || 'フィルター'} の結果を取り出す`;
+    },
+  });
+  add('printf', { cat: 'shell', sum: '形を決めて文字を表示する（最後に改行は付かない）', args: '形 値*', raw: true, opts: '-v =変数 | （bash の機能）表示する代わりに、変数 {v} に入れる', say: (x) => `${x.arg(0) || '文字'} の形で${x.args.length > 1 ? `、${x.join(x.args.slice(1))} を` : ''}表示する` });
+  add('echo', {
+    cat: 'shell',
+    sum: '文字を表示する',
+    args: '文字*',
+    // echo は -- を特別に扱わず、最初の引数のあとに書いた - の語も文字として表示する
+    style: 'posix',
+    noDoubleDash: true,
+    onlyKnown: true,
+    opts: `
+      * -n | 最後に改行を付けない
+      * -e | \\n（改行）や \\t（タブ）などの書き方を使えるようにする
+      -E | \\n などの書き方をそのまま表示する（はじめからこの動き）
+    `,
+    say: (x) => (x.args.length ? `${x.args.join(' ')} と${x.redirected ? '出力' : '表示'}する${x.has('-n') ? '（改行は付けない）' : ''}` : '空の行を表示する'),
+  });
+})(typeof window !== 'undefined' ? window : globalThis);

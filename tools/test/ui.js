@@ -1,0 +1,205 @@
+/*
+ * 画面の動きを jsdom で確かめる。使い方: NODE_PATH=（jsdom のある node_modules） node tools/test/ui.js [書き出す HTML]
+ * ローカル版（1 つの HTML にまとめたもの）を組み立てて開き、そこで操作する。引数を付けると、その HTML を書き出す
+ */
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const { JSDOM, VirtualConsole } = require('jsdom');
+const root = path.join(__dirname, '..', '..');
+const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
+let bad = 0;
+let count = 0;
+const is = (what, got, want) => { count++; if (JSON.stringify(got) !== JSON.stringify(want)) { bad++; console.log(`違う: ${what}\n   結果 ${JSON.stringify(got)}\n   正解 ${JSON.stringify(want)}`); } };
+const ok = (what, v) => is(what, Boolean(v), true);
+
+const w0 = { window: {} };
+new Function('window', read('local-html.js'))(w0.window);
+const { LocalHtml } = w0.window;
+const html0 = read('index.html');
+const html = LocalHtml.build(html0, Object.fromEntries(LocalHtml.filesIn(html0).map((f) => [f, read(f)])));
+if (process.argv[2]) fs.writeFileSync(process.argv[2], html);
+ok('まとめた HTML がほかのファイルを読まない', !/<(?:script|link|img)[^>]+(?:src|href)="(?!data:)/.test(html));
+ok('通信する処理がダウンロードのほかにない', !/\bfetch\(|XMLHttpRequest|WebSocket|sendBeacon|EventSource/.test(html.replace(/<script data-file="local-html.js">[\s\S]*?<\/script>/, '')));
+
+function open(url = 'https://example.test/index.html', store) {
+  const errors = [];
+  const vc = new VirtualConsole();
+  vc.on('jsdomError', (e) => { if (!/not implemented/i.test(e.message)) errors.push(e.message + (e.detail ? ` ${e.detail.stack || e.detail}` : '')); });
+  const dom = new JSDOM(html, {
+    url, runScripts: 'dangerously', pretendToBeVisual: true, virtualConsole: vc,
+    beforeParse(w) {
+      w.scrollTo = () => {};
+      w.Element.prototype.scrollIntoView = () => {};
+      if (store !== undefined) w.sessionStorage.setItem('linux-command-builder', store);
+    },
+  });
+  const { window: w } = dom;
+  const d = w.document;
+  const $ = (id) => d.getElementById(id);
+  const fire = (el, type, init) => el.dispatchEvent(new w.Event(type, { bubbles: true, ...init }));
+  const app = {
+    w, d, $, errors,
+    cmd: () => $('command').value,
+    type(text) { const t = $('command'); t.focus(); t.value = text; t.setSelectionRange(text.length, text.length); fire(t, 'input'); },
+    caret(at) { const t = $('command'); t.focus(); t.setSelectionRange(at, at); d.dispatchEvent(new w.Event('selectionchange')); },
+    key: (k) => [...d.querySelectorAll('#build [data-key]')].find((x) => x.dataset.key === k),
+    box: (name) => [...d.querySelectorAll('.option')].find((x) => x.querySelector('.option-name').textContent.split(' ').includes(name)),
+    check(name) { const c = app.box(name).querySelector('input[type=checkbox]'); c.checked = !c.checked; fire(c, 'change'); },
+    fill(el, text) { el.focus(); for (let i = 1; i <= text.length || i === 1; i++) { el.value = text.slice(0, i); fire(el, 'input'); if (i >= text.length) break; } },
+    pick(el, v) { el.value = v; fire(el, 'change'); },
+    button: (text, inside = '#build') => [...d.querySelectorAll(`${inside} button`)].find((b) => b.textContent.includes(text)),
+    press(text, inside) { const b = app.button(text, inside); if (!b) throw new Error(`ボタンがない: ${text}`); b.click(); },
+    openMore() { for (const x of d.querySelectorAll('details.more')) { x.open = true; fire(x, 'toggle', { bubbles: false }); } },
+    summary: () => $('summary').textContent,
+  };
+  return app;
+}
+
+const settle = async (x) => { x.d.activeElement.blur(); await new Promise((r) => setTimeout(r, 20)); };
+
+(async () => {
+// ---------- 開いたとき ----------
+let a = open();
+is('例が入っている', a.cmd(), "find /var/log -type f -name '*.log' -mtime +7");
+ok('ひとことでが出る', /探して/.test(a.summary()));
+is('参照のみと出る', a.$('effect-badge').textContent, '参照のみ');
+ok('色分けの層と入力欄の文字が同じ', a.$('command-view').textContent === a.cmd());
+
+// ---------- 組み立てる ----------
+a.type('ls');
+a.check('-l');
+is('オプションを付ける', a.cmd(), 'ls -l');
+a.check('-a');
+is('まとめて書く', a.cmd(), 'ls -la');
+a.check('-l');
+is('外す', a.cmd(), 'ls -a');
+a.fill(a.key('arg 0 0'), 'my dir');
+is('空白のある引数', a.cmd(), "ls -a 'my dir'");
+is('打っている入力欄は作り直さない', a.d.activeElement.value, 'my dir');
+a.$('undo').click();
+is('元に戻す', a.cmd(), 'ls -a');
+a.$('redo').click();
+is('やり直す', a.cmd(), "ls -a 'my dir'");
+
+a.type('head file');
+a.check('-n');
+is('値を入れるまではコマンドを変えない', a.cmd(), 'head file');
+a.fill(a.d.activeElement, '20');
+is('値を入れると加わる', a.cmd(), 'head -n 20 file');
+a.fill(a.d.activeElement, '');
+is('値を消すと外れる', a.cmd(), 'head file');
+a.fill(a.d.activeElement, '5');
+is('もう一度入れる', a.cmd(), 'head -n 5 file');
+
+a.type('grep');
+is('前の引数が空なら、後ろは入れられない', a.key('arg 1 0').disabled, true);
+a.fill(a.key('arg 0 0'), 'a b');
+is('パターン', a.cmd(), "grep 'a b'");
+is('前の引数を入れると、後ろも入れられる', a.key('arg 1 0').disabled, false);
+a.fill(a.key('arg 1 0'), 'f.txt');
+is('続けて後ろを入れる', a.cmd(), "grep 'a b' f.txt");
+a.fill(a.key('arg 1 0'), '');
+is('後ろを消す', a.cmd(), "grep 'a b'");
+a.check('-i');
+is('引数のあとでも、前に入る', a.cmd(), "grep -i 'a b'");
+a.press('出力を次のコマンドに渡す');
+ok('コマンドを選ぶ欄', a.key('pick'));
+a.press('wc');
+is('つなぐ', a.cmd(), "grep -i 'a b' | wc");
+a.check('-l');
+is('つないだ側を組み立てる', a.cmd(), "grep -i 'a b' | wc -l");
+a.key('chain 0').click();
+a.check('-v');
+is('前のコマンドに切り替える', a.cmd(), "grep -iv 'a b' | wc -l");
+a.press('ファイルに書き込む');
+is('出力先', a.cmd(), "grep -iv 'a b' > out.txt | wc -l");
+is('変更ありと出る', a.$('effect-badge').textContent, '変更あり');
+a.press('sudo を付ける');
+is('sudo', a.cmd(), "sudo grep -iv 'a b' > out.txt | wc -l");
+a.press('sudo を外す');
+a.press('このコマンドを消す');
+is('消す', a.cmd(), 'wc -l');
+
+a.type('docker');
+a.pick(a.key('sub 0'), 'run');
+is('サブコマンド', a.cmd(), 'docker run');
+a.check('-d');
+a.check('-p');
+a.fill(a.d.activeElement, '8080:80');
+a.fill(a.key('arg 0 0'), 'nginx');
+is('docker run', a.cmd(), 'docker run -d -p 8080:80 nginx');
+await settle(a);
+a.press('-p をもう 1 つ書く');
+a.fill(a.d.activeElement, '443:443');
+is('同じオプションを 2 つ', a.cmd(), 'docker run -d -p 8080:80 -p 443:443 nginx');
+a.check('-p');
+is('2 つとも外す', a.cmd(), 'docker run -d nginx');
+
+a.type('find .');
+a.check('-type');
+a.pick(a.d.activeElement, 'f');
+is('候補から選ぶ', a.cmd(), 'find . -type f');
+a.check('-name');
+a.fill(a.d.activeElement, '*.log');
+is('find の条件', a.cmd(), "find . -type f -name '*.log'");
+a.type('tar czvf a.tgz dir');
+a.check('-v');
+is('tar の古い書き方', a.cmd(), 'tar czf a.tgz dir');
+a.type('foo --bar');
+ok('辞書にないコマンド', /辞書にありません/.test(a.$('build').textContent));
+is('辞書にないコマンドは場合による', a.$('effect-badge').textContent, '場合による');
+
+// ---------- 探す ----------
+a.$('clear').click();
+is('消去', a.cmd(), '');
+for (const [q, want] of [['圧縮', 'gzip'], ['ポート', 'ss'], ['ファイル 削除', 'rm'], ['プロセス 止める', 'kill'], ['空き容量', 'df'], ['tar', 'tar'], ['権限', 'chmod'], ['フォルダ 作成', 'mkdir'], ['ダウンロード', 'wget'], ['解凍', 'unzip'], ['違い', 'diff'], ['移動', 'mv'], ['コピー', 'cp'], ['メモリ', 'free'], ['ログ', 'journalctl'], ['並べ替え', 'sort'], ['文字 数える', 'wc'], ['ユーザー 作成', 'useradd'], ['シンボリックリンク', 'ln'], ['接続', 'ssh'], ['置換', 'sed'], ['コンテナ', 'docker'], ['重複', 'uniq'], ['予定', 'crontab'], ['サービス', 'systemctl']]) {
+  a.fill(a.key('pick'), q);
+  const names = [...a.d.querySelectorAll('.pick:not(.example) code')].map((x) => x.textContent);
+  ok(`「${q}」で ${want} が見つかる（${names.slice(0, 6)}）`, names.slice(0, 8).includes(want));
+}
+a.fill(a.key('pick'), 'log を見る');
+a.d.querySelector('.pick.example').click();
+ok('例を入れる', a.cmd().length > 5);
+
+// ---------- 注意、誤り、cron ----------
+a.type('rm -rf /');
+ok('危険の表示', a.$('alert-badge').textContent.startsWith('危険') && a.$('alert-badge').classList.contains('danger'));
+a.type("echo 'abc");
+ok('書きかけの誤り', !a.$('error').hidden && a.$('error').classList.contains('soft'));
+a.type('ls | | wc');
+ok('誤り', !a.$('error').hidden && !a.$('error').classList.contains('soft'));
+a.type('0 9 * * 1-5 /opt/a.sh');
+is('次に動く日時', a.$('cron-next').children.length, 5);
+a.type('ls　-l');
+a.press('半角に直す', '#alerts');
+is('全角の空白', a.cmd(), 'ls -l');
+a.type('echo "<img src=x onerror=alert(1)>" # <b>');
+ok('HTML として扱わない', !a.d.querySelector('#meaning-body img, #command-view img, #tree b'));
+is('動作中の例外', a.errors, []);
+
+// ---------- 保存と共有 ----------
+a = open('https://example.test/index.html#c=ls+-l+%7C+wc');
+is('共有 URL を開く', a.cmd(), 'ls -l | wc');
+a = open('https://example.test/index.html', 'df -h');
+is('読み込み直しても残る', a.cmd(), 'df -h');
+a = open('https://example.test/index.html', '');
+is('空で開くと、組み立てる欄を出す', a.$('board').dataset.view, 'build');
+is('動作中の例外（2）', a.errors, []);
+
+// ---------- いろいろな入力で止まらないか ----------
+a = open();
+const samples = [...a.w.CommandExamples.map((x) => x.cmd), 'for i in 1 2; do echo $i; done > f', 'cat <<EOF\na $x\nEOF', 'if [ -f a ]; then rm a; fi', "sh -c \"echo \\\"a\\\"\"", 'x() { ls; }; x', '(cd a && ls) | wc', '[[ $a == b* ]] && echo y', '((i++))', 'A=1 B=2 env', 'time ls', '! grep x y', 'ls &', 'echo $(ls | wc -l) `pwd`', 'dd if=/dev/zero of=a bs=1M count=1', 'ps aux', 'kill -9 12', 'openssl req -x509 -newkey rsa:2048 -nodes -keyout k -out c'];
+for (const s of samples) {
+  a.type(s);
+  a.openMore();
+  is(`色分けの層の文字（${s.slice(0, 30)}）`, a.$('command-view').textContent.replace(/ $/, ''), s.replace(/ $/, ''));
+  for (let k = 0; k < s.length; k += 5) a.type(s.slice(0, k));
+}
+for (const n of a.w.CommandDict.COMMANDS.keys()) { a.type(n); a.openMore(); }
+is('いろいろな入力での例外', a.errors.slice(0, 3), []);
+
+console.log(`画面: ${count} 件`);
+console.log(bad ? `${bad} 件が違う` : 'すべて合っている');
+process.exit(bad ? 1 : 0);
+})();

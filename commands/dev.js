@@ -1,0 +1,271 @@
+/* 開発で使うコマンドと、シェルの機能。書き方は base.js を参照 */
+(function (root) {
+  'use strict';
+  const { add } = root.CommandDict;
+
+  // ---------- git ----------
+
+  const FILES = 'ファイル:path*';
+  add('git', {
+    cat: 'dev',
+    sum: 'ファイルの変更の記録（バージョン）を管理する',
+    style: 'posix',
+    args: '',
+    man: 'git',
+    subMan: (name) => `git-${name}`,
+    opts: `
+      * -C =場所:path | {v} に移ってから実行する
+      -c =設定 | この 1 回だけ、設定 {v} を使う
+      -p --paginate | 結果を 1 画面ずつ表示する
+      -P --no-pager | 結果を 1 画面ずつに分けない
+      --git-dir =場所:path | .git の場所を {v} にする
+      --work-tree =場所:path | 作業するファイルの場所を {v} にする
+      --version -v | 版を表示する
+    `,
+    subs: {
+      init: { sum: '今いるディレクトリ（または指定した場所）を、git で管理できるようにする', args: '場所:path?', opts: '* -b --initial-branch =ブランチ | 最初のブランチの名前を {v} にする\n--bare | 作業するファイルを持たないリポジトリにする\n-q --quiet | 表示を減らす' },
+      clone: { sum: 'リポジトリを手元にまるごとコピーする', args: 'リポジトリ:url 場所:path?', opts: '* -b --branch =ブランチ | ブランチ {v} を取り出す\n* --depth =数:num | 新しい {v} 件の履歴だけを取る\n--recurse-submodules | サブモジュールも取る\n--single-branch | 1 つのブランチの履歴だけを取る\n--bare | 作業するファイルを持たない形で作る\n--mirror | すべてを写した形で作る\n-q --quiet | 表示を減らす\n-o --origin =名前 | 元のリポジトリの呼び名を origin ではなく {v} にする' },
+      status: { sum: '変更したファイルと、次のコミットに入るものを表示する', args: FILES, opts: '* -s --short | 短い形で表示する\n* -b --branch | -s のときも、ブランチの情報を表示する\n--ignored | 無視しているファイルも表示する\n--porcelain [=版] | ほかのプログラムで読みやすい形で表示する' },
+      add: { sum: '変更を次のコミットに入れる', args: FILES, opts: '* -A --all --no-ignore-removal | 変更、追加、削除のすべてを入れる\n* -p --patch | 変更を小さく分けて、入れるかを 1 つずつ選ぶ\n* -u --update | もう管理しているファイルの変更だけを入れる\n-f --force | 無視する設定のファイルも入れる\n-n --dry-run | 実際には入れず、入るものを表示する\n-N --intent-to-add | 中身は入れずに、あとで入れることだけを記録する\n-v --verbose | 入れたものを表示する', say: (x) => `${x.rawArg(0) === '.' ? '今いるディレクトリの中の変更をすべて' : x.args.length ? `${x.join(x.args)} の変更を` : '変更を'}、次のコミットに入れる` },
+      commit: { sum: '入れておいた変更を 1 つの記録（コミット）にする', args: FILES, opts: `
+        * -m --message =文 | コミットの説明を {v} にする
+        * -a --all | もう管理しているファイルの変更を、すべて入れてからコミットする
+        * --amend | 直前のコミットを作り直して置き換える
+        * --no-edit | 説明を編集せずに、そのまま使う
+        --allow-empty | 変更がなくてもコミットする
+        -n --no-verify | コミットの前の検査（フック）を動かさない
+        -v --verbose | 説明を編集する画面に、変更の中身も表示する
+        -F --file =ファイル:path | 説明を {v} から読む
+        -s --signoff | 説明の最後に、自分の署名の行を付ける
+        -S --gpg-sign [=鍵] | 電子署名を付ける
+        -C --reuse-message =コミット | 説明と作者をコミット {v} と同じにする
+        --author =作者 | 作者を {v} にする
+        --date =日時 | 作った日時を {v} にする
+        --fixup =コミット | あとで {v} にまとめるためのコミットにする
+        -q --quiet | 表示を減らす
+      `, say: (x) => (x.has('--amend') ? `直前のコミットを作り直して置き換える${x.has('-m') ? `（説明は ${x.val('-m')}）` : x.has('--no-edit') ? '（説明はそのまま）' : ''}` : `${x.has('-a') ? '管理しているファイルの変更をすべて' : '入れておいた変更を'}、1 つの記録（コミット）にする${x.has('-m') ? `。説明は ${x.val('-m')}` : ''}`) },
+      push: { sum: '手元のコミットをリモート（GitHub など）に送る', args: 'リモート? ブランチ*', opts: `
+        * -u --set-upstream | 送ったブランチを次から省略したときの相手として覚える
+        * -f --force | リモートの履歴を手元のもので置き換える（ほかの人のコミットが消えることがある）
+        * --force-with-lease [=相手] | 自分が最後に見たときから、リモートが変わっていないときだけ置き換える
+        * -d --delete | リモートのブランチを消す
+        * --tags | すべてのタグも送る
+        --all --branches | すべてのブランチを送る
+        -n --dry-run | 実際には送らず、試すだけにする
+        --follow-tags | 送るコミットに付いているタグも送る
+        --no-verify | 送る前の検査（フック）を動かさない
+        -q --quiet | 表示を減らす
+        --mirror | すべてを写した形で送る（手元にないものはリモートから消える）
+      `, say: (x) => (x.has('-d') ? `${x.arg(0) || 'リモート'} のブランチ ${x.join(x.args.slice(1))} を消す` : `手元の${x.args.length > 1 ? ` ${x.join(x.args.slice(1))} ` : 'コミット'}を${x.arg(0) || 'リモート'} に送る${x.has('-f') ? '（リモートの履歴を置き換える）' : ''}`) },
+      pull: { sum: 'リモートの新しいコミットを取ってきて、今のブランチに合わせる', args: 'リモート? ブランチ*', opts: '* -r --rebase [=方式] | 手元のコミットを、取ってきたものの後ろに付け直す\n* --ff-only | そのまま進められるときだけ合わせる\n--no-rebase | 付け直さずに、合流（マージ）する\n--autostash | 作業中の変更をいったんよけて、あとで戻す\n-p --prune | リモートで消えたブランチの記録を消す\n-q --quiet | 表示を減らす' },
+      fetch: { sum: 'リモートの新しいコミットを取ってくる（今のブランチは変えない）', args: 'リモート? ブランチ*', opts: '* -p --prune | リモートで消えたブランチの記録を消す\n* --all | すべてのリモートから取る\n* -t --tags | すべてのタグも取る\n--depth =数:num | 新しい {v} 件の履歴だけを取る\n--unshallow | 一部だけ取っていた履歴をすべて取る\n-f --force | 手元のブランチを上書きすることを許す\n-n --no-tags | タグを取らない' },
+      checkout: { sum: 'ブランチを切り替える。または、ファイルを元に戻す', args: 'ブランチかファイル:path*', opts: '* -b =ブランチ | ブランチ {v} を新しく作って切り替える\n-B =ブランチ | ブランチ {v} を作って（あれば作り直して）切り替える\n-f --force | 作業中の変更を捨てて切り替える\n-t --track | リモートのブランチを相手として覚える\n--detach | ブランチではなく、コミットそのものに切り替える\n--ours | ぶつかったファイルを今のブランチの側にする\n--theirs | ぶつかったファイルを相手のブランチの側にする\n-p --patch | 戻す変更を、1 つずつ選ぶ', say: (x) => (x.has('-b', '-B') ? `ブランチ ${x.val('-b') || x.val('-B')} を作って、切り替える${x.args.length ? `（${x.arg(0)} から作る）` : ''}` : x.afterDash ? `${x.join(x.afterDash)} の変更を捨てて、元に戻す` : x.args.length ? `${x.arg(0)} に切り替える（ファイルの名前なら、その変更を捨てて元に戻す）` : null) },
+      switch: { sum: 'ブランチを切り替える', args: 'ブランチ? 元にするもの?', opts: '* -c --create =ブランチ | ブランチ {v} を新しく作って切り替える\n-C --force-create =ブランチ | ブランチ {v} を作って（あれば作り直して）切り替える\n-d --detach | ブランチではなく、コミットそのものに切り替える\n-f --force --discard-changes | 作業中の変更を捨てて切り替える\n-t --track [=方式] | リモートのブランチを相手として覚える', say: (x) => (x.has('-c', '-C') ? `ブランチ ${x.val('-c') || x.val('-C')} を作って、切り替える` : x.args.length ? `ブランチ ${x.arg(0)} に切り替える` : null) },
+      restore: { sum: 'ファイルの変更を捨てて、元に戻す', args: 'ファイル:path*', opts: '* -S --staged | 次のコミットに入れておいたものを、入っていない状態に戻す（ファイルの中身は変えない）\n* -s --source =コミット | {v} の時の中身に戻す\n-W --worktree | 作業中のファイルを戻す（指定しないときと同じ）\n-p --patch | 戻す変更を、1 つずつ選ぶ', say: (x) => (x.has('-S') && !x.has('-W') ? `${x.join(x.args) || 'ファイル'} を、次のコミットに入れていない状態に戻す（中身は変えない）` : `${x.join(x.args) || 'ファイル'} の作業中の変更を捨てて、${x.val('-s') ? `${x.val('-s')} の時の中身に` : '元に'}戻す`) },
+      branch: { sum: 'ブランチの一覧を表示する。または、作ったり消したりする', args: 'ブランチ? 元にするもの?', opts: '* -d --delete | ブランチを消す（まだ合流していないものは消さない）\n* -D | ブランチを合流していなくても消す\n* -a --all | リモートのブランチも表示する\n* -r --remotes | リモートのブランチだけを表示する\n* -m --move | ブランチの名前を変える\n* -v -vv --verbose | 最後のコミットも表示する\n--show-current | 今のブランチの名前を表示する\n-u --set-upstream-to =相手 | 相手のブランチを {v} にする\n-f --force | もうあるブランチを別のコミットに付け替える\n--merged [=コミット] | もう合流したものだけを表示する\n-M | ブランチの名前を同じ名前があっても変える\n-l --list [=パターン] | 一覧を表示する', say: (x) => (x.has('-d', '-D') ? `ブランチ ${x.join(x.args)} を消す${x.has('-D') ? '（合流していなくても消す）' : ''}` : x.has('-m', '-M') ? (x.args.length === 2 ? `ブランチ ${x.arg(0)} の名前を ${x.arg(1)} に変える` : `今のブランチの名前を ${x.arg(0) || '別の名前'} に変える`) : x.has('--show-current') ? '今のブランチの名前を表示する' : x.args.length ? `ブランチ ${x.arg(0)} を作る（切り替えはしない）` : `ブランチの一覧を表示する${x.has('-a') ? '（リモートのものも含む）' : ''}`) },
+      merge: { sum: '別のブランチの変更を今のブランチに合流する', args: 'ブランチ*', opts: '* --no-ff | いつも、合流したことを示すコミットを作る\n* --abort | ぶつかって止まっている合流をやめて、元に戻す\n* --squash | 変更を 1 つにまとめる（コミットは自分でする）\n--ff-only | そのまま進められるときだけ合流する\n--continue | ぶつかった所を直したあとで、合流を続ける\n--no-commit | 合流したあとで、コミットせずに止まる\n-m =文 | コミットの説明を {v} にする\n--no-edit | 説明を編集しない\n-X --strategy-option =方式 | ぶつかったときの扱いを {v} にする' },
+      rebase: { sum: '今のブランチのコミットを別のコミットの後ろに付け直す', args: '付け直す先? ブランチ?', opts: '* -i --interactive | まとめる、並べ替えるなどを、一覧で選びながらする\n* --continue | ぶつかった所を直したあとで、続ける\n* --abort | やめて、元に戻す\n* --skip | 今のコミットを飛ばして続ける\n--onto =先 | {v} の後ろに付け直す\n--autosquash | --fixup などで作ったコミットを、自動でまとめる位置に並べる\n--autostash | 作業中の変更をいったんよけて、あとで戻す\n--root | いちばん最初のコミットから対象にする' },
+      log: { sum: 'コミットの履歴を表示する', args: '範囲かファイル:path*', num: '{v} 件まで表示する', opts: '* --oneline | 1 件を 1 行で表示する\n* --graph | 枝分かれを線で表示する\n* -n --max-count =数:num | {v} 件まで表示する\n* -p -u --patch | 変更の中身も表示する\n* --stat [=幅] | 変えたファイルと行数も表示する\n* --all | すべてのブランチを対象にする\n--author =名前:pattern | 作者が {v} に合うものだけを表示する\n--grep =パターン:pattern | 説明が {v} に合うものだけを表示する\n--since --after =日時 | {v} より新しいものだけを表示する\n--until --before =日時 | {v} より古いものだけを表示する\n-S =文字 | 文字 {v} の数が変わった変更だけを表示する\n-G =正規表現:pattern | 変わった行が {v} に合う変更だけを表示する\n--follow | ファイルの名前が変わる前もさかのぼる\n--decorate [=形] | ブランチやタグの名前も表示する\n--reverse | 古い順に表示する\n--merges | 合流のコミットだけを表示する\n--no-merges | 合流のコミットを除く\n--pretty [=形] | {v} の形で表示する\n--format =形 | {v} の形で表示する\n--name-only | 変えたファイルの名前も表示する\n--name-status | 変えたファイルの名前と、変え方も表示する\n-L =範囲 | {v} の行の履歴だけを表示する\n--abbrev-commit | コミットの番号を短く表示する\n--date =形 | 日時を {v} の形で表示する' },
+      diff: { sum: '変更の中身を表示する', args: 'コミットかファイル:path*', opts: '* --staged --cached | 次のコミットに入れておいた変更を表示する\n* --stat [=幅] | ファイルごとの行数だけを表示する\n* --name-only | 変えたファイルの名前だけを表示する\n* -w --ignore-all-space | 空白の違いを無視する\n--name-status | 変えたファイルの名前と、変え方だけを表示する\n-b --ignore-space-change | 空白の数の違いを無視する\n--word-diff [=形] | 行ではなく、語ごとの違いを表示する\n-U --unified =行数:num | 前後 {v} 行も表示する\n--color-words [=正規表現] | 語ごとの違いを色で表示する' , say: (x) => `${x.has('--staged') ? '次のコミットに入れておいた変更' : x.args.length ? `${x.args.join(' と ')} についての変更` : 'まだ入れていない変更'}の${x.has('--stat', '--name-only', '--name-status') ? 'あるファイル' : '中身'}を表示する` },
+      show: { sum: 'コミットなどの中身を表示する', args: 'コミットなど*', opts: '* --stat [=幅] | 変えたファイルと行数を表示する\n--name-only | 変えたファイルの名前だけを表示する\n--oneline | 説明を 1 行で表示する\n-s --no-patch | 変更の中身を表示しない' },
+      reset: { sum: '今のブランチの位置を戻す。または、次のコミットに入れておいたものを外す', args: 'コミットかファイル:path*', opts: '* --soft | 位置だけを戻す（変更は次のコミットに入れた状態で残る）\n* --mixed | 位置を戻し、変更は作業中のファイルに残す（指定しないときと同じ）\n* --hard | 位置を戻し、作業中の変更もすべて捨てる\n--keep | 位置を戻し、ぶつからない変更は残す\n--merge | 位置を戻し、次のコミットに入れておいた変更を捨てる\n-p --patch | 外す変更を、1 つずつ選ぶ\n-q --quiet | 表示を減らす', say: (x) => { const to = x.arg(0) || '今のコミット'; if (x.has('--hard')) return `今のブランチを ${to} の状態にし、作業中の変更もすべて捨てる`; if (x.has('--soft')) return `今のブランチの位置を ${to} に戻す（変更は次のコミットに入れた状態で残る）`; return x.args.length ? `今のブランチの位置を ${to} に戻し、変更は作業中のファイルに残す（ファイルの名前なら、次のコミットから外す）` : '次のコミットに入れておいたものを、すべて外す（ファイルの中身は変えない）'; } },
+      revert: { sum: 'コミットの変更を打ち消す、新しいコミットを作る', args: 'コミット*', opts: '* -n --no-commit | 打ち消すだけで、コミットはしない\n* --no-edit | 説明を編集しない\n-m --mainline =番号:num | 合流のコミットのとき、{v} 番目の親を残す側にする\n--abort | やめて、元に戻す\n--continue | ぶつかった所を直したあとで、続ける' },
+      'cherry-pick': { sum: '別のコミットの変更を今のブランチにも取り込む', args: 'コミット*', opts: '* -n --no-commit | 取り込むだけで、コミットはしない\n* -x | 説明に、元のコミットの番号を書き足す\n* --abort | やめて、元に戻す\n--continue | ぶつかった所を直したあとで、続ける\n-e --edit | 説明を編集する\n-m --mainline =番号:num | 合流のコミットのとき、{v} 番目の親を基準にする' },
+      stash: { sum: '作業中の変更をいったんよけておく', args: '', opts: '* -u --include-untracked | まだ管理していないファイルもよける\n* -m --message =文 | {v} という説明を付ける\n-p --patch | よける変更を、1 つずつ選ぶ\n-k --keep-index | 次のコミットに入れておいたものは、残す', subs: { push: { sum: '作業中の変更をいったんよけておく', args: FILES, opts: '* -u --include-untracked | まだ管理していないファイルもよける\n* -m --message =文 | {v} という説明を付ける\n-p --patch | よける変更を、1 つずつ選ぶ\n-k --keep-index | 次のコミットに入れておいたものは、残す' }, pop: { sum: 'よけておいた変更を戻し、よけた記録を消す', args: '記録?', opts: '--index | 次のコミットに入れていた状態も戻す' }, apply: { sum: 'よけておいた変更を戻す（よけた記録は残す）', args: '記録?', opts: '--index | 次のコミットに入れていた状態も戻す' }, list: 'よけておいた変更の一覧を表示する', show: { sum: 'よけておいた変更の中身を表示する', args: '記録?', opts: '-p --patch | 変更の中身を表示する' }, drop: { sum: 'よけておいた変更を、1 つ捨てる', args: '記録?' }, clear: 'よけておいた変更をすべて捨てる' } },
+      remote: { sum: 'リモート（送り先や取り寄せ先）の一覧を表示する', args: '', opts: '* -v --verbose | URL も表示する', subs: { add: { sum: 'リモートを加える', args: '名前 URL:url', opts: '-f | 加えたあとで、すぐに取ってくる' }, 'remove rm': { sum: 'リモートを外す', args: '名前' }, 'set-url': { sum: 'リモートの URL を変える', args: '名前 URL:url' }, rename: { sum: 'リモートの名前を変える', args: '今の名前 新しい名前' }, show: { sum: 'リモートの情報を表示する', args: '名前*' }, prune: { sum: 'リモートで消えたブランチの記録を消す', args: '名前+' }, 'get-url': { sum: 'リモートの URL を表示する', args: '名前' } } },
+      tag: { shortOptional: ['-n'], sum: 'タグ（コミットに付ける目印）の一覧を表示する。または、付ける', args: 'タグ? コミット?', opts: '* -a --annotate | 説明や日時の付いたタグにする\n* -m --message =文 | タグの説明を {v} にする\n* -d --delete | タグを消す\n* -l --list | 一覧を表示する\n-f --force | もうあるタグを付け替える\n-n [=行数:num] | 説明も表示する', say: (x) => (x.has('-d') ? `タグ ${x.join(x.args)} を消す` : x.args.length && !x.has('-l') ? `${x.arg(1) || '今のコミット'} に、タグ ${x.arg(0)} を付ける` : 'タグの一覧を表示する') },
+      clean: { sum: 'まだ管理していないファイルを消す（元に戻せない）', args: FILES, opts: '* -n --dry-run | 実際には消さず、消えるものを表示する\n* -f --force | 本当に消す（付けないと消さない設定が多い）\n* -d | ディレクトリも消す\n* -x | 無視する設定のファイルも消す\n-X | 無視する設定のファイルだけを消す\n-i --interactive | 選びながら消す' , say: (x) => (x.has('-n') ? 'まだ管理していないファイルのうち、消えるものを表示する（実際には消さない）' : null) },
+      rm: { sum: 'ファイルを消し、消したことを次のコミットに入れる', args: FILES, opts: '* --cached | 手元のファイルは残して、管理からだけ外す\n* -r | ディレクトリを中身ごと対象にする\n-f --force | 変更が残っていても消す\n-n --dry-run | 実際には消さず、消えるものを表示する\n-q --quiet | 表示を減らす', say: (x) => (x.has('--cached') ? `${x.join(x.args) || 'ファイル'} を手元に残したまま、git の管理から外す` : null) },
+      mv: { sum: 'ファイルの名前や場所を変え、次のコミットに入れる', args: '元:path+ 先:path', opts: '-f --force | 同じ名前のファイルがあっても置き換える\n-n --dry-run | 実際には変えず、何をするかを表示する\n-k | できないものを飛ばす\n-v --verbose | 変えたものを表示する' },
+      config: { sum: '設定を表示する。または、変える', args: '項目? 値?', opts: '* --global | 自分のすべてのリポジトリの設定を対象にする\n* -l --list | 設定をすべて表示する\n* --unset | 設定を消す\n--local | このリポジトリの設定を対象にする\n--system | マシン全体の設定を対象にする\n-e --edit | 設定ファイルをエディターで開く\n--get | 値を表示する\n--show-origin | どのファイルに書いてあるかも表示する\n-f --file =ファイル:path | {v} の設定を対象にする', say: (x) => { const s = x.has('--global') ? '自分のすべてのリポジトリの' : ''; if (x.has('-l')) return `${s}設定をすべて表示する`; if (x.has('--unset')) return `${s}設定 ${x.arg(0) || ''} を消す`; return x.args.length > 1 ? `${s}設定 ${x.arg(0)} を ${x.arg(1)} にする` : x.args.length ? `${s}設定 ${x.arg(0)} の値を表示する` : null; } },
+      blame: { sum: 'ファイルの各行を、最後に変えたコミットと人を表示する', args: 'コミットかファイル:path+', opts: '* -L =範囲 | {v} の行だけを表示する\n* -w | 空白だけの変更を無視する\n-C | ほかのファイルから移した行も元をたどる\n-M | ファイルの中で移した行も元をたどる\n-e --show-email | 名前の代わりにメールアドレスを表示する' },
+      grep: { sum: '管理しているファイルの中から、パターンに合う行を探す', args: 'パターン:pattern コミットかファイル:path*', opts: '* -n --line-number | 行番号も表示する\n* -i --ignore-case | 大文字と小文字を区別しない\n* -l --files-with-matches --name-only | ファイルの名前だけを表示する\n-w --word-regexp | 単語としてまるごと合うものだけを選ぶ\n-E --extended-regexp | 拡張正規表現を使う\n-F --fixed-strings | ただの文字として扱う\n-c --count | 合った行の数を表示する' },
+      reflog: { sum: 'ブランチの位置が変わった記録を表示する（消したコミットを探すときに使う）', args: '操作か対象*', opts: '' },
+      'rev-parse': { sum: 'ブランチの名前などをコミットの番号に変えて表示する', args: '名前*', opts: '* --short [=長さ] | 短い番号で表示する\n* --abbrev-ref [=方式] | 番号ではなく、短い名前で表示する\n--show-toplevel | リポジトリのいちばん上の場所を表示する\n--verify | 1 つの名前が正しいか確かめる\n--git-dir | .git の場所を表示する' },
+      submodule: { sum: '中に入れた別のリポジトリ（サブモジュール）を扱う', args: '操作? その他*', opts: '-q --quiet | 表示を減らす', passThrough: true },
+      worktree: { sum: '1 つのリポジトリで、作業する場所をいくつも使う', args: '操作 その他*', opts: '', passThrough: true },
+      bisect: { sum: '不具合が入ったコミットを、半分ずつ絞り込んで探す', args: '操作 その他*', opts: '', passThrough: true },
+      describe: { sum: 'いちばん近いタグを使って、コミットに分かりやすい名前を付けて表示する', args: 'コミット*', opts: '* --tags | 説明のないタグも使う\n--always | タグがないときは、番号を表示する\n--dirty [=印] | 作業中の変更があれば印を付ける\n--abbrev =長さ:num | 番号を {v} 文字にする' },
+      'ls-files': { sum: '管理しているファイルの一覧を表示する', args: FILES, opts: '-o --others | 管理していないファイルを表示する\n-m --modified | 変更したファイルを表示する\n-d --deleted | 消したファイルを表示する\n--exclude-standard | いつもの無視する設定を使う' },
+      archive: { sum: 'コミットの時のファイルを 1 つのファイルにまとめる', args: 'コミット:text ファイル:path*', opts: '* -o --output =ファイル:path | {v} に書き込む\n* --format =形 | {v} の形（tar、zip など）にする\n--prefix =場所 | 中の名前の先頭に {v} を付ける' },
+      shortlog: { sum: 'コミットの履歴を作者ごとにまとめて表示する', args: '範囲*', opts: '* -s --summary | 件数だけを表示する\n* -n --numbered | 件数の多い順に並べる\n-e --email | メールアドレスも表示する' },
+    },
+  });
+
+  // ---------- docker ----------
+
+  const IMG = 'イメージ';
+  const CON = 'コンテナ+';
+  const RUN = `
+      * -d --detach | 裏で動かし、コンテナの番号を表示する
+      * -i --interactive | 標準入力を開いたままにする（-t と一緒に、対話するときに使う）
+      * -t --tty | 端末を割り当てる（-i と一緒に、対話するときに使う）
+      * --rm | 終わったら、コンテナを自動で消す
+      * --name =名前 | コンテナの名前を {v} にする
+      * -p --publish =公開:ports | {v}
+      * -v --volume =つなげる場所:volume | {v}
+      * -e --env =変数=値 | 環境変数 {v} を渡す
+      * -w --workdir =場所:path | コンテナの中の作業する場所を {v} にする
+      -u --user =ユーザー | ユーザー {v} として動かす
+      --network =ネットワーク | ネットワーク {v} につなぐ
+      --restart =方針{no:起動し直さない;always:いつも;unless-stopped:自分で止めたとき以外;on-failure:失敗したとき} | 終わったときに起動し直すかを {v} にする
+      --env-file =ファイル:path | 環境変数を {v} から読む
+      -P --publish-all | イメージが使うポートを、すべて空いているポートで公開する
+      --entrypoint =コマンド | はじめに動かすコマンドを {v} に替える
+      -h --hostname =名前 | コンテナのホスト名を {v} にする
+      -m --memory =大きさ | メモリを {v} までにする
+      --cpus =数 | CPU を {v} 個分までにする
+      --mount =設定 | {v} の設定で、場所をつなげる
+      --privileged | ホストのほとんどすべてを操作できる、強い権限を渡す
+      -l --label =ラベル | ラベル {v} を付ける
+      --link =コンテナ | 別のコンテナ {v} につなぐ（古い書き方）
+      --add-host =名前:アドレス | {v} を hosts に書き足す
+      --init | 後始末をする小さなプロセスをいちばん上に置く
+      --pull =いつ | イメージを取りに行くのを {v} にする
+      --platform =種類 | {v} の種類のイメージを使う
+      --cap-add =権限 | 権限 {v} を加える
+      --gpus =数 | GPU を {v} 使えるようにする
+      --read-only | コンテナの中のファイルを読むだけにする
+      --shm-size =大きさ | 共有メモリの大きさを {v} にする
+  `;
+  const C_RUN = { sum: 'イメージから新しいコンテナを作って、動かす', style: 'posix', nest: 1, nestNote: 'コンテナの中で実行する', args: `${IMG} 実行するコマンド:cmd`, opts: RUN, say: (x) => `イメージ ${x.arg(0) || ''} から新しいコンテナを作って、${x.has('-d') ? '裏で' : ''}動かす${x.nested ? '。中で実行するのは次のコマンド' : ''}${x.has('--rm') ? '（終わったら消す）' : ''}` };
+  const C_EXEC = { sum: '動いているコンテナの中で、コマンドを実行する', style: 'posix', nest: 1, nestNote: 'コンテナの中で実行する', args: 'コンテナ 実行するコマンド:cmd', opts: '* -i --interactive | 標準入力を開いたままにする（-t と一緒に、対話するときに使う）\n* -t --tty | 端末を割り当てる（-i と一緒に、対話するときに使う）\n* -u --user =ユーザー | ユーザー {v} として実行する\n* -e --env =変数=値 | 環境変数 {v} を渡す\n* -w --workdir =場所:path | 中の {v} で実行する\n-d --detach | 裏で実行する', say: (x) => `動いているコンテナ ${x.arg(0) || ''} の中で、次のコマンドを実行する` };
+  const C_PS = { sum: 'コンテナの一覧を表示する（指定しないと、動いているものだけ）', args: '', opts: '* -a --all | 止まっているコンテナも表示する\n* -q --quiet | 番号だけを表示する\n* -f --filter =条件 | {v} に合うものだけを表示する\n-n --last =数:num | 最後に作った {v} 個を表示する\n-l --latest | 最後に作った 1 つを表示する\n-s --size | 大きさも表示する\n--format =形 | {v} の形で表示する\n--no-trunc | 長い所を省略しない', say: (x) => `${x.has('-a') ? '止まっているものも含めて、コンテナ' : '動いているコンテナ'}の${x.has('-q') ? '番号' : '一覧'}を表示する` };
+  const C_LOGS = { sum: 'コンテナが出力したログを表示する', args: 'コンテナ', opts: '* -f --follow | 新しく出たログをそのまま表示し続ける\n* -n --tail =行数 | 最後の {v} 行だけを表示する\n* -t --timestamps | 日時も表示する\n--since =日時 | {v} からあとのログだけを表示する\n--until =日時 | {v} までのログだけを表示する' };
+  const C_RM = { sum: 'コンテナを消す', args: CON, opts: '* -f --force | 動いていても、止めて消す\n* -v --volumes | コンテナに付いている、名前のないボリュームも消す' };
+  const C_STOP = { sum: 'コンテナを止める', args: CON, opts: '-t --timeout --time =秒数:num | {v} 秒待っても止まらなければ、強制的に終わらせる' };
+  const C_PRUNE = { sum: '止まっているコンテナをすべて消す', args: '', opts: '-f --force | 確認しない' };
+  const I_LS = { sum: '手元にあるイメージの一覧を表示する', args: 'イメージ?', opts: '* -a --all | 途中で作られたイメージも表示する\n* -q --quiet | 番号だけを表示する\n-f --filter =条件 | {v} に合うものだけを表示する\n--format =形 | {v} の形で表示する' };
+  const I_RM = { sum: 'イメージを消す', args: 'イメージ+', opts: '* -f --force | 使われていても消す' };
+  const I_BUILD = { sum: 'Dockerfile から、イメージを作る', args: '場所:path', man: 'docker-build docker-image-build', opts: '* -t --tag =名前 | イメージの名前とタグを {v} にする\n* -f --file =ファイル:path | Dockerfile として {v} を使う\n* --no-cache | 前に作ったときの途中の結果を使わない\n* --build-arg =変数=値 | 作るときの変数 {v} を渡す\n--pull | 元にするイメージの新しいものをいつも取りに行く\n--target =段階 | {v} の段階まで作る\n--platform =種類 | {v} の種類のイメージを作る\n-q --quiet | 終わったら番号だけを表示する', say: (x) => `${x.val('-f') || 'Dockerfile'} から、イメージ${x.val('-t') ? ` ${x.val('-t')} ` : ''}を作る（使うファイルは ${x.arg(0) || '指定した場所'} から読む）` };
+  add('docker', {
+    cat: 'dev',
+    sum: 'コンテナ（アプリを動かすための、分けられた環境）を扱う',
+    style: 'posix',
+    args: '',
+    subMan: (name) => `docker-${name}`,
+    opts: '-H --host =接続先 | {v} の Docker につなぐ\n-c --context =名前 | 接続の設定 {v} を使う\n-v --version | 版を表示する',
+    subs: {
+      run: C_RUN,
+      exec: C_EXEC,
+      ps: C_PS,
+      logs: C_LOGS,
+      stop: C_STOP,
+      start: { sum: '止まっているコンテナを動かす', args: CON, opts: '-a --attach | 出力を表示する\n-i --interactive | 標準入力をつなぐ' },
+      restart: { sum: 'コンテナを起動し直す', args: CON, opts: '-t --timeout --time =秒数:num | {v} 秒待っても止まらなければ、強制的に終わらせる' },
+      kill: { sum: 'コンテナをすぐに強制的に終わらせる', args: CON, opts: '-s --signal =シグナル | {v} のシグナルを送る' },
+      rm: C_RM,
+      images: I_LS,
+      rmi: I_RM,
+      pull: { sum: 'イメージをレジストリ（Docker Hub など）から取ってくる', args: 'イメージ', opts: '-a --all-tags | すべてのタグを取る\n-q --quiet | 表示を減らす\n--platform =種類 | {v} の種類のものを取る' },
+      push: { sum: 'イメージをレジストリ（Docker Hub など）に送る', args: 'イメージ', opts: '-a --all-tags | すべてのタグを送る\n-q --quiet | 表示を減らす' },
+      build: I_BUILD,
+      tag: { sum: 'イメージに、別の名前を付ける', args: '元のイメージ 新しい名前' },
+      cp: { sum: 'コンテナと手元の間で、ファイルをコピーする', args: 'コピー元:path コピー先:path', opts: '-a --archive | 所有者などを保つ\n-L --follow-link | シンボリックリンクの先をコピーする' },
+      inspect: { sum: 'コンテナやイメージの詳しい情報を、JSON で表示する', args: '対象+', opts: '* -f --format =形 | {v} の形で表示する\n-s --size | 大きさも表示する' },
+      stats: { sum: 'コンテナが使っている CPU やメモリの量を表示し続ける', args: 'コンテナ*', opts: '* --no-stream | 1 回だけ表示する\n-a --all | 止まっているものも表示する' },
+      top: { sum: 'コンテナの中で動いているプロセスを表示する', args: 'コンテナ' },
+      attach: { sum: '動いているコンテナに、画面をつなぐ', args: 'コンテナ' },
+      login: { sum: 'レジストリにログインする', args: 'サーバー?', opts: '-u --username =ユーザー | ユーザー名を {v} にする\n-p --password =パスワード | パスワードを {v} にする（ほかの人に見られることがある）\n--password-stdin | パスワードを標準入力から読む' },
+      logout: { sum: 'レジストリからログアウトする', args: 'サーバー?' },
+      info: 'Docker の設定や状態を表示する',
+      version: 'Docker の版を表示する',
+      rename: { sum: 'コンテナの名前を変える', args: '今の名前 新しい名前' },
+      commit: { sum: 'コンテナの今の状態から、イメージを作る', args: 'コンテナ 名前?', opts: '-m --message =文 | 説明を {v} にする' },
+      save: { sum: 'イメージを 1 つのファイルに書き出す', args: 'イメージ+', opts: '* -o --output =ファイル:path | {v} に書き込む' },
+      load: { sum: 'save で書き出したファイルから、イメージを読み込む', args: '', opts: '* -i --input =ファイル:path | {v} から読む\n-q --quiet | 表示を減らす' },
+      history: { sum: 'イメージがどう作られたかを表示する', args: 'イメージ', opts: '--no-trunc | 長い所を省略しない' },
+      container: { sum: 'コンテナを扱う', args: '', subs: { 'ls ps list': C_PS, run: C_RUN, exec: C_EXEC, logs: C_LOGS, stop: C_STOP, 'rm remove': C_RM, prune: C_PRUNE } },
+      image: { sum: 'イメージを扱う', args: '', subs: { 'ls list': I_LS, 'rm remove': I_RM, build: { ...I_BUILD }, prune: { sum: '使われていない、名前のないイメージを消す', args: '', opts: '* -a --all | 名前があっても、使われていなければ消す\n-f --force | 確認しない' } } },
+      volume: { sum: 'ボリューム（データを残しておく場所）を扱う', args: '', subs: { 'ls list': { sum: 'ボリュームの一覧を表示する', args: '', opts: '-q --quiet | 名前だけを表示する' }, create: { sum: 'ボリュームを作る', args: '名前?' }, 'rm remove': { sum: 'ボリュームを中のデータごと消す', args: '名前+', opts: '-f --force | なくてもエラーにしない' }, inspect: { sum: 'ボリュームの詳しい情報を表示する', args: '名前+' }, prune: { sum: '使われていない、名前のないボリュームを、中のデータごと消す', args: '', opts: '* -a --all | 名前のあるボリュームも対象にする\n-f --force | 確認しない' } } },
+      network: { sum: 'コンテナをつなぐネットワークを扱う', args: '', subs: { 'ls list': { sum: 'ネットワークの一覧を表示する', args: '', opts: '-q --quiet | 番号だけを表示する' }, create: { sum: 'ネットワークを作る', args: '名前', opts: '-d --driver =種類 | 種類を {v} にする\n--subnet =範囲 | アドレスの範囲を {v} にする' }, 'rm remove': { sum: 'ネットワークを消す', args: '名前+' }, inspect: { sum: 'ネットワークの詳しい情報を表示する', args: '名前+' }, connect: { sum: 'コンテナをネットワークにつなぐ', args: 'ネットワーク コンテナ' }, disconnect: { sum: 'コンテナをネットワークから外す', args: 'ネットワーク コンテナ' }, prune: { sum: '使われていないネットワークをすべて消す', args: '', opts: '-f --force | 確認しない' } } },
+      system: { sum: 'Docker 全体を扱う', args: '', subs: { df: { sum: 'Docker が使っているディスクの量を表示する', args: '', opts: '-v --verbose | 詳しく表示する' }, prune: { sum: '使われていないコンテナ、ネットワーク、名前のないイメージなどを、まとめて消す', args: '', opts: '* -a --all | 名前があっても、使われていないイメージは消す\n* --volumes | 使われていない、名前のないボリュームも、中のデータごと消す\n-f --force | 確認しない' }, info: 'Docker の設定や状態を表示する' } },
+      compose: { sum: '設定ファイル（compose.yaml）に書いた、いくつものコンテナをまとめて扱う', style: 'posix', noman: true, args: '', opts: '* -f --file =ファイル:path | 設定ファイルとして {v} を使う\n* -p --project-name =名前 | まとまりの名前を {v} にする', subs: { up: { sum: 'コンテナを作って、まとめて動かす', args: 'サービス*', opts: '* -d --detach | 裏で動かす\n* --build | 動かす前に、イメージを作る\n--force-recreate | 変わっていなくても、コンテナを作り直す\n--remove-orphans | 設定ファイルにないコンテナを消す' }, down: { sum: 'コンテナを止めて消す。ネットワークも消す', args: 'サービス*', opts: '* -v --volumes | ボリュームも中のデータごと消す\n--rmi =種類 | イメージも消す（all か local）\n--remove-orphans | 設定ファイルにないコンテナも消す' }, ps: { sum: 'コンテナの一覧を表示する', args: 'サービス*', opts: '-a --all | 止まっているものも表示する\n-q --quiet | 番号だけを表示する' }, logs: { sum: 'ログを表示する', args: 'サービス*', opts: '* -f --follow | 新しく出たログをそのまま表示し続ける\n-n --tail =行数 | 最後の {v} 行だけを表示する\n-t --timestamps | 日時も表示する' }, exec: { sum: '動いているサービスの中で、コマンドを実行する', style: 'posix', nest: 1, nestNote: 'コンテナの中で実行する', args: 'サービス 実行するコマンド:cmd', opts: '-T --no-TTY | 端末を割り当てない\n-u --user =ユーザー | ユーザー {v} として実行する' }, build: { sum: 'イメージを作る', args: 'サービス*', opts: '--no-cache | 前に作ったときの途中の結果を使わない' }, stop: { sum: 'コンテナを止める（消さない）', args: 'サービス*' }, start: { sum: '止めたコンテナを動かす', args: 'サービス*' }, restart: { sum: 'コンテナを起動し直す', args: 'サービス*' }, pull: { sum: 'イメージを取ってくる', args: 'サービス*' }, config: '設定ファイルを読んで、最後の形を表示する' } },
+    },
+  });
+
+  add('openssl', {
+    cat: 'dev',
+    sum: '証明書や暗号を扱う',
+    style: 'posix',
+    args: '',
+    subMan: (name) => `${name === 's_client' ? 'openssl-s_client' : `openssl-${name}`}`,
+    opts: '',
+    subs: {
+      x509: { say: (x) => { const what = [['-dates', '使える期間'], ['-enddate', '期限'], ['-subject', '誰の証明書か'], ['-issuer', '誰が出した証明書か'], ['-fingerprint', '指紋'], ['-text', '中身']].filter((o) => x.has(o[0])).map((o) => o[1]); return what.length ? `${x.val('-in') || `${x.input}受け取った証明書`} の${what.join('と')}を表示する`.replace('証明書 の', '証明書の') : null; }, sum: '証明書の中身を表示する。または、形を変える', style: 'long', args: '', opts: '* -in =ファイル:path | {v} から読む\n* -text | 中身を読める形で表示する\n* -noout | 証明書そのものは出力しない\n* -dates | 使える期間を表示する\n* -subject | 誰の証明書かを表示する\n* -issuer | 誰が出した証明書かを表示する\n-enddate | 期限を表示する\n-startdate | 使い始めの日を表示する\n-fingerprint | 指紋（ハッシュ値）を表示する\n-serial | 番号を表示する\n-out =ファイル:path | {v} に書き込む\n-inform =形 | 読むファイルの形を {v} にする\n-outform =形 | 書くファイルの形を {v} にする\n-checkend =秒数:num | {v} 秒後までに期限が切れるかを調べる\n-ext =項目 | 拡張の項目 {v} を表示する\n-req | 証明書ではなく、証明書の要求を読む\n-days =日数:num | 作る証明書を {v} 日使えるようにする' },
+      req: { sum: '証明書の要求（CSR）を作る。または、中身を表示する', style: 'long', args: '', opts: '* -new | 新しい要求を作る\n* -x509 | 要求の代わりに、自分で署名した証明書を作る\n* -newkey =種類 | 新しい鍵を {v} の種類で作る\n* -nodes | 秘密鍵を暗号化しない（古い書き方。今は -noenc）\n* -keyout =ファイル:path | 秘密鍵を {v} に書き込む\n* -out =ファイル:path | 結果を {v} に書き込む\n* -days =日数:num | -x509 のとき、{v} 日使える証明書にする\n-noenc | 秘密鍵を暗号化しない\n-key =ファイル:path | 秘密鍵 {v} を使う\n-in =ファイル:path | {v} から読む\n-subj =名前 | 証明書の持ち主の名前を {v} にする\n-text | 中身を読める形で表示する\n-noout | 要求そのものは出力しない\n-config =ファイル:path | 設定ファイルとして {v} を使う\n-addext =拡張 | 拡張 {v} を加える' },
+      s_client: { say: (x) => (x.has('-connect') ? `${x.val('-connect')} に TLS でつないで、証明書などを調べる` : null), sum: 'TLS（https など）でサーバーにつないで、証明書などを調べる', style: 'long', args: 'つなぐ先?', opts: '* -connect =ホスト:ポート | {v} につなぐ\n* -servername =名前 | サーバーの名前（SNI）として {v} を伝える\n* -showcerts | サーバーが送ってきた証明書をすべて表示する\n-starttls =種類 | {v} の手順で、途中から暗号化に切り替える\n-brief | 短く表示する\n-CAfile =ファイル:path | {v} の認証局で確かめる\n-tls1_2 | TLS 1.2 を使う\n-tls1_3 | TLS 1.3 を使う\n-quiet | 証明書などの情報を表示しない' },
+      rand: { sum: '予測できない、でたらめなデータを作る', style: 'long', args: 'バイト数:num', opts: '* -base64 | Base64 の文字で出力する\n* -hex | 16 進数で出力する\n-out =ファイル:path | {v} に書き込む' },
+      genrsa: { sum: 'RSA の秘密鍵を作る', style: 'long', args: 'ビット数:num?', opts: '* -out =ファイル:path | {v} に書き込む\n-aes256 | 秘密鍵を AES-256 で暗号化する' },
+      version: { sum: '版を表示する', style: 'long', args: '', opts: '-a | すべての情報を表示する' },
+    },
+    say: null,
+  });
+
+  add('make', { cat: 'dev', noman: true, sum: 'Makefile に書いた手順で、プログラムなどを作る', args: '作るもの*', opts: '* -j --jobs [=数:num] | 同時に {v} 個まで動かす\n* -f --file --makefile =ファイル:path | Makefile として {v} を使う\n* -C --directory =場所:path | {v} に移ってから実行する\n* -n --just-print --dry-run --recon | 実行せずに、動かすコマンドを表示する\n-B --always-make | 変わっていなくても、すべて作り直す\n-k --keep-going | 失敗しても、できる所まで続ける\n-s --silent --quiet | 動かすコマンドを表示しない', shortOptional: ['-j'], valueNextNum: ['-j'] });
+  add('strace', { cat: 'dev', style: 'posix', nest: 0, sum: 'コマンドが OS に頼んだ処理（システムコール）を表示する', args: '調べるコマンド:cmd', opts: '* -f --follow-forks | 途中で作った子プロセスも調べる\n* -p --attach =番号 | 動いているプロセス {v} を調べる\n* -e =条件 | {v} に合うものだけを表示する\n* -o --output =ファイル:path | 結果を {v} に書き込む\n-c --summary-only | 1 つずつではなく、回数と時間をまとめて表示する\n-t | 時刻も表示する\n-T --syscall-times | かかった時間も表示する\n-s --string-limit =文字数:num | 文字を {v} 文字まで表示する' });
+
+  // ---------- シェルの機能 ----------
+
+  add('cd', { cat: 'shell', builtin: true, sum: '今いるディレクトリを移る', args: '移る先:path?', opts: '-L | シンボリックリンクを名前のとおりに扱う（はじめからこの動き）\n-P | シンボリックリンクの先の、本当の場所に移る', say: (x) => { const v = x.rawArg(0); return v === undefined || v === '~' ? 'ホームディレクトリに移る' : v === '-' ? '1 つ前にいたディレクトリに戻る' : v === '..' ? '1 つ上のディレクトリに移る' : `${x.arg(0)} に移る`; }, dashOperand: /^-$/ });
+  add('pwd', { cat: 'shell', sum: '今いるディレクトリの場所を表示する', args: '', opts: '-P --physical | シンボリックリンクをなくした、本当の場所を表示する\n-L --logical | シンボリックリンクを含んだままの場所を表示する' });
+  add('export', { cat: 'shell', builtin: true, sum: '変数を、このあと動かすコマンドにも渡す（環境変数にする）', args: '変数か変数=値:assign*', opts: '-n | 渡すのをやめる\n-p | 渡している変数の一覧を表示する\n-f | 変数ではなく、関数を渡す', say: (x) => (x.args.length && !x.has('-n') ? `${x.join(x.args)} を環境変数にする（このあと動かすコマンドにも渡る）` : null) });
+  add('source .', { cat: 'shell', builtin: true, sum: 'ファイルに書いたコマンドを今のシェルで実行する（変数や設定がそのまま残る）', args: 'ファイル:path 引数*', opts: '', say: (x) => `${x.arg(0) || 'ファイル'} に書いたコマンドを今のシェルで実行する（変数や設定がそのまま残る）` });
+  add('bash sh dash zsh', { cat: 'shell', sum: 'シェルを動かす。または、スクリプトを実行する', style: 'posix', args: (x) => (x.has('-c') ? '引数*' : 'スクリプト:path? 引数*'), man: 'bash', opts: '* -c =コマンド:script | {v} をコマンドとして実行する\n* -x | 実行するコマンドを表示しながら動かす\n* -e | どこかで失敗したら、そこで終わる\n* -n | 実行せずに、書き方の誤りだけを調べる\n* -u | 決めていない変数を使ったら、エラーにする\n-l --login | ログインしたときと同じ設定で動かす\n-i | 対話するシェルとして動かす\n-s | コマンドを標準入力から読む\n-v | 読んだ行をそのまま表示する\n-o =設定 | 設定 {v} を働かせる\n--norc | ~/.bashrc を読まない\n--posix | POSIX に合わせて動く', say: (x) => (x.has('-c') ? '新しいシェルで、次のコマンドを実行する' : x.args.length ? `スクリプト ${x.arg(0)} を${x.has('-n') ? '、実行せずに書き方の誤りだけ調べる' : `実行する${x.has('-x') ? '（実行するコマンドを表示しながら）' : ''}`}` : x.stdin ? `${x.input}受け取ったものを、コマンドとして実行する` : '新しいシェルを動かす') });
+  add('set', { cat: 'shell', builtin: true, sum: 'シェルの動き方を変える', args: '引数*', plusToggle: true, opts: '* -e | どこかで失敗したら、そこで終わるようにする\n* -u | 決めていない変数を使ったら、エラーにする\n* -x | 実行するコマンドを表示しながら動かす\n* -o [=設定]{pipefail:パイプのどれかが失敗したら、全体を失敗とみなす} | 設定 {v} を働かせる\n-f | * などをファイル名に広げない\n-n | 実行せずに、書き方の誤りだけを調べる\n-v | 読んだ行を、そのまま表示する\n-a | 決めた変数をすべて環境変数にする\n-C | > で、もうあるファイルを上書きしない', valueNext: ['-o'] });
+  add('unset', { cat: 'shell', builtin: true, sum: '変数や関数を消す', args: '名前+', opts: '-v | 変数を消す\n-f | 関数を消す' });
+  add('alias', { cat: 'shell', builtin: true, sum: 'コマンドに、別の短い名前を付ける（引数がないと、一覧を表示する）', args: '名前=コマンド:assign*', opts: '-p | 一覧を表示する', say: (x) => (x.args.length ? `${x.join(x.args)} という別名を付ける` : '付けてある別名の一覧を表示する') });
+  add('unalias', { cat: 'shell', builtin: true, sum: 'alias で付けた別の名前を消す', args: '名前*', opts: '-a | すべて消す' });
+  add('history', { cat: 'shell', builtin: true, sum: 'これまでに打ったコマンドの一覧を表示する', args: '件数?', opts: '* -c | 一覧をすべて消す\n* -d =番号 | {v} 番を消す\n-a | 新しく打った分を履歴のファイルに書き足す\n-r | 履歴のファイルを読み込む\n-w | 今の一覧を履歴のファイルに書き込む' });
+  add('env', { cat: 'shell', style: 'posix', nest: 0, nestAssign: true, sum: '環境変数を表示する。または、環境変数を変えてコマンドを実行する', args: '変数=値:assign* 実行するコマンド:cmd', opts: '* -i --ignore-environment | 今の環境変数を使わずに始める\n* -u --unset =変数 | 変数 {v} を外す\n-C --chdir =場所:path | {v} に移ってから実行する\n-S --split-string =文字 | {v} を空白で分けて引数にする\n-0 --null | 改行の代わりに、ヌル文字で区切って表示する\n-v --debug | していることを詳しく表示する', say: (x) => (x.nested ? '環境変数を変えて、次のコマンドを実行する' : '環境変数の一覧を表示する') });
+  add('printenv', { cat: 'shell', sum: '環境変数を表示する', args: '変数*', opts: '-0 --null | 改行の代わりに、ヌル文字で区切って表示する' });
+  add('read', { cat: 'shell', builtin: true, sum: '1 行読んで、変数に入れる', args: '変数*', opts: '* -r | \\ を、特別な意味のない文字として読む\n* -p =文 | 読む前に {v} を表示する\n* -s | 打った文字を画面に出さない（パスワードなど）\n* -t =秒数:num | {v} 秒待っても入力がなければ、失敗とする\n-a =配列 | 単語ごとに分けて、配列 {v} に入れる\n-n =文字数:num | {v} 文字読んだら、改行を待たずに終わる\n-d =区切り | 改行の代わりに、{v} まで読む\n-u =番号:num | ファイルディスクリプター {v} から読む' });
+  add('test', { cat: 'shell', style: 'test', sum: '条件が成り立つかを調べる', args: '', noman: true, opts: '', say: () => '条件が成り立つかを調べる' });
+  add('[', { cat: 'shell', style: 'test', sum: '条件が成り立つかを調べる', args: '', noman: true, opts: '', say: () => '条件が成り立つかを調べる' });
+  add('exit', { cat: 'shell', builtin: true, sum: 'シェルやスクリプトを終える', args: '終了コード?', opts: '' });
+  add('return', { cat: 'shell', builtin: true, sum: '関数を終えて、呼んだ所に戻る', args: '終了コード?', opts: '' });
+  add('break', { cat: 'shell', builtin: true, sum: '繰り返しを途中でやめる', args: '数:num?', opts: '' });
+  add('continue', { cat: 'shell', builtin: true, sum: '今の回の残りを飛ばして、次の回に進む', args: '数:num?', opts: '' });
+  add('shift', { cat: 'shell', builtin: true, sum: 'スクリプトの引数を、1 つずつ前にずらす', args: '数:num?', opts: '' });
+  add('exec', { cat: 'shell', builtin: true, style: 'posix', nest: 0, sum: '今のシェルを別のコマンドに置き換える（元のシェルには戻らない）', args: '実行するコマンド:cmd', opts: '-a =名前 | {v} という名前で動かす\n-c | 環境変数を渡さずに動かす\n-l | ログインシェルとして動かす', say: (x) => (x.nested ? '今のシェルを次のコマンドに置き換える（終わっても、元のシェルには戻らない）' : 'このシェルの、入力や出力の行き先を変える') });
+  add('eval', { cat: 'shell', builtin: true, sum: '文字をつなげて、コマンドとして実行する', args: 'コマンド*', opts: '' });
+  add('true :', { cat: 'shell', sum: '何もせずに、成功として終わる', args: '引数*', noman: true, opts: '' });
+  add('false', { cat: 'shell', sum: '何もせずに、失敗として終わる', args: '引数*', noman: true, opts: '' });
+  add('trap', { cat: 'shell', builtin: true, sum: 'シグナルを受け取ったときや終わるときに、実行するコマンドを決める', args: 'コマンド:script? シグナル*', opts: '-p | 今の設定を表示する\n-l | シグナルの一覧を表示する', say: (x) => (x.args.length > 1 ? `${x.join(x.args.slice(1))} のときに、次のコマンドを実行するようにする` : null) });
+  add('umask', { cat: 'shell', builtin: true, sum: '新しく作るファイルから外す権限を、表示する。または、決める', args: '外す権限?', opts: '-S | u=rwx,g=rx,o=rx のような形で表示する\n-p | もう一度使える形で表示する' });
+  add('ulimit', { cat: 'shell', builtin: true, sum: 'シェルから動かすものが使える量の上限を、表示する。または、決める', args: '上限?', opts: '* -a | すべての上限を表示する\n* -n | 開けるファイルの数の上限を対象にする\n-u | プロセスの数の上限を対象にする\n-c | コアファイル（異常終了の記録）の大きさの上限を対象にする\n-S | 今の上限（ソフトリミット）を対象にする\n-H | いちばん上の上限（ハードリミット）を対象にする\n-v | 仮想メモリの上限を対象にする' });
+  add('type', { cat: 'shell', builtin: true, sum: '名前が組み込みの機能か、別名か、ファイルかを調べる', args: '名前+', opts: '-a | 見つかったものをすべて表示する\n-t | 種類を 1 語で表示する\n-p | ファイルなら、その場所を表示する' });
+  add('command', { cat: 'shell', builtin: true, style: 'posix', nest: 0, sum: '別名や関数を使わずに、コマンドを実行する', args: '実行するコマンド:cmd', opts: '* -v | 実行せずに、コマンドの場所などを表示する\n-V | 実行せずに、コマンドの詳しい説明を表示する\n-p | 決まった場所からコマンドを探す', say: (x) => (x.has('-v', '-V') ? '実行せずに、次のコマンドの場所などを表示する（あるかを調べるのに使う）' : null) });
+  add('local', { cat: 'shell', builtin: true, sum: '関数の中だけで使う変数を作る', args: '変数か変数=値:assign*', opts: '' });
+  add('declare typeset', { cat: 'shell', builtin: true, sum: '変数の種類を決めて作る。または、表示する', args: '変数か変数=値:assign*', opts: '-a | 番号で引く配列にする\n-A | 名前で引く配列（連想配列）にする\n-i | 整数にする\n-r | あとから変えられないようにする\n-x | 環境変数にする\n-p | 今の値を表示する\n-f | 関数を表示する\n-g | 関数の中でも、全体で使える変数にする' });
+  add('readonly', { cat: 'shell', builtin: true, sum: '変数をあとから変えられないようにする', args: '変数か変数=値:assign*', opts: '-p | 一覧を表示する' });
+  add('let', { cat: 'shell', builtin: true, sum: '計算をする', args: '式:raw+', opts: '' });
+  add('man', { cat: 'shell', noman: true, sum: 'コマンドのマニュアルを表示する', args: '章か名前*', opts: '* -k --apropos | 名前と短い説明から、キーワードで探す\n-f --whatis | 短い説明だけを表示する\n-a --all | 見つかったものをすべて順に表示する' });
+  add('clear', { cat: 'shell', noman: true, sum: '画面を消す', args: '', opts: '-x | さかのぼって見られる分は消さない' });
+  add('date', {
+    cat: 'shell',
+    sum: '今の日時を表示する。または、変える',
+    args: '形:datefmt?',
+    plusOperand: true,
+    opts: `
+      * -d --date =日時 | 今の代わりに {v} の日時を表示する
+      * -u --utc --universal | 日本時間などではなく、協定世界時（UTC）で表示する
+      * -s --set =日時 | マシンの日時を {v} に変える
+      * -I --iso-8601 [=細かさ]{date:日付まで;hours:時まで;minutes:分まで;seconds:秒まで;ns:ナノ秒まで} | 2026-01-31 のような ISO 8601 の形で表示する
+      -r --reference =ファイル:path | ファイル {v} を最後に更新した日時を表示する
+      -R --rfc-email | メールで使う形で表示する
+      -f --file =ファイル:path | {v} に書いた日時を、1 行ずつ表示する
+    `,
+    shortOptional: ['-I'],
+    say: (x) => (x.has('-s') ? `マシンの日時を ${x.val('-s')} に変える` : `${x.val('-d') ? `${x.val('-d')} の` : x.val('-r') ? `${x.val('-r')} を最後に更新した` : '今の'}日時を${x.args.length ? ` ${x.arg(0)} の形で` : ''}表示する`),
+  });
+  add('cal', { cat: 'shell', noman: true, sum: 'カレンダーを表示する', args: '月か年*', opts: '-3 | 前の月と次の月も表示する\n-y | 1 年分を表示する' });
+  add('uname', { cat: 'shell', sum: 'OS の名前や版などを表示する', args: '', opts: '* -a --all | すべての情報を表示する\n* -r --kernel-release | カーネルの版を表示する\n* -m --machine | CPU の種類を表示する\n-s --kernel-name | カーネルの名前を表示する\n-n --nodename | マシンの名前を表示する\n-o --operating-system | OS の名前を表示する\n-v --kernel-version | カーネルを作った日時などを表示する' });
+  add('nproc', { cat: 'shell', sum: '使える CPU の数を表示する', args: '', opts: '--all | 使えないものも含めた数を表示する\n--ignore =数:num | {v} 個を除いた数を表示する' });
+  add('yes', { cat: 'shell', sum: '同じ文字（指定しないと y）を、止めるまで表示し続ける', args: '文字*', opts: '' });
+  add('expr', { cat: 'shell', sum: '計算や文字の比較をする', args: '式:raw+', style: 'posix', opts: '' });
+  add('bc', { cat: 'shell', noman: true, sum: '計算をする（小数や大きな数も使える）', args: 'ファイル:path*', opts: '* -l --mathlib | sin などの関数を使えるようにし、小数を 20 桁まで計算する\n-q --quiet | 始めの案内を表示しない' });
+  add('tmux', { cat: 'shell', noman: true, sum: '1 つの端末で、いくつもの画面を使う。つなぎ直しても続きから使える', args: '操作? その他*', passThrough: true, opts: '' , say: (x) => ({ new: '新しいセッションを始める', 'new-session': '新しいセッションを始める', attach: '動いているセッションにつなぎ直す', a: '動いているセッションにつなぎ直す', 'attach-session': '動いているセッションにつなぎ直す', ls: 'セッションの一覧を表示する', 'list-sessions': 'セッションの一覧を表示する', 'kill-session': 'セッションを終える', 'kill-server': 'すべてのセッションを終える' }[x.rawArg(0)] || null) });
+  add('vi vim nano', { cat: 'view', noman: true, sum: 'ファイルを端末の中のエディターで開いて編集する', args: 'ファイル:path*', plus: '開いたときに {v} の行（または操作）へ移る', opts: '', say: (x) => `${x.join(x.args) || 'ファイル'} を端末の中のエディターで開いて編集する` });
+  add('logger', { cat: 'service', sum: 'システムのログに、文を書き込む', args: '文*', opts: '* -t --tag =名前 | {v} という名前で記録する\n* -p --priority =重要度 | 種類と重要度を {v} にする\n-s --stderr | 画面（標準エラー出力）にも表示する' });
+})(typeof window !== 'undefined' ? window : globalThis);

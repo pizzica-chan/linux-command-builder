@@ -1,0 +1,108 @@
+# Linuxコマンドビルダー
+
+Linux のコマンドを画面で組み立て、内容を日本語で説明する静的 Web サイトです。コマンドを貼り付けて意味を確かめることも、項目を選んで新しく組み立てることもできます。
+
+コマンドは実行しません。入力した内容をサーバーに送る処理もありません。
+
+## 使い方
+
+ファイル一式を Web サーバーに置き、`index.html` を開きます。ビルドは要りません。`index.html` をファイルのまま開いても使えます。
+
+### ローカル版（1 つの HTML ファイル）
+
+公開しているサイトの右上にある「ローカル版をダウンロード」で、`linux-command-builder.html` を保存できます。CSS と JS をすべて埋め込んでいるので、インターネットにつながっていなくても、ブラウザで開くだけで使えます。
+
+このファイルはボタンを押したときに `local-html.js` が公開中のファイルを読んで組み立てます。JS や CSS のファイルを足したときは、`index.html` に書けばローカル版にも入ります。
+
+### 機能
+
+- 「コマンド」の欄：コマンドを貼り付けるか、直接書きます。部品の種類ごとに色を分け、書き方に誤りがあれば知らせます。手順書などから写したときの行頭の `$` は外します
+- 「意味」の欄：コマンドがすることを順に並べた要約（ひとことで）と、オプションや引数ごとの説明（くわしく）を出します。項目にマウスを乗せるか押すと、上のコマンドの対応する部分に色が付きます
+- 「参照のみ」「変更あり」の表示：コマンドがファイルや設定などを変えるかどうかと、何が変わるかを出します（下の「参照のみか、変更ありか」）
+- 注意の表示：元に戻せない操作（`rm -rf` など）と、思ったとおりに動かないことが多い書き方（引用符のない `find -name *.log` など）を知らせます
+- cron の行：`0 9 * * 1-5 コマンド` のような行を貼ると、いつ動くかを文で説明し、次に動く日時を 5 回分出します
+- 「組み立てる」の欄：コマンドを目的の言葉（圧縮、ポートなど）で探して選び、オプションに印を付け、値を入れると、上のコマンドが書き換わります。空白や記号の入った値は引用符で囲みます。パイプや `&&` でのつなぎ、ファイルへの書き込み、`sudo` もボタンで付けられます。貼り付けたコマンドの続きを組み立てることもできます
+- 「やりたいことから例を選ぶ」：よく使うコマンドの例を入れます
+- 「共有」のボタン：今のコマンドを開く URL をコピーします。コマンドは URL の `#` より後ろに入るので、サイトのサーバーには送られません
+
+書きかけのコマンドはタブを閉じるまでブラウザの中に残します。パスワードなどが入ることがあるので、アドレス欄には自動で入れません。
+
+## 対応しているコマンド
+
+237 のコマンドと、240 のサブコマンド（`git commit`、`docker run`、`systemctl status` など）です。
+
+| 分類 | コマンド |
+|---|---|
+| ファイルとディレクトリ | ls cp mv rm mkdir rmdir ln touch stat tree mktemp basename dirname realpath readlink truncate shred |
+| 探す | find locate which whereis |
+| 中身を見る | file cat tac zcat nl less more head tail od xxd vi |
+| 文字を加工する | grep sed awk sort uniq cut tr paste join column wc tee xargs diff cmp comm split seq rev shuf fold base64 md5sum sha256sum jq など |
+| 圧縮と展開 | tar gzip gunzip bzip2 bunzip2 xz unxz zip unzip zstd |
+| プロセスとメモリ | ps top pgrep pkill kill killall nohup nice ionice timeout watch time free uptime vmstat lsof fuser jobs など |
+| サービスと予定 | systemctl journalctl service shutdown reboot crontab at dmesg logger など |
+| ネットワーク | curl wget ssh scp sftp rsync ssh-keygen ping traceroute ip ss netstat dig nslookup nc telnet tcpdump ufw firewall-cmd iptables など |
+| ユーザーと権限 | chmod chown chgrp sudo su useradd usermod userdel groupadd passwd chage id who last setfacl getfacl など |
+| ディスク | du df mount umount lsblk blkid fdisk parted mkfs mkswap swapon dd fsck wipefs など |
+| ソフトウェアの導入 | apt apt-get apt-cache dpkg dnf yum rpm |
+| 開発 | git docker openssl make patch strace mysql mysqldump redis-cli java |
+| シェルの機能 | echo printf cd export source set alias history env test read bash date bc man tmux など。パイプ、リダイレクト、変数、`if`、`for`、`while`、関数などの構文も読めます |
+
+辞書にないコマンドとオプションは「説明はまだありません」のように出し、意味を推測しません。
+
+## 参照のみか、変更ありか
+
+| 表示 | 意味 |
+|---|---|
+| 参照のみ | ファイル、設定、動いているプロセス、送り先のどれも変えない |
+| シェルの中だけ変わる | `cd` や `export` のように、今のシェルの中だけが変わる |
+| 変更あり | 変更が起きることがある。何が変わるかも出す |
+| 場合による | スクリプトの中身や、つないだ先でする操作などによるので、コマンドの文字だけでは決められない |
+
+同じコマンドでも、オプションや引数を見て決めます（`sed` は参照のみ、`sed -i` は変更あり。`crontab -l` は参照のみ、`crontab -r` は変更あり）。`>` での書き込みと、`sudo`、`xargs`、`sh -c`、`find -exec`、`$( )` などの中で動くコマンドも調べます。`mysql -e` は SQL の文、`redis-cli` は Redis のコマンドで決めます。
+
+アクセスした時刻の更新や、接続先のアクセスログへの記録のように、読むだけの操作でも起きることは変更に数えていません。`GET` の要求で相手のデータが変わる作りのサーバーも見分けられません。
+
+## 説明の正しさの確かめ方
+
+- オプションの名前と、値を取るかどうかは、Ubuntu 24.04 のマニュアル（`man`）と照らし合わせています（`tools/man-check/`）。マニュアルにあって辞書にないオプションは、名前だけを `option-names.js` に入れ、「説明はまだありません」と出すのに使います。説明の文はすべて自作で、マニュアルの文は入れていません
+- macOS や BSD、Alpine Linux（BusyBox）では、同じ名前のオプションでも意味が違うことがあります
+- 構文の読み取りは、本物の bash の判定と照らし合わせています（`tools/test/parse-bash.js`）
+
+## ファイル
+
+| ファイル | 中身 |
+|---|---|
+| `index.html`、`style.css` | 画面と見た目（OS の設定に合わせてダークモードにも切り替わる） |
+| `app.js` | 画面の動き。入力欄のコマンドの文字列だけを元にして、説明と「組み立てる」の欄を描く |
+| `shell-parse.js` | コマンドを bash の文法で読んで木にする |
+| `commands/` | コマンドの辞書。書き方は `commands/base.js` の冒頭 |
+| `option-names.js` | マニュアルにあるオプションの名前の一覧（`tools/man-check/check.py --write` で作る） |
+| `analyze.js` | どの語がオプションで、どれがその値かを、辞書と照らし合わせて決める |
+| `values.js` | オプションの値（権限の数字、日時の形、`sed` の編集の内容など）の意味を日本語にする |
+| `explain.js` | 日本語の説明を作る |
+| `cron.js` | cron の行を読む |
+| `danger.js` | 元に戻せない操作と、間違えやすい書き方を見つける |
+| `effect.js` | 参照のみか、変更ありかを決める |
+| `builder.js` | 「組み立てる」の欄の操作を、コマンドの文字列の書き換えにする |
+| `examples.js` | 「やりたいこと」の例 |
+| `local-html.js` | アプリ全体を 1 つの HTML ファイル（ローカル版）にまとめて、ダウンロードする |
+| `favicon.svg`、`favicon.ico`、`apple-touch-icon.png` | アイコン。`.ico` と `.png` は `python tools/make_favicons.py` で作る（Pillow が要る） |
+
+## 確かめる道具
+
+| 道具 | 確かめること |
+|---|---|
+| `node tools/test/parse-bash.js` | 構文の誤りの判定と単語の分け方が、本物の bash と同じか（bash が要る） |
+| `node tools/test/builder.js` | 「組み立てる」の欄の書き換えと、引用符の付け方（bash が要る） |
+| `node tools/test/effect.js` | 辞書のすべてのコマンドに、参照のみか変更ありかの判定があるか。例の判定が合っているか |
+| `node tools/test/texts.js` | 辞書のすべてのオプションで、説明の文が崩れないか |
+| `node tools/test/ui.js` | 画面の操作。ローカル版を組み立てて開くので、ほかのファイルを読まずに動くことも確かめられる（jsdom が要る） |
+| `node tools/test/show.js 'コマンド'` | 説明を端末に出す |
+| `python tools/man-check/check.py` | 辞書とマニュアルの照合（使い方はファイルの冒頭） |
+
+## 対応していないこと
+
+- コマンドの実行と、結果の表示
+- `awk` や `jq` のプログラムの細かい説明（よく使う形だけを説明する）
+- macOS、BSD、BusyBox だけにあるオプション
+- `case` や関数などの制御構文を、「組み立てる」の欄で作ること（貼り付けて意味を見ることはできる）

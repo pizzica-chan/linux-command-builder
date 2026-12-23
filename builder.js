@@ -1,0 +1,454 @@
+/*
+ * 「組み立てる」の欄の操作を、入力欄のコマンドの文字列の書き換えにする。
+ *
+ * 組み立てた内容を別に持たず、いつもコマンドの文字列だけを書き換える。手で書いた所や、辞書にない所は、そのまま残る。
+ * どの関数も { text, at } を返す（at は書き換えた所の終わりの位置）。書き換えられないときは null を返す。
+ * cmd は CommandExplain.explain(src).commands の 1 つ。書き換えるたびに位置が変わるので、毎回取り直して渡す
+ */
+(function (root) {
+  'use strict';
+
+  const { parse } = root.ShellParse;
+
+  // ---------- 引用符 ----------
+
+  // 引用符がなくても、書いたままの文字になるもの。日本語などの文字も、引用符は要らない
+  const SAFE = /^[\w@%+=:,./^\u0080-\u2fff\u3001-\uffff-]+$/;
+  // 値の中の * や $ を、シェルに置き換えさせない種類
+  const LITERAL = new Set(['pattern', 'patterns', 'script', 'sql', 'sed', 'awk', 'jq', 'trset']);
+  const GLOBBED = new Set(['path', 'remote']);
+
+  function literal(value, not) {
+    if (!not.includes("'") && !value.includes("'")) return `'${value}'`;
+    if (!not.includes('"') && !/[$`"\\!]/.test(value)) return `"${value}"`;
+    if (!not.includes("'")) return `'${value.replace(/'/g, "'\\''")}'`;
+    return null;
+  }
+
+  // 1 つの語として読める、引用符の付いた書き方か
+  function isQuotedWord(text) {
+    if (!/^(?:'[^']*'|"(?:[^"\\]|\\.)*")$/.test(text)) return false;
+    const r = parse(`x ${text}`);
+    return !r.errors.length;
+  }
+
+  // value をコマンドの 1 つの語にする。not は外側の引用符と同じなので使えない引用符
+  function quote(value, kind = 'text', not = '') {
+    if (value === '') return not.includes("'") ? '""' : "''";
+    if (/[\n\r]/.test(value)) return literal(value, not);
+    if (value === '{}') return value;
+    if (isQuotedWord(value) && !not.includes(value[0])) return value;
+    if (LITERAL.has(kind)) return SAFE.test(value) ? value : literal(value, not);
+    // ~/ は、引用符で囲むとホームにならない
+    const home = /^~(?:[\w.-]*)(?=\/|$)/.exec(value);
+    const head = home ? home[0] : '';
+    const rest = value.slice(head.length);
+    if (!rest) return head;
+    if (SAFE.test(rest)) return head + rest;
+    if (/[$`]/.test(rest)) {
+      // 変数を使うときは、値に空白があっても 1 つの語のままになるように " で囲む
+      if (not.includes('"')) return /[\s'"]/.test(rest) ? null : head + rest;
+      const body = head ? rest.replace(/^\//, '') : rest;
+      return `${head}${head ? '/' : ''}"${body.replace(/(\\|")/g, '\\$1')}"`;
+    }
+    if (GLOBBED.has(kind) && /[*?[{]/.test(rest)) {
+      // * などは引用符の外に出し、空白のある所だけを囲む
+      const parts = rest.split(/(\[[^\]\s]+\]|\{[^{}\s]*(?:,|\.\.)[^{}\s]*\}|[*?]+)/);
+      const out = parts.map((p, k) => (!p ? '' : k % 2 || SAFE.test(p) ? p : literal(p, not)));
+      return out.includes(null) ? null : head + out.join('');
+    }
+    if (head) {
+      const body = literal(rest.replace(/^\//, ''), not);
+      return body && `${head}/${body}`;
+    }
+    return literal(rest, not);
+  }
+
+  // sh -c '…' の中のコマンドを書き換えるとき、外側の引用符は使えない
+  function outerQuotes(src, cmd) {
+    let out = '';
+    for (let c = cmd; c.parent; c = c.parent) {
+      for (const n of c.parent.info.nested) {
+        if (n.type === 'script' && n.start <= cmd.node.start && cmd.node.start < n.end && /['"]/.test(src[n.start])) out += src[n.start];
+      }
+    }
+    return out;
+  }
+
+  // 欄に出す値。raw は変数などを含むので、書いたままの形で見せるとき
+  function shownValue(word, kind) {
+    if (!word) return { text: '', raw: false };
+    if (!word.dynamic) {
+      const again = quote(word.value, kind);
+      if (again !== null) {
+        const r = parse(`x ${again}`);
+        const w = r.ast && r.ast.items.length ? r.ast.items[0].node.cmds[0].words[1] : null;
+        if (w && w.value === word.value && w.glob === word.glob && w.tilde === word.tilde && w.brace === word.brace) return { text: word.value, raw: false };
+      }
+    }
+    return { text: word.text, raw: true };
+  }
+
+  // 書いたままの形で直しているときは、1 つの語として読めるかぎり、そのまま使う
+  function toWord(src, cmd, value, kind, raw) {
+    if (raw && value) {
+      const r = parse(`x ${value}`);
+      const line = r.ast && r.ast.items.length === 1 && !r.errors.length ? r.ast.items[0].node.cmds : null;
+      if (line && line.length === 1 && line[0].type === 'simple' && line[0].words.length === 2 && !line[0].redirs.length) return value;
+    }
+    return quote(value, kind, outerQuotes(src, cmd));
+  }
+
+  // ---------- 文字列の書き換え ----------
+
+  function apply(src, edits) {
+    if (!edits || edits.some((e) => !e || e.text === null || e.text === undefined)) return null;
+    const list = edits.slice().sort((a, b) => a.start - b.start);
+    let text = '';
+    let pos = 0;
+    let at = 0;
+    for (const e of list) {
+      if (e.start < pos) continue; // 消す範囲が重なったとき
+      text += src.slice(pos, e.start) + e.text;
+      at = text.length;
+      pos = e.end;
+    }
+    return { text: text + src.slice(pos), at };
+  }
+
+  // 前の空白と、行の続きの \ も一緒に消す
+  function cut(src, start, end) {
+    const before = /(?:[ \t]|\\\r?\n)+$/.exec(src.slice(0, start));
+    if (before) return { start: start - before[0].length, end, text: '' };
+    const after = /^(?:[ \t]|\\\r?\n)+/.exec(src.slice(end));
+    return { start, end: end + (after ? after[0].length : 0), text: '' };
+  }
+
+  const editable = (cmd) => !cmd.detached;
+  const specOf = (info) => info.sub || info.spec;
+
+  // 1 つのオプションが、値や、find の -exec の終わりの印まで含めて占める範囲の終わり
+  function endOf(info, item) {
+    let end = item.valueWord && !item.attached ? item.valueWord.end : item.word.end;
+    if (item.opt.arg && item.opt.arg.kind === 'cmd') {
+      const k = info.items.indexOf(item);
+      for (const x of info.items.slice(k + 1)) {
+        if (x.type === 'opt') break;
+        end = Math.max(end, x.end);
+        if (x.type === 'execend') break;
+      }
+    }
+    return end;
+  }
+
+  // ---------- オプション ----------
+
+  function removeEdits(src, cmd, item) {
+    const w = item.word;
+    if (!item.bundle) return [cut(src, w.start, endOf(cmd.info, item))];
+    if (w.text !== w.value && !item.attached) return null;
+    const at = item.end - 1;
+    const to = item.attached ? w.end : item.end;
+    const left = src.slice(w.start, at) + src.slice(to, w.end);
+    const edits = [/^-?$/.test(left) ? cut(src, w.start, w.end) : { start: at, end: to, text: '' }];
+    if (item.valueWord && !item.attached) edits.push(cut(src, item.valueWord.start, item.valueWord.end));
+    return edits;
+  }
+
+  // 同じオプションを、書いてある数だけすべて消す
+  function removeOption(src, cmd, items) {
+    if (!editable(cmd)) return null;
+    // 1 つのまとまりから 2 つ以上消すと位置がずれるので、後ろから 1 つずつ消して読み直す
+    const item = items[items.length - 1];
+    return apply(src, removeEdits(src, cmd, item));
+  }
+
+  // 名前と値をつなげた形。値がないときは value に null を渡す
+  function optionText(spec, opt, word, preferred) {
+    const names = opt.names;
+    if (spec.style === 'dd') return `${names[0]}=${word === null ? '' : word}`;
+    if (word === null) return preferred || names[0];
+    if ((spec.glued || []).includes(names[0])) return names[0] + word;
+    if (opt.arg.optional) {
+      const short = names.find((n) => (spec.shortOptional || []).includes(n));
+      const next = names.find((n) => (spec.valueNext || []).includes(n) || (/^[-+]?\d+$/.test(word) && (spec.valueNextSigned || []).includes(n)));
+      if (short && !next) return short + word;
+      if (next) return `${next} ${word}`;
+      const long = names.find((n) => n.startsWith('--'));
+      return long ? `${long}=${word}` : `${names[0]} ${word}`;
+    }
+    const name = preferred || names[0];
+    return name.startsWith('--') && spec.eq ? `${name}=${word}` : `${name} ${word}`;
+  }
+
+  // find の条件のうち、見つけたあとの動作。条件はこれより前に置かないと、絞り込む前に動作が起きる
+  const FIND_ACTION = /^-(?:delete|exec|execdir|ok|okdir|print|print0|printf|fprint|fprint0|fprintf|ls|fls|quit)$/;
+  const FIND_GLOBAL = /^-(?:maxdepth|mindepth|depth|xdev|mount|daystart|noleaf|regextype)$/;
+
+  function placeFor(src, cmd, spec, opt) {
+    const { info } = cmd;
+    const items = info.items;
+    if (spec.style === 'find') {
+      if (spec.preOpts.includes(opt.names[0])) return info.nameWord.end;
+      const isOpt = (i) => i.type === 'opt' && !spec.preOpts.includes(i.name);
+      const firstTest = items.find((i) => isOpt(i) || i.type === 'findsym' || i.type === 'unknown');
+      const paths = items.filter((i) => i.type === 'arg' && (!firstTest || i.start < firstTest.start));
+      const pre = items.filter((i) => i.type === 'opt' && spec.preOpts.includes(i.name));
+      const start = Math.max(info.nameWord.end, ...paths.map((i) => i.end), ...pre.map((i) => i.end));
+      if (FIND_GLOBAL.test(opt.names[0])) return start;
+      const last = Math.max(start, ...items.map((i) => (i.type === 'opt' ? endOf(info, i) : i.end)));
+      if (FIND_ACTION.test(opt.names[0])) return last;
+      const action = items.find((i) => i.type === 'opt' && FIND_ACTION.test(i.name));
+      return action ? src.slice(0, action.word.start).replace(/(?:\s|\\\r?\n)+$/, '').length : last;
+    }
+    if (spec.style === 'dd') return Math.max(...items.map((i) => i.end));
+    const sub = items.filter((i) => i.type === 'sub').find((i) => i.spec === spec);
+    let at = sub ? sub.end : info.nameWord.end;
+    const stop = items.find((i) => i.type === 'opt' && (spec.endAfter || []).includes(i.key));
+    for (const i of items) {
+      if (stop && i.start >= stop.start) break;
+      if (i.type === 'end' || i.type === 'nest') break;
+      // 引数のあとに書いてあるオプションにはそろえない（引数の前に入れるほうが、読みやすい）
+      if (i.type === 'arg') { if ((spec.style || 'gnu') === 'posix' || info.opts.length) break; continue; }
+      if (i.spec && i.spec !== spec) continue;
+      if (i.type === 'opt') at = Math.max(at, endOf(info, i));
+      else if (['num', 'signal', 'unknownvalue'].includes(i.type) || (i.type === 'unknown' && i.reason === 'opt')) at = Math.max(at, i.end);
+    }
+    return at;
+  }
+
+  const isShort = (n) => /^-[A-Za-z0-9]$/.test(n);
+
+  // 値のない短いオプションを -la のように、今あるまとまりに加えられるなら、入れる位置を返す
+  function bundlePlace(cmd, spec, opt) {
+    const style = spec.style || 'gnu';
+    if (!['gnu', 'posix', 'tar'].includes(style) || opt.arg || !isShort(opt.names[0])) return null;
+    const { info } = cmd;
+    const groups = new Map();
+    for (const o of info.opts) {
+      if (!isShort(o.opt.names.includes(o.name) ? o.name : `-${o.name}`) || o.spec !== spec) continue;
+      if (!groups.has(o.word)) groups.set(o.word, []);
+      groups.get(o.word).push(o);
+    }
+    for (const [w, list] of groups) {
+      if (w.text !== w.value) continue;
+      if (info.items.some((i) => i.word === w && i.type === 'unknown')) continue;
+      // 値を取る文字は最後に置くので、その前に入れる
+      const taker = list.find((o) => o.opt.arg);
+      if (taker && taker.opt.arg.optional) continue;
+      // 値を取るオプションだけの語（-n 5 など）には加えない
+      if (list.length === 1 && taker && info.oldStyle !== w) continue;
+      return taker ? taker.end - 1 : list[list.length - 1].end;
+    }
+    return null;
+  }
+
+  // 値を書かないと加えられないか。次の語を値として読むもの（set -o など）は、省くと引数が値になってしまう
+  function needsValue(spec, opt) {
+    return Boolean(opt.arg && (!opt.arg.optional || opt.names.some((n) => (spec.valueNext || []).includes(n))));
+  }
+
+  // value が null のときは、値なしで加える
+  function addOption(src, cmd, spec, opt, value) {
+    if (!editable(cmd) || (value === null && needsValue(spec, opt))) return null;
+    if (value === null) {
+      const at = bundlePlace(cmd, spec, opt);
+      if (at !== null) return apply(src, [{ start: at, end: at, text: opt.names[0][1] }]);
+    }
+    const word = value === null ? null : toWord(src, cmd, value, opt.arg.kind);
+    if (value !== null && word === null) return null;
+    let text = optionText(spec, opt, word);
+    if (opt.arg && opt.arg.kind === 'cmd') text = `${opt.names[0]} ${value} {} \\;`;
+    const at = placeFor(src, cmd, spec, opt);
+    return apply(src, [{ start: at, end: at, text: ` ${text}` }]);
+  }
+
+  function setOptionValue(src, cmd, item, value, raw) {
+    if (!editable(cmd)) return null;
+    const { spec, opt } = item;
+    if (value === '' && opt.arg.optional) {
+      if (!item.valueSpan) return apply(src, []);
+      if (!item.attached) return apply(src, [cut(src, item.valueSpan.start, item.valueSpan.end)]);
+      const eq = src[item.valueSpan.start - 1] === '=' ? 1 : 0;
+      return apply(src, [{ start: item.valueSpan.start - eq, end: item.valueSpan.end, text: '' }]);
+    }
+    const word = toWord(src, cmd, value, opt.arg.kind, raw);
+    if (word === null) return null;
+    if (item.valueSpan) return apply(src, [{ start: item.valueSpan.start, end: item.valueSpan.end, text: word }]);
+    if (item.missing) return apply(src, [{ start: item.word.end, end: item.word.end, text: ` ${word}` }]);
+    // 値を省いて書いてあったもの。値を付けられる書き方に替える
+    const text = optionText(spec, opt, word);
+    if (!item.bundle) return apply(src, [{ start: item.word.start, end: item.word.end, text }]);
+    const edits = removeEdits(src, cmd, item);
+    return edits && apply(src, [...edits, { start: item.word.end, end: item.word.end, text: ` ${text}` }]);
+  }
+
+  // 辞書にないオプションや、-9 のような数を語ごと消す
+  function removeItem(src, cmd, item) {
+    if (!editable(cmd)) return null;
+    return apply(src, [cut(src, item.word.start, item.word.end)]);
+  }
+
+  // ---------- 引数 ----------
+
+  const operandsOf = (info) => info.operands.filter((o) => !o.fixedRole);
+
+  function setOperand(src, cmd, operand, value, raw) {
+    if (!editable(cmd)) return null;
+    const list = operandsOf(cmd.info);
+    // 後ろに引数が残っているときに語ごと消すと、次の引数が代わりになってしまうので、空の引数にする
+    if (value === '' && operand === list[list.length - 1]) return apply(src, [cut(src, operand.word.start, operand.word.end)]);
+    const kind = operand.role ? operand.role.kind : 'text';
+    let word = toWord(src, cmd, value, kind, raw);
+    if (word === null) return null;
+    if (/^-./.test(word) && GLOBBED.has(kind)) word = `./${word}`;
+    return apply(src, [{ start: operand.word.start, end: operand.word.end, text: word }]);
+  }
+
+  function removeOperand(src, cmd, operand) {
+    if (!editable(cmd)) return null;
+    return apply(src, [cut(src, operand.word.start, operand.word.end)]);
+  }
+
+  // roleIndex 番目の役割の引数を加える
+  function addOperand(src, cmd, roleIndex, value) {
+    if (!editable(cmd) || value === '') return null;
+    const { info } = cmd;
+    const roles = info.roles || [];
+    const role = roles[roleIndex];
+    let word = toWord(src, cmd, value, role ? role.kind : 'text');
+    if (word === null) return null;
+    if (/^-./.test(word) && role && GLOBBED.has(role.kind)) word = `./${word}`;
+    const list = operandsOf(info);
+    const before = list.filter((o) => roles.indexOf(o.role) <= roleIndex && o.role);
+    const after = list.find((o) => roles.indexOf(o.role) > roleIndex);
+    let at;
+    if (before.length) at = before[before.length - 1].word.end;
+    else if (after) return apply(src, [{ start: after.word.start, end: after.word.start, text: `${word} ` }]);
+    else if (specOf(info).style === 'find') {
+      const first = info.items.find((i) => i.type === 'opt' && !info.spec.preOpts.includes(i.name) || i.type === 'findsym');
+      if (first) return apply(src, [{ start: first.start, end: first.start, text: `${word} ` }]);
+      at = Math.max(...info.items.map((i) => i.end));
+    } else {
+      at = Math.max(...info.items.filter((i) => i.type !== 'nest').map((i) => (i.type === 'opt' ? endOf(info, i) : i.end)));
+      const nest = info.items.find((i) => i.type === 'nest');
+      if (nest && nest.start < at) at = info.nameWord.end;
+    }
+    return apply(src, [{ start: at, end: at, text: ` ${word}` }]);
+  }
+
+  // ---------- コマンドとサブコマンド ----------
+
+  function setName(src, cmd, name) {
+    if (!editable(cmd)) return null;
+    return apply(src, [{ start: cmd.info.nameWord.start, end: cmd.info.nameWord.end, text: name }]);
+  }
+
+  // level は、いくつ目のサブコマンドか（docker compose up の compose が 0）
+  function setSub(src, cmd, level, name) {
+    if (!editable(cmd)) return null;
+    const { info } = cmd;
+    const subs = info.items.filter((i) => i.type === 'sub');
+    if (subs[level]) {
+      // 下のサブコマンドは別のものを選んだら合わなくなるので消す
+      const last = subs[subs.length - 1];
+      return apply(src, [{ start: subs[level].start, end: last.end, text: name }]);
+    }
+    const bad = info.items.find((i) => i.type === 'unknownsub');
+    if (bad) return apply(src, [{ start: bad.start, end: bad.end, text: name }]);
+    const parent = level ? subs[level - 1].spec : info.spec;
+    const at = Math.max(level ? subs[level - 1].end : info.nameWord.end, ...info.opts.filter((o) => o.spec === parent).map((o) => endOf(info, o)));
+    return apply(src, [{ start: at, end: at, text: ` ${name}` }]);
+  }
+
+  // sudo のように、中で別のコマンドを動かすものに、中のコマンドを書き足す
+  function addInner(src, cmd, text) {
+    if (!editable(cmd)) return null;
+    const at = Math.max(...cmd.info.items.map((i) => (i.type === 'opt' ? endOf(cmd.info, i) : i.end)));
+    return apply(src, [{ start: at, end: at, text: ` ${text}` }]);
+  }
+
+  // ---------- つなぐ ----------
+
+  // sudo や xargs の中のコマンドなら、その外側のコマンド
+  function outermost(cmd) {
+    let c = cmd;
+    while (c.parent && !c.node.pipeline) c = c.parent;
+    return c;
+  }
+
+  const LINKS = { '|': 'cmd', '&&': 'line', '||': 'line', ';': 'line' };
+
+  function append(src, cmd, op, text) {
+    if (!editable(cmd) || !LINKS[op]) return null;
+    const c = outermost(cmd);
+    const at = LINKS[op] === 'cmd' ? c.node.end : c.node.pipeline.end;
+    return apply(src, [{ start: at, end: at, text: `${op === ';' ? '' : ' '}${op} ${text}` }]);
+  }
+
+  // コマンドを、つないでいる印と一緒に消す
+  function removeCommand(src, cmd, asts) {
+    if (!editable(cmd)) return null;
+    const c = outermost(cmd);
+    // sudo や xargs の中のコマンドを消すとき
+    if (c !== cmd) return apply(src, [cut(src, cmd.node.start, cmd.node.end)]);
+    const line = c.node.pipeline;
+    const k = c.node.pipeIndex;
+    if (line.cmds.length > 1) {
+      return apply(src, [k ? { start: line.cmds[k - 1].end, end: c.node.end, text: '' } : { start: c.node.start, end: line.cmds[1].start, text: '' }]);
+    }
+    const find = (n) => {
+      if (!n || typeof n !== 'object') return null;
+      if (n.type === 'script') {
+        const i = n.items.findIndex((x) => x.node === line);
+        if (i >= 0) return { items: n.items, i };
+      }
+      for (const [key, v] of Object.entries(n)) {
+        if (key === 'pipeline' || key === 'words') continue;
+        for (const x of Array.isArray(v) ? v : [v]) { const f = x && typeof x === 'object' && find(x.type || !x.node ? x : x.node); if (f) return f; }
+      }
+      return null;
+    };
+    const f = asts.map(find).find(Boolean);
+    if (!f || f.items.length < 2) return apply(src, [{ start: line.start, end: line.end, text: '' }]);
+    if (f.i) return apply(src, [{ start: f.items[f.i - 1].node.end, end: line.end, text: '' }]);
+    return apply(src, [{ start: line.start, end: f.items[1].node.start, text: '' }]);
+  }
+
+  // 出力先など
+  function addRedirect(src, cmd, op, file) {
+    if (!editable(cmd)) return null;
+    const c = outermost(cmd);
+    // 2>&1 は出力先を決めたあとに書かないと、エラーが前の出力先に出る
+    const word = file === null ? '' : ` ${quote(file, 'path', outerQuotes(src, c))}`;
+    const dup = c.node.redirs.find((r) => r.fd === 2 && r.op === '>&');
+    const at = dup && file !== null && !/^2/.test(op) ? src.slice(0, dup.start).replace(/[ \t]+$/, '').length : c.node.end;
+    return apply(src, [{ start: at, end: at, text: ` ${op}${word}` }]);
+  }
+  function setRedirect(src, cmd, redir, file) {
+    if (!editable(cmd) || !redir.target || file === '') return null;
+    return apply(src, [{ start: redir.target.start, end: redir.target.end, text: quote(file, 'path', outerQuotes(src, cmd)) }]);
+  }
+  function removeRedirect(src, cmd, redir) {
+    return editable(cmd) ? apply(src, [cut(src, redir.start, redir.end)]) : null;
+  }
+
+  function toggleSudo(src, cmd) {
+    if (!editable(cmd)) return null;
+    const c = outermost(cmd);
+    if (c.info.name === 'sudo') {
+      const inner = c.info.nested[0];
+      return inner ? apply(src, [{ start: c.info.nameWord.start, end: inner.start, text: '' }]) : null;
+    }
+    const at = c.node.start;
+    return apply(src, [{ start: at, end: at, text: 'sudo ' }]);
+  }
+
+  root.CommandBuilder = {
+    quote, shownValue, operandsOf, specOf, outermost,
+    needsValue, addOption, removeOption, setOptionValue, removeItem,
+    setOperand, addOperand, removeOperand,
+    setName, setSub, addInner, append, removeCommand,
+    addRedirect, setRedirect, removeRedirect, toggleSudo,
+  };
+})(typeof window !== 'undefined' ? window : globalThis);

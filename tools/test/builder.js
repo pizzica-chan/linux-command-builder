@@ -1,0 +1,151 @@
+/*
+ * 「組み立てる」の書き換えを確かめる。使い方: node tools/test/builder.js
+ * 1. 辞書のすべてのオプションを加える、値を変える、消す。書き換えたあとに読み直して、そのとおりになっているかと、
+ *    消すと元のコマンドに戻るかを調べる
+ * 2. 値を引用符で囲む処理を本物の bash で、元の値に戻るか調べる
+ * 3. 決まった書き換えの結果を、書いてある答えと比べる
+ */
+'use strict';
+const { execFileSync } = require('child_process');
+require('./load.js');
+const { COMMANDS } = globalThis.CommandDict;
+const { explain } = globalThis.CommandExplain;
+const B = globalThis.CommandBuilder;
+let bad = 0;
+let count = 0;
+const fail = (what, ...rest) => { if (bad++ < 40) console.log(`違う: ${what}`, ...rest.map((x) => JSON.stringify(x))); };
+const only = (src, path) => { const e = explain(src); return e.commands.find((c) => (c.info.path.length ? c.info.sub : c.info.spec) === path) || e.commands[0]; };
+
+const SAMPLE = { num: '5', mode: '644', perm: '644', signal: 'TERM', duration: '10s', cmd: 'echo', script: 'echo hi', tailnum: '5', headnum: '5', days: '+7', minutes: '+7', fsize: '+10M', cutlist: '1,3' };
+const VALUES = ['abc', "it's", 'a b', '日本 語'];
+
+function walk(spec, prefix, done) {
+  const base = `${prefix}${spec.name}`;
+  done(spec, base);
+  if (spec.subMap) for (const s of new Set(spec.subMap.values())) walk(s, `${base} `, done);
+}
+for (const spec of new Set(COMMANDS.values())) {
+  walk(spec, '', (s, base) => {
+    if (s.style === 'test') return;
+    const src = s.style === 'find' ? 'find . -empty -delete' : s.style === 'dd' ? 'dd' : `${base} arg1`;
+    const before = only(src, s);
+    if (!before.info.spec || (before.info.sub || before.info.spec) !== s) return;
+    for (const opt of s.optList) {
+      if (s.parent && s.optMap.get(opt.names[0]) !== opt) continue;
+      const kind = opt.arg ? opt.arg.kind : '';
+      const values = !opt.arg ? [null] : SAMPLE[kind] ? [SAMPLE[kind]] : opt.arg.choices ? [opt.arg.choices[0].value] : VALUES;
+      for (const value of opt.arg && !B.needsValue(s, opt) ? [null, ...values] : values) {
+        count++;
+        const r = B.addOption(src, before, s, opt, value);
+        if (!r) { fail('加えられない', src, opt.names, value); continue; }
+        const e = explain(r.text);
+        const c = e.commands.find((x) => (x.info.sub || x.info.spec) === s);
+        const got = c && c.info.opts.filter((o) => o.opt === opt);
+        if (!c || !got.length || e.errors.length) { fail('加えたものが読めない', r.text, opt.names); continue; }
+        if (value !== null && kind !== 'cmd' && got[got.length - 1].value !== value) { fail('値が違う', r.text, got[got.length - 1].value, value); continue; }
+        if (c.info.items.some((i) => i.type === 'unknown' || i.type === 'misplaced')) { fail('知らないものができた', r.text); continue; }
+        if (value !== null && kind !== 'cmd') {
+          const next = SAMPLE[kind] || 'x y';
+          const r2 = B.setOptionValue(r.text, c, got[got.length - 1], next);
+          const e2 = r2 && explain(r2.text);
+          const g2 = e2 && e2.commands.find((x) => (x.info.sub || x.info.spec) === s).info.opts.filter((o) => o.opt === opt);
+          if (!g2 || !g2.length || g2[g2.length - 1].value !== next) fail('値を変えられない', r.text, r2 && r2.text);
+        } else if (opt.arg && opt.arg.optional && !SAMPLE[kind]) {
+          const r2 = B.setOptionValue(r.text, c, got[0], opt.arg.choices ? opt.arg.choices[0].value : 'zz');
+          const g2 = r2 && explain(r2.text).commands.find((x) => (x.info.sub || x.info.spec) === s).info.opts.filter((o) => o.opt === opt);
+          if (!g2 || !g2.length || g2[0].value === null) fail('省いた値を足せない', r.text, r2 && r2.text);
+        }
+        const back = B.removeOption(r.text, c, got);
+        if (!back || (back.text !== src && !['-empty', '-delete'].includes(opt.names[0]) && !(s.optMap.get(opt.names[0]) !== opt))) fail('消しても元に戻らない', src, r.text, back && back.text);
+      }
+    }
+  });
+}
+console.log(`オプションを加えて消す: ${count} 通り`);
+
+// ---------- 引用符 ----------
+const TRICKY = ['', 'a', 'a b', "it's", 'say "hi"', 'a$b', 'a`b', 'a\\b', '!x', "a'b\"c", '*.txt', 'a*b c', '#x', 'a;b', 'a|b', 'a&b', '(x)', '{a,b}', '~', '~/x y', '~x', '日本語', '日本　語', 'a\tb', '[a]', 'a=b', '$1.00', '%d', '-n', "'", '"', '\\', 'a\\', '<x>', '\\n', 'x{1,3}', '^a', 'こ`れ`'];
+let quotes = 0;
+for (const kind of ['pattern', 'text']) {
+  for (const v of TRICKY) {
+    if (kind === 'text' && /[$`]/.test(v)) continue; // 変数として扱うので、同じ文字には戻らない
+    if (kind === 'text' && /^~/.test(v)) continue;
+    const q = B.quote(v, kind);
+    quotes++;
+    if (q === null) { fail('引用符で囲めない', v); continue; }
+    const out = execFileSync('bash', ['-c', `printf %s ${q}`], { encoding: 'utf8', cwd: '/' });
+    if (out !== v) fail('bash で違う値になる', kind, v, q, out);
+  }
+}
+console.log(`引用符: ${quotes} 通り`);
+
+// ---------- 決まった書き換え ----------
+const act = (src, name, f) => { const e = explain(src); const c = e.commands.find((x) => x.info.name === name); const r = f(c, e, c.info.sub || c.info.spec); return r && r.text; };
+const add = (name, value = null) => (c, e, s) => B.addOption(e.src, c, s, s.optMap.get(name), value);
+const del = (name) => (c, e, s) => B.removeOption(e.src, c, c.info.opts.filter((o) => o.opt === s.optMap.get(name)));
+const val = (name, value) => (c, e, s) => { const l = c.info.opts.filter((o) => o.opt === s.optMap.get(name)); return B.setOptionValue(e.src, c, l[l.length - 1], value); };
+const arg = (k, value) => (c, e) => { const l = B.operandsOf(c.info); return l[k] ? B.setOperand(e.src, c, l[k], value) : null; };
+const put = (role, value) => (c, e) => B.addOperand(e.src, c, role, value);
+const CASES = [
+  ['ls', 'ls', add('-l'), 'ls -l'],
+  ['ls -l dir', 'ls', add('-a'), 'ls -la dir'],
+  ['ls -la dir', 'ls', del('-l'), 'ls -a dir'],
+  ['tar -czf a.tgz dir', 'tar', add('-v'), 'tar -czvf a.tgz dir'],
+  ['tar czf a.tgz dir', 'tar', add('-v'), 'tar czvf a.tgz dir'],
+  ['tar czvf a.tgz dir', 'tar', del('-f'), 'tar czv dir'],
+  ['tar czvf a.tgz dir', 'tar', val('-f', 'b c.tgz'), "tar czvf 'b c.tgz' dir"],
+  ['head -n 5 f', 'head', add('-v'), 'head -n 5 -v f'],
+  ['find . -name a -delete', 'find', add('-type', 'f'), 'find . -name a -type f -delete'],
+  ['find . -name a -delete', 'find', add('-maxdepth', '2'), 'find . -maxdepth 2 -name a -delete'],
+  ['find . -name a', 'find', add('-delete'), 'find . -name a -delete'],
+  ["find . -name '*.log' -exec rm {} +", 'find', del('-exec'), "find . -name '*.log'"],
+  ["find . -exec rm -rf {} \\; -print", 'find', del('-exec'), 'find . -print'],
+  ['find . -name a', 'find', add('-L'), 'find -L . -name a'],
+  ['find', 'find', put(0, '/var log'), "find '/var log'"],
+  ['find -name a', 'find', put(0, '/var'), 'find /var -name a'],
+  ['sudo ls /root', 'ls', add('-l'), 'sudo ls -l /root'],
+  ['sudo ls /root', 'sudo', add('-u', 'app'), 'sudo -u app ls /root'],
+  ['docker run -it ubuntu bash', 'docker', add('--rm'), 'docker run -it --rm ubuntu bash'],
+  ['docker run ubuntu ls -l', 'docker', add('-p', '8080:80'), 'docker run -p 8080:80 ubuntu ls -l'],
+  ['git log', 'git', add('--oneline'), 'git log --oneline'],
+  ['java -jar app.jar --x', 'java', add('-Xmx', '2g'), 'java -Xmx2g -jar app.jar --x'],
+  ['sed -i s/a/b/ f', 'sed', val('-i', '.bak'), 'sed -i.bak s/a/b/ f'],
+  ['sed -ne p f', 'sed', del('-n'), 'sed -e p f'],
+  ['grep foo a.txt', 'grep', arg(0, 'a b'), "grep 'a b' a.txt"],
+  ['grep foo a.txt', 'grep', arg(0, ''), "grep '' a.txt"],
+  ['grep foo a.txt', 'grep', arg(1, ''), 'grep foo'],
+  ['grep foo', 'grep', put(1, '*.log'), 'grep foo *.log'],
+  ['grep', 'grep', put(0, 'x|y'), "grep 'x|y'"],
+  ['cp a b', 'cp', put(0, 'c d'), "cp a 'c d' b"],
+  ['cat', 'cat', put(0, 'my file*.txt'), "cat 'my file'*.txt"],
+  ['cat', 'cat', put(0, '~/a b'), "cat ~/'a b'"],
+  ['cat', 'cat', put(0, '$HOME/x'), 'cat "$HOME/x"'],
+  ['cat', 'cat', put(0, '-x'), 'cat ./-x'],
+  ["sh -c 'grep foo x'", 'grep', arg(0, 'a b'), `sh -c 'grep "a b" x'`],
+  ['docker run \\\n  --rm \\\n  -it ubuntu', 'docker', del('--rm'), 'docker run \\\n  -it ubuntu'],
+  ['ls | wc -l', 'ls', (c, e) => B.removeCommand(e.src, c, e.asts), 'wc -l'],
+  ['ls | wc -l', 'wc', (c, e) => B.removeCommand(e.src, c, e.asts), 'ls'],
+  ['a && ls; b', 'ls', (c, e) => B.removeCommand(e.src, c, e.asts), 'a; b'],
+  ['ls && b', 'ls', (c, e) => B.removeCommand(e.src, c, e.asts), 'b'],
+  ['sudo ls | wc', 'ls', (c, e) => B.append(e.src, c, '|', 'sort'), 'sudo ls | sort | wc'],
+  ['a | ls && b', 'ls', (c, e) => B.append(e.src, c, ';', 'pwd'), 'a | ls; pwd && b'],
+  ['ls 2>&1 | wc', 'ls', (c, e) => B.addRedirect(e.src, c, '>', 'o p'), "ls > 'o p' 2>&1 | wc"],
+  ['ls > a', 'ls', (c, e) => B.setRedirect(e.src, c, c.node.redirs[0], 'b c'), "ls > 'b c'"],
+  ['ls > a | wc', 'ls', (c, e) => B.removeRedirect(e.src, c, c.node.redirs[0]), 'ls | wc'],
+  ['ls | wc', 'ls', (c, e) => B.toggleSudo(e.src, c), 'sudo ls | wc'],
+  ['sudo -u x ls | wc', 'ls', (c, e) => B.toggleSudo(e.src, c), 'ls | wc'],
+  ['docker compose up -d', 'docker', (c, e) => B.setSub(e.src, c, 1, 'down'), 'docker compose down -d'],
+  ['docker compose up', 'docker', (c, e) => B.setSub(e.src, c, 0, 'ps'), 'docker ps'],
+  ['git -C x', 'git', (c, e) => B.setSub(e.src, c, 0, 'status'), 'git -C x status'],
+  ['sudo -u x', 'sudo', (c, e) => B.addInner(e.src, c, 'ls'), 'sudo -u x ls'],
+  ['git log', 'git', add('--pretty', 'oneline'), 'git log --pretty=oneline'],
+  ['make', 'make', add('-j', '4'), 'make -j4'],
+  ['ps aux', 'ps', add('--forest'), 'ps aux --forest'],
+];
+for (const [src, name, f, want] of CASES) {
+  const got = act(src, name, f);
+  if (got !== want) fail('書き換え', src, got, want);
+}
+console.log(`決まった書き換え: ${CASES.length} 件`);
+console.log(bad ? `${bad} 件が違う` : 'すべて合っている');
+process.exit(bad ? 1 : 0);

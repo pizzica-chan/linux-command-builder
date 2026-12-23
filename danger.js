@@ -1,0 +1,245 @@
+/*
+ * 取り返しのつかない操作と、間違えやすい書き方を見つける。
+ *   danger   元に戻せない操作や、マシンやデータを壊すおそれがある操作
+ *   caution  気を付けたほうがよい操作
+ *   pitfall  思ったとおりに動かないことが多い書き方
+ * 本当に問題になる書き方だけを知らせる。どのコマンドにも注意が出ると、読まれなくなるため
+ */
+(function (root) {
+  'use strict';
+
+  const { C } = root.CommandValues;
+  const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh']);
+  const DEVICE = /^\/dev\/(?:sd|hd|vd|xvd|nvme|mmcblk|disk|md|mapper\/|dm-)/;
+  const SYSTEM = /^\/(?:\*|(?:bin|boot|dev|etc|home|lib|lib64|opt|proc|root|run|sbin|srv|sys|usr|var)(?:\/\*?)?)?$/;
+  const HOME = /^(?:~|\$HOME|\$\{HOME\}|"\$HOME"|"\$\{HOME\}")\/?\*?$/;
+
+  // 文の中のオプション名もコードの書体にする。ハイフンの所で行が分かれるのも防ぐ
+  const markOptions = (text) => text.replace(/\u0001[^\u0002]*\u0002|(^|[^\w-])(--?[A-Za-z0-9][\w-]*)/g, (m, before, name) => (name ? before + C(name) : m));
+
+  function check({ asts, src, cron, commands, infoOf }) {
+    const out = [];
+    const add = (level, node, message) => {
+      const text = markOptions(message);
+      if (!out.some((w) => w.text === text)) out.push({ level, text, start: node.start, end: node.end, detached: Boolean(node.detached) });
+    };
+
+    for (const c of commands) {
+      const { info, node } = c;
+      if (c.detached) node.detached = true;
+      const at = { start: node.start, end: node.end, detached: c.detached };
+      const has = (...keys) => info.opts.some((o) => keys.some((k) => o.name === k || o.opt.names.includes(k)));
+      const words = info.operands.map((o) => o.word);
+      const sub = info.path.map((s) => s.name).join(' ');
+      const name = info.name;
+      const viaXargs = c.parent && c.parent.info.name === 'xargs';
+
+      if (name === 'rm') {
+        const deep = has('-r');
+        for (const w of words) {
+          const t = w.text;
+          if (deep && SYSTEM.test(w.value) && !w.dynamic) add('danger', w, `${C(t)} は、システムが使っている大事な場所です。中身ごと消すと、マシンが動かなくなります${w.value === '/' && !has('--no-preserve-root') ? '（GNU の rm は、/ だけは --no-preserve-root を付けないと消しません）' : ''}`);
+          else if (deep && HOME.test(t)) add('danger', w, 'ホームディレクトリを中身ごと消します。自分のファイルがすべてなくなります');
+          else if (deep && /^"?\$\{?[A-Za-z_]\w*\}?"?\/["*]*/.test(t) && !/:\?/.test(t)) add('danger', w, `変数が空だと、${C(t)} は / から始まる場所になり、関係のないファイルまで消します。${C('${変数:?}')} と書くと、空のときに止まります`);
+          else if (deep && /^(?:\.|\.\/|\*|\.\/\*)$/.test(w.value) && !w.quoted) add('danger', w, '今いるディレクトリの中身をすべて消します。先に pwd と ls で、場所と中身を確かめてください');
+        }
+        const pure = words.filter((w) => w.value !== '{}');
+        if (!out.some((w) => w.level === 'danger')) {
+          if (deep) add('danger', at, `ディレクトリを中身ごと消します。ごみ箱には入らず、元に戻せません${pure.length ? '。先に ls で、消えるものを確かめてください' : ''}`);
+          else if (viaXargs || (c.parent && c.parent.info.name === 'find')) add('danger', at, 'まとめて消します。元に戻せません。先に rm を ls に変えて、対象を確かめてください');
+          else add('caution', at, '消したファイルはごみ箱に入らず、元に戻せません');
+        }
+      }
+
+      if (name === 'find') {
+        const i = info.opts.findIndex((o) => o.key === '-delete');
+        if (i >= 0) {
+          const after = info.opts.slice(i + 1).find((o) => /^-(?:i?name|type|[mca]?(?:time|min)|size|i?path|i?regex|user|group|perm|newer|empty)$/.test(o.key));
+          const before = info.opts.slice(0, i).some((o) => /^-(?:i?name|type|[mca](?:time|min)|size|i?path|i?regex|user|group|perm|newer|empty|nouser|links|samefile)$/.test(o.key));
+          if (after) add('danger', info.opts[i], `-delete より後ろの条件（${C(after.name)}）は、消したあとに調べるので働きません。-delete は最後に書いてください`);
+          else if (!before) add('danger', info.opts[i], '条件がないので、中身をすべて消します');
+          else add('danger', info.opts[i], '見つけたものを消します。元に戻せません。先に -delete を外して、対象を確かめてください');
+        }
+        for (const o of info.opts) {
+          if (/^-i?name$|^-i?path$/.test(o.key) && o.valueWord && o.valueWord.glob) add('pitfall', o.valueSpan, `パターンを引用符で囲んでいないので、今いるディレクトリに合うファイルがあると、find に渡る前に置き換わります。${C(`${o.name} '${o.value}'`)} と書いてください`);
+          if (o.noEnd) add('pitfall', o, `${C(o.name)} の終わりの印がありません。${C('\\;')} か ${C('{} +')} で終えてください`);
+          if (/^-(?:mtime|atime|ctime|size)$/.test(o.key) && o.key === '-size' && /^-1[kMG]$/.test(o.value || '')) add('pitfall', o, `大きさは単位に切り上げてから比べるので、${C(`-size ${o.value}`)} は空のファイルだけに合います。小さいファイルを探すなら、${C('-size -1048576c')} のようにバイトで書いてください`);
+        }
+      }
+
+      if (name === 'dd') {
+        const of = info.opts.find((o) => o.key === 'of');
+        if (of && DEVICE.test(of.value)) add('danger', of, `ディスク ${C(of.valueText)} に直接書き込みます。中のデータはすべて失われます。lsblk で、相手が正しいか確かめてください`);
+      }
+      if (/^mkfs(?:\.|$)|^mkswap$/.test(name || '') && !has('-n')) add('danger', at, 'ディスクの中のデータはすべて失われます。lsblk で、相手が正しいか確かめてください');
+      if (name === 'wipefs' && has('-a') && !has('-n')) add('danger', at, 'ファイルシステムの印が消えて、中のデータを読めなくなります');
+      if (name === 'shred') add('danger', at, '中身を上書きするので、元に戻せません');
+      if (name === 'fdisk' && !has('-l') && words.length) add('caution', at, 'パーティションを変えると、中のデータを失うことがあります');
+      if (name === 'truncate') add('caution', at, '縮めた分の中身は元に戻せません');
+
+      if ((name === 'chmod' || name === 'chown') && has('-R')) {
+        const t = info.operands.filter((o) => o.role && o.role.name === '対象').find((o) => SYSTEM.test(o.word.value) && !o.word.dynamic);
+        if (t) add('danger', t, `${C(t.word.text)} の中身すべての${name === 'chmod' ? '権限' : '所有者'}が変わり、マシンが動かなくなることがあります。元の状態には、簡単には戻せません`);
+      }
+      if (name === 'chmod') {
+        const m = info.operands.find((o) => o.role && o.role.name === '権限');
+        if (m && /^0?[0-7]?777$|^(?:a|ugo)?[+=]rwx$/.test(m.word.value)) add('caution', m, '誰でも書き換えられるようになります。必要な人だけに権限を付けるほうが安全です');
+      }
+
+      if (name === 'git') {
+        const h = (k) => has(k);
+        if (sub === 'reset' && h('--hard')) add('danger', at, '作業中の変更（コミットしていないもの）は消えて、元に戻せません');
+        if (sub === 'clean' && (h('-f') || h('-i')) && !h('-n')) add('danger', at, '管理していないファイルを消します。元に戻せません。先に -n を付けて、消えるものを確かめてください');
+        if (sub === 'push' && h('-f')) add('danger', at, 'リモートの履歴を置き換えます。ほかの人のコミットが消えることがあります。--force-with-lease のほうが安全です');
+        if (sub === 'push' && h('--mirror')) add('danger', at, '手元にないブランチやタグはリモートから消えます');
+        if (sub === 'branch' && h('-D')) add('caution', at, '合流していないコミットがあっても、ブランチを消します');
+        if (sub === 'restore' && (!h('-S') || h('-W')) && !h('-p')) add('caution', at, '作業中の変更を捨てます。元に戻せません');
+        if (sub === 'checkout' && (info.afterDash !== null || (words[0] && words[0].value === '.') || h('-f'))) add('caution', at, '作業中の変更を捨てます。元に戻せません');
+        if (sub === 'stash drop' || sub === 'stash clear') add('caution', at, 'よけておいた変更は元に戻しにくくなります');
+      }
+
+      if (name === 'docker') {
+        if (/^(?:system|volume|image|container|network) prune$/.test(sub)) add(has('--volumes') || sub === 'volume prune' ? 'danger' : 'caution', at, has('--volumes') || sub === 'volume prune' ? '使っていないボリュームの中のデータも消えて、元に戻せません' : '使っていないものをまとめて消します');
+        if (sub === 'volume rm') add('danger', at, 'ボリュームの中のデータは元に戻せません');
+        if (sub === 'compose down' && has('-v')) add('danger', at, 'ボリュームの中のデータ（データベースの中身など）も消えて、元に戻せません');
+        if (/run$/.test(sub) && has('--privileged')) add('caution', at, 'コンテナから、ホストのほとんどすべてを操作できるようになります');
+      }
+
+      if (name === 'redis-cli') {
+        const cmd = words[0] ? words[0].value.toUpperCase() : '';
+        if (cmd === 'FLUSHALL' || cmd === 'FLUSHDB') add('danger', words[0], `${cmd === 'FLUSHALL' ? 'すべてのデータベース' : 'つないだデータベース'}のキーがすべて消えます。元に戻せません`);
+        if (cmd === 'KEYS') add('caution', words[0], `キーが多いと、調べ終わるまで Redis がほかの処理を受け付けなくなります。--scan のほうが安全です`);
+        if (has('-a')) add('caution', at, 'パスワードをコマンドに書くと、履歴に残り、同じマシンのほかの人から見えることがあります。環境変数 REDISCLI_AUTH で渡すほうが安全です');
+      }
+      if (name === 'mysql') {
+        const e = info.opts.find((o) => o.key === '-e' && o.value);
+        const m = e && /\b(drop\s+(?:database|schema|table)|truncate)\b/i.exec(e.value);
+        if (m) add('danger', e, `${C(m[1].replace(/\s+/g, ' ').toUpperCase())} で消したデータは元に戻せません`);
+        else if (e && /\b(?:delete\s+from|update)\b/i.test(e.value) && !/\bwhere\b|\blimit\b/i.test(e.value)) add('danger', e, 'WHERE がないので、テーブルのすべての行が対象になります');
+      }
+
+      if (name === 'crontab' && has('-r')) add('danger', at, has('-u') ? 'そのユーザーの cron の予定がすべて消えます。先に crontab -l で控えを取ってください' : 'cron の予定がすべて消えます。先に crontab -l で控えを取ってください（-e と打ち間違えやすいので、気を付けてください）');
+      if (name === 'userdel' && has('-r')) add('danger', at, 'ホームディレクトリの中身も消えて、元に戻せません');
+      if (name === 'usermod' && has('-G') && !has('-a') && !has('-r')) add('danger', at, '-a がないので、書いていないグループ（sudo など）から外れます。加えるだけなら -aG と書いてください');
+      if ((name === 'kill' || name === 'pkill' || name === 'killall') && info.signal && /^(?:9|(?:SIG)?KILL)$/i.test(info.signal)) add('caution', at, 'プログラムは後始末をせずに終わります。先に、番号なしの kill（TERM）を試してください');
+      if (name === 'kill' && words.some((w) => w.value === '-1')) add('danger', at, '自分が止められるプロセスのすべてに、シグナルを送ります');
+      if (/^(?:shutdown|reboot|poweroff|halt)$/.test(name || '') && !has('-c') && !has('-k')) add('caution', at, 'マシンが止まるか、再起動します。使っている人がいないか確かめてください');
+      if (name === 'systemctl' && /^(?:poweroff|reboot)$/.test(sub)) add('caution', at, 'マシンが止まるか、再起動します。使っている人がいないか確かめてください');
+      if (name === 'systemctl' && /^(?:stop|disable|mask)$/.test(sub) && words.some((w) => /^(?:sshd?|network|NetworkManager|systemd-networkd|firewalld)(?:\.service)?$/.test(w.value))) add('danger', at, '離れた所からつないでいると、つながらなくなることがあります');
+      if ((name === 'iptables' || name === 'ip6tables') && (has('-F') || has('-P'))) add('danger', at, '離れた所からつないでいると、つながらなくなることがあります');
+      if (name === 'rsync' && info.opts.some((o) => /^--delete/.test(o.name)) && !has('-n')) add('caution', at, 'コピー元にないファイルはコピー先から消えます。先に -n を付けて、何が消えるか確かめてください');
+      if (name === 'zip' && has('-m')) add('caution', at, 'まとめたあとで、元のファイルを消します');
+      if (name === 'curl' && has('-k')) add('caution', at, 'サーバーの証明書を確かめないので、相手が偽物でも気づけません');
+      if (name === 'wget' && has('--no-check-certificate')) add('caution', at, 'サーバーの証明書を確かめないので、相手が偽物でも気づけません');
+      if ((name === 'curl' && info.opts.some((o) => o.key === '-u' && /:./.test(o.value || ''))) || (name === 'wget' && has('--password')) || (name === 'docker' && sub === 'login' && has('-p')) || ((name === 'zip' || name === 'unzip') && has('-P')) || (/^mysql/.test(name || '') && info.opts.some((o) => o.key === '-p' && o.value))) add('caution', at, 'パスワードをコマンドに書くと、履歴に残り、同じマシンのほかの人から見えることがあります');
+      if (name === 'sed' && info.opts.some((o) => o.key === '-i' && !o.value) && !viaXargs) add('caution', at, `ファイルを直接書き換えます。${C('-i.bak')} と書くと、元のファイルを残せます`);
+      if (name === 'dnf' || name === 'yum' || name === 'apt' || name === 'apt-get') {
+        if (/^(?:purge|autoremove|remove)$/.test(sub)) add('caution', at, '一緒に消えるパッケージの一覧を確かめてから進めてください');
+      }
+
+      // ---------- 間違えやすい書き方 ----------
+
+      if (name === 'tar' && info.oldStyle === undefined) {
+        const f = info.opts.find((o) => o.key === '-f');
+        if (f && f.attached && /^[a-zA-Z]{1,4}$/.test(f.value)) add('pitfall', f, `-f のすぐあとの ${C(f.value)} がファイルの名前として扱われます。f はまとまりの最後に書いてください`);
+      }
+      if (name === 'tar' && info.spec && !info.spec.needOne.some((k) => has(k)) && !info.items.some((i) => i.type === 'unknown')) add('pitfall', at, 'することを決めるオプション（作る c、取り出す x、一覧の t など）がありません');
+      if (name === 'grep' || name === 'egrep') {
+        const p = info.operands.find((o) => o.role && o.role.name === 'パターン');
+        if (p && /^\*/.test(p.word.value) && !has('-F')) add('pitfall', p, `grep のパターンは正規表現なので、先頭の ${C('*')} は「何文字でも」の意味になりません。その文字を含む行を探すなら、${C(p.word.value.replace(/^\*|\*$/g, '') || '文字')} だけで合います`);
+        if (p && p.word.glob && !p.word.quoted) add('pitfall', p, 'パターンを引用符で囲んでいないので、今いるディレクトリに合うファイルがあると、grep に渡る前に置き換わります');
+        if (p && !has('-E', '-P', '-F') && name === 'grep' && /[^\\][+|]|[^\\]\{\d/.test(p.word.value) && !/\\[|+]/.test(p.word.value)) add('pitfall', p, `${C('+')} や ${C('|')} を「1 回以上」や「または」の意味で使うには、-E を付けます`);
+      }
+      if (name === 'tr') for (const o of info.operands) if (/^\[(?!:)[^\]]+\]$/.test(o.word.value) && info.operands.length < 2) add('pitfall', o, `tr では範囲を [ ] で囲みません。このままだと、${C('[')} と ${C(']')} の文字も対象になります`);
+      if (name === 'xargs' && c.prev && c.prev.info.name === 'find' && !has('-0') && !has('-d')) add('pitfall', at, `名前に空白のあるファイルが別々に分かれて渡されます。find に -print0、xargs に -0 を付けてください`);
+      if (info.spec && info.spec.plusOperand === true && words[0] && /^%/.test(words[0].value)) add('pitfall', words[0], `形の前に + が要ります。${C(`+${words[0].text}`)} と書いてください`);
+
+      // sudo echo … > /etc/file
+      if (name === 'sudo') {
+        const r = node.redirs.find((x) => /^>/.test(x.op) && x.target && /^\/(?:etc|usr|var|root|boot|opt|lib|sys|proc)\b/.test(x.target.value));
+        if (r) add('pitfall', r, `ファイルに書き込むのは sudo の中ではなく、今のシェルです。権限が足りずに失敗します。${C(`… | sudo tee ${r.op === '>>' ? '-a ' : ''}${r.target.text}`)} を使ってください`);
+      }
+      // x = 1
+      if (info.nameWord && !info.spec && node.words[1] && node.words[1].value === '=' && /^[A-Za-z_]\w*$/.test(info.nameWord.value)) add('pitfall', at, `変数に値を入れるときは、= の前後に空白を入れません。${C(`${info.nameWord.value}=${node.words[2] ? node.words[2].text : ''}`)} と書いてください`);
+      if (info.nameWord && /^\$[A-Za-z_]\w*=/.test(info.nameWord.text)) add('pitfall', info.nameWord, `変数に値を入れるときは、名前の前に $ を付けません。${C(info.nameWord.text.slice(1))} と書いてください`);
+
+      // 出力先が、読んでいるファイルと同じ
+      for (const r of node.redirs) {
+        if (!/^(?:>|>\||&>)$/.test(r.op) || !r.target) continue;
+        if (DEVICE.test(r.target.value)) add('danger', r, `ディスク ${C(r.target.text)} に直接書き込みます。中のデータは失われます`);
+        const same = c.group || [];
+        if (r.target.value !== '/dev/null' && !r.target.dynamic && same.some((x) => x.info.operands.some((o) => o.word.value === r.target.value) || x.node.redirs.some((q) => q.op === '<' && q.target && q.target.value === r.target.value)) && !/^(?:echo|printf)$/.test(name)) add('danger', r, `読む前に ${C(r.target.text)} の中身が空になります。別の名前に書き出してから、置き換えてください`);
+      }
+      // 2>&1 の順番
+      const both = node.redirs.findIndex((r) => r.op === '>&' && r.fd === 2 && r.target && r.target.value === '1');
+      const file = node.redirs.findIndex((r) => /^>>?$/.test(r.op) && (r.fd === null || r.fd === 1));
+      if (both >= 0 && file > both) add('pitfall', node.redirs[both], `順番が逆なので、エラーはファイルに入りません。${C('> ファイル 2>&1')} の順に書いてください`);
+
+      if (/^\\?(?:sh|bash|zsh|dash|ksh)$/.test(name || '') && !words.length && !has('-c')) {
+        const from = c.pipedFrom;
+        if (from && /^(?:curl|wget)$/.test(from)) add('danger', at, 'ダウンロードしたものを中身を見ないでそのまま実行します。先にファイルに保存して、中身を確かめてください');
+      }
+    }
+
+    // フォーク爆弾
+    for (const a of asts) root.ShellParse.eachFunction(a, (f) => {
+      const n = f.name && f.name.value;
+      let calls = 0;
+      root.ShellParse.eachSimple(f.body, (s) => { const i = infoOf(s); if (i.nameWord && i.nameWord.value === n) calls++; });
+      if (n && calls >= 2) add('danger', f, '自分自身を呼び続ける関数です。動かすと、プロセスが増え続けて、マシンが動かなくなります');
+    });
+    // for x in $(ls)
+    walkFor(asts, (f) => {
+      for (const w of f.words || []) for (const p of w.parts) if (p.type === 'command' && p.body) root.ShellParse.eachSimple(p.body, (s) => { const i = infoOf(s); if (i.name === 'ls') add('pitfall', w, `名前に空白のあるファイルが別々に分かれます。${C('for f in *')} のように、パターンを直接書いてください`); });
+    });
+
+    // crontab の % は改行になる
+    if (cron) {
+      for (const x of cron) {
+        if (!x.cron) continue;
+        const end = src.indexOf('\n', x.start) < 0 ? src.length : src.indexOf('\n', x.start);
+        const m = /(?:^|[^\\])%/.exec(src.slice(x.start + x.cron.cmdStart, end));
+        if (m) { const p = x.start + x.cron.cmdStart + m.index + m[0].length - 1; add('pitfall', { start: p, end: p + 1 }, `cron の行では ${C('%')} が改行に変わります。${C('\\%')} と書いてください`); }
+      }
+    }
+
+    // 全角の文字の混ざり込み
+    const wide = findWide(src);
+    if (wide.length) out.unshift({ level: 'pitfall', text: `全角の記号や空白（${[...new Set(wide.map((w) => (w.ch === '\u3000' ? '全角の空白' : w.ch)))].slice(0, 5).map((x) => (x === '全角の空白' ? x : C(x))).join('、')}）が混ざっています。シェルは、半角の記号とは別の文字として扱います`, start: wide[0].start, end: wide[0].end, fix: 'wide' });
+
+    const order = { danger: 0, caution: 1, pitfall: 2 };
+    return out.sort((a, b) => order[a.level] - order[b.level]);
+  }
+
+  // 文章からコピーしたり、スマートフォンで打ったりすると入りやすい、全角や飾りの記号
+  const WIDE = { '\u3000': ' ', '\u00a0': ' ', '“': '"', '”': '"', '„': '"', '‘': "'", '’': "'", '＂': '"', '＇': "'", '–': '-', '—': '--', '−': '-', '－': '-', '｜': '|', '＞': '>', '＜': '<', '＆': '&', '；': ';', '＄': '$', '／': '/', '＊': '*', '～': '~', '（': '(', '）': ')', '＝': '=', '．': '.' };
+  function findWide(src) {
+    const list = [];
+    let q = '';
+    for (let i = 0; i < src.length; i++) {
+      const c = src[i];
+      if (q) { if (c === q && !(q === '"' && src[i - 1] === '\\')) q = ''; continue; }
+      if (c === '\\') { i++; continue; }
+      if (c === "'" || c === '"') { q = c; continue; }
+      if (c === '#' && (i === 0 || /\s/.test(src[i - 1]))) { while (i < src.length && src[i] !== '\n') i++; continue; }
+      if (WIDE[c]) list.push({ ch: c, start: i, end: i + 1 });
+    }
+    return list;
+  }
+  function fixWide(src) {
+    let out = '';
+    let at = 0;
+    for (const w of findWide(src)) { out += src.slice(at, w.start) + WIDE[w.ch]; at = w.end; }
+    return out + src.slice(at);
+  }
+
+  function walk(node, type, fn) {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) { node.forEach((x) => walk(x, type, fn)); return; }
+    if (node.type === type) fn(node);
+    for (const k of ['items', 'node', 'cmds', 'body', 'clauses', 'cond', 'otherwise', 'words', 'parts']) if (node[k] && typeof node[k] === 'object') walk(node[k], type, fn);
+  }
+  const walkFor = (ast, fn) => walk(ast, 'for', fn);
+
+  root.CommandDanger = { check, findWide, fixWide, SHELLS };
+})(typeof window !== 'undefined' ? window : globalThis);

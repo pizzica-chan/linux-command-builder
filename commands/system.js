@@ -1,0 +1,707 @@
+/* プロセス、サービス、ユーザー、ディスク、ソフトウェアの導入のコマンド。書き方は base.js を参照 */
+(function (root) {
+  'use strict';
+  const { add } = root.CommandDict;
+
+  // ---------- プロセスとメモリ ----------
+
+  add('ps', {
+    cat: 'process',
+    style: 'ps',
+    sum: '動いているプロセスの一覧を表示する',
+    args: '',
+    opts: `
+      * a | ほかのユーザーのプロセスも表示する（端末から動かしたもの。- を付けない書き方）
+      * u | ユーザー、CPU やメモリの使用率なども表示する（- を付けない書き方）
+      * x | 端末につながっていないプロセスも表示する（- を付けない書き方）
+      * -e -A | すべてのプロセスを表示する
+      * -f | 親プロセスの番号や、コマンドの引数なども表示する
+      * f | 親子の関係を、木の形で表示する（- を付けない書き方）
+      * -u -U U --user =ユーザー | ユーザー {v} のプロセスだけを表示する
+      * -p p --pid =番号 | 番号が {v} のプロセスだけを表示する
+      * -o o --format =項目 | 表示する項目を {v} にする
+      * --sort =項目 | {v} の順に並べる（- を付けると大きい順）
+      -C =コマンド | 名前が {v} のコマンドのプロセスだけを表示する
+      -l | 優先度や状態などを含む、長い形で表示する
+      -F | -f より多くの項目を表示する
+      -H | 親子の関係を字下げで表示する
+      -L | スレッドも表示する
+      -T | この端末のプロセスをスレッドごとに表示する
+      -a | 端末から動かしたプロセスを表示する（セッションの先頭のものは除く）
+      -d | セッションの先頭のもの以外の、すべてのプロセスを表示する
+      -w w | 幅を広げて表示する（2 つ付けると、長さの制限がなくなる）
+      -t t --tty =端末 | 端末 {v} のプロセスだけを表示する
+      l | 優先度や状態などを含む、長い形で表示する（- を付けない書き方）
+      e | コマンドのあとに、環境変数も表示する（- を付けない書き方）
+      --ppid =番号 | 親プロセスの番号が {v} のプロセスだけを表示する
+      --forest | 親子の関係を木の形で表示する
+      --no-headers --no-heading | 見出しの行を表示しない
+      -h | 見出しの行を表示しない
+    `,
+    say: (x) => {
+      const all = x.has('-e') || (x.has('a') && x.has('x'));
+      const SORT = { '%mem': 'メモリの使用率', pmem: 'メモリの使用率', '%cpu': 'CPU の使用率', pcpu: 'CPU の使用率', rss: 'メモリの使用量', time: '使った CPU の時間', pid: 'プロセスの番号', etime: '動いている時間', vsz: '仮想メモリの量' };
+      const by = /^([-+]?)([%\w]+)$/.exec(x.raw('--sort'));
+      const sort = !x.has('--sort') ? '' : by && SORT[by[2]] ? `、${SORT[by[2]]}の${by[1] === '-' ? '大きい' : '小さい'}順に` : `、${x.val('--sort')} の順に`;
+      const who = x.has('-p') ? `番号が ${x.val('-p')} の` : x.has('-u') ? `${x.val('-u')} の` : x.has('-C') ? `${x.val('-C')} の` : all ? 'すべての' : '';
+      const how = x.has('u') ? '、CPU やメモリの使用率付きで' : x.has('-f', '-F') ? '、詳しい情報付きで' : x.has('-o') ? `、${x.val('-o')} の項目で` : '';
+      return `動いている${who}プロセスの一覧を${how}${sort}表示する`;
+    },
+  });
+  add('top', {
+    cat: 'process',
+    sum: 'CPU やメモリを使っているプロセスを表示を更新しながら見る（q で終わる）',
+    args: '',
+    opts: `
+      * -b | 画面を書き換えずに、結果を順に出力する（ファイルやほかのコマンドに渡すとき）
+      * -n =回数:num | {v} 回表示したら終わる
+      * -d =秒数:num | {v} 秒ごとに更新する
+      * -u -U =ユーザー | ユーザー {v} のプロセスだけを表示する
+      * -p =番号 | 番号が {v} のプロセスだけを表示する
+      -o =項目 | {v} の順に並べる
+      -c | コマンドの引数まで含めた全体を表示する
+      -H | スレッドごとに表示する
+      -i | 動いていないプロセスを表示しない
+    `,
+  });
+  add('pgrep', {
+    cat: 'process',
+    sum: '名前などの条件に合うプロセスの番号を表示する',
+    args: 'パターン:pattern?',
+    opts: `
+      * -f --full | 名前だけでなく、引数まで含めた全体を調べる
+      * -l --list-name | プロセスの名前も表示する
+      * -a --list-full | 引数まで含めた全体も表示する
+      * -u --euid =ユーザー | ユーザー {v} のプロセスだけを対象にする
+      -c --count | 合ったプロセスの数を表示する
+      -n --newest | いちばん新しいものだけを選ぶ
+      -o --oldest | いちばん古いものだけを選ぶ
+      -v --inverse | 合わないものを選ぶ
+      -x --exact | 名前全体が合うものだけを選ぶ
+      -i --ignore-case | 大文字と小文字を区別しない
+      -P --parent =番号 | 親プロセスの番号が {v} のものだけを対象にする
+    `,
+  });
+  add('pkill', {
+    cat: 'process',
+    sum: '名前などの条件に合うプロセスに、シグナルを送る（指定しないと終了を求める）',
+    args: 'パターン:pattern?',
+    signal: true,
+    opts: `
+      * -f --full | 名前だけでなく、引数まで含めた全体を調べる
+      * -u --euid =ユーザー | ユーザー {v} のプロセスだけを対象にする
+      * -x --exact | 名前全体が合うものだけを選ぶ
+      --signal =シグナル:signal | {v} のシグナルを送る
+      -e --echo | シグナルを送ったものを表示する
+      -n --newest | いちばん新しいものだけを選ぶ
+      -o --oldest | いちばん古いものだけを選ぶ
+      -i --ignore-case | 大文字と小文字を区別しない
+      -c --count | 合ったプロセスの数を表示する
+      -P --parent =番号 | 親プロセスの番号が {v} のものだけを対象にする
+      -t --terminal =端末 | 端末 {v} のプロセスだけを対象にする
+    `,
+    say: (x) => `${x.has('-f') ? '引数まで含めた全体' : '名前'}が ${x.arg(0) || '条件'} に合うプロセスに、${x.signal || '終了を求めるシグナル（TERM）'}を送る`,
+  });
+  add('kill', {
+    cat: 'process',
+    sum: 'プロセスにシグナルを送る（指定しないと終了を求める）',
+    args: 'プロセスの番号*',
+    signal: true,
+    opts: `
+      * -s --signal =シグナル:signal | {v} のシグナルを送る
+      * -l --list [=シグナル] | シグナルの名前の一覧を表示する
+      -L --table | シグナルの名前と番号の一覧を表示する
+    `,
+    say: (x) => (x.has('-l', '-L') ? 'シグナルの名前を表示する' : `プロセス ${x.join(x.args)} に、${x.signal || '終了を求めるシグナル（TERM）'}を送る`),
+  });
+  add('killall', {
+    cat: 'process',
+    sum: '名前が同じプロセスのすべてに、シグナルを送る（指定しないと終了を求める）',
+    args: '名前+',
+    signal: true,
+    opts: `
+      * -s --signal =シグナル:signal | {v} のシグナルを送る
+      * -i --interactive | 1 つずつ確認する
+      * -u --user =ユーザー | ユーザー {v} のプロセスだけを対象にする
+      * -w --wait | すべて終わるまで待つ
+      -I --ignore-case | 大文字と小文字を区別しない
+      -r --regexp | 名前を拡張正規表現として扱う
+      -e --exact | とても長い名前では完全に同じものだけを選ぶ
+      -q --quiet | 見つからなくても何も表示しない
+      -v --verbose | シグナルを送れたかどうかを表示する
+    `,
+    say: (x) => `名前が ${x.join(x.args) || '指定したもの'} のプロセスのすべてに、${x.signal || '終了を求めるシグナル（TERM）'}を送る`,
+  });
+  add('nohup', { cat: 'process', sum: 'ログアウトしても終わらないようにして、コマンドを実行する', style: 'posix', nest: 0, args: '実行するコマンド:cmd', opts: '', say: () => 'ログアウトしても終わらないようにして、次のコマンドを実行する（出力先が端末なら、nohup.out に書き足す）' });
+  add('nice', { cat: 'process', sum: '優先度を変えて、コマンドを実行する', style: 'posix', nest: 0, args: '実行するコマンド:cmd', opts: '* -n --adjustment =値:num | 優先度の値に {v} を足す（指定しないと 10。大きいほど、ほかのプロセスに譲る）' });
+  add('ionice', { cat: 'process', sum: 'ディスクの読み書きの優先度を変えて、コマンドを実行する', style: 'posix', nest: 0, args: '実行するコマンド:cmd', opts: '* -c --class =種類{0:指定なし;1:最優先;2:できるだけ;3:ほかが使っていないときだけ} | 優先度の種類を {v} にする\n* -n --classdata =値:num | 種類の中での優先度を {v} にする（0 から 7。小さいほど優先）\n-p --pid =番号 | コマンドを実行する代わりに、動いているプロセス {v} の優先度を変える' });
+  add('timeout', {
+    cat: 'process',
+    sum: '決まった時間を過ぎたら終わらせることにして、コマンドを実行する',
+    style: 'posix',
+    nest: 1,
+    args: '時間:duration 実行するコマンド:cmd',
+    opts: `
+      * -s --signal =シグナル:signal | 時間を過ぎたら {v} のシグナルを送る（指定しないと TERM）
+      * -k --kill-after =時間:duration | 最初のシグナルから {v}たっても動いていたら、KILL シグナルも送る
+      --preserve-status | 時間を過ぎたときも、コマンドの終了コードを返す
+      --foreground | コマンドが端末から入力を読めるようにする
+      -v --verbose | 時間を過ぎてシグナルを送ったとき、そのことを知らせる
+    `,
+    say: (x) => `${x.role('時間')[0] || '決まった時間'}（単位がなければ秒）を過ぎたら終わらせることにして、次のコマンドを実行する`,
+  });
+  add('watch', {
+    cat: 'process',
+    sum: '同じコマンドを繰り返し実行して、結果を画面に表示し続ける（Ctrl+C で終わる）',
+    style: 'posix',
+    nest: 0,
+    // watch は引数をつなげて sh -c に渡す
+    nestString: true,
+    args: '実行するコマンド:cmd',
+    opts: `
+      * -n --interval =秒数:num | {v} 秒ごとに実行する（指定しないと 2 秒）
+      * -d --differences [=permanent] | 前の結果と違う所を目立たせる
+      * -t --no-title | 上の見出しを表示しない
+      -g --chgexit | 結果が変わったら終わる
+      -e --errexit | コマンドが失敗したら、キーを押すまで止まって、そのあと終わる
+      -b --beep | コマンドが失敗したら、音を鳴らす
+      -c --color | 色を付ける制御文字を色として表示する
+      -x --exec | sh -c を使わずに、コマンドを直接実行する
+    `,
+    say: (x) => `次のコマンドを ${x.val('-n') || '2'} 秒ごとに実行して、結果を画面に表示し続ける（Ctrl+C で終わる）`,
+  });
+  add('time', {
+    cat: 'process',
+    sum: 'コマンドを実行して、かかった時間を表示する',
+    style: 'posix',
+    nest: 0,
+    args: '実行するコマンド:cmd',
+    noman: true,
+    opts: '* -p | POSIX の決まった形で表示する',
+  });
+  add('free', {
+    cat: 'process',
+    sum: 'メモリの使用量と空きを表示する',
+    args: '',
+    opts: `
+      * -h --human | 1.5Gi のような読みやすい単位で表示する
+      * -m --mebi | MiB 単位で表示する
+      * -g --gibi | GiB 単位で表示する
+      * -s --seconds =秒数:num | {v} 秒ごとに表示し続ける
+      -c --count =回数:num | {v} 回表示したら終わる
+      -t --total | 合計の行も表示する
+      -w --wide | 項目を分けて、幅を広く表示する
+      -k --kibi | KiB 単位で表示する（指定しないときと同じ）
+      -b --bytes | バイト単位で表示する
+    `,
+  });
+  add('uptime', { cat: 'process', sum: '起動してからの時間と、負荷の平均を表示する', args: '', opts: '* -p --pretty | 起動してからの時間だけを読みやすい形で表示する\n* -s --since | 起動した日時を表示する' });
+  add('vmstat', { cat: 'process', sum: 'メモリ、ディスク、CPU の様子を表示する', args: '間隔の秒数:num? 回数:num?', opts: '* -S --unit =単位 | {v} の単位で表示する（m や M など）\n-a --active | 使っているメモリと、使っていないメモリの量を表示する\n-d --disk | ディスクの統計を表示する\n-s --stats | いろいろな数の一覧を表示する\n-w --wide | 幅を広く表示する\n-t --timestamp | 日時も表示する' });
+  add('lsof', {
+    cat: 'process',
+    sum: '開いているファイルやポートと、それを使っているプロセスを表示する',
+    args: 'ファイル:path*',
+    shortOptional: ['-i', '-s'],
+    opts: `
+      * -i [=条件] | ネットワークの接続を表示する（:80 のように続けて書くと、そのポートだけ）
+      * -p =番号 | 番号が {v} のプロセスだけを表示する
+      * -u =ユーザー | ユーザー {v} が開いているものだけを表示する
+      * -c =文字 | コマンドの名前が {v} で始まるものだけを表示する
+      * -P | ポートを名前（http など）に変えず、番号で表示する
+      * -n | IP アドレスをホスト名に変えない（速くなる）
+      * -t | プロセスの番号だけを表示する（kill に渡すとき）
+      -a | 条件をすべて満たすものだけを表示する（付けないと、どれかを満たすもの）
+      +D =場所:path | ディレクトリ {v} の中をすべてたどって調べる
+      +d =場所:path | ディレクトリ {v} のすぐ下を調べる
+      -s [=形] | 大きさを表示する。TCP:LISTEN のように続けて書くと、その状態の接続だけを表示する
+    `,
+  });
+  add('fuser', { cat: 'process', sum: 'ファイルやポートを使っているプロセスの番号を表示する', args: 'ファイルか番号/tcp:path+', signal: true, opts: '* -k --kill | 使っているプロセスを終わらせる\n* -v --verbose | ユーザーやコマンドの名前も表示する\n* -n --namespace =種類{file:ファイル;tcp:TCP のポート;udp:UDP のポート} | 引数を {v} として扱う\n* -m --mount | そのファイルシステムにあるファイルを使っている、すべてのプロセスを表示する\n-i --interactive | -k のとき、1 つずつ確認する\n-u --user | ユーザーの名前も表示する' });
+  add('jobs', { cat: 'process', builtin: true, sum: 'このシェルから動かした、裏で動いているものと止めているものの一覧を表示する', args: '', opts: '* -l | プロセスの番号も表示する\n-p | プロセスの番号だけを表示する\n-r | 動いているものだけを表示する\n-s | 止めているものだけを表示する' });
+  add('fg', { cat: 'process', builtin: true, sum: '裏で動いているものや止めているものを、手前（端末で操作できる状態）で動かす', args: 'ジョブ?', opts: '' });
+  add('bg', { cat: 'process', builtin: true, sum: '止めているものを裏で動かし続ける', args: 'ジョブ*', opts: '' });
+  add('disown', { cat: 'process', builtin: true, sum: '裏で動いているものをシェルの管理から外す（シェルを終えても終わらないようにする）', args: 'ジョブ*', opts: '* -h | 管理から外さず、シェルが終わるときに SIGHUP を送らないようにする\n-a | すべてを対象にする\n-r | 動いているものだけを対象にする' });
+  add('wait', { cat: 'process', builtin: true, sum: '裏で動いているものが終わるまで待つ', args: 'ジョブか番号*', opts: '-n | どれか 1 つが終わるまで待つ' });
+  add('sleep', { cat: 'process', sum: '決まった時間だけ待つ', args: '時間:duration+', opts: '', say: (x) => `${x.join(x.args)}（単位がなければ秒。m は分、h は時間、d は日）待つ` });
+
+  // ---------- サービスと予定 ----------
+
+  const UNIT = 'サービス*';
+  add('systemctl', {
+    cat: 'service',
+    sum: 'systemd のサービスを操作する',
+    args: '',
+    globalAnywhere: true,
+    opts: `
+      * --now | enable や disable と一緒に、今すぐ起動や停止もする
+      * --no-pager | 1 画面ずつではなく、すべてを一度に表示する
+      * -t --type =種類 | 種類が {v} のものだけを表示する
+      * -l --full | 長い行を省略しない
+      * --user | システム全体ではなく、自分のユーザーのサービスを対象にする
+      -a --all | 動いていないものも表示する
+      --state =状態 | 状態が {v} のものだけを表示する
+      --failed | 失敗したものだけを表示する
+      -n --lines =行数:num | ログを {v} 行表示する
+      -q --quiet | 結果を表示しない
+      -f --force | enable ではぶつかるリンクを置き換える。reboot などではサービスを順に止めずに進める
+      -H --host =ホスト:host | 別のマシン {v} を操作する
+      -p --property =項目 | show で、項目 {v} だけを表示する
+      --no-block | 終わるのを待たない
+      --no-legend | 見出しを表示しない
+    `,
+    subs: {
+      status: { sum: '今の状態と、最近のログを表示する', args: UNIT },
+      start: { sum: '起動する', args: UNIT },
+      stop: { sum: '停止する', args: UNIT },
+      restart: { sum: '停止してから起動し直す（止まっていれば起動する）', args: UNIT },
+      reload: { sum: '止めずに、設定を読み直させる', args: UNIT },
+      'reload-or-restart': { sum: 'できれば止めずに設定を読み直させ、できなければ起動し直す', args: UNIT },
+      'try-restart': { sum: '動いているときだけ、起動し直す', args: UNIT },
+      enable: { sum: 'マシンの起動のときに、自動で起動するようにする（今は起動しない）', args: UNIT },
+      disable: { sum: 'マシンの起動のときに、自動で起動しないようにする（今は止めない）', args: UNIT },
+      mask: { sum: 'どんな方法でも起動できないようにする', args: UNIT },
+      unmask: { sum: 'mask を取り消す', args: UNIT },
+      'is-active': { sum: '動いているかを調べる', args: UNIT },
+      'is-enabled': { sum: '自動で起動する設定かを調べる', args: UNIT },
+      'is-failed': { sum: '失敗しているかを調べる', args: UNIT },
+      'daemon-reload': 'サービスの設定ファイルを変えたあとで、systemd に読み直させる',
+      'list-units': { sum: '読み込まれているサービスなどの一覧を表示する', args: 'パターン:pattern*' },
+      'list-unit-files': { sum: '入っているサービスなどの設定ファイルと、自動で起動するかの一覧を表示する', args: 'パターン:pattern*' },
+      'list-timers': { sum: 'タイマーの一覧を、次に動く順に表示する', args: 'パターン:pattern*' },
+      'list-dependencies': { sum: '必要としているほかのサービスを木の形で表示する', args: UNIT },
+      cat: { sum: '設定ファイルの中身を表示する', args: UNIT },
+      edit: { sum: '設定を上書きするファイルを作って、エディターで編集する', args: UNIT },
+      show: { sum: '設定や状態の項目をすべて表示する', args: UNIT },
+      'reset-failed': { sum: '失敗した記録を消す', args: UNIT },
+      kill: { sum: 'サービスのプロセスにシグナルを送る', args: UNIT },
+      poweroff: 'マシンの電源を切る',
+      reboot: 'マシンを再起動する',
+      suspend: 'マシンをスリープさせる',
+      'get-default': '起動したときの状態（ターゲット）を表示する',
+      'set-default': { sum: '起動したときの状態（ターゲット）を変える', args: 'ターゲット' },
+      isolate: { sum: '指定したターゲットに切り替え、ほかを止める', args: 'ターゲット' },
+    },
+    say: (x) => {
+      if (!x.sub) return 'systemd が動かしているサービスなどの一覧を表示する';
+      const what = x.args.length ? `サービス ${x.join(x.args)} ` : '';
+      const now = x.has('--now') ? (x.sub.name === 'enable' ? '。今すぐ起動もする' : x.sub.name === 'disable' ? '。今すぐ停止もする' : '') : '';
+      const p = /^(今の状態|設定|失敗した|必要と|プロセス)/.test(x.sub.sum) ? 'の' : /^(動いているか|自動で起動する設定か|失敗しているか)/.test(x.sub.sum) ? 'が' : 'を';
+      return `${what ? `${what}${p}、` : ''}${x.sub.sum}${now}`.replace('の、', 'の').replace('を、起動', 'を起動').replace('を、停止する', 'を停止する').replace('が、', 'が');
+    },
+  });
+  add('journalctl', {
+    cat: 'service',
+    sum: 'systemd が集めたログを表示する',
+    args: '条件*',
+    shortOptional: ['-b', '-n'],
+    // どちらの値も空白を空けて書いてよい（数のときだけ）
+    valueNextSigned: ['-b', '--boot', '-n', '--lines'],
+    opts: `
+      * -u --unit =サービス | サービス {v} のログだけを表示する
+      * -f --follow | 新しく出たログをそのまま表示し続ける（Ctrl+C で終わる）
+      * -n --lines [=行数] | 最後の {v} 行を表示する
+      * -b --boot [=番号] | 今回（-1 なら 1 つ前）の起動から、次に止まるまでのログだけを表示する
+      * -r --reverse | 新しいものから順に表示する
+      * -p --priority =重要度{emerg:0。システムが使えない;alert:1。すぐに対応が要る;crit:2。重大な問題;err:3。エラー;warning:4。警告;notice:5。知らせ;info:6。情報;debug:7。デバッグ} | 重要度が {v} か、それより重いものだけを表示する
+      * -S --since =日時 | {v} からあとのログを表示する
+      * -U --until =日時 | {v} までのログを表示する
+      * --no-pager | 1 画面ずつではなく、すべてを一度に表示する
+      * -e --pager-end | 最後の所を開いて表示する
+      * -x --catalog | 説明の文がある記録にはそれも付ける
+      -k --dmesg | カーネルのログだけを表示する
+      -g --grep =パターン:pattern | 中身が正規表現 {v} に合うものだけを表示する
+      -o --output =形{short:いつもの形;json:JSON;json-pretty:読みやすい JSON;cat:中身だけ;verbose:すべての項目} | {v} の形で表示する
+      -t --identifier =名前 | {v} という名前で記録されたログだけを表示する
+      -a --all | 長い項目や、表示できない文字も、すべて表示する
+      -q --quiet | 権限がないなどの案内を表示しない
+      --disk-usage | ログが使っているディスクの量を表示する
+      --vacuum-size =大きさ | 古いログを消して、{v} より小さくする
+      --vacuum-time =期間 | {v} より古いログを消す
+      --list-boots | 起動の記録の一覧を表示する
+      --user | 自分のユーザーのサービスのログを表示する
+    `,
+    say: (x) => {
+      const parts = [];
+      if (x.has('-u')) parts.push(`サービス ${x.val('-u')} の`);
+      if (x.has('-k')) parts.push('カーネルの');
+      if (x.has('-S')) parts.push(`${x.val('-S')} から${x.has('-U') ? '' : 'あと'}の`);
+      if (x.has('-U')) parts.push(`${x.val('-U')} までの`);
+      if (x.has('--disk-usage')) return 'ログが使っているディスクの量を表示する';
+      if (x.has('--vacuum-size', '--vacuum-time')) return `古いログを消す（${x.val('--vacuum-size') ? `${x.val('--vacuum-size')} より小さくなるまで` : `${x.val('--vacuum-time')} より古いもの`}）`;
+      return `systemd が集めた${parts.join('、')}ログを${x.has('-r') ? '新しい順に' : ''}表示する${x.has('-f') ? '。そのあとも、新しく出たログを表示し続ける（Ctrl+C で終わる）' : ''}`;
+    },
+  });
+  add('service', { cat: 'service', sum: 'サービスを操作する（systemd より前からある書き方）', args: 'サービス 操作 その他*', opts: '* --status-all | すべてのサービスの状態を表示する', say: (x) => ({ start: `サービス ${x.arg(0)} を起動する`, stop: `サービス ${x.arg(0)} を停止する`, restart: `サービス ${x.arg(0)} を起動し直す`, status: `サービス ${x.arg(0)} の今の状態を表示する`, reload: `サービス ${x.arg(0)} に設定を読み直させる` }[x.rawArg(1)] || null) });
+  add('shutdown', {
+    cat: 'service',
+    sum: 'マシンの電源を切る（時刻を書かないと 1 分後）',
+    args: '時刻? 知らせる文*',
+    opts: `
+      * -r --reboot | 電源を切る代わりに、再起動する
+      * -h | 電源を切る（指定しないときと同じ）
+      * -c | 予定していた電源オフや再起動を取り消す
+      -P --poweroff | 電源を切る（指定しないときと同じ）
+      -H --halt | マシンを止める（電源は切らない）
+      -k | 電源は切らずに、知らせる文だけを送る
+      --no-wall | ログインしている人に知らせる文を送らない
+    `,
+    say: (x) => (x.has('-c') ? '予定していた電源オフや再起動を取り消す' : x.has('-k') ? 'ログインしている人に知らせる文だけを送る（電源は切らない）' : `マシン${x.has('-r') ? 'を再起動する' : x.has('-H') ? 'を止める' : 'の電源を切る'}（${x.rawArg(0) === 'now' ? '今すぐ' : x.arg(0) ? `時刻は ${x.arg(0)}` : '1 分後'}）`),
+  });
+  add('reboot', { cat: 'service', sum: 'マシンを再起動する', args: '', opts: '-f --force | サービスを順に止めずに、すぐに再起動する\n-p --poweroff | 再起動ではなく、電源を切る\n--halt | 再起動ではなく、マシンを止める' });
+  add('poweroff', { cat: 'service', sum: 'マシンの電源を切る', args: '', opts: '-f --force | サービスを順に止めずに、すぐに電源を切る\n--reboot | 電源を切る代わりに、再起動する\n--halt | 電源は切らずに、マシンを止める' });
+  add('halt', { cat: 'service', sum: 'マシンを止める（電源は切らない）', args: '', opts: '-f --force | サービスを順に止めずに、すぐに止める\n-p --poweroff | 電源も切る\n--reboot | 再起動する' });
+  add('crontab', {
+    cat: 'service',
+    sum: '決まった日時に動かすコマンドの予定（cron）を登録する',
+    args: '予定のファイル:path?',
+    opts: `
+      * -l | 今の予定を表示する
+      * -e | 今の予定をエディターで編集する
+      * -r | 今の予定をすべて消す
+      * -u =ユーザー | ユーザー {v} の予定を対象にする
+      * -i | -r で消す前に確認する
+    `,
+    say: (x) => {
+      const who = x.val('-u') ? `${x.val('-u')} の` : '自分の';
+      if (x.has('-l')) return `${who} cron の予定を表示する`.replace('の cron', 'の cron');
+      if (x.has('-e')) return `${who} cron の予定をエディターで編集する`;
+      if (x.has('-r')) return `${who} cron の予定をすべて消す`;
+      return x.args.length ? `${x.arg(0)} の中身を${who} cron の予定にする（今の予定は置き換わる）` : null;
+    },
+  });
+  add('at', { cat: 'service', sum: '決まった日時に 1 回だけ、コマンドを動かす予定を入れる', args: '日時+', opts: '* -f =ファイル:path | 動かすコマンドを {v} から読む\n* -l | 予定の一覧を表示する\n-d | 予定を消す\n-m | 終わったらメールで知らせる\n-t =日時 | {v}（[[CC]YY]MMDDhhmm[.ss] の形）に動かす' });
+  add('dmesg', {
+    cat: 'service',
+    sum: 'カーネルのメッセージを表示する',
+    args: '',
+    opts: `
+      * -T --ctime | 日時を読みやすい形で表示する（スリープしたあとは、ずれることがある）
+      * -w --follow | 新しく出たメッセージをそのまま表示し続ける
+      * -H --human | 色や見やすい日時を付けて、1 画面ずつ表示する
+      * -l --level =重要度 | 重要度が {v} のものだけを表示する
+      -C --clear | メッセージを消す
+      -c --read-clear | 表示したあとで、メッセージを消す
+      -k --kernel | カーネルのメッセージだけを表示する
+      -x --decode | 種類と重要度を、読める形で付ける
+    `,
+  });
+
+  // ---------- ユーザーと権限 ----------
+
+  add('sudo', {
+    cat: 'user',
+    sum: '管理者（root）として、コマンドを実行する',
+    style: 'posix',
+    nest: 0,
+    nestAssign: true,
+    args: '実行するコマンド:cmd',
+    opts: `
+      * -u --user =ユーザー | root の代わりに、ユーザー {v} として実行する
+      * -i --login | そのユーザーでログインしたときと同じ状態のシェルを使う
+      * -E --preserve-env [=変数] | 今の環境変数を引き継ぐ
+      * -s --shell | シェルを動かす
+      * -l --list | 自分に許されているコマンドの一覧を表示する
+      -b --background | 裏で実行する
+      -n --non-interactive | パスワードを尋ねない（要るときは失敗する）
+      -S --stdin | パスワードを標準入力から読む
+      -k --reset-timestamp | パスワードを入れた記録を消す（次はまた尋ねる）
+      -K --remove-timestamp | パスワードを入れた記録をすべて消す
+      -v --validate | コマンドを実行せずに、パスワードを入れた記録を延ばす
+      -H --set-home | HOME を、実行するユーザーのホームにする
+      -g --group =グループ | グループ {v} として実行する
+      -e --edit | 実行する代わりに、ファイルを編集する（sudoedit と同じ）
+      -A --askpass | パスワードを尋ねる別のプログラムを使う
+    `,
+    say: (x) => {
+      const who = x.val('-u') ? `ユーザー ${x.val('-u')}` : '管理者（root）';
+      if (x.has('-l')) return '自分が sudo で実行できるコマンドの一覧を表示する';
+      if (x.nested) return `${who}として、次のコマンドを実行する`;
+      if (x.has('-i', '-s')) return `${who}として、シェルを動かす`;
+      if (x.has('-k', '-K')) return 'パスワードを入れた記録を消す';
+      if (x.has('-v')) return 'パスワードを入れた記録を延ばす';
+      return null;
+    },
+  });
+  add('su', {
+    cat: 'user',
+    sum: '別のユーザーに切り替える（指定しないと root）',
+    args: 'ユーザー? シェルへの引数*',
+    // 「-」だけの引数は、-l と同じ意味
+    dashIs: '-l',
+    opts: `
+      * -l --login | そのユーザーでログインしたときと同じ環境にする（- だけでも同じ）
+      * -c --command =コマンド:script | シェルを開く代わりに、{v} を実行する
+      * -s --shell =シェル:path | {v} をシェルに使う
+      -m -p --preserve-environment | 今の環境変数を引き継ぐ
+    `,
+    say: (x) => `${x.arg(0) ? `ユーザー ${x.arg(0)}` : 'root'} に切り替え${x.has('-c') ? `て、${x.val('-c')} を実行す` : ''}る${x.has('-l') ? '（ログインしたときと同じ環境にする）' : ''}`,
+  });
+  add('useradd', {
+    cat: 'user',
+    sum: 'ユーザーを作る',
+    args: 'ユーザー?',
+    opts: `
+      * -m --create-home | ホームディレクトリも作る
+      * -s --shell =シェル:path | ログインしたときのシェルを {v} にする
+      * -G --groups =グループ | {v} にも入れる（, で区切って、いくつも書ける）
+      * -g --gid =グループ | 主なグループを {v} にする
+      * -d --home-dir =場所:path | ホームディレクトリの場所を {v} にする
+      * -u --uid =番号:num | ユーザーの番号を {v} にする
+      -c --comment =説明 | 説明（氏名など）を {v} にする
+      -r --system | サービスを動かすためなどの、システム用のユーザーにする
+      -M --no-create-home | ホームディレクトリを作らない
+      -e --expiredate =日付 | {v}（YYYY-MM-DD の形）で使えなくなるようにする
+      -N --no-user-group | ユーザーと同じ名前のグループを作らない
+      -p --password =暗号化したもの | 暗号化したパスワードを {v} にする
+      -D --defaults | はじめの設定を表示する。または、変える
+      -k --skel =場所:path | ホームディレクトリに入れるひな形を {v} にする
+    `,
+    say: (x) => (x.arg(0) ? `ユーザー ${x.arg(0)} を作る${x.has('-m') ? '。ホームディレクトリも作る' : ''}` : null),
+  });
+  add('usermod', {
+    cat: 'user',
+    sum: 'ユーザーの設定を変える',
+    args: 'ユーザー',
+    opts: `
+      * -a --append | -G のグループを今のグループに加える（付けないと、書かなかったグループから外れる）
+      * -G --groups =グループ | 入るグループを {v} にする（, で区切って、いくつも書ける）
+      * -s --shell =シェル:path | ログインしたときのシェルを {v} にする
+      * -L --lock | パスワードでログインできないようにする
+      * -U --unlock | -L を取り消す
+      -g --gid =グループ | 主なグループを {v} にする
+      -d --home =場所:path | ホームディレクトリの場所を {v} にする
+      -m --move-home | -d と一緒に使い、今のホームディレクトリの中身を移す
+      -l --login =名前 | ユーザーの名前を {v} にする
+      -u --uid =番号:num | ユーザーの番号を {v} にする
+      -c --comment =説明 | 説明（氏名など）を {v} にする
+      -e --expiredate =日付 | {v}（YYYY-MM-DD の形）で使えなくなるようにする
+      -r --remove | -G と一緒に使い、書いたグループから外す
+    `,
+    say: (x) => {
+      const u = x.arg(0) ? `ユーザー ${x.arg(0)}` : 'ユーザー';
+      if (x.has('-G') && x.has('-a')) return `${u} をグループ ${x.val('-G')} にも入れる`;
+      if (x.has('-G') && x.has('-r')) return `${u} をグループ ${x.val('-G')} から外す`;
+      if (x.has('-G')) return `${u} が入るグループを ${x.val('-G')} だけにする（主なグループは変わらない）`;
+      return null;
+    },
+  });
+  add('userdel', { cat: 'user', sum: 'ユーザーを消す', args: 'ユーザー', opts: '* -r --remove | ホームディレクトリとメールも消す\n-f --force | ログインしているときなども消す', say: (x) => `ユーザー ${x.arg(0) || ''} を消す${x.has('-r') ? '。ホームディレクトリの中身も消す' : '（ホームディレクトリは残る）'}` });
+  add('groupadd', { cat: 'user', sum: 'グループを作る', args: 'グループ', opts: '* -g --gid =番号:num | グループの番号を {v} にする\n-r --system | システム用のグループにする\n-f --force | もうあるときも、エラーにしない' });
+  add('groupdel', { cat: 'user', sum: 'グループを消す', args: 'グループ', opts: '' });
+  add('passwd', { cat: 'user', sum: 'パスワードを変える（ユーザーを書かないと自分の）', args: 'ユーザー?', opts: '* -l --lock | パスワードでログインできないようにする\n* -u --unlock | -l を取り消す\n* -e --expire | 次のログインで、パスワードを変えさせる\n* -S --status | パスワードの状態を表示する\n-d --delete | パスワードをなくす' });
+  add('chage', { cat: 'user', sum: 'パスワードの期限を変える', args: 'ユーザー', opts: '* -l --list | 今の期限の設定を表示する\n* -M --maxdays =日数:num | パスワードを使える日数を {v} 日までにする\n-m --mindays =日数:num | 次に変えられるまでの日数を {v} 日にする\n-W --warndays =日数:num | 期限の {v} 日前から知らせる\n-E --expiredate =日付 | {v} で、このユーザーを使えなくする\n-d --lastday =日付 | 最後にパスワードを変えた日を {v} にする（0 なら、次のログインで変えさせる）\n-I --inactive =日数:num | パスワードの期限が切れてから {v} 日で使えなくする' });
+  add('id', { cat: 'user', sum: 'ユーザーとグループの番号と名前を表示する', args: 'ユーザー*', opts: '* -u --user | ユーザーの番号だけを表示する\n* -g --group | 主なグループの番号だけを表示する\n* -G --groups | 入っているグループの番号をすべて表示する\n* -n --name | 番号の代わりに名前を表示する（-u、-g、-G と一緒に使う）\n-r --real | 実効ではなく実際の番号を表示する' });
+  add('groups', { cat: 'user', sum: '入っているグループの名前を表示する', args: 'ユーザー*', opts: '' });
+  add('whoami', { cat: 'user', sum: '今のユーザーの名前を表示する', args: '', opts: '' });
+  add('who', { cat: 'user', sum: '今ログインしている人の一覧を表示する', args: 'ファイル:path*', opts: '* -b --boot | 最後に起動した日時を表示する\n-H --heading | 見出しを付ける\n-a --all | いろいろな情報をすべて表示する\n-r --runlevel | 今のランレベルを表示する\n-q --count | 名前と人数だけを表示する' });
+  add('w', { cat: 'user', sum: 'ログインしている人と、その人が何を動かしているかを表示する', args: 'ユーザー?', opts: '-h --no-header | 見出しを表示しない\n-s --short | 短い形で表示する\n-i --ip-addr | ホスト名の代わりに IP アドレスを表示する' });
+  add('last', { cat: 'user', sum: 'ログインとログアウトの記録を新しい順に表示する', args: 'ユーザーか端末*', num: '{v} 行まで表示する', opts: '* -n --limit =行数:num | {v} 行まで表示する\n-x --system | 電源を切った記録なども表示する\n-F --fulltimes | 日時を省略せずに表示する\n-i --ip | ホスト名の代わりに IP アドレスを表示する\n-a --hostlast | ホスト名を最後の列に表示する\n-f --file =ファイル:path | {v} の記録を読む' });
+  add('setfacl', { cat: 'user', sum: 'ファイルに、細かい権限（ACL）を付ける', args: 'ファイル:path+', opts: '* -m --modify =権限 | {v}（u:名前:rwx の形）の権限を加えるか、変える\n* -x --remove =権限 | {v} の権限を消す\n* -b --remove-all | 加えた権限をすべて消す\n* -R --recursive | ディレクトリの中身も、すべてたどって変える\n-d --default | 中に新しく作るファイルに受け継がせる権限を対象にする' });
+  add('getfacl', { cat: 'user', sum: 'ファイルに付いている細かい権限（ACL）を表示する', args: 'ファイル:path+', opts: '-R --recursive | ディレクトリの中身もすべてたどって表示する\n-p --absolute-names | 先頭の / を取り除かずに表示する' });
+
+  // ---------- ディスク ----------
+
+  add('mount', {
+    cat: 'disk',
+    sum: 'ディスクなどをディレクトリにつなげて使えるようにする（引数がないと、今の一覧を表示する）',
+    args: 'デバイス:path? つなげる場所:path?',
+    opts: `
+      * -t --types =種類 | ファイルシステムの種類を {v} にする
+      * -o --options =設定 | {v} の設定でつなげる（ro は読むだけ、loop はファイルをディスクとして扱う）
+      * -a --all | /etc/fstab に書いてあるものをすべてつなげる
+      * -r --read-only | 読むだけにする
+      -B --bind | デバイスの代わりに、別のディレクトリをつなげる
+      -v --verbose | 詳しい情報を表示する
+      -L --label =ラベル | ラベルが {v} のものをつなげる
+      -U --uuid =UUID | UUID が {v} のものをつなげる
+      -n --no-mtab | /etc/mtab に書かない
+    `,
+    say: (x) => (x.has('-a') ? '/etc/fstab に書いてあるものをすべてつなげる' : x.args.length === 2 ? `${x.arg(0)} を ${x.arg(1)} につなげて、使えるようにする` : x.args.length ? `${x.arg(0)} を/etc/fstab の設定に従ってつなげる` : '今つなげてあるファイルシステムの一覧を表示する'),
+  });
+  add('umount', { cat: 'disk', sum: 'つなげたディスクなどを外す', args: 'デバイスか場所:path*', opts: '* -l --lazy | 今すぐ見えなくして、使っているものがなくなってから外す\n* -f --force | 応答しない NFS などを無理に外す\n-a --all | つなげてあるものをすべて外す\n-R --recursive | その下につなげてあるものも外す\n-v --verbose | 詳しい情報を表示する' });
+  add('lsblk', { cat: 'disk', sum: 'ディスクとパーティションの一覧を表示する', args: 'デバイス:path*', opts: '* -f --fs | ファイルシステムの種類や UUID を表示する\n* -o --output =項目 | 表示する項目を {v} にする\n* -p --paths | 名前を /dev/ から始まる形で表示する\n-a --all | 空のデバイスなども表示する\n-d --nodeps | パーティションを表示しない\n-l --list | 木の形ではなく、一覧の形で表示する\n-n --noheadings | 見出しを表示しない\n-b --bytes | 大きさをバイトで表示する\n-J --json | JSON の形で表示する\n-m --perms | 所有者や権限を表示する' });
+  add('blkid', { cat: 'disk', sum: 'ディスクの UUID やファイルシステムの種類を表示する', args: 'デバイス:path*', opts: '* -s --match-tag =項目 | 項目 {v} だけを表示する\n* -o --output =形{full:すべて;value:値だけ;device:デバイスの名前だけ;list:表の形;export:名前=値の形} | {v} の形で表示する\n-U --uuid =UUID | UUID が {v} のデバイスを探す\n-L --label =ラベル | ラベルが {v} のデバイスを探す' });
+  add('fdisk', { cat: 'disk', sum: 'ディスクのパーティションを対話しながら変える', args: 'デバイス:path*', opts: '* -l --list | 変えずに、パーティションの一覧を表示する\n-u --units [=単位] | {v} の単位で表示する\n-x --list-details | -l より詳しく表示する', say: (x) => (x.has('-l') ? `${x.join(x.args) || 'すべてのディスク'} のパーティションの一覧を表示する（変えない）` : null) });
+  const MKFS = (type) => ({ cat: 'disk', sum: `ディスクに ${type} のファイルシステムを作る（中のデータは消える）`, args: 'デバイス:path 大きさ?', opts: '* -L =ラベル | ラベルを {v} にする\n* -F | 対象がディスクではないときなども、無理に作る\n-m =割合:num | 管理者のために残しておく割合を {v} % にする\n-n | 作らずに、何をするかだけを表示する\n-q | 表示を減らす' , man: 'mke2fs' });
+  add('mkfs', { cat: 'disk', sum: 'ディスクにファイルシステムを作る（中のデータは消える）', args: 'デバイス:path 大きさ?', opts: '* -t --type =種類 | ファイルシステムの種類を {v} にする（指定しないと ext2）\n-V --verbose | 詳しい情報を表示する', say: (x) => `${x.arg(0) || 'ディスク'} に${x.val('-t') ? ` ${x.val('-t')} の` : ''}ファイルシステムを作る（中のデータは消える）` });
+  add('mkfs.ext4', MKFS('ext4'));
+  add('mkfs.ext3', MKFS('ext3'));
+  add('mkfs.xfs', { cat: 'disk', noman: true, sum: 'ディスクに XFS のファイルシステムを作る（中のデータは消える）', args: 'デバイス:path', opts: '' });
+  add('mkswap', { cat: 'disk', sum: 'ディスクやファイルを、スワップ（メモリの代わりに使う場所）として使えるようにする（中のデータは消える）', args: 'デバイス:path', opts: '-L --label =ラベル | ラベルを {v} にする\n-f --force | 無理に作る' });
+  add('swapon', { cat: 'disk', sum: 'スワップ（メモリの代わりに使う場所）を使い始める', args: 'デバイス:path*', opts: '* -s --summary | 使っている量を表示する（古い書き方）\n* --show [=項目] | 今のスワップを表の形で表示する\n-a --all | /etc/fstab に書いてあるものをすべて使い始める' });
+  add('swapoff', { cat: 'disk', sum: 'スワップを使うのをやめる', args: 'デバイス:path*', opts: '* -a --all | 使っているものをすべてやめる' });
+  add('dd', {
+    cat: 'disk',
+    style: 'dd',
+    sum: 'データを、決まった大きさずつ、そのまま写す',
+    args: '',
+    opts: `
+      * if =ファイル:path | {v} から読む
+      * of =ファイル:path | {v} に書き込む
+      * bs =大きさ | 1 回に {v} ずつ読み書きする
+      * count =数 | {v} 回分だけ写す
+      * status =表示{progress:進み具合を表示し続ける;none:エラーだけを表示する;noxfer:最後の速さの表示を出さない} | 表示の仕方を {v} にする
+      * conv =変え方 | {v} の変え方をする（notrunc は書く前に空にしない、noerror は読めなくても続ける、sync は足りない分を埋める、fsync は最後にディスクへ書き終えるまで待つ）
+      skip =数 | 読む側の最初の {v} 回分を飛ばす
+      seek =数 | 書く側の最初の {v} 回分を飛ばす
+      ibs =大きさ | 1 回に {v} ずつ読む
+      obs =大きさ | 1 回に {v} ずつ書く
+      iflag =設定 | 読み方の設定を {v} にする
+      oflag =設定 | 書き方の設定を {v} にする（direct はキャッシュを使わない）
+    `,
+    say: (x) => `${x.val('if') || '標準入力'} から読んで、${x.val('of') || '標準出力'} にそのまま書き込む${x.has('count') ? `（${x.has('bs') ? `${x.val('bs')} ずつ、` : ''}${x.val('count')} 回分）` : ''}`,
+  });
+  add('fsck', { cat: 'disk', sum: 'ファイルシステムを調べて直す（つなげたまま使わない）', args: 'デバイス:path*', opts: '* -A | /etc/fstab に書いてあるものをすべて調べる\n* -N | 調べずに、何をするかだけを表示する\n-t =種類 | 種類が {v} のものを調べる\n-y | 質問にすべて「はい」と答える（多くのファイルシステムの検査で使える）' });
+  add('sync', { cat: 'disk', sum: 'メモリにためてある書き込みをディスクに書き終える', args: 'ファイル:path*', opts: '-d --data | 中身だけを書き終える\n-f --file-system | そのファイルがあるファイルシステム全体を書き終える' });
+  add('parted', { cat: 'disk', sum: 'ディスクのパーティションを変える', args: 'デバイス:path? 操作*', opts: '* -l --list | パーティションの一覧を表示する\n* -s --script | 質問をしない' });
+  add('wipefs', { cat: 'disk', sum: 'ディスクに残っている、ファイルシステムなどの印を表示する。または、消す', args: 'デバイス:path+', opts: '* -a --all | 見つけた印をすべて消す\n* -n --no-act | 書き込まずに、試すだけにする\n-f --force | 使っているディスクでも進める\n-t --types =種類 | 種類が {v} のものだけを対象にする' });
+
+  // ---------- ソフトウェアの導入 ----------
+
+  const PKG = 'パッケージ+';
+  const APT_OPTS = `
+      * -y --yes --assume-yes | 質問にすべて「はい」と答える
+      * -s --simulate --just-print --dry-run --recon --no-act | 実際には何もせず、何が起きるかだけを表示する
+      * --no-install-recommends | 一緒に入れるとよいとされているパッケージを入れない
+      * --only-upgrade | もう入っているものだけを新しくする
+      -q --quiet | 表示を減らす
+      -d --download-only | ダウンロードだけして、入れない
+      -f --fix-broken | 足りないものがある状態を直そうとする
+      --reinstall | もう入っていても、入れ直す
+      --allow-downgrades | 古い版に戻すことを許す
+      --purge | 消すとき、設定ファイルも消す
+      -t --target-release --default-release =版 | {v} の版から入れる
+  `;
+  const APT_SUBS = {
+    update: 'パッケージの一覧を新しいものにする（パッケージそのものは新しくしない）',
+    upgrade: '入っているパッケージを、すべて新しくする（今あるパッケージは消さない）',
+    install: { sum: 'パッケージを入れる（もう入っていれば新しくする）', args: PKG },
+    remove: { sum: 'パッケージを消す（設定ファイルは残す）', args: PKG },
+    purge: { sum: 'パッケージを設定ファイルも含めて消す', args: PKG },
+    autoremove: '自動で入ったもののうち、もう要らないパッケージを消す',
+    clean: 'ダウンロードしたパッケージのファイルを消す',
+    autoclean: 'ダウンロードしたパッケージのファイルのうち、もう手に入らない古いものを消す',
+    download: { sum: 'パッケージのファイルを、今いるディレクトリにダウンロードする', args: PKG },
+  };
+  add('apt', {
+    cat: 'package',
+    sum: 'Debian や Ubuntu で、パッケージ（ソフトウェア）を管理する',
+    args: '',
+    globalAnywhere: true,
+    man: 'apt apt-get',
+    opts: APT_OPTS,
+    subs: {
+      ...APT_SUBS,
+      'full-upgrade': '入っているパッケージをすべて新しくする（要るときは、今あるパッケージを消すこともある）',
+      search: { sum: '名前や説明から、パッケージを探す', args: 'パターン:pattern+' },
+      show: { sum: 'パッケージの詳しい情報を表示する', args: PKG },
+      list: { sum: 'パッケージの一覧を表示する', args: 'パターン:pattern*', opts: '* --installed | 入っているものだけを表示する\n* --upgradable | 新しくできるものだけを表示する\n-a --all-versions | 手に入るすべての版を表示する' },
+      depends: { sum: '必要としているパッケージを表示する', args: PKG },
+      rdepends: { sum: 'このパッケージを必要としているものを表示する', args: PKG },
+      policy: { sum: '入っている版と、入れられる版を表示する', args: 'パッケージ*' },
+      'edit-sources': '取り寄せ先の設定を編集する',
+    },
+  });
+  add('apt-get', { cat: 'package', sum: 'Debian や Ubuntu で、パッケージ（ソフトウェア）を管理する（スクリプト向け）', args: '', globalAnywhere: true, opts: APT_OPTS, subs: { ...APT_SUBS, 'dist-upgrade': '入っているパッケージをすべて新しくする（要るときは、今あるパッケージを消すこともある）', source: { sum: 'パッケージのソースをダウンロードする', args: PKG }, 'build-dep': { sum: 'パッケージを作るのに必要なものを入れる', args: PKG }, check: '足りないものがないか調べる' } });
+  add('apt-cache', { cat: 'package', sum: 'パッケージの一覧の情報を調べる', args: '', globalAnywhere: true, opts: '-n --names-only | 名前だけを調べる', subs: { search: { sum: '名前や説明から、パッケージを探す', args: 'パターン:pattern+' }, show: { sum: 'パッケージの詳しい情報を表示する', args: PKG }, policy: { sum: '入っている版と、入れられる版を表示する', args: 'パッケージ*' }, depends: { sum: '必要としているパッケージを表示する', args: PKG }, rdepends: { sum: 'このパッケージを必要としているものを表示する', args: PKG } } });
+  add('dpkg', {
+    cat: 'package',
+    sum: 'Debian や Ubuntu のパッケージのファイル（.deb）を直接扱う',
+    args: 'パッケージ:path*',
+    opts: `
+      * -i --install | .deb のファイルを入れる
+      * -l --list | 入っているパッケージの一覧を表示する
+      * -L --listfiles | パッケージが入れたファイルの一覧を表示する
+      * -S --search | ファイルを入れたパッケージを探す
+      * -r --remove | パッケージを消す（設定ファイルは残す）
+      * -P --purge | パッケージを設定ファイルも含めて消す
+      -s --status | パッケージの状態を表示する
+      -c --contents | .deb のファイルの中身の一覧を表示する
+      -I --info | .deb のファイルの情報を表示する
+      -x --extract | .deb のファイルの中身を、指定した場所に取り出す
+      --configure | 途中になっている設定を終える
+      -a --pending | --configure などで、残っているものすべてを対象にする
+      --get-selections | 入っているパッケージの選択の一覧を表示する
+    `,
+    say: (x) => { for (const [k, t] of [['-i', 'を入れる'], ['-r', 'を消す（設定ファイルは残す）'], ['-P', 'を、設定ファイルも含めて消す'], ['-L', 'が入れたファイルの一覧を表示する'], ['-S', 'を入れたパッケージを探す'], ['-s', 'の状態を表示する'], ['-c', 'の中身の一覧を表示する']]) if (x.has(k)) return `${x.join(x.args) || 'パッケージ'} ${t}`; return x.has('-l') ? `入っているパッケージ${x.args.length ? `のうち、${x.join(x.args)} に合うもの` : ''}の一覧を表示する` : null; },
+  });
+  const DNF_OPTS = `
+      * -y --assumeyes | 質問にすべて「はい」と答える
+      * -q --quiet | 表示を減らす
+      * --enablerepo =取り寄せ先 | {v} の取り寄せ先も使う
+      * --disablerepo =取り寄せ先 | {v} の取り寄せ先を使わない
+      -v --verbose | 詳しい情報を表示する
+      --assumeno | 質問にすべて「いいえ」と答える
+      -x --exclude --excludepkgs =パッケージ | {v} を対象から外す
+      --nobest | いちばん新しい版でなくてもよいことにする
+      --downloadonly | ダウンロードだけして、入れない
+      --allowerasing | 要るときは、ぶつかるパッケージを消してもよいことにする
+      --showduplicates | 手に入るすべての版を表示する
+      --installroot =場所:path | {v} を / とみなして扱う
+      -C --cacheonly | ダウンロード済みの情報だけを使う
+  `;
+  const DNF = {
+    cat: 'package',
+    args: '',
+    globalAnywhere: true,
+    opts: DNF_OPTS,
+    subs: {
+      'install in': { sum: 'パッケージを入れる', args: PKG },
+      'update upgrade up': { sum: '入っているパッケージを新しくする（名前を書かないと、すべて）', args: 'パッケージ*' },
+      'remove erase rm': { sum: 'パッケージを消す', args: PKG },
+      'search se': { sum: '名前や説明から、パッケージを探す', args: 'パターン:pattern+' },
+      info: { sum: 'パッケージの詳しい情報を表示する', args: 'パッケージ*' },
+      'list ls': { sum: 'パッケージの一覧を表示する', args: '種類かパッケージ*' },
+      'provides whatprovides prov': { sum: 'ファイルやコマンドを含むパッケージを探す', args: 'ファイル:pattern+' },
+      'check-update': { sum: '新しくできるパッケージがあるか調べる', args: 'パッケージ*' },
+      repolist: { sum: '取り寄せ先の一覧を表示する', args: '種類?' },
+      clean: { sum: 'ためてある情報を消す', args: '種類' },
+      makecache: 'パッケージの一覧をダウンロードする',
+      'history hist': { sum: 'これまでに入れたり消したりした記録を表示する', args: '操作*' },
+      autoremove: '自動で入ったもののうち、もう要らないパッケージを消す',
+      'reinstall rei': { sum: 'パッケージを入れ直す', args: PKG },
+      'downgrade dg': { sum: 'パッケージを古い版に戻す', args: PKG },
+      'group grp': { sum: 'パッケージの集まりを扱う', args: '操作 集まり*' },
+      groupinstall: { sum: 'パッケージの集まりを入れる', args: '集まり+' },
+      module: { sum: 'モジュール（版を選べるパッケージの集まり）を扱う', args: '操作 モジュール*' },
+      repoquery: { sum: 'パッケージの情報を条件を付けて調べる', args: 'パッケージ*' },
+    },
+  };
+  add('dnf', { ...DNF, sum: 'RHEL や Fedora などで、パッケージ（ソフトウェア）を管理する' });
+  add('yum', { ...DNF, man: 'dnf', sum: 'RHEL や CentOS などで、パッケージ（ソフトウェア）を管理する（新しい版では dnf と同じ）' });
+  add('rpm', {
+    cat: 'package',
+    sum: 'RHEL や Fedora などの、パッケージのファイル（.rpm）を直接扱う',
+    args: 'パッケージ:path*',
+    opts: `
+      * -q --query | パッケージの情報を調べる
+      * -i --install | パッケージを入れる（-q と一緒のときは、詳しい情報を表示する）
+      * -U --upgrade | パッケージを新しくする（なければ入れる）
+      * -e --erase | パッケージを消す
+      * -v --verbose | 詳しい情報を表示する
+      * -h --hash | 進み具合を # で表示する
+      * -a --all | -q と一緒に使い、入っているものすべてを対象にする
+      * -l --list | -q と一緒に使い、含まれるファイルの一覧を表示する
+      * -f --file | -q と一緒に使い、指定したファイルを含むパッケージを調べる
+      -F --freshen | もう入っているものだけを新しくする
+      -p --package | -q と一緒に使い、まだ入れていない .rpm のファイルを調べる
+      -c --configfiles | -q と一緒に使い、設定ファイルだけを表示する
+      -V --verify | 入れたときから、ファイルが変わっていないか調べる
+      -K --checksig | パッケージの署名を確かめる
+      --nodeps | 足りないものがないかを確かめない
+      --force | 入れ直しや、古い版に戻すことも許す
+      --import | 署名を確かめるための鍵を取り込む
+      --changelog | -q と一緒に使い、変更の記録を表示する
+      -R --requires | -q と一緒に使い、必要としているものを表示する
+      --test | 実際には入れずに、試すだけにする
+    `,
+    say: (x) => {
+      const p = x.join(x.args) || 'パッケージ';
+      if (x.has('-q')) return x.has('-a') ? '入っているパッケージの一覧を表示する' : x.has('-f') ? `${p} を含むパッケージを調べる` : x.has('-l') ? `${p} に含まれるファイルの一覧を表示する` : x.has('-i') ? `${p} の詳しい情報を表示する` : `${p} が入っているかと、その版を調べる`;
+      if (x.has('-e')) return `${p} を消す`;
+      if (x.has('-U')) return `${p} を新しくする（なければ入れる）`;
+      if (x.has('-i')) return `${p} を入れる`;
+      return null;
+    },
+  });
+})(typeof window !== 'undefined' ? window : globalThis);
