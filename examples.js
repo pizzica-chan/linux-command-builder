@@ -7,7 +7,7 @@
   root.CommandExamples = [
     { cat: 'find', name: '名前でファイルを探す', cmd: "find . -type f -name '*.log'" },
     { cat: 'find', name: '7 日より前に更新したファイルを探す', cmd: "find /var/log -type f -name '*.log' -mtime +7" },
-    { cat: 'find', name: '古いファイルをまとめて消す（先に一覧を確かめる）', cmd: "find /var/log -type f -name '*.gz' -mtime +30 -print" },
+    { cat: 'find', name: '30 日より古いファイルを探す（消す前に一覧を確かめる）', cmd: "find /var/log -type f -name '*.gz' -mtime +30 -print" },
     { cat: 'find', name: '大きいファイルを大きい順に探す', cmd: "find . -type f -size +100M -exec ls -lhS {} +" },
     { cat: 'find', name: 'ファイルの中身から文字を探す', cmd: "grep -rn --include='*.java' 'TODO' src" },
     { cat: 'find', name: '見つけたファイルの中をまとめて調べる', cmd: "find . -name '*.xml' -print0 | xargs -0 grep -l 'select'" },

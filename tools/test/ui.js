@@ -180,6 +180,17 @@ ok('例を入れる', a.cmd().length > 5);
   is('選んだ例を入れて閉じる', [a.cmd(), a.$('examples').hasAttribute('open')].join(' '), 'pg_restore -l mydb.dump false');
 }
 
+// 前の版の index.html と組み合わさったときは、止まらずに読み込み直す
+{
+  const page = /data-page="(\d+)"/.exec(html)[1];
+  is('index.html と app.js の版', page, /const PAGE = '(\d+)'/.exec(html)[1]);
+  const ids = new Set([...html.matchAll(/ id="([\w-]+)"/g)].map((m) => m[1]));
+  is('app.js が使う id がすべてある', [...html.matchAll(/\$\('([\w-]+)'\)/g)].map((m) => m[1]).filter((x) => !ids.has(x)).join(), '');
+}
+is('まとめて書いたオプションに - を付けて見せる', (() => { a.type('ss -ltnp'); return [...a.d.querySelectorAll('#tree .src')].map((x) => x.textContent).join(' '); })(), 'ss -l -t -n -p');
+a.type('tar xzf a.tgz');
+is('- のない書き方には付けない', [...a.d.querySelectorAll('#tree .src')].map((x) => x.textContent).join(' ').slice(0, 7), 'tar x z');
+
 // ---------- 注意、誤り、cron ----------
 a.type('rm -rf /');
 a.type('find . | xargs rm -f');

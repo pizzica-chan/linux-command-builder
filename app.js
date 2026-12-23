@@ -2,6 +2,20 @@
 (function () {
   'use strict';
 
+  // 新しい版を公開した直後は、前の版の index.html と新しい app.js が組み合わさることがある。
+  // そのまま動かすと、ボタンなどがなくて途中で止まるので、少し待って読み込み直す
+  const PAGE = '2';
+  const RETRY = 'linux-command-builder-reload';
+  if (document.documentElement.dataset.page !== PAGE) {
+    let count = 9;
+    try { count = Number(sessionStorage.getItem(RETRY)) || 0; sessionStorage.setItem(RETRY, String(count + 1)); } catch (_) { /* 数えられないときは、読み込み直しを繰り返さない */ }
+    const lead = document.querySelector('.lead');
+    if (lead) lead.textContent = count < 5 ? '新しい版に替わったところです。読み込み直しています。' : '新しい版に替わったところです。少し待ってから、ページを読み込み直してください。';
+    if (count < 5) setTimeout(() => location.reload(), 1500);
+    return;
+  }
+  try { sessionStorage.removeItem(RETRY); } catch (_) { /* 残っていても困らない */ }
+
   const $ = (id) => document.getElementById(id);
   const { explain } = window.CommandExplain;
   const { COMMANDS, CATEGORIES } = window.CommandDict;
@@ -1100,6 +1114,5 @@
   const saved = kept();
   load(first !== null ? first : saved !== null ? saved : EXAMPLES[1].cmd);
   if (!inputEl.value) setView('build');
-  // 公開した直後は、前の版の index.html と新しい app.js が組み合わさることがある。ボタンがなくて止まっても、ほかの機能が動くように最後に置く
   setupDownload();
 })();

@@ -466,7 +466,8 @@ details.more > summary { cursor: pointer; font-size: 0.92rem; color: var(--accen
   .examples { width: 100vw; height: 100vh; height: 100dvh; border: 0; border-radius: 0; }
   .examples-head { padding: 10px 12px 8px; }
   /* 分類が多いので、狭い画面では 1 行にして横に動かす */
-  .examples .cats { flex-wrap: nowrap; overflow-x: auto; margin-right: -12px; padding: 0 12px 2px 0; }
+  .examples .cats { flex-wrap: nowrap; overflow-x: auto; margin-right: -12px; padding: 0 12px 2px 0; scrollbar-width: none; }
+  .examples .cats::-webkit-scrollbar { display: none; }
   .examples .cats .chip { flex-shrink: 0; }
   .examples-list { padding: 0 6px 16px; }
 }
