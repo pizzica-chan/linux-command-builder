@@ -427,6 +427,8 @@
       raw: (key) => { const l = find([key]).filter((o) => o.value !== null); return l.length ? l[l.length - 1].value : ''; },
       opts: (key) => find([key]).filter((o) => o.value !== null).map((o) => ({ text: o.valueText, value: o.valueWord && !o.attached ? o.valueWord : { value: o.value, dynamic: o.valueWord && o.valueWord.dynamic } })),
       args: own.map(word),
+      // -- の前にあった引数の数（-- がなければ null）
+      dash: info.afterDash,
       arg: (k) => (own[k] ? word(own[k]) : ''),
       rawArg: (k) => (own[k] ? own[k].word.value : undefined),
       role: (name) => info.operands.filter((o) => o.role && o.role.name === name).map(word),
@@ -516,6 +518,17 @@
   const outputOnly = (w) => { const p = w.parts.length === 1 && w.parts[0].type === 'double' ? w.parts[0].parts : w.parts; return p.length === 1 && p[0].type === 'command'; };
   const SELF = /^"?\$(?:0|\{0\}|\{?BASH_SOURCE(?:\[0\]\})?)"?$/;
 
+  // 「パッケージを入れる」のような文で、何のことかを言う言葉の後ろに、書いた引数を入れる
+  /** @param {string} sum @param {string} role @param {string} arg */
+  function withArg(sum, role, arg) {
+    if (sum.startsWith(role) && /^[をのにがからでへ]/.test(sum.slice(role.length))) return `${role} ${arg} ${sum.slice(role.length)}`;
+    if (role === 'サービス') return /^(?:コンテナ|イメージ)/.test(sum) ? `サービス ${arg} の${sum}` : /^(?:使っている|止めた|止まっている)/.test(sum) ? `サービス ${arg} の、${sum}` : '';
+    const noun = /^(?:名前|今の名前|番号|変数)$/.test(role) ? /^(?:自動の処理|(?:作る|使う)環境|つなぐ先|(?!自動の処理)[ァ-ヶー一-龠]+)(?=[をのにが])/.exec(sum) : /^(?:デバイス|機器)$/.test(role) ? /^(?:ディスク|ファイルシステム)(?=[をのに])/.exec(sum) : null;
+    if (!noun) return '';
+    const rest = sum.slice(noun[0].length);
+    return rest === 'を切り替える' ? `${noun[0]}を ${arg} に切り替える` : `${noun[0]} ${arg} ${rest}`;
+  }
+
   /** @param {CommandInfo} info @param {ShellSimple} node @param {any} env */
   function sentence(info, node, env) {
     if (!info.nameWord) {
@@ -556,7 +569,15 @@
     }
     const args = x.args;
     if (info.nested.length) return `${use.sum}`;
-    return `${use.sum}${args.length ? `（対象は ${join(args)}）` : ''}`;
+    if (!args.length) return use.sum;
+    // 書いた引数の数に合わせた文（辞書の given）。{1} は 1 つ目、{*} は全部
+    const made = use.given || [];
+    const last = made[made.length - 1];
+    const tpl = args.length <= made.length ? made[args.length - 1] : last && last.includes('{*}') ? last : null;
+    if (tpl) return tpl.replace(/\{(\d|\*)\}/g, (_, k) => (k === '*' ? join(args) : args[+k - 1]));
+    const t = Array.isArray(use.roles) && use.roles.length && (use.roles.length === 1 || args.length === 1 && use.roles.slice(1).every((r) => r.optional)) ? withArg(use.sum, use.roles[0].name, join(args)) : '';
+    if (t) return t;
+    return `${use.sum}（対象は ${join(args)}）`;
   }
 
   /** @param {CommandInfo} info */

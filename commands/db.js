@@ -291,8 +291,8 @@
       return `${src} の中身を SQL にして${x.has('-f') ? ` ${x.val('-f')} に書き込む` : '出力する'}`;
     },
   });
-  add('createdb', { cat: 'db', sum: 'PostgreSQL のデータベースを作る', args: 'データベース? 説明?', opts: `${PG_CONNECT}\n* -O --owner =ユーザー | 持ち主を {v} にする\n* -E --encoding =文字コード | 文字コードを {v} にする\n* -T --template =データベース | {v} を元にして作る\n-l --locale =ロケール | 言語と地域の設定を {v} にする\n-e --echo | サーバーに送る文も表示する\n-V --version | 版を表示する` });
-  add('dropdb', { cat: 'db', sum: 'PostgreSQL のデータベースを中のデータごと消す', args: 'データベース', opts: `${PG_CONNECT}\n* --if-exists | なくてもエラーにしない\n* -i --interactive | 消す前に確認する\n* -f --force | 使っている人のつながりを切って消す\n-e --echo | サーバーに送る文も表示する\n-V --version | 版を表示する` });
+  add('createdb', { cat: 'db', sum: 'PostgreSQL のデータベースを作る', given: ['PostgreSQL にデータベース {1} を作る'], args: 'データベース? 説明?', opts: `${PG_CONNECT}\n* -O --owner =ユーザー | 持ち主を {v} にする\n* -E --encoding =文字コード | 文字コードを {v} にする\n* -T --template =データベース | {v} を元にして作る\n-l --locale =ロケール | 言語と地域の設定を {v} にする\n-e --echo | サーバーに送る文も表示する\n-V --version | 版を表示する` });
+  add('dropdb', { cat: 'db', sum: 'PostgreSQL のデータベースを中のデータごと消す', given: ['PostgreSQL のデータベース {1} を中のデータごと消す'], args: 'データベース', opts: `${PG_CONNECT}\n* --if-exists | なくてもエラーにしない\n* -i --interactive | 消す前に確認する\n* -f --force | 使っている人のつながりを切って消す\n-e --echo | サーバーに送る文も表示する\n-V --version | 版を表示する` });
   add('pg_isready', { cat: 'db', sum: 'PostgreSQL が接続を受け付けているかを調べる', args: '', opts: '* -h --host =ホスト | サーバー {v} を調べる\n* -p --port =ポート:num | ポート {v} を調べる\n-d --dbname =データベース | データベース {v} を指定する\n-U --username =ユーザー | ユーザー {v} を指定する\n-t --timeout =秒数:num | {v} 秒まで待つ（指定しないと 3 秒）\n-q --quiet | 結果を表示せず、終了コードだけで返す\n-V --version | 版を表示する' });
 
   // ---------- SQLite ----------

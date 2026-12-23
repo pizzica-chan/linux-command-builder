@@ -355,7 +355,7 @@
       edit: { sum: '設定を上書きするファイルを作って、エディターで編集する', args: UNIT },
       show: { sum: '設定や状態の項目をすべて表示する', args: UNIT },
       'reset-failed': { sum: '失敗した記録を消す', args: UNIT },
-      kill: { sum: 'サービスのプロセスにシグナルを送る', args: UNIT },
+      kill: { sum: 'プロセスにシグナルを送る', args: UNIT },
       poweroff: 'マシンの電源を切る',
       reboot: 'マシンを再起動する',
       suspend: 'マシンをスリープさせる',
@@ -648,7 +648,7 @@
   add('fsck', { cat: 'disk', sum: 'ファイルシステムを調べて直す（つなげたまま使わない）', args: 'デバイス:path*', opts: '* -A | /etc/fstab に書いてあるものをすべて調べる\n* -N | 調べずに、何をするかだけを表示する\n-t =種類 | 種類が {v} のものを調べる\n-y | 質問にすべて「はい」と答える（多くのファイルシステムの検査で使える）' });
   add('sync', { cat: 'disk', sum: 'メモリにためてある書き込みをディスクに書き終える', args: 'ファイル:path*', opts: '-d --data | 中身だけを書き終える\n-f --file-system | そのファイルがあるファイルシステム全体を書き終える' });
   add('parted', { cat: 'disk', sum: 'ディスクのパーティションを変える', args: 'デバイス:path? 操作*', opts: '* -l --list | パーティションの一覧を表示する\n* -s --script | 質問をしない' });
-  add('wipefs', { cat: 'disk', sum: 'ディスクに残っている、ファイルシステムなどの印を表示する。または、消す', args: 'デバイス:path+', opts: '* -a --all | 見つけた印をすべて消す\n* -n --no-act | 書き込まずに、試すだけにする\n-f --force | 使っているディスクでも進める\n-t --types =種類 | 種類が {v} のものだけを対象にする' });
+  add('wipefs', { say: (x) => (x.has('-a') && !x.has('-n') && x.args.length ? `ディスク ${x.join(x.args)} に残っている、ファイルシステムなどの印をすべて消す` : null), cat: 'disk', sum: 'ディスクに残っている、ファイルシステムなどの印を表示する。または、消す', args: 'デバイス:path+', opts: '* -a --all | 見つけた印をすべて消す\n* -n --no-act | 書き込まずに、試すだけにする\n-f --force | 使っているディスクでも進める\n-t --types =種類 | 種類が {v} のものだけを対象にする' });
 
   // ---------- ソフトウェアの導入 ----------
 
@@ -670,7 +670,7 @@
     update: 'パッケージの一覧を新しいものにする（パッケージそのものは新しくしない）',
     upgrade: '入っているパッケージを、すべて新しくする（今あるパッケージは消さない）',
     install: { sum: 'パッケージを入れる（もう入っていれば新しくする）', args: PKG },
-    remove: { sum: 'パッケージを消す（設定ファイルは残す）', args: PKG },
+    remove: { sum: 'パッケージを消す（設定ファイルは残す）', args: PKG, say: (x) => (x.has('--purge') ? `${x.args.length ? `パッケージ ${x.join(x.args)} ` : 'パッケージ'}を、設定ファイルも含めて消す` : null) },
     purge: { sum: 'パッケージを設定ファイルも含めて消す', args: PKG },
     autoremove: '自動で入ったもののうち、もう要らないパッケージを消す',
     clean: 'ダウンロードしたパッケージのファイルを消す',
@@ -687,26 +687,26 @@
     subs: {
       ...APT_SUBS,
       'full-upgrade': '入っているパッケージをすべて新しくする（要るときは、今あるパッケージを消すこともある）',
-      search: { sum: '名前や説明から、パッケージを探す', args: 'パターン:pattern+' },
+      search: { sum: '名前や説明から、パッケージを探す', given: ['名前や説明から、{*} に合うパッケージを探す'], args: 'パターン:pattern+' },
       show: { sum: 'パッケージの詳しい情報を表示する', args: PKG },
-      list: { sum: 'パッケージの一覧を表示する', args: 'パターン:pattern*', opts: '* --installed | 入っているものだけを表示する\n* --upgradable | 新しくできるものだけを表示する\n-a --all-versions | 手に入るすべての版を表示する' },
-      depends: { sum: '必要としているパッケージを表示する', args: PKG },
-      rdepends: { sum: 'このパッケージを必要としているものを表示する', args: PKG },
-      policy: { sum: '入っている版と、入れられる版を表示する', args: 'パッケージ*' },
+      list: { sum: 'パッケージの一覧を表示する', given: ['{*} に合うパッケージの一覧を表示する'], args: 'パターン:pattern*', opts: '* --installed | 入っているものだけを表示する\n* --upgradable | 新しくできるものだけを表示する\n-a --all-versions | 手に入るすべての版を表示する' },
+      depends: { sum: '必要としているパッケージを表示する', given: ['パッケージ {*} が必要としているものを表示する'], args: PKG },
+      rdepends: { sum: 'このパッケージを必要としているものを表示する', given: ['パッケージ {*} を必要としているものを表示する'], args: PKG },
+      policy: { sum: '入っている版と、入れられる版を表示する', given: ['パッケージ {*} の、入っている版と、入れられる版を表示する'], args: 'パッケージ*' },
       'edit-sources': '取り寄せ先の設定を編集する',
     },
   });
   add('apt-get', { cat: 'package', sum: 'Debian や Ubuntu で、パッケージ（ソフトウェア）を管理する（スクリプト向け）', args: '', globalAnywhere: true, opts: APT_OPTS, subs: { ...APT_SUBS, 'dist-upgrade': '入っているパッケージをすべて新しくする（要るときは、今あるパッケージを消すこともある）', source: { sum: 'パッケージのソースをダウンロードする', args: PKG }, 'build-dep': { sum: 'パッケージを作るのに必要なものを入れる', args: PKG }, check: '足りないものがないか調べる' } });
   add('apt-mark', { cat: 'package', sum: 'パッケージを今の版のままにするなどの印を付ける', args: '', opts: '', subs: {
     hold: { sum: 'パッケージに、今の版のままにする印を付ける（まとめて新しくするときも変えない）', args: 'パッケージ+' },
-    unhold: { sum: '今の版のままにする印を外す', args: 'パッケージ+' },
+    unhold: { sum: '今の版のままにする印を外す', given: ['パッケージ {*} から、今の版のままにする印を外す'], args: 'パッケージ+' },
     showhold: { sum: '今の版のままにする印を付けたパッケージの一覧を表示する', args: 'パッケージ*' },
     auto: { sum: 'ほかのパッケージのために入ったもの、という印を付ける（autoremove で消えることがある）', args: 'パッケージ+' },
     manual: { sum: '自分で入れたもの、という印を付ける（autoremove で消えなくなる）', args: 'パッケージ+' },
     showauto: { sum: 'ほかのパッケージのために入ったものの一覧を表示する', args: 'パッケージ*' },
     showmanual: { sum: '自分で入れたものの一覧を表示する', args: 'パッケージ*' },
   } });
-  add('apt-cache', { cat: 'package', sum: 'パッケージの一覧の情報を調べる', args: '', globalAnywhere: true, opts: '-n --names-only | 名前だけを調べる', subs: { search: { sum: '名前や説明から、パッケージを探す', args: 'パターン:pattern+' }, show: { sum: 'パッケージの詳しい情報を表示する', args: PKG }, policy: { sum: '入っている版と、入れられる版を表示する', args: 'パッケージ*' }, depends: { sum: '必要としているパッケージを表示する', args: PKG }, rdepends: { sum: 'このパッケージを必要としているものを表示する', args: PKG } } });
+  add('apt-cache', { cat: 'package', sum: 'パッケージの一覧の情報を調べる', args: '', globalAnywhere: true, opts: '-n --names-only | 名前だけを調べる', subs: { search: { sum: '名前や説明から、パッケージを探す', given: ['名前や説明から、{*} に合うパッケージを探す'], args: 'パターン:pattern+' }, show: { sum: 'パッケージの詳しい情報を表示する', args: PKG }, policy: { sum: '入っている版と、入れられる版を表示する', given: ['パッケージ {*} の、入っている版と、入れられる版を表示する'], args: 'パッケージ*' }, depends: { sum: '必要としているパッケージを表示する', given: ['パッケージ {*} が必要としているものを表示する'], args: PKG }, rdepends: { sum: 'このパッケージを必要としているものを表示する', given: ['パッケージ {*} を必要としているものを表示する'], args: PKG } } });
   add('dpkg', {
     cat: 'package',
     sum: 'Debian や Ubuntu のパッケージのファイル（.deb）を直接扱う',
@@ -751,12 +751,12 @@
     opts: DNF_OPTS,
     subs: {
       'install in': { sum: 'パッケージを入れる', args: PKG },
-      'update upgrade up': { sum: '入っているパッケージを新しくする（名前を書かないと、すべて）', args: 'パッケージ*' },
+      'update upgrade up': { sum: '入っているパッケージを新しくする（名前を書かないと、すべて）', args: 'パッケージ*', say: (x) => (x.args.length ? `パッケージ ${x.join(x.args)} を新しくする` : '入っているパッケージを、すべて新しくする') },
       'remove erase rm': { sum: 'パッケージを消す', args: PKG },
-      'search se': { sum: '名前や説明から、パッケージを探す', args: 'パターン:pattern+' },
+      'search se': { sum: '名前や説明から、パッケージを探す', given: ['名前や説明から、{*} に合うパッケージを探す'], args: 'パターン:pattern+' },
       info: { sum: 'パッケージの詳しい情報を表示する', args: 'パッケージ*' },
-      'list ls': { sum: 'パッケージの一覧を表示する', args: '種類かパッケージ*' },
-      'provides whatprovides prov': { sum: 'ファイルやコマンドを含むパッケージを探す', args: 'ファイル:pattern+' },
+      'list ls': { sum: 'パッケージの一覧を表示する', given: ['{*} に合うパッケージの一覧を表示する'], args: '種類かパッケージ*' },
+      'provides whatprovides prov': { sum: 'ファイルやコマンドを含むパッケージを探す', given: ['{*} を含むパッケージを探す'], args: 'ファイル:pattern+' },
       'check-update': { sum: '新しくできるパッケージがあるか調べる', args: 'パッケージ*' },
       repolist: { sum: '取り寄せ先の一覧を表示する', args: '種類?' },
       clean: { sum: 'ためてある情報を消す', args: '種類' },
@@ -766,7 +766,7 @@
       'reinstall rei': { sum: 'パッケージを入れ直す', args: PKG },
       'downgrade dg': { sum: 'パッケージを古い版に戻す', args: PKG },
       'group grp': { sum: 'パッケージの集まりを扱う', args: '操作 集まり*' },
-      groupinstall: { sum: 'パッケージの集まりを入れる', args: '集まり+' },
+      groupinstall: { sum: 'パッケージの集まりを入れる', given: ['パッケージの集まり {*} を入れる'], args: '集まり+' },
       module: { sum: 'モジュール（版を選べるパッケージの集まり）を扱う', args: '操作 モジュール*' },
       repoquery: { sum: 'パッケージの情報を条件を付けて調べる', args: 'パッケージ*' },
     },

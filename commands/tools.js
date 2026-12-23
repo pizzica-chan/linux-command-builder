@@ -176,7 +176,7 @@
       outdated: { sum: '新しい版が出ているパッケージを表示する', args: 'パッケージ*', opts: '-g --global | マシン全体に入れたものを調べる\n--json | JSON で表示する' },
       audit: { sum: '入っているパッケージに、知られている弱点がないかを調べる', args: '操作?', opts: '--fix | 直せるものを直す\n--json | JSON で表示する\n-f --force | 大きく版が変わるものも直す（fix のとき）', say: (x) => (x.rawArg(0) === 'fix' ? '知られている弱点のあるパッケージを、直した版に替える' : null) },
       'init create': { sum: 'package.json を作る', args: 'ひな形*', opts: '* -y --yes | 質問せずに、いつもの内容で作る' },
-      'view info show': { sum: '公開されているパッケージの情報を表示する', args: 'パッケージ 項目*' },
+      'view info show': { sum: '公開されているパッケージの情報を表示する', given: ['公開されているパッケージ {1} の情報を表示する'], args: 'パッケージ 項目*' },
     },
   });
   add('npx', { cat: 'dev', noman: true, style: 'posix', sum: 'Node.js のパッケージのコマンドを動かす（入っていなければ、取ってきて動かす）', args: 'コマンド 渡す引数*', opts: '* -y --yes | 確認せずに取ってくる\n--no | 入っていなければ、取ってこずにやめる\n-p --package =パッケージ | パッケージ {v} を使う\n-c --call =コマンド | {v} をシェルで動かす', say: (x) => (x.args.length ? `Node.js のパッケージのコマンド ${x.words(x.args)} を動かす（入っていなければ、取ってきて動かす）` : null) });
@@ -201,15 +201,15 @@
       info: { sum: '作業している場所の URL や、リビジョンの番号を表示する', args: '対象:path*', opts: `${REV}\n--show-item =項目 | 項目 {v} だけを表示する（revision、url など）\n-R --recursive | 中のものもすべて表示する\n--xml | XML で表示する` },
       'status stat st': { sum: '変更したファイルの一覧を表示する', args: '対象:path*', opts: '* -u --show-updates | サーバー側の新しい変更があるかも調べる\n* -q --quiet | 管理していないファイルを表示しない\n-v --verbose | 変更していないものも詳しく表示する\n--no-ignore | 無視しているファイルも表示する' },
       'update up': { sum: 'サーバーの変更を手元に取り込む', args: '対象:path*', opts: `${REV}\n--accept =方法 | ぶつかったときの直し方を {v} にする\n--set-depth =深さ | 手元に置く深さを {v} に変える\n--force | 管理していないファイルがあっても進める\n-q --quiet | 表示を減らす`, say: (x) => (x.has('-r') ? `手元のファイルをリビジョン ${x.val('-r')} の状態にする` : null) },
-      'checkout co': { sum: 'サーバーから、手元に一式を取ってくる', args: 'URL:url 場所:path?', opts: `${REV}\n${DEPTH}\n--force | 同じ名前のファイルがあっても進める\n-q --quiet | 表示を減らす` },
-      'commit ci': { sum: '手元の変更をサーバーに送って記録する', args: '対象:path*', opts: `${MSG}\n--no-unlock | ロックを外さない\n-q --quiet | 表示を減らす` },
+      'checkout co': { sum: 'サーバーから、手元に一式を取ってくる', given: ['{1} から、手元に一式を取ってくる', '{1} から、手元の {2} に一式を取ってくる'], args: 'URL:url 場所:path?', opts: `${REV}\n${DEPTH}\n--force | 同じ名前のファイルがあっても進める\n-q --quiet | 表示を減らす` },
+      'commit ci': { sum: '手元の変更をサーバーに送って記録する', given: ['{*} の変更をサーバーに送って記録する'], args: '対象:path*', opts: `${MSG}\n--no-unlock | ロックを外さない\n-q --quiet | 表示を減らす` },
       add: { sum: 'ファイルを管理の対象に加える（次の commit で送られる）', args: 'ファイル:path+', opts: `* --force | もう加えてあるものは飛ばして進める\n--no-ignore | 無視しているファイルも加える\n--parents | 途中のディレクトリも加える\n${DEPTH}` },
-      'delete del remove rm': { sum: 'ファイルを消して、管理の対象からも外す', args: 'ファイルかURL:path+', opts: `* --keep-local | 手元のファイルは残す\n${MSG}\n--force | 変更があっても消す` },
-      revert: { sum: '手元の変更を捨てて、取ってきたときの状態に戻す', args: '対象:path+', opts: '* -R --recursive | 中のものもすべて戻す\n--remove-added | 加えたファイルも消す' },
-      cat: { sum: 'サーバーにあるファイルの中身を表示する', args: 'ファイルかURL:path+', opts: REV },
-      'list ls': { sum: 'サーバーにあるファイルの一覧を表示する', args: 'URL:path*', opts: `${REV}\n* -v --verbose | 大きさや、最後に変えた人も表示する\n* -R --recursive | 中のものもすべて表示する` },
-      'switch sw': { sum: '手元の作業を別のブランチの URL に切り替える', args: 'URL:url 場所:path?', opts: `${REV}\n--ignore-ancestry | 元が同じでなくても切り替える` },
-      merge: { sum: '別のブランチの変更を手元に取り込む', args: '元:path* ', opts: `${REV}\n* -c --change =リビジョン | リビジョン {v} の変更だけを取り込む\n* --dry-run | 取り込まずに、試すだけにする\n--accept =方法 | ぶつかったときの直し方を {v} にする\n--record-only | 取り込んだという記録だけを付ける` },
+      'delete del remove rm': { sum: 'ファイルを消して、管理の対象からも外す', given: ['{*} を消して、管理の対象からも外す'], args: 'ファイルかURL:path+', opts: `* --keep-local | 手元のファイルは残す\n${MSG}\n--force | 変更があっても消す` },
+      revert: { sum: '手元の変更を捨てて、取ってきたときの状態に戻す', given: ['{*} の変更を捨てて、取ってきたときの状態に戻す'], args: '対象:path+', opts: '* -R --recursive | 中のものもすべて戻す\n--remove-added | 加えたファイルも消す' },
+      cat: { sum: 'サーバーにあるファイルの中身を表示する', given: ['サーバーにある {*} の中身を表示する'], args: 'ファイルかURL:path+', opts: REV },
+      'list ls': { sum: 'サーバーにあるファイルの一覧を表示する', given: ['サーバーの {*} にあるファイルの一覧を表示する'], args: 'URL:path*', opts: `${REV}\n* -v --verbose | 大きさや、最後に変えた人も表示する\n* -R --recursive | 中のものもすべて表示する` },
+      'switch sw': { sum: '手元の作業を別のブランチの URL に切り替える', given: ['手元の作業を {1} に切り替える'], args: 'URL:url 場所:path?', opts: `${REV}\n--ignore-ancestry | 元が同じでなくても切り替える` },
+      merge: { sum: '別のブランチの変更を手元に取り込む', given: ['{*} の変更を手元に取り込む'], args: '元:path* ', opts: `${REV}\n* -c --change =リビジョン | リビジョン {v} の変更だけを取り込む\n* --dry-run | 取り込まずに、試すだけにする\n--accept =方法 | ぶつかったときの直し方を {v} にする\n--record-only | 取り込んだという記録だけを付ける` },
       resolve: { sum: 'ぶつかった所を直したことにする', args: '対象:path*', opts: '* --accept =方法{working:今の手元の内容;mine-full:自分の内容;theirs-full:相手の内容;base:変える前の内容} | {v}を採る\n-R --recursive | 中のものもすべて対象にする' },
       'copy cp': { sum: 'コピーする（ブランチやタグを作るときにも使う）', args: '元:path+ 先:path', opts: `${REV}\n${MSG}\n--parents | 途中のディレクトリも作る`, say: (x) => (x.args.length === 2 ? `${x.arg(0)} を ${x.arg(1)} へコピーする` : null) },
       'move mv rename ren': { sum: '移動する。名前も変えられる', args: '元:path+ 先:path', opts: MSG, say: (x) => (x.args.length === 2 ? `${x.arg(0)} を ${x.arg(1)} へ移動する` : null) },
@@ -287,13 +287,13 @@
       label: { sum: 'ラベルを付ける。または、外す（名前のあとに - ）', args: '種類 名前や値*', opts: `--overwrite | 今の値を置き換える\n--all | その種類のものをすべて対象にする\n${K_LABEL}\n${K_DRY}` },
       annotate: { sum: '注釈を付ける。または、外す（名前のあとに - ）', args: '種類 名前や値*', opts: `--overwrite | 今の値を置き換える\n--all | その種類のものをすべて対象にする\n${K_LABEL}\n${K_DRY}` },
       patch: { sum: '設定の一部を書き換える', args: K_TARGET, opts: `* -p --patch =内容 | {v} のとおりに書き換える\n--patch-file =ファイル:path | 書き換える内容を {v} から読む\n* --type =方法 | 書き方を {v} とする（merge、json など）\n${K_DRY}` },
-      cordon: { sum: 'マシン（ノード）に、新しい Pod を置かないようにする', args: 'ノード' },
-      uncordon: { sum: 'マシン（ノード）に、また Pod を置けるようにする', args: 'ノード' },
-      drain: { sum: 'マシン（ノード）から、動いている Pod をほかへ移す', args: 'ノード', opts: `* --ignore-daemonsets | 各マシンに 1 つずつ置くものは、残したまま進める\n* --delete-emptydir-data | 一時的な領域のデータが消えても進める\n--force | 作り直されない Pod も消す\n--grace-period =秒数:num | 終わるのを {v} 秒まで待つ\n--timeout =時間 | {v} たってもできなければ、あきらめる\n${K_DRY}` },
+      cordon: { sum: 'マシン（ノード）に、新しい Pod を置かないようにする', given: ['マシン（ノード）{1} に、新しい Pod を置かないようにする'], args: 'ノード' },
+      uncordon: { sum: 'マシン（ノード）に、また Pod を置けるようにする', given: ['マシン（ノード）{1} に、また Pod を置けるようにする'], args: 'ノード' },
+      drain: { sum: 'マシン（ノード）から、動いている Pod をほかへ移す', given: ['マシン（ノード）{1} から、動いている Pod をほかへ移す'], args: 'ノード', opts: `* --ignore-daemonsets | 各マシンに 1 つずつ置くものは、残したまま進める\n* --delete-emptydir-data | 一時的な領域のデータが消えても進める\n--force | 作り直されない Pod も消す\n--grace-period =秒数:num | 終わるのを {v} 秒まで待つ\n--timeout =時間 | {v} たってもできなければ、あきらめる\n${K_DRY}` },
       taint: { sum: 'マシン（ノード）に、置いてよい Pod を選ぶ印を付ける', args: '種類 ノード 印+', opts: '--overwrite | 今の値を置き換える' },
       wait: { sum: '決めた状態になるまで待つ', args: K_TARGET, opts: `* --for =条件 | {v} になるまで待つ（condition=Ready など）\n* --timeout =時間 | {v} まで待つ\n--all | その種類のものをすべて対象にする\n${K_LABEL}\n${K_FILE}` },
       autoscale: { sum: '忙しさに合わせて、動かす数を自動で変えるようにする', args: K_TARGET, opts: `--min =数:num | いちばん少なくても {v} にする\n--max =数:num | いちばん多くても {v} にする\n--cpu-percent =割合:num | CPU の使用率が {v}% になるようにする` },
-      auth: { sum: '権限を扱う', args: '', subs: { 'can-i': { sum: '自分に、その操作の権限があるかを調べる', args: '操作 種類?', opts: '--list | できることの一覧を表示する\n--as =ユーザー | ユーザー {v} として調べる' }, whoami: '今のユーザーを表示する' } },
+      auth: { sum: '権限を扱う', args: '', subs: { 'can-i': { sum: '自分に、その操作の権限があるかを調べる', given: ['自分に、{1} の権限があるかを調べる', '自分に、{2} を {1} する権限があるかを調べる'], args: '操作 種類?', opts: '--list | できることの一覧を表示する\n--as =ユーザー | ユーザー {v} として調べる' }, whoami: '今のユーザーを表示する' } },
       diff: { sum: '設定ファイルと、今動いている状態の違いを表示する', args: '', opts: `${K_FILE}\n-k --kustomize =場所:path | Kustomize のディレクトリ {v} を使う` },
       'cluster-info': 'クラスターの場所を表示する',
       'api-resources': '扱えるものの種類の一覧を表示する',
@@ -304,7 +304,7 @@
 
   // ---------- プログラムのビルドと実行 ----------
 
-  add('javac', { cat: 'dev', style: 'long', sum: 'Java のソースをコンパイルする', args: 'ソース:path+', opts: '* -d =場所:path | できたクラスのファイルを {v} に置く\n* -cp -classpath --class-path =場所 | 使うクラスや JAR を {v} から探す\n* -encoding =文字コード | ソースの文字コードを {v} とする\n* --release =版:num | Java {v} で動くようにする\n-source --source =版 | ソースの書き方を Java {v} とする\n-target --target =版 | Java {v} で動く形にする\n-parameters | 引数の名前もクラスのファイルに残す\n-g | デバッグ用の情報を付ける\n-verbose | していることを表示する\n-version --version | 版を表示する' });
+  add('javac', { cat: 'dev', style: 'long', sum: 'Java のソースをコンパイルする', given: ['{*} をコンパイルする'], args: 'ソース:path+', opts: '* -d =場所:path | できたクラスのファイルを {v} に置く\n* -cp -classpath --class-path =場所 | 使うクラスや JAR を {v} から探す\n* -encoding =文字コード | ソースの文字コードを {v} とする\n* --release =版:num | Java {v} で動くようにする\n-source --source =版 | ソースの書き方を Java {v} とする\n-target --target =版 | Java {v} で動く形にする\n-parameters | 引数の名前もクラスのファイルに残す\n-g | デバッグ用の情報を付ける\n-verbose | していることを表示する\n-version --version | 版を表示する' });
   add('jar', { cat: 'dev', noman: true, style: 'tar', sum: 'JAR のファイルを作る。または、中身を見る', args: 'ファイル:path*', opts: '* -c --create | JAR を作る\n* -x --extract | JAR から取り出す\n* -t --list | 中身の一覧を表示する\n* -u --update | 中身を新しいものに替える\n* -f --file =ファイル:path | JAR のファイルを {v} とする\n* -v --verbose | 詳しい情報を表示する\n-m --manifest =ファイル:path | 設定（マニフェスト）として {v} を入れる\n-e --main-class =クラス | 始めに動かすクラスを {v} にする\n-C =場所:path | {v} に移ってから、次のファイルを入れる\n-0 --no-compress | 圧縮しない', say: (x) => { const f = x.val('-f') || 'JAR'; const list = x.args.length ? x.join(x.args) : ''; return x.has('-t') ? `${f} の中身の一覧を表示する` : x.has('-x') ? `${f} から${list ? ` ${list} を` : '中身を'}取り出す` : x.has('-c') ? `${list ? `${list} を` : ''}${list ? ' ' : ''}${f} にまとめる` : x.has('-u') ? `${f} の中の${list ? ` ${list} ` : 'もの'}を新しくする` : null; } });
   add('keytool', { cat: 'dev', noman: true, style: 'long', sum: 'Java で使う鍵と証明書のファイル（キーストア）を扱う', args: '', opts: '* -list | 入っているものの一覧を表示する\n* -importcert -import | 証明書を入れる\n* -exportcert -export | 証明書を取り出す\n* -genkeypair -genkey | 鍵の組を作る\n* -delete | 入っているものを消す\n* -printcert | 証明書の内容を表示する\n* -keystore =ファイル:path | キーストアとして {v} を使う\n* -alias =名前 | 名前が {v} のものを対象にする\n* -file =ファイル:path | 証明書のファイルを {v} とする\n* -cacerts | Java がはじめから信じている証明書のファイルを使う\n-storepass =パスワード | キーストアのパスワードを {v} とする（ほかの人に見られることがある）\n-keypass =パスワード | 鍵のパスワードを {v} とする\n-storetype =種類 | キーストアの種類を {v} とする（PKCS12 など）\n-keyalg =方式 | 鍵の方式を {v} にする（RSA など）\n-keysize =ビット数:num | 鍵の長さを {v} ビットにする\n-validity =日数:num | 使える期間を {v} 日にする\n-dname =名前 | 証明書の持ち主の名前を {v} にする\n-certreq | 認証局に出す申請のファイルを作る\n-storepasswd | キーストアのパスワードを変える\n-sslserver =相手:host | サーバー {v} の証明書を表示する（-printcert と一緒に使う）\n-rfc | 証明書を文字の形で出力する\n-noprompt | 確認しない\n-trustcacerts | はじめから信じている証明書も使って確かめる\n-v | 詳しく表示する', say: (x) => {
     const at = x.has('-cacerts') ? 'Java の証明書のファイル' : x.has('-keystore') ? `キーストア ${x.val('-keystore')}` : 'キーストア';
@@ -319,7 +319,17 @@
   } });
   const GRADLE = { build: 'テストも含めてすべて作る', clean: '前に作ったものを消す', test: 'テストを動かす', assemble: 'テストを動かさずに作る', check: 'テストなどで確かめる', tasks: 'できる作業の一覧を表示する', dependencies: '使っているライブラリの一覧を表示する', bootRun: 'Spring Boot のアプリを動かす', bootJar: 'Spring Boot の JAR を作る', jar: 'JAR を作る', run: 'アプリを動かす', projects: 'プロジェクトの一覧を表示する' };
   add('gradle', { cat: 'dev', noman: true, sum: 'Gradle で、Java などのプログラムを作る（ビルドする）', args: '作業*', opts: '* -x --exclude-task =作業 | 作業 {v} をしない\n* -p --project-dir =場所:path | プロジェクトの場所を {v} とする\n* -D --system-prop =名前=値 | Java のシステムプロパティ {v} を渡す\n* -P --project-prop =名前=値 | プロジェクトの設定 {v} を渡す\n* -i --info | 詳しい記録を表示する\n* --refresh-dependencies | ライブラリを取り直す\n--offline | インターネットにつながずに動かす\n-q --quiet | エラーだけを表示する\n-d --debug | とても詳しい記録を表示する\n-s --stacktrace | エラーの詳しい場所を表示する\n--no-daemon | 裏で動き続けるプロセスを使わない\n--stop | 裏で動いているプロセスを止める\n--parallel | 同時に進める\n--tests =名前:pattern | 名前が {v} のテストだけを動かす\n--continue | 失敗しても、残りを続ける\n-m --dry-run | 実際には何もせず、することだけを表示する\n-v --version | 版を表示する', say: (x) => { if (x.has('-v')) return 'Gradle の版を表示する'; const l = x.args.map((a, k) => (GRADLE[x.rawArg(k)] ? `${a}（${GRADLE[x.rawArg(k)]}）` : a)); return l.length ? `Gradle で ${l.join('、')} をする` : null; } });
-  add('gcc cc', { cat: 'dev', noman: true, style: 'long', glued: ['-l', '-I', '-L', '-D', '-W', '-std='], sum: 'C 言語のソースをコンパイルする', args: 'ソース:path+', opts: '* -o =ファイル:path | できたものの名前を {v} にする\n* -c | つなげずに、部品のファイル（.o）だけを作る\n* -g | デバッグ用の情報を付ける\n* -Wall | 気を付けたほうがよい所を多く知らせる\n* -O2 | 速く動くようにする\n* -l =名前 | ライブラリ {v} を使う\n-I =場所:path | 読み込むファイルを {v} からも探す\n-L =場所:path | ライブラリを {v} からも探す\n-D =名前 | マクロ {v} を決める\n-Wextra | さらに多く知らせる\n-Werror | 注意もエラーとして扱う\n-O0 | 速くするための変換をしない\n-O3 | もっと速く動くようにする\n-shared | 共有ライブラリを作る\n-fPIC | 共有ライブラリに入れられる形にする\n-std= =版 | 言語の版を {v} とする\n--version | 版を表示する' });
+  add('gcc cc', {
+    say: (x) => {
+      if (!x.args.length) return null;
+      const from = x.join(x.args);
+      if (x.has('-E')) return `${from} の前処理だけをして、結果を${x.has('-o') ? ` ${x.val('-o')} に書き込む` : '出力する'}`;
+      if (x.has('-S')) return `${from} を、アセンブリ言語のファイル${x.has('-o') ? ` ${x.val('-o')} ` : '（.s）'}にする`;
+      if (x.has('-c')) return `${from} をコンパイルして、部品のファイル ${x.val('-o') || '（.o）'} を作る`.replace(' （.o） ', '（.o）');
+      const parts = x.texts.every((w) => /\.(?:o|a|so)$/.test(w.value));
+      return `${from} を${parts ? '' : 'コンパイルして'}つなげ、${x.has('-shared') ? '共有ライブラリ' : 'プログラム'} ${x.val('-o') || x.code('a.out')} を作る`;
+    },
+    cat: 'dev', noman: true, style: 'long', glued: ['-l', '-I', '-L', '-D', '-W', '-std='], sum: 'C 言語のソースをコンパイルする', args: 'ソース:path+', opts: '* -o =ファイル:path | できたものの名前を {v} にする\n* -c | つなげずに、部品のファイル（.o）だけを作る\n-S | アセンブリ言語のファイル（.s）にするところまでで止める\n-E | 前処理だけをして、その結果を出力する\n* -g | デバッグ用の情報を付ける\n* -Wall | 気を付けたほうがよい所を多く知らせる\n* -O2 | 速く動くようにする\n* -l =名前 | ライブラリ {v} を使う\n-I =場所:path | 読み込むファイルを {v} からも探す\n-L =場所:path | ライブラリを {v} からも探す\n-D =名前 | マクロ {v} を決める\n-Wextra | さらに多く知らせる\n-Werror | 注意もエラーとして扱う\n-O0 | 速くするための変換をしない\n-O3 | もっと速く動くようにする\n-shared | 共有ライブラリを作る\n-fPIC | 共有ライブラリに入れられる形にする\n-std= =版 | 言語の版を {v} とする\n--version | 版を表示する' });
   add('python3 python', { cat: 'dev', noman: true, style: 'posix', sum: 'Python のプログラムを動かす', args: (x) => (x.has('-c', '-m') ? '渡す引数*' : 'スクリプト:path? 渡す引数*'), opts: '* -c =コード:code | {v} を動かして終わる\n* -m =モジュール | モジュール {v} をプログラムとして動かす\n* -V --version | 版を表示する\n-u | 出力をためずに、すぐに出す\n-i | 終わったあとに、入力を待つ\n-B | 変換したファイル（.pyc）を残さない\n-O | 確かめるための文（assert）を外す\n-v | 読み込んだモジュールを表示する', say: (x) => {
     if (x.has('-V')) return 'Python の版を表示する';
     const rest = (n) => (x.args.length > n ? `（引数は ${x.words(x.args.slice(n))}）` : '');
@@ -361,8 +371,8 @@
       mv: { sum: 'S3 と手元の間などで、ファイルを移動する', args: '元 先', opts: `* --recursive | 中身をすべて移動する\n${AWS_S3}`, say: (x) => (x.args.length === 2 ? `${s3Where(x, 0)} を ${s3Where(x, 1)} へ${x.has('--recursive') ? '、中身ごと' : ''}移動する` : null) },
       sync: { sum: 'S3 と手元の間などで、違うファイルだけをコピーして同じ内容にそろえる', args: '元 先', opts: `* --delete | 元にないファイルを先から消す\n--size-only | 大きさだけで違うかを決める\n--exact-timestamps | 日時がまったく同じでなければコピーする\n${AWS_S3}`, say: (x) => (x.args.length === 2 ? `${s3Where(x, 0)} から ${s3Where(x, 1)} へ、違うファイルだけをコピーする${x.has('--delete') ? '。元にないファイルは先から消す' : ''}` : null) },
       rm: { sum: 'S3 のファイルを消す', args: '場所', opts: '* --recursive | 中身をすべて消す\n* --dryrun | 実際には消さずに、することだけを表示する\n* --exclude =パターン:pattern | {v} に合うものを除く\n* --include =パターン:pattern | 除いたもののうち、{v} に合うものは含める\n--quiet | 表示しない', say: (x) => (x.args.length ? `${s3Where(x, 0)} ${x.has('--recursive') ? 'の中身をすべて' : 'を'}消す` : null) },
-      mb: { sum: 'S3 のバケットを作る', args: '場所' },
-      rb: { sum: 'S3 のバケットを消す', args: '場所', opts: '* --force | 中のファイルもすべて消す' },
+      mb: { sum: 'S3 のバケットを作る', given: ['S3 のバケット {1} を作る'], args: '場所' },
+      rb: { sum: 'S3 のバケットを消す', given: ['S3 のバケット {1} を消す'], args: '場所', opts: '* --force | 中のファイルもすべて消す' },
       presign: { sum: 'しばらくの間だけ、だれでもファイルを取れる URL を作る', args: '場所', opts: '* --expires-in =秒数:num | {v} 秒の間だけ使えるようにする' },
     } },
     sts: { sum: '今の権限を扱う', args: '', subs: { 'get-caller-identity': '今、どのアカウントのだれとしてつないでいるかを表示する', 'assume-role': { sum: '別の役割（ロール）の権限を借りる', args: '', opts: '--role-arn =役割 | 役割 {v} の権限を借りる\n--role-session-name =名前 | 記録に残す名前を {v} にする\n--duration-seconds =秒数:num | {v} 秒の間だけ使えるようにする' } } },
@@ -407,8 +417,8 @@
     validate: { sum: '設定のファイルに誤りがないかを調べる', style: 'long', args: '', opts: '-json | JSON で表示する' },
     show: { sum: '今の記録か、保存した計画の中身を表示する', style: 'long', args: 'ファイル:path?', opts: '* -json | JSON で表示する' },
     output: { sum: '出力として決めた値を表示する', style: 'long', args: '名前?', opts: '* -json | JSON で表示する\n* -raw | 値だけをそのまま表示する' },
-    import: { sum: 'すでにあるものを Terraform で扱えるように記録に加える', style: 'long', args: '対象 番号', opts: TF_VAR },
-    state: { sum: '環境の記録を扱う', style: 'long', args: '', subs: { list: { sum: '記録にあるものの一覧を表示する', args: '対象*' }, show: { sum: '記録にあるものの詳しい情報を表示する', args: '対象' }, mv: { sum: '記録の中での名前を変える', args: '元 先' }, rm: { sum: '記録から外す（実際のものは消えない）', args: '対象+' }, pull: '記録の中身を表示する' } },
+    import: { sum: 'すでにあるものを Terraform で扱えるように記録に加える', given: [null, 'すでにある {2} を、{1} として Terraform で扱えるように記録に加える'], style: 'long', args: '対象 番号', opts: TF_VAR },
+    state: { sum: '環境の記録を扱う', style: 'long', args: '', subs: { list: { sum: '記録にあるものの一覧を表示する', args: '対象*' }, show: { sum: '記録にあるものの詳しい情報を表示する', given: ['記録にある {1} の詳しい情報を表示する'], args: '対象' }, mv: { sum: '記録の中での名前を変える', given: [null, '記録の中での名前を、{1} から {2} に変える'], args: '元 先' }, rm: { sum: '記録から外す（実際のものは消えない）', given: ['{*} を記録から外す（実際のものは消えない）'], args: '対象+' }, pull: '記録の中身を表示する' } },
     workspace: { sum: '環境（ワークスペース）を切り替える', style: 'long', args: '', subs: { list: '環境の一覧を表示する', show: '今の環境の名前を表示する', select: { sum: '環境を切り替える', args: '名前' }, new: { sum: '環境を作って切り替える', args: '名前' }, delete: { sum: '環境を消す', args: '名前' } } },
     version: '版を表示する',
   } });
@@ -417,13 +427,13 @@
   const HELM_V = '* -f --values =ファイル:path | 設定の値を {v} から読む\n* --set =名前=値 | 値を {v} にする\n--set-string =名前=値 | 値を文字として {v} にする\n--set-file =名前=ファイル | 値をファイルの中身にする（{v}）\n--set-json =名前=値 | 値を JSON で {v} にする\n* --version =版 | 版 {v} を使う\n--repo =場所 | {v} から取ってくる';
   const HELM_DO = `${HELM_V}\n* --create-namespace | 名前空間がなければ作る\n* --wait | 動き出すまで待つ\n--wait-for-jobs | 1 回だけの作業（Job）が終わるまで待つ\n* --atomic | 失敗したら、元に戻す\n* --timeout =時間 | {v} まで待つ\n* --dry-run [=方法] | 実際には変えずに試す\n--description =文 | 説明の文を {v} にする\n-o --output =形 | {v} の形で表示する`;
   add('helm', { cat: 'dev', noman: true, globalAnywhere: true, sum: 'Kubernetes に、アプリをまとめて入れる', args: '', opts: HELM_G, subs: {
-    install: { sum: 'アプリを入れる', args: '名前 チャート:path?', opts: `${HELM_DO}\n-g --generate-name | 名前を自動で決める` },
+    install: { sum: 'アプリを入れる', given: ['アプリを {1} の名前で入れる', 'チャート {2} のアプリを、{1} の名前で入れる'], args: '名前 チャート:path?', opts: `${HELM_DO}\n-g --generate-name | 名前を自動で決める` },
     upgrade: { sum: '入れたアプリを新しくする', args: '名前 チャート:path', opts: `* -i --install | まだ入れていなければ、入れる\n--reuse-values | 前の値を引き継ぐ\n--reset-values | 値をはじめの設定に戻す\n--force | 作り直して置き換える\n--cleanup-on-fail | 失敗したら、作ったものを消す\n--history-max =数:num | 記録を {v} 回分まで残す\n${HELM_DO}`, say: (x) => (x.args.length === 2 ? `アプリ ${x.arg(0)} をチャート ${x.arg(1)} の内容に新しくする${x.has('-i') ? '（まだなければ入れる）' : ''}` : null) },
-    uninstall: { sum: '入れたアプリを消す', args: '名前+', opts: '--keep-history | 記録は残す\n--wait | 消え終わるまで待つ\n--dry-run | 実際には変えずに試す' },
-    rollback: { sum: 'アプリを前の状態に戻す', args: '名前 回?', opts: '--wait | 動き出すまで待つ\n--timeout =時間 | {v} まで待つ\n--dry-run | 実際には変えずに試す' },
+    uninstall: { sum: '入れたアプリを消す', given: ['入れたアプリ {*} を消す'], args: '名前+', opts: '--keep-history | 記録は残す\n--wait | 消え終わるまで待つ\n--dry-run | 実際には変えずに試す' },
+    rollback: { sum: 'アプリを前の状態に戻す', given: ['アプリ {1} を 1 つ前の状態に戻す', 'アプリ {1} を、{2} 回目の状態に戻す'], args: '名前 回?', opts: '--wait | 動き出すまで待つ\n--timeout =時間 | {v} まで待つ\n--dry-run | 実際には変えずに試す' },
     'list ls': { sum: '入れたアプリの一覧を表示する', args: '', opts: '* -A --all-namespaces | すべての名前空間を対象にする\n-a --all | 途中や失敗のものも表示する\n-o --output =形 | {v} の形で表示する\n-q --short | 名前だけを表示する' },
-    status: { sum: '入れたアプリの様子を表示する', args: '名前' },
-    history: { sum: '入れたり新しくしたりした記録を表示する', args: '名前' },
+    status: { sum: '入れたアプリの様子を表示する', given: ['入れたアプリ {1} の様子を表示する'], args: '名前' },
+    history: { sum: '入れたり新しくしたりした記録を表示する', given: ['アプリ {1} を入れたり新しくしたりした記録を表示する'], args: '名前' },
     template: { sum: '実際には入れずに、作られる設定のファイルを表示する', args: '名前 チャート:path?', opts: `${HELM_V}\n-s --show-only =ファイル | {v} の分だけを表示する` },
     lint: { sum: 'チャートに誤りがないかを調べる', args: '場所:path*', opts: '-f --values =ファイル:path | 設定の値を {v} から読む\n--strict | 警告も誤りとみなす' },
     repo: { sum: 'チャートを取ってくる場所を扱う', args: '', subs: { add: { sum: '場所を加える', args: '名前 場所' }, update: { sum: '一覧を新しくする', args: '名前*' }, list: '場所の一覧を表示する', remove: { sum: '場所を消す', args: '名前+' } } },
@@ -441,7 +451,7 @@
   add('gh', { cat: 'dev', subMan: (n) => `gh-${n}`, sum: 'GitHub を操作する', args: '', opts: '', subs: {
     auth: { sum: 'GitHub へのログインを扱う', args: '', subs: { login: { sum: 'GitHub にログインする', args: '', opts: '-w --web | ブラウザでログインする\n--with-token | トークンを標準入力から読む\n-h --hostname =ホスト:host | {v} にログインする' }, status: 'ログインの状態を表示する', logout: 'ログアウトする', token: '使っているトークンを表示する' } },
     repo: { sum: 'リポジトリを扱う', args: '', subs: {
-      clone: { sum: 'リポジトリの写しを手元に作る', args: 'リポジトリ 場所:path?' },
+      clone: { sum: 'リポジトリの写しを手元に作る', given: ['リポジトリ {1} の写しを手元に作る', 'リポジトリ {1} の写しを、手元の {2} に作る'], args: 'リポジトリ 場所:path?' },
       create: { sum: 'リポジトリを作る', args: '名前?', opts: '* --public | だれでも見えるようにする\n* --private | 決めた人だけに見えるようにする\n--internal | 組織の中だけに見えるようにする\n* --source =場所:path | 手元の {v} から作る\n* --push | 手元のコミットを送る\n-c --clone | 作ったあとで、手元に写しを作る\n-d --description =文 | 説明の文を {v} にする\n-r --remote =名前 | 送り先の名前を {v} にする' },
       view: { sum: 'リポジトリの説明を表示する', args: 'リポジトリ?', opts: `${GH_WEB}\n${GH_OUT}\n-b --branch =ブランチ | ブランチ {v} を表示する` },
       list: { sum: 'リポジトリの一覧を表示する', args: '持ち主?', opts: '* -L --limit =件数:num | {v} 件まで表示する\n--json =項目 | 項目 {v} を JSON で表示する' },
@@ -478,7 +488,7 @@
     } },
     workflow: { sum: '自動の処理の設定を扱う', args: '', subs: { list: { sum: '設定の一覧を表示する', args: '', opts: GH_R }, run: { sum: '自動の処理を手動で始める', args: '名前?', opts: `-r --ref =ブランチ | ブランチ {v} で動かす\n-f --raw-field =名前=値 | 値 {v} を渡す\n${GH_R}` } } },
     release: { sum: '配る版（リリース）を扱う', args: '', subs: {
-      create: { sum: '配る版を作る', args: 'タグ? ファイル:path*', opts: `* -t --title =題 | 題を {v} にする\n* -n --notes =文 | 説明を {v} にする\n* --generate-notes | 説明を自動で作る\n-F --notes-file =ファイル:path | 説明を {v} から読む\n-d --draft | 下書きとして作る\n-p --prerelease | 試しの版とする\n--target =ブランチ | {v} から作る\n${GH_R}` },
+      create: { sum: '配る版を作る', given: ['配る版を、{1} のタグで作る'], args: 'タグ? ファイル:path*', opts: `* -t --title =題 | 題を {v} にする\n* -n --notes =文 | 説明を {v} にする\n* --generate-notes | 説明を自動で作る\n-F --notes-file =ファイル:path | 説明を {v} から読む\n-d --draft | 下書きとして作る\n-p --prerelease | 試しの版とする\n--target =ブランチ | {v} から作る\n${GH_R}` },
       list: { sum: '配る版の一覧を表示する', args: '', opts: GH_R },
       view: { sum: '配る版の内容を表示する', args: 'タグ?', opts: `${GH_WEB}\n${GH_R}` },
       download: { sum: '配っているファイルを取ってくる', args: 'タグ?', opts: `-p --pattern =パターン:pattern | 名前が {v} に合うものだけを取ってくる\n-D --dir =場所:path | {v} に置く\n${GH_R}` },

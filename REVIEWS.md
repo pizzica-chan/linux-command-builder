@@ -122,3 +122,18 @@
 - `awk` の連想配列での集計、`exit`、`next`、`printf`、計算を文にした
 - `docker image prune -a` を「名前のないイメージを消す」と説明していた（`-a` では、名前があっても消す）
 - `sshd`、`setpriv`、`compgen`、`complete`、`docker buildx` と、`git rev-list` などのスクリプトでよく使うサブコマンドを足した
+
+## 9 回目（よく使うコマンド 110 個の説明の文）
+
+調べ方：git、docker、apt、ip などのよく使う形を 110 個並べて、出てくる文を読んだ。文が具体的でないものは、辞書から同じ形のものを拾い出して、まとめて直した。
+
+直した所：
+
+- 流れの図で、「くわしく」のボタンが次の行にずれていた
+- 何を相手にするのかを「（対象は …）」としか書いていないものが、360 か所ほどあった。引数を文に入れる決まりと、辞書の `given`（引数の数に合わせた文）を足した
+- `apt remove --purge` を「設定ファイルは残す」と説明していた
+- `docker system prune -a` を「名前のないイメージ」と説明していた（`-a` では、使われていないイメージをすべて消す）
+- `git reset HEAD a` を「ブランチの位置を戻す」と説明していた（正しくは、`a` を次のコミットから外すだけ）
+- `git push --force-with-lease` で、リモートの履歴を置き換えることが文に出ていなかった
+- `ip link set eth0 up` や `ip route add` で、何が起きるのかが出ていなかった
+- `docker port`、`docker diff`、`docker wait`、`docker pause`、`docker unpause` を足した

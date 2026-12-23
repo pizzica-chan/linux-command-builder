@@ -207,7 +207,7 @@
     say: (x) => (x.has('-R') ? `known_hosts に記録した、${x.val('-R')} の鍵を消す` : x.has('-l') ? `${x.val('-f') || '鍵'} の指紋を表示する` : x.has('-p') ? `${x.val('-f') || '秘密鍵'} のパスフレーズを変える` : x.has('-y') ? '秘密鍵から、公開鍵を作って表示する' : null),
   });
   add('ssh-copy-id', { say: (x) => (x.args.length ? `公開鍵${x.val('-i') ? ` ${x.val('-i')} ` : ''}を ${x.arg(0)} に登録する（次からパスワードなしでつなげる）` : null), cat: 'net', sum: '自分の公開鍵を別のマシンに登録する（次からパスワードなしでつなげる）', args: 'つなぐ先:host', opts: '* -i [=鍵:path] | 公開鍵 {v} を登録する\n* -p =ポート:num | ポート {v} につなぐ\n-f | もう登録してあるかを確かめない\n-n | 実際には登録せず、登録するはずの鍵を表示する\n-o =設定 | ssh の設定 {v} を指定する', valueNext: ['-i'] });
-  add('ssh-add', { cat: 'net', sum: '秘密鍵を、認証エージェント（鍵を覚えておくもの）に登録する', args: '鍵:path*', opts: '* -l | 登録してある鍵の指紋を表示する\n* -d | 登録から外す\n* -D | すべての鍵を登録から外す\n-L | 登録してある公開鍵を表示する\n-t =時間 | {v} たったら登録から外す' });
+  add('ssh-add', { cat: 'net', sum: '秘密鍵を、認証エージェント（鍵を覚えておくもの）に登録する', given: ['秘密鍵 {*} を、認証エージェント（鍵を覚えておくもの）に登録する'], args: '鍵:path*', opts: '* -l | 登録してある鍵の指紋を表示する\n* -d | 登録から外す\n* -D | すべての鍵を登録から外す\n-L | 登録してある公開鍵を表示する\n-t =時間 | {v} たったら登録から外す' });
 
   add('rsync', {
     cat: 'net',
@@ -325,6 +325,33 @@
       if (!x.sub) return null;
       const v = x.sub.verbs[x.rawArg(0)];
       const rest = x.args.slice(v ? 1 : 0);
+      // よく使う形は、口やアドレスを文に入れる
+      const op = x.rawArg(0);
+      const raw = x.texts.slice(1).map((w) => w.value);
+      const after = (/** @type {string} */ k) => { const i = raw.indexOf(k); return i >= 0 && rest[i + 1] ? rest[i + 1] : ''; };
+      const dev = after('dev');
+      if (x.sub.name === 'link' && op === 'set') {
+        const at = raw[0] === 'dev' ? 1 : 0;
+        const list = raw.slice(at + 1);
+        const name = `ネットワークの口 ${rest[at] || ''}`;
+        if (list.length === 1 && list[0] === 'up') return `${name} を使えるようにする（up）`;
+        if (list.length === 1 && list[0] === 'down') return `${name} を使えないようにする（down）`;
+        if (list.length === 2 && list[0] === 'mtu') return `${name} で 1 回に送れる大きさ（MTU）を ${rest[at + 2]} バイトにする`;
+        if (rest.length > at + 1) return `${name} の設定を変える（${rest.slice(at + 1).join(' ')}）`;
+      }
+      if (x.sub.name === 'address' && /^(?:add|del|delete)$/.test(op) && dev && raw.length === 3 && raw[1] === 'dev') return `ネットワークの口 ${dev} ${op === 'add' ? 'に、IP アドレス' : 'から、IP アドレス'} ${rest[0]} を${op === 'add' ? '加える' : '外す'}`;
+      if (x.sub.name === 'address' && op === 'flush' && dev && raw.length === 2) return `ネットワークの口 ${dev} の IP アドレスを、すべて外す`;
+      if (/^(?:address|link)$/.test(x.sub.name) && /^(?:show|list)$/.test(op) && raw.length && raw.length <= 2 && (raw.length === 1 || dev)) return `ネットワークの口 ${dev || rest[0]} の${x.sub.name === 'address' ? ' IP アドレス' : '状態'}を表示する`;
+      if (x.sub.name === 'route' && /^(?:add|replace|del|delete)$/.test(op) && raw.length) {
+        const via = after('via');
+        const known = raw.length === 1 + (via ? 2 : 0) + (dev ? 2 : 0);
+        const to = raw[0] === 'default' ? 'ほかに合うものがない宛先（default）' : `宛先 ${rest[0]}`;
+        const how = via && dev ? `${via} を通し、ネットワークの口 ${dev} から送る` : via ? `${via} を通す` : dev ? `ネットワークの口 ${dev} から送る` : '';
+        if (known && /^del/.test(op)) return `${to} への経路${how ? `（${how}もの）` : ''}を消す`;
+        if (known && how) return `${to} への通信は、${how}ようにする`.replace('通すように', '通るように');
+      }
+      if (x.sub.name === 'route' && op === 'get' && raw.length === 1) return `${rest[0]} に送るときに使われる経路を調べる`;
+      if (x.sub.name === 'netns' && /^(?:add|del|delete)$/.test(op) && raw.length === 1) return `ネットワークの名前空間 ${rest[0]} を${v}`;
       const what = x.sub.name === 'route' && x.rawArg(0) === 'get' ? '相手に送るときに使われる経路' : x.sub.sum;
       return `${what}を${v || x.sub.base || '表示する'}${rest.length ? `（${rest.join(' ')}）` : ''}`;
     },
@@ -505,7 +532,7 @@
   `;
   add('iptables', { cat: 'net', sum: 'Linux のファイアウォール（通信を通すか止めるかの決まり）を操作する', args: '番号など:raw*', opts: IPT, extraOpts: { '--dport': '送り先のポートが {v} のものを対象にする', '--sport': '送り元のポートが {v} のものを対象にする', '--state': '接続の状態が {v} のものを対象にする', '--ctstate': '接続の状態が {v} のものを対象にする', '--dports': '送り先のポートが {v} のどれかのものを対象にする' } });
   add('ip6tables', { cat: 'net', man: 'iptables', sum: 'Linux の IPv6 のファイアウォールを操作する', args: '番号など:raw*', opts: IPT, extraOpts: { '--dport': '送り先のポートが {v} のものを対象にする', '--sport': '送り元のポートが {v} のものを対象にする' } });
-  add('whois', { cat: 'net', sum: 'ドメインや IP アドレスの登録の情報を調べる', args: '調べるもの+', opts: '-h =サーバー:host | {v} に問い合わせる' });
+  add('whois', { cat: 'net', sum: 'ドメインや IP アドレスの登録の情報を調べる', given: ['{*} の登録の情報を調べる'], args: '調べるもの+', opts: '-h =サーバー:host | {v} に問い合わせる' });
 
   add('mail mailx', { cat: 'net', noman: true, sum: 'メールを送る。または、このマシンに届いたメールを読む', args: '宛先*', opts: '* -s =件名 | 件名を {v} にする\n* -c =宛先 | 写しを {v} にも送る\n-b =宛先 | ほかの人に見えない写しを {v} に送る\n-u =ユーザー | ユーザー {v} に届いたメールを読む\n-a =内容 | ヘッダーを加える。版によってはファイルを付ける', say: (x) => (x.args.length ? `${x.input}受け取った文を ${x.join(x.args)} にメールで送る${x.has('-s') ? `（件名は ${x.val('-s')}）` : ''}` : null) });
   add('ftp', { cat: 'net', noman: true, sum: 'FTP でファイルをやり取りする（暗号化されない。今は sftp を使う）', args: '相手:host? ポート?', opts: '-i | まとめてやり取りするとき、確認しない\n-n | 自動でログインしない\n-p | 受け身の方式（パッシブ）でつなぐ\n-v | 詳しい情報を表示する' });
