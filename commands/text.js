@@ -18,7 +18,7 @@
       -e | -vE と同じ
       -t | -vT と同じ
     `,
-    say: (x) => (x.args.length ? `${x.join(x.args)} の中身を${x.args.length > 1 ? 'つなげて' : ''}${x.has('-n', '-b') ? '、行番号を付けて' : ''}出力する` : `${x.input}受け取ったものを、そのまま出力する`),
+    say: (x) => (x.args.length ? `${x.join(x.args)} の中身を${x.args.length > 1 ? 'つなげて' : ''}${x.has('-n', '-b') ? '、行番号を付けて' : ''}出力する` : x.doc ? '下に書いた文をそのまま出力する' : `${x.input}受け取ったものを、そのまま出力する`),
   });
   add('tac', { cat: 'view', sum: 'ファイルの中身を最後の行から逆の順に表示する', args: 'ファイル:path*', opts: '-s --separator =区切り | 改行の代わりに {v} で区切る' });
   add('nl', {

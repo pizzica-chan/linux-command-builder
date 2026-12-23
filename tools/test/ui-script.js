@@ -1,0 +1,151 @@
+/* 「スクリプト」のタブの動きを jsdom で確かめる。使い方: NODE_PATH=（jsdom のある node_modules） node tools/test/ui-script.js */
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const { JSDOM, VirtualConsole } = require('jsdom');
+const root = path.join(__dirname, '..', '..');
+const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
+let bad = 0;
+let count = 0;
+const is = (what, got, want) => { count++; if (JSON.stringify(got) !== JSON.stringify(want)) { bad++; console.log(`違う: ${what}\n   結果 ${JSON.stringify(got)}\n   正解 ${JSON.stringify(want)}`); } };
+const ok = (what, v) => is(what, Boolean(v), true);
+
+const w0 = { window: {} };
+new Function('window', read('local-html.js'))(w0.window);
+const html0 = read('index.html');
+const html = w0.window.LocalHtml.build(html0, Object.fromEntries(w0.window.LocalHtml.filesIn(html0).map((f) => [f, read(f)])));
+
+function open(store = {}) {
+  const errors = [];
+  const vc = new VirtualConsole();
+  vc.on('jsdomError', (e) => { if (!/not implemented/i.test(e.message)) errors.push(e.message + (e.detail ? ` ${e.detail.stack || e.detail}` : '')); });
+  const dom = new JSDOM(html, {
+    url: 'https://example.test/', runScripts: 'dangerously', pretendToBeVisual: true, virtualConsole: vc,
+    beforeParse(w) {
+      w.scrollTo = () => {};
+      w.performance.now = () => 0; // 図は、読むのが遅いと手が止まってから描く。ここではいつもすぐに描かせる
+      w.Element.prototype.scrollIntoView = function () { w.lastSeen = this; };
+      for (const [k, v] of Object.entries(store)) w.sessionStorage.setItem(k, v);
+    },
+  });
+  const { window: w } = dom;
+  const d = w.document;
+  const $ = (id) => d.getElementById(id);
+  const fire = (el, type) => el.dispatchEvent(new w.Event(type, { bubbles: true }));
+  const area = () => d.querySelector('#script-editors textarea');
+  const all = (sel) => [...d.querySelectorAll(sel)];
+  return {
+    w, d, $, errors, fire, area, all,
+    tab(name) { const r = d.querySelector(`input[name="tab"][value="${name}"]`); r.checked = true; fire(r, 'change'); },
+    type(text) { area().value = text; fire(area(), 'input'); },
+    press(text, inside = 'body') { const b = all(`${inside} button`).find((x) => x.textContent.includes(text) && !x.closest('[hidden]')); if (!b) throw new Error(`ボタンがない: ${text}`); b.click(); return b; },
+    flow: () => $('script-flow').textContent,
+  };
+}
+
+let a = open();
+ok('はじめは「コマンド」のタブ', !a.$('tab-command').hidden && a.$('tab-script').hidden);
+a.tab('script');
+ok('「スクリプト」のタブに切り替わる', a.$('tab-command').hidden && !a.$('tab-script').hidden);
+ok('はじめは、案内が出る', !a.$('script-empty').hidden && a.$('script-result').hidden);
+
+// ---------- 流れ ----------
+a.type('#!/bin/bash\n# backup.sh 毎日のバックアップ\n\nset -e\nif [ -f a ]; then\n  rm a\nelse\n  echo no\nfi\n');
+is('コメントの名前を、スクリプトの名前にする', a.$('script-name').value, 'backup.sh');
+ok('案内が消えて、図が出る', a.$('script-empty').hidden && !a.$('script-result').hidden);
+ok('分かれ道の問い', /a が普通のファイルとして存在するか/.test(a.flow()));
+is('分かれた先', a.all('.branch-head').map((x) => x.textContent), ['はい', 'いいえ']);
+ok('変更の印', a.all('#script-flow .box.change').length === 1);
+ok('シェルの名前', /bash で動かす/.test(a.$('script-summary').textContent));
+ok('説明のコメント', /毎日のバックアップ/.test(a.$('script-summary').textContent));
+ok('変更が起きる所の一覧', /変更が起きる所（1 か所）/.test(a.$('script-summary').textContent) && /6 行目/.test(a.$('script-summary').textContent));
+ok('色分けの層の行の数が同じ', a.all('.script-view .ln').length === a.area().value.split('\n').length);
+
+// 箱を押すと、スクリプトの行に印が付く
+a.all('#script-flow .box.change')[0].click();
+is('印の付いた行', a.all('.script-view .hl').map((x) => x.textContent), ['  rm a']);
+a.all('#script-summary .facts.change .jump')[0].click();
+ok('一覧から図の箱へ移る', a.w.lastSeen.matches('.box.change'));
+
+// 「コマンド」のタブでくわしく見る
+a.all('#script-flow .box.change .detail')[0].click();
+ok('「コマンド」のタブが開く', !a.$('tab-command').hidden);
+is('押したコマンドが入る', a.$('command').value, 'rm a');
+ok('戻るボタンが出る', !a.$('back-to-script').hidden);
+a.$('back-to-script').click();
+ok('図に戻る', !a.$('tab-script').hidden && a.$('back-to-script').hidden);
+
+// ---------- 関数 ----------
+a.type('# x\nhello() {\n  echo hi\n}\nhello\nnone() { ls; }\n');
+ok('関数の欄', a.all('#script-funcs .func').length === 2);
+ok('呼ばれている数', /1 か所から呼んでいる/.test(a.$('script-funcs').textContent) && /呼ばれていない/.test(a.$('script-funcs').textContent));
+let b = a.press('関数 hello の中身を見る');
+ok('その場で中身が開く', b.getAttribute('aria-expanded') === 'true' && /hi と表示する/.test(b.nextElementSibling.textContent));
+a.type(`${a.area().value}\necho end`);
+ok('書き足しても、開いたまま', a.all('.call-button')[0].getAttribute('aria-expanded') === 'true');
+a.type('f() { f; }\nf\n');
+a.press('関数 f の中身を見る');
+ok('自分を呼ぶ関数でも止まらない', /呼び直します/.test(a.flow()));
+
+// ---------- つながり ----------
+a.type('#!/bin/bash\nsource ./lib.sh\nhi\n./sub.sh a\nbash "$X"\n');
+ok('つながりの図が出る', !a.$('script-map-card').hidden);
+is('まだない相手', a.all('.script-node.missing b').map((x) => x.textContent), ['lib.sh', 'sub.sh', '$X']);
+is('線の種類', a.all('#script-map li').map((x) => x.className), ['', 'source', 'run', 'run']);
+a.all('.script-node.missing')[0].click();
+is('押すと、その名前の欄ができる', a.$('script-name').value, 'lib.sh');
+a.type('hi() { touch /tmp/x; }\n');
+a.all('#script-files .chip')[0].click();
+ok('読み込んだ側の関数も分かる', /関数 hi を動かす/.test(a.flow()));
+ok('呼んだ先の変更も、印になる', a.all('#script-flow .box').some((x) => /関数 hi/.test(x.textContent) && /変更あり/.test(x.textContent)));
+a.press('関数 hi（lib.sh） の中身を見る');
+ok('ほかのスクリプトの関数の中身', /\/tmp\/x/.test(a.flow()));
+a.press('lib.sh の中身を見る');
+is('スクリプトの一覧', a.all('#script-files .chip').map((x) => x.textContent), ['backup.sh', 'lib.sh', '＋ スクリプトを足す'].map((x, k) => (k ? x : a.$('script-name').value)));
+
+// 名前を変えると、つながりも変わる
+a.all('#script-files .chip')[1].click();
+a.$('script-name').value = 'other.sh';
+a.fire(a.$('script-name'), 'input');
+ok('名前を変えると、つながりが切れる', a.all('.script-node.missing b').some((x) => x.textContent === 'lib.sh'));
+a.press('この 1 本を消す');
+ok('1 本を消す', a.all('#script-files .chip').length === 2);
+a.press('元に戻す', '.toast');
+ok('消したものを戻す', a.all('#script-files .chip').length === 3);
+
+// ---------- 残しておく ----------
+const kept = { 'linux-command-builder-script': a.w.sessionStorage.getItem('linux-command-builder-script'), 'linux-command-builder-tab': 'script' };
+const c = open(kept);
+ok('読み込み直しても残る', c.all('#script-files .chip').length === 3 && !c.$('tab-script').hidden);
+is('壊れた保存でも動く', open({ 'linux-command-builder-script': '{"files":[1]}' }).errors, []);
+
+// ---------- 例 ----------
+a.press('すべて消す', '#script-input');
+ok('すべて消すと案内に戻る', !a.$('script-empty').hidden);
+a.press('元に戻す', '.toast');
+ok('消したものが戻る', a.$('script-empty').hidden);
+for (const e of a.w.ScriptExamples) {
+  a.press(e.name, '#script-examples');
+  is(`例「${e.name}」に、構文の誤りがない`, a.$('script-error').hidden, true);
+  is(`例「${e.name}」の本数`, a.all('#script-files .chip').length - 1, e.files.length);
+  ok(`例「${e.name}」に、説明のないコマンドがない`, !/説明はまだありません/.test(a.flow()));
+}
+
+// ---------- 「コマンド」のタブに、スクリプトを貼ったとき ----------
+a.tab('command');
+const cmd = (t) => { a.$('command').value = t; a.fire(a.$('command'), 'input'); };
+cmd('ls -l');
+ok('ふつうのコマンドでは案内しない', a.$('looks-script').hidden);
+cmd('#!/bin/sh\necho a\n');
+ok('スクリプトなら案内する', !a.$('looks-script').hidden);
+a.$('to-script').click();
+is('スクリプトのタブに渡る', a.area().value, '#!/bin/sh\necho a\n');
+
+// ---------- 書きかけや変わったもの ----------
+for (const t of ['if', 'if true; then', 'case $x in', 'case $x in a)', 'for', 'while read x; do', 'f() {', '}', ')', 'a |', 'cat <<E\nabc', '((', '[[ a', "'", '"$(', 'case a in a) x;; esac | while read y; do z; done > q &', 'f() ( a )', 'function g { b; }; g & wait', 'a && b || { c; d; }', 'until x; do y; done', 'select a in 1 2; do echo $a; done', 'for ((i=0;i<3;i++)); do echo $i; done', '! grep a b && c', 'time ls', 'if a; then :; elif b; then :; fi', '# だけ', '\\', '日本語', 'x=1 # a\n# b\n\n# c\ny=2 # d']) {
+  a.type(t);
+  is(`「${t}」で止まらない`, a.errors.splice(0), []);
+}
+is('エラーが出ていない', [...a.errors, ...c.errors], []);
+console.log(`スクリプトの画面: ${count} 件\n${bad ? `${bad} 件が違う` : 'すべて合っている'}`);
+process.exit(bad ? 1 : 0);

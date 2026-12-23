@@ -1,0 +1,578 @@
+/*
+ * スクリプトを丸ごと読み、流れの図のもとになる部品の木を作る。文の説明は explain.js の文を使う。
+ *
+ * 部品（block）
+ *   do     1 つの文。steps（explain.js の「ひとことで」と同じ形）を持つ
+ *   list   変数を決める文や、表示するだけの文が続く所。items に文を並べる
+ *   chain  a && b や a || b。parts に { when, block }。when は ok（成功したら）と ng（失敗したら）
+ *   if     分かれ道。test（条件）と branches（{ label, text, blocks }）
+ *   loop   繰り返し。test は条件のコマンド（文だけで表せるときは空）、body は繰り返すもの
+ *   pipe   if や while を含むパイプ。parts を順に並べる
+ *   group  ( ) と { } の中
+ *   def    関数を作る所。中身は file.funcs に入れる
+ *   note   コメントだけの所
+ * どの部品も start と end（スクリプトの中の位置）を持つ。memo は前の行に、side は同じ行に書いてあるコメント
+ */
+(function (root) {
+  'use strict';
+
+  const { explain } = root.CommandExplain;
+  const { C } = root.CommandValues;
+  const Effect = root.CommandEffect;
+  const { SHELLS } = root.CommandDanger;
+  const ORDER = { shell: 0, read: 1, maybe: 2, change: 3 };
+  const higher = (a, b) => (a && b ? (ORDER[a] >= ORDER[b] ? a : b) : a || b);
+
+  // ---------- 1 つのスクリプト ----------
+
+  function readFile(file, funcs) {
+    const { text } = file;
+    const now = explain(text, { script: true, funcs });
+    const model = { name: file.name, text, now, blocks: [], funcs: [], calls: [], header: [], shell: '', lines: lineStarts(text) };
+    const notes = joinComments(text, now.comments);
+    const m = /^#!\s*(\S+)(?:\s+(\S+))?/.exec(text);
+    if (m) {
+      const prog = /\/env$/.test(m[1]) && m[2] ? m[2] : m[1];
+      model.shell = prog.split('/').pop();
+      if (notes.length && notes[0].start === 0) notes.shift();
+    }
+    const ctx = { model, now, text, notes, effects: effectsOf(now), warnings: now.warnings.filter((w) => w.start !== undefined && !w.detached) };
+    const ast = now.asts[0];
+    // 先頭のコメントは、次の文との間が空いていれば、スクリプト全体の説明とみなす
+    const first = ast && ast.items[0] ? ast.items[0].node.start : text.length;
+    const head = notes.filter((c) => c.end <= first);
+    if (head.length && (head.length > 1 || first === text.length || /\n[ \t]*\n/.test(text.slice(head[0].end, first)) || (ast.items[0].node.cmds[0] || {}).type === 'func')) {
+      model.header = head[0].lines;
+      notes.splice(notes.indexOf(head[0]), 1);
+    }
+    if (ast) model.blocks = readScript(ctx, ast, text.length);
+    model.vars = readVars(ast, now);
+    return model;
+  }
+
+  function lineStarts(text) {
+    const out = [0];
+    for (let i = text.indexOf('\n'); i >= 0; i = text.indexOf('\n', i + 1)) out.push(i + 1);
+    return out;
+  }
+  function lineAt(model, at) {
+    let lo = 0;
+    let hi = model.lines.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (model.lines[mid] <= at) lo = mid; else hi = mid - 1;
+    }
+    return lo + 1;
+  }
+
+  // 続けて書いたコメントの行を 1 つにまとめ、# や飾りの線を外す
+  function joinComments(text, comments) {
+    const out = [];
+    for (const c of [...comments].sort((a, b) => a.start - b.start)) {
+      const prev = out[out.length - 1];
+      const own = /(^|\n)[ \t]*$/.test(text.slice(0, c.start).slice(-200));
+      const line = c.text.replace(/^#+!?/, '').replace(/^[\s#=*_~-]{3,}|[\s#=*_~-]{3,}$/g, '').trim();
+      if (prev && prev.own && own && !/^#!/.test(text.slice(prev.start, prev.start + 2)) && /^[ \t]*\n[ \t]*$/.test(text.slice(prev.end, c.start))) {
+        prev.end = c.end;
+        if (line) prev.lines.push(line);
+      } else out.push({ start: c.start, end: c.end, own, lines: line ? [line] : [] });
+    }
+    return out;
+  }
+
+  // 位置から引けるようにした、コマンドごとの判定
+  function effectsOf(now) {
+    return now.commands.filter((c) => !c.detached).map((c) => ({ start: c.node.start, end: c.node.end, cmd: c, effect: Effect.ofCommand(c) }))
+      .sort((a, b) => a.start - b.start);
+  }
+
+  // start から end までの中の、判定と呼び出しと注意を部品に付ける
+  function describe(ctx, block, start, end) {
+    block.level = null;
+    block.what = [];
+    block.calls = [];
+    const add = (level, what = []) => {
+      block.level = higher(block.level, level);
+      if (level === 'change') for (const w of what) if (!block.what.includes(w)) block.what.push(w);
+    };
+    for (const e of ctx.effects) {
+      if (e.start < start) continue;
+      if (e.start >= end) break;
+      const call = callOf(ctx, e.cmd);
+      if (call) {
+        block.calls.push(call);
+        ctx.model.calls.push(call);
+        const own = Effect.ofCommand({ ...e.cmd, info: { ...e.cmd.info, nameWord: null } });
+        if (own) add(own.level, own.what);
+      } else if (e.effect) add(e.effect.level, e.effect.what);
+    }
+    block.warnings = ctx.warnings.filter((w) => w.start >= start && w.start < end);
+    ctx.warnings = ctx.warnings.filter((w) => !block.warnings.includes(w));
+    return block;
+  }
+
+  // ---------- 呼び出し ----------
+
+  const text = (w) => w.text.replace(/^(["'])([^"']*)\1$/, '$2');
+  const SCRIPT_NAME = /\.(?:sh|bash|ksh|zsh)$/;
+
+  // コマンドが、関数かほかのスクリプトを呼ぶものなら、その内容。違えば null
+  function callOf(ctx, cmd) {
+    const { info, node } = cmd;
+    if (!info.nameWord) return null;
+    const at = { start: node.start, end: node.end };
+    if (info.func) return { ...at, type: 'func', name: info.name, args: info.operands.map((o) => o.word.text) };
+    const ops = info.operands.map((o) => o.word);
+    const back = Boolean(cmd.node.pipeline && cmd.node.pipeline.background);
+    const script = (word, mode, rest) => ({ ...at, type: 'script', path: text(word), mode, back, args: rest.map((w) => w.text) });
+    if ((info.name === 'source' || info.name === '.') && ops.length) return /^(?:\/dev|<\()/.test(ops[0].text) ? null : script(ops[0], 'source', ops.slice(1));
+    if (SHELLS.has(info.name)) {
+      if (ops.length && !info.opts.some((o) => o.key === '-c' || o.key === '-s')) return script(ops[0], 'run', ops.slice(1));
+      const file = (node.redirs || []).find((r) => r.op === '<' && r.target);
+      return file && !ops.length ? script(file.target, 'run', []) : null;
+    }
+    if (info.spec || !info.nameWord.text) return null;
+    const name = text(info.nameWord);
+    if (SCRIPT_NAME.test(name) || (name.includes('/') && !/^\/(?:usr|bin|sbin|opt)\//.test(name) && !/\.(?:py|rb|pl|js|jar|php)$/.test(name))) return script(info.nameWord, 'run', info.items.filter((i) => i.type !== 'name' && i.word).map((i) => i.word));
+    return null;
+  }
+
+  // ---------- 文を部品にする ----------
+
+  function readScript(ctx, script, limit) {
+    const blocks = [];
+    const { items } = script;
+    for (let k = 0; k < items.length;) {
+      const run = [items[k]];
+      while (run[run.length - 1].op && /^(?:&&|\|\|)$/.test(run[run.length - 1].op.text) && items[k + run.length]) run.push(items[k + run.length]);
+      k += run.length;
+      const start = run[0].node.start;
+      const memo = takeNotes(ctx, blocks, start);
+      const last = run[run.length - 1];
+      const back = Boolean(last.op && last.op.text === '&');
+      if (back) for (const x of run) x.node.background = true;
+      const block = readRun(ctx, run);
+      block.start = start;
+      block.end = Math.max(last.node.end, heredocEnd(last.node));
+      block.back = back;
+      block.memo = memo;
+      push(blocks, block);
+    }
+    takeNotes(ctx, blocks, limit, true);
+    return blocks;
+  }
+
+  // 位置 before より前にあるコメントを取り出す。文と同じ行にあるものはその文に付ける
+  function takeNotes(ctx, blocks, before, close = false) {
+    const memo = [];
+    while (ctx.notes.length && ctx.notes[0].start < before) {
+      const c = ctx.notes.shift();
+      if (!c.lines.length) continue;
+      const prev = blocks[blocks.length - 1];
+      if (prev && !c.own && !/\n/.test(ctx.text.slice(prev.end, c.start))) addMemo(prev, c.lines);
+      else if (close || /\n[ \t]*\n/.test(ctx.text.slice(c.end, before))) blocks.push({ kind: 'note', start: c.start, end: c.end, memo: c.lines, calls: [], warnings: [], level: null, what: [] });
+      else memo.push(...c.lines);
+    }
+    return memo;
+  }
+  function addMemo(block, lines) {
+    const to = block.kind === 'list' ? block.items[block.items.length - 1] : block;
+    to.side = [...(to.side || []), ...lines];
+  }
+
+  // 変数を決める文などが続くときは、1 つの箱にまとめる
+  function push(blocks, block) {
+    const prev = blocks[blocks.length - 1];
+    if (block.kind === 'def') { block.func.memo = block.memo; block.memo = []; }
+    if (block.kind === 'def' && prev && prev.kind === 'def') {
+      prev.names.push(...block.names);
+      prev.end = block.end;
+      return;
+    }
+    if (block.plain && !block.back && prev && prev.plain === block.plain && !prev.back && !block.memo.length) {
+      const list = prev.kind === 'list' ? prev : { kind: 'list', plain: prev.plain, start: prev.start, items: [prev], memo: prev.memo };
+      if (list !== prev) { prev.memo = []; blocks[blocks.length - 1] = list; }
+      list.items.push(block);
+      list.end = block.end;
+      list.level = null;
+      list.what = [];
+      for (const x of list.items) { list.level = higher(list.level, x.level); list.what.push(...x.what); }
+      list.calls = list.items.flatMap((x) => x.calls);
+      list.warnings = list.items.flatMap((x) => x.warnings);
+      return;
+    }
+    blocks.push(block);
+  }
+
+  // && と || でつないだもの。条件のあとなら分かれ道、ほかは「成功したら」「失敗したら」にする
+  function readRun(ctx, run) {
+    if (run.length === 1) return readPipeline(ctx, run[0].node);
+    const tests = [];
+    let k = 0;
+    for (; k < run.length - 1; k++) {
+      const { node } = run[k];
+      const t = node.cmds.length === 1 && !node.negated ? ctx.now.tell.test(node.cmds[0]) : null;
+      if (!t) break;
+      tests.push(t);
+      if (run[k].op.text === '||') { k++; break; }
+    }
+    const rest = run.slice(k);
+    const op = k ? run[k - 1].op.text : '';
+    if (tests.length && (tests.length === 1 || op === '&&')) {
+      const from = run[0].node.start;
+      const test = describe(ctx, {}, from, run[k - 1].node.end);
+      const block = { ...test, kind: 'if', short: true, question: question(tests.join('、かつ ')), test: [], branches: [] };
+      const yes = { label: 'はい', blocks: [] };
+      const no = { label: 'いいえ', blocks: [] };
+      if (op === '||') no.blocks = [readRun(ctx, rest)];
+      else {
+        const cut = rest.findIndex((x) => x.op && x.op.text === '||');
+        if (cut >= 0 && cut < rest.length - 1) {
+          yes.blocks = [readRun(ctx, rest.slice(0, cut + 1))];
+          no.blocks = [readRun(ctx, rest.slice(cut + 1))];
+          // a && b || c では、b が失敗したときにも c が動く
+          block.also = !quiet(yes.blocks);
+        } else yes.blocks = [readRun(ctx, rest)];
+      }
+      for (const b of [...yes.blocks, ...no.blocks]) if (!b.memo) b.memo = [];
+      block.branches = [yes, no];
+      return block;
+    }
+    const parts = run.map((x, i) => {
+      const block = readPipeline(ctx, x.node);
+      block.start = x.node.start;
+      block.end = Math.max(x.node.end, heredocEnd(x.node));
+      block.memo = [];
+      return { when: i ? (run[i - 1].op.text === '&&' ? 'ok' : 'ng') : '', block };
+    });
+    return { kind: 'chain', parts, level: null, what: [], calls: [], warnings: [] };
+  }
+  // 失敗することのない文だけか（echo と変数の代入と exit）
+  const quiet = (blocks) => blocks.every((b) => b.plain || b.jump);
+  const question = (t) => `${t}か`.replace(/であるか$/, 'か');
+
+  function heredocEnd(node) {
+    let end = 0;
+    const seen = (x) => {
+      if (!x) return;
+      for (const r of x.redirs || []) if (r.bodyEnd) end = Math.max(end, r.bodyEnd);
+      if (x.cmds) x.cmds.forEach(seen);
+    };
+    seen(node);
+    return end;
+  }
+
+  const JUMPS = { exit: 'exit', return: 'return', break: 'break', continue: 'continue', exec: 'exit' };
+
+  function readPipeline(ctx, p) {
+    const { cmds } = p;
+    if (cmds.length === 1 && cmds[0].type !== 'simple') return readCompound(ctx, cmds[0], p, {});
+    if (cmds.some((c) => !SIMPLE.has(c.type))) {
+      // パイプの途中に while などがあるとき
+      const parts = [];
+      let run = [];
+      const flush = () => {
+        if (!run.length) return;
+        const part = { cmds: run, pipes: p.pipes.slice(cmds.indexOf(run[0])), start: run[0].start, end: run[run.length - 1].end, timed: false, negated: false };
+        parts.push(readDo(ctx, part));
+        run = [];
+      };
+      cmds.forEach((c, k) => {
+        if (SIMPLE.has(c.type)) { run.push(c); return; }
+        flush();
+        parts.push(Object.assign(readCompound(ctx, c, p, { piped: k > 0 }), { start: c.start, end: c.end }));
+      });
+      flush();
+      parts.forEach((b) => { b.memo = []; });
+      return { kind: 'pipe', parts, level: null, what: [], calls: [], warnings: [] };
+    }
+    return readDo(ctx, p);
+  }
+  const SIMPLE = new Set(['simple', 'cond', 'arithcmd']);
+
+  function readDo(ctx, p) {
+    const block = describe(ctx, { kind: 'do', start: p.start, end: Math.max(p.end, heredocEnd(p)), steps: ctx.now.tell.steps(p) }, p.start, Math.max(p.end, p.start + 1));
+    const c = p.cmds[0];
+    if (!c || p.cmds.length > 1 || c.type !== 'simple') return block;
+    const info = ctx.now.tell.info(c);
+    if (JUMPS[info.name] && !(info.name === 'exec' && !info.nested.length)) block.jump = JUMPS[info.name];
+    if (c.redirs.length || block.warnings.length) return block;
+    if (!info.nameWord || /^(?:local|export|readonly|declare|typeset|set|shopt|shift|unset)$/.test(info.name)) block.plain = 'var';
+    else if (/^(?:echo|printf)$/.test(info.name)) block.plain = 'say';
+    return block;
+  }
+
+  // 中に文の並びを持つもの
+  function readCompound(ctx, node, p, env) {
+    const inner = (script, limit) => (script ? readScript(ctx, script, limit) : []);
+    const files = (extra) => {
+      // done > file のように、全体に付けた行き先
+      const out = Effect.redirs(node.redirs);
+      return Object.assign({ level: out.length ? 'change' : null, what: out, calls: [], warnings: [], io: ctx.now.tell.redirs(node) }, extra);
+    };
+    const testOf = (script) => {
+      const t = ctx.now.tell.cond(script);
+      const from = script.items.length ? script.items[0].node.start : script.start;
+      if (t) return { ...describe(ctx, {}, from, script.end), text: t, blocks: [] };
+      const only = script.items.length === 1 ? script.items[0].node : null;
+      const negated = Boolean(only && only.negated);
+      if (negated) {
+        const inside = only.cmds.length === 1 ? ctx.now.tell.test(only.cmds[0]) : null;
+        if (inside) return { ...describe(ctx, {}, from, script.end), text: ctx.now.tell.opposite(inside) || `「${inside}」が成り立たない`, blocks: [] };
+        only.negated = false;
+      }
+      const blocks = readScript(ctx, script, script.end);
+      if (negated) only.negated = true;
+      return { level: null, what: [], calls: [], warnings: [], text: '', negated, blocks, many: script.items.length > 1 };
+    };
+    switch (node.type) {
+      case 'if': {
+        const block = files({ kind: 'if', branches: [], test: [] });
+        const list = node.clauses.map((c, k) => {
+          const next = node.clauses[k + 1];
+          const limit = next ? next.cond.start : node.otherwise ? node.otherwise.start : node.end;
+          return { test: testOf(c.cond), blocks: inner(c.body, limit) };
+        });
+        const other = node.otherwise ? inner(node.otherwise, node.end) : null;
+        if (list.length === 1) {
+          const { test, blocks } = list[0];
+          block.question = test.text ? question(test.text) : test.many ? '最後のコマンドが成功するか' : `次のコマンドが${test.negated ? '失敗' : '成功'}するか`;
+          block.test = test.blocks;
+          mix(block, test);
+          block.branches = [{ label: 'はい', blocks }, { label: 'いいえ', blocks: other || [] }];
+        } else {
+          block.question = '上から順に調べて、はじめに成り立った所だけを実行する';
+          block.branches = list.map(({ test, blocks }) => {
+            mix(block, test);
+            return { text: test.text ? `${test.text}とき` : `次のコマンドが${test.negated ? '失敗' : '成功'}したとき`, test: test.blocks, blocks };
+          });
+          block.branches.push({ text: 'どれでもないとき', other: true, blocks: other || [] });
+        }
+        return block;
+      }
+      case 'case': {
+        const block = files({ kind: 'if', branches: [], test: [], question: `${node.word ? C(node.word.text) : '値'} がどれに合うか` });
+        node.items.forEach((x, k) => {
+          const all = x.patterns.some((w) => w.text === '*');
+          const limit = node.items[k + 1] ? node.items[k + 1].start : node.end;
+          block.branches.push({ text: all ? 'どれにも合わないとき' : `${x.patterns.map((w) => C(w.text)).join(' か ')} のとき`, other: all, blocks: inner(x.body, limit), fall: x.end_ === ';&' ? 'next' : x.end_ === ';;&' ? 'more' : '' });
+        });
+        if (!block.branches.some((x) => x.other)) block.branches.push({ text: 'どれにも合わないとき', other: true, blocks: [] });
+        return block;
+      }
+      case 'loop': {
+        const said = ctx.now.tell.node({ ...node, redirs: (node.redirs || []).filter((r) => r.op === '<') }, env).replace(/、?次を繰り返す/, '、繰り返す');
+        const block = files({ kind: 'loop', text: said, test: [] });
+        const first = node.cond.items.length === 1 ? node.cond.items[0].node.cmds[0] : null;
+        const name = first && first.type === 'simple' ? ctx.now.tell.info(first).name : '';
+        const plain = ctx.now.tell.cond(node.cond) || (node.kind === 'while' && /^(?:read|getopts|true|:)$/.test(name) && node.cond.items[0].node.cmds.length === 1);
+        if (plain) mix(block, describe(ctx, {}, node.cond.items[0].node.start, node.cond.end));
+        else {
+          const test = testOf(node.cond);
+          block.test = test.blocks;
+          mix(block, test);
+          if (test.text) block.text = `${test.text}${node.kind === 'while' ? '間' : '状態になるまで'}、繰り返す`;
+          else block.text = `次のコマンドが${(node.kind === 'while') === !test.negated ? '成功' : '失敗'}する間、繰り返す`;
+        }
+        if (/^(?:true|:)$/.test(name) && node.kind === 'while') block.endless = true;
+        block.body = inner(node.body, node.end);
+        return block;
+      }
+      case 'for': case 'cfor': {
+        const block = files({ kind: 'loop', text: ctx.now.tell.node({ ...node, redirs: [], body: { items: [], start: node.body.start, end: node.body.start } }).replace(/、次を繰り返す/, '、繰り返す').replace('に入れて、次を繰り返す', 'に入れて、繰り返す'), test: [] });
+        mix(block, describe(ctx, {}, node.start, node.body.items.length ? node.body.items[0].node.start : node.end));
+        block.body = inner(node.body, node.end);
+        return block;
+      }
+      case 'func': {
+        const body = node.body && (node.body.type === 'group' || node.body.type === 'subshell') ? node.body : null;
+        const f = { name: node.name ? node.name.value : '', start: node.start, end: node.end, memo: [], calls: [] };
+        const before = ctx.model.calls.length;
+        f.blocks = body ? inner(body.body, node.end) : node.body ? [Object.assign(readPipeline(ctx, { cmds: [node.body], pipes: [], start: node.body.start, end: node.body.end }), { start: node.body.start, end: node.body.end, memo: [] })] : [];
+        f.calls = ctx.model.calls.slice(before);
+        for (const c of f.calls) if (!c.within) c.within = f.name;
+        ctx.model.funcs.push(f);
+        return { kind: 'def', func: f, names: [f.name], level: null, what: [], calls: [], warnings: [] };
+      }
+      case 'subshell': case 'group':
+        return files({ kind: 'group', sub: node.type === 'subshell', body: inner(node.body, node.end) });
+      default:
+        return describe(ctx, { kind: 'do', start: node.start, end: node.end, steps: ctx.now.tell.steps({ cmds: [node], pipes: [], timed: p.timed, negated: p.negated }) }, node.start, node.end);
+    }
+  }
+  function mix(block, x) {
+    block.level = higher(block.level, x.level);
+    block.what.push(...x.what);
+    block.calls.push(...x.calls);
+    block.warnings.push(...x.warnings);
+  }
+
+  // ---------- 変数と引数 ----------
+
+  const KNOWN = new Set('HOME PATH PWD OLDPWD USER LOGNAME SHELL LANG LC_ALL TERM HOSTNAME RANDOM SECONDS LINENO UID EUID PPID IFS OPTARG OPTIND REPLY BASH BASH_SOURCE BASH_VERSION BASH_LINENO FUNCNAME PIPESTATUS TMPDIR EDITOR BASHPID OSTYPE HOSTTYPE COLUMNS LINES DIRSTACK GROUPS SHLVL BASH_REMATCH BASH_COMMAND'.split(' '));
+
+  function readVars(ast, now) {
+    const set = new Set();
+    const used = new Map();
+    const args = new Set();
+    const go = (n, inFunc) => {
+      if (!n || typeof n !== 'object') return;
+      if (Array.isArray(n)) { for (const x of n) go(x, inFunc); return; }
+      if (n.type === 'func') { go(n.body, true); return; }
+      if (n.type === 'param') {
+        if (/^(?:[1-9]\d*|[@*#])$/.test(n.name)) { if (!inFunc) args.add(n.name); } else if (/^[A-Za-z_]\w*$/.test(n.name) && !used.has(n.name)) used.set(n.name, { start: n.start, fallback: /^:?[-=]/.test(n.rest || '') });
+      }
+      if (n.type === 'for' && n.name) set.add(n.name.value);
+      if (n.assign) set.add(n.assign.name);
+      for (const k of Object.keys(n)) if (!SKIP.has(k)) go(n[k], inFunc);
+    };
+    go(ast, false);
+    // (( i = 0 )) や for (( )) の中で決めたもの
+    for (const m of now.src.matchAll(/\(\(\s*([^)]*)/g)) for (const v of m[1].matchAll(/([A-Za-z_]\w*)\s*(?:[-+*/%]?=(?!=)|\+\+|--)/g)) set.add(v[1]);
+    for (const { info } of now.commands) {
+      const ops = info.operands.map((o) => o.word.value);
+      if (/^(?:read|local|declare|typeset|readonly|export|mapfile|readarray|unset)$/.test(info.name)) {
+        for (const v of ops) if (info.name !== 'export' || v.includes('=')) set.add(v.replace(/[+[=].*$/, ''));
+        for (const o of info.opts) if (o.key === '-a' && o.value) set.add(o.value);
+      } else if (info.name === 'getopts' && ops[1]) set.add(ops[1]);
+      else if (info.name === 'printf') for (const o of info.opts) if (o.key === '-v' && o.value) set.add(o.value);
+    }
+    const outside = [...used].filter(([k]) => !set.has(k) && !KNOWN.has(k)).map(([name, v]) => ({ name, ...v }));
+    return { args: [...args].sort(), outside, set };
+  }
+  const SKIP = new Set(['pipeline', 'pipeIndex', 'start', 'end', 'assign']);
+
+  // ---------- スクリプトどうしの関係 ----------
+
+  const parts = (path) => path.replace(/\\/g, '/').split('/').filter((x) => x && x !== '.');
+
+  // path で呼んでいるのが、貼り付けたスクリプトのどれか。名前が同じものが複数あれば、場所もいちばん合うもの
+  function resolve(files, from, path) {
+    const want = parts(path);
+    const last = want[want.length - 1];
+    if (!last) return -1;
+    let best = -1;
+    let score = 0;
+    files.forEach((f, k) => {
+      const have = parts(f.name);
+      let n = 0;
+      while (n < want.length && n < have.length && want[want.length - 1 - n] === have[have.length - 1 - n]) n++;
+      if (n > score) { best = k; score = n; }
+    });
+    return best;
+  }
+
+  // files は [{ name, text }]。すべてを読んで、つながりを付ける
+  function build(files) {
+    const first = files.map((f) => readFile(f, []));
+    // source で読み込んだスクリプトの関数は読み込んだ側でも使える。読み込まれた側も読み込む側の関数を使える
+    const group = files.map((_, k) => k);
+    const top = (k) => (group[k] === k ? k : top(group[k]));
+    first.forEach((m, k) => {
+      for (const c of m.calls) if (c.type === 'script' && c.mode === 'source') { const to = resolve(files, k, c.path); if (to >= 0) group[top(to)] = top(k); }
+    });
+    const models = first.map((m, k) => {
+      const names = new Set();
+      first.forEach((o, j) => { if (j !== k && top(j) === top(k)) for (const f of o.funcs) names.add(f.name); });
+      return names.size ? readFile(files[k], [...names]) : m;
+    });
+    models.forEach((m, k) => {
+      m.index = k;
+      m.near = models.map((_, j) => j).filter((j) => j !== k && top(j) === top(k));
+      for (const c of m.calls) {
+        if (c.type === 'script') c.to = resolve(files, k, c.path);
+        else c.to = [k, ...m.near].find((j) => models[j].funcs.some((f) => f.name === c.name));
+      }
+      // 一緒に動くスクリプトで決めている変数は、外から来るものではない
+      m.vars.outside = m.vars.outside.filter((v) => !m.near.some((j) => models[j].vars.set.has(v.name)));
+    });
+    const project = { files: models, links: linksOf(models) };
+    project.level = (call) => callLevel(project, call, new Set());
+    return project;
+  }
+
+  // 関数の定義。同じ名前が複数あれば、あとに書いたもの
+  function funcOf(project, call) {
+    const m = project.files[call.to];
+    if (!m) return null;
+    const list = m.funcs.filter((f) => f.name === call.name);
+    return list[list.length - 1] || null;
+  }
+
+  // 呼び出した先で変更が起きるか
+  function callLevel(project, call, seen) {
+    const key = `${call.type} ${call.to} ${call.name || ''}`;
+    if (seen.has(key)) return null;
+    seen.add(key);
+    if (call.type === 'script') return call.to >= 0 ? blocksLevel(project, project.files[call.to].blocks, seen) : 'maybe';
+    const f = funcOf(project, call);
+    return f ? blocksLevel(project, f.blocks, seen) : 'maybe';
+  }
+  function blocksLevel(project, blocks, seen) {
+    let level = null;
+    eachBlock(blocks, (b) => {
+      level = higher(level, b.level);
+      if (b.kind !== 'list') for (const c of b.calls) level = higher(level, callLevel(project, c, seen));
+    });
+    return level;
+  }
+
+  // 中の部品まで、書いた順に fn に渡す
+  function eachBlock(blocks, fn) {
+    for (const b of blocks) {
+      fn(b);
+      if (b.test) eachBlock(b.test, fn);
+      if (b.items) eachBlock(b.items, fn);
+      if (b.parts) eachBlock(b.parts.map((x) => x.block || x), fn);
+      if (b.branches) for (const x of b.branches) { eachBlock(x.test || [], fn); eachBlock(x.blocks, fn); }
+      if (b.body) eachBlock(b.body, fn);
+    }
+  }
+
+  // どのスクリプトがどれを呼ぶか。同じ相手を同じ形で何度呼んでも、線は 1 本にする
+  function linksOf(models) {
+    const links = [];
+    models.forEach((m, k) => {
+      for (const c of m.calls) {
+        if (c.type !== 'script') continue;
+        const missing = c.to < 0 ? parts(c.path).pop() || c.path : '';
+        const same = links.find((l) => l.from === k && l.to === c.to && l.mode === c.mode && l.missing === missing);
+        if (same) same.calls.push(c);
+        else links.push({ from: k, to: c.to, missing, path: c.path, mode: c.mode, calls: [c] });
+      }
+    });
+    return links;
+  }
+
+  // 呼び出しの関係を、呼ぶ側を上にした木にする。輪になっている所と 2 度目に出てくる所は先をたどらない
+  function treeOf(project) {
+    const { files, links } = project;
+    const called = new Set(links.filter((l) => l.to >= 0 && l.to !== l.from).map((l) => l.to));
+    const shown = new Set();
+    const grow = (k, path) => {
+      const again = shown.has(k);
+      shown.add(k);
+      return {
+        file: k, again: again && links.some((l) => l.from === k),
+        kids: again ? [] : links.filter((l) => l.from === k).map((l) => (l.to < 0 ? { missing: l.missing, link: l, kids: [] } : path.includes(l.to) ? { file: l.to, link: l, loop: true, kids: [] } : { ...grow(l.to, [...path, l.to]), link: l })),
+      };
+    };
+    const roots = files.map((_, k) => k).filter((k) => !called.has(k)).map((k) => grow(k, [k]));
+    // 互いに呼び合っていて、始まりが決まらないもの
+    files.forEach((_, k) => { if (!shown.has(k)) roots.push(grow(k, [k])); });
+    return roots;
+  }
+
+  // 変更が起きる所の一覧
+  function changesOf(model) {
+    const out = [];
+    const go = (blocks, within) => eachBlock(blocks, (b) => { if (b.level === 'change' && b.kind !== 'list' && b.what.length) out.push({ block: b, within, what: b.what }); });
+    go(model.blocks, '');
+    for (const f of model.funcs) go(f.blocks, f.name);
+    return out.sort((a, b) => a.block.start - b.block.start);
+  }
+
+  const baseName = (path) => parts(path).pop() || path;
+
+  root.ScriptFlow = { build, baseName, funcOf, eachBlock, treeOf, changesOf, lineAt, resolve };
+})(typeof window !== 'undefined' ? window : globalThis);

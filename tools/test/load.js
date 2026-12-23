@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const root = path.join(__dirname, '..', '..');
 const files = fs.existsSync(path.join(root, 'index.html'))
-  ? [...fs.readFileSync(path.join(root, 'index.html'), 'utf8').matchAll(/<script src="([^"]+)">/g)].map((m) => m[1]).filter((f) => !/^(?:app|layout|local-html)\.js$/.test(f))
+  ? [...fs.readFileSync(path.join(root, 'index.html'), 'utf8').matchAll(/<script src="([^"]+)">/g)].map((m) => m[1]).filter((f) => !/^(?:app|dom|script-app|script-examples|local-html)\.js$/.test(f))
   : [];
 for (const f of files) require(path.join(root, f));
 module.exports = { root, files };

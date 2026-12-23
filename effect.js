@@ -119,7 +119,7 @@
   const ipSub = (x) => (x.args[0] === undefined || SHOW.test(x.args[0]) ? READ : change('ネットワークの設定を変える'));
 
   const RULES = {
-    ...all(READ, `ls, file, stat, du, df, basename, dirname, realpath, readlink, locate, which, whereis, zcat, cat, tac, nl, less, more, head, tail, wc,
+    ...all(READ, `ls, getopt, file, stat, du, df, basename, dirname, realpath, readlink, locate, which, whereis, zcat, cat, tac, nl, less, more, head, tail, wc,
       grep, egrep, fgrep, zgrep, cut, tr, paste, join, column, diff, cmp, comm, seq, rev, fold, od, base64, md5sum, sha1sum, sha256sum, sha512sum, jq, printf, echo,
       ps, top, pgrep, pstree, free, uptime, vmstat, lsof, sleep, id, groups, whoami, who, w, last, getfacl, lsblk, blkid, sync,
       ping, traceroute, tracepath, netstat, dig, nslookup, host, whois, pwd, printenv, test, [, true, false, type, man, clear, cal, uname, nproc, yes, expr, bc,
@@ -146,7 +146,7 @@
       docker container, docker container ls, docker container logs, docker image, docker image ls, docker volume, docker volume ls, docker volume inspect, docker network, docker network ls, docker network inspect, docker system, docker system df, docker system info,
       docker compose, docker compose ps, docker compose logs, docker compose config,
       openssl, openssl version, openssl s_client`),
-    ...all(SHELL, 'pushd, popd, dirs, hash, mapfile, getopts, logout, newgrp, jobs, fg, bg, disown, wait, cd, export, set, unset, alias, unalias, read, exit, return, break, continue, shift, trap, umask, ulimit, local, declare, readonly, let'),
+    ...all(SHELL, 'pushd, popd, dirs, hash, mapfile, getopts, logout, newgrp, jobs, fg, bg, disown, wait, cd, export, set, unset, alias, unalias, read, exit, return, break, continue, shift, trap, umask, ulimit, local, declare, readonly, let, shopt'),
     // 何が変わるかは辞書の説明の文を使う
     ...all(() => change(), `cp, mv, rm, mkdir, rmdir, ln, touch, chmod, chown, chgrp, truncate, shred, split,
       systemctl start, systemctl stop, systemctl restart, systemctl reload, systemctl reload-or-restart, systemctl try-restart, systemctl enable, systemctl disable, systemctl mask, systemctl unmask, systemctl daemon-reload, systemctl edit, systemctl reset-failed, systemctl kill, systemctl poweroff, systemctl reboot, systemctl suspend, systemctl set-default, systemctl isolate,
@@ -576,5 +576,5 @@ return sedEffect(code);
     return { level, what: what[level] || [], also: level === 'change' ? what.maybe : [] };
   }
 
-  root.CommandEffect = { of, ofCommand, summary, RULES };
+  root.CommandEffect = { of, ofCommand, redirs: redirEffect, summary, RULES };
 })(typeof window !== 'undefined' ? window : globalThis);

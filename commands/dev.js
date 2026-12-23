@@ -241,26 +241,36 @@
 
   add('cd', { cat: 'shell', builtin: true, sum: '今いるディレクトリを移る', args: '移る先:path?', opts: '-L | シンボリックリンクを名前のとおりに扱う（はじめからこの動き）\n-P | シンボリックリンクの先の、本当の場所に移る', say: (x) => { const v = x.rawArg(0); return v === undefined || v === '~' ? 'ホームディレクトリに移る' : v === '-' ? '1 つ前にいたディレクトリに戻る' : v === '..' ? '1 つ上のディレクトリに移る' : `${x.arg(0)} に移る`; }, dashOperand: /^-$/ });
   add('pwd', { cat: 'shell', sum: '今いるディレクトリの場所を表示する', args: '', opts: '-P --physical | シンボリックリンクをなくした、本当の場所を表示する\n-L --logical | シンボリックリンクを含んだままの場所を表示する' });
+  // local a=1 b のような、変数を決める並び
+  const VARS = (x) => {
+    const list = x.texts.map((w) => ({ w, m: /^([A-Za-z_]\w*)(\+?=)([\s\S]*)$/.exec(w.text) }));
+    if (list.every((v) => !v.m)) return `${x.join(x.args)} を作る`;
+    return list.map(({ w, m }) => (m ? `${x.code(m[1])} を ${m[3] ? x.code(m[3]) : '空'} にする` : `${x.code(w.text)} を作る`)).join('。');
+  };
   add('export', { cat: 'shell', builtin: true, sum: '変数を、このあと動かすコマンドにも渡す（環境変数にする）', args: '変数か変数=値:assign*', opts: '-n | 渡すのをやめる\n-p | 渡している変数の一覧を表示する\n-f | 変数ではなく、関数を渡す', say: (x) => (x.args.length && !x.has('-n') ? `${x.join(x.args)} を環境変数にする（このあと動かすコマンドにも渡る）` : null) });
   add('source .', { cat: 'shell', builtin: true, sum: 'ファイルに書いたコマンドを今のシェルで実行する（変数や設定がそのまま残る）', args: 'ファイル:path 引数*', opts: '', say: (x) => `${x.arg(0) || 'ファイル'} に書いたコマンドを今のシェルで実行する（変数や設定がそのまま残る）` });
   add('bash sh dash zsh', { cat: 'shell', sum: 'シェルを動かす。または、スクリプトを実行する', style: 'posix', args: (x) => (x.has('-c') ? '引数*' : 'スクリプト:path? 引数*'), man: 'bash', opts: '* -c =コマンド:script | {v} をコマンドとして実行する\n* -x | 実行するコマンドを表示しながら動かす\n* -e | どこかで失敗したら、そこで終わる\n* -n | 実行せずに、書き方の誤りだけを調べる\n* -u | 決めていない変数を使ったら、エラーにする\n-l --login | ログインしたときと同じ設定で動かす\n-i | 対話するシェルとして動かす\n-s | コマンドを標準入力から読む\n-v | 読んだ行をそのまま表示する\n-o =設定 | 設定 {v} を働かせる\n--norc | ~/.bashrc を読まない\n--posix | POSIX に合わせて動く', say: (x) => (x.has('-c') ? '新しいシェルで、次のコマンドを実行する' : x.args.length ? `スクリプト ${x.arg(0)} を${x.has('-n') ? '、実行せずに書き方の誤りだけ調べる' : `実行する${x.has('-x') ? '（実行するコマンドを表示しながら）' : ''}`}` : x.stdin ? `${x.input}受け取ったものを、コマンドとして実行する` : '新しいシェルを動かす') });
-  add('set', { cat: 'shell', builtin: true, sum: 'シェルの動き方を変える', args: '引数*', plusToggle: true, opts: '* -e | どこかで失敗したら、そこで終わるようにする\n* -u | 決めていない変数を使ったら、エラーにする\n* -x | 実行するコマンドを表示しながら動かす\n* -o [=設定]{pipefail:パイプのどれかが失敗したら、全体を失敗とみなす} | 設定 {v} を働かせる\n-f | * などをファイル名に広げない\n-n | 実行せずに、書き方の誤りだけを調べる\n-v | 読んだ行を、そのまま表示する\n-a | 決めた変数をすべて環境変数にする\n-C | > で、もうあるファイルを上書きしない', valueNext: ['-o'] });
-  add('unset', { cat: 'shell', builtin: true, sum: '変数や関数を消す', args: '名前+', opts: '-v | 変数を消す\n-f | 関数を消す' });
+  add('set', { cat: 'shell', builtin: true, sum: 'シェルの動き方を変える', args: '引数*', plusToggle: true, opts: '* -e | どこかで失敗したら、そこで終わるようにする\n* -u | 決めていない変数を使ったら、エラーにする\n* -x | 実行するコマンドを表示しながら動かす\n* -o [=設定]{pipefail:パイプのどれかが失敗したら、全体を失敗とみなす} | 設定 {v} を働かせる\n-f | * などをファイル名に広げない\n-n | 実行せずに、書き方の誤りだけを調べる\n-v | 読んだ行を、そのまま表示する\n-a | 決めた変数をすべて環境変数にする\n-C | > で、もうあるファイルを上書きしない', valueNext: ['-o'], say: (x) => {
+    const on = [x.has('-e') && 'どこかで失敗したら、そこで終わる', x.has('-u') && '決めていない変数を使ったら、エラーにする', x.has('-o') && x.raw('-o') === 'pipefail' && 'パイプのどれかが失敗したら、全体を失敗とみなす', x.has('-x') && '実行するコマンドを表示する'].filter(Boolean);
+    if (x.args.length) return `スクリプトの引数を ${x.join(x.args)} に決め直す`;
+    return on.length ? `${on.join('。')}ようにする` : null;
+  } });
+  add('unset', { cat: 'shell', builtin: true, sum: '変数や関数を消す', args: '名前+', opts: '-v | 変数を消す\n-f | 関数を消す', say: (x) => (x.args.length ? `${x.has('-f') ? '関数' : '変数'} ${x.join(x.args)} を消す` : null) });
   add('alias', { cat: 'shell', builtin: true, sum: 'コマンドに、別の短い名前を付ける（引数がないと、一覧を表示する）', args: '名前=コマンド:assign*', opts: '-p | 一覧を表示する', say: (x) => (x.args.length ? `${x.join(x.args)} という別名を付ける` : '付けてある別名の一覧を表示する') });
   add('unalias', { cat: 'shell', builtin: true, sum: 'alias で付けた別の名前を消す', args: '名前*', opts: '-a | すべて消す' });
   add('history', { cat: 'shell', builtin: true, sum: 'これまでに打ったコマンドの一覧を表示する', args: '件数?', opts: '* -c | 一覧をすべて消す\n* -d =番号 | {v} 番を消す\n-a | 新しく打った分を履歴のファイルに書き足す\n-r | 履歴のファイルを読み込む\n-w | 今の一覧を履歴のファイルに書き込む' });
   add('env', { cat: 'shell', style: 'posix', nest: 0, nestAssign: true, sum: '環境変数を表示する。または、環境変数を変えてコマンドを実行する', args: '変数=値:assign* 実行するコマンド:cmd', opts: '* -i --ignore-environment | 今の環境変数を使わずに始める\n* -u --unset =変数 | 変数 {v} を外す\n-C --chdir =場所:path | {v} に移ってから実行する\n-S --split-string =文字 | {v} を空白で分けて引数にする\n-0 --null | 改行の代わりに、ヌル文字で区切って表示する\n-v --debug | していることを詳しく表示する', say: (x) => (x.nested ? '環境変数を変えて、次のコマンドを実行する' : '環境変数の一覧を表示する') });
   add('printenv', { cat: 'shell', sum: '環境変数を表示する', args: '変数*', opts: '-0 --null | 改行の代わりに、ヌル文字で区切って表示する' });
-  add('read', { cat: 'shell', builtin: true, sum: '1 行読んで、変数に入れる', args: '変数*', opts: '* -r | \\ を、特別な意味のない文字として読む\n* -p =文 | 読む前に {v} を表示する\n* -s | 打った文字を画面に出さない（パスワードなど）\n* -t =秒数:num | {v} 秒待っても入力がなければ、失敗とする\n-a =配列 | 単語ごとに分けて、配列 {v} に入れる\n-n =文字数:num | {v} 文字読んだら、改行を待たずに終わる\n-d =区切り | 改行の代わりに、{v} まで読む\n-u =番号:num | ファイルディスクリプター {v} から読む' });
+  add('read', { cat: 'shell', builtin: true, sum: '1 行読んで、変数に入れる', args: '変数*', opts: '* -r | \\ を、特別な意味のない文字として読む\n* -p =文 | 読む前に {v} を表示する\n* -s | 打った文字を画面に出さない（パスワードなど）\n* -t =秒数:num | {v} 秒待っても入力がなければ、失敗とする\n-a =配列 | 単語ごとに分けて、配列 {v} に入れる\n-n =文字数:num | {v} 文字読んだら、改行を待たずに終わる\n-d =区切り | 改行の代わりに、{v} まで読む\n-u =番号:num | ファイルディスクリプター {v} から読む', say: (x) => { const to = x.has('-a') ? `配列 ${x.val('-a')}` : `変数 ${x.args.length ? x.join(x.args) : x.code('REPLY')}`; return `${x.has('-p') ? `${x.val('-p')} と表示し、` : ''}${x.stdin ? '受け取ったものから ' : '入力を '}1 行読んで、${to} に入れる${x.has('-s') ? '（打った文字は画面に出さない）' : ''}`; } });
   add('test', { cat: 'shell', style: 'test', sum: '条件が成り立つかを調べる', args: '', noman: true, opts: '', say: () => '条件が成り立つかを調べる' });
   add('[', { cat: 'shell', style: 'test', sum: '条件が成り立つかを調べる', args: '', noman: true, opts: '', say: () => '条件が成り立つかを調べる' });
-  add('exit', { cat: 'shell', builtin: true, sum: 'シェルやスクリプトを終える', args: '終了コード?', opts: '' });
-  add('return', { cat: 'shell', builtin: true, sum: '関数を終えて、呼んだ所に戻る', args: '終了コード?', opts: '' });
-  add('break', { cat: 'shell', builtin: true, sum: '繰り返しを途中でやめる', args: '数:num?', opts: '' });
-  add('continue', { cat: 'shell', builtin: true, sum: '今の回の残りを飛ばして、次の回に進む', args: '数:num?', opts: '' });
-  add('shift', { cat: 'shell', builtin: true, sum: 'スクリプトの引数を、1 つずつ前にずらす', args: '数:num?', opts: '' });
+  add('exit', { cat: 'shell', builtin: true, sum: 'シェルやスクリプトを終える', args: '終了コード?', opts: '', say: (x) => { const n = x.rawArg(0) || ''; return `スクリプトを終える${n === '0' ? '（0 は成功を表す）' : /^\d+$/.test(n) ? `（失敗を表す ${x.arg(0)} を返す）` : n ? `（結果として ${x.arg(0)} を返す）` : ''}`; } });
+  add('return', { cat: 'shell', builtin: true, sum: '関数を終えて、呼んだ所に戻る', args: '終了コード?', opts: '', say: (x) => { const n = x.rawArg(0) || ''; return `関数を終えて、呼んだ所に戻る${n === '0' ? '（0 は成功を表す）' : /^\d+$/.test(n) ? `（失敗を表す ${x.arg(0)} を返す）` : n ? `（結果として ${x.arg(0)} を返す）` : ''}`; } });
+  add('break', { cat: 'shell', builtin: true, sum: '繰り返しを途中でやめる', args: '数:num?', opts: '', say: (x) => (x.args.length ? `外側に向かって ${x.arg(0)} つ分の繰り返しをやめる` : null) });
+  add('continue', { cat: 'shell', builtin: true, sum: '今の回の残りを飛ばして、次の回に進む', args: '数:num?', opts: '', say: (x) => (x.args.length ? `外側に向かって ${x.arg(0)} つ目の繰り返しの、次の回に進む` : null) });
+  add('shift', { cat: 'shell', builtin: true, sum: 'スクリプトの引数を、1 つずつ前にずらす', args: '数:num?', opts: '', say: (x) => `スクリプトや関数の引数を ${x.args.length ? x.arg(0) : 1} つ分、前にずらす（前の分はなくなる）` });
   add('exec', { cat: 'shell', builtin: true, style: 'posix', nest: 0, sum: '今のシェルを別のコマンドに置き換える（元のシェルには戻らない）', args: '実行するコマンド:cmd', opts: '-a =名前 | {v} という名前で動かす\n-c | 環境変数を渡さずに動かす\n-l | ログインシェルとして動かす', say: (x) => (x.nested ? '今のシェルを次のコマンドに置き換える（終わっても、元のシェルには戻らない）' : 'このシェルの、入力や出力の行き先を変える') });
-  add('eval', { cat: 'shell', builtin: true, sum: '文字をつなげて、コマンドとして実行する', args: 'コマンド*', opts: '' });
+  add('eval', { cat: 'shell', builtin: true, sum: '文字をつなげて、コマンドとして実行する', args: 'コマンド*', opts: '', say: (x) => (x.args.length ? `${x.args.join(' ')} の文字をコマンドとして実行する` : null) });
   add('true :', { cat: 'shell', sum: '何もせずに、成功として終わる', args: '引数*', noman: true, opts: '' });
   add('false', { cat: 'shell', sum: '何もせずに、失敗として終わる', args: '引数*', noman: true, opts: '' });
   add('trap', { cat: 'shell', builtin: true, sum: 'シグナルを受け取ったときや終わるときに、実行するコマンドを決める', args: 'コマンド:script? シグナル*', opts: '-p | 今の設定を表示する\n-l | シグナルの一覧を表示する', say: (x) => (x.args.length > 1 ? `${x.join(x.args.slice(1))} のときに、次のコマンドを実行するようにする` : null) });
@@ -268,10 +278,10 @@
   add('ulimit', { cat: 'shell', builtin: true, sum: 'シェルから動かすものが使える量の上限を、表示する。または、決める', args: '上限?', opts: '* -a | すべての上限を表示する\n* -n | 開けるファイルの数の上限を対象にする\n-u | プロセスの数の上限を対象にする\n-c | コアファイル（異常終了の記録）の大きさの上限を対象にする\n-S | 今の上限（ソフトリミット）を対象にする\n-H | いちばん上の上限（ハードリミット）を対象にする\n-v | 仮想メモリの上限を対象にする' });
   add('type', { cat: 'shell', builtin: true, sum: '名前が組み込みの機能か、別名か、ファイルかを調べる', args: '名前+', opts: '-a | 見つかったものをすべて表示する\n-t | 種類を 1 語で表示する\n-p | ファイルなら、その場所を表示する' });
   add('command', { cat: 'shell', builtin: true, style: 'posix', nest: 0, sum: '別名や関数を使わずに、コマンドを実行する', args: '実行するコマンド:cmd', opts: '* -v | 実行せずに、コマンドの場所などを表示する\n-V | 実行せずに、コマンドの詳しい説明を表示する\n-p | 決まった場所からコマンドを探す', say: (x) => (x.has('-v', '-V') ? '実行せずに、次のコマンドの場所などを表示する（あるかを調べるのに使う）' : null) });
-  add('local', { cat: 'shell', builtin: true, sum: '関数の中だけで使う変数を作る', args: '変数か変数=値:assign*', opts: '' });
-  add('declare typeset', { cat: 'shell', builtin: true, sum: '変数の種類を決めて作る。または、表示する', args: '変数か変数=値:assign*', opts: '-a | 番号で引く配列にする\n-A | 名前で引く配列（連想配列）にする\n-i | 整数にする\n-r | あとから変えられないようにする\n-x | 環境変数にする\n-p | 今の値を表示する\n-f | 関数を表示する\n-g | 関数の中でも、全体で使える変数にする' });
-  add('readonly', { cat: 'shell', builtin: true, sum: '変数をあとから変えられないようにする', args: '変数か変数=値:assign*', opts: '-p | 一覧を表示する' });
-  add('let', { cat: 'shell', builtin: true, sum: '計算をする', args: '式:raw+', opts: '' });
+  add('local', { cat: 'shell', builtin: true, sum: '関数の中だけで使う変数を作る', args: '変数か変数=値:assign*', opts: '', say: (x) => (x.args.length ? `関数の中だけで使う変数 ${VARS(x)}` : null) });
+  add('declare typeset', { cat: 'shell', builtin: true, sum: '変数の種類を決めて作る。または、表示する', args: '変数か変数=値:assign*', opts: '-a | 番号で引く配列にする\n-A | 名前で引く配列（連想配列）にする\n-i | 整数にする\n-r | あとから変えられないようにする\n-x | 環境変数にする\n-p | 今の値を表示する\n-f | 関数を表示する\n-g | 関数の中でも、全体で使える変数にする', say: (x) => (x.args.length && !x.has('-f', '-p') ? `${x.has('-A') ? '名前で引く配列' : x.has('-a') ? '配列' : x.has('-i') ? '整数の変数' : x.has('-r') ? 'あとから変えられない変数' : x.has('-x') ? '環境変数' : '変数'} ${VARS(x)}` : null) });
+  add('readonly', { cat: 'shell', builtin: true, sum: '変数をあとから変えられないようにする', args: '変数か変数=値:assign*', opts: '-p | 一覧を表示する', say: (x) => (x.args.length ? `あとから変えられない変数 ${VARS(x)}` : null) });
+  add('let', { cat: 'shell', builtin: true, sum: '計算をする', args: '式:raw+', opts: '', say: (x) => (x.args.length ? `${x.join(x.args)} を計算する` : null) });
   add('man', { cat: 'shell', noman: true, sum: 'コマンドのマニュアルを表示する', args: '章か名前*', opts: '* -k --apropos | 名前と短い説明から、キーワードで探す\n-f --whatis | 短い説明だけを表示する\n-a --all | 見つかったものをすべて順に表示する' });
   add('clear', { cat: 'shell', noman: true, sum: '画面を消す', args: '', opts: '-x | さかのぼって見られる分は消さない' });
   add('date', {
@@ -312,7 +322,9 @@
   add('logout', { cat: 'shell', builtin: true, sum: 'ログインしたシェルを終わる', args: '終了コード?', opts: '' });
   add('hash', { cat: 'shell', builtin: true, sum: 'シェルが覚えているコマンドの場所を表示する。または、忘れさせる', args: '名前*', opts: '* -r | 覚えている場所をすべて忘れる\n-d | 引数の名前の場所だけを忘れる\n-t | 引数の名前の場所を表示する' });
   add('builtin', { cat: 'shell', builtin: true, style: 'posix', nest: 0, sum: '同じ名前の関数があっても、シェルの組み込みコマンドを使う', args: '実行するコマンド:cmd', opts: '' });
-  add('getopts', { cat: 'shell', builtin: true, sum: 'スクリプトに渡されたオプションを、1 つずつ読む', args: '使えるオプション 変数 引数*', opts: '' });
+  add('getopts', { cat: 'shell', builtin: true, sum: 'スクリプトに渡されたオプションを、1 つずつ読む', args: '使えるオプション 変数 引数*', opts: '', say: (x) => (x.args.length > 1 ? `渡されたオプションを 1 つ読んで、変数 ${x.arg(1)} に入れる（使えるのは ${x.arg(0)}）` : null) });
+  add('shopt', { cat: 'shell', builtin: true, man: 'shopt', sum: 'bash の細かい動き方の設定を表示する。または、切り替える', args: '設定*', opts: '* -s | 設定を働かせる\n* -u | 設定を働かせない\n-q | 表示せずに、結果だけを返す\n-p | もう一度使える形で表示する\n-o | set -o で切り替える設定を対象にする', say: (x) => (x.args.length && x.has('-s', '-u') ? `bash の設定 ${x.join(x.args)} を働かせ${x.has('-s') ? 'る' : 'ない'}ようにする` : null) });
+  add('getopt', { cat: 'shell', style: 'posix', sum: 'スクリプトに渡されたオプションを、扱いやすい順番に並べ直して表示する', args: '引数*', opts: '* -o --options =文字 | 使える 1 文字のオプションを {v} にする（: を付けると値を取る）\n* -l --longoptions --long =名前 | 使える長い名前のオプションを {v} にする\n* -n --name =名前 | エラーを {v} の名前で表示する\n-q --quiet | エラーを表示しない\n-Q --quiet-output | 並べ直した結果を表示しない\n-a --alternative | 長い名前のオプションを - 1 つで書けるようにする\n-s --shell =シェル | {v} の書き方で引用符を付ける\n-u --unquoted | 引用符を付けずに表示する\n-T --test | どの版の getopt かを調べる' });
   add('mapfile readarray', { cat: 'shell', builtin: true, man: 'mapfile', sum: '入力を 1 行ずつ読んで、配列に入れる', args: '配列?', opts: '* -t | 行の終わりの改行を外す\n-n =行数:num | {v} 行まで読む\n-s =行数:num | 始めの {v} 行を飛ばす\n-d =文字 | 行の区切りを {v} にする' });
   add('pushd', { cat: 'shell', builtin: true, sum: '今いる場所を覚えてから、別のディレクトリに移る（popd で戻る）', args: '場所:path?', opts: '-n | 移らずに、覚えるだけにする' });
   add('popd', { cat: 'shell', builtin: true, sum: 'pushd で覚えた前の場所に戻る', args: '', opts: '-n | 移らずに、覚えた場所を消すだけにする' });

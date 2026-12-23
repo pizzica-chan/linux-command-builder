@@ -71,7 +71,9 @@
     const add = (p, text, extra) => rows.push(row(ctx, p.start, p.end, text, { kind: 'expand', ...extra }));
     const visit = (p, quoted) => {
       if (p.type === 'param') {
-        add(p, varText(p), !quoted && !/^[?$!#]$/.test(p.name) && p.prefix !== '#' && opt.split !== false ? { note: opt.quoteNote === false ? '' : `" で囲んでいないので、値に空白があると別々の引数に分かれます` } : {});
+        const more = (p.inner || []).filter((x) => x.type === 'command' && x.body);
+        const kids = { kids: more.flatMap((x) => scriptRows(ctx, x.body)) };
+        add(p, varText(p), !quoted && !/^[?$!#]$/.test(p.name) && p.prefix !== '#' && opt.split !== false ? { note: opt.quoteNote === false ? '' : `" で囲んでいないので、値に空白があると別々の引数に分かれます`, ...kids } : kids);
       } else if (p.type === 'command') {
         if (!p.body) add(p, 'このコマンドの出力に置き換わる', {});
         else add(p, '中のコマンドの出力に置き換わる', { kids: scriptRows(ctx, p.body) });
@@ -214,6 +216,12 @@
     if (!list) return words.map((w) => row(ctx, w.start, w.end, '条件の一部（この書き方の説明はまだありません）', { kind: 'unknown' }));
     return list.map((t) => row(ctx, t.start, t.end, t.text, { kind: t.sym ? 'op' : 'arg', kids: (t.words || []).flatMap((w) => wordRows(ctx, w, { split: !double, names: false })) }));
   }
+  // 「〜でない」の形にする。決まった形で終わっていないときは null
+  const OPPOSITE = [['より小さい', '以上である'], ['より大きい', '以下である'], ['以上である', 'より小さい'], ['以下である', 'より大きい'], ['ではない', 'である'], ['である', 'ではない'], ['存在する', '存在しない'], ['読める', '読めない'], ['書き込める', '書き込めない'], ['できる', 'できない'], ['に合う', 'に合わない'], ['いる', 'いない'], ['新しい', '新しくない'], ['古い', '古くない']];
+  function opposite(text) {
+    const hit = OPPOSITE.find(([a]) => text.endsWith(a));
+    return hit ? text.slice(0, -hit[0].length) + hit[1] : null;
+  }
   function testText(words, double) {
     const list = readTest(words, double);
     if (!list || !list.length || list.some((t) => t.sym === '(' || t.sym === ')')) return null;
@@ -223,7 +231,7 @@
       if (t.sym === 'not') { not = true; continue; }
       if (t.sym === 'and') { s += '、かつ、'; continue; }
       if (t.sym === 'or') { s += '、または、'; continue; }
-      s += not ? `「${t.text}」が成り立たない` : t.text;
+      s += not ? opposite(t.text) || `「${t.text}」が成り立たない` : t.text;
       not = false;
     }
     return s;
@@ -347,6 +355,9 @@
       role: (name) => info.operands.filter((o) => o.role && o.role.name === name).map(word),
       word: (name) => { const o = info.operands.find((x) => x.role && x.role.name === name); return o ? o.word : null; },
       join,
+      code: C,
+      // 引数を書いたままの形で見るとき（変数の代入の並びなど）
+      texts: own.map((o) => o.word),
       // 続けて書いた引数を 1 つのコードとして見せる
       // 権限の書き方を文にする
       mode: (v) => (v ? V.octalMode(v) || V.symbolicMode(v) : ''),
@@ -354,7 +365,8 @@
       sed: (w) => (w && !w.dynamic ? V.explainSed(w.value) : null),
       awk: (w) => (w && !w.dynamic ? V.explainAwk(w.value) : null),
       stdin: Boolean(env.piped || stdinFile),
-      input: env.passed ? '引数で' : env.piped ? '' : stdinFile ? `${C(stdinFile.target.text)} から` : '標準入力から',
+      doc: node.redirs.some((r) => /^<<-?$/.test(r.op)),
+      input: env.passed ? '引数で' : node.redirs.some((r) => /^<<-?$/.test(r.op)) ? 'ヒアドキュメントから' : env.piped ? '' : stdinFile ? `${C(stdinFile.target.text)} から` : '標準入力から',
       nested: info.nested.length > 0,
       sub: info.sub,
       num: info.num,
@@ -377,7 +389,7 @@
     }
     if (!info.spec) {
       const n = info.nameWord;
-      if (info.func) return `関数 ${C(n.text)} を動かす`;
+      if (info.func) return `関数 ${C(n.text)} を動かす${info.items.length > 1 ? `（渡す値は ${join(info.items.filter((i) => i !== info.items[0] && i.word).map((i) => C(i.word.text)))}）` : ''}`;
       if (n.dynamic) return `${C(n.text)} に入っているコマンドを実行する`;
       if (n.value.includes('/')) return `ファイル ${C(n.text)} をプログラムやスクリプトとして実行する`;
       return `${C(n.text)} を実行する（このコマンドの説明はまだありません）`;
@@ -584,20 +596,23 @@
     if (steps.length && p.negated) steps[steps.length - 1].text += '（成功と失敗を逆にする）';
     return steps;
   }
+  // 条件が 1 つのテスト（[ ] や [[ ]]）だけなら、その文。ほかのコマンドなら null
+  function condText(ctx, script) {
+    const list = script.items;
+    if (list.length !== 1 || list[0].node.cmds.length !== 1 || list[0].node.negated) return null;
+    return testOf(ctx, list[0].node.cmds[0]);
+  }
+  function testOf(ctx, c) {
+    if (c.type === 'cond') return testText(c.words, true);
+    if (c.type === 'simple') { const i = infoOf(ctx, c); if (i.name === '[' || i.name === 'test') return testText(testWords(i), false); }
+    return null;
+  }
   const step = (ctx, node, text, kids = []) => ({ start: node.start, end: node.end, text: tidy(text), kids, link: '', detached: Boolean(ctx.detached) });
 
   function nodeStep(ctx, node, env) {
     const tail = node.redirs ? redirSummary(node) : [];
     const add = (t) => (tail.length ? `${t}。${tail.join('。')}` : t);
-    const cond = (script) => {
-      const list = script.items;
-      if (list.length === 1 && list[0].node.cmds.length === 1 && !list[0].node.negated) {
-        const c = list[0].node.cmds[0];
-        if (c.type === 'cond') return testText(c.words, true);
-        if (c.type === 'simple') { const i = infoOf(ctx, c); if (i.name === '[' || i.name === 'test') return testText(testWords(i), false); }
-      }
-      return null;
-    };
+    const cond = (script) => condText(ctx, script);
     switch (node.type) {
       case 'simple': return simpleStep(ctx, node, env);
       case 'subshell': return step(ctx, node, add('別のシェルで、次を実行する'), scriptSteps(ctx, node.body));
@@ -622,6 +637,7 @@
           const vars = ri.operands.map((o) => C(o.word.text));
           return step(ctx, node, add(`${from} 1 行ずつ変数 ${vars.join('、') || C('REPLY')} に入れて、次を繰り返す`), scriptSteps(ctx, node.body));
         }
+        if (ri && node.kind === 'while' && ri.name === 'getopts' && ri.operands[1]) return step(ctx, node, add(`渡されたオプションを 1 つずつ変数 ${C(ri.operands[1].word.text)} に入れて、次を繰り返す`), scriptSteps(ctx, node.body));
         if (ri && node.kind === 'while' && (ri.name === 'true' || ri.name === ':')) return step(ctx, node, add('止めるまで、次を繰り返す'), scriptSteps(ctx, node.body));
         const t = cond(node.cond);
         const kids = scriptSteps(ctx, node.body);
@@ -679,9 +695,10 @@
     return out.some((x) => x.cron) ? out : null;
   }
 
-  function explain(src) {
-    const ctx = { src, infos: new Map(), detached: false, funcs: new Set() };
-    const table = crontabLines(src);
+  // script はスクリプトを丸ごと読むとき。funcs にはほかのスクリプトで作った関数の名前を渡す
+  function explain(src, { script = false, funcs = [] } = {}) {
+    const ctx = { src, infos: new Map(), detached: false, funcs: new Set(funcs) };
+    const table = script ? null : crontabLines(src);
     const parsed = table || [{ start: 0, ...parse(src) }];
     const errors = parsed.flatMap((x) => x.errors || []);
     const comments = parsed.flatMap((x) => x.comments || []);
@@ -723,7 +740,17 @@
     for (const c of comments) rows.push(row(ctx, c.start, c.end, 'コメント（何も実行しない）', { kind: 'comment' }));
     rows.sort((a, b) => a.start - b.start);
     const warnings = root.CommandDanger ? root.CommandDanger.check({ src, asts: parsed.map((x) => x.ast).filter(Boolean), cron: table, commands, infoOf: (n) => infoOf(ctx, n) }) : [];
-    return { src, asts: parsed.map((x) => x.ast).filter(Boolean), cron: table ? table.filter((x) => x.cron).map((x) => x.cron) : null, errors, comments, steps, rows, commands, warnings };
+    // flow.js がスクリプトの流れの図を作るときに使う
+    const tell = {
+      steps: (p) => pipelineSteps(ctx, p),
+      node: (node, env = {}) => nodeStep(ctx, node, env).text,
+      cond: (sc) => condText(ctx, sc),
+      test: (node) => testOf(ctx, node),
+      info: (node) => infoOf(ctx, node),
+      redirs: (node) => redirSummary(node),
+      opposite,
+    };
+    return { tell, src, asts: parsed.map((x) => x.ast).filter(Boolean), cron: table ? table.filter((x) => x.cron).map((x) => x.cron) : null, errors, comments, steps, rows, commands, warnings };
   }
 
   root.CommandExplain = { explain, tidy };

@@ -4,7 +4,7 @@
 
   // 新しい版を公開した直後は、前の版の index.html と新しい app.js が組み合わさることがある。
   // そのまま動かすと、ボタンなどがなくて途中で止まるので、少し待って読み込み直す
-  const PAGE = '2';
+  const PAGE = '3';
   const RETRY = 'linux-command-builder-reload';
   if (document.documentElement.dataset.page !== PAGE) {
     let count = 9;
@@ -21,7 +21,7 @@
   const { COMMANDS, CATEGORIES } = window.CommandDict;
   const B = window.CommandBuilder;
   const EXAMPLES = window.CommandExamples;
-  const touch = window.matchMedia ? window.matchMedia('(hover: none)').matches : false;
+  const { esc, rich, h, touch, toast, copy, EFFECTS, LEVELS, effectBadge, tokenKinds } = window.Dom;
 
   const inputEl = $('command');
   const viewEl = $('command-view');
@@ -32,28 +32,6 @@
   let current = null; // 組み立てる欄で選んでいるコマンド（now.commands の 1 つ）
   let picker = null; // コマンドを選ぶ欄を開いているとき { mode, query, cat }
   let hover = null; // 説明の項目に対応する範囲
-
-  // ---------- HTML を作る ----------
-
-  const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
-  const esc = (s) => s.replace(/[&<>"]/g, (c) => ESC[c]);
-  // 説明の文ではコードの部分を \u0001 と \u0002 で囲んである
-  // 短いコードは、-print0 のハイフンのあとなどで行が分かれないようにする
-  const rich = (s) => esc(s).replace(/\u0001([^\u0002]*)(?:\u0002|$)/g, (m, code) => `<code${code.length < 24 ? ' class="short"' : ''}>${code}</code>`);
-
-  function h(tag, props, ...kids) {
-    const el = document.createElement(tag);
-    for (const [k, v] of Object.entries(props || {})) {
-      if (v === undefined || v === null || v === false) continue;
-      if (k === 'html') el.innerHTML = v;
-      else if (k === 'text') el.textContent = v;
-      else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
-      else if (k === 'value' || k === 'checked' || k === 'disabled' || k === 'open') el[k] = v;
-      else el.setAttribute(k, v === true ? '' : v);
-    }
-    el.append(...kids.flat().filter((x) => x !== null && x !== undefined && x !== false));
-    return el;
-  }
 
   // ---------- 元に戻す ----------
 
@@ -101,33 +79,10 @@
 
   // ---------- 入力欄の色分け ----------
 
-  function eachRow(rows, fn) {
-    for (const r of rows) { fn(r); eachRow(r.kids, fn); }
-  }
-
   function renderView() {
     const src = inputEl.value;
     const n = src.length;
-    const kind = new Array(n).fill('');
-    const paint = (s, e, k) => { for (let i = Math.max(0, s); i < e && i < n; i++) kind[i] = k; };
-    for (const c of now.commands) {
-      if (c.detached) continue;
-      for (const a of c.node.assigns) paint(a.start, a.end, 'var');
-      for (const i of c.info.items) {
-        if (i.type === 'name') paint(i.start, i.end, 'cmd');
-        else if (i.type === 'sub') paint(i.start, i.end, 'sub');
-        else if (i.type === 'opt' || i.type === 'num' || i.type === 'signal' || (i.type === 'unknown' && i.reason === 'opt')) paint(i.start, i.end, 'opt');
-        if (i.valueSpan && !(i.opt.arg && i.opt.arg.kind === 'script')) paint(i.valueSpan.start, i.valueSpan.end, 'val');
-      }
-    }
-    eachRow(now.rows, (r) => {
-      if (r.detached) return;
-      if (r.kind === 'op') paint(r.start, r.end, 'op');
-      else if (r.kind === 'redir') paint(r.start, r.end, 'redir');
-      else if (r.kind === 'comment') paint(r.start, r.end, 'comment');
-      else if (r.kind === 'cron') paint(r.start, r.end, 'val');
-      else if (r.kind === 'expand') paint(r.start, r.end, 'var');
-    });
+    const kind = tokenKinds(now, n);
     const errs = now.errors.filter((e) => !e.incomplete);
     const name = current && current.info.nameWord && now.commands.length > 1 ? current.info.nameWord : null;
     const keyAt = (i) => [
@@ -208,14 +163,6 @@
 
   // ---- 参照のみか、変更ありか ----
 
-  const EFFECTS = {
-    read: ['参照のみ', 'ファイルや設定などを変えません。'],
-    shell: ['シェルの中だけ変わる', '今いる場所や変数など、今のシェルの中だけが変わります。'],
-    maybe: ['場合による', '変更が起きるかどうかをここからは決められません。'],
-    change: ['変更あり', '実行すると、次の変更が起きることがあります。'],
-  };
-  const effectBadge = (level) => h('span', { class: `badge small ${level}`, text: EFFECTS[level][0] });
-
   function renderEffect() {
     const r = window.CommandEffect.summary(now.commands, now.asts);
     const box = $('effect');
@@ -237,8 +184,6 @@
     const r = c && window.CommandEffect.ofCommand(c);
     return r ? effectBadge(r.level) : null;
   }
-
-  const LEVELS = { danger: '危険', caution: '注意', pitfall: '書き方' };
 
   function renderAlerts() {
     const box = $('alerts');
@@ -323,6 +268,7 @@
     renderView();
     autosize();
     renderError();
+    $('looks-script').hidden = !looksScript(inputEl.value);
     renderMeaning();
     markCurrentRow();
     keep();
@@ -954,37 +900,44 @@
     return `${location.href.split('#')[0]}#${hash}`;
   }
 
-  // ---------- 知らせ ----------
-
-  let toastTimer = null;
-  function toast(msg, undo) {
-    clearTimeout(toastTimer);
-    const t = h('div', { class: 'toast' }, h('span', { text: msg }), undo ? h('button', { type: 'button', text: '元に戻す', onclick: () => { t.remove(); undo(); } }) : null);
-    $('toast-area').replaceChildren(t);
-    toastTimer = setTimeout(() => t.remove(), undo || msg.length > 30 ? 6000 : 2000);
-  }
-
-  async function copy(text, msg) {
-    try {
-      await navigator.clipboard.writeText(text);
-      toast(msg);
-      return;
-    } catch (_) { /* 次の方法で試す */ }
-    const el = h('textarea', { value: text, readonly: true, style: 'position: fixed; top: 0; opacity: 0' });
-    document.body.append(el);
-    el.select();
-    let ok = false;
-    try { ok = document.execCommand('copy'); } catch (_) { /* ok は false のまま */ }
-    el.remove();
-    if (ok) toast(msg);
-    else window.prompt('コピーしてください', text);
-  }
-
   // ---------- 準備 ----------
 
   function setView(view) {
     board.dataset.view = view;
     for (const r of document.querySelectorAll('input[name="view"]')) r.checked = r.value === view;
+  }
+
+  // ---------- タブ ----------
+
+  const TAB = 'linux-command-builder-tab';
+  function showTab(tab) {
+    $('tab-command').hidden = tab !== 'command';
+    $('tab-script').hidden = tab !== 'script';
+    for (const r of document.querySelectorAll('input[name="tab"]')) r.checked = r.value === tab;
+    try { sessionStorage.setItem(TAB, tab); } catch (_) { /* 覚えられなくても困らない */ }
+    if (tab === 'script') window.ScriptApp.shown();
+    else { autosize(); fitDock(); }
+  }
+  let scriptTop = 0; // 「スクリプト」のタブで見ていた高さ
+  function openFromScript(text) {
+    scriptTop = window.scrollY;
+    showTab('command');
+    $('back-to-script').hidden = false;
+    picker = null;
+    commit({ text, at: 0 });
+    setView('meaning');
+    window.scrollTo(0, 0);
+  }
+  function setupTabs() {
+    for (const r of document.querySelectorAll('input[name="tab"]')) r.addEventListener('change', () => { $('back-to-script').hidden = true; showTab(r.value); });
+    $('back-to-script').addEventListener('click', () => { $('back-to-script').hidden = true; showTab('script'); window.scrollTo(0, scriptTop); });
+    $('to-script').addEventListener('click', () => { window.ScriptApp.open(inputEl.value); showTab('script'); window.scrollTo(0, 0); });
+    window.ScriptApp.start({ openCommand: openFromScript });
+  }
+  // 「コマンド」の欄に、スクリプトを丸ごと貼り付けたと思われるか
+  function looksScript(text) {
+    if (/^#!.*sh\b/.test(text)) return true;
+    return text.split('\n').length >= 8 && now.asts.some((x) => x.items.length >= 3 && x.items.some((i) => i.node.cmds.some((c) => /^(?:if|for|cfor|loop|case|func)$/.test(c.type))));
   }
 
   function setupInput() {
@@ -1012,7 +965,8 @@
       if (e.inputType === 'historyRedo') { e.preventDefault(); travel(1); }
     });
     document.addEventListener('keydown', (e) => {
-      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.isComposing) return;
+      // 「スクリプト」のタブでは、ブラウザの「元に戻す」のままにする
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.isComposing || $('tab-command').hidden) return;
       const t = e.target;
       // 組み立てる欄の入力欄ではその欄の中の文字を戻す、ブラウザの動きのままにする
       if (t !== inputEl && t.matches && t.matches('input[type="text"], input[type="search"]')) return;
@@ -1110,11 +1064,15 @@
 
   setupInput();
   setupTools();
+  setupTabs();
   // 開いているタブのアドレス欄に共有 URL を貼ったときは、ページが読み込み直されないので、ここで読み込む
-  window.addEventListener('hashchange', () => { const t = fromHash(); if (t !== null) load(t); });
+  window.addEventListener('hashchange', () => { const t = fromHash(); if (t !== null) { load(t); showTab('command'); } });
   const first = fromHash();
   const saved = kept();
   load(first !== null ? first : saved !== null ? saved : EXAMPLES[1].cmd);
   if (!inputEl.value) setView('build');
   setupDownload();
+  let tab = null;
+  try { tab = sessionStorage.getItem(TAB); } catch (_) { /* 既定のタブを開く */ }
+  showTab(first === null && tab === 'script' ? 'script' : 'command');
 })();

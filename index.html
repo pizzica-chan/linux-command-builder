@@ -1,6 +1,6 @@
 <!doctype html>
 <!-- data-page は app.js の PAGE と同じ数にする。要素の id を足すか消したら、両方を 1 増やす -->
-<html lang="ja" data-page="2">
+<html lang="ja" data-page="3">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -20,10 +20,15 @@
         <button type="button" id="download-local" title="このツールを 1 つの HTML ファイルとして保存します。保存したファイルをブラウザで開くと、インターネットにつながっていなくても使えます" hidden>ローカル版をダウンロード</button>
       </div>
     </div>
-    <p class="lead">コマンドを貼り付けると、内容を日本語で説明します。項目を選んで組み立てることもできます。コマンドは実行せず、どこにも送りません。</p>
+    <p class="lead">コマンドやシェルスクリプトを貼り付けると、内容を日本語で説明します。項目を選んで組み立てることもできます。実行はせず、どこにも送りません。</p>
+    <div class="tabs mode-switch" role="radiogroup" aria-label="使う画面">
+      <label><input type="radio" name="tab" value="command" autocomplete="off" checked><span>コマンド</span></label>
+      <label><input type="radio" name="tab" value="script" autocomplete="off"><span>スクリプト</span></label>
+    </div>
   </header>
 
-  <main class="main">
+  <main id="tab-command" class="main">
+    <button type="button" id="back-to-script" class="back-to-script" hidden>スクリプトの図に戻る</button>
     <div class="command-dock">
       <section class="panel card" aria-labelledby="command-title">
         <div class="card-head">
@@ -40,6 +45,7 @@
           <textarea id="command" rows="1" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" aria-label="コマンド" placeholder="ここにコマンドを貼り付けるか、下で組み立てる"></textarea>
         </div>
         <p id="error" class="error" role="alert" hidden></p>
+        <p id="looks-script" class="error soft" hidden>シェルスクリプトのようです。<button type="button" id="to-script" class="link-button">流れを図で見る</button></p>
         <div class="tool-buttons">
           <button type="button" id="examples-open" class="examples-open" aria-haspopup="dialog">やりたいことから例を選ぶ</button>
           <button type="button" id="copy">コピー</button>
@@ -88,6 +94,51 @@
     </div>
   </main>
 
+  <main id="tab-script" class="main script-main" hidden>
+    <section id="script-input" class="panel card script-input" aria-labelledby="script-title">
+      <div class="card-head">
+        <h2 id="script-title">スクリプト</h2>
+        <div class="head-tools">
+          <button type="button" id="script-open" class="head-button" title="ファイルを選んで読み込む。ここにドラッグしても読み込めます">ファイルを読み込む</button>
+          <button type="button" id="script-copy" class="head-button">コピー</button>
+          <button type="button" id="script-clear" class="head-button" title="貼り付けたスクリプトをすべて消す">すべて消す</button>
+          <input type="file" id="script-file" multiple hidden>
+        </div>
+      </div>
+      <div id="script-files" class="chips" role="group" aria-label="スクリプトを選ぶ"></div>
+      <div class="script-name">
+        <label>名前 <input type="text" id="script-name" spellcheck="false" autocomplete="off" autocapitalize="off"></label>
+        <button type="button" id="script-remove" class="head-button" hidden>この 1 本を消す</button>
+      </div>
+      <div id="script-editors" class="script-editors"></div>
+      <p id="script-error" class="error" role="alert" hidden></p>
+      <details class="more-examples"><summary>例を見る</summary><div id="script-examples" class="chips"></div></details>
+    </section>
+
+    <div class="script-out">
+      <section id="script-map-card" class="panel card" aria-labelledby="script-map-title" hidden>
+        <h2 id="script-map-title">スクリプトのつながり</h2>
+        <div id="script-map" class="script-map"></div>
+        <div id="script-map-note" class="script-map-note"></div>
+      </section>
+      <section id="script-empty" class="panel card empty">
+        <p>スクリプトの中身を丸ごと貼り付けると、動く順番を図にして、日本語で説明します。</p>
+        <p>ほかのスクリプトを呼んでいるときは、それも足すと、つながりも図になります。</p>
+        <h3>例で試す</h3>
+        <div id="script-examples-empty" class="chips"></div>
+      </section>
+      <div id="script-result" hidden>
+        <section id="script-summary" class="panel card script-summary"></section>
+        <section class="panel card" aria-labelledby="flow-title">
+          <h2 id="flow-title">流れ</h2>
+          <p class="hint">箱を<span class="by-mouse">クリックする</span><span class="by-touch">押す</span>と、スクリプトの中の場所に色が付きます。</p>
+          <div id="script-flow" class="script-flow"></div>
+          <div id="script-funcs" class="script-funcs"></div>
+        </section>
+      </div>
+    </div>
+  </main>
+
   <dialog id="examples" class="examples" aria-labelledby="examples-title">
     <div class="examples-head">
       <div class="card-head">
@@ -120,9 +171,13 @@
   <script src="danger.js"></script>
   <script src="effect.js"></script>
   <script src="explain.js"></script>
+  <script src="flow.js"></script>
   <script src="builder.js"></script>
   <script src="examples.js"></script>
   <script src="local-html.js"></script>
+  <script src="dom.js"></script>
+  <script src="script-examples.js"></script>
+  <script src="script-app.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

@@ -46,7 +46,8 @@
         else if (c === '#' && (i === 0 || /[\s;&|()]/.test(src[i - 1]))) {
           const start = i;
           while (i < n && src[i] !== '\n') i++;
-          comments.push(span({ type: 'comment', text: src.slice(start, i) }, start, i));
+          // 先を読んで戻ったときに、同じコメントを 2 度入れない
+          if (!comments.some((x) => x.start === base + start)) comments.push(span({ type: 'comment', text: src.slice(start, i) }, start, i));
         } else return;
       }
     }
@@ -94,8 +95,23 @@
 
     const isMeta = (c) => c === undefined || c === ' ' || c === '\t' || c === '\r' || c === '\n' || c === '|' || c === '&' || c === ';' || c === '(' || c === ')' || c === '<' || c === '>';
 
-    // $ で始まる部分。$ がただの文字なら null を返す
-    function readDollar() {
+    // ${ のあとから、対応する } の次まで進む。中にある $( ) などは inner に入れる。} がなければ false
+    // " の中では、' はただの文字になる。ただし、形で切り取る書き方（# や % や /）では、そこでも引用符になる
+    function skipBraces(double, inner) {
+      const quotes = !double || /^!?(?:[A-Za-z_]\w*|\d+|[@*#?$!-])(?:\[[^\]]*\])?[#%/^,]/.test(src.slice(i, i + 200));
+      let q = false;
+      while (i < n) {
+        const d = src[i];
+        if (d === '\\') i += 2;
+        else if (d === '"') { q = !q; i++; } else if (d === "'" && quotes && !q) { const e = src.indexOf("'", i + 1); i = e < 0 ? n : e + 1; } else if (d === '`') inner.push(readBacktick());
+        else if (d === '$') { const part = readDollar(double || q); if (part) inner.push(part); else i++; } else if (d === '}' && !q) { i++; return true; } else i++;
+      }
+      i = Math.min(i, n);
+      return false;
+    }
+
+    // $ で始まる部分。$ がただの文字なら null を返す。double は、" の中にあるか
+    function readDollar(double = false) {
       const start = i;
       const c = src[i + 1];
       if (c === '(' && src[i + 2] === '(') {
@@ -113,20 +129,12 @@
       }
       if (c === '{') {
         i += 2;
-        let level = 1;
-        while (i < n) {
-          const d = src[i];
-          if (d === '\\') i += 2;
-          else if (d === "'") { const q = src.indexOf("'", i + 1); i = q < 0 ? n : q + 1; }
-          else if (d === '{') { level++; i++; }
-          else if (d === '}') { level--; i++; if (!level) break; }
-          else i++;
-        }
-        i = Math.min(i, n);
-        if (level) error('${ に対応する } がありません', start, i, true);
-        const text = src.slice(start + 2, level ? i : i - 1);
+        const inner = [];
+        const closed = skipBraces(double, inner);
+        if (!closed) error('${ に対応する } がありません', start, i, true);
+        const text = src.slice(start + 2, closed ? i - 1 : i);
         const m = /^([#!]?)([A-Za-z_][A-Za-z0-9_]*|\d+|[@*#?$!-])(\[[^\]]*\])?([\s\S]*)$/.exec(text);
-        return span({ type: 'param', name: m ? m[2] : text, prefix: m ? m[1] : '', index: m && m[3] ? m[3] : '', rest: m ? m[4] : '', braces: true }, start, i);
+        return span({ type: 'param', name: m ? m[2] : text, prefix: m ? m[1] : '', index: m && m[3] ? m[3] : '', rest: m ? m[4] : '', braces: true, inner }, start, i);
       }
       const m = /^\$([A-Za-z_][A-Za-z0-9_]*|[0-9@*#?$!-])/.exec(src.slice(i, i + 200));
       if (!m) return null;
@@ -208,7 +216,7 @@
           const save = i;
           const before = text;
           text = '';
-          const part = readDollar();
+          const part = readDollar(true);
           if (part) {
             if (before) parts.push(span({ type: 'text', value: before }, from, save));
             parts.push(part);
@@ -796,6 +804,7 @@
     const part = (p) => {
       if (p.type === 'command' || p.type === 'procsub') go(p.body);
       else if (p.type === 'double') p.parts.forEach(part);
+      else if (p.type === 'param') (p.inner || []).forEach(part);
       else if (p.type === 'array') p.words.forEach(word);
     };
     switch (node.type) {

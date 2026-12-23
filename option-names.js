@@ -177,6 +177,7 @@
 "getconf": " -a -v ",
 "getent": " --help --no-idn --service= --usage --version -? -V -i -s= ",
 "getfacl": " --absolute-names --access --all-effective --default --help --logical --no-effective --numeric --omit-header --physical --recursive --skip-base --tabular --version -E -L -P -R -a -c -d -e -h -n -p -s -t -v ",
+"getopt": " --alternative --help --longoptions= --name= --options= --quiet --quiet-output --shell= --test --unquoted --version -Q -T -V -a -h -l= -n= -o= -q -s= -u ",
 "git": " --attr-source= --bare --config-env= --exec-path? --git-dir= --glob-pathspecs --help --html-path --icase-pathspecs --info-path --list-cmds= --literal-pathspecs --man-path --namespace= --no-optional-locks --no-pager --no-replace-objects --noglob-pathspecs --paginate --version --work-tree= -C= -P -c= -h -p -v ",
 "git add": " --all --chmod= --dry-run --edit --force --ignore-errors --ignore-missing --ignore-removal --intent-to-add --interactive --no-all --no-ignore-removal --no-warn-embedded-repo --patch --pathspec-file-nul --pathspec-from-file= --refresh --renormalize --sparse --update --verbose -A -N -e -f -i -n -p -u -v ",
 "git archive": " --add-file= --add-virtual-file= --exec= --format= --list --mtime= --output= --prefix= --remote= --verbose --worktree-attributes -l -o= -v ",
