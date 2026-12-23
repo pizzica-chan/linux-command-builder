@@ -78,6 +78,8 @@ flow("trap 'rm x' EXIT 2\ntrap - EXIT\ntrap '' HUP", ['!シェルやスクリプ
 flow('mv a.log{,.bak}', ['!a.log を a.log.bak へ移動する（移動先が今ないなら、その名前に変える）']);
 flow('set x -a "$@"', ['スクリプトの引数を x、-a、"$@" に決め直す']);
 flow('eval apt-get -y update', ['?apt-get -y update の文字をコマンドとして実行する']);
+flow('((count++))', ['変数 count を 1 増やす']);
+flow('exec 9>/tmp/a.lock', ['!このシェルの、入力や出力の行き先を変える。/tmp/a.lock を番号 9 の出力として開く']);
 flow('./mvnw package', ['!Maven で package（JAR などにまとめる）をする']);
 
 // ---------- 注意 ----------

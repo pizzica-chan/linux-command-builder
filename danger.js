@@ -150,6 +150,21 @@
         if (sub === 'delete' && !has('--dry-run')) add(has('--all') || words.some((w) => /^(?:ns|namespaces?|pvc|persistentvolumeclaims?|pv)(?:\/|$)/.test(w.value)) ? 'danger' : 'caution', at, has('--all') ? 'その種類のものがすべて消えます' : words.some((w) => /^(?:ns|namespaces?)(?:\/|$)/.test(w.value)) ? '名前空間の中のものがすべて消えて、元に戻せません' : words.some((w) => /^(?:pvc|persistentvolumeclaims?|pv)(?:\/|$)/.test(w.value)) ? '保存しているデータも消えることがあります' : `つなぐ先が合っているか、先に ${C('kubectl config current-context')} で確かめてください`);
         if (sub === 'config view' && has('--raw')) add('caution', at, '隠してある証明書やパスワードがそのまま表示されます。ほかの人に渡さないでください');
       }
+      if (name === 'kubectl' && sub === 'drain' && !has('--dry-run')) add('caution', at, 'そのマシンで動いている Pod がすべて止まります。ほかのマシンに空きがあるか確かめてください');
+      if (name === 'aws') {
+        if (/^s3 (?:rm|mv|sync)$/.test(sub) && !has('--dryrun') && (has('--recursive') || has('--delete'))) add(sub === 's3 rm' ? 'danger' : 'caution', at, `${sub === 's3 rm' ? '中のファイルがすべて消えます' : sub === 's3 sync' ? '元にないファイルは先から消えます' : '元のファイルは消えます'}。先に ${C('--dryrun')} を付けて、何が起きるか確かめてください`);
+        if (sub === 's3 rb' && has('--force')) add('danger', at, 'バケットの中のファイルもすべて消えます');
+        if (sub === 'ec2 terminate-instances') add('danger', at, '仮想のマシンは元に戻せません。止めるだけなら stop-instances を使います');
+        if (/^s3 (?:cp|mv|sync)$/.test(sub) && info.opts.some((o) => o.key === '--acl' && /^public-/.test(o.value || ''))) add('danger', at, 'インターネットのだれからでも読めるようになります');
+      }
+      if (name === 'terraform' || name === 'tofu') {
+        if (sub === 'destroy' || (sub === 'apply' && has('-destroy'))) add('danger', at, `作ったものがすべて消えます。先に ${C('terraform plan -destroy')} で、何が消えるか確かめてください`);
+        else if (sub === 'apply' && has('-auto-approve')) add('caution', at, '確かめる所がないので、思わぬものが消えたり作り直されたりしても止められません。先に plan の結果を確かめてください');
+      }
+      if (name === 'helm' && sub === 'uninstall' && !has('--dry-run')) add('caution', at, 'アプリが止まります。データが消えることもあります');
+      if (name === 'gh' && sub === 'repo delete') add('danger', at, '課題やプルリクエストも一緒に消えます');
+      if (name === 'badblocks' && has('-w')) add('danger', at, 'ディスクの中のデータはすべて失われます');
+      if (name === 'postsuper' && has('-d') && info.opts.some((o) => o.key === '-d' && o.value === 'ALL')) add('danger', at, '待っているメールがすべて消えて、元に戻せません');
       if (name === 'svn') {
         if (sub === 'revert') add('caution', at, '手元の変更を捨てます。元に戻せません');
         if (sub === 'cleanup' && has('--remove-unversioned')) add('danger', at, '管理していないファイルは元に戻せません');

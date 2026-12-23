@@ -20,6 +20,7 @@
     { cat: 'file', name: 'ファイルを上書きする前に、確かめながらコピーする', cmd: 'cp -ip app.conf /etc/app/' },
     { cat: 'file', name: '日付を付けて、設定ファイルのバックアップを取る', cmd: 'cp -p /etc/nginx/nginx.conf{,.$(date +%Y%m%d)}' },
     { cat: 'file', name: 'ファイルを変えたり消したりできないように守る', cmd: 'sudo chattr +i /etc/resolv.conf' },
+    { cat: 'file', name: 'ファイルが変わるのを見張る', cmd: 'inotifywait -mr -e modify,create,delete src' },
 
     { cat: 'view', name: 'ログを追いかけて見る', cmd: 'tail -F /var/log/syslog' },
     { cat: 'view', name: 'ログからエラーの行だけを前後も付けて見る', cmd: "grep -n -C 3 -i 'error' app.log" },
@@ -43,6 +44,7 @@
     { cat: 'text', name: 'Windows の改行を直す', cmd: 'dos2unix deploy.sh' },
     { cat: 'text', name: 'CSV の 3 列目を合計する', cmd: "awk -F, '{s += $3} END {print s}' data.csv" },
     { cat: 'text', name: 'JSON を読みやすく整える', cmd: 'jq . data.json' },
+    { cat: 'text', name: 'ログの行に日時を付けて保存する', cmd: "./batch.sh 2>&1 | ts '%F %T' | tee batch.log" },
 
     { cat: 'archive', name: 'ディレクトリを圧縮する（tar.gz）', cmd: 'tar -czvf backup.tar.gz dir/' },
     { cat: 'archive', name: '圧縮したファイルを場所を決めて展開する', cmd: 'tar -xzvf backup.tar.gz -C /tmp' },
@@ -78,6 +80,8 @@
     { cat: 'process', name: 'ディスクの読み書きの混み具合を見る', cmd: 'iostat -x 1 5' },
     { cat: 'process', name: 'CPU の使用率の記録を見る', cmd: 'sar -u 1 5' },
     { cat: 'process', name: '続けて作業できる画面を作る', cmd: 'screen -S work' },
+    { cat: 'process', name: '同じ処理が重ならないように動かす（ロック）', cmd: 'flock -n /var/lock/batch.lock ./batch.sh' },
+    { cat: 'process', name: '使えるメモリに上限を付けて動かす', cmd: 'systemd-run --scope -p MemoryMax=1G ./batch.sh' },
 
     { cat: 'service', name: 'サービスの状態を見る', cmd: 'systemctl status nginx' },
     { cat: 'service', name: 'サービスの今日のログを見る', cmd: 'journalctl -u nginx --since today --no-pager' },
@@ -190,5 +194,13 @@
     { cat: 'dev', name: 'Java のガベージコレクションの様子を 1 秒ごとに見る', cmd: 'jstat -gcutil 1842 1000' },
     { cat: 'dev', name: 'Java のヒープの使用量を見る', cmd: 'jcmd 1842 GC.heap_info' },
     { cat: 'dev', name: 'Maven で、テストを動かさずにビルドする', cmd: 'mvn clean package -DskipTests' },
+    { cat: 'dev', name: 'S3 へファイルをそろえるときに、何が起きるかを確かめる', cmd: 'aws s3 sync ./dist s3://my-bucket/ --delete --dryrun' },
+    { cat: 'dev', name: 'AWS にだれとしてつないでいるかを見る', cmd: 'aws sts get-caller-identity --profile prod' },
+    { cat: 'dev', name: 'AWS の CloudWatch Logs のログを追いかける', cmd: 'aws logs tail /ecs/app --follow --since 1h' },
+    { cat: 'dev', name: 'ElastiCache のつなぐ先を調べる（AWS）', cmd: "aws elasticache describe-replication-groups --query 'ReplicationGroups[].NodeGroups[].PrimaryEndpoint' --output table" },
+    { cat: 'dev', name: 'Terraform で、何が変わるかを確かめて保存する', cmd: 'terraform plan -out=plan.tfplan' },
+    { cat: 'dev', name: 'Kubernetes のアプリのイメージを入れ替える', cmd: 'kubectl set image deployment/app app=registry.example.com/app:1.2.0 -n prod' },
+    { cat: 'dev', name: 'Helm でアプリを入れるか、新しくする', cmd: 'helm upgrade --install app ./chart -n prod -f values.yaml' },
+    { cat: 'dev', name: 'GitHub Actions の失敗した所のログを見る', cmd: 'gh run view 1234567890 --log-failed' },
   ];
 })(typeof window !== 'undefined' ? window : globalThis);

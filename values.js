@@ -101,15 +101,19 @@
     // find の -mtime など。24 時間を 1 日と数え、端数は切り捨てて比べる
     days(v) {
       const m = /^([-+]?)(\d+)$/.exec(v);
-      if (!m) return null;
+      if (!m) {
+        const name = /^"?([-+]?)"?(\$\{?\w+\}?)"?$/.exec(v);
+        return name ? { text: `${C(name[2])} 日${name[1] === '+' ? 'より前' : name[1] === '-' ? '以内' : '前'}のもの` } : null;
+      }
       const d = Number(m[2]);
       if (m[1] === '+') return { text: `${d + 1} 日以上前のもの` };
       if (m[1] === '-') return { text: d === 0 ? '今より先のもの' : `${d} 日以内のもの` };
       return { text: d === 0 ? '24 時間以内のもの' : `${d} 日以上、${d + 1} 日より短い前のもの` };
     },
     minutes(v) {
-      const m = /^([-+]?)(\d+)$/.exec(v);
+      const m = /^"?([-+]?)"?(\d+|\$\{?\w+\}?)"?$/.exec(v);
       if (!m) return null;
+      if (m[2][0] === '$') m[2] = C(m[2]);
       if (m[1] === '+') return { text: `${m[2]} 分より前のもの` };
       if (m[1] === '-') return { text: `${m[2]} 分以内のもの` };
       return { text: `ちょうど ${m[2]} 分前のもの` };

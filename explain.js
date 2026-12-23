@@ -177,6 +177,15 @@
       default: return [];
     }
   }
+  // (( )) でよく使う書き方
+  /** @param {string} t */
+  function calcText(t) {
+    let m = /^(?:([A-Za-z_]\w*)\s*(\+\+|--)|(\+\+|--)\s*([A-Za-z_]\w*))$/.exec(t);
+    if (m) return `変数 ${C(m[1] || m[4])} を 1 ${(m[2] || m[3]) === '++' ? '増やす' : '減らす'}`;
+    if ((m = /^([A-Za-z_]\w*)\s*([-+])=\s*([^=,].*)$/.exec(t)) && !m[3].includes(',')) return `変数 ${C(m[1])} ${m[2] === '+' ? `に ${C(m[3])} を足す` : `から ${C(m[3])} を引く`}`;
+    if ((m = /^([A-Za-z_]\w*)\s*=\s*([^=,].*)$/.exec(t)) && !m[2].includes(',')) return `変数 ${C(m[1])} を ${C(m[2])} の計算の結果にする`;
+    return '';
+  }
   // for で順に使うものの 1 つ
   /** @param {ShellWord} w */
   function listText(w) {
@@ -194,7 +203,7 @@
   function forText(node) {
     const name = node.name ? C(node.name.text) : '';
     if (!node.words) return `受け取った引数を 1 つずつ変数 ${name} に入れて、繰り返す`;
-    if (node.select) return `${node.words.length ? join(node.words.map((w) => C(w.text))) : '空の一覧'} を番号付きで並べて選ばせ、選んだものを変数 ${name} に入れることを繰り返す`;
+    if (node.select) return `${node.words.length ? join(node.words.map((w) => C(w.text))) : '空の一覧'} を番号付きで並べて選ばせ、選んだものを変数 ${name} に入れて、繰り返す`;
     return `${node.words.length ? join(node.words.map(listText)) : '空の一覧'} を 1 つずつ変数 ${name} に入れて、繰り返す`;
   }
 
@@ -306,6 +315,9 @@
       const t = C(r.target.text);
       const nul = r.target.value === '/dev/null';
       const fd = r.fd === null ? 1 : r.fd;
+      if (r.fd !== null && r.fd > 2 && /^(?:>|>>|>\||<|<>|[<>]&)$/.test(r.op)) {
+        if (/&/.test(r.op)) { if (r.target.value === '-') { out.push(`番号 ${C(String(r.fd))} を閉じる`); continue; } } else { out.push(`${t} を番号 ${C(String(r.fd))} の${{ '<': '入力', '<>': '入力と出力' }[r.op] || '出力'}として開く`); continue; }
+      }
       if (r.op === '&>' || r.op === '&>>' || (r.op === '>&' && !/^[\d-]+$/.test(r.target.value))) out.push(nul ? '出力とエラーは捨てる' : `出力とエラーは ${t} に${r.op === '&>>' ? '書き足す' : '書き込む'}`);
       else if (/^>/.test(r.op) && r.op !== '>&') {
         if (fd === 1) { toFile = r; out.push(nul ? '出力は捨てる' : `出力は ${t} に${r.op === '>>' ? '書き足す' : '書き込む（中身は置き換わる）'}`); } else if (fd === 2) out.push(nul ? 'エラーは表示しない' : `エラーは ${t} に${r.op === '>>' ? '書き足す' : '書き込む'}`);
@@ -339,7 +351,7 @@
       const r = V.explainValue(arg.kind, o.value, o.opt);
       if (r) return { text: r.text, note: r.note || '' };
     }
-    if (dynamic && arg && /^(?:volume|host|remote|ports)$/.test(arg.kind)) {
+    if (dynamic && arg && /^(?:volume|host|remote|ports|days|minutes)$/.test(arg.kind)) {
       const r = V.explainValue(arg.kind, o.value, o.opt);
       if (r) return { text: r.text, note: r.note || '' };
     }
@@ -660,6 +672,8 @@
   /** @param {any} ctx @param {ShellCommand} c */
   function testOf(ctx, c) {
     if (c.type === 'cond') return testText(c.words, true);
+    if (c.type === 'arithcmd' && /^\s*[A-Za-z_]\w*\s*$/.test(c.text)) return `${C(c.text.trim())} が 0 ではない`;
+    if (c.type === 'arithcmd' && /^\s*!\s*[A-Za-z_]\w*\s*$/.test(c.text)) return `${C(c.text.replace('!', '').trim())} が 0 である`;
     if (c.type === 'arithcmd') return /[<>]|[=!]=|&&|\|\|/.test(c.text) && !/(?:^|[^<>=!])=(?!=)|\+\+|--/.test(c.text) ? `${C(c.text.trim())} が成り立つ` : null;
     if (c.type === 'simple') { const i = infoOf(ctx, c); if (i.name === '[' || i.name === 'test') return testText(testWords(i), false); }
     return null;
@@ -694,7 +708,8 @@
           const sub = file && file.target.parts.length === 1 && file.target.parts[0].type === 'procsub';
           const from = sub ? `コマンド ${C(file.target.text.replace(/^<\(\s*|\s*\)$/g, ''))} の出力を` : file ? `${C(file.target.text)} を` : env.piped ? '受け取ったものを' : '入力を';
           const vars = ri.operands.map((o) => C(o.word.text));
-          return step(ctx, node, add(`${from} 1 行ずつ変数 ${vars.join('、') || C('REPLY')} に入れて、次を繰り返す`), scriptSteps(ctx, node.body));
+          const sep = ri.items.find((o) => o.type === 'opt' && o.key === '-d');
+          return step(ctx, node, add(`${from} ${sep ? (sep.value === '' ? '1 つずつ（ヌル文字で区切って）' : `${C(sep.value || '')} で区切って 1 つずつ`) : '1 行ずつ'}変数 ${vars.join('、') || C('REPLY')} に入れて、次を繰り返す`), scriptSteps(ctx, node.body));
         }
         if (ri && node.kind === 'while' && ri.name === 'getopts' && ri.operands[1]) return step(ctx, node, add(`渡されたオプションを 1 つずつ変数 ${C(ri.operands[1].word.text)} に入れて、次を繰り返す`), scriptSteps(ctx, node.body));
         if (ri && node.kind === 'while' && (ri.name === 'true' || ri.name === ':')) return step(ctx, node, add('止めるまで、次を繰り返す'), scriptSteps(ctx, node.body));
@@ -708,7 +723,7 @@
       case 'case': return step(ctx, node, add(`${node.word ? C(node.word.text) : '値'} によって、することを分ける`), node.items.map((x) => step(ctx, x, `${x.patterns.map((w) => C(w.text)).join(' か ')} に合うとき${x.patterns.some((w) => w.text === '*') ? '（ほかのすべて）' : ''}`, scriptSteps(ctx, x.body))));
       case 'func': return step(ctx, node, `関数 ${node.name ? C(node.name.text) : ''} を作る（名前を打つと、次が動く）`, node.body ? (node.body.type === 'group' || node.body.type === 'subshell' ? scriptSteps(ctx, node.body.body) : [nodeStep(ctx, node.body, {})]) : []);
       case 'cond': { const t = testText(node.words, true); return step(ctx, node, add(t ? `${t}かを調べる`.replace('であるかを', 'かを') : '条件が成り立つかを調べる')); }
-      case 'arithcmd': return step(ctx, node, add(`${C(node.text.trim())} を計算する`));
+      case 'arithcmd': return step(ctx, node, add(calcText(node.text.trim()) || `${C(node.text.trim())} を計算する`));
       default: return step(ctx, node, '');
     }
   }
