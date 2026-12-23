@@ -102,6 +102,37 @@ is('for と (( )) と getopts の変数', vars('for i in 1; do echo $i; done; fo
 const p = model('. ./lib/c.sh\nhi\n./x.sh a &\nbash "$D/y.sh"\n/usr/bin/env ls', { name: 'c.sh', text: 'hi() { rm a; }\n' });
 is('呼ぶ相手', p.links.map((l) => [l.mode, l.missing || p.files[l.to].name]), [['source', 'c.sh'], ['run', 'x.sh'], ['run', 'y.sh']]);
 is('読み込んだ関数の判定', p.level(p.files[0].calls.find((c) => c.name === 'hi')), 'change');
+
+// ---------- 値と入出力 ----------
+/** 1 つ目の文と、その中の文をつなげる */
+const said = (text) => { const go = (l) => l.flatMap((s) => [(s.link ? `[${s.link}] ` : '') + plain(s.text), ...go(s.kids)]); const b = model(text).files[0].blocks[0]; return go((b.kind === 'list' ? b.items[0] : b).steps || []); };
+const one = (text, ...want) => is(text, said(text), want);
+one('kill $(lsof -t -i:8080)', 'プロセス $(lsof -t -i:8080) に、終了を求めるシグナル（TERM）を送る', '[中のコマンド] ポート 8080 を使っているプロセスの番号だけを表示する');
+one('cp a "b_$(date +%F)"', 'a を "b_$(date +%F)" へコピーする');
+one('diff <(sort a) b', '<(sort a) と b を比べて、違う行を表示する', '[読ませる出力] a の行を並べ替える');
+one('mapfile -t a < <(ls)', '受け取ったものを 1 行ずつ読んで、配列 a に入れる', '[読ませる出力] 今いるディレクトリの一覧を表示する');
+one('exec > >(tee -a x) 2>&1', 'このシェルの、入力や出力の行き先を変える。出力は >(tee -a x) に渡す。エラーも同じ所に出す', '[書き込む先] 受け取ったものを、x に書き足しながら、そのまま次にも渡す');
+one('bash -c "$(curl -s x)"', '新しいシェルで、次のコマンドを実行する', '次のコマンドの出力を、コマンドとして実行する', '[中のコマンド] x の中身を取ってくる');
+one('exec "$0" "$@"', '今のシェルを次のコマンドに置き換える（終わっても、元のシェルには戻らない）', 'このスクリプト自身を、もう一度はじめから動かす（渡す値は "$@"）');
+one('$DRY_RUN git push origin main', '$DRY_RUN の値を前に付けて（空なら、そのまま）、次のコマンドを実行する', '手元の main を origin に送る');
+one('$PIP install x', '$PIP に入っているコマンドを実行する（渡す値は install、x）');
+one('export -f f', '関数 f を、このあと動かす bash にも渡す');
+one(': "${A:=x}" "${B:?no}"', '変数 A に値がなければ、x にする。変数 B に値がなければ、エラー no を出してスクリプトを終える');
+one('A=${1:-app.jar}', '変数 A を、1 番目の引数（なければ app.jar）にする');
+one('A=${f##*/}', '変数 A を、変数 f の値から、最後の / までを除いたもの（ファイル名の部分）にする');
+one('A=$(< f)', '変数 A を f の中身にする', '[中のコマンド] f の中身を読む');
+one('coproc BC { bc; }', '裏で動かし、その出力を BC[0] から、入力を BC[1] へ、このシェルとやり取りできるようにする。次をまとめて実行する', '計算をする（小数や大きな数も使える）');
+one('echo 1 >&"${BC[1]}"', '1 と表示する。出力は "${BC[1]}" の番号の所に出す');
+one('cat <<E\n$A\nE', '下に書いた文を、中の変数などを値に置き換えて出力する');
+one('sed "s|__I__|$I|g" f', 'f の各行を編集する: __I__ に合う部分を $I に置き換える（1 行の中ですべて）');
+one('sed "$d" f', 'f の各行を編集する');
+one("awk '{c[$1]++} END {for (k in c) print c[k], k}' f", 'f を 1 行ずつ、空白で列に分けて処理する: 各行で、1 列目の値ごとに、回数を c に数える。すべて読み終えたら、c に集めたものを 1 つずつ k に入れて、c[k] と、k を表示する');
+one('jq --arg t "$T" .x a.json', 'a.json の JSON から、.x の結果を取り出す');
+one('docker run --rm img image --x', 'イメージ img から新しいコンテナを作って、動かす。中で実行するのは次のコマンド（終わったら消す）', 'コンテナに image --x を渡す（コンテナの中のコマンドか、イメージが決めているプログラムの引数）');
+flow('. ./lib.sh\nstatus', ['./lib.sh に書いたコマンドを今のシェルで実行する（変数や設定がそのまま残る）', '?status を実行する（このコマンドの説明はまだありません。読み込んだファイルで作った関数かもしれません）']);
+flow('if [ "${1#-}" != "$1" ]; then pwd; fi', ['$1 が - で始まるか はい{今いるディレクトリの場所を表示する} いいえ{}']);
+flow('if [[ -z $(git status --porcelain) ]]; then pwd; fi', ['git status --porcelain の出力が空の文字か はい{今いるディレクトリの場所を表示する} いいえ{}']);
+
 const loop = Flow.build([{ name: 'a.sh', text: './b.sh' }, { name: 'b.sh', text: './a.sh' }]);
 is('互いに呼び合っていても止まる', Flow.treeOf(loop).length, 1);
 is('互いに呼び合うときの判定', loop.level({ type: 'script', to: 0 }), null);

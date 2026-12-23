@@ -351,7 +351,7 @@
       -H --no-header | 見出しを表示しない
       -K --kill | 合った接続を無理に切る
     `,
-    say: (x) => { const p = [x.has('-t') && 'TCP', x.has('-u') && 'UDP', x.has('-x') && 'Unix ドメインソケット'].filter(Boolean).join(' と '); return x.has('-s') ? 'ネットワークの接続の数のまとめを表示する' : `${p ? `${p} の` : 'ネットワークの'}${x.has('-l') ? '、待ち受けているポート' : x.has('-a') ? '接続と、待ち受けているポート' : 'つながっている接続'}を表示する${x.has('-p') ? '（使っているプロセスも）' : ''}`; },
+    say: (x) => { const p = [x.has('-t') && 'TCP', x.has('-u') && 'UDP', x.has('-x') && 'Unix ドメインソケット'].filter(Boolean).join(' と '); return x.has('-s') ? 'ネットワークの接続の数のまとめを表示する' : `${p ? `${p} の` : 'ネットワークの'}${x.has('-l') ? '、待ち受けているポート' : x.has('-a') ? '接続と、待ち受けているポート' : 'つながっている接続'}${x.args.length ? `のうち、${x.code(x.texts.map((w) => w.value).join(' '))} に合うもの` : ''}を表示する${x.has('-p') ? '（使っているプロセスも）' : ''}`; },
   });
   add('netstat', {
     cat: 'net',
@@ -449,7 +449,7 @@
   add('route', { cat: 'net', sum: '通信の経路の一覧を表示する。または、変える（古いコマンド。今は ip route を使う）', args: '操作? 設定*', opts: '* -n --numeric | 名前に直さず、数字のアドレスで表示する\n-e --extend | netstat と同じ形で表示する\n-v --verbose | 詳しい情報を表示する\n-V --version | 版を表示する', say: (x) => (x.args.length ? ({ add: '通信の経路を加える', del: '通信の経路を消す' }[x.rawArg(0)] || null) : `通信の経路の一覧を表示する${x.has('-n') ? '（数字のアドレスで）' : ''}`) });
   add('hostname', { cat: 'net', sum: 'このマシンの名前を表示する。または、変える', args: '新しい名前?', opts: '* -I --all-ip-addresses | このマシンの IP アドレスをすべて表示する\n* -f --fqdn --long | ドメインまで含めた名前を表示する\n-s --short | 最初の . までの短い名前を表示する\n-d --domain | ドメインの名前を表示する\n-i --ip-address | ホスト名に当たる IP アドレスを表示する', say: (x) => (x.arg(0) ? `このマシンの名前を ${x.arg(0)} に変える` : x.has('-I') ? 'このマシンの IP アドレスをすべて表示する' : 'このマシンの名前を表示する') });
   add('hostnamectl', { cat: 'net', sum: 'このマシンの名前などを表示する。または、変える', args: '操作? 名前?', opts: '--static | 固定の名前を対象にする\n--pretty | 表示用の名前（空白や記号も使える）を対象にする\n--transient | 一時的な名前を対象にする' });
-  add('ufw', { cat: 'net', noman: true, sum: 'ファイアウォール（通信を通すか止めるかの設定）を操作する', args: '操作 その他*', opts: '', say: (x) => ({ status: 'ファイアウォールの設定を表示する', enable: 'ファイアウォールを働かせる', disable: 'ファイアウォールを止める', reload: 'ファイアウォールの設定を読み直す', allow: `${x.args.slice(1).join(' ')} の通信を通す`, deny: `${x.args.slice(1).join(' ')} の通信を止める` }[x.rawArg(0)] || null) });
+  add('ufw', { cat: 'net', noman: true, sum: 'ファイアウォール（通信を通すか止めるかの設定）を操作する', args: '操作 その他*', opts: '', say: (x) => ({ status: 'ファイアウォールの設定を表示する', enable: 'ファイアウォールを働かせる', disable: 'ファイアウォールを止める', reload: 'ファイアウォールの設定を読み直す', allow: `${x.args.slice(1).join(' ')} の通信を通す`, deny: `${x.args.slice(1).join(' ')} の通信を止める`, reject: `${x.args.slice(1).join(' ')} の通信を断る（相手に知らせる）`, limit: `${x.args.slice(1).join(' ')} の通信を通す。ただし、短い間に何度もつないでくる相手は止める`, delete: `ルール ${x.args.slice(1).join(' ')} を消す`, reset: 'ルールをすべて消して、ファイアウォールを止める（入れたばかりの状態に戻す）', default: `ルールに当てはまらないとき、${{ incoming: '外から入る', outgoing: '外へ出る', routed: 'このマシンを通り抜ける' }[x.rawArg(2)] || '外から入る'}通信を、${{ allow: '通す', deny: '止める', reject: '断る（相手に知らせる）' }[x.rawArg(1)] || `${x.arg(1)} にする`}` }[x.rawArg(0)] || null) });
   add('firewall-cmd', {
     cat: 'net',
     sum: 'RHEL などのファイアウォール（通信を通すか止めるかの設定）を操作する',

@@ -349,11 +349,14 @@
     if (s === 'NF') return '列の数';
     if (s === 'FILENAME') return 'ファイルの名前';
     if ((m = /^"((?:[^"\\]|\\.)*)"$/.exec(s))) return `文字 ${C(m[1])}`;
-    return /^[A-Za-z_]\w*(?:\/NR)?$/.test(s) ? C(s) : null;
+    if (/^[A-Za-z_]\w*(?:\/NR|\[[\w$]+\])?$/.test(s)) return C(s);
+    // a+b や $2/1024 のような計算
+    return /^(?:\$?\w+(?:\[[\w$]+\])?|\d+\.\d+)(?:\s*[-+*/%]\s*(?:\$?\w+(?:\[[\w$]+\])?|\d+\.\d+))+$/.test(s) ? `${C(s)} の計算の結果` : null;
   }
   function awkCond(p) {
     const s = p.trim();
     let m;
+    if (s === 'NF') return '空でない行';
     if ((m = /^\/((?:[^/\\]|\\.)*)\/$/.exec(s))) return `${C(m[1])} に合う行`;
     if ((m = /^!\s*\/((?:[^/\\]|\\.)*)\/$/.exec(s))) return `${C(m[1])} に合わない行`;
     if ((m = /^(\$\w+|NR|NF)\s*(==|!=|>=|<=|>|<|~|!~)\s*(.+)$/.exec(s)) && !/&&|\|\|/.test(m[3])) {
@@ -367,6 +370,10 @@
     if (/&&/.test(s) && !/\|\||[()"/]/.test(s)) {
       const parts = s.split('&&').map(awkCond);
       return parts.every(Boolean) ? parts.join('で、') : null;
+    }
+    if (/\|\|/.test(s) && !/&&|[()"/]/.test(s)) {
+      const parts = s.split('||').map(awkCond);
+      return parts.every(Boolean) ? parts.join('か、') : null;
     }
     return null;
   }
@@ -395,7 +402,7 @@
       let m;
       if (!s) continue;
       if (s === 'print') out.push('行全体を表示する');
-      else if ((m = /^print\s*(.+)$/.exec(s)) && !/[>|]/.test(m[1].replace(/"[^"]*"/g, ''))) {
+      else if ((m = /^print(?!f)\s*(.+)$/.exec(s)) && !/[>|]/.test(m[1].replace(/"[^"]*"/g, ''))) {
         const list = splitOut(m[1], ',').map((p) => {
           const one = awkExpr(p);
           if (one) return one;
@@ -410,7 +417,17 @@
       } else if ((m = /^(\w+)\s*\+=\s*(\S+)$/.exec(s)) && awkExpr(m[2])) out.push(`${C(m[1])} に${/^[A-Za-z]/.test(m[2]) ? ' ' : ' '}${awkExpr(m[2])}を足していく`);
       else if ((m = /^(\w+)\+\+$/.exec(s))) out.push(`${C(m[1])} を 1 増やす`);
       else if ((m = /^(FS|OFS|RS|ORS)\s*=\s*"((?:[^"\\]|\\.)*)"$/.exec(s))) out.push(`${{ FS: '読むときの列の区切り', OFS: '表示するときの列の区切り', RS: '読むときの行の区切り', ORS: '表示するときの行の区切り' }[m[1]]}を ${C(m[2])} にする`);
-      else return null;
+      else if (s === 'next') out.push('次の行に進む');
+      else if ((m = /^exit(?:\s+(.+))?$/.exec(s))) out.push(m[1] ? `終了コードを ${C(m[1])} にして終わる` : 'そこで終わる');
+      else if ((m = /^(\w+)\[([^\]]+)\]\+\+$/.exec(s)) && awkExpr(m[2])) out.push(`${awkExpr(m[2])}${/[\u0002]$/.test(awkExpr(m[2])) ? ' ' : ''}の値ごとに、回数を ${C(m[1])} に数える`);
+      else if ((m = /^(\w+)\[([^\]]+)\]\s*\+=\s*(\S+)$/.exec(s)) && awkExpr(m[2]) && awkExpr(m[3])) out.push(`${awkExpr(m[2])}の値ごとに、${awkExpr(m[3])}を ${C(m[1])} に足していく`);
+      else if ((m = /^(\w+)\s*=\s*([^=].*)$/.exec(s)) && awkExpr(m[2])) out.push(`${C(m[1])} を${/^\u0001/.test(awkExpr(m[2])) ? ' ' : ''}${awkExpr(m[2])}にする`);
+      else if ((m = /^for\s*\((\w+)\s+in\s+(\w+)\)\s*\{?\s*(printf?\b[^{}]*?)\s*\}?$/.exec(s)) && awkBody(m[3])) out.push(`${C(m[2])} に集めたものを 1 つずつ ${C(m[1])} に入れて、${awkBody(m[3])}`);
+      else if ((m = /^printf\s*\(?\s*"((?:[^"\\]|\\.)*)"\s*(?:,\s*(.+?))?\)?$/.exec(s)) && !/[>|]/.test((m[2] || '').replace(/"[^"]*"/g, ''))) {
+        const list = m[2] ? splitOut(m[2], ',').map(awkExpr) : [];
+        if (!list.every(Boolean)) return null;
+        out.push(`${C(m[1])} の形で${list.length ? `、${list.join('と、')}を` : ''}表示する`);
+      } else return null;
     }
     return out.length ? out.join('。次に、') : null;
   }

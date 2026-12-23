@@ -145,7 +145,7 @@
       apt search, apt show, apt list, apt depends, apt rdepends, apt policy, apt-get check, apt-cache, apt-cache search, apt-cache show, apt-cache policy, apt-cache depends, apt-cache rdepends,
       systemctl, systemctl status, systemctl is-active, systemctl is-enabled, systemctl is-failed, systemctl list-units, systemctl list-unit-files, systemctl list-timers, systemctl list-dependencies, systemctl cat, systemctl show, systemctl get-default,
       ip, ip monitor,
-      git, git status, git log, git diff, git show, git blame, git grep, git rev-parse, git describe, git ls-files, git shortlog, git stash list, git stash show, git remote, git remote show, git remote get-url,
+      git, git ls-tree, git cat-file, git for-each-ref, git show-ref, git merge-base, git rev-list, git ls-remote, git check-ignore, git count-objects, git diff-index, git status, git log, git diff, git show, git blame, git grep, git rev-parse, git describe, git ls-files, git shortlog, git stash list, git stash show, git remote, git remote show, git remote get-url,
       expand, unexpand, fmt, strings, hexdump, cksum, sha224sum, numfmt, envsubst, diff3, zdiff, rg, zless, bzcat, xzcat, pv,
       whatis, apropos, info, arch, tty, logname, tput, reset, ldd,
       pidof, pmap, pwdx, htop, iostat, mpstat, pidstat, iotop, ipcs, lslocks, lscpu, lspci, lsusb, lsmod, dmidecode, getconf, locale, lsb_release,
@@ -159,13 +159,13 @@
       jps, jstack, jstat, getenforce, pg_isready,
       svn, svn log, svn diff, svn blame, svn info, svn status, svn cat, svn list,
       npm, npm list, npm outdated, npm view,
-      kubectl, kubectl get, kubectl describe, kubectl logs, kubectl explain, kubectl events, kubectl diff, kubectl cluster-info, kubectl api-resources, kubectl version, kubectl top, kubectl top pod, kubectl top node,
+      docker buildx, docker buildx ls, docker buildx inspect, kubectl, kubectl completion, kubectl get, kubectl describe, kubectl logs, kubectl explain, kubectl events, kubectl diff, kubectl cluster-info, kubectl api-resources, kubectl version, kubectl top, kubectl top pod, kubectl top node,
       kubectl rollout, kubectl rollout status, kubectl rollout history, kubectl config, kubectl config view, kubectl config current-context, kubectl config get-contexts,
       docker, docker ps, docker logs, docker images, docker inspect, docker stats, docker top, docker info, docker version, docker history,
       docker container, docker container ls, docker container logs, docker image, docker image ls, docker volume, docker volume ls, docker volume inspect, docker network, docker network ls, docker network inspect, docker system, docker system df, docker system info,
       docker compose, docker compose ps, docker compose logs, docker compose config,
       openssl, openssl version, openssl s_client`),
-    ...all(SHELL, 'pushd, popd, dirs, hash, mapfile, getopts, logout, newgrp, jobs, fg, bg, disown, wait, cd, export, set, unset, alias, unalias, read, exit, return, break, continue, shift, trap, umask, ulimit, local, declare, readonly, let, shopt'),
+    ...all(SHELL, 'complete, pushd, popd, dirs, hash, mapfile, getopts, logout, newgrp, jobs, fg, bg, disown, wait, cd, export, set, unset, alias, unalias, read, exit, return, break, continue, shift, trap, umask, ulimit, local, declare, readonly, let, shopt'),
     // 何が変わるかは辞書の説明の文を使う
     ...all(() => change(), `cp, mv, rm, mkdir, rmdir, ln, touch, chmod, chown, chgrp, truncate, shred, split,
       systemctl start, systemctl stop, systemctl restart, systemctl reload, systemctl reload-or-restart, systemctl try-restart, systemctl enable, systemctl disable, systemctl mask, systemctl unmask, systemctl daemon-reload, systemctl edit, systemctl reset-failed, systemctl kill, systemctl poweroff, systemctl reboot, systemctl suspend, systemctl set-default, systemctl isolate,
@@ -180,7 +180,7 @@
       svn update, svn checkout, svn commit, svn add, svn delete, svn revert, svn switch, svn resolve, svn copy, svn move, svn export, svn cleanup,
       npm install, npm ci, npm uninstall, npm update, npm init,
       kubectl edit, kubectl rollout restart, kubectl rollout pause, kubectl rollout resume, kubectl cp, kubectl config use-context, kubectl config set-context,
-      docker run, docker stop, docker start, docker restart, docker kill, docker rm, docker rmi, docker pull, docker push, docker build, docker tag, docker login, docker logout, docker rename, docker commit, docker load,
+      docker buildx build, docker buildx create, docker buildx use, docker buildx rm, docker buildx prune, docker run, docker stop, docker start, docker restart, docker kill, docker rm, docker rmi, docker pull, docker push, docker build, docker tag, docker login, docker logout, docker rename, docker commit, docker load,
       docker container run, docker container stop, docker container rm, docker container prune, docker image rm, docker image build, docker image prune, docker volume create, docker volume rm, docker volume prune,
       docker network create, docker network rm, docker network connect, docker network disconnect, docker network prune, docker system prune,
       docker compose up, docker compose down, docker compose build, docker compose stop, docker compose start, docker compose restart, docker compose pull`),
@@ -270,6 +270,8 @@
     mail: (x) => (x.args.length ? change('メールを送る') : maybe('開いたあとの操作による')),
     ftp: () => maybe('つないだあとの操作による'),
     sshfs: () => change('手元のディレクトリに、離れたマシンの場所をつなげる'),
+    compgen: () => READ,
+    setpriv: (x) => (x.nested ? PASS : READ),
     sshpass: (x) => (x.nested ? PASS : READ),
     builtin: (x) => (x.nested ? PASS : READ),
     setsid: (x) => (x.nested ? PASS : READ),
@@ -297,6 +299,7 @@
     perl: (x) => (x.has('-v', '-c') ? READ : x.has('-i') ? change('ファイルを直接書き換える') : maybe('プログラムの内容による')),
     php: (x) => (x.has('-l', '-v', '-i', '-m', '--ini') ? READ : maybe('プログラムの内容による')),
     yarn: (x) => (x.has('-v') || /^(?:list|why|info|outdated|audit)$/.test(x.args[0] || '') ? READ : /^(?:|install|add|remove|upgrade|init)$/.test(x.args[0] || '') ? change('パッケージを入れ替える') : maybe('スクリプトの内容による')),
+    sshd: (x) => (x.has('-t', '-T', '-G', '-V') ? READ : change('SSH のサーバーを動かす')),
     nginx: (x) => (x.has('-t', '-T', '-v', '-V') ? READ : change(x.has('-s') ? 'nginx の動きを変える' : 'nginx を動かす')),
     apachectl: (x) => (x.has('-t', '-S', '-M', '-v', '-V') || /^(?:configtest|status|fullstatus)$/.test(x.args[0] || '') ? READ : change('Apache の動きを変える')),
     sar: (x) => toFile(x.has('-o') && writes(x.val('-o'), x.raw('-o'))),
@@ -335,7 +338,7 @@
 
     // ---- ファイル ----
     tree: (x) => toFile(x.has('-o') && writes(x.val('-o'), x.raw('-o'))),
-    mktemp: (x) => (x.has('-u') ? READ : change()),
+    mktemp: (x) => (x.has('-u') ? READ : change(x.has('-d') ? 'ほかと重ならない名前の、一時ディレクトリを作る' : '')),
     // -exec の中のコマンドはそれぞれで調べる
     find: (x) => (x.has('-delete') ? change('見つけたものを消す') : x.has('-fprint') ? change(writes(x.val('-fprint'), x.raw('-fprint'))) : READ),
     tar: (x) => {
@@ -466,6 +469,10 @@ return sedEffect(code);
     ...Object.fromEntries(['iptables', 'ip6tables'].map((n) => [n, (x) => (x.has('-L', '-S') && !x.has('-Z') ? READ : x.has('-A', '-I', '-D', '-F', '-P', '-N', '-X', '-Z') ? change('ファイアウォールの設定を変える') : maybe('操作による'))])),
 
     // ---- 開発 ----
+    'git hash-object': (x) => (x.has('-w') ? change('ファイルの中身を Git に保存する') : READ),
+    'git update-index': () => change('次のコミットに入れるものの記録を変える'),
+    'git symbolic-ref': (x) => (x.args.length > 1 ? change('名前が指す先を変える') : READ),
+    'docker buildx bake': (x) => (x.has('--print') ? READ : change('イメージを作る')),
     'git branch': (x) => (x.has('-d', '-D', '-m', '-M', '-u', '-f') ? change('ブランチを消すか、変える') : x.args.length && !x.has('-l', '-a', '-r', '--merged') ? change('ブランチを作る') : READ),
     'git tag': (x) => (x.has('-d', '-f', '-a', '-m') || (x.args.length && !x.has('-l', '-n')) ? change('タグを作るか、消す') : READ),
     'git config': (x) => (x.has('--get', '-l') ? READ : x.has('--unset', '-e') || x.args.length > 1 ? change('設定を変える') : READ),
@@ -615,6 +622,7 @@ return sedEffect(code);
   function of(cmd) {
     const { info } = cmd;
     if (!info.nameWord || info.func) return null;
+    if (info.prefix) return PASS;
     if (!info.name) return maybe('コマンドの名前が変数で決まる');
     const spec = info.sub || info.spec;
     if (!spec) return maybe(`${C(info.nameWord.text)} は辞書にないので、分からない`);
@@ -638,7 +646,7 @@ return sedEffect(code);
   function redirEffect(redirs) {
     const list = [];
     for (const r of redirs || []) {
-      if (!r.target || !/^(?:>|>>|>\||&>|&>>|<>)$/.test(r.op) || NOWHERE.test(r.target.value)) continue;
+      if (!r.target || !/^(?:>|>>|>\||&>|&>>|<>)$/.test(r.op) || NOWHERE.test(r.target.value) || /^>\(/.test(r.target.text)) continue;
       list.push(`${C(r.target.text)} ${/>>/.test(r.op) ? 'に書き足す' : 'に書き込む'}`);
     }
     return list;

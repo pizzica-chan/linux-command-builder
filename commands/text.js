@@ -18,7 +18,7 @@
       -e | -vE と同じ
       -t | -vT と同じ
     `,
-    say: (x) => (x.args.length ? `${x.join(x.args)} の中身を${x.args.length > 1 ? 'つなげて' : ''}${x.has('-n', '-b') ? '、行番号を付けて' : ''}出力する` : x.doc ? '下に書いた文をそのまま出力する' : `${x.input}受け取ったものを、そのまま出力する`),
+    say: (x) => (x.args.length ? `${x.join(x.args)} の中身を${x.args.length > 1 ? 'つなげて' : ''}${x.has('-n', '-b') ? '、行番号を付けて' : ''}出力する` : x.doc ? `下に書いた文を${x.docVars ? '、中の変数などを値に置き換えて' : 'そのまま'}出力する` : `${x.input}受け取ったものを、そのまま出力する`),
   });
   add('tac', { cat: 'view', sum: 'ファイルの中身を最後の行から逆の順に表示する', args: 'ファイル:path*', opts: '-s --separator =区切り | 改行の代わりに {v} で区切る' });
   add('nl', {
@@ -423,7 +423,7 @@
     say: (x) => `${x.arg(0) || '1 つ目'} と ${x.arg(1) || '2 つ目'} を比べて、${x.has('-q') ? '違うかどうかだけ' : '違う行'}を表示する`,
   });
   add('cmp', { cat: 'text', sum: '2 つのファイルを 1 バイトずつ比べて、最初に違う所を表示する', args: '1つ目:path 2つ目:path', opts: '* -s --quiet --silent | 何も表示せず、同じかどうかを終了コードで返す\n-l --verbose | 違うバイトをすべて表示する\n-n --bytes =量 | {v} バイトまでを比べる' });
-  add('comm', { cat: 'text', sum: '並べ替え済みの 2 つのファイルを比べて、片方だけにある行と、両方にある行を 3 列で表示する', args: '1つ目:path 2つ目:path', opts: '* -1 | 1 列目（1 つ目だけにある行）を表示しない\n* -2 | 2 列目（2 つ目だけにある行）を表示しない\n* -3 | 3 列目（両方にある行）を表示しない' });
+  add('comm', { cat: 'text', sum: '並べ替え済みの 2 つのファイルを比べて、片方だけにある行と、両方にある行を 3 列で表示する', args: '1つ目:path 2つ目:path', opts: '* -1 | 1 列目（1 つ目だけにある行）を表示しない\n* -2 | 2 列目（2 つ目だけにある行）を表示しない\n* -3 | 3 列目（両方にある行）を表示しない', say: (x) => { const left = [!x.has('-1') && '1 つ目だけにある行', !x.has('-2') && '2 つ目だけにある行', !x.has('-3') && '両方にある行'].filter(Boolean); return x.args.length === 2 && left.length && left.length < 3 ? `並べ替え済みの ${x.arg(0)} と ${x.arg(1)} を比べて、${left.join('と、')}を表示する` : null; } });
   add('patch', {
     cat: 'dev',
     sum: 'diff で作った違い（パッチ）を、ファイルに当てはめる',
@@ -441,6 +441,7 @@
       -f --force | 質問せずに進める
       -s --silent --quiet | エラーがなければ何も表示しない
     `,
+    say: (x) => { const from = x.has('-i') ? `パッチ ${x.val('-i')} ` : x.args.length > 1 ? `パッチ ${x.arg(1)} ` : x.from ? `パッチ ${x.from} ` : x.stdin ? '受け取ったパッチ' : null; return from ? `${from}を${x.args.length ? ` ${x.arg(0)} に` : '、中に書いてあるファイルに'}${x.has('-R') ? '逆向きに' : ''}${x.has('--dry-run') ? '当てはめられるかを試す（ファイルは変えない）' : '当てはめる'}` : null; },
   });
   add('split', {
     cat: 'text',
@@ -492,6 +493,7 @@
 
   add('jq', {
     cat: 'text',
+    pairAfter: ['--arg', '--argjson', '--slurpfile', '--rawfile'],
     sum: 'JSON から、必要な部分を取り出したり、形を変えたりする',
     args: (x) => (x.has('-f') ? 'ファイル:path*' : 'フィルター:jq ファイル:path*'),
     opts: `
@@ -507,11 +509,16 @@
       -C --color-output | いつも色を付ける
       -M --monochrome-output | 色を付けない
       -f --from-file | フィルターをファイルから読む
+      --arg =名前 | 次に書いた文字をフィルターの中の変数 {v} の値にする
+      --argjson =名前 | 次に書いた JSON をフィルターの中の変数 {v} の値にする
+      --slurpfile =名前 | 次に書いたファイルの JSON を、変数 {v} の値にする
+      --rawfile =名前 | 次に書いたファイルの中身を文字のまま、変数 {v} の値にする
       --tab | 字下げにタブを使う
       --indent =数:num | 字下げを {v} 文字の空白にする
     `,
     say: (x) => {
       const files = x.role('ファイル');
+      if (x.has('-n') && !files.length) return `入力を読まずに、${x.role('フィルター')[0] || 'フィルター'} の JSON を作って表示する`;
       return `${files.length ? x.join(files) : `${x.input}受け取ったもの`} の JSON ${x.texts[0] && /^(['"]?)\.\1$/.test(x.texts[0].text) && !x.has('-f') ? `を${x.has('-c') ? ' 1 行に縮めて' : '読みやすく整えて'}表示する` : `から、${x.role('フィルター')[0] || 'フィルター'} の結果を取り出す`}`;
     },
   });
@@ -542,7 +549,7 @@
     if (x.has('-g')) return `${src} の文字コードを調べて表示する`;
     return to || nl ? `${src} を${[to, nl].filter(Boolean).join('、')}に変えて、${x.has('--overwrite', '--in-place') ? '元のファイルに書き込む' : '出力する'}` : null;
   } });
-  add('dos2unix', { cat: 'text', sum: '改行を Windows の形（CRLF）から Linux の形（LF）に変える（ファイルを直接書き換える）', args: 'ファイル:path*', opts: '* -n --newfile | 元のファイルを残し、次に書いた名前で作る（元 先 の順に書く）\n* -k --keepdate | 更新日時を変えない\n-i --info [=項目] | 変えずに、改行の種類などを表示する\n-b --keep-bom | 先頭の BOM を残す\n-q --quiet | 表示を減らす' });
+  add('dos2unix', { cat: 'text', sum: '改行を Windows の形（CRLF）から Linux の形（LF）に変える（ファイルを直接書き換える）', args: 'ファイル:path*', opts: '* -n --newfile | 元のファイルを残し、次に書いた名前で作る（元 先 の順に書く）\n* -k --keepdate | 更新日時を変えない\n-i --info [=項目] | 変えずに、改行の種類などを表示する\n-b --keep-bom | 先頭の BOM を残す\n-q --quiet | 表示を減らす', say: (x) => (x.has('-i') || !x.args.length ? null : `${x.has('-n') && x.args.length === 2 ? x.arg(0) : x.join(x.args)} の改行を Windows の形（CRLF）から Linux の形（LF）に変え${x.has('-n') && x.args.length === 2 ? `て、${x.arg(1)} に書き込む` : 'る（ファイルを直接書き換える）'}`) });
   add('unix2dos', { cat: 'text', sum: '改行を Linux の形（LF）から Windows の形（CRLF）に変える（ファイルを直接書き換える）', args: 'ファイル:path*', opts: '* -n --newfile | 元のファイルを残し、次に書いた名前で作る（元 先 の順に書く）\n* -k --keepdate | 更新日時を変えない\n-q --quiet | 表示を減らす' });
   add('expand', { cat: 'text', sum: 'タブを空白に変えて出力する', args: 'ファイル:path*', opts: '* -t --tabs =幅 | タブの幅を {v} にする\n-i --initial | 行の始めのタブだけを変える' });
   add('unexpand', { cat: 'text', sum: '空白をタブに変えて出力する', args: 'ファイル:path*', opts: '* -t --tabs =幅 | タブの幅を {v} にする\n-a --all | 行の始めだけでなく、すべて変える\n--first-only | 行の始めの空白だけを変える' });

@@ -44,6 +44,7 @@ interface ShellPipeline extends Span {
   type: 'pipeline';
   negated: boolean;
   timed: boolean;
+  coproc?: string;
   cmds: ShellCommand[];
   pipes: (Span & { text: string })[];
   marks: (Span & { text: string })[];

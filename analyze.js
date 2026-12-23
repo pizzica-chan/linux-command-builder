@@ -72,6 +72,11 @@
     info.spec = (!info.func && info.name && COMMANDS.get(info.name)) || null;
     info.items.push({ type: 'name', start: words[0].start, end: words[0].end, word: words[0] });
     const ctx = { info, words, i: 1, funcs };
+    if (!info.spec && words[1] && PREFIX_VAR.test(words[0].text) && !words[1].dynamic && COMMANDS.has(commandName(words[1]))) {
+      info.prefix = true;
+      nestWords(ctx, words.slice(1), {});
+      return info;
+    }
     if (!info.spec) {
       for (const w of words.slice(1)) {
         const isOpt = !w.quoted && /^-./.test(w.value);
@@ -86,6 +91,8 @@
     return info;
   }
 
+  // $SUDO apt-get install や $DRY_RUN git push のように、sudo や echo を入れておいて、前に付ける変数
+  const PREFIX_VAR = /^"?\$\{?(?:\w*_)?(?:SUDO|DRY|DRY_?RUN|RUN|NICE|ECHO|PREFIX|AS_ROOT|WRAPPER|MAYBE_SUDO)(?::?-)?\}?"?$/i;
   const OPT_VAR = /^(?:\$\{?\w*(?:OPTS|OPTIONS?|OPT|FLAGS?|_ARGS)\}?|"?\$\{\w*(?:opts|options?|flags?|args)\[@\]\}"?)$/i;
 
   function runSpec(ctx, spec) {
@@ -182,6 +189,8 @@
         if (style === 'ps' && readPsWord(ctx, spec, w)) continue;
         const before = info.opts.length;
         readOption(ctx, spec, w, style);
+        // jq の --arg 名前 値 のように、値を 2 つ取るもの
+        if (spec.pairAfter && words[ctx.i] && info.opts.slice(before).some((o) => spec.pairAfter.includes(o.key) && o.value !== null)) addOperand(ctx, words[ctx.i++], { fixedRole: '変数に入れる値' });
         // java -jar a.jar のあとのように、ここから先はすべて引数になるもの
         if (spec.nestAfter && words[ctx.i] && info.opts.slice(before).some((o) => spec.nestAfter.includes(o.key))) { nestFrom(ctx, spec); return undefined; }
         if (spec.endAfter && info.opts.slice(before).some((o) => spec.endAfter.includes(o.key))) ended = true;

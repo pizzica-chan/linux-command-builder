@@ -37,7 +37,7 @@ Linux のコマンドを画面で組み立て、内容を日本語で説明す�
 
 ## 対応しているコマンド
 
-472 のコマンドと、587 のサブコマンド（`git commit`、`docker run`、`kubectl get` など）です。
+476 のコマンドと、610 のサブコマンド（`git commit`、`docker run`、`kubectl get` など）です。
 
 | 分類 | コマンド |
 |---|---|

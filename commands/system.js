@@ -177,7 +177,8 @@
   });
   add('nohup', { cat: 'process', sum: 'ログアウトしても終わらないようにして、コマンドを実行する', style: 'posix', nest: 0, args: '実行するコマンド:cmd', opts: '', say: () => 'ログアウトしても終わらないようにして、次のコマンドを実行する（出力先が端末なら、nohup.out に書き足す）' });
   add('nice', { cat: 'process', sum: '優先度を変えて、コマンドを実行する', style: 'posix', nest: 0, args: '実行するコマンド:cmd', opts: '* -n --adjustment =値:num | 優先度の値に {v} を足す（指定しないと 10。大きいほど、ほかのプロセスに譲る）' });
-  add('ionice', { cat: 'process', sum: 'ディスクの読み書きの優先度を変えて、コマンドを実行する', style: 'posix', nest: 0, args: '実行するコマンド:cmd', opts: '* -c --class =種類{0:指定なし;1:最優先;2:できるだけ;3:ほかが使っていないときだけ} | 優先度の種類を {v} にする\n* -n --classdata =値:num | 種類の中での優先度を {v} にする（0 から 7。小さいほど優先）\n-p --pid =番号 | コマンドを実行する代わりに、動いているプロセス {v} の優先度を変える' });
+  add('ionice', { cat: 'process', sum: 'ディスクの読み書きの優先度を変えて、コマンドを実行する', style: 'posix', nest: 0, args: '実行するコマンド:cmd', opts: '* -c --class =種類{0:指定なし;1:最優先;2:できるだけ;3:ほかが使っていないときだけ} | 優先度の種類を {v} にする\n* -n --classdata =値:num | 種類の中での優先度を {v} にする（0 から 7。小さいほど優先）\n-p --pid =番号 | コマンドを実行する代わりに、動いているプロセス {v} の優先度を変える', say: (x) => (x.has('-p') ? `動いているプロセス ${x.val('-p')} の、ディスクの読み書きの優先度を${x.has('-c', '-n') ? '変える' : '表示する'}` : null) });
+  add('setpriv', { cat: 'user', sum: 'ユーザーや権限を変えて、コマンドを実行する', style: 'posix', nest: 0, args: '実行するコマンド:cmd', opts: '* --reuid =ユーザー | ユーザーを {v} にする\n* --regid =グループ | グループを {v} にする\n--ruid =ユーザー | 実ユーザーだけを {v} にする\n--euid =ユーザー | 実効ユーザーだけを {v} にする\n--rgid =グループ | 実グループだけを {v} にする\n--egid =グループ | 実効グループだけを {v} にする\n* --clear-groups | ほかに入っているグループをすべて外す\n--groups =グループ | ほかに入るグループを {v} にする\n* --init-groups | ほかに入るグループを、そのユーザーの設定に合わせる\n--keep-groups | ほかに入っているグループをそのままにする\n--inh-caps =権限 | 引き継ぐ特別な権限（capability）を {v} のとおりに変える（+名前 で足し、-名前 で外す）\n--ambient-caps =権限 | 自動で引き継がれる特別な権限を {v} のとおりに変える\n--bounding-set =権限 | 持てる特別な権限の範囲を {v} のとおりに変える\n--no-new-privs | setuid などで、今より強い権限を持てないようにする\n--reset-env | TERM 以外の環境変数を消して、HOME などをユーザーに合わせて決め直す\n--pdeathsig =シグナル | 親が終わったときに {v} を受け取るようにする（keep は今のまま、clear は受け取らない）\n--securebits =設定 | 権限の細かい扱い（securebits）を {v} のとおりに変える\n--selinux-label =ラベル | SELinux のラベル {v} で動かす\n--apparmor-profile =名前 | AppArmor のプロファイル {v} で動かす\n-d --dump | 今の権限を表示する\n--list-caps | 特別な権限の一覧を表示する', say: (x) => (x.has('-d') ? '今の権限を表示する' : x.nested ? `${x.has('--reuid') ? `ユーザー ${x.val('--reuid')} として` : 'ユーザーや権限を変えて'}、次のコマンドを実行する` : null) });
   add('timeout', {
     cat: 'process',
     sum: '決まった時間を過ぎたら終わらせることにして、コマンドを実行する',
@@ -301,7 +302,7 @@
   add('fg', { cat: 'process', builtin: true, sum: '裏で動いているものや止めているものを、手前（端末で操作できる状態）で動かす', args: 'ジョブ?', opts: '' });
   add('bg', { cat: 'process', builtin: true, sum: '止めているものを裏で動かし続ける', args: 'ジョブ*', opts: '' });
   add('disown', { cat: 'process', builtin: true, sum: '裏で動いているものをシェルの管理から外す（シェルを終えても終わらないようにする）', args: 'ジョブ*', opts: '* -h | 管理から外さず、シェルが終わるときに SIGHUP を送らないようにする\n-a | すべてを対象にする\n-r | 動いているものだけを対象にする' });
-  add('wait', { cat: 'process', builtin: true, sum: '裏で動いているものが終わるまで待つ', args: 'ジョブか番号*', opts: '-n | どれか 1 つが終わるまで待つ' });
+  add('wait', { cat: 'process', builtin: true, sum: '裏で動いているものが終わるまで待つ', args: 'ジョブか番号*', opts: '-n | どれか 1 つが終わるまで待つ', say: (x) => (x.has('-n') ? `${x.args.length ? `${x.join(x.args)} のうち、` : '裏で動いているもののうち、'}どれか 1 つが終わるまで待つ` : x.args.length ? `${x.args.length === 1 && x.texts[0].text.replace(/"/g, '') === '$!' ? '最後に裏で動かしたもの' : `裏で動いている ${x.join(x.args)} `}が終わるまで待つ` : '裏で動いているものがすべて終わるまで待つ') });
   add('sleep', { cat: 'process', sum: '決まった時間だけ待つ', args: '時間:duration+', opts: '', say: (x) => `${x.args.map((_, k) => DURATION(x, x.rawArg(k), x.arg(k))).join('と ')}待つ` });
 
   // ---------- サービスと予定 ----------
@@ -620,8 +621,8 @@
   add('mkfs.ext4', MKFS('ext4'));
   add('mkfs.ext3', MKFS('ext3'));
   add('mkfs.xfs', { cat: 'disk', noman: true, sum: 'ディスクに XFS のファイルシステムを作る（中のデータは消える）', args: 'デバイス:path', opts: '' });
-  add('mkswap', { cat: 'disk', sum: 'ディスクやファイルを、スワップ（メモリの代わりに使う場所）として使えるようにする（中のデータは消える）', args: 'デバイス:path', opts: '-L --label =ラベル | ラベルを {v} にする\n-f --force | 無理に作る' });
-  add('swapon', { cat: 'disk', sum: 'スワップ（メモリの代わりに使う場所）を使い始める', args: 'デバイス:path*', opts: '* -s --summary | 使っている量を表示する（古い書き方）\n* --show [=項目] | 今のスワップを表の形で表示する\n-a --all | /etc/fstab に書いてあるものをすべて使い始める' });
+  add('mkswap', { cat: 'disk', sum: 'ディスクやファイルを、スワップ（メモリの代わりに使う場所）として使えるようにする（中のデータは消える）', args: 'デバイス:path', opts: '-L --label =ラベル | ラベルを {v} にする\n-f --force | 無理に作る', say: (x) => (x.args.length ? `${x.arg(0)} を、スワップ（メモリの代わりに使う場所）として使えるようにする（中のデータは消える）` : null) });
+  add('swapon', { cat: 'disk', sum: 'スワップ（メモリの代わりに使う場所）を使い始める', args: 'デバイス:path*', opts: '* -s --summary | 使っている量を表示する（古い書き方）\n* --show [=項目] | 今のスワップを表の形で表示する\n-a --all | /etc/fstab に書いてあるものをすべて使い始める', say: (x) => (x.has('-s', '--show') ? '今のスワップ（メモリの代わりに使う場所）を表示する' : x.has('-a') ? '/etc/fstab に書いてあるスワップ（メモリの代わりに使う場所）を、すべて使い始める' : x.args.length ? `${x.join(x.args)} を、スワップ（メモリの代わりに使う場所）として使い始める` : null) });
   add('swapoff', { cat: 'disk', sum: 'スワップを使うのをやめる', args: 'デバイス:path*', opts: '* -a --all | 使っているものをすべてやめる' });
   add('dd', {
     cat: 'disk',

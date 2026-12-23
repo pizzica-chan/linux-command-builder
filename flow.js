@@ -296,6 +296,7 @@
   /** @param {any} ctx @param {any} p @returns {FlowBlock} */
   function readPipeline(ctx, p) {
     const { cmds } = p;
+    if (p.coproc) return readDo(ctx, p);
     if (cmds.length === 1 && cmds[0].type !== 'simple') return readCompound(ctx, cmds[0], p, {});
     if (cmds.some((c) => !SIMPLE.has(c.type))) {
       // パイプの途中に while などがあるとき
@@ -303,7 +304,7 @@
       let run = [];
       const flush = () => {
         if (!run.length) return;
-        const part = { cmds: run, pipes: p.pipes.slice(cmds.indexOf(run[0])), start: run[0].start, end: run[run.length - 1].end, timed: false, negated: false };
+        const part = { cmds: run, pipes: p.pipes.slice(cmds.indexOf(run[0])), start: run[0].start, end: run[run.length - 1].end, timed: false, negated: false, piped: run[0] !== cmds[0] };
         parts.push(readDo(ctx, part));
         run = [];
       };
@@ -469,6 +470,7 @@
     };
     go(ast, false);
     // (( i = 0 )) や for (( )) の中で決めたもの
+    for (const m of now.src.matchAll(/\bcoproc\s+(\w+)/g)) set.add(m[1]);
     for (const m of now.src.matchAll(/\(\(\s*([^)]*)/g)) for (const v of m[1].matchAll(/([A-Za-z_]\w*)\s*(?:[-+*/%]?=(?!=)|\+\+|--)/g)) set.add(v[1]);
     for (const { info } of now.commands) {
       const ops = info.operands.map((o) => o.word.value);

@@ -12,7 +12,7 @@
 (function (root) {
   'use strict';
 
-  const RESERVED = new Set(['if', 'then', 'else', 'elif', 'fi', 'for', 'while', 'until', 'do', 'done', 'case', 'esac', 'in', 'function', 'select', '{', '}', '[[', '!', 'time']);
+  const RESERVED = new Set(['if', 'then', 'else', 'elif', 'fi', 'for', 'while', 'until', 'do', 'done', 'case', 'esac', 'in', 'function', 'select', '{', '}', '[[', '!', 'time', 'coproc']);
   const CLOSERS = new Set(['then', 'else', 'elif', 'fi', 'do', 'done', 'esac', '}']);
   const ASSIGN = /^[A-Za-z_][A-Za-z0-9_]*(?:\[[^\]]*\])?\+?=/;
   const MAX_DEPTH = 60;
@@ -634,7 +634,7 @@
       try {
         const kw = peekReserved();
         if (CLOSERS.has(kw)) return null;
-        if (kw && kw !== 'in' && kw !== '!' && kw !== 'time') return parseCompound(kw);
+        if (kw && kw !== 'in' && kw !== '!' && kw !== 'time' && kw !== 'coproc') return parseCompound(kw);
         if (at('((')) {
           const end = findArithEnd(i + 2);
           if (end >= 0) {
@@ -700,13 +700,20 @@
       const node = { type: 'pipeline', negated: false, timed: false, cmds: [], pipes: [], marks: [] };
       for (;;) {
         const kw = peekReserved();
-        if (kw === '!' || kw === 'time') {
+        if (kw === '!' || kw === 'time' || kw === 'coproc') {
           if (kw === '!') node.negated = !node.negated;
-          else node.timed = true;
+          else if (kw === 'time') node.timed = true;
           node.marks.push(span({ type: 'mark', text: kw }, i, i + kw.length));
           i += kw.length;
           skipBlank();
           if (kw === 'time' && /^-p(?=\s)/.test(src.slice(i, i + 3))) { i += 2; skipBlank(); }
+          if (kw === 'coproc') {
+            // 名前を付けられるのは、{ } や while などのまとまりのときだけ
+            const m = /^([A-Za-z_]\w*)[ \t]+(?=(?:\{|\(|\[\[|(?:if|while|until|for|case|select)(?=\s)))/.exec(src.slice(i, i + 200));
+            node.coproc = m && !RESERVED.has(m[1]) ? m[1] : 'COPROC';
+            if (node.coproc !== 'COPROC' || (m && m[1] === 'COPROC')) i += m[0].length;
+            break;
+          }
         } else break;
       }
       for (;;) {
