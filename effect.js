@@ -16,10 +16,13 @@
   const { C } = root.CommandValues;
   const { specPath } = root.CommandAnalyze;
 
-  const READ = { level: 'read' };
-  const SHELL = { level: 'shell' };
+  /** @typedef {(...what: string[]) => EffectResult} Result */
+  const READ = /** @type {EffectResult} */ ({ level: 'read', what: [] });
+  const SHELL = /** @type {EffectResult} */ ({ level: 'shell', what: [] });
   const PASS = null; // sudo のように、中のコマンドで決まるもの
+  /** @type {Result} */
   const change = (...what) => ({ level: 'change', what: what.filter(Boolean) });
+  /** @type {Result} */
   const maybe = (...what) => ({ level: 'maybe', what: what.filter(Boolean) });
 
   // 捨てる先や画面は、書き込んでもファイルが変わらない
@@ -508,6 +511,7 @@ return sedEffect(code);
   const sumOf = (spec) => spec.sum.replace(/（[^）]*）/g, '').replace(/。.*$/, '');
 
   // 1 つのコマンドだけの判定。中で動くコマンドで決まるものは null を返す
+  /** @param {FoundCommand} cmd @returns {EffectResult | null} */
   function of(cmd) {
     const { info } = cmd;
     if (!info.nameWord || info.func) return null;
@@ -528,6 +532,7 @@ return sedEffect(code);
   }
 
   // > などの書き込み
+  /** @param {ShellRedir[] | undefined} redirs */
   function redirEffect(redirs) {
     const list = [];
     for (const r of redirs || []) {
@@ -553,6 +558,7 @@ return sedEffect(code);
   }
 
   // 1 つのコマンドと、その > などを合わせた判定
+  /** @param {FoundCommand} cmd @returns {EffectResult | null} */
   function ofCommand(cmd) {
     const own = of(cmd);
     const files = redirEffect(cmd.node.redirs);
@@ -561,6 +567,7 @@ return sedEffect(code);
   }
 
   // 入力全体の判定。{ level, what }。コマンドがなければ null
+  /** @param {FoundCommand[]} commands @param {ShellScript[]} asts @returns {EffectResult | null} */
   function summary(commands, asts) {
     let level = null;
     const what = { maybe: [], change: [] };

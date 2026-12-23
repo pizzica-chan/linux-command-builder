@@ -43,7 +43,7 @@
 
   const two = (n) => String(n).padStart(2, '0');
 
-  function describePart(p, unit, show = String) {
+  function describePart(p, unit, show = (/** @type {number} */ n) => String(n)) {
     if (p.all) return p.step === 1 ? '' : `${p.step} ${unit}ごと`;
     const range = p.from === p.to ? show(p.from) : `${show(p.from)} から ${show(p.to)} まで`;
     return p.step > 1 ? `${range}の間の ${p.step} ${unit}ごと` : range;

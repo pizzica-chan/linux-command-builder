@@ -5,6 +5,7 @@
   const { esc, rich, h, touch, toast, copy, LEVELS, effectBadge, tokenKinds } = window.Dom;
   const Flow = window.ScriptFlow;
   const EXAMPLES = window.ScriptExamples;
+  /** @type {(id: string) => any} */
   const $ = (id) => document.getElementById(id);
 
   const STORE = 'linux-command-builder-script';
@@ -14,7 +15,9 @@
 
   let files = []; // { name, text, crlf, named, el（入力欄） }
   let active = 0;
+  /** @type {FlowProject} */
   let project = { files: [], links: [] };
+  /** @type {(text: string) => void} */
   let openCommand = () => {};
   let opened = new Set(); // その場で中身を開いている呼び出し
   let blockEls = new Map(); // 部品と、図の中の要素
@@ -46,6 +49,7 @@
   }
 
   // 行ごとに分けて色を付ける。行ごとの要素にしておくと、図で選んだ所に印を付けるときに、描き直さなくて済む
+  /** @param {any} file @param {FlowFile | null} model */
   function paint(file, model) {
     const { text } = file;
     const kind = model ? tokenKinds(model.now, text.length) : null;
@@ -80,6 +84,7 @@
   }
 
   // 図で選んだ部品の行に、印を付ける
+  /** @param {FlowFile} model @param {FlowBlock | null} block @param {boolean} scroll */
   function mark(model, block, scroll) {
     const file = files[model.index];
     if (!file) return;
@@ -167,9 +172,8 @@
 
   // ---------- 図 ----------
 
-  const plural = (n, unit) => `${n} ${unit}`;
-
   // 図の部品を選んだら、スクリプトの行に印を付ける
+  /** @param {HTMLElement} el @param {FlowFile} model @param {FlowBlock} block */
   function link(el, model, block) {
     blockEls.set(block, el);
     el.classList.add('pickable');
@@ -178,12 +182,13 @@
       el.addEventListener('mouseleave', () => { if (model.index === active) mark(model, chosen && chosen.model === model ? chosen.block : null, false); });
     }
     el.addEventListener('click', (e) => {
-      if (e.target.closest('button, a, summary, input')) return;
+      if (/** @type {Element} */ (e.target).closest('button, a, summary, input')) return;
       e.stopPropagation();
       choose(model, block);
     });
     return el;
   }
+  /** @param {FlowFile} model @param {FlowBlock} block */
   function choose(model, block) {
     if (chosen && blockEls.get(chosen.block)) blockEls.get(chosen.block).classList.remove('chosen');
     chosen = { model, block };
@@ -193,6 +198,7 @@
   }
 
   // 「コマンド」のタブで開くときの文字
+  /** @param {FlowFile} model @param {FlowBlock} block */
   function sourceOf(model, block) {
     return model.text.slice(block.start, block.end).replace(/[;&\s]+$/, (m) => (block.back && /&/.test(m) ? ' &' : ''));
   }
@@ -201,6 +207,7 @@
   const memoEl = (list) => (list && list.length ? h('p', { class: 'memo' }, ...list.flatMap((t, k) => (k ? [h('br'), t] : [t]))) : null);
   const alertEls = (block) => (block.warnings || []).map((w) => h('div', { class: `alert ${w.level}` }, h('span', { class: 'alert-label', text: LEVELS[w.level] }), h('div', { html: rich(w.text) })));
 
+  /** @param {FlowBlock} block */
   function levelOf(block) {
     let { level } = block;
     if (block.kind !== 'list') for (const c of block.calls || []) { const l = project.level(c); if (l === 'change' || (l === 'maybe' && level !== 'change')) level = l; }
@@ -208,6 +215,7 @@
   }
   const badgeOf = (block) => { const l = levelOf(block); return l === 'change' || l === 'maybe' ? effectBadge(l) : null; };
 
+  /** @param {Step[]} steps */
   function stepsEl(steps) {
     if (steps.length === 1 && !steps[0].kids.length) return h('span', { html: rich(steps[0].text) });
     return h('ol', { class: `steps${steps.length === 1 ? ' single' : ''}` }, steps.map((s) => h('li', {},
@@ -217,6 +225,7 @@
 
   // 呼び出しの中身を、その場で開くボタン
   let counts = new Map();
+  /** @param {ScriptCall} call @param {(FlowFile | FlowFunc)[]} trail */
   function callEl(call, trail) {
     const isFunc = call.type === 'func';
     const model = project.files[call.to];
@@ -232,7 +241,7 @@
     const n = (counts.get(base) || 0) + 1;
     counts.set(base, n);
     const key = `${base}#${n}`;
-    const where = isFunc && trail[0] && model !== trail[trail.length - 1] && !model.funcs.includes(trail[trail.length - 1]) ? `（${model.name}）` : '';
+    const where = isFunc && trail[0] && model !== trail[trail.length - 1] && !model.funcs.some((f) => f === trail[trail.length - 1]) ? `（${model.name}）` : '';
     const body = h('div', { class: 'inline' });
     const btn = h('button', { type: 'button', class: 'call-button', 'aria-expanded': 'false' });
     const show = (on) => {
@@ -250,6 +259,7 @@
     return h('div', { class: 'call' }, btn, body);
   }
 
+  /** @param {FlowBlock[]} blocks @param {FlowFile} model @param {(FlowFile | FlowFunc)[]} trail */
   function flowEl(blocks, model, trail) {
     if (!blocks.length) return h('p', { class: 'skip', text: '何もしない' });
     return h('div', { class: 'flow' }, blocks.map((b) => blockEl(b, model, trail)));
@@ -257,6 +267,7 @@
 
   const ENDS = { exit: 'ここで終わる', return: '呼んだ所へ戻る', break: '繰り返しを抜ける', continue: '次の回へ' };
 
+  /** @param {FlowBlock} b @param {FlowFile} model @param {(FlowFile | FlowFunc)[]} trail */
   function blockEl(b, model, trail) {
     const backTag = b.back ? h('span', { class: 'tag', text: '裏で動かす（終わるのを待たない）' }) : null;
     const io = b.io && b.io.length ? h('p', { class: 'io', html: rich(`全体の${b.io.join('。')}`) }) : null;
@@ -312,13 +323,14 @@
 
   const MODES = { source: ['読み込む', '呼ぶ側と同じシェルで動かすので、変数や関数がそのまま使える'], run: ['動かす', '別に動かすので、export していない変数は伝わらない'] };
 
+  /** @param {FlowTree[]} nodes */
   function treeEl(nodes) {
     return h('ul', {}, nodes.map((n) => {
       const m = n.link && MODES[n.link.mode];
       const file = project.files[n.file];
       const box = file
         ? h('button', { type: 'button', class: 'script-node', 'aria-pressed': String(n.file === active), onclick: () => select(n.file) },
-          h('b', { text: file.name }), h('small', { text: n.loop ? '上のスクリプトに戻る' : n.again ? '上と同じ' : `${plural(file.text.split('\n').length, '行')}${file.funcs.length ? `、関数 ${file.funcs.length} 個` : ''}` }))
+          h('b', { text: file.name }), h('small', { text: n.loop ? '上のスクリプトに戻る' : n.again ? '上と同じ' : `${file.text.replace(/\n$/, '').split('\n').length} 行${file.funcs.length ? `、関数 ${file.funcs.length} 個` : ''}` }))
         : /\$|`/.test(n.missing) ? h('span', { class: 'script-node missing' }, h('b', { text: n.missing }), h('small', { text: '名前が変数で決まる' }))
           : h('button', { type: 'button', class: 'script-node missing', onclick: () => addMissing(n.missing) }, h('b', { text: n.missing }), h('small', { text: '押して中身を貼り付ける' }));
       return h('li', { class: n.link ? n.link.mode : '' }, h('div', { class: 'link-row' }, m ? h('span', { class: 'link-name', title: m[1], text: `${m[0]}${n.link.calls.length > 1 ? `（${n.link.calls.length} か所）` : ''}` }) : null, box), n.kids.length ? treeEl(n.kids) : null);
@@ -372,6 +384,7 @@
     return h('details', { class: `facts ${cls || ''}`, open: items.length <= few }, h('summary', { text: `${title}（${items.length} か所）` }), h('ul', {}, items));
   }
 
+  /** @param {FlowFile} model */
   function renderSummary(model) {
     const level = project.level({ type: 'script', to: model.index });
     const changes = Flow.changesOf(model);
@@ -396,6 +409,7 @@
     ].filter(Boolean));
   }
 
+  /** @param {FlowFile} model @param {FlowFunc} f */
   function funcEl(model, f) {
     const callers = project.files.flatMap((m) => m.calls.filter((c) => c.type === 'func' && c.name === f.name && c.to === model.index));
     const level = project.level({ type: 'func', name: f.name, to: model.index });
@@ -425,6 +439,7 @@
     $('script-funcs').replaceChildren(...(model.funcs.length ? [h('h3', { text: '関数' }), ...model.funcs.map((f) => funcEl(model, f))] : []));
   }
 
+  /** @param {FlowFile | undefined} model */
   function renderError(model) {
     const el = $('script-error');
     const list = model ? model.now.errors : [];

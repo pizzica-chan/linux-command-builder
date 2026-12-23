@@ -6,6 +6,7 @@
   const PAGE = '3';
   if (document.documentElement.dataset.page !== PAGE) return;
 
+  /** @type {(id: string) => any} */
   const $ = (id) => document.getElementById(id);
   const { explain } = window.CommandExplain;
   const { COMMANDS, CATEGORIES } = window.CommandDict;
@@ -17,6 +18,9 @@
   const viewEl = $('command-view');
   const board = $('board');
   const buildEl = $('build');
+
+  /** @type {(name: string) => NodeListOf<HTMLInputElement>} */
+  const radios = (name) => document.querySelectorAll(`input[name="${name}"]`);
 
   let now = explain(''); // 今のコマンドを解析したもの
   let current = null; // 組み立てる欄で選んでいるコマンド（now.commands の 1 つ）
@@ -110,6 +114,7 @@
   // コマンドの欄が画面の高さの半分を超えたら、画面の上に固定しない（固定すると、下の欄がほとんど見えなくなる）
   const MAX_DOCK_RATIO = 0.5;
   function fitDock() {
+    /** @type {HTMLElement} */
     const dock = document.querySelector('.command-dock');
     const tall = dock.offsetHeight > document.documentElement.clientHeight * MAX_DOCK_RATIO;
     dock.classList.toggle('tall', tall);
@@ -274,6 +279,7 @@
 
   // builder.js の結果を入力欄に入れる
   // typing は組み立てる欄の入力欄で文字を打っているとき。打っている入力欄を作り直すと、変換中の文字が消えるので、欄は描き直さない
+  /** @param {any} result @param {{ typing?: boolean, select?: number | 'end' }} [options] */
   function commit(result, { typing = false, select } = {}) {
     if (!result) {
       toast('この書き方の所は、ここからは書き換えられません。上の欄で直してください');
@@ -318,6 +324,7 @@
   // 描き直す前に選んでいた入力欄を描き直したあとも選んだままにする
   function renderBuild() {
     dirty = false;
+    /** @type {any} */
     const a = document.activeElement;
     const key = a && buildEl.contains(a) ? a.dataset.key : null;
     const range = key && a.matches('input[type="text"], input[type="search"]') ? [a.selectionStart, a.selectionEnd] : null;
@@ -433,6 +440,7 @@
   }
 
   // 値を入れる欄。choices があれば選ぶ形にする。apply(値, 書いたままの形か) がコマンドを書き換える
+  /** @param {{ key: string, arg: any, word: any, label: string, apply: (v: string, raw?: boolean, typing?: boolean) => void, disabled?: boolean, hint?: string }} options */
   function valueInput({ key, arg, word, label, apply, disabled, hint }) {
     const shown = B.shownValue(word, arg.kind);
     const pickable = arg.choices && !custom.has(key) && (!word || arg.choices.some((c) => c.value === shown.text));
@@ -577,7 +585,7 @@
     const text = inputEl.value.slice(item.valueSpan.start, item.valueSpan.end);
     const e = window.ShellParse.parse(`x ${text}`);
     const line = e.ast && e.ast.items.length ? e.ast.items[0].node.cmds[0] : null;
-    return (line && line.words && line.words[1]) || { value: item.value, text, dynamic: false, glob: false, tilde: false, brace: false };
+    return (line && line.type === 'simple' && line.words[1]) || { value: item.value, text, dynamic: false, glob: false, tilde: false, brace: false };
   }
 
   // find の -exec のように、値がコマンドになるもの。名前だけを選び、続きは中のコマンドとして組み立てる
@@ -894,7 +902,7 @@
 
   function setView(view) {
     board.dataset.view = view;
-    for (const r of document.querySelectorAll('input[name="view"]')) r.checked = r.value === view;
+    for (const r of radios('view')) r.checked = r.value === view;
   }
 
   // ---------- タブ ----------
@@ -904,7 +912,7 @@
     $('tab-command').hidden = tab !== 'command';
     $('tab-script').hidden = tab !== 'script';
     document.body.classList.toggle('wide', tab === 'script');
-    for (const r of document.querySelectorAll('input[name="tab"]')) r.checked = r.value === tab;
+    for (const r of radios('tab')) r.checked = r.value === tab;
     try { sessionStorage.setItem(TAB, tab); } catch (_) { /* 覚えられなくても困らない */ }
     if (tab === 'script') window.ScriptApp.shown();
     else { autosize(); fitDock(); }
@@ -920,7 +928,7 @@
     window.scrollTo(0, 0);
   }
   function setupTabs() {
-    for (const r of document.querySelectorAll('input[name="tab"]')) r.addEventListener('change', () => { $('back-to-script').hidden = true; showTab(r.value); });
+    for (const r of radios('tab')) r.addEventListener('change', () => { $('back-to-script').hidden = true; showTab(r.value); });
     $('back-to-script').addEventListener('click', () => { $('back-to-script').hidden = true; showTab('script'); window.scrollTo(0, scriptTop); });
     $('to-script').addEventListener('click', () => { window.ScriptApp.open(inputEl.value); showTab('script'); window.scrollTo(0, 0); });
     window.ScriptApp.start({ openCommand: openFromScript });
@@ -958,7 +966,7 @@
     document.addEventListener('keydown', (e) => {
       // 「スクリプト」のタブでは、ブラウザの「元に戻す」のままにする
       if (!(e.ctrlKey || e.metaKey) || e.altKey || e.isComposing || $('tab-command').hidden) return;
-      const t = e.target;
+      const t = /** @type {any} */ (e.target);
       // 組み立てる欄の入力欄ではその欄の中の文字を戻す、ブラウザの動きのままにする
       if (t !== inputEl && t.matches && t.matches('input[type="text"], input[type="search"]')) return;
       const k = e.key.toLowerCase();
@@ -1025,7 +1033,7 @@
       setView('meaning');
       $('alerts').scrollIntoView({ block: 'center' });
     });
-    for (const r of document.querySelectorAll('input[name="view"]')) r.addEventListener('change', () => setView(r.value));
+    for (const r of radios('view')) r.addEventListener('change', () => setView(r.value));
   }
 
   function setupDownload() {

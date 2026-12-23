@@ -295,8 +295,6 @@
   add('traceroute', { cat: 'net', sum: '相手のマシンまでに通る機器を順に表示する', args: '相手:host 大きさ?', man: 'traceroute.db traceroute', opts: '* -n | アドレスを名前に変えない（速くなる）\n* -m =数:num | {v} 台先まで調べる\n-I --icmp | ICMP を使う\n-T --tcp | TCP を使う\n-p =ポート:num | ポート {v} を使う\n-w =秒数 | 返事を {v} 秒まで待つ\n-q =回数:num | 1 台ごとに {v} 回送る' });
   add('tracepath', { cat: 'net', sum: '相手のマシンまでに通る機器を順に表示する（管理者でなくても使える）', args: '相手:host', opts: '* -n | アドレスを名前に変えない\n-m =数:num | {v} 台先まで調べる\n-b | 名前とアドレスの両方を表示する' });
 
-  const SHOW = 'その他*';
-  const DEV = 'dev:word? 名前?';
   add('ip', {
     cat: 'net',
     sum: 'ネットワークの設定を表示する。または、変える',

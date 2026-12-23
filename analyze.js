@@ -56,9 +56,11 @@
   }
 
   // funcs は同じ入力の中で作った関数の名前
+  /** @param {ShellSimple} node @param {Set<string>} [funcs] @returns {CommandInfo} */
   function analyze(node, funcs) {
     const words = wordsOf(node);
-    const info = { node, name: null, nameWord: null, spec: null, path: [], sub: null, items: [], opts: [], operands: [], nested: [], num: null, signal: null, afterDash: null };
+    /** @type {CommandInfo} */
+    const info = { node, name: null, nameWord: null, func: false, spec: null, path: [], sub: null, items: [], opts: [], operands: [], nested: [], num: null, signal: null, afterDash: null };
     for (const a of node.assigns) info.items.push({ type: 'assign', start: a.start, end: a.end, word: a });
     if (!words.length) return info;
     info.nameWord = words[0];
@@ -165,7 +167,7 @@
         const plain = plainTo(w, 2);
         const o = push(info, makeOpt(spec, opt, name, w.start, plain ? w.start + 2 : w.end, w));
         if (v.length > 2) setValue(o, v.slice(2), plain ? w.text.slice(2) : v.slice(2), plain ? w.start + 2 : w.start, w.end, w, true);
-        else if (opt.arg && (!opt.arg.optional || wantsNext(spec, opt, name, ctx))) takeNext(ctx, o);
+        else if (opt.arg && (!opt.arg.optional || wantsNext(spec, name, ctx))) takeNext(ctx, o);
         continue;
       }
       if (looksOpt && !(spec.dashOperand && spec.dashOperand.test(v)) && !(spec.numericArgs && /^-\d/.test(v)) && !(spec.looseDash && !spec.optMap.has(v.replace(/=.*/, '')) && !/^-/.test(v))) {
@@ -296,7 +298,7 @@
         if (eq > 0) {
           if (f.opt.arg) setValue(o, v.slice(eq + 1), plainTo(w, eq) ? w.text.slice(eq + 1) : v.slice(eq + 1), plainTo(w, eq) ? w.start + eq + 1 : w.start, w.end, w, true);
           else o.extraValue = v.slice(eq + 1);
-        } else if (f.opt.arg && (!f.opt.arg.optional || wantsNext(spec, f.opt, name, ctx))) takeNext(ctx, o);
+        } else if (f.opt.arg && (!f.opt.arg.optional || wantsNext(spec, name, ctx))) takeNext(ctx, o);
         return;
       }
       if (v.startsWith('--') || style === 'long') {
@@ -361,11 +363,11 @@
       const rest = v.slice(k + 1);
       if (arg.optional) {
         if (!(spec.shortOptional || []).includes(name)) {
-          if (wantsNext(spec, f.opt, name, ctx) && !rest) { takeNext(ctx, o); return; }
+          if (wantsNext(spec, name, ctx) && !rest) { takeNext(ctx, o); return; }
           continue;
         }
         if (rest) { setValue(o, rest, plain ? w.text.slice(k + 1) : rest, plain ? w.start + k + 1 : w.start, w.end, w, true); return; }
-        if (wantsNext(spec, f.opt, name, ctx)) takeNext(ctx, o);
+        if (wantsNext(spec, name, ctx)) takeNext(ctx, o);
         return;
       }
       if (rest) setValue(o, rest, plain ? w.text.slice(k + 1) : rest, plain ? w.start + k + 1 : w.start, w.end, w, true);
@@ -375,7 +377,7 @@
   }
 
   // 省ける値を、次の語に書くコマンドもある（make -j 4、set -o pipefail など）
-  function wantsNext(spec, opt, name, ctx) {
+  function wantsNext(spec, name, ctx) {
     const next = ctx.words[ctx.i];
     if (!next) return false;
     if ((spec.valueNextSigned || []).includes(name)) return /^[-+]?\d+$/.test(next.value);
@@ -452,6 +454,7 @@
   // ---------- 中で動く別のコマンド ----------
 
   function nestWords(ctx, words, extra) {
+    /** @type {ShellSimple} */
     const node = { type: 'simple', assigns: [], words, redirs: [], start: words[0].start, end: words[words.length - 1].end };
     const nested = { type: 'command', node, info: analyze(node, ctx.funcs), start: node.start, end: node.end, ...extra };
     ctx.info.nested.push(nested);

@@ -1,0 +1,270 @@
+/* ファイルどうしで受け渡すものの形。tsc で、名前の打ち間違いや渡すものの抜けを見つけるのに使う。画面では使わない */
+
+interface Span { start: number; end: number }
+
+// ---------- shell-parse.js の木 ----------
+
+type ShellPart =
+  | (Span & { type: 'text' | 'escape'; value: string })
+  | (Span & { type: 'single'; value: string; ansi?: boolean })
+  | (Span & { type: 'double'; parts: ShellPart[] })
+  | (Span & { type: 'param'; name: string; prefix: string; index: string; rest: string; braces: boolean; inner?: ShellPart[] })
+  | (Span & { type: 'command'; body: ShellScript | null; raw?: string })
+  | (Span & { type: 'procsub'; dir: '<' | '>'; body: ShellScript | null })
+  | (Span & { type: 'arith'; text: string })
+  | (Span & { type: 'array'; words: ShellWord[] });
+
+interface ShellWord extends Span {
+  type: 'word';
+  parts: ShellPart[];
+  value: string;
+  text: string;
+  dynamic: boolean;
+  quoted: boolean;
+  glob?: boolean;
+  brace?: boolean;
+  tilde?: boolean;
+  symbol?: boolean;
+  assign?: { name: string; append: boolean; valueStart: number };
+}
+interface ShellRedir extends Span {
+  type: 'redir';
+  op: string;
+  fd: number | null;
+  fdVar: string | null;
+  target: ShellWord | null;
+  body?: Span & { text: string };
+  bodyEnd?: number;
+}
+interface ShellScript extends Span {
+  type: 'script';
+  items: { node: ShellPipeline; op: (Span & { text: string }) | null }[];
+}
+interface ShellPipeline extends Span {
+  type: 'pipeline';
+  negated: boolean;
+  timed: boolean;
+  cmds: ShellCommand[];
+  pipes: (Span & { text: string })[];
+  marks: (Span & { text: string })[];
+  background?: boolean;
+}
+interface InPipe { pipeline?: ShellPipeline; pipeIndex?: number; redirs?: ShellRedir[]; detached?: boolean }
+type ShellSimple = Span & InPipe & { type: 'simple'; assigns: ShellWord[]; words: ShellWord[]; redirs: ShellRedir[] };
+type ShellCommand =
+  | ShellSimple
+  | (Span & InPipe & { type: 'subshell' | 'group'; body: ShellScript })
+  | (Span & InPipe & { type: 'if'; clauses: { cond: ShellScript; body: ShellScript }[]; otherwise: ShellScript | null })
+  | (Span & InPipe & { type: 'loop'; kind: 'while' | 'until'; cond: ShellScript; body: ShellScript })
+  | (Span & InPipe & { type: 'for'; select: boolean; name: ShellWord | null; words: ShellWord[] | null; body: ShellScript })
+  | (Span & InPipe & { type: 'cfor'; expr: string; body: ShellScript })
+  | (Span & InPipe & { type: 'case'; word: ShellWord | null; items: (Span & { patterns: ShellWord[]; body: ShellScript; end_: string })[] })
+  | (Span & InPipe & { type: 'func'; name: ShellWord | null; body: ShellCommand | null })
+  | (Span & InPipe & { type: 'cond'; words: ShellWord[] })
+  | (Span & InPipe & { type: 'arithcmd'; text: string });
+
+interface ShellError extends Span { message: string; incomplete?: boolean }
+
+// ---------- 辞書（commands/base.js） ----------
+
+interface OptSpec { key: string; names: string[]; text: string; arg: ArgSpec | null; common?: boolean; [more: string]: any }
+interface ArgSpec { name: string; kind: string; choices?: { value: string; desc: string }[]; optional?: boolean; [more: string]: any }
+interface CommandSpec {
+  name: string;
+  aliases: string[];
+  cat: string;
+  sum: string;
+  parent?: CommandSpec | null;
+  subMap?: Map<string, CommandSpec>;
+  optMap: Map<string, OptSpec>;
+  opts: OptSpec[];
+  [more: string]: any;
+}
+
+// ---------- analyze.js が作るもの ----------
+
+interface InfoItem extends Span { type: string; key?: string; name?: string; opt?: OptSpec; value?: string | null; valueText?: string; valueSpan?: Span | null; valueWord?: ShellWord | null; word?: ShellWord; reason?: string; role?: any; [more: string]: any }
+interface CommandInfo {
+  name: string;
+  nameWord: ShellWord | null;
+  func: boolean;
+  spec: CommandSpec | null;
+  sub: CommandSpec | null;
+  path: CommandSpec[];
+  items: InfoItem[];
+  opts: InfoItem[];
+  operands: { word: ShellWord; role: any; [more: string]: any }[];
+  nested: any[];
+  [more: string]: any;
+}
+interface FoundCommand {
+  node: ShellSimple;
+  info: CommandInfo;
+  parent: FoundCommand | null;
+  detached: boolean;
+  prev: { node: ShellSimple; info: CommandInfo } | null;
+  group: any[];
+  pipedFrom: any;
+}
+
+// ---------- 説明と判定 ----------
+
+type EffectLevel = 'read' | 'shell' | 'maybe' | 'change';
+interface EffectResult { level: EffectLevel; what: string[]; also?: string[] }
+type WarningLevel = 'danger' | 'caution' | 'pitfall';
+interface Warning { level: WarningLevel; text: string; start?: number; end?: number; detached?: boolean; fix?: string }
+interface Step extends Span { text: string; link: string; kids: Step[]; detached: boolean }
+interface Row extends Span { src: string; text: string; note: string; kind: string; kids: Row[]; detached: boolean }
+
+interface Explained {
+  src: string;
+  asts: ShellScript[];
+  cron: any[] | null;
+  errors: ShellError[];
+  comments: (Span & { text: string })[];
+  steps: Step[];
+  rows: Row[];
+  commands: FoundCommand[];
+  warnings: Warning[];
+  tell: {
+    steps(p: Partial<ShellPipeline>): Step[];
+    node(node: any, env?: { piped?: boolean }): string;
+    cond(script: ShellScript): string | null;
+    test(node: ShellCommand): string | null;
+    info(node: ShellCommand): CommandInfo;
+    redirs(node: ShellCommand): string[];
+    opposite(text: string): string | null;
+  };
+}
+
+// ---------- flow.js の部品 ----------
+
+interface ScriptCall extends Span {
+  type: 'func' | 'script';
+  name?: string;
+  path?: string;
+  mode?: 'source' | 'run';
+  back?: boolean;
+  args: string[];
+  to?: number;
+  within?: string;
+}
+interface FlowBranch { label?: string; text?: string; other?: boolean; test?: FlowBlock[]; blocks: FlowBlock[]; fall?: string }
+interface FlowBlock extends Partial<Span> {
+  kind?: 'do' | 'list' | 'chain' | 'if' | 'loop' | 'pipe' | 'group' | 'def' | 'note';
+  level: EffectLevel | null;
+  what: string[];
+  calls: ScriptCall[];
+  warnings: Warning[];
+  memo?: string[];
+  side?: string[];
+  back?: boolean;
+  steps?: Step[];
+  jump?: string;
+  plain?: string;
+  items?: FlowBlock[];
+  parts?: any[];
+  question?: string;
+  text?: string;
+  test?: FlowBlock[];
+  branches?: FlowBranch[];
+  also?: boolean;
+  short?: boolean;
+  body?: FlowBlock[];
+  endless?: boolean;
+  sub?: boolean;
+  io?: string[];
+  names?: string[];
+  func?: FlowFunc;
+}
+interface FlowFunc extends Span { name: string; memo: string[]; calls: ScriptCall[]; blocks: FlowBlock[] }
+interface FlowFile {
+  name: string;
+  text: string;
+  now: Explained;
+  blocks: FlowBlock[];
+  funcs: FlowFunc[];
+  calls: ScriptCall[];
+  header: string[];
+  shell: string;
+  lines: number[];
+  vars?: { args: string[]; outside: { name: string; start: number; fallback: boolean }[]; set: Set<string> };
+  index?: number;
+  near?: number[];
+}
+interface FlowLink { from: number; to: number; missing: string; path: string; mode: 'source' | 'run'; calls: ScriptCall[] }
+interface FlowProject { files: FlowFile[]; links: FlowLink[]; level?: (call: Partial<ScriptCall>) => EffectLevel | null }
+interface FlowTree { file?: number; missing?: string; link?: FlowLink; again?: boolean; loop?: boolean; kids: FlowTree[] }
+
+// ---------- 画面のファイルどうしの受け渡し ----------
+
+type Child = Node | string | null | undefined | false | Child[];
+
+interface Window {
+  ShellParse: {
+    parse(src: string, base?: number): { ast: ShellScript; errors: ShellError[]; comments: (Span & { text: string })[] };
+    eachSimple(node: any, fn: (node: ShellSimple) => void): void;
+    eachFunction(node: any, fn: (node: any) => void): void;
+  };
+  CommandDict: {
+    COMMANDS: Map<string, CommandSpec>;
+    CATEGORIES: [string, string][];
+    add(names: string, def: Record<string, any>): any;
+    parseArgs(text: string): ArgSpec[];
+    get(name: string): CommandSpec | null;
+  };
+  CommandOptionNames: Record<string, any>;
+  CommandValues: {
+    C(text: string): string;
+    uncode(text: string): string;
+    explainValue(kind: string, value: string, ...more: any[]): any;
+    signalName(v: string): { name: string; num: number; desc: string } | null;
+    explainSed(code: string): string | null;
+    explainAwk(code: string): string | null;
+    octalMode(v: string): string | null;
+    symbolicMode(v: string): string | null;
+  };
+  CommandAnalyze: {
+    analyze(node: ShellSimple, funcs?: Set<string>): CommandInfo;
+    commandName(word: ShellWord): string;
+    specPath(spec: CommandSpec): string;
+    lookupName(spec: CommandSpec, name: string): { known: boolean; arg: boolean; optional?: boolean } | null;
+  };
+  CronText: { parseLine(line: string): any; nextRuns(fields: any, from: Date, count: number): Date[] };
+  CommandDanger: { check(input: any): Warning[]; findWide(src: string): (Span & { ch: string })[]; fixWide(src: string): string; SHELLS: Set<string> };
+  CommandEffect: {
+    of(cmd: FoundCommand): EffectResult | null;
+    ofCommand(cmd: FoundCommand): EffectResult | null;
+    redirs(redirs: ShellRedir[] | undefined): string[];
+    summary(commands: FoundCommand[], asts: ShellScript[]): EffectResult | null;
+    RULES: Record<string, any>;
+  };
+  CommandExplain: { explain(src: string, options?: { script?: boolean; funcs?: string[] }): Explained; tidy(s: string): string };
+  CommandBuilder: Record<string, (...args: any[]) => any>;
+  CommandExamples: { name: string; cat: string; cmd: string; [more: string]: any }[];
+  ScriptFlow: {
+    build(files: { name: string; text: string }[]): FlowProject;
+    baseName(path: string): string;
+    funcOf(project: FlowProject, call: ScriptCall): FlowFunc | null;
+    eachBlock(blocks: FlowBlock[], fn: (block: FlowBlock) => void): void;
+    treeOf(project: FlowProject): FlowTree[];
+    changesOf(model: FlowFile): { block: FlowBlock; within: string; what: string[] }[];
+    lineAt(model: FlowFile, at: number): number;
+    resolve(files: { name: string }[], path: string): number;
+  };
+  ScriptExamples: { name: string; files: { name: string; text: string }[] }[];
+  LocalHtml: { FILE_NAME: string; filesIn(html: string): string[]; build(html: string, files: Record<string, string>): string; download(): Promise<void>; available(): boolean };
+  Dom: {
+    esc(s: string): string;
+    rich(s: string): string;
+    h(tag: string, props?: Record<string, any> | null, ...kids: Child[]): any;
+    touch: boolean;
+    toast(msg: string, undo?: () => void): void;
+    copy(text: string, msg: string): Promise<void>;
+    EFFECTS: Record<EffectLevel, [string, string]>;
+    LEVELS: Record<WarningLevel, string>;
+    effectBadge(level: EffectLevel): HTMLElement;
+    tokenKinds(now: Explained, n: number): string[];
+  };
+  ScriptApp: { start(options: { openCommand: (text: string) => void }): void; shown(): void; open(text: string): void };
+}

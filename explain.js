@@ -66,6 +66,7 @@
   }
 
   // 単語の中の特別な書き方の説明を行の一覧で返す
+  /** @param {any} ctx @param {ShellWord} w @param {{ split?: boolean, quoteNote?: boolean, names?: boolean }} [opt] */
   function wordRows(ctx, w, opt = {}) {
     const rows = [];
     const add = (p, text, extra) => rows.push(row(ctx, p.start, p.end, text, { kind: 'expand', ...extra }));
@@ -128,6 +129,7 @@
     '&': '前のコマンドを裏で動かし、終わるのを待たずに先へ進む',
   };
 
+  /** @param {any} ctx @param {ShellScript} script */
   function scriptRows(ctx, script) {
     const rows = [];
     script.items.forEach((item, k) => {
@@ -138,6 +140,7 @@
     });
     return rows;
   }
+  /** @param {any} ctx @param {ShellPipeline} p */
   function pipelineRows(ctx, p) {
     const rows = [];
     for (const m of p.marks) rows.push(row(ctx, m.start, m.end, m.text === '!' ? '成功と失敗を逆にする' : 'かかった時間を表示する', { kind: 'op' }));
@@ -150,6 +153,7 @@
     });
     return rows;
   }
+  /** @param {any} ctx @param {ShellCommand} node @param {any} env */
   function nodeRows(ctx, node, env) {
     const redirs = () => (node.redirs || []).map((r) => redirRow(ctx, r));
     const wrap = (text, kids, extra) => [row(ctx, node.start, node.end, text, { kind: 'compound', kids: [...kids, ...redirs()], ...extra })];
@@ -173,6 +177,7 @@
       default: return [];
     }
   }
+  /** @param {Extract<ShellCommand, { type: 'for' }>} node */
   function forText(node) {
     const name = node.name ? C(node.name.text) : '';
     if (!node.words) return `受け取った引数を 1 つずつ変数 ${name} に入れて、繰り返す`;
@@ -246,6 +251,7 @@
   // ---------- リダイレクト ----------
 
   const FD = (n) => ({ 0: '標準入力', 1: '出力', 2: 'エラー' }[n] || `${n} 番の入出力`);
+  /** @param {ShellRedir} r */
   function redirText(r) {
     const t = r.target ? r.target.text : '';
     const v = r.target ? r.target.value : '';
@@ -276,6 +282,7 @@
     return row(ctx, r.start, r.end, redirText(r), { kind: 'redir', kids });
   }
   // 要約に添える、入出力の行き先
+  /** @param {{ redirs?: ShellRedir[] }} node */
   function redirSummary(node) {
     const out = [];
     const errToOut = node.redirs.some((r) => r.op === '>&' && r.fd === 2 && r.target && r.target.value === '1');
@@ -380,6 +387,7 @@
     return x ? `${x.name} シグナル${x.desc ? `（${x.desc}）` : ''}` : `${C(s)} のシグナル`;
   }
 
+  /** @param {CommandInfo} info @param {ShellSimple} node @param {any} env */
   function sentence(info, node, env) {
     if (!info.nameWord) {
       const names = node.assigns.map((a) => `変数 ${C(a.assign.name)} ${a.assign.append ? 'に' : 'を'} ${a.value.slice(a.assign.valueStart - a.start) || a.text.length > a.assign.valueStart - a.start ? C(a.text.slice(a.assign.valueStart - a.start)) : '空'} ${a.assign.append ? 'を足す' : 'にする'}`);
@@ -416,6 +424,7 @@
     return `${use.sum}${args.length ? `（対象は ${join(args)}）` : ''}`;
   }
 
+  /** @param {CommandInfo} info */
   function findSentence(info) {
     const where = info.operands.length ? join(info.operands.map((o) => shown(o.word))) : '今いるディレクトリ';
     const conds = [];
@@ -454,6 +463,7 @@
   }
 
   // 使っている部品の説明
+  /** @param {any} ctx @param {ShellSimple} node @param {any} env */
   function simpleRows(ctx, node, env) {
     const info = infoOf(ctx, node);
     const rows = [];
@@ -491,6 +501,7 @@
     return `${C(it.name)} の説明はまだありません`;
   }
 
+  /** @param {any} ctx @param {CommandInfo} info @param {any} env */
   function itemRows(ctx, info, env) {
     const rows = [];
     const add = (it, text, extra) => rows.push(row(ctx, it.start, it.end, text, extra));
@@ -568,6 +579,7 @@
 
   const LINKS = { ';': '終わったら', '\n': '終わったら', '&&': '成功したら', '||': '失敗したら', '&': '終わるのを待たずに' };
 
+  /** @param {any} ctx @param {any} node @returns {CommandInfo} */
   function infoOf(ctx, node) {
     let info = ctx.infos.get(node);
     if (!info) {
@@ -577,6 +589,7 @@
     return info;
   }
 
+  /** @param {any} ctx @param {ShellScript} script @returns {Step[]} */
   function scriptSteps(ctx, script) {
     const steps = [];
     script.items.forEach((item, k) => {
@@ -588,6 +601,7 @@
     });
     return steps;
   }
+  /** @param {any} ctx @param {any} p @returns {Step[]} */
   function pipelineSteps(ctx, p) {
     const steps = [];
     p.cmds.forEach((c, k) => {
@@ -600,11 +614,13 @@
     return steps;
   }
   // 条件が 1 つのテスト（[ ] や [[ ]]）だけなら、その文。ほかのコマンドなら null
+  /** @param {any} ctx @param {ShellScript} script */
   function condText(ctx, script) {
     const list = script.items;
     if (list.length !== 1 || list[0].node.cmds.length !== 1 || list[0].node.negated) return null;
     return testOf(ctx, list[0].node.cmds[0]);
   }
+  /** @param {any} ctx @param {ShellCommand} c */
   function testOf(ctx, c) {
     if (c.type === 'cond') return testText(c.words, true);
     if (c.type === 'simple') { const i = infoOf(ctx, c); if (i.name === '[' || i.name === 'test') return testText(testWords(i), false); }
@@ -612,6 +628,7 @@
   }
   const step = (ctx, node, text, kids = []) => ({ start: node.start, end: node.end, text: tidy(text), kids, link: '', detached: Boolean(ctx.detached) });
 
+  /** @param {any} ctx @param {ShellCommand} node @param {any} env @returns {Step} */
   function nodeStep(ctx, node, env) {
     const tail = node.redirs ? redirSummary(node) : [];
     const add = (t) => (tail.length ? `${t}。${tail.join('。')}` : t);
@@ -656,6 +673,7 @@
       default: return step(ctx, node, '');
     }
   }
+  /** @param {any} ctx @param {ShellSimple} node @param {any} env @returns {Step} */
   function simpleStep(ctx, node, env) {
     const info = infoOf(ctx, node);
     const base = sentence(info, node, env);
@@ -699,6 +717,7 @@
   }
 
   // script はスクリプトを丸ごと読むとき。funcs にはほかのスクリプトで作った関数の名前を渡す
+  /** @param {string} src @param {{ script?: boolean, funcs?: string[] }} [options] @returns {Explained} */
   function explain(src, { script = false, funcs = [] } = {}) {
     const ctx = { src, infos: new Map(), detached: false, funcs: new Set(funcs) };
     const table = script ? null : crontabLines(src);

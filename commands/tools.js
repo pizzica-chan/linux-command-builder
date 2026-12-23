@@ -305,7 +305,7 @@
     return x.has('-p', '-n') ? `${src} の行ごとに Perl の ${code} を動かして${x.has('-i') ? '、ファイルを直接書き換える' : x.has('-p') ? '、結果を表示する' : ''}`.replace(/して$/, 'す') : `Perl で ${code} を動かす`;
   } });
   add('php', { cat: 'dev', noman: true, style: 'posix', sum: 'PHP のプログラムを動かす', args: 'スクリプト:path? 渡す引数*', opts: '* -r =コード:code | {v} を動かす\n* -l | 動かさずに、書き方の誤りだけを調べる\n* -v --version | 版を表示する\n* -i | PHP の設定をすべて表示する\n* -m | 入っている機能の一覧を表示する\n-S =場所 | 確認用の Web サーバーを {v} で動かす\n-t =場所:path | -S のとき、公開する場所を {v} にする\n-d =名前=値 | 設定 {v} を一時的に変える\n--ini | 読んでいる設定ファイルの場所を表示する' });
-  add('yarn', { cat: 'dev', noman: true, sum: 'Node.js のパッケージを管理する（npm と同じ役目）', args: 'スクリプト? 引数*', opts: '-v --version | 版を表示する', say: (x) => ({ add: `パッケージ ${x.join(x.args.slice(1))} を入れる`, remove: `パッケージ ${x.join(x.args.slice(1))} を消す`, install: 'package.json に書いてあるパッケージをすべて入れる', run: `package.json のスクリプト ${x.arg(1)} を動かす` })[x.rawArg(0) || 'install'] || `package.json のスクリプト ${x.arg(0)} を動かす`, opts: '* -D --dev | 開発のときだけ使うものとして入れる\n--frozen-lockfile | yarn.lock を変えずに入れる\n-v --version | 版を表示する' });
+  add('yarn', { cat: 'dev', noman: true, sum: 'Node.js のパッケージを管理する（npm と同じ役目）', args: 'スクリプト? 引数*', say: (x) => ({ add: `パッケージ ${x.join(x.args.slice(1))} を入れる`, remove: `パッケージ ${x.join(x.args.slice(1))} を消す`, install: 'package.json に書いてあるパッケージをすべて入れる', run: `package.json のスクリプト ${x.arg(1)} を動かす` })[x.rawArg(0) || 'install'] || `package.json のスクリプト ${x.arg(0)} を動かす`, opts: '* -D --dev | 開発のときだけ使うものとして入れる\n--frozen-lockfile | yarn.lock を変えずに入れる\n-v --version | 版を表示する' });
   add('ldd', { cat: 'dev', sum: 'プログラムが使う共有ライブラリの一覧と場所を表示する', args: 'プログラム:path+', opts: '-v --verbose | 詳しい情報を表示する\n-r --function-relocs | 足りないものがないかも調べる\n-u --unused | 使っていないものを表示する' });
 
   // ---------- Web サーバー ----------

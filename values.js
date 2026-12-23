@@ -35,6 +35,7 @@
 
   // ---------- 権限 ----------
 
+  /** @type {[number, string][]} */
   const BITS = [[4, '読み'], [2, '書き'], [1, '実行']];
   const bits = (d) => (d === 0 ? 'なし' : BITS.filter(([b]) => d & b).map(([, t]) => t).join('と'));
   function octalMode(v) {
@@ -82,7 +83,6 @@
 
   // ---------- 種類ごとの値 ----------
 
-  const num = (v) => /^\d+$/.test(v);
   const UNIT = { c: 'バイト', w: '2 バイト', b: '512 バイト', k: 'KiB', M: 'MiB', G: 'GiB', '': '512 バイト' };
 
   const KINDS = {

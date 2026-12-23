@@ -17,6 +17,7 @@
   // 文の中のオプション名もコードの書体にする。ハイフンの所で行が分かれるのも防ぐ
   const markOptions = (text) => text.replace(/\u0001[^\u0002]*\u0002|(^|[^\w-])(--?[A-Za-z0-9][\w-]*)/g, (m, before, name) => (name ? before + C(name) : m));
 
+  /** @param {{ asts: ShellScript[], src: string, cron: any, commands: FoundCommand[], infoOf: (node: any) => CommandInfo }} input @returns {Warning[]} */
   function check({ asts, src, cron, commands, infoOf }) {
     const out = [];
     const add = (level, node, message) => {
@@ -122,6 +123,7 @@
         if (cmd === 'KEYS') add('caution', words[0], `キーが多いと、調べ終わるまで、サーバーがほかの処理を受け付けなくなります。--scan のほうが安全です`);
         if (has('-a')) add('caution', at, `パスワードをコマンドに書くと、履歴に残り、同じマシンのほかの人から見えることがあります。環境変数 REDISCLI_AUTH${name === 'valkey-cli' ? '（新しい版では VALKEYCLI_AUTH）' : ''} で渡すほうが安全です`);
       }
+      /** @type {[Span, string][]} */
       const sqls = name === 'mysql' || name === 'psql' ? info.opts.filter((o) => (o.key === '-e' || o.key === '-c') && o.value).map((o) => [o, o.value]) : name === 'sqlite3' ? words.slice(1).map((w) => [w, w.value]) : [];
       for (const [place, sql] of sqls) {
         const m = /\b(drop\s+(?:database|schema|table)|truncate)\b/i.exec(sql);

@@ -25,6 +25,7 @@
 
   // ---------- 1 つのスクリプト ----------
 
+  /** @param {{ name: string, text: string }} file @param {string[]} funcs @returns {FlowFile} */
   function readFile(file, funcs) {
     const { text } = file;
     const now = explain(text, { script: true, funcs });
@@ -55,6 +56,7 @@
     for (let i = text.indexOf('\n'); i >= 0; i = text.indexOf('\n', i + 1)) out.push(i + 1);
     return out;
   }
+  /** @param {FlowFile} model @param {number} at */
   function lineAt(model, at) {
     let lo = 0;
     let hi = model.lines.length - 1;
@@ -66,6 +68,7 @@
   }
 
   // 続けて書いたコメントの行を 1 つにまとめ、# や飾りの線を外す
+  /** @param {string} text @param {Explained['comments']} comments */
   function joinComments(text, comments) {
     const out = [];
     for (const c of [...comments].sort((a, b) => a.start - b.start)) {
@@ -87,6 +90,7 @@
   }
 
   // start から end までの中の、判定と呼び出しと注意を部品に付ける
+  /** @param {any} ctx @param {Partial<FlowBlock>} block @param {number} start @param {number} end @returns {FlowBlock} */
   function describe(ctx, block, start, end) {
     block.level = null;
     block.what = [];
@@ -98,7 +102,7 @@
     for (const e of ctx.effects) {
       if (e.start < start) continue;
       if (e.start >= end) break;
-      const call = callOf(ctx, e.cmd);
+      const call = callOf(e.cmd);
       if (call) {
         block.calls.push(call);
         ctx.model.calls.push(call);
@@ -108,7 +112,7 @@
     }
     block.warnings = ctx.warnings.filter((w) => w.start >= start && w.start < end);
     ctx.warnings = ctx.warnings.filter((w) => !block.warnings.includes(w));
-    return block;
+    return /** @type {FlowBlock} */ (block);
   }
 
   // ---------- 呼び出し ----------
@@ -117,13 +121,15 @@
   const SCRIPT_NAME = /\.(?:sh|bash|ksh|zsh)$/;
 
   // コマンドが、関数かほかのスクリプトを呼ぶものなら、その内容。違えば null
-  function callOf(ctx, cmd) {
+  /** @param {FoundCommand} cmd @returns {ScriptCall | null} */
+  function callOf(cmd) {
     const { info, node } = cmd;
     if (!info.nameWord) return null;
     const at = { start: node.start, end: node.end };
     if (info.func) return { ...at, type: 'func', name: info.name, args: info.operands.map((o) => o.word.text) };
     const ops = info.operands.map((o) => o.word);
     const back = Boolean(cmd.node.pipeline && cmd.node.pipeline.background);
+    /** @type {(word: ShellWord, mode: 'source' | 'run', rest: ShellWord[]) => ScriptCall} */
     const script = (word, mode, rest) => ({ ...at, type: 'script', path: text(word), mode, back, args: rest.map((w) => w.text) });
     if ((info.name === 'source' || info.name === '.') && ops.length) return /^(?:\/dev|<\()/.test(ops[0].text) ? null : script(ops[0], 'source', ops.slice(1));
     if (SHELLS.has(info.name)) {
@@ -139,6 +145,7 @@
 
   // ---------- 文を部品にする ----------
 
+  /** @param {any} ctx @param {ShellScript} script @param {number} limit @returns {FlowBlock[]} */
   function readScript(ctx, script, limit) {
     const blocks = [];
     const { items } = script;
@@ -152,8 +159,6 @@
       const back = Boolean(last.op && last.op.text === '&');
       if (back) for (const x of run) x.node.background = true;
       const block = readRun(ctx, run);
-      block.start = start;
-      block.end = Math.max(last.node.end, heredocEnd(last.node));
       block.back = back;
       block.memo = memo;
       push(blocks, block);
@@ -163,6 +168,7 @@
   }
 
   // 位置 before より前にあるコメントを取り出す。文と同じ行にあるものはその文に付ける
+  /** @param {any} ctx @param {FlowBlock[]} blocks @param {number} before */
   function takeNotes(ctx, blocks, before, close = false) {
     const memo = [];
     while (ctx.notes.length && ctx.notes[0].start < before) {
@@ -175,12 +181,14 @@
     }
     return memo;
   }
+  /** @param {FlowBlock} block @param {string[]} lines */
   function addMemo(block, lines) {
     const to = block.kind === 'list' ? block.items[block.items.length - 1] : block;
     to.side = [...(to.side || []), ...lines];
   }
 
   // 変数を決める文などが続くときは、1 つの箱にまとめる
+  /** @param {FlowBlock[]} blocks @param {FlowBlock} block */
   function push(blocks, block) {
     const prev = blocks[blocks.length - 1];
     if (block.kind === 'def') { block.func.memo = block.memo; block.memo = []; }
@@ -190,7 +198,8 @@
       return;
     }
     if (block.plain && !block.back && prev && prev.plain === block.plain && !prev.back && !block.memo.length) {
-      const list = prev.kind === 'list' ? prev : { kind: 'list', plain: prev.plain, start: prev.start, items: [prev], memo: prev.memo };
+      /** @type {FlowBlock} */
+      const list = prev.kind === 'list' ? prev : { kind: 'list', plain: prev.plain, start: prev.start, items: [prev], memo: prev.memo, level: null, what: [], calls: [], warnings: [] };
       if (list !== prev) { prev.memo = []; blocks[blocks.length - 1] = list; }
       list.items.push(block);
       list.end = block.end;
@@ -205,8 +214,17 @@
   }
 
   // && と || でつないだもの。条件のあとなら分かれ道、ほかは「成功したら」「失敗したら」にする
+  /** @param {any} ctx @param {ShellScript['items']} run @returns {FlowBlock} */
   function readRun(ctx, run) {
-    if (run.length === 1) return readPipeline(ctx, run[0].node);
+    const block = run.length === 1 ? readPipeline(ctx, run[0].node) : readChain(ctx, run);
+    const last = run[run.length - 1].node;
+    block.start = run[0].node.start;
+    block.end = Math.max(last.end, heredocEnd(last));
+    block.memo = [];
+    return block;
+  }
+  /** @param {any} ctx @param {ShellScript['items']} run @returns {FlowBlock} */
+  function readChain(ctx, run) {
     const tests = [];
     let k = 0;
     for (; k < run.length - 1; k++) {
@@ -221,6 +239,7 @@
     if (tests.length && (tests.length === 1 || op === '&&')) {
       const from = run[0].node.start;
       const test = describe(ctx, {}, from, run[k - 1].node.end);
+      /** @type {FlowBlock} */
       const block = { ...test, kind: 'if', short: true, question: question(tests.join('、かつ ')), test: [], branches: [] };
       const yes = { label: 'はい', blocks: [] };
       const no = { label: 'いいえ', blocks: [] };
@@ -234,15 +253,11 @@
           block.also = !quiet(yes.blocks);
         } else yes.blocks = [readRun(ctx, rest)];
       }
-      for (const b of [...yes.blocks, ...no.blocks]) if (!b.memo) b.memo = [];
       block.branches = [yes, no];
       return block;
     }
     const parts = run.map((x, i) => {
-      const block = readPipeline(ctx, x.node);
-      block.start = x.node.start;
-      block.end = Math.max(x.node.end, heredocEnd(x.node));
-      block.memo = [];
+      const block = readRun(ctx, [x]);
       return { when: i ? (run[i - 1].op.text === '&&' ? 'ok' : 'ng') : '', block };
     });
     return { kind: 'chain', parts, level: null, what: [], calls: [], warnings: [] };
@@ -264,6 +279,7 @@
 
   const JUMPS = { exit: 'exit', return: 'return', break: 'break', continue: 'continue', exec: 'exit' };
 
+  /** @param {any} ctx @param {any} p @returns {FlowBlock} */
   function readPipeline(ctx, p) {
     const { cmds } = p;
     if (cmds.length === 1 && cmds[0].type !== 'simple') return readCompound(ctx, cmds[0], p, {});
@@ -290,6 +306,7 @@
   }
   const SIMPLE = new Set(['simple', 'cond', 'arithcmd']);
 
+  /** @param {any} ctx @param {any} p @returns {FlowBlock} */
   function readDo(ctx, p) {
     const block = describe(ctx, { kind: 'do', start: p.start, end: Math.max(p.end, heredocEnd(p)), steps: ctx.now.tell.steps(p) }, p.start, Math.max(p.end, p.start + 1));
     const c = p.cmds[0];
@@ -303,6 +320,7 @@
   }
 
   // 中に文の並びを持つもの
+  /** @param {any} ctx @param {ShellCommand} node @param {any} p @param {{ piped?: boolean }} env @returns {FlowBlock} */
   function readCompound(ctx, node, p, env) {
     const inner = (script, limit) => (script ? readScript(ctx, script, limit) : []);
     const files = (extra) => {
@@ -386,7 +404,8 @@
       }
       case 'func': {
         const body = node.body && (node.body.type === 'group' || node.body.type === 'subshell') ? node.body : null;
-        const f = { name: node.name ? node.name.value : '', start: node.start, end: node.end, memo: [], calls: [] };
+        /** @type {FlowFunc} */
+        const f = { name: node.name ? node.name.value : '', start: node.start, end: node.end, memo: [], calls: [], blocks: [] };
         const before = ctx.model.calls.length;
         f.blocks = body ? inner(body.body, node.end) : node.body ? [Object.assign(readPipeline(ctx, { cmds: [node.body], pipes: [], start: node.body.start, end: node.body.end }), { start: node.body.start, end: node.body.end, memo: [] })] : [];
         f.calls = ctx.model.calls.slice(before);
@@ -411,6 +430,7 @@
 
   const KNOWN = new Set('HOME PATH PWD OLDPWD USER LOGNAME SHELL LANG LC_ALL TERM HOSTNAME RANDOM SECONDS LINENO UID EUID PPID IFS OPTARG OPTIND REPLY BASH BASH_SOURCE BASH_VERSION BASH_LINENO FUNCNAME PIPESTATUS TMPDIR EDITOR BASHPID OSTYPE HOSTTYPE COLUMNS LINES DIRSTACK GROUPS SHLVL BASH_REMATCH BASH_COMMAND'.split(' '));
 
+  /** @param {ShellScript} ast @param {Explained} now @returns {FlowFile['vars']} */
   function readVars(ast, now) {
     const set = new Set();
     const used = new Map();
@@ -447,7 +467,8 @@
   const parts = (path) => path.replace(/\\/g, '/').split('/').filter((x) => x && x !== '.');
 
   // path で呼んでいるのが、貼り付けたスクリプトのどれか。名前が同じものが複数あれば、場所もいちばん合うもの
-  function resolve(files, from, path) {
+  /** @param {{ name: string }[]} files @param {string} path */
+  function resolve(files, path) {
     const want = parts(path);
     const last = want[want.length - 1];
     if (!last) return -1;
@@ -463,13 +484,14 @@
   }
 
   // files は [{ name, text }]。すべてを読んで、つながりを付ける
+  /** @param {{ name: string, text: string }[]} files @returns {FlowProject} */
   function build(files) {
     const first = files.map((f) => readFile(f, []));
     // source で読み込んだスクリプトの関数は読み込んだ側でも使える。読み込まれた側も読み込む側の関数を使える
     const group = files.map((_, k) => k);
     const top = (k) => (group[k] === k ? k : top(group[k]));
     first.forEach((m, k) => {
-      for (const c of m.calls) if (c.type === 'script' && c.mode === 'source') { const to = resolve(files, k, c.path); if (to >= 0) group[top(to)] = top(k); }
+      for (const c of m.calls) if (c.type === 'script' && c.mode === 'source') { const to = resolve(files, c.path); if (to >= 0) group[top(to)] = top(k); }
     });
     const models = first.map((m, k) => {
       const names = new Set();
@@ -480,7 +502,7 @@
       m.index = k;
       m.near = models.map((_, j) => j).filter((j) => j !== k && top(j) === top(k));
       for (const c of m.calls) {
-        if (c.type === 'script') c.to = resolve(files, k, c.path);
+        if (c.type === 'script') c.to = resolve(files, c.path);
         else c.to = [k, ...m.near].find((j) => models[j].funcs.some((f) => f.name === c.name));
       }
       // 一緒に動くスクリプトで決めている変数は、外から来るものではない
@@ -492,6 +514,7 @@
   }
 
   // 関数の定義。同じ名前が複数あれば、あとに書いたもの
+  /** @param {FlowProject} project @param {Partial<ScriptCall>} call */
   function funcOf(project, call) {
     const m = project.files[call.to];
     if (!m) return null;
@@ -500,6 +523,7 @@
   }
 
   // 呼び出した先で変更が起きるか
+  /** @param {FlowProject} project @param {Partial<ScriptCall>} call @param {Set<string>} seen @returns {EffectLevel | null} */
   function callLevel(project, call, seen) {
     const key = `${call.type} ${call.to} ${call.name || ''}`;
     if (seen.has(key)) return null;
@@ -508,6 +532,7 @@
     const f = funcOf(project, call);
     return f ? blocksLevel(project, f.blocks, seen) : 'maybe';
   }
+  /** @param {FlowProject} project @param {FlowBlock[]} blocks @param {Set<string>} seen */
   function blocksLevel(project, blocks, seen) {
     let level = null;
     eachBlock(blocks, (b) => {
@@ -518,6 +543,7 @@
   }
 
   // 中の部品まで、書いた順に fn に渡す
+  /** @param {FlowBlock[]} blocks @param {(block: FlowBlock) => void} fn */
   function eachBlock(blocks, fn) {
     for (const b of blocks) {
       fn(b);
@@ -530,6 +556,7 @@
   }
 
   // どのスクリプトがどれを呼ぶか。同じ相手を同じ形で何度呼んでも、線は 1 本にする
+  /** @param {FlowFile[]} models @returns {FlowLink[]} */
   function linksOf(models) {
     const links = [];
     models.forEach((m, k) => {
@@ -545,6 +572,7 @@
   }
 
   // 呼び出しの関係を、呼ぶ側を上にした木にする。輪になっている所と 2 度目に出てくる所は先をたどらない
+  /** @param {FlowProject} project */
   function treeOf(project) {
     const { files, links } = project;
     const called = new Set(links.filter((l) => l.to >= 0 && l.to !== l.from).map((l) => l.to));
@@ -564,6 +592,7 @@
   }
 
   // 変更が起きる所の一覧
+  /** @param {FlowFile} model */
   function changesOf(model) {
     const out = [];
     const go = (blocks, within) => eachBlock(blocks, (b) => { if (b.level === 'change' && b.kind !== 'list' && b.what.length) out.push({ block: b, within, what: b.what }); });

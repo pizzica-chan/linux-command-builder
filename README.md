@@ -111,6 +111,7 @@ Linux のコマンドを画面で組み立て、内容を日本語で説明す�
 | `node tools/test/texts.js` | 辞書のすべてのオプションで、説明の文が崩れないか |
 | `node tools/test/ui.js` | 画面の操作。ローカル版を組み立てて開くので、ほかのファイルを読まずに動くことも確かめられる（jsdom が要る） |
 | `node tools/test/ui-script.js` | 「スクリプト」のタブの操作と図（jsdom が要る） |
+| `npx -p typescript tsc -p tools/types` | TypeScript の型チェック。JS のまま、ファイルどうしで受け渡すものの形（`tools/types/types.d.ts`）と合っているかを調べる。何も出なければ合格 |
 | `node tools/test/show.js 'コマンド'` | 説明を端末に出す |
 | `python tools/man-check/check.py` | 辞書とマニュアルの照合（使い方はファイルの冒頭） |
 
