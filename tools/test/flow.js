@@ -78,6 +78,14 @@ flow("trap 'rm x' EXIT 2\ntrap - EXIT\ntrap '' HUP", ['!シェルやスクリプ
 flow('mv a.log{,.bak}', ['!a.log を a.log.bak へ移動する（移動先が今ないなら、その名前に変える）']);
 flow('./mvnw package', ['!Maven で package（JAR などにまとめる）をする']);
 
+// ---------- 注意 ----------
+{
+  const m = model('rm -f a\nmysql d <<E\nDELETE FROM t;\nE\nrm -rf /tmp/a\nrm -rf /tmp/b').files[0];
+  const got = [];
+  Flow.eachBlock(m.blocks, (b) => { for (const w of b.warnings) got.push(`${Flow.lineAt(m, b.start)} ${w.level}`); });
+  is('注意は、場所ごとに出す', got, ['1 caution', '2 danger', '5 danger', '6 danger']);
+}
+
 // ---------- 変数と引数 ----------
 const vars = (text) => { const v = model(text).files[0].vars; return [v.args.join(), v.outside.map((x) => x.name).join()]; };
 is('引数と、外から来る変数', vars('A=1; echo $A $B "$1" "${2:-x}" $HOME ${C:-$D}; f() { echo $3; local e=1; echo $e; }; read g; echo $g'), ['1,2', 'B,C,D']);

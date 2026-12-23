@@ -23,6 +23,8 @@
     const n = src.length;
     const errors = [];
     const comments = [];
+    /** @type {Span[]} */
+    const keywords = [];
     let pendingHeredocs = [];
 
     const at = (s) => src.startsWith(s, i);
@@ -458,9 +460,11 @@
       }
     }
 
+    // if や done などの、決まった語の位置。色を付けるのに使う
+    const mark = (at0, word) => { if (word !== '{' && word !== '}' && word !== '[[') keywords.push(span({}, at0, at0 + word.length)); };
     function expect(word, start, name) {
       skipNewlines();
-      if (peekReserved() === word) { i += word.length; return true; }
+      if (peekReserved() === word) { mark(i, word); i += word.length; return true; }
       error(`${name} に対応する ${word} がありません`, start, Math.min(start + name.length, n), i >= n);
       return false;
     }
@@ -475,6 +479,7 @@
 
     function parseCompound(kw) {
       const start = i;
+      mark(i, kw);
       i += kw.length;
       if (kw === '{') {
         const body = parseBody(['}'], start, '{');
@@ -492,12 +497,14 @@
           const next = peekReserved();
           if (next === 'elif') {
             const s = i;
+            mark(i, next);
             i += 4;
             const c = parseBody(['then'], s, 'elif');
             expect('then', s, 'elif');
             clauses.push({ cond: c, body: parseBody(['elif', 'else', 'fi'], s, 'elif') });
           } else if (next === 'else') {
             const s = i;
+            mark(i, next);
             i += 4;
             otherwise = parseBody(['fi'], s, 'else');
           } else break;
@@ -528,6 +535,7 @@
           skipNewlines();
           node.words = null;
           if (peekReserved() === 'in') {
+            mark(i, 'in');
             i += 2;
             node.words = [];
             for (;;) {
@@ -791,7 +799,7 @@
     for (const doc of pendingHeredocs) {
       error(`ヒアドキュメントの中身と、終わりの行「${doc.target.value}」がありません`, doc.start - base, doc.end - base, true);
     }
-    return { ast, errors, comments };
+    return { ast, errors, comments, keywords };
   }
 
   // ---------- 木をたどる ----------

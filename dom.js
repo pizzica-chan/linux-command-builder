@@ -76,6 +76,7 @@
   function tokenKinds(now, n) {
     const kind = new Array(n).fill('');
     const paint = (s, e, k) => { for (let i = Math.max(0, s); i < e && i < n; i++) kind[i] = k; };
+    for (const k of now.keywords) paint(k.start, k.end, 'key');
     for (const c of now.commands) {
       if (c.detached) continue;
       for (const a of c.node.assigns) paint(a.start, a.end, 'var');

@@ -312,7 +312,7 @@
 
   /** @param {any} ctx @param {any} p @returns {FlowBlock} */
   function readDo(ctx, p) {
-    const block = describe(ctx, { kind: 'do', start: p.start, end: Math.max(p.end, heredocEnd(p)), steps: ctx.now.tell.steps(p) }, p.start, Math.max(p.end, p.start + 1));
+    const block = describe(ctx, { kind: 'do', start: p.start, end: Math.max(p.end, heredocEnd(p)), steps: ctx.now.tell.steps(p) }, p.start, Math.max(p.end, heredocEnd(p), p.start + 1));
     const c = p.cmds[0];
     if (!c || p.cmds.length > 1 || c.type !== 'simple') return block;
     const info = ctx.now.tell.info(c);

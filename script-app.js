@@ -279,7 +279,7 @@
         const calls = b.calls.map((c) => callEl(c, trail)).filter(Boolean);
         const src = model.text.slice(b.start, b.end).trim();
         const short = src.split('\n').slice(0, 3).join('\n');
-        const box = h('div', { class: `box${levelOf(b) === 'change' ? ' change' : ''}${b.jump ? ' jump' : ''}` },
+        const box = h('div', { class: `box${levelOf(b) === 'change' ? ' change' : ''}${b.jump ? ' ends' : ''}` },
           memo,
           h('div', { class: 'say' }, stepsEl(b.steps), badgeOf(b), b.jump ? h('span', { class: 'tag end', text: ENDS[b.jump] }) : null, backTag),
           side,
@@ -358,7 +358,7 @@
   // ---- まとめ ----
 
   function jumpButton(model, block, within, html) {
-    return h('li', {}, h('button', { type: 'button', class: 'jump', onclick: () => jump(model, block, within) }, h('span', { class: 'line-no', text: `${Flow.lineAt(model, block.start)} 行目` }), h('span', { html })));
+    return h('li', {}, h('button', { type: 'button', class: 'jump-row', onclick: () => jump(model, block, within) }, h('span', { class: 'line-no', text: `${Flow.lineAt(model, block.start)} 行目` }), h('span', { html })));
   }
   function jump(model, block, within) {
     if (within) showFunc(model, within);

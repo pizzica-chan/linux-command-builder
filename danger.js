@@ -17,12 +17,13 @@
   // 文の中のオプション名もコードの書体にする。ハイフンの所で行が分かれるのも防ぐ
   const markOptions = (text) => text.replace(/\u0001[^\u0002]*\u0002|(^|[^\w-])(--?[A-Za-z0-9][\w-]*)/g, (m, before, name) => (name ? before + C(name) : m));
 
-  /** @param {{ asts: ShellScript[], src: string, cron: any, commands: FoundCommand[], infoOf: (node: any) => CommandInfo }} input @returns {Warning[]} */
-  function check({ asts, src, cron, commands, infoOf }) {
+  /** @param {{ asts: ShellScript[], src: string, cron: any, commands: FoundCommand[], infoOf: (node: any) => CommandInfo, script?: boolean }} input @returns {Warning[]} */
+  function check({ asts, src, cron, commands, infoOf, script = false }) {
     const out = [];
     const add = (level, node, message) => {
       const text = markOptions(message);
-      if (!out.some((w) => w.text === text)) out.push({ level, text, start: node.start, end: node.end, detached: Boolean(node.detached) });
+      // 同じ注意は 1 回だけ出す。スクリプトの図では場所ごとに出す
+      if (!out.some((w) => w.text === text && (!script || w.start === node.start))) out.push({ level, text, start: node.start, end: node.end, detached: Boolean(node.detached) });
     };
 
     for (const c of commands) {
@@ -36,6 +37,7 @@
       const viaXargs = c.parent && c.parent.info.name === 'xargs';
 
       if (name === 'rm') {
+        const before = out.filter((w) => w.level === 'danger').length;
         const deep = has('-r');
         for (const w of words) {
           const t = w.text;
@@ -45,7 +47,7 @@
           else if (deep && /^(?:\.|\.\/|\*|\.\/\*)$/.test(w.value) && !w.quoted) add('danger', w, '今いるディレクトリの中身をすべて消します。先に pwd と ls で、場所と中身を確かめてください');
         }
         const pure = words.filter((w) => w.value !== '{}');
-        if (!out.some((w) => w.level === 'danger')) {
+        if (out.filter((w) => w.level === 'danger').length === before) {
           if (deep) add('danger', at, `ディレクトリを中身ごと消します。ごみ箱には入らず、元に戻せません${pure.length ? '。先に ls で、消えるものを確かめてください' : ''}`);
           else if (viaXargs || (c.parent && c.parent.info.name === 'find')) add('danger', at, 'まとめて消します。元に戻せません。先に rm を ls に変えて、対象を確かめてください');
           else add('caution', at, '消したファイルはごみ箱に入らず、元に戻せません');

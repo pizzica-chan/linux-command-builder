@@ -61,10 +61,12 @@ ok('説明のコメント', /毎日のバックアップ/.test(a.$('script-summa
 ok('変更が起きる所の一覧', /変更が起きる所（1 か所）/.test(a.$('script-summary').textContent) && /6 行目/.test(a.$('script-summary').textContent));
 ok('色分けの層の行の数が同じ', a.all('.script-view .ln').length === a.area().value.split('\n').length);
 
+is('if などの語に色が付く', a.all('.script-view .tok-key').map((x) => x.textContent), ['if', 'then', 'else', 'fi']);
+
 // 箱を押すと、スクリプトの行に印が付く
 a.all('#script-flow .box.change')[0].click();
 is('印の付いた行', a.all('.script-view .hl').map((x) => x.textContent), ['  rm a']);
-a.all('#script-summary .facts.change .jump')[0].click();
+a.all('#script-summary .facts.change .jump-row')[0].click();
 ok('一覧から図の箱へ移る', a.w.lastSeen.matches('.box.change'));
 
 // 「コマンド」のタブでくわしく見る

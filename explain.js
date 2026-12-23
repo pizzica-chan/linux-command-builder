@@ -771,6 +771,7 @@
     const parsed = table || [{ start: 0, ...parse(src) }];
     const errors = parsed.flatMap((x) => x.errors || []);
     const comments = parsed.flatMap((x) => x.comments || []);
+    const keywords = parsed.flatMap((x) => x.keywords || []);
     // 同じ入力の中で作った関数はコマンドより先に使われる
     for (const x of parsed) if (x.ast) root.ShellParse.eachFunction(x.ast, (f) => { if (f.name) ctx.funcs.add(f.name.value); });
     const commands = [];
@@ -808,7 +809,7 @@
     }
     for (const c of comments) rows.push(row(ctx, c.start, c.end, 'コメント（何も実行しない）', { kind: 'comment' }));
     rows.sort((a, b) => a.start - b.start);
-    const warnings = root.CommandDanger ? root.CommandDanger.check({ src, asts: parsed.map((x) => x.ast).filter(Boolean), cron: table, commands, infoOf: (n) => infoOf(ctx, n) }) : [];
+    const warnings = root.CommandDanger ? root.CommandDanger.check({ src, asts: parsed.map((x) => x.ast).filter(Boolean), cron: table, commands, script, infoOf: (n) => infoOf(ctx, n) }) : [];
     // flow.js がスクリプトの流れの図を作るときに使う
     const tell = {
       steps: (p) => pipelineSteps(ctx, p),
@@ -819,7 +820,7 @@
       redirs: (node) => redirSummary(node),
       opposite,
     };
-    return { tell, src, asts: parsed.map((x) => x.ast).filter(Boolean), cron: table ? table.filter((x) => x.cron).map((x) => x.cron) : null, errors, comments, steps, rows, commands, warnings };
+    return { tell, src, asts: parsed.map((x) => x.ast).filter(Boolean), cron: table ? table.filter((x) => x.cron).map((x) => x.cron) : null, errors, comments, keywords, steps, rows, commands, warnings };
   }
 
   root.CommandExplain = { explain, tidy };

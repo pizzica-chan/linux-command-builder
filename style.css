@@ -218,6 +218,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 .tok-opt { color: var(--tok-opt); }
 .tok-val { color: var(--tok-val); }
 .tok-op { color: var(--tok-op); }
+.tok-key { color: var(--tok-op); }
 .tok-redir { color: var(--tok-redir); }
 .tok-var { color: var(--tok-var); }
 .tok-comment { color: var(--tok-comment); }
@@ -554,8 +555,8 @@ body.wide .site-header { max-width: 1500px; }
 .facts.danger summary { color: var(--error); }
 .facts.caution summary, .facts.change summary { color: var(--warn); }
 .facts ul { list-style: none; margin: 0; padding: 0 6px 6px; }
-.jump { display: flex; gap: 10px; width: 100%; border: 0; background: none; text-align: left; padding: 4px 6px; font-size: 0.9rem; }
-.jump:hover { background: var(--lit-bg); }
+.jump-row { display: flex; gap: 10px; width: 100%; border: 0; background: none; text-align: left; padding: 4px 6px; font-size: 0.9rem; }
+.jump-row:hover { background: var(--lit-bg); }
 .line-no { flex: 0 0 auto; color: var(--accent); white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 /* 流れの図。箱を上から順に並べ、間を線でつなぐ */
@@ -586,7 +587,7 @@ body.wide .site-header { max-width: 1500px; }
 
 .box, .area, .ask { border: 1px solid var(--border); border-radius: 8px; background: var(--surface); padding: 8px 12px; }
 .box.change { border-left: 4px solid var(--warn); }
-.box.jump { background: var(--lit-bg); }
+.box.ends { background: var(--lit-bg); }
 .box.def { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; border-style: dashed; color: var(--muted); font-size: 0.9rem; }
 .box.list ul { list-style: none; margin: 0; padding: 0; }
 .box.list li { padding: 3px 0; }

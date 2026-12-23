@@ -122,6 +122,7 @@ interface Explained {
   cron: any[] | null;
   errors: ShellError[];
   comments: (Span & { text: string })[];
+  keywords: Span[];
   steps: Step[];
   rows: Row[];
   commands: FoundCommand[];
@@ -202,7 +203,7 @@ type Child = Node | string | null | undefined | false | Child[];
 
 interface Window {
   ShellParse: {
-    parse(src: string, base?: number): { ast: ShellScript; errors: ShellError[]; comments: (Span & { text: string })[] };
+    parse(src: string, base?: number): { ast: ShellScript; errors: ShellError[]; comments: (Span & { text: string })[]; keywords: Span[] };
     eachSimple(node: any, fn: (node: ShellSimple) => void): void;
     eachFunction(node: any, fn: (node: any) => void): void;
   };
