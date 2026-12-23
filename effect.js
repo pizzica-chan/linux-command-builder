@@ -186,6 +186,12 @@
       docker compose up, docker compose down, docker compose build, docker compose stop, docker compose start, docker compose restart, docker compose pull`),
     ...Object.fromEntries(['git add', 'git push', 'git rm', 'git mv', 'git clean'].map((n) => [n, (x) => (x.has('-n') ? READ : change())])),
 
+    // 説明の文だけでは、何を止めるのかなどが分からないもの
+    ...Object.fromEntries(Object.entries({ start: 'サービスを起動する', stop: 'サービスを止める', restart: 'サービスを起動し直す', 'try-restart': 'サービスを起動し直す', reload: 'サービスに設定を読み直させる', 'reload-or-restart': 'サービスに設定を読み直させるか、起動し直す', enable: 'サービスを自動で起動するようにする', disable: 'サービスを自動で起動しないようにする', mask: 'サービスを起動できないようにする', unmask: 'サービスを起動できるように戻す' })
+      .map(([n, what]) => [`systemctl ${n}`, (x) => change(what, x.has('--now') && (n === 'enable' ? 'サービスを今すぐ起動する' : 'サービスを今すぐ止める'))])),
+
+    'git restore': (x) => (x.has('--staged') && !x.has('--worktree') ? change('次のコミットに入れる予定から外す') : change()),
+
     // ---- あとから足したもの ----
     ...all(READ, `systemd-cgtop, coredumpctl, coredumpctl list, coredumpctl info, supervisorctl status, supervisorctl reread, supervisorctl tail,
       getcap, getfattr, ts,
@@ -287,7 +293,7 @@
     keytool: (x) => (x.has('-list', '-printcert') ? READ : x.has('-exportcert', '-certreq') ? toFile(x.has('-file') && writes(x.val('-file'), x.raw('-file'))) : change('キーストアの中身を変える')),
     gradle: (x) => (x.has('-v', '-m') ? READ : x.args.length && x.args.every((a) => /^(?:.*:)?(?:tasks|projects|properties|help)$/.test(a)) ? maybe('必要なものを取ってくることがある') : x.args.some((a) => /^(?:.*:)?(?:build|clean|assemble|jar|bootJar|test|check)$/.test(a)) ? change('build の中のファイルを作り直す') : maybe('動かす作業による')),
     gcc: (x) => (x.has('--version') ? READ : change('できたファイルを書き込む')),
-    python3: (x) => (x.has('-V') || x.raw('-m') === 'json.tool' && x.args.length < 2 ? READ : maybe('プログラムの内容による')),
+    python3: (x) => (x.has('-V') || x.raw('-m') === 'json.tool' && x.args.length < 2 ? READ : /^(?:venv|ensurepip)$/.test(x.raw('-m') || '') ? change('Python の環境を作る') : maybe('プログラムの内容による')),
     perl: (x) => (x.has('-v', '-c') ? READ : x.has('-i') ? change('ファイルを直接書き換える') : maybe('プログラムの内容による')),
     php: (x) => (x.has('-l', '-v', '-i', '-m', '--ini') ? READ : maybe('プログラムの内容による')),
     yarn: (x) => (x.has('-v') || /^(?:list|why|info|outdated|audit)$/.test(x.args[0] || '') ? READ : /^(?:|install|add|remove|upgrade|init)$/.test(x.args[0] || '') ? change('パッケージを入れ替える') : maybe('スクリプトの内容による')),
@@ -465,7 +471,10 @@ return sedEffect(code);
     'git config': (x) => (x.has('--get', '-l') ? READ : x.has('--unset', '-e') || x.args.length > 1 ? change('設定を変える') : READ),
     'git reflog': (x) => (/^(?:expire|delete)$/.test(x.args[0] || '') ? change('記録を消す') : READ),
     'git submodule': (x) => (/^(?:status|summary|)$/.test(x.args[0] || '') ? READ : x.args[0] === 'foreach' ? maybe('中で動かすコマンドによる') : change('サブモジュールを変える')),
-    'git worktree': (x) => (/^(?:list|)$/.test(x.args[0] || '') ? READ : change('作業するディレクトリを変える')),
+    ...all(READ, 'git worktree, git worktree list'),
+    'git worktree add': () => change('作業する場所を作る'),
+    'git worktree remove': () => change('作業する場所を消す'),
+    'git worktree prune': (x) => (x.has('-n') ? READ : change()),
     'git bisect': (x) => (/^(?:log|view|visualize|terms|help|)$/.test(x.args[0] || '') ? READ : change('調べるコミットに切り替える')),
     'git archive': (x) => toFile(x.has('-o') && writes(x.val('-o'), x.raw('-o'))),
     'docker exec': (x) => (x.nested ? PASS : maybe('中で動かすコマンドによる')),
