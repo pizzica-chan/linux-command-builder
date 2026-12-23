@@ -243,10 +243,10 @@
       box.append(el);
     }
     const badge = $('alert-badge');
-    const danger = now.warnings.some((w) => w.level === 'danger');
+    const danger = now.warnings.filter((w) => w.level === 'danger').length;
     badge.hidden = !now.warnings.length;
-    badge.classList.toggle('danger', danger);
-    badge.textContent = `${danger ? '危険な操作' : '注意'} ${now.warnings.length} 件`;
+    badge.classList.toggle('danger', danger > 0);
+    badge.textContent = danger ? `危険な操作 ${danger} 件` : `注意 ${now.warnings.length} 件`;
   }
 
   const DAYS = '日月火水木金土';
@@ -297,6 +297,8 @@
 
   // 解析し直して、組み立てる欄のほかを描き直す
   function update() {
+    // 前の知らせの「元に戻す」が残っていると、何を戻すのかが分からなくなる
+    for (const b of document.querySelectorAll('.toast button')) b.parentElement.remove();
     const k = current ? now.commands.indexOf(current) : -1;
     now = explain(inputEl.value);
     current = now.commands[k] && !now.commands[k].detached ? now.commands[k] : editableCommands()[0] || null;
@@ -415,6 +417,8 @@
     forward: '手元のポートへの接続を、つないだ先を通して転送する（手元のポート:相手:ポート）',
   };
   const hintOf = (arg) => (arg.optional ? '省略できます' : HINTS[arg.kind] || arg.name);
+  // 正規表現を書く所では、ファイル名のパターン（*.log）の例を出さない
+  const regexOption = (opt) => opt.arg.name === '正規表現' || opt.names.some((n) => /^--(?:regexp|grep|pattern)$/.test(n) && opt.arg.kind === 'pattern');
 
   function descOf(opt) {
     if (opt.desc === '{v}') return (opt.arg && BARE[opt.arg.kind]) || `${opt.arg.name}を指定する`;
@@ -522,17 +526,21 @@
         const key = `arg ${r} ${k}`;
         const label = `${role.name}${count > 1 ? ` ${k + 1}` : ''}`;
         const lock = empty >= 0 && !list[k];
+        const hint = `${role.optional ? '省略できます　' : ''}${role.kind === 'pattern' ? (/grep$/.test(info.name) ? '例: error' : '') : HINTS[role.kind] || ''}`;
         const input = valueInput({
           key, label, arg: { ...role, choices: null, optional: false }, word: list[k] && list[k].word, disabled: lock,
-          hint: lock ? '先に、上の欄を入れてください' : `${role.optional ? '省略できます　' : ''}${HINTS[role.kind] || ''}`,
+          hint: lock ? '先に、上の欄を入れてください' : hint,
           apply: (v, raw) => {
             const o = inRole(r)[k];
             commit(o ? B.setOperand(inputEl.value, current, o, v, raw) : v === '' ? { text: inputEl.value, at: inputEl.selectionStart } : B.addOperand(inputEl.value, current, r, v), { typing: true });
             // 打っているあいだは描き直さないので、後ろの欄を使えるようにするのは、ここでする
-            for (const el of buildEl.querySelectorAll(`[data-after="${r}"]`)) el.disabled = !inRole(r).length;
+            for (const el of buildEl.querySelectorAll(`[data-after="${r}"]`)) {
+              el.disabled = !inRole(r).length;
+              el.placeholder = el.disabled ? '先に、上の欄を入れてください' : el.dataset.hint;
+            }
           },
         });
-        if (lock) input.dataset.after = empty;
+        if (lock) Object.assign(input.dataset, { after: empty, hint });
         const row = h('span', { class: 'field-row' }, input);
         if (role.many && list.length > 1 && list[k]) {
           row.append(h('button', { type: 'button', class: 'icon-button', text: '✕', 'aria-label': `${label} を消す`, onclick: () => commit(B.removeOperand(inputEl.value, current, inRole(r)[k])) }));
@@ -585,6 +593,7 @@
         h('span', { class: 'value-name', text: opt.arg.name }),
         valueInput({
           key: `${key} ${k}`, label: `${opt.names[0]} の${opt.arg.name}`, arg: opt.arg, word: item && valueWord(item),
+          hint: regexOption(opt) ? '例: error' : undefined,
           apply: (v, raw, typing) => {
             const it = itemsOf(opt)[k];
             if (!it) {
@@ -732,10 +741,17 @@
     '|': '出力を渡す、次のコマンドを選ぶ', '&&': '成功したら実行するコマンドを選ぶ', '||': '失敗したら実行するコマンドを選ぶ', ';': '続けて実行するコマンドを選ぶ',
   };
 
+  // 長い一覧の下のほうを押して中身が替わったとき、組み立てる欄の始まりが見えるように、上へ動かす
+  function showBuildTop() {
+    const dock = document.querySelector('.command-dock').getBoundingClientRect();
+    const gap = buildEl.getBoundingClientRect().top - Math.max(0, dock.bottom) - 12;
+    if (gap < 0) window.scrollBy(0, gap);
+  }
+
   function openPicker(mode) {
     picker = { mode, query: '', cat: '' };
     renderBuild();
-    buildEl.scrollIntoView({ block: 'nearest' });
+    showBuildTop();
     // スマートフォンでは、キーボードが出て一覧が隠れるので、探す欄を自動では選ばない
     if (!touch) focusKey('pick');
   }
@@ -796,21 +812,23 @@
     else r = B.append(src, current, mode, text);
     picker = null;
     commit(r, { select: 'end' });
+    showBuildTop();
   }
 
   function chooseExample(x) {
     const before = past.i;
     picker = null;
     commit({ text: x.cmd, at: 0 }, { select: 0 });
+    showBuildTop();
     toast(`「${x.name}」の例を入れました`, () => travel(before - past.i));
   }
 
-  // どう使っても変わらない判定だけを、一覧にも出す（使い方で変わるものは選んだあとに出る）
-  function plainEffect(spec) {
+  // 一覧に出す印。オプションや操作で変わるものは「場合による」にする
+  function listEffect(spec) {
     const rule = window.CommandEffect.RULES[spec.name];
-    if (spec.subMap) return null;
-    const level = rule && typeof rule !== 'function' ? rule.level : typeof rule === 'function' && rule.length === 0 ? rule().level : null;
-    return level ? effectBadge(level) : null;
+    if (!spec.subMap && rule && typeof rule !== 'function') return effectBadge(rule.level);
+    if (!spec.subMap && typeof rule === 'function' && rule.length === 0) return effectBadge(rule().level);
+    return effectBadge('maybe');
   }
 
   function pickerPanel(list) {
@@ -818,7 +836,7 @@
     if (picker.mode !== 'new' && !list.length) picker.mode = 'new';
     const { mode } = picker;
     const results = h('div', {});
-    const commandButton = (s) => h('button', { type: 'button', class: 'pick', onclick: () => choose(s.name) }, h('code', { text: s.name }), h('span', {}, `${s.sum} `, plainEffect(s)));
+    const commandButton = (s) => h('button', { type: 'button', class: 'pick', onclick: () => choose(s.name) }, h('code', { text: s.name }), h('span', {}, `${s.sum} `, listEffect(s)));
     const exampleButton = (x) => h('button', { type: 'button', class: 'pick example', onclick: () => chooseExample(x) }, h('span', { text: x.name }), h('code', { text: x.cmd }));
     const section = (title, items) => (items.length ? [h('h3', { text: title }), h('div', { class: 'pick-list' }, items)] : []);
     const fill = () => {

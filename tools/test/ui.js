@@ -98,6 +98,7 @@ a.fill(a.key('arg 0 0'), 'a b');
 is('パターン', a.cmd(), "grep 'a b'");
 is('前の引数を入れると、後ろも入れられる', a.key('arg 1 0').disabled, false);
 a.fill(a.key('arg 1 0'), 'f.txt');
+ok('入れられるようになった欄の例', !/先に/.test(a.key('arg 1 0').placeholder));
 is('続けて後ろを入れる', a.cmd(), "grep 'a b' f.txt");
 a.fill(a.key('arg 1 0'), '');
 is('後ろを消す', a.cmd(), "grep 'a b'");
@@ -163,6 +164,13 @@ a.d.querySelector('.pick.example').click();
 ok('例を入れる', a.cmd().length > 5);
 
 // ---------- 注意、誤り、cron ----------
+a.type('rm -rf /');
+a.type('find . | xargs rm -f');
+is('危険の件数に、書き方の注意を入れない', a.$('alert-badge').textContent, '危険な操作 1 件');
+a.$('clear').click();
+ok('消したあとの知らせ', a.button('元に戻す', '#toast-area'));
+a.type('ls');
+ok('次に書き換えたら、前の知らせの「元に戻す」を消す', !a.button('元に戻す', '#toast-area'));
 a.type('rm -rf /');
 ok('危険の表示', a.$('alert-badge').textContent.startsWith('危険') && a.$('alert-badge').classList.contains('danger'));
 a.type("echo 'abc");
