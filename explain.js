@@ -177,11 +177,23 @@
       default: return [];
     }
   }
+  // for で順に使うものの 1 つ
+  /** @param {ShellWord} w */
+  function listText(w) {
+    const p = w.parts.length === 1 ? w.parts[0] : null;
+    const q = p && p.type === 'double' && p.parts.length === 1 ? p.parts[0] : p;
+    if (q && q.type === 'param' && q.index && /^\[[@*]\]$/.test(q.index) && !q.prefix && !q.rest) return `配列 ${C(q.name)} の要素`;
+    if (q && q.type === 'param' && /^[@*]$/.test(q.name)) return `受け取った引数（${C(w.text)}）`;
+    if (p && p.type === 'command') return `コマンド ${C(w.text.replace(/^(?:\$\(|`)\s*|\s*[)`]$/g, ''))} の出力`;
+    if (w.glob) return `${C(w.text)} に合うファイル`;
+    return C(w.text);
+  }
   /** @param {Extract<ShellCommand, { type: 'for' }>} node */
   function forText(node) {
     const name = node.name ? C(node.name.text) : '';
     if (!node.words) return `受け取った引数を 1 つずつ変数 ${name} に入れて、繰り返す`;
-    return `${node.words.length ? join(node.words.map((w) => C(w.text))) : '空の一覧'} を 1 つずつ変数 ${name} に入れて、繰り返す`;
+    if (node.select) return `${node.words.length ? join(node.words.map((w) => C(w.text))) : '空の一覧'} を番号付きで並べて選ばせ、選んだものを変数 ${name} に入れることを繰り返す`;
+    return `${node.words.length ? join(node.words.map(listText)) : '空の一覧'} を 1 つずつ変数 ${name} に入れて、繰り返す`;
   }
 
   // ---------- 条件（test、[ ]、[[ ]]） ----------
@@ -222,7 +234,7 @@
     return list.map((t) => row(ctx, t.start, t.end, t.text, { kind: t.sym ? 'op' : 'arg', kids: (t.words || []).flatMap((w) => wordRows(ctx, w, { split: !double, names: false })) }));
   }
   // 「〜でない」の形にする。決まった形で終わっていないときは null
-  const OPPOSITE = [['より小さい', '以上である'], ['より大きい', '以下である'], ['以上である', 'より小さい'], ['以下である', 'より大きい'], ['ではない', 'である'], ['である', 'ではない'], ['存在する', '存在しない'], ['読める', '読めない'], ['書き込める', '書き込めない'], ['できる', 'できない'], ['に合う', 'に合わない'], ['いる', 'いない'], ['新しい', '新しくない'], ['古い', '古くない']];
+  const OPPOSITE = [['より小さい', '以上である'], ['より大きい', '以下である'], ['以上である', 'より小さい'], ['以下である', 'より大きい'], ['ではない', 'である'], ['である', 'ではない'], ['存在する', '存在しない'], ['読める', '読めない'], ['書き込める', '書き込めない'], ['できる', 'できない'], ['に合う', 'に合わない'], ['いる', 'いない'], ['成り立つ', '成り立たない'], ['新しい', '新しくない'], ['古い', '古くない']];
   function opposite(text) {
     const hit = OPPOSITE.find(([a]) => text.endsWith(a));
     return hit ? text.slice(0, -hit[0].length) + hit[1] : null;
@@ -371,9 +383,9 @@
       words: (l) => C(l.map(V.uncode).join(' ')),
       sed: (w) => (w && !w.dynamic ? V.explainSed(w.value) : null),
       awk: (w) => (w && !w.dynamic ? V.explainAwk(w.value) : null),
-      stdin: Boolean(env.piped || stdinFile),
+      stdin: Boolean(env.piped || stdinFile || node.redirs.some((r) => /^<</.test(r.op))),
       doc: node.redirs.some((r) => /^<<-?$/.test(r.op)),
-      input: env.passed ? '引数で' : node.redirs.some((r) => /^<<-?$/.test(r.op)) ? 'ヒアドキュメントから' : env.piped ? '' : stdinFile ? `${C(stdinFile.target.text)} から` : '標準入力から',
+      input: env.passed ? '引数で' : node.redirs.some((r) => /^<<-?$/.test(r.op)) ? '下に書いた文（ヒアドキュメント）から' : env.piped ? '' : stdinFile ? `${C(stdinFile.target.text)} から` : '標準入力から',
       nested: info.nested.length > 0,
       sub: info.sub,
       num: info.num,
@@ -387,10 +399,22 @@
     return x ? `${x.name} シグナル${x.desc ? `（${x.desc}）` : ''}` : `${C(s)} のシグナル`;
   }
 
+  // 変数の代入の文。a[1]=x のような配列の 1 つの要素と、a=(x y) のような配列にも合わせる
+  /** @param {ShellWord} a */
+  function assignText(a) {
+    const off = a.assign.valueStart - a.start;
+    const val = a.text.slice(off) ? C(a.text.slice(off)) : '空';
+    const at = /^[A-Za-z_]\w*\[([^\]]*)\]/.exec(a.text);
+    const array = !at && a.parts.some((p) => p.type === 'array');
+    const what = at ? `配列 ${C(a.assign.name)} の ${C(at[1])} 番` : `${array ? '配列' : '変数'} ${C(a.assign.name)}`;
+    const to = (at && !/^\d+$/.test(at[1]) ? what.replace(/ 番$/, ' の要素') : what);
+    return `${to} ${a.assign.append ? 'に' : 'を'} ${val} ${a.assign.append ? 'を足す' : 'にする'}`;
+  }
+
   /** @param {CommandInfo} info @param {ShellSimple} node @param {any} env */
   function sentence(info, node, env) {
     if (!info.nameWord) {
-      const names = node.assigns.map((a) => `変数 ${C(a.assign.name)} ${a.assign.append ? 'に' : 'を'} ${a.value.slice(a.assign.valueStart - a.start) || a.text.length > a.assign.valueStart - a.start ? C(a.text.slice(a.assign.valueStart - a.start)) : '空'} ${a.assign.append ? 'を足す' : 'にする'}`);
+      const names = node.assigns.map((a) => assignText(a));
       if (names.length) return names.join('。');
       const out = node.redirs.find((r) => /^>/.test(r.op) && r.target && r.op !== '>&');
       return out && out.op !== '>>' ? `${C(out.target.text)} の中身を空にする（なければ、空のファイルを作る）` : 'ファイルを開くだけで、何も実行しない';
@@ -401,8 +425,8 @@
       const given = info.items.filter((x) => x.type !== 'name' && x.word).map((x) => C(x.word.text));
       const pass = given.length ? `（渡す値は ${join(given)}）` : '';
       if (info.func) return `関数 ${C(n.text)} を動かす${pass}`;
-      if (n.dynamic) return `${C(n.text)} に入っているコマンドを実行する`;
-      if (n.value.includes('/')) return `ファイル ${C(n.text)} をプログラムやスクリプトとして実行する${pass}`;
+      if (n.dynamic && !/[^{$(\s]\//.test(n.text)) return `${C(n.text)} に入っているコマンドを実行する${pass}`;
+      if (n.text.includes('/')) return `ファイル ${C(n.text)} をプログラムやスクリプトとして実行する${pass}`;
       return `${C(n.text)} を実行する（このコマンドの説明はまだありません）`;
     }
     if (info.unknownSub) return `${C(info.nameWord.text)} の ${C(info.unknownSub.text)} を実行する（このサブコマンドの説明はまだありません）`;
@@ -468,9 +492,7 @@
     const info = infoOf(ctx, node);
     const rows = [];
     for (const a of node.assigns) {
-      const off = a.assign.valueStart - a.start;
-      const val = a.text.slice(off);
-      const text = `変数 ${C(a.assign.name)} ${a.assign.append ? 'に' : 'を'} ${val ? C(val) : '空'} ${a.assign.append ? 'を足す' : 'にする'}${node.words.length ? '（このコマンドを動かす間だけ）' : ''}`;
+      const text = `${assignText(a)}${node.words.length ? '（このコマンドを動かす間だけ）' : ''}`;
       rows.push(row(ctx, a.start, a.end, text, { kind: 'assign', kids: wordRows(ctx, a, { quoteNote: false, names: false }) }));
     }
     if (info.nameWord) {
@@ -617,12 +639,17 @@
   /** @param {any} ctx @param {ShellScript} script */
   function condText(ctx, script) {
     const list = script.items;
-    if (list.length !== 1 || list[0].node.cmds.length !== 1 || list[0].node.negated) return null;
-    return testOf(ctx, list[0].node.cmds[0]);
+    const texts = list.map(({ node }) => (node.cmds.length === 1 && !node.negated && !node.timed ? testOf(ctx, node.cmds[0]) : null));
+    if (!texts.length || texts.some((t) => !t)) return null;
+    if (list.length === 1) return texts[0];
+    // [ a ] && [ b ] のように、同じ記号だけでつないであるとき
+    const ops = new Set(list.slice(0, -1).map((x) => (x.op ? x.op.text : '')));
+    return ops.size === 1 && (ops.has('&&') || ops.has('||')) ? texts.join(ops.has('&&') ? '、かつ、' : '、または、') : null;
   }
   /** @param {any} ctx @param {ShellCommand} c */
   function testOf(ctx, c) {
     if (c.type === 'cond') return testText(c.words, true);
+    if (c.type === 'arithcmd') return /[<>]|[=!]=|&&|\|\|/.test(c.text) && !/(?:^|[^<>=!])=(?!=)|\+\+|--/.test(c.text) ? `${C(c.text.trim())} が成り立つ` : null;
     if (c.type === 'simple') { const i = infoOf(ctx, c); if (i.name === '[' || i.name === 'test') return testText(testWords(i), false); }
     return null;
   }
@@ -653,7 +680,8 @@
         const ri = first && first.type === 'simple' ? infoOf(ctx, first) : null;
         const file = (node.redirs || []).find((r) => r.op === '<' && r.target);
         if (node.kind === 'while' && ri && ri.name === 'read') {
-          const from = file ? `${C(file.target.text)} を` : env.piped ? '受け取ったものを' : '入力を';
+          const sub = file && file.target.parts.length === 1 && file.target.parts[0].type === 'procsub';
+          const from = sub ? `コマンド ${C(file.target.text.replace(/^<\(\s*|\s*\)$/g, ''))} の出力を` : file ? `${C(file.target.text)} を` : env.piped ? '受け取ったものを' : '入力を';
           const vars = ri.operands.map((o) => C(o.word.text));
           return step(ctx, node, add(`${from} 1 行ずつ変数 ${vars.join('、') || C('REPLY')} に入れて、次を繰り返す`), scriptSteps(ctx, node.body));
         }
@@ -673,6 +701,11 @@
       default: return step(ctx, node, '');
     }
   }
+  // 語の中の $( ) と ` ` を、書いた順に返す
+  /** @param {ShellPart[]} parts @returns {any[]} */
+  function innerCommands(parts) {
+    return parts.flatMap((p) => (p.type === 'command' ? (p.body ? [p] : []) : p.type === 'double' ? innerCommands(p.parts) : p.type === 'param' ? innerCommands(p.inner || []) : p.type === 'array' ? p.words.flatMap((w) => innerCommands(w.parts)) : []));
+  }
   /** @param {any} ctx @param {ShellSimple} node @param {any} env @returns {Step} */
   function simpleStep(ctx, node, env) {
     const info = infoOf(ctx, node);
@@ -685,6 +718,9 @@
       if (n.type === 'command') s.kids.push(nodeStep(ctx, n.node, info.name === 'xargs' ? { passed: true } : { piped: env.piped }));
       else s.kids.push(...scriptSteps(n.detached ? { ...ctx, detached: true, source: n.source } : ctx, n.ast));
     }
+    // x=$(コマンド) では、中のコマンドがすることも見せる
+    const own = !info.nameWord ? node.assigns : /^(?:local|export|readonly|declare|typeset)$/.test(info.name) ? node.words.slice(1) : [];
+    for (const w of own) for (const c of innerCommands(w.parts)) s.kids.push(...scriptSteps(ctx, c.body).map((x, k) => ({ ...x, link: k ? x.link : '中のコマンド' })));
     return s;
   }
 

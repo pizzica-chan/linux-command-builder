@@ -125,6 +125,8 @@
       }
       /** @type {[Span, string][]} */
       const sqls = name === 'mysql' || name === 'psql' ? info.opts.filter((o) => (o.key === '-e' || o.key === '-c') && o.value).map((o) => [o, o.value]) : name === 'sqlite3' ? words.slice(1).map((w) => [w, w.value]) : [];
+      const doc = /^(?:mysql|psql|sqlite3|sqlplus)$/.test(name) && !sqls.length && node.redirs.find((r) => /^<<-?$/.test(r.op) && r.body);
+      if (doc) sqls.push([doc.body, doc.body.text]);
       for (const [place, sql] of sqls) {
         const m = /\b(drop\s+(?:database|schema|table)|truncate)\b/i.exec(sql);
         if (m) add('danger', place, `${C(m[1].replace(/\s+/g, ' ').toUpperCase())} で消したデータは元に戻せません`);

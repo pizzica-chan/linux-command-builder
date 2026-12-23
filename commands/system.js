@@ -2,6 +2,11 @@
 (function (root) {
   'use strict';
   const { add } = root.CommandDict;
+  // 5m のような時間を「5 分」にする。変数のときは、書いたまま見せる
+  const DURATION = (x, raw, shown) => {
+    const m = /^(\d+(?:\.\d+)?)([smhd]?)$/.exec(raw || '');
+    return m ? `${x.code(m[1])} ${{ s: '秒', m: '分', h: '時間', d: '日' }[m[2] || 's']}` : `${shown}（単位がなければ秒）`;
+  };
 
   // ---------- プロセスとメモリ ----------
 
@@ -186,7 +191,7 @@
       --foreground | コマンドが端末から入力を読めるようにする
       -v --verbose | 時間を過ぎてシグナルを送ったとき、そのことを知らせる
     `,
-    say: (x) => `${x.role('時間')[0] || '決まった時間'}（単位がなければ秒）を過ぎたら終わらせることにして、次のコマンドを実行する`,
+    say: (x) => `${x.word('時間') ? DURATION(x, x.word('時間').value, x.role('時間')[0]) : '決まった時間'}を過ぎたら終わらせることにして、次のコマンドを実行する`,
   });
   add('watch', {
     cat: 'process',
@@ -297,7 +302,7 @@
   add('bg', { cat: 'process', builtin: true, sum: '止めているものを裏で動かし続ける', args: 'ジョブ*', opts: '' });
   add('disown', { cat: 'process', builtin: true, sum: '裏で動いているものをシェルの管理から外す（シェルを終えても終わらないようにする）', args: 'ジョブ*', opts: '* -h | 管理から外さず、シェルが終わるときに SIGHUP を送らないようにする\n-a | すべてを対象にする\n-r | 動いているものだけを対象にする' });
   add('wait', { cat: 'process', builtin: true, sum: '裏で動いているものが終わるまで待つ', args: 'ジョブか番号*', opts: '-n | どれか 1 つが終わるまで待つ' });
-  add('sleep', { cat: 'process', sum: '決まった時間だけ待つ', args: '時間:duration+', opts: '', say: (x) => `${x.join(x.args)}（単位がなければ秒。m は分、h は時間、d は日）待つ` });
+  add('sleep', { cat: 'process', sum: '決まった時間だけ待つ', args: '時間:duration+', opts: '', say: (x) => `${x.args.map((_, k) => DURATION(x, x.rawArg(k), x.arg(k))).join('と ')}待つ` });
 
   // ---------- サービスと予定 ----------
 
@@ -509,7 +514,7 @@
       * -s --shell =シェル:path | {v} をシェルに使う
       -m -p --preserve-environment | 今の環境変数を引き継ぐ
     `,
-    say: (x) => `${x.arg(0) ? `ユーザー ${x.arg(0)}` : 'root'} に切り替え${x.has('-c') ? `て、${x.val('-c')} を実行す` : ''}る${x.has('-l') ? '（ログインしたときと同じ環境にする）' : ''}`,
+    say: (x) => `${x.arg(0) ? `ユーザー ${x.arg(0)}` : 'root'} に切り替え${x.has('-c') ? `て、${x.val('-c')} を実行す` : x.nested ? 'て、次のコマンドを実行す' : ''}る${x.has('-l') ? '（ログインしたときと同じ環境にする）' : ''}`,
   });
   add('useradd', {
     cat: 'user',

@@ -1,0 +1,87 @@
+/* スクリプトの流れの読み取りを確かめる。使い方: node tools/test/flow.js */
+'use strict';
+require('./load.js');
+const Flow = globalThis.ScriptFlow;
+let bad = 0;
+let count = 0;
+const plain = (s) => (s || '').replace(/[\u0001\u0002]/g, '');
+const is = (what, got, want) => { count++; const g = JSON.stringify(got); const w = JSON.stringify(want); if (g !== w) { bad++; console.log(`違う: ${what}\n   結果 ${g}\n   正解 ${w}`); } };
+
+// 部品の木を、短い文字にする
+const LEVEL = { change: '!', maybe: '?' };
+function outline(blocks) {
+  return blocks.map((b) => {
+    const mark = LEVEL[b.level] || '';
+    const memo = b.memo && b.memo.length ? `#${b.memo.join('/')} ` : '';
+    const tail = `${b.back ? ' &' : ''}${b.jump ? ` →${b.jump}` : ''}`;
+    if (b.kind === 'do') return `${memo}${mark}${plain(b.steps.map((s) => s.text).join(' | '))}${tail}`;
+    if (b.kind === 'list') return `${memo}[${outline(b.items).join('; ')}]`;
+    if (b.kind === 'def') return `関数 ${b.names.join(',')}`;
+    if (b.kind === 'note') return memo.trim();
+    if (b.kind === 'chain') return `${memo}${b.parts.map((p) => `${p.when ? `${p.when}:` : ''}${outline([p.block])[0]}`).join(' ')}${tail}`;
+    if (b.kind === 'pipe') return `${memo}${outline(b.parts).join(' ⇒ ')}${tail}`;
+    if (b.kind === 'group') return `${memo}${b.sub ? '(' : '{'}${outline(b.body).join('; ')}}${tail}`;
+    if (b.kind === 'loop') return `${memo}${plain(b.text)}${b.test.length ? `<${outline(b.test).join('; ')}>` : ''}{${outline(b.body).join('; ')}}${tail}`;
+    return `${memo}${plain(b.question)}${b.test.length ? `<${outline(b.test).join('; ')}>` : ''}${b.branches.map((x) => ` ${plain(x.label || x.text)}${x.test && x.test.length ? `<${outline(x.test).join('; ')}>` : ''}{${outline(x.blocks).join('; ')}}`).join('')}${tail}`;
+  });
+}
+const model = (text, ...more) => Flow.build([{ name: 'a.sh', text }, ...more]);
+const flow = (text, want) => is(text, outline(model(text).files[0].blocks), want);
+
+// ---------- 分かれ道 ----------
+flow('if [ -f a ]; then ls; else rm a; fi', ['a が普通のファイルとして存在するか はい{今いるディレクトリの一覧を表示する} いいえ{!a を消す（元に戻せない）}']);
+flow('if ! [ -f a ]; then ls; fi', ['a が普通のファイルとして存在しないか はい{今いるディレクトリの一覧を表示する} いいえ{}']);
+flow('if [ ! -d a ]; then ls; fi', ['a がディレクトリとして存在しないか はい{今いるディレクトリの一覧を表示する} いいえ{}']);
+flow('if ! grep -q x f; then pwd; fi', ['次のコマンドが失敗するか<f から、x に合う行があるかだけを調べる（何も表示しない）> はい{今いるディレクトリの場所を表示する} いいえ{}']);
+flow('if [ $a -gt 1 ]; then pwd; elif [ $a = b ]; then ls; else :; fi', ['上から順に調べて、はじめに成り立った所だけを実行する $a が 1 より大きいとき{今いるディレクトリの場所を表示する} $a が b と同じ文字であるとき{今いるディレクトリの一覧を表示する} どれでもないとき{何もせずに、成功として終わる}']);
+flow('if [ -f a ] && [ -f b ]; then pwd; fi', ['a が普通のファイルとして存在する、かつ、b が普通のファイルとして存在するか はい{今いるディレクトリの場所を表示する} いいえ{}']);
+flow('if (( x > 3 )); then pwd; fi', ['x > 3 が成り立つか はい{今いるディレクトリの場所を表示する} いいえ{}']);
+flow('[ -f a ] || exit 1', ['a が普通のファイルとして存在するか はい{} いいえ{スクリプトを終える（失敗を表す 1 を返す） →exit}']);
+flow('[ -f a ] && pwd || ls', ['a が普通のファイルとして存在するか はい{今いるディレクトリの場所を表示する} いいえ{今いるディレクトリの一覧を表示する}']);
+flow('cd a && pwd || exit 1', ['a に移る ok:今いるディレクトリの場所を表示する ng:スクリプトを終える（失敗を表す 1 を返す） →exit']);
+flow('case $1 in a|b) pwd ;; *) ls ;; esac', ['$1 がどれに合うか a か b のとき{今いるディレクトリの場所を表示する} どれにも合わないとき{今いるディレクトリの一覧を表示する}']);
+flow('case $1 in a) pwd ;; esac', ['$1 がどれに合うか a のとき{今いるディレクトリの場所を表示する} どれにも合わないとき{}']);
+
+// ---------- 繰り返し ----------
+flow('for f in *.log; do pwd; done', ['*.log に合うファイルを 1 つずつ変数 f に入れて、繰り返す{今いるディレクトリの場所を表示する}']);
+flow('for x in "${A[@]}"; do pwd; done', ['配列 A の要素を 1 つずつ変数 x に入れて、繰り返す{今いるディレクトリの場所を表示する}']);
+flow('for x; do pwd; done', ['受け取った引数を 1 つずつ変数 x に入れて、繰り返す{今いるディレクトリの場所を表示する}']);
+flow('while read -r l; do pwd; done < f', ['f を 1 行ずつ変数 l に入れて、繰り返す{今いるディレクトリの場所を表示する}']);
+flow('while [ $i -lt 3 ]; do pwd; done', ['$i が 3 より小さい間、繰り返す{今いるディレクトリの場所を表示する}']);
+flow('until ping -c1 h; do sleep 1; done', ['次のコマンドが失敗する間、繰り返す<h に届くかと、返事が来るまでの時間を、1 回送って調べる>{1 秒待つ}']);
+flow('while true; do break; done', ['止めるまで、繰り返す{繰り返しを途中でやめる →break}']);
+flow('ls | while read f; do rm "$f"; done', ['今いるディレクトリの一覧を表示する ⇒ 受け取ったものを 1 行ずつ変数 f に入れて、繰り返す{!"$f" を消す（元に戻せない）}']);
+flow('while getopts ab o; do pwd; done', ['渡されたオプションを 1 つずつ変数 o に入れて、繰り返す{今いるディレクトリの場所を表示する}']);
+
+// ---------- まとめ方とコメント ----------
+flow('A=1\nB=2\npwd', ['[変数 A を 1 にする; 変数 B を 2 にする]', '今いるディレクトリの場所を表示する']);
+flow('pwd\n# 説明\nls # 横', ['今いるディレクトリの場所を表示する', '#説明 今いるディレクトリの一覧を表示する']);
+flow('if [ a ]; then\n  pwd\n  # 終わり\nfi', ['a が空の文字ではないか はい{今いるディレクトリの場所を表示する; #終わり} いいえ{}']);
+flow('sleep 5 &\n( cd /; ls ) > x', ['5 秒待つ &', '({/ に移る; 今いるディレクトリの一覧を表示する}'.replace('({', '(')]);
+flow('f() { pwd; }\ng() { ls; }\nf', ['関数 f,g', '関数 f を動かす']);
+flow('A[1]=x\nB=(1 2)\nM[$k]=v', ['[配列 A の 1 番を x にする; 配列 B を (1 2) にする; 配列 M の $k の要素を v にする]']);
+is('先頭のコメントは、全体の説明になる', model('#!/bin/sh\n# 説明\n# 続き\n\npwd').files[0].header, ['説明', '続き']);
+is('シェルの名前', model('#!/usr/bin/env bash\npwd').files[0].shell, 'bash');
+
+// ---------- ヒアドキュメント ----------
+flow('mysql db <<E\nDELETE FROM t;\nE\npwd', ['!下に書いた文（ヒアドキュメント）から受け取った SQL を MySQL（データベース db）で実行する', '今いるディレクトリの場所を表示する']);
+flow("ssh h <<'E'\nrm a\nE", ['!h につないで、次のコマンドを実行する']);
+flow("sudo bash <<'E'\nls\nE", ['管理者（root）として、次のコマンドを実行する']);
+
+// ---------- 変数と引数 ----------
+const vars = (text) => { const v = model(text).files[0].vars; return [v.args.join(), v.outside.map((x) => x.name).join()]; };
+is('引数と、外から来る変数', vars('A=1; echo $A $B "$1" "${2:-x}" $HOME ${C:-$D}; f() { echo $3; local e=1; echo $e; }; read g; echo $g'), ['1,2', 'B,C,D']);
+is('for と (( )) と getopts の変数', vars('for i in 1; do echo $i; done; for ((j=0;j<3;j++)); do echo $j; done; while getopts a k; do echo $k; done'), ['', '']);
+
+// ---------- つながり ----------
+const p = model('. ./lib/c.sh\nhi\n./x.sh a &\nbash "$D/y.sh"\n/usr/bin/env ls', { name: 'c.sh', text: 'hi() { rm a; }\n' });
+is('呼ぶ相手', p.links.map((l) => [l.mode, l.missing || p.files[l.to].name]), [['source', 'c.sh'], ['run', 'x.sh'], ['run', 'y.sh']]);
+is('読み込んだ関数の判定', p.level(p.files[0].calls.find((c) => c.name === 'hi')), 'change');
+const loop = Flow.build([{ name: 'a.sh', text: './b.sh' }, { name: 'b.sh', text: './a.sh' }]);
+is('互いに呼び合っていても止まる', Flow.treeOf(loop).length, 1);
+is('互いに呼び合うときの判定', loop.level({ type: 'script', to: 0 }), null);
+const same = Flow.build([{ name: 'a.sh', text: './x/run.sh\n./y/run.sh' }, { name: 'x/run.sh', text: 'ls' }, { name: 'y/run.sh', text: 'ls' }]);
+is('同じ名前のスクリプトは、場所も見て選ぶ', same.files[0].calls.map((c) => c.to), [1, 2]);
+
+console.log(`流れ: ${count} 件\n${bad ? `${bad} 件が違う` : 'すべて合っている'}`);
+process.exit(bad ? 1 : 0);

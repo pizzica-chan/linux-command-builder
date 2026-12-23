@@ -402,6 +402,7 @@ return sedEffect(code);
     mysql: (x) => {
       if (x.has('-V')) return READ;
       const list = x.raws('-e');
+      if (!list.length && x.doc !== undefined) return sqlEffect(x.doc, true);
       return list.length && !x.dynamic ? sqlEffect(list.join(';'), true) : maybe('実行する SQL による');
     },
     mysqldump: (x) => toFile(x.has('-r') && writes(x.val('-r'), x.raw('-r'))),
@@ -412,6 +413,7 @@ return sedEffect(code);
       const out = x.has('-o') && writes(x.val('-o'), x.raw('-o'));
       const list = x.raws('-c');
       if (x.has('-l', '-V') && !list.length) return toFile(out);
+      if (!x.has('-f') && !list.length && x.doc !== undefined) list.push(x.doc);
       if (x.has('-f') || !list.length || x.dynamic) return maybe('実行する SQL による');
       return worst(list.map(psqlEffect).concat(out ? change(out) : READ));
     },
@@ -421,6 +423,7 @@ return sedEffect(code);
     sqlite3: (x) => {
       const list = [...x.raws('-cmd'), ...x.args.slice(1)];
       if (x.has('-version')) return READ;
+      if (!list.length && x.doc !== undefined) list.push(x.doc);
       if (x.has('-init') || !list.length || x.dynamic) return x.has('-readonly') ? READ : maybe('実行する SQL による');
       const e = worst(list.map(liteEffect));
       return x.has('-readonly') && e.level === 'change' && !/ファイル/.test(e.what.join('')) ? READ : e;
@@ -481,6 +484,9 @@ return sedEffect(code);
 
   const ORDER = { read: 0, shell: 1, maybe: 2, change: 3 };
 
+  // ヒアドキュメントの中身。変数などが入っていて決まらないときと、ないときは undefined
+  const docOf = (node) => { const r = node.redirs.find((x) => /^<<-?$/.test(x.op) && x.body); return r && (r.target.quoted || !/[$`]/.test(r.body.text)) ? r.body.text : undefined; };
+
   // 規則に渡すもの。args と raw は引用符を外した値。val と arg は説明の文に入れる形
   function helper(cmd) {
     const { info, node } = cmd;
@@ -503,6 +509,7 @@ return sedEffect(code);
       nested: info.nested.length > 0,
       signal: info.signal,
       piped: Boolean(cmd.prev),
+      doc: docOf(node),
       redirected: node.redirs.some((r) => /^(?:>|>>|&>|&>>|>\|)$/.test(r.op) && r.fd !== 2),
     };
   }

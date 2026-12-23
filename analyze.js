@@ -79,6 +79,7 @@
     }
     runSpec(ctx, info.spec);
     assignRoles(info);
+    nestDoc(info, node);
     return info;
   }
 
@@ -475,6 +476,27 @@
     ctx.info.nested.push(nested);
     ctx.info.items.push({ type: 'nest', start: word.start, end: word.end, nested });
     return nested;
+  }
+
+  // ssh host <<EOF や bash <<EOF のように、入力をコマンドとして実行するか
+  function runsInput(i) {
+    const has = (...keys) => i.opts.some((o) => keys.includes(o.key));
+    if (i.nested.length || !i.spec) return false;
+    if (i.name === 'ssh') return i.operands.length === 1 && !has('-N', '-f');
+    if (i.name === 'su') return !has('-c');
+    return /^(?:sh|bash|dash|zsh|ksh)$/.test(i.name) && !has('-c', '-n') && (!i.operands.length || has('-s'));
+  }
+  // ヒアドキュメントの中身をコマンドとして読む
+  function nestDoc(info, node) {
+    const doc = (node.redirs || []).find((r) => /^<<-?$/.test(r.op) && r.body);
+    if (!doc) return;
+    let i = info;
+    while (i.nested.length === 1 && i.nested[0].type === 'command') i = i.nested[0].info;
+    if (!runsInput(i)) return;
+    const result = parse(doc.body.text, doc.body.start);
+    const nested = { type: 'script', ast: result.ast, errors: result.errors, detached: false, start: doc.body.start, end: doc.body.end, source: null, note: i.name === 'ssh' ? 'つないだ先のマシンで実行する' : '' };
+    i.nested.push(nested);
+    i.items.push({ type: 'nest', start: nested.start, end: nested.end, nested });
   }
 
   function nestFrom(ctx, spec) {

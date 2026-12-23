@@ -239,7 +239,7 @@
 
   // ---------- シェルの機能 ----------
 
-  add('cd', { cat: 'shell', builtin: true, sum: '今いるディレクトリを移る', args: '移る先:path?', opts: '-L | シンボリックリンクを名前のとおりに扱う（はじめからこの動き）\n-P | シンボリックリンクの先の、本当の場所に移る', say: (x) => { const v = x.rawArg(0); return v === undefined || v === '~' ? 'ホームディレクトリに移る' : v === '-' ? '1 つ前にいたディレクトリに戻る' : v === '..' ? '1 つ上のディレクトリに移る' : `${x.arg(0)} に移る`; }, dashOperand: /^-$/ });
+  add('cd', { cat: 'shell', builtin: true, sum: '今いるディレクトリを移る', args: '移る先:path?', opts: '-L | シンボリックリンクを名前のとおりに扱う（はじめからこの動き）\n-P | シンボリックリンクの先の、本当の場所に移る', say: (x) => { const v = x.rawArg(0); return x.texts[0] && /^"?\$\(\s*dirname\s+(?:--\s+)?"?\$(?:0|\{0\}|\{?BASH_SOURCE(?:\[0\])?\}?)"?\s*\)"?$/.test(x.texts[0].text) ? 'このスクリプトがあるディレクトリに移る' : v === undefined || v === '~' ? 'ホームディレクトリに移る' : v === '-' ? '1 つ前にいたディレクトリに戻る' : v === '..' ? '1 つ上のディレクトリに移る' : `${x.arg(0)} に移る`; }, dashOperand: /^-$/ });
   add('pwd', { cat: 'shell', sum: '今いるディレクトリの場所を表示する', args: '', opts: '-P --physical | シンボリックリンクをなくした、本当の場所を表示する\n-L --logical | シンボリックリンクを含んだままの場所を表示する' });
   // local a=1 b のような、変数を決める並び
   const VARS = (x) => {
@@ -249,8 +249,8 @@
   };
   add('export', { cat: 'shell', builtin: true, sum: '変数を、このあと動かすコマンドにも渡す（環境変数にする）', args: '変数か変数=値:assign*', opts: '-n | 渡すのをやめる\n-p | 渡している変数の一覧を表示する\n-f | 変数ではなく、関数を渡す', say: (x) => (x.args.length && !x.has('-n') ? `${x.join(x.args)} を環境変数にする（このあと動かすコマンドにも渡る）` : null) });
   add('source .', { cat: 'shell', builtin: true, sum: 'ファイルに書いたコマンドを今のシェルで実行する（変数や設定がそのまま残る）', args: 'ファイル:path 引数*', opts: '', say: (x) => `${x.arg(0) || 'ファイル'} に書いたコマンドを今のシェルで実行する（変数や設定がそのまま残る）` });
-  add('bash sh dash zsh', { cat: 'shell', sum: 'シェルを動かす。または、スクリプトを実行する', style: 'posix', args: (x) => (x.has('-c') ? '引数*' : 'スクリプト:path? 引数*'), man: 'bash', opts: '* -c =コマンド:script | {v} をコマンドとして実行する\n* -x | 実行するコマンドを表示しながら動かす\n* -e | どこかで失敗したら、そこで終わる\n* -n | 実行せずに、書き方の誤りだけを調べる\n* -u | 決めていない変数を使ったら、エラーにする\n-l --login | ログインしたときと同じ設定で動かす\n-i | 対話するシェルとして動かす\n-s | コマンドを標準入力から読む\n-v | 読んだ行をそのまま表示する\n-o =設定 | 設定 {v} を働かせる\n--norc | ~/.bashrc を読まない\n--posix | POSIX に合わせて動く', say: (x) => (x.has('-c') ? '新しいシェルで、次のコマンドを実行する' : x.args.length ? `スクリプト ${x.arg(0)} を${x.has('-n') ? '、実行せずに書き方の誤りだけ調べる' : `実行する${x.has('-x') ? '（実行するコマンドを表示しながら）' : ''}`}` : x.stdin ? `${x.input}受け取ったものを、コマンドとして実行する` : '新しいシェルを動かす') });
-  add('set', { cat: 'shell', builtin: true, sum: 'シェルの動き方を変える', args: '引数*', plusToggle: true, opts: '* -e | どこかで失敗したら、そこで終わるようにする\n* -u | 決めていない変数を使ったら、エラーにする\n* -x | 実行するコマンドを表示しながら動かす\n* -o [=設定]{pipefail:パイプのどれかが失敗したら、全体を失敗とみなす} | 設定 {v} を働かせる\n-f | * などをファイル名に広げない\n-n | 実行せずに、書き方の誤りだけを調べる\n-v | 読んだ行を、そのまま表示する\n-a | 決めた変数をすべて環境変数にする\n-C | > で、もうあるファイルを上書きしない', valueNext: ['-o'], say: (x) => {
+  add('bash sh dash zsh', { cat: 'shell', sum: 'シェルを動かす。または、スクリプトを実行する', style: 'posix', args: (x) => (x.has('-c') ? '引数*' : 'スクリプト:path? 引数*'), man: 'bash', opts: '* -c =コマンド:script | {v} をコマンドとして実行する\n* -x | 実行するコマンドを表示しながら動かす\n* -e | どこかで失敗したら、そこで終わる\n* -n | 実行せずに、書き方の誤りだけを調べる\n* -u | 決めていない変数を使ったら、エラーにする\n-l --login | ログインしたときと同じ設定で動かす\n-i | 対話するシェルとして動かす\n-s | コマンドを標準入力から読む\n-v | 読んだ行をそのまま表示する\n-o =設定 | 設定 {v} を働かせる\n--norc | ~/.bashrc を読まない\n--posix | POSIX に合わせて動く', say: (x) => (x.has('-c') || x.nested ? '新しいシェルで、次のコマンドを実行する' : x.args.length ? `スクリプト ${x.arg(0)} を${x.has('-n') ? '、実行せずに書き方の誤りだけ調べる' : `実行する${x.has('-x') ? '（実行するコマンドを表示しながら）' : ''}`}` : x.stdin ? `${x.input}受け取ったものを、コマンドとして実行する` : '新しいシェルを動かす') });
+  add('set', { cat: 'shell', builtin: true, sum: 'シェルの動き方を変える', args: '引数*', plusToggle: true, opts: '* -e | どこかで失敗したら、そこで終わるようにする\n* -u | 決めていない変数を使ったら、エラーにする\n* -x | 実行するコマンドを表示しながら動かす\n* -o [=設定]{pipefail:パイプのどれかが失敗したら、全体を失敗とみなす} | 設定 {v} を働かせる\n-f | * などをファイル名に広げない\n-n | 実行せずに、書き方の誤りだけを調べる\n-v | 読んだ行を、そのまま表示する\n-a | 決めた変数をすべて環境変数にする\n-C | > で、もうあるファイルを上書きしない\n-E | ERR の trap を関数の中でも働かせる\n-T | DEBUG と RETURN の trap を関数の中でも働かせる\n-m | ジョブの管理を働かせる\n-h | コマンドの場所を覚える\n-b | 裏で動くものが終わったことをすぐに知らせる\n-B | {a,b} の書き方を広げる\n-H | ! で履歴を呼び出す書き方を使う\n-P | cd で、シンボリックリンクの元の場所をたどる\n-p | 特権モードで動かす\n-t | コマンドを 1 つ実行したら終わる\n-k | コマンドのあとに書いた 変数=値 も環境変数として渡す', valueNext: ['-o'], say: (x) => {
     const on = [x.has('-e') && 'どこかで失敗したら、そこで終わる', x.has('-u') && '決めていない変数を使ったら、エラーにする', x.has('-o') && x.raw('-o') === 'pipefail' && 'パイプのどれかが失敗したら、全体を失敗とみなす', x.has('-x') && '実行するコマンドを表示する'].filter(Boolean);
     if (x.args.length) return `スクリプトの引数を ${x.join(x.args)} に決め直す`;
     return on.length ? `${on.join('。')}ようにする` : null;
@@ -284,6 +284,14 @@
   add('let', { cat: 'shell', builtin: true, sum: '計算をする', args: '式:raw+', opts: '', say: (x) => (x.args.length ? `${x.join(x.args)} を計算する` : null) });
   add('man', { cat: 'shell', noman: true, sum: 'コマンドのマニュアルを表示する', args: '章か名前*', opts: '* -k --apropos | 名前と短い説明から、キーワードで探す\n-f --whatis | 短い説明だけを表示する\n-a --all | 見つかったものをすべて順に表示する' });
   add('clear', { cat: 'shell', noman: true, sum: '画面を消す', args: '', opts: '-x | さかのぼって見られる分は消さない' });
+  // +%Y%m%d のような形で書くと、どう出るか。知らない記号があれば、例は出さない
+  const SAMPLE = { Y: '2026', y: '26', m: '01', d: '31', e: '31', H: '09', I: '09', M: '05', S: '07', F: '2026-01-31', T: '09:05:07', R: '09:05', D: '01/31/26', j: '031', a: 'Sat', A: 'Saturday', b: 'Jan', B: 'January', p: 'AM', u: '6', w: '6', '%': '%' };
+  const dateSample = (v) => {
+    if (!/^\+/.test(v || '') || /[$`]/.test(v) || !/%/.test(v)) return '';
+    let ok = true;
+    const t = v.slice(1).replace(/%(.?)/g, (m, c) => { if (!SAMPLE[c]) ok = false; return SAMPLE[c] || ''; });
+    return ok ? `（例: ${t}）` : '';
+  };
   add('date', {
     cat: 'shell',
     sum: '今の日時を表示する。または、変える',
@@ -299,17 +307,17 @@
       -f --file =ファイル:path | {v} に書いた日時を、1 行ずつ表示する
     `,
     shortOptional: ['-I'],
-    say: (x) => (x.has('-s') ? `マシンの日時を ${x.val('-s')} に変える` : `${x.val('-d') ? `${x.val('-d')} の` : x.val('-r') ? `${x.val('-r')} を最後に更新した` : '今の'}日時を${x.args.length ? ` ${x.arg(0)} の形で` : ''}表示する`),
+    say: (x) => (x.has('-s') ? `マシンの日時を ${x.val('-s')} に変える` : `${x.val('-d') ? `${x.val('-d')} の` : x.val('-r') ? `${x.val('-r')} を最後に更新した` : '今の'}日時を${x.args.length ? ` ${x.arg(0)} の形${dateSample(x.rawArg(0))}で` : ''}表示する`),
   });
   add('cal', { cat: 'shell', noman: true, sum: 'カレンダーを表示する', args: '月か年*', opts: '-3 | 前の月と次の月も表示する\n-y | 1 年分を表示する' });
   add('uname', { cat: 'shell', sum: 'OS の名前や版などを表示する', args: '', opts: '* -a --all | すべての情報を表示する\n* -r --kernel-release | カーネルの版を表示する\n* -m --machine | CPU の種類を表示する\n-s --kernel-name | カーネルの名前を表示する\n-n --nodename | マシンの名前を表示する\n-o --operating-system | OS の名前を表示する\n-v --kernel-version | カーネルを作った日時などを表示する' });
   add('nproc', { cat: 'shell', sum: '使える CPU の数を表示する', args: '', opts: '--all | 使えないものも含めた数を表示する\n--ignore =数:num | {v} 個を除いた数を表示する' });
   add('yes', { cat: 'shell', sum: '同じ文字（指定しないと y）を、止めるまで表示し続ける', args: '文字*', opts: '' });
-  add('expr', { cat: 'shell', sum: '計算や文字の比較をする', args: '式:raw+', style: 'posix', opts: '' });
+  add('expr', { cat: 'shell', sum: '計算や文字の比較をする', args: '式:raw+', style: 'posix', opts: '', say: (x) => (x.args.length ? `${x.code(x.texts.map((w) => w.text).join(' '))} を計算して、結果を表示する` : null) });
   add('bc', { cat: 'shell', noman: true, sum: '計算をする（小数や大きな数も使える）', args: 'ファイル:path*', opts: '* -l --mathlib | sin などの関数を使えるようにし、小数を 20 桁まで計算する\n-q --quiet | 始めの案内を表示しない' });
   add('tmux', { cat: 'shell', noman: true, sum: '1 つの端末で、いくつもの画面を使う。つなぎ直しても続きから使える', args: '操作? その他*', passThrough: true, opts: '' , say: (x) => ({ new: '新しいセッションを始める', 'new-session': '新しいセッションを始める', attach: '動いているセッションにつなぎ直す', a: '動いているセッションにつなぎ直す', 'attach-session': '動いているセッションにつなぎ直す', ls: 'セッションの一覧を表示する', 'list-sessions': 'セッションの一覧を表示する', 'kill-session': 'セッションを終える', 'kill-server': 'すべてのセッションを終える' }[x.rawArg(0)] || null) });
   add('vi vim nano', { cat: 'view', noman: true, sum: 'ファイルを端末の中のエディターで開いて編集する', args: 'ファイル:path*', plus: '開いたときに {v} の行（または操作）へ移る', opts: '', say: (x) => `${x.join(x.args) || 'ファイル'} を端末の中のエディターで開いて編集する` });
-  add('logger', { cat: 'service', sum: 'システムのログに、文を書き込む', args: '文*', opts: '* -t --tag =名前 | {v} という名前で記録する\n* -p --priority =重要度 | 種類と重要度を {v} にする\n-s --stderr | 画面（標準エラー出力）にも表示する' });
+  add('logger', { cat: 'service', sum: 'システムのログに、文を書き込む', args: '文*', opts: '* -t --tag =名前 | {v} という名前で記録する\n* -p --priority =重要度 | 種類と重要度を {v} にする\n-s --stderr | 画面（標準エラー出力）にも表示する', say: (x) => (x.args.length ? `システムのログに ${x.join(x.args)} と書き込む` : `${x.input}受け取った文を、システムのログに書き込む`) });
 
   // ---------- 使い方や種類を調べる、画面を扱う ----------
 

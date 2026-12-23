@@ -85,7 +85,9 @@
 
   // 位置から引けるようにした、コマンドごとの判定
   function effectsOf(now) {
-    return now.commands.filter((c) => !c.detached).map((c) => ({ start: c.node.start, end: c.node.end, cmd: c, effect: Effect.ofCommand(c) }))
+    // sudo などの中のコマンドは、外側のコマンドの位置で数える（ヒアドキュメントの中身は離れた行にあるため）
+    const outer = (c) => (c.parent ? outer(c.parent) : c);
+    return now.commands.filter((c) => !c.detached).map((c) => ({ start: outer(c).node.start, end: outer(c).node.end, cmd: c, effect: Effect.ofCommand(c) }))
       .sort((a, b) => a.start - b.start);
   }
 
