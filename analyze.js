@@ -86,6 +86,8 @@
     return info;
   }
 
+  const OPT_VAR = /^(?:\$\{?\w*(?:OPTS|OPTIONS?|OPT|FLAGS?|_ARGS)\}?|"?\$\{\w*(?:opts|options?|flags?|args)\[@\]\}"?)$/i;
+
   function runSpec(ctx, spec) {
     const style = spec.style || 'gnu';
     if (style === 'find') return runFind(ctx, spec);
@@ -186,6 +188,13 @@
         continue;
       }
       if (style === 'ps' && !ended && /^[a-zA-Z]+$/.test(v) && readPsWord(ctx, spec, w)) continue;
+
+      // $JAVA_OPTS のように、名前からオプションが入っていると分かる変数。引数には数えない
+      if (!ended && w.dynamic && OPT_VAR.test(w.text) && spec.cat !== 'shell' && !(spec.nest !== undefined && count)) {
+        ctx.i++;
+        info.items.push({ type: 'optvar', start: w.start, end: w.end, word: w });
+        continue;
+      }
 
       // サブコマンド
       if (spec.subMap && !count && !w.dynamic) {

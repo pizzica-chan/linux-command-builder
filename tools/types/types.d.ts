@@ -141,6 +141,8 @@ interface Explained {
 // ---------- flow.js の部品 ----------
 
 interface ScriptCall extends Span {
+  /** case の値と同じ名前の関数を動かすもの */
+  pick?: boolean;
   type: 'func' | 'script';
   name?: string;
   path?: string;

@@ -209,6 +209,10 @@
 
   // ---------- 条件（test、[ ]、[[ ]]） ----------
 
+  // $? や $# のように、名前だけでは中身の分からない変数
+  const SPECIAL = { '$?': '直前のコマンドの終了コード', '$!': '最後に裏で動かしたプロセスの番号', '$$': 'このシェルのプロセスの番号', '$#': '受け取った引数の数', '$PIPESTATUS': '直前のパイプの 1 つ目の終了コード' };
+  /** @param {string} t */
+  const named = (t) => { const s = SPECIAL[t.replace(/^"(.*)"$/, '$1').replace(/^\$\{(.*)\}$/, '$$$1')]; return s ? `${s}（${C(t)}）` : C(t); };
   const UNARY = { '-e': 'が存在する', '-f': 'が普通のファイルとして存在する', '-d': 'がディレクトリとして存在する', '-r': 'を読める', '-w': 'に書き込める', '-x': 'を実行できる', '-s': 'が空でないファイルとして存在する', '-L': 'がシンボリックリンクである', '-h': 'がシンボリックリンクである', '-z': 'が空の文字である', '-n': 'が空の文字ではない', '-v': 'という変数が決まっている', '-S': 'がソケットである', '-p': 'が名前付きパイプである', '-b': 'がブロックデバイスである', '-c': 'がキャラクターデバイスである', '-t': '番の入出力が端末につながっている', '-O': 'の持ち主が自分である' };
   const BINARY = { '=': ['が', 'と同じ文字である'], '==': ['が', 'と同じ文字である'], '!=': ['が', 'と違う文字である'], '-eq': ['が', 'と等しい数である'], '-ne': ['が', 'と等しくない数である'], '-lt': ['が', 'より小さい'], '-le': ['が', '以下である'], '-gt': ['が', 'より大きい'], '-ge': ['が', '以上である'], '-nt': ['が', 'より新しい'], '-ot': ['が', 'より古い'], '-ef': ['が', 'と同じファイルである'], '=~': ['が、正規表現', 'に合う'], '<': ['が', 'より辞書の順で前である'], '>': ['が', 'より辞書の順で後ろである'] };
   function readTest(words, double) {
@@ -228,7 +232,7 @@
         const [a, b] = BINARY[next.value];
         const pat = double && (next.value === '==' || next.value === '=' || next.value === '!=') && r.glob;
         const tail = pat ? (next.value === '!=' ? 'の形ではない' : 'の形である') : b;
-        out.push({ start: w.start, end: r.end, text: `${C(v)} ${a} ${C(r.text)} ${tail}`, words: [w, r] });
+        out.push({ start: w.start, end: r.end, text: `${named(v)} ${a} ${C(r.text)} ${tail}`.replace('） が', '）が'), words: [w, r] });
         i += 3;
         continue;
       }
@@ -426,12 +430,12 @@
   /** @param {ShellWord} a */
   function assignText(a) {
     const off = a.assign.valueStart - a.start;
-    const val = a.text.slice(off) ? C(a.text.slice(off)) : '空';
+    const val = a.text.slice(off) ? named(a.text.slice(off)) : '空';
     const at = /^[A-Za-z_]\w*\[([^\]]*)\]/.exec(a.text);
     const array = !at && a.parts.some((p) => p.type === 'array');
     const what = at ? `配列 ${C(a.assign.name)} の ${C(at[1])} 番` : `${array ? '配列' : '変数'} ${C(a.assign.name)}`;
     const to = (at && !/^\d+$/.test(at[1]) ? what.replace(/ 番$/, ' の要素') : what);
-    return `${to} ${a.assign.append ? 'に' : 'を'} ${val} ${a.assign.append ? 'を足す' : 'にする'}`;
+    return `${to} ${a.assign.append ? 'に' : 'を'} ${val} ${a.assign.append ? 'を足す' : 'にする'}`.replace(/([をに]) (?=[^\u0001空])/, '$1、').replace(/） (?=にする$|を足す$)/, '）');
   }
 
   /** @param {CommandInfo} info @param {ShellSimple} node @param {any} env */
@@ -595,6 +599,7 @@
         case 'num': add(it, it.text.replace(/\{v\}/g, it.value), { kind: 'opt' }); break;
         case 'signal': add(it, `${signalText(it.value)}を送る`, { kind: 'opt' }); break;
         case 'plus': add(it, it.text.replace(/\{v\}/g, C(it.word.value.slice(1))), { kind: 'opt' }); break;
+        case 'optvar': add(it, '変数に入っているオプション（中身によって動きが変わる）', { kind: 'opt', kids: wordRows(ctx, it.word, { split: false }) }); break;
         case 'plusword': add(it, it.text || 'この設定の説明はまだありません', { kind: it.text ? 'opt' : 'unknown' }); break;
         case 'plusoff': add(it, `${C(it.word.value.replace('+', '-'))} の設定をやめる`, { kind: 'opt' }); break;
         case 'findsym': add(it, { '(': '条件のまとまりの始まり', ')': '条件のまとまりの終わり', '!': '次の条件が成り立たないもの', ',': '前を調べたあと、続けて次も調べる' }[it.word.value], { kind: 'op' }); break;

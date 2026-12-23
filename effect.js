@@ -626,6 +626,8 @@ return sedEffect(code);
     if (r === undefined) r = maybe('分からない');
     if (r && r.level === 'change' && !r.what.length) r = change(sumOf(spec));
     // 説明のないオプションが、書き込む動きをすることがある
+    const opts = info.items.find((i) => i.type === 'optvar');
+    if (opts && r !== null && ORDER[r.level] < ORDER.maybe) return maybe(`${C(opts.word.text)} に入っているオプションによる`);
     const unknown = info.items.find((i) => i.type === 'unknown' && i.reason === 'opt');
     if (unknown && (r === null || ORDER[r.level] < ORDER.maybe)) return maybe(`${C(unknown.name)} の説明がないので、分からない`);
     return r;

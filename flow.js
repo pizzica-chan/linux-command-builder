@@ -112,12 +112,22 @@
         ctx.model.calls.push(call);
         const own = Effect.ofCommand({ ...e.cmd, info: { ...e.cmd.info, nameWord: null } });
         if (own) add(own.level, own.what);
+      } else if (pickedBy(ctx, e.cmd)) {
+        // case "$1" in start|stop) $1 ;; のように、値と同じ名前の関数を動かすもの
+        for (const name of ctx.pick.names) {
+          const c = /** @type {ScriptCall} */ ({ start: e.start, end: e.end, type: 'func', name, args: [], pick: true });
+          block.calls.push(c);
+          ctx.model.calls.push(c);
+        }
       } else if (e.effect) add(e.effect.level, e.effect.what);
     }
     block.warnings = ctx.warnings.filter((w) => w.start >= start && w.start < end);
     ctx.warnings = ctx.warnings.filter((w) => !block.warnings.includes(w));
     return /** @type {FlowBlock} */ (block);
   }
+
+  /** @param {any} ctx @param {FoundCommand} cmd */
+  const pickedBy = (ctx, cmd) => Boolean(ctx.pick && cmd.info.nameWord && cmd.info.nameWord.dynamic && text(cmd.info.nameWord) === ctx.pick.word);
 
   // ---------- 呼び出し ----------
 
@@ -315,6 +325,7 @@
     const block = describe(ctx, { kind: 'do', start: p.start, end: Math.max(p.end, heredocEnd(p)), steps: ctx.now.tell.steps(p) }, p.start, Math.max(p.end, heredocEnd(p), p.start + 1));
     const c = p.cmds[0];
     if (!c || p.cmds.length > 1 || c.type !== 'simple') return block;
+    if (block.calls.some((x) => x.pick)) block.steps = [{ ...block.steps[0], text: `${C(ctx.pick.word)} の値と同じ名前の関数（${ctx.pick.names.map(C).join(' か ')}）を動かす`, kids: [] }];
     const info = ctx.now.tell.info(c);
     if (JUMPS[info.name] && !(info.name === 'exec' && !info.nested.length)) block.jump = JUMPS[info.name];
     if (c.redirs.length || block.warnings.length) return block;
@@ -377,7 +388,13 @@
         node.items.forEach((x, k) => {
           const all = x.patterns.some((w) => w.text === '*');
           const limit = node.items[k + 1] ? node.items[k + 1].start : node.end;
-          block.branches.push({ text: all ? 'どれにも合わないとき' : `${x.patterns.map((w) => C(w.text)).join(' か ')} のとき`, other: all, blocks: inner(x.body, limit), fall: x.end_ === ';&' ? 'next' : x.end_ === ';;&' ? 'more' : '' });
+          const outer = ctx.pick;
+          const names = x.patterns.map((w) => w.value).filter((n) => /^[\w-]+$/.test(n));
+          const made = (n) => new RegExp(`(?:^|[\\n;])\\s*(?:function\\s+)?${n}\\s*(?:\\(\\s*\\)|\\{)`).test(ctx.text);
+          if (node.word && names.length === x.patterns.length && names.every(made)) ctx.pick = { word: text(node.word), names };
+          const blocks = inner(x.body, limit);
+          ctx.pick = outer;
+          block.branches.push({ text: all ? 'どれにも合わないとき' : `${x.patterns.map((w) => C(w.text)).join(' か ')} のとき`, other: all, blocks, fall: x.end_ === ';&' ? 'next' : x.end_ === ';;&' ? 'more' : '' });
         });
         if (!block.branches.some((x) => x.other)) block.branches.push({ text: 'どれにも合わないとき', other: true, blocks: [] });
         return block;
