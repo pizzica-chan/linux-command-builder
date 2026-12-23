@@ -219,7 +219,7 @@
       build: I_BUILD,
       tag: { say: (x) => (x.args.length === 2 ? `イメージ ${x.arg(0)} に、別の名前 ${x.arg(1)} を付ける` : null), sum: 'イメージに、別の名前を付ける', args: '元のイメージ 新しい名前' },
       cp: { sum: 'コンテナと手元の間で、ファイルをコピーする', args: 'コピー元:path コピー先:path', opts: '-a --archive | 所有者などを保つ\n-L --follow-link | シンボリックリンクの先をコピーする', say: (x) => (x.args.length === 2 ? `${x.arg(0)} を ${x.arg(1)} へコピーする（: が付いているほうが、コンテナの中）` : null) },
-      inspect: { say: (x) => (x.args.length ? `${x.join(x.args)} の${x.has('-f') ? `情報を、${x.val('-f')} の形で` : '詳しい情報を、JSON で'}表示する` : null), sum: 'コンテナやイメージの詳しい情報を、JSON で表示する', args: '対象+', opts: '* -f --format =形 | {v} の形で表示する\n-s --size | 大きさも表示する' },
+      inspect: { say: (x) => (x.args.length ? `${x.join(x.args)} の${x.has('-f') ? `情報を、${x.val('-f')} の形で` : '詳しい情報を、JSON で'}表示する` : x.has('-f') ? `コンテナやイメージの情報を、${x.val('-f')} の形で表示する` : null), sum: 'コンテナやイメージの詳しい情報を、JSON で表示する', args: '対象+', opts: '* -f --format =形 | {v} の形で表示する\n-s --size | 大きさも表示する' },
       stats: { sum: 'コンテナが使っている CPU やメモリの量を表示し続ける（Ctrl+C で終わる）', args: 'コンテナ*', opts: '* --no-stream | 1 回だけ表示する\n* --format =形 | {v} の形で表示する\n-a --all | 止まっているものも表示する\n--no-trunc | 番号などを省略せずに表示する', say: (x) => (x.has('--no-stream') ? `${x.args.length ? `コンテナ ${x.join(x.args)}` : '動いているコンテナ'}が使っている CPU やメモリの量を 1 回だけ表示する` : null) },
       top: { say: (x) => (x.args.length ? `コンテナ ${x.arg(0)} の中で動いているプロセスを表示する` : null), sum: 'コンテナの中で動いているプロセスを表示する', args: 'コンテナ' },
       attach: { sum: '動いているコンテナに、画面をつなぐ', given: ['動いているコンテナ {1} に、画面をつなぐ'], args: 'コンテナ' },
@@ -272,6 +272,9 @@
   // local a=1 b のような、変数を決める並び
   const VARS = (x) => {
     const list = x.texts.map((w) => ({ w, m: /^([A-Za-z_]\w*)(\+?=)([\s\S]*)$/.exec(w.text) }));
+    // export "$key=$val" のように、名前が変数に入っているもの
+    const named = x.texts.length === 1 && /^"(\$(?:\w+|\{\w+\}))=([^"]*)"$/.exec(x.texts[0].text);
+    if (named) return `（名前は ${x.code(named[1])} に入っている）を${named[2] ? ` ${x.code(named[2])} ` : '空'}にする`;
     if (list.every((v) => !v.m)) return `${x.join(x.args)} を作る`;
     return list.map(({ w, m }) => (m ? `${x.code(m[1])} ${m[2] === '+=' ? 'に' : 'を'} ${m[3] && !/^\(\s*\)$/.test(m[3]) ? x.value(w, m[1].length + m[2].length) : '空'} ${m[2] === '+=' ? 'を足す' : 'にする'}`.replace(/([をに]) (?=[^\u0001])/, '$1').replace(/([^\u0002]) (?=にする$|を足す$)/, '$1') : `${x.code(w.text)} を作る`)).join('。');
   };
@@ -289,7 +292,7 @@
   add('history', { cat: 'shell', builtin: true, sum: 'これまでに打ったコマンドの一覧を表示する', given: ['これまでに打ったコマンドの、最後の {1} 件を表示する'], args: '件数?', opts: '* -c | 一覧をすべて消す\n* -d =番号 | {v} 番を消す\n-a | 新しく打った分を履歴のファイルに書き足す\n-r | 履歴のファイルを読み込む\n-w | 今の一覧を履歴のファイルに書き込む' });
   add('env', { cat: 'shell', style: 'posix', nest: 0, nestAssign: true, sum: '環境変数を表示する。または、環境変数を変えてコマンドを実行する', args: '変数=値:assign* 実行するコマンド:cmd', opts: '* -i --ignore-environment | 今の環境変数を使わずに始める\n* -u --unset =変数 | 変数 {v} を外す\n-C --chdir =場所:path | {v} に移ってから実行する\n-S --split-string =文字 | {v} を空白で分けて引数にする\n-0 --null | 改行の代わりに、ヌル文字で区切って表示する\n-v --debug | していることを詳しく表示する', say: (x) => (x.nested ? '環境変数を変えて、次のコマンドを実行する' : '環境変数の一覧を表示する') });
   add('printenv', { cat: 'shell', sum: '環境変数を表示する', args: '変数*', opts: '-0 --null | 改行の代わりに、ヌル文字で区切って表示する' });
-  add('read', { cat: 'shell', builtin: true, sum: '1 行読んで、変数に入れる', args: '変数*', opts: '* -r | \\ を、特別な意味のない文字として読む\n* -p =文 | 読む前に {v} を表示する\n* -s | 打った文字を画面に出さない（パスワードなど）\n* -t =秒数:num | {v} 秒待っても入力がなければ、失敗とする\n-a =配列 | 単語ごとに分けて、配列 {v} に入れる\n-n =文字数:num | {v} 文字読んだら、改行を待たずに終わる\n-d =区切り | 改行の代わりに、{v} まで読む\n-u =番号:num | ファイルディスクリプター {v} から読む', say: (x) => { const used = x.args.filter((a) => a !== x.code('_')); const to = x.has('-a') ? `配列 ${x.val('-a')}` : `変数 ${x.args.length ? x.join(used.length ? used : x.args) : x.code('REPLY')}`; return `${x.has('-p') ? `${x.val('-p')} と表示し、` : ''}${x.from ? `${x.from} から ` : x.stdin ? '受け取ったものから ' : '入力を '}1 行読んで、${to} に入れる${x.has('-s') ? '（打った文字は画面に出さない）' : ''}`; } });
+  add('read', { cat: 'shell', builtin: true, sum: '1 行読んで、変数に入れる', args: '変数*', opts: '* -r | \\ を、特別な意味のない文字として読む\n* -p =文 | 読む前に {v} を表示する\n* -s | 打った文字を画面に出さない（パスワードなど）\n* -t =秒数:num | {v} 秒待っても入力がなければ、失敗とする\n-a =配列 | 単語ごとに分けて、配列 {v} に入れる\n-n =文字数:num | {v} 文字読んだら、改行を待たずに終わる\n-d =区切り | 改行の代わりに、{v} まで読む\n-u =番号:num | ファイルディスクリプター {v} から読む', say: (x) => { const used = x.args.filter((a) => a !== x.code('_')); const to = x.has('-a') ? `配列 ${x.val('-a')}` : `変数 ${x.args.length ? x.join(used.length ? used : x.args) : x.code('REPLY')}`; return `${x.has('-p') ? `${x.val('-p')} と表示し、` : ''}${x.from ? `${x.from} から ` : x.here ? `文字 ${x.here} を` : x.stdin ? '受け取ったものから ' : '入力を '}${x.here && !x.from ? '' : '1 行'}読んで、${x.set('IFS') ? `${x.code(x.set('IFS'))} で区切り、` : ''}${to} に入れる${x.has('-s') ? '（打った文字は画面に出さない）' : ''}`; } });
   add('test', { cat: 'shell', style: 'test', sum: '条件が成り立つかを調べる', args: '', noman: true, opts: '', say: () => '条件が成り立つかを調べる' });
   add('[', { cat: 'shell', style: 'test', sum: '条件が成り立つかを調べる', args: '', noman: true, opts: '', say: () => '条件が成り立つかを調べる' });
   add('exit', { cat: 'shell', builtin: true, sum: 'シェルやスクリプトを終える', args: '終了コード?', opts: '', say: (x) => { const n = x.rawArg(0) || ''; return `スクリプトを終える${n === '0' ? '（0 は成功を表す）' : /^\d+$/.test(n) ? `（失敗を表す ${x.arg(0)} を返す）` : n ? `（結果として ${x.arg(0)} を返す）` : ''}`; } });

@@ -386,6 +386,8 @@
       }
       case 'case': {
         const block = files({ kind: 'if', branches: [], test: [], question: `${node.word ? C(node.word.text) : '値'} がどれに合うか` });
+        // getopts で受け取ったオプションを見分けるとき
+        const opt = node.word && new RegExp(`\\bgetopts\\s+\\S+\\s+${node.word.text.replace(/[^\w]/g, '')}\\b`).test(ctx.text);
         node.items.forEach((x, k) => {
           const all = x.patterns.some((w) => w.text === '*');
           const limit = node.items[k + 1] ? node.items[k + 1].start : node.end;
@@ -395,7 +397,7 @@
           if (node.word && names.length === x.patterns.length && names.every(made)) ctx.pick = { word: text(node.word), names };
           const blocks = inner(x.body, limit);
           ctx.pick = outer;
-          block.branches.push({ text: all ? 'どれにも合わないとき' : `${x.patterns.map((w) => C(w.text)).join(' か ')} のとき`, other: all, blocks, fall: x.end_ === ';&' ? 'next' : x.end_ === ';;&' ? 'more' : '' });
+          block.branches.push({ text: all ? 'どれにも合わないとき' : (opt && x.patterns.length === 1 && { '\\?': '知らないオプションのとき', '?': '知らないオプションのとき', ':': '値が足りないとき' }[x.patterns[0].value === '?' ? '?' : x.patterns[0].text]) || `${x.patterns.map((w) => C(w.text)).join(' か ')} のとき`, other: all, blocks, fall: x.end_ === ';&' ? 'next' : x.end_ === ';;&' ? 'more' : '' });
         });
         if (!block.branches.some((x) => x.other)) block.branches.push({ text: 'どれにも合わないとき', other: true, blocks: [] });
         return block;

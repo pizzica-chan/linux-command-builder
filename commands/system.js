@@ -178,6 +178,7 @@
   add('nohup', { cat: 'process', sum: 'ログアウトしても終わらないようにして、コマンドを実行する', style: 'posix', nest: 0, args: '実行するコマンド:cmd', opts: '', say: () => 'ログアウトしても終わらないようにして、次のコマンドを実行する（出力先が端末なら、nohup.out に書き足す）' });
   add('nice', { cat: 'process', sum: '優先度を変えて、コマンドを実行する', style: 'posix', nest: 0, args: '実行するコマンド:cmd', opts: '* -n --adjustment =値:num | 優先度の値に {v} を足す（指定しないと 10。大きいほど、ほかのプロセスに譲る）' });
   add('ionice', { cat: 'process', sum: 'ディスクの読み書きの優先度を変えて、コマンドを実行する', style: 'posix', nest: 0, args: '実行するコマンド:cmd', opts: '* -c --class =種類{0:指定なし;1:最優先;2:できるだけ;3:ほかが使っていないときだけ} | 優先度の種類を {v} にする\n* -n --classdata =値:num | 種類の中での優先度を {v} にする（0 から 7。小さいほど優先）\n-p --pid =番号 | コマンドを実行する代わりに、動いているプロセス {v} の優先度を変える', say: (x) => (x.has('-p') ? `動いているプロセス ${x.val('-p')} の、ディスクの読み書きの優先度を${x.has('-c', '-n') ? '変える' : '表示する'}` : null) });
+  add('gosu su-exec', { cat: 'user', noman: true, sum: 'ユーザーを変えて、コマンドを実行する（コンテナの中でよく使う）', style: 'posix', nest: 1, args: 'ユーザー 実行するコマンド:cmd', opts: '', say: (x) => (x.args.length ? `ユーザー ${x.arg(0)} として、次のコマンドを実行する` : null) });
   add('setpriv', { cat: 'user', sum: 'ユーザーや権限を変えて、コマンドを実行する', style: 'posix', nest: 0, args: '実行するコマンド:cmd', opts: '* --reuid =ユーザー | ユーザーを {v} にする\n* --regid =グループ | グループを {v} にする\n--ruid =ユーザー | 実ユーザーだけを {v} にする\n--euid =ユーザー | 実効ユーザーだけを {v} にする\n--rgid =グループ | 実グループだけを {v} にする\n--egid =グループ | 実効グループだけを {v} にする\n* --clear-groups | ほかに入っているグループをすべて外す\n--groups =グループ | ほかに入るグループを {v} にする\n* --init-groups | ほかに入るグループを、そのユーザーの設定に合わせる\n--keep-groups | ほかに入っているグループをそのままにする\n--inh-caps =権限 | 引き継ぐ特別な権限（capability）を {v} のとおりに変える（+名前 で足し、-名前 で外す）\n--ambient-caps =権限 | 自動で引き継がれる特別な権限を {v} のとおりに変える\n--bounding-set =権限 | 持てる特別な権限の範囲を {v} のとおりに変える\n--no-new-privs | setuid などで、今より強い権限を持てないようにする\n--reset-env | TERM 以外の環境変数を消して、HOME などをユーザーに合わせて決め直す\n--pdeathsig =シグナル | 親が終わったときに {v} を受け取るようにする（keep は今のまま、clear は受け取らない）\n--securebits =設定 | 権限の細かい扱い（securebits）を {v} のとおりに変える\n--selinux-label =ラベル | SELinux のラベル {v} で動かす\n--apparmor-profile =名前 | AppArmor のプロファイル {v} で動かす\n-d --dump | 今の権限を表示する\n--list-caps | 特別な権限の一覧を表示する', say: (x) => (x.has('-d') ? '今の権限を表示する' : x.nested ? `${x.has('--reuid') ? `ユーザー ${x.val('--reuid')} として` : 'ユーザーや権限を変えて'}、次のコマンドを実行する` : null) });
   add('timeout', {
     cat: 'process',
@@ -368,7 +369,7 @@
       const what = x.args.length ? `サービス ${x.join(x.args)} ` : '';
       const now = x.has('--now') ? (x.sub.name === 'enable' ? '。今すぐ起動もする' : x.sub.name === 'disable' ? '。今すぐ停止もする' : '') : '';
       const p = /^(今の状態|設定|失敗した|必要と|プロセス)/.test(x.sub.sum) ? 'の' : /^(動いているか|自動で起動する設定か|失敗しているか)/.test(x.sub.sum) ? 'が' : 'を';
-      return `${what ? `${what}${p}、` : ''}${x.sub.sum}${now}`.replace('の、', 'の').replace('を、起動', 'を起動').replace('を、停止する', 'を停止する').replace('が、', 'が').replace(/（今は起動しない）(?=。今すぐ)|（今は止めない）(?=。今すぐ)/, '');
+      return `${what ? `${what}${p}、` : ''}${x.sub.sum}${now}`.replace(/を、(止めずに|できれば止めずに)、?設定を/, 'に、$1設定を').replace('の、', 'の').replace('を、起動', 'を起動').replace('を、停止する', 'を停止する').replace('が、', 'が').replace(/（今は起動しない）(?=。今すぐ)|（今は止めない）(?=。今すぐ)/, '');
     },
   });
   add('journalctl', {
@@ -581,7 +582,7 @@
   add('whoami', { cat: 'user', sum: '今のユーザーの名前を表示する', args: '', opts: '' });
   add('who', { cat: 'user', sum: '今ログインしている人の一覧を表示する', args: 'ファイル:path*', opts: '* -b --boot | 最後に起動した日時を表示する\n-H --heading | 見出しを付ける\n-a --all | いろいろな情報をすべて表示する\n-r --runlevel | 今のランレベルを表示する\n-q --count | 名前と人数だけを表示する' });
   add('w', { cat: 'user', sum: 'ログインしている人と、その人が何を動かしているかを表示する', args: 'ユーザー?', opts: '-h --no-header | 見出しを表示しない\n-s --short | 短い形で表示する\n-i --ip-addr | ホスト名の代わりに IP アドレスを表示する' });
-  add('last', { cat: 'user', sum: 'ログインとログアウトの記録を新しい順に表示する', args: 'ユーザーか端末*', num: '{v} 行まで表示する', opts: '* -n --limit =行数:num | {v} 行まで表示する\n-x --system | 電源を切った記録なども表示する\n-F --fulltimes | 日時を省略せずに表示する\n-i --ip | ホスト名の代わりに IP アドレスを表示する\n-a --hostlast | ホスト名を最後の列に表示する\n-f --file =ファイル:path | {v} の記録を読む' });
+  add('last', { say: (x) => (x.has('-n') || x.num ? `${x.args.length ? `${x.join(x.args)} の、` : ''}ログインとログアウトの記録を、新しい順に ${x.has('-n') ? x.val('-n') : x.num} 行まで表示する` : x.args.length ? `${x.join(x.args)} の、ログインとログアウトの記録を新しい順に表示する` : null), cat: 'user', sum: 'ログインとログアウトの記録を新しい順に表示する', args: 'ユーザーか端末*', num: '{v} 行まで表示する', opts: '* -n --limit =行数:num | {v} 行まで表示する\n-x --system | 電源を切った記録なども表示する\n-F --fulltimes | 日時を省略せずに表示する\n-i --ip | ホスト名の代わりに IP アドレスを表示する\n-a --hostlast | ホスト名を最後の列に表示する\n-f --file =ファイル:path | {v} の記録を読む' });
   add('setfacl', { cat: 'user', sum: 'ファイルに、細かい権限（ACL）を付ける', args: 'ファイル:path+', opts: '* -m --modify =権限 | {v}（u:名前:rwx の形）の権限を加えるか、変える\n* -x --remove =権限 | {v} の権限を消す\n* -b --remove-all | 加えた権限をすべて消す\n* -R --recursive | ディレクトリの中身も、すべてたどって変える\n-d --default | 中に新しく作るファイルに受け継がせる権限を対象にする', say: (x) => {
     if (!x.args.length) return null;
     const files = x.join(x.args);

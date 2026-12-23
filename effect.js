@@ -54,6 +54,8 @@
   // MySQL のほかでは、\ は文字列の終わりを打ち消さず、# はコメントにならない
   const MYSQL_SKIP = [/'(?:[^'\\]|\\.|'')*'|"(?:[^"\\]|\\.|"")*"|`[^`]*`/g, /\/\*(?!!)[\s\S]*?\*\/|--\s[^\n]*|#[^\n]*/g];
   const SQL_SKIP = [/'(?:[^']|'')*'|"(?:[^"]|"")*"/g, /\/\*[\s\S]*?\*\/|--[^\n]*/g];
+  // 変数などが入っているときは、変更があると分かるものだけを決める
+  const sure = (e, loose) => (loose && e.level !== 'change' ? maybe('実行する SQL による') : e);
   function sqlEffect(sql, mysql) {
     // 文字列とコメントの中の ; や語を文の区切りや命令と間違えない
     const [text, comment] = mysql ? MYSQL_SKIP : SQL_SKIP;
@@ -272,6 +274,7 @@
     sshfs: () => change('手元のディレクトリに、離れたマシンの場所をつなげる'),
     compgen: () => READ,
     setpriv: (x) => (x.nested ? PASS : READ),
+    gosu: (x) => (x.nested ? PASS : READ),
     sshpass: (x) => (x.nested ? PASS : READ),
     builtin: (x) => (x.nested ? PASS : READ),
     setsid: (x) => (x.nested ? PASS : READ),
@@ -502,8 +505,8 @@ return sedEffect(code);
     mysql: (x) => {
       if (x.has('-V')) return READ;
       const list = x.raws('-e');
-      if (!list.length && x.doc !== undefined) return sqlEffect(x.doc, true);
-      return list.length && !x.loose('-e') ? sqlEffect(list.join(';'), true) : maybe('実行する SQL による');
+      if (!list.length && x.doc !== undefined) return sure(sqlEffect(x.doc, true), x.docLoose);
+      return list.length ? sure(sqlEffect(list.join(';'), true), x.loose('-e')) : maybe('実行する SQL による');
     },
     mysqldump: (x) => toFile(x.has('-r') && writes(x.val('-r'), x.raw('-r'))),
     'redis-cli': (x) => redisEffect(x, 'Redis'),
@@ -513,9 +516,10 @@ return sedEffect(code);
       const out = x.has('-o') && writes(x.val('-o'), x.raw('-o'));
       const list = x.raws('-c');
       if (x.has('-l', '-V') && !list.length) return toFile(out);
-      if (!x.has('-f') && !list.length && x.doc !== undefined) list.push(x.doc);
-      if (x.has('-f') || !list.length || x.loose('-c')) return maybe('実行する SQL による');
-      return worst(list.map(psqlEffect).concat(out ? change(out) : READ));
+      const doc = !x.has('-f') && !list.length && x.doc !== undefined;
+      if (doc) list.push(x.doc);
+      if (x.has('-f') || !list.length) return maybe('実行する SQL による');
+      return worst([sure(worst(list.map(psqlEffect)), doc ? x.docLoose : x.loose('-c')), out ? change(out) : READ]);
     },
     pg_dump: (x) => toFile(x.has('-f') && writes(x.val('-f'), x.raw('-f'))),
     pg_dumpall: (x) => toFile(x.has('-f') && writes(x.val('-f'), x.raw('-f'))),
@@ -523,12 +527,15 @@ return sedEffect(code);
     sqlite3: (x) => {
       const list = [...x.raws('-cmd'), ...x.args.slice(1)];
       if (x.has('-version')) return READ;
-      if (!list.length && x.doc !== undefined) list.push(x.doc);
-      if (x.has('-init') || !list.length || x.loose('-cmd', 'SQL')) return x.has('-readonly') ? READ : maybe('実行する SQL による');
-      const e = worst(list.map(liteEffect));
+      const doc = !list.length && x.doc !== undefined;
+      if (doc) list.push(x.doc);
+      if (x.has('-init') || !list.length) return x.has('-readonly') ? READ : maybe('実行する SQL による');
+      const loose = doc ? x.docLoose : x.loose('-cmd', 'SQL');
+      if (loose && x.has('-readonly')) return READ;
+      const e = sure(worst(list.map(liteEffect)), loose);
       return x.has('-readonly') && e.level === 'change' && !/ファイル/.test(e.what.join('')) ? READ : e;
     },
-    sqlplus: (x) => (x.has('-V', '-H') ? READ : x.doc !== undefined && !x.args.some((a) => a[0] === '@') ? plusEffect(x.doc) : maybe('実行する SQL による')),
+    sqlplus: (x) => (x.has('-V', '-H') ? READ : x.doc !== undefined && !x.args.some((a) => a[0] === '@') ? sure(plusEffect(x.doc), x.docLoose) : maybe('実行する SQL による')),
     exp: change('書き出したファイルを作る'),
     imp: change('データベースにデータを入れる'),
     sqlldr: change('データベースにデータを入れる'),
@@ -587,8 +594,8 @@ return sedEffect(code);
 
   const ORDER = { read: 0, shell: 1, maybe: 2, change: 3 };
 
-  // ヒアドキュメントの中身。変数などが入っていて決まらないときと、ないときは undefined
-  const docOf = (node) => { const r = node.redirs.find((x) => /^<<-?$/.test(x.op) && x.body); return r && (r.target.quoted || !/[$`]/.test(r.body.text)) ? r.body.text : undefined; };
+  // ヒアドキュメント
+  const docIn = (node) => node.redirs.find((x) => /^<<-?$/.test(x.op) && x.body);
 
   // 規則に渡すもの。args と raw は引用符を外した値。val と arg は説明の文に入れる形
   function helper(cmd) {
@@ -616,7 +623,9 @@ return sedEffect(code);
       nested: info.nested.length > 0,
       signal: info.signal,
       piped: Boolean(cmd.prev),
-      doc: docOf(node),
+      // ヒアドキュメントの中身（ないときは undefined）と、その中に、値に置き換わる変数などがあるか
+      doc: docIn(node) ? docIn(node).body.text : undefined,
+      docLoose: Boolean(docIn(node) && !docIn(node).target.quoted && /[$`]/.test(docIn(node).body.text)),
       redirected: node.redirs.some((r) => /^(?:>|>>|&>|&>>|>\|)$/.test(r.op) && r.fd !== 2),
     };
   }

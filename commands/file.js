@@ -46,8 +46,9 @@
       const extra = [];
       if (x.has('-a', '-A')) extra.push('隠しファイルも含めて');
       if (x.has('-l', '-n', '-g', '-o', '--full-time')) extra.push('権限や大きさなどの詳しい情報付きで');
-      const order = x.has('-t') ? '更新日時の順' : x.has('-S') ? '大きさの順' : '';
-      if (order) extra.push(`${order}${x.has('-r') ? '（逆順）' : ''}に`);
+      const back = x.has('-r');
+      const order = x.has('-t') ? (back ? '更新日時の古い順に' : '更新日時の新しい順に') : x.has('-S') ? (back ? '小さい順に' : '大きい順に') : '';
+      if (order) extra.push(order);
       return `${where}${what}を、${extra.join('、')}${extra.length ? '' : ''}表示する`.replace('を、表示', 'を表示');
     },
   });
@@ -125,7 +126,7 @@
       --no-preserve-root | / も特別扱いせずに消す
       --preserve-root [=all] | / を消さない（はじめからこの動き）
     `,
-    say: (x) => `${x.join(x.args) || (x.stdin ? '受け取った名前のもの' : '指定したもの')} を${x.has('-r') ? '、ディレクトリなら中身ごと' : ''}${x.has('-f') ? '、確認せずに' : ''}消す（元に戻せない）`,
+    say: (x) => `${x.join(x.args) || (x.stdin || x.passed ? '受け取った名前のもの' : '指定したもの')} を${x.has('-r') ? '、ディレクトリなら中身ごと' : ''}${x.has('-f') ? '、確認せずに' : ''}消す（元に戻せない）`,
   });
 
   add('mkdir', {
@@ -600,10 +601,10 @@
       --force-local | 名前に : があっても、別のマシンの場所とみなさない
     `,
     say: (x) => {
-      const f = x.val('-f') || (x.has('-c') ? '標準出力' : '標準入力のアーカイブ');
+      const f = x.raw('-f') === '-' ? '標準入力から受け取ったアーカイブ' : x.val('-f') || (x.has('-c') ? '標準出力' : '標準入力のアーカイブ');
       const zip = x.has('-z') ? 'gzip で' : x.has('-j') ? 'bzip2 で' : x.has('-J') ? 'xz で' : x.has('--zstd') ? 'zstd で' : x.has('-a') ? 'ファイル名に合わせた方式で' : '';
       const dir = x.val('-C');
-      if (x.has('-c')) return `${dir ? `${dir} に移ってから、` : ''}${x.join(x.args) || 'ファイル'} を ${f} にまとめる${zip ? `（${zip}圧縮する）` : '（圧縮はしない）'}`;
+      if (x.has('-c')) return `${dir ? `${dir} に移ってから、` : ''}${x.join(x.args) || 'ファイル'} を ${x.raw('-f') === '-' || !x.has('-f') ? '1 つにまとめて、標準出力に出す' : `${f} にまとめる`}${zip ? `（${zip}圧縮する）` : '（圧縮はしない）'}`;
       if (x.has('-x')) return `${f} の中身${x.args.length ? `のうち ${x.join(x.args)}` : ''} を${dir || '今いるディレクトリ'} に取り出す（同じ名前のファイルは${x.has('-k', '--skip-old-files') ? '上書きしない' : x.has('--keep-newer-files') ? '、古いものだけ置き換える' : '置き換える'}）`;
       if (x.has('-t')) return `${f} の中身の一覧を表示する（取り出さない）`;
       if (x.has('-r', '-u')) return `${f} の最後に、${x.join(x.args) || 'ファイル'} を加える`;

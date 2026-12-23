@@ -207,7 +207,7 @@
     say: (x) => (x.has('-R') ? `known_hosts に記録した、${x.val('-R')} の鍵を消す` : x.has('-l') ? `${x.val('-f') || '鍵'} の指紋を表示する` : x.has('-p') ? `${x.val('-f') || '秘密鍵'} のパスフレーズを変える` : x.has('-y') ? '秘密鍵から、公開鍵を作って表示する' : null),
   });
   add('ssh-copy-id', { say: (x) => (x.args.length ? `公開鍵${x.val('-i') ? ` ${x.val('-i')} ` : ''}を ${x.arg(0)} に登録する（次からパスワードなしでつなげる）` : null), cat: 'net', sum: '自分の公開鍵を別のマシンに登録する（次からパスワードなしでつなげる）', args: 'つなぐ先:host', opts: '* -i [=鍵:path] | 公開鍵 {v} を登録する\n* -p =ポート:num | ポート {v} につなぐ\n-f | もう登録してあるかを確かめない\n-n | 実際には登録せず、登録するはずの鍵を表示する\n-o =設定 | ssh の設定 {v} を指定する', valueNext: ['-i'] });
-  add('ssh-add', { cat: 'net', sum: '秘密鍵を、認証エージェント（鍵を覚えておくもの）に登録する', given: ['秘密鍵 {*} を、認証エージェント（鍵を覚えておくもの）に登録する'], args: '鍵:path*', opts: '* -l | 登録してある鍵の指紋を表示する\n* -d | 登録から外す\n* -D | すべての鍵を登録から外す\n-L | 登録してある公開鍵を表示する\n-t =時間 | {v} たったら登録から外す' });
+  add('ssh-add', { say: (x) => (x.rawArg(0) === '-' ? `${x.input}受け取った秘密鍵を、認証エージェント（鍵を覚えておくもの）に登録する` : null), cat: 'net', sum: '秘密鍵を、認証エージェント（鍵を覚えておくもの）に登録する', given: ['秘密鍵 {*} を、認証エージェント（鍵を覚えておくもの）に登録する'], args: '鍵:path*', opts: '* -l | 登録してある鍵の指紋を表示する\n* -d | 登録から外す\n* -D | すべての鍵を登録から外す\n-L | 登録してある公開鍵を表示する\n-t =時間 | {v} たったら登録から外す' });
 
   add('rsync', {
     cat: 'net',
@@ -530,8 +530,29 @@
       -X --delete-chain | 空のチェーンを消す
       -Z --zero | 数えた量を 0 に戻す
   `;
-  add('iptables', { cat: 'net', sum: 'Linux のファイアウォール（通信を通すか止めるかの決まり）を操作する', args: '番号など:raw*', opts: IPT, extraOpts: { '--dport': '送り先のポートが {v} のものを対象にする', '--sport': '送り元のポートが {v} のものを対象にする', '--state': '接続の状態が {v} のものを対象にする', '--ctstate': '接続の状態が {v} のものを対象にする', '--dports': '送り先のポートが {v} のどれかのものを対象にする' } });
-  add('ip6tables', { cat: 'net', man: 'iptables', sum: 'Linux の IPv6 のファイアウォールを操作する', args: '番号など:raw*', opts: IPT, extraOpts: { '--dport': '送り先のポートが {v} のものを対象にする', '--sport': '送り元のポートが {v} のものを対象にする' } });
+  // よく使う形の文。細かい条件があるときは、オプションの説明に任せる
+  const ruleSay = (/** @type {any} */ x) => {
+    const CH = { INPUT: 'このマシンに入る通信', OUTPUT: 'このマシンから出る通信', FORWARD: 'このマシンを通り抜ける通信' };
+    const ACT = { ACCEPT: '通す', DROP: '返事をせずに捨てる', REJECT: '断ったことを知らせて捨てる', LOG: '記録する' };
+    if (x.has('-L', '-S')) return `ファイアウォールの決まりの一覧を表示する`;
+    if (x.has('-F')) return `ファイアウォールの決まりを、すべて消す`;
+    if (x.has('-t') && x.raw('-t') !== 'filter') return null;
+    if (x.has('-P')) { const act = ACT[x.rawArg(0)]; const ch = CH[x.raw('-P')]; return act && ch ? `${ch}のうち、どの決まりにも合わないものを${act}` : null; }
+    const op = ['-A', '-I', '-D'].find((k) => x.has(k));
+    const ch = op && CH[x.raw(op)];
+    const act = ACT[x.raw('-j')];
+    if (!ch || !act) return null;
+    const from = [x.has('-s') && `${x.val('-s')} から`, x.has('-d') && `${x.val('-d')} へ`].filter(Boolean).join('');
+    const port = x.has('--dport') ? `ポート ${x.val('--dport')} ` : '';
+    const what = `${ch}のうち、${from ? `${from}の` : ''}${from && port ? '、' : ''}${port ? `${port}へのもの` : from ? 'もの' : ''}`;
+    const state = x.raw('--state') || x.raw('--ctstate');
+    const more = [state && (/^(?:ESTABLISHED|RELATED)(?:,(?:ESTABLISHED|RELATED))?$/.test(state) ? `すでに始まっているやり取りの続き（${state}）` : `接続の状態が ${x.code(state)}`), x.has('-i') && (x.raw('-i') === 'lo' ? 'このマシンの中だけの通信（lo）' : `${x.val('-i')} から入るもの`), x.has('-o') && (x.raw('-o') === 'lo' ? 'このマシンの中だけの通信（lo）' : `${x.val('-o')} から出るもの`)].filter(Boolean);
+    const main = from || port ? what : ch;
+    const text = more.length ? `${main}${from || port ? '（' : 'のうち、'}${more.join('で、')}${from || port ? '）' : ''}${state && !/続き/.test(more[0]) && !(from || port) && more.length === 1 ? 'のもの' : ''}` : main;
+    return op === '-D' ? `${text}を${act}決まりを消す` : `${text}を${act}（決まりを${op === '-A' ? '最後に加える' : '最初に入れる'}）`;
+  };
+  add('iptables', { say: ruleSay, cat: 'net', sum: 'Linux のファイアウォール（通信を通すか止めるかの決まり）を操作する', args: '番号など:raw*', opts: IPT, extraOpts: { '--dport': '送り先のポートが {v} のものを対象にする', '--sport': '送り元のポートが {v} のものを対象にする', '--state': '接続の状態が {v} のものを対象にする', '--ctstate': '接続の状態が {v} のものを対象にする', '--dports': '送り先のポートが {v} のどれかのものを対象にする' } });
+  add('ip6tables', { say: ruleSay, cat: 'net', man: 'iptables', sum: 'Linux の IPv6 のファイアウォールを操作する', args: '番号など:raw*', opts: IPT, extraOpts: { '--dport': '送り先のポートが {v} のものを対象にする', '--sport': '送り元のポートが {v} のものを対象にする' } });
   add('whois', { cat: 'net', sum: 'ドメインや IP アドレスの登録の情報を調べる', given: ['{*} の登録の情報を調べる'], args: '調べるもの+', opts: '-h =サーバー:host | {v} に問い合わせる' });
 
   add('mail mailx', { cat: 'net', noman: true, sum: 'メールを送る。または、このマシンに届いたメールを読む', args: '宛先*', opts: '* -s =件名 | 件名を {v} にする\n* -c =宛先 | 写しを {v} にも送る\n-b =宛先 | ほかの人に見えない写しを {v} に送る\n-u =ユーザー | ユーザー {v} に届いたメールを読む\n-a =内容 | ヘッダーを加える。版によってはファイルを付ける', say: (x) => (x.args.length ? `${x.input}受け取った文を ${x.join(x.args)} にメールで送る${x.has('-s') ? `（件名は ${x.val('-s')}）` : ''}` : null) });

@@ -90,6 +90,108 @@
   });
 
   // Valkey は Redis から分かれたもので、使い方はほとんど同じ
+  // 命令ごとの文。{1} は 1 つ目の引数、{*} は引数のすべて、{+} は 2 つ目からあとのすべて
+  const REDIS_SAY = {
+    get: 'キー {1} の値を表示する',
+    mget: 'キー {*} の値を表示する',
+    set: 'キー {1} に {2} を入れる',
+    mset: 'いくつものキーに、値をまとめて入れる',
+    setnx: 'キー {1} がまだなければ、{2} を入れる',
+    setex: 'キー {1} に {3} を入れ、{2} 秒後に消えるようにする',
+    getset: 'キー {1} に {2} を入れ、前の値を表示する',
+    getdel: 'キー {1} の値を表示して、キーを消す',
+    append: 'キー {1} の値の後ろに {2} を加える',
+    strlen: 'キー {1} の値の長さを表示する',
+    incr: 'キー {1} の数を 1 増やす',
+    decr: 'キー {1} の数を 1 減らす',
+    incrby: 'キー {1} の数を {2} 増やす',
+    decrby: 'キー {1} の数を {2} 減らす',
+    del: 'キー {*} を消す',
+    unlink: 'キー {*} を消す（中身はあとから片付ける）',
+    exists: 'キー {*} があるかを調べる',
+    type: 'キー {1} に入っている値の種類を表示する',
+    ttl: 'キー {1} が消えるまでの秒数を表示する',
+    pttl: 'キー {1} が消えるまでの時間をミリ秒で表示する',
+    expire: 'キー {1} を {2} 秒後に消えるようにする',
+    persist: 'キー {1} を、時間がたっても消えないようにする',
+    rename: 'キー {1} の名前を {2} に変える',
+    keys: '{1} に合うキーをすべて表示する',
+    scan: 'キーの一覧を少しずつ表示する',
+    dbsize: 'キーの数を表示する',
+    randomkey: 'キーを 1 つ、でたらめに選んで表示する',
+    flushdb: '今のデータベースのキーをすべて消す',
+    flushall: 'すべてのデータベースのキーをすべて消す',
+    hget: 'ハッシュ {1} の項目 {2} の値を表示する',
+    hgetall: 'ハッシュ {1} の、すべての項目と値を表示する',
+    hset: 'ハッシュ {1} の項目に、値を入れる',
+    hdel: 'ハッシュ {1} から、項目 {+} を消す',
+    hkeys: 'ハッシュ {1} の、項目の一覧を表示する',
+    hvals: 'ハッシュ {1} の、値の一覧を表示する',
+    hlen: 'ハッシュ {1} の、項目の数を表示する',
+    hexists: 'ハッシュ {1} に、項目 {2} があるかを調べる',
+    hincrby: 'ハッシュ {1} の項目 {2} の数を {3} 増やす',
+    lpush: 'リスト {1} の先頭に、{+} を加える',
+    rpush: 'リスト {1} の最後に、{+} を加える',
+    lpop: 'リスト {1} の先頭から取り出す（リストからは消える）',
+    rpop: 'リスト {1} の最後から取り出す（リストからは消える）',
+    lrange: 'リスト {1} の、{2} 番から {3} 番までを表示する（0 が先頭、-1 が最後）',
+    llen: 'リスト {1} の要素の数を表示する',
+    sadd: 'セット {1} に、{+} を加える',
+    srem: 'セット {1} から、{+} を消す',
+    smembers: 'セット {1} の要素をすべて表示する',
+    scard: 'セット {1} の要素の数を表示する',
+    sismember: 'セット {1} に、{2} があるかを調べる',
+    zadd: '点数で並ぶセット {1} に、点数と要素を加える',
+    zrange: '点数で並ぶセット {1} の、{2} 番から {3} 番までを表示する（0 が先頭、-1 が最後）',
+    zrem: '点数で並ぶセット {1} から、{+} を消す',
+    zcard: '点数で並ぶセット {1} の要素の数を表示する',
+    zscore: '点数で並ぶセット {1} の、要素 {2} の点数を表示する',
+    ping: '返事があるかを調べる',
+    info: 'サーバーの情報を表示する',
+    monitor: 'サーバーが受け取った命令を、すべて表示し続ける',
+    subscribe: 'チャンネル {*} に送られたメッセージを、受け取り続ける',
+    publish: 'チャンネル {1} に {2} を送る',
+    save: 'データをファイルに保存する（終わるまで、ほかの処理は待たされる）',
+    bgsave: 'データを裏でファイルに保存する',
+    lastsave: '最後にファイルに保存した日時を表示する',
+    shutdown: 'サーバーを止める',
+    role: 'サーバーの役割（元か、写しか）を表示する',
+    'config get': '設定 {1} の値を表示する',
+    'config set': '設定 {1} を {2} に変える',
+    'config rewrite': '今の設定を、設定ファイルに書き込む',
+    'config resetstat': '数えた回数などを 0 に戻す',
+    'client list': 'つないでいる相手の一覧を表示する',
+    'slowlog get': '時間のかかった命令の記録を表示する',
+    'slowlog len': '時間のかかった命令の記録の数を表示する',
+    'slowlog reset': '時間のかかった命令の記録を消す',
+    'memory usage': 'キー {1} が使っているメモリの量を表示する',
+    'object encoding': 'キー {1} の、中での持ち方を表示する',
+    'cluster info': 'クラスターの状態を表示する',
+    'cluster nodes': 'クラスターのマシンの一覧を表示する',
+  };
+  // redis-cli の引数に書いた命令を文にする。引数の数が文と合わないときは null
+  const redisSay = (/** @type {any} */ x) => {
+    const one = (x.rawArg(0) || '').toLowerCase();
+    const two = `${one} ${(x.rawArg(1) || '').toLowerCase()}`;
+    const key = REDIS_SAY[two] ? two : one;
+    const text = Object.prototype.hasOwnProperty.call(REDIS_SAY, key) ? REDIS_SAY[key] : '';
+    const rest = x.args.slice(key === two ? 2 : 1);
+    if (!text || rest.some((/** @type {string} */ a) => a === undefined)) return null;
+    if (!rest.length && x.passed && /^キー \{[1*]\} /.test(text)) return `受け取った${text.replace(/ \{[1*]\} /, '')}`;
+    const holes = text.match(/\{.\}/g) || [];
+    const need = holes.some((h) => h === '{+}') ? 2 : holes.length;
+    if (rest.length < need) return null;
+    // あとに付ける指定を文に出していないときは、付けたことだけを書く
+    const known = holes.some((h) => /[*+]/.test(h)) || /まとめて|ハッシュ \{1\} の項目に|点数と要素/.test(text);
+    if (key === 'set' && rest.length > 2) {
+      const opt = x.texts.slice(3).map((/** @type {ShellWord} */ w) => w.value.toUpperCase());
+      const ex = /^(?:EX|PX)$/.test(opt[0]) && rest[3] ? `、${rest[3]} ${opt[0] === 'EX' ? '秒' : 'ミリ秒'}後に消えるようにする` : '';
+      const nx = opt.includes('NX') ? '（まだキーがないときだけ）' : opt.includes('XX') ? '（もうキーがあるときだけ）' : '';
+      return `キー ${rest[0]} に ${rest[1]} を入れ${ex || 'る'}${nx}`;
+    }
+    const said = text.replace(/\{(.)\}/g, (/** @type {string} */ _, /** @type {string} */ k) => (k === '*' ? x.join(rest) : k === '+' ? x.join(rest.slice(1)) : rest[+k - 1]));
+    return !known && rest.length > need ? `${said}（付けた指定は ${x.join(rest.slice(need))}）` : said;
+  };
   const redisLike = (NAME, OWN) => ({
     cat: 'db',
     style: 'posix',
@@ -143,6 +245,8 @@
       if (x.has('--memkeys')) return `${where} で、メモリを多く使っているキーを探す`;
       if (x.has('--stat')) return `${where} のメモリの使用量などを表示し続ける`;
       if (x.has('--latency', '--latency-history')) return `${where} から返事が来るまでの時間を測り続ける`;
+      const said = redisSay(x);
+      if (said) return `${where} で、${said}`;
       if (x.args.length) return `${where} で ${x.words(x.args)} を実行する`;
       return `${where} につなぐ`;
     },

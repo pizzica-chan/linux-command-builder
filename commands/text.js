@@ -528,7 +528,7 @@
       return `${files.length ? x.join(files) : `${x.input}受け取ったもの`} の JSON ${x.texts[0] && /^(['"]?)\.\1$/.test(x.texts[0].text) && !x.has('-f') ? `を${x.has('-c') ? ' 1 行に縮めて' : '読みやすく整えて'}表示する` : `から、${x.role('フィルター')[0] || 'フィルター'} の結果を取り出す`}`;
     },
   });
-  add('printf', { cat: 'shell', sum: '形を決めて文字を表示する（最後に改行は付かない）', args: '形 値*', raw: true, opts: '-v =変数 | （bash の機能）表示する代わりに、変数 {v} に入れる', say: (x) => `${x.arg(0) || '文字'} の形で${x.args.length > 1 ? `、${x.join(x.args.slice(1))} を` : ''}表示する` });
+  add('printf', { cat: 'shell', sum: '形を決めて文字を表示する（最後に改行は付かない）', args: '形 値*', raw: true, opts: '-v =変数 | （bash の機能）表示する代わりに、変数 {v} に入れる', say: (x) => (x.has('-v') ? `${x.args.length > 1 ? `${x.join(x.args.slice(1))} を ${x.arg(0)} の形にした文字` : `文字 ${x.arg(0) || ''} `}を、変数 ${x.val('-v')} に入れる` : '') || `${x.arg(0) || '文字'} の形で${x.args.length > 1 ? `、${x.join(x.args.slice(1))} を` : ''}表示する` });
   add('echo', {
     cat: 'shell',
     sum: '文字を表示する',

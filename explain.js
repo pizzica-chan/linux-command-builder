@@ -259,6 +259,12 @@
       if (nextIsOp && list[i + 2]) {
         const r = list[i + 2];
         const [a, b] = BINARY[next.value];
+        // 管理者で動かしているかを調べる、決まった形
+        if (/^"?\$(?:\(id -u\)|\{?E?UID\}?)"?$/.test(w.text) && r.value === '0' && /^(?:-eq|-ne|==?|!=)$/.test(next.value)) {
+          out.push({ start: w.start, end: r.end, text: `管理者（root）で動かして${/^(?:-ne|!=)$/.test(next.value) ? 'いない' : 'いる'}`, words: [w, r] });
+          i += 3;
+          continue;
+        }
         const pat = double && (next.value === '==' || next.value === '=' || next.value === '!=') && r.glob;
         const tail = pat ? (next.value === '!=' ? 'の形ではない' : 'の形である') : b;
         out.push({ start: w.start, end: r.end, text: strippedTest(w, next.value, r) || `${tested(w)} ${a} ${outputOnly(r) ? tested(r) : C(r.text)} ${tail}`.replace('） が', '）が').replace(/(の出力|の中身) ([がとよ])/g, '$1$2'), words: [w, r] });
@@ -348,6 +354,8 @@
   /** @param {{ redirs?: ShellRedir[] }} node */
   function redirSummary(node) {
     const out = [];
+    /** @type {string[]} */
+    const closed = [];
     const errToOut = node.redirs.some((r) => r.op === '>&' && r.fd === 2 && r.target && r.target.value === '1');
     let toFile = null;
     for (const r of node.redirs) {
@@ -356,7 +364,7 @@
       const nul = r.target.value === '/dev/null';
       const fd = r.fd === null ? 1 : r.fd;
       if (r.fd !== null && r.fd > 2 && /^(?:>|>>|>\||<|<>|[<>]&)$/.test(r.op)) {
-        if (/&/.test(r.op)) { if (r.target.value === '-') { out.push(`番号 ${C(String(r.fd))} を閉じる`); continue; } } else { out.push(`${t} を番号 ${C(String(r.fd))} の${{ '<': '入力', '<>': '入力と出力' }[r.op] || '出力'}として開く`); continue; }
+        if (/&/.test(r.op)) { const n = r.target.value; const own = { 0: '標準入力', 1: '今の出力', 2: '今のエラーの出力' }[n]; if (n === '-') closed.push(`番号 ${C(String(r.fd))} を閉じる`); else out.push(`番号 ${C(String(r.fd))} を、${own || `番号 ${C(r.target.text)}`}${own ? '' : ' '}と同じ所につなぐ`); continue; } else { out.push(`${t} を番号 ${C(String(r.fd))} の${{ '<': '入力', '<>': '入力と出力' }[r.op] || '出力'}として開く`); continue; }
       }
       if (byNumber(r)) { out.push(`${r.fd === 2 ? 'エラーは' : '出力は'} ${t} の番号の所に出す`); continue; }
       if (sent(r) && fd <= 2) { if (fd === 1) toFile = r; out.push(`${r.op[0] === '&' ? '出力とエラーは' : fd === 1 ? '出力は' : 'エラーは'} ${t} に渡す`); continue; }
@@ -366,13 +374,14 @@
       }
     }
     // echo … >&2 のように、ほかの出し先に向けたもの
-    for (const r of node.redirs) if (r.op === '>&' && r.target && r.fd !== 2 && /^\d+$/.test(r.target.value) && r.target.value !== '1') out.push(r.target.value === '2' ? 'エラーの出力に出す' : `${C(r.target.value)} 番の出力に出す`);
+    for (const r of node.redirs) if (r.op === '>&' && r.target && r.fd !== 2 && !(r.fd > 2) && /^\d+$/.test(r.target.value) && r.target.value !== '1') out.push(r.target.value === '2' ? 'エラーの出力に出す' : `${C(r.target.value)} 番の出力に出す`);
+    for (const r of node.redirs) if (r.op === '>&' && r.target && r.fd === 2 && /^\d+$/.test(r.target.value) && !/^[12]$/.test(r.target.value)) out.push(`エラーは ${C(r.target.value)} 番の出力に出す`);
     if (errToOut) {
       const order = node.redirs.findIndex((r) => r.op === '>&' && r.fd === 2);
       const f = toFile ? node.redirs.indexOf(toFile) : -1;
       out.push(f >= 0 && f < order ? 'エラーも同じ所に出す' : f > order ? 'エラーは画面などの元の所に出す' : 'エラーも出力と一緒にする');
     }
-    return out;
+    return out.concat(closed);
   }
 
   // ---------- 1 つのコマンド ----------
@@ -443,14 +452,19 @@
       // 権限の書き方を文にする
       mode: (v) => (v ? V.octalMode(v) || V.symbolicMode(v) : ''),
       words: (l) => C(l.map(V.uncode).join(' ')),
-      sed: (w) => (w ? (w.dynamic ? sedWithVars(w) : V.explainSed(w.value)) : null),
+      sed: (w) => (w ? readWith(w, V.explainSed) : null),
       value: (w, off) => valueText(w, off),
-      awk: (w) => (w && !w.dynamic ? V.explainAwk(w.value) : null),
+      awk: (w) => (w ? readWith(w, V.explainAwk) : null),
       stdin: Boolean(env.piped || stdinFile || node.redirs.some((r) => /^<</.test(r.op))),
       doc: node.redirs.some((r) => /^<<-?$/.test(r.op)),
       // ヒアドキュメントの中の変数やコマンドが、値に置き換わるとき
       docVars: node.redirs.some((r) => /^<<-?$/.test(r.op) && r.target && !r.target.quoted && r.body && /(^|[^\\])(?:\$[\w{(@*#?!$]|`)/.test(r.body.text)),
-      input: env.passed ? '引数で' : node.redirs.some((r) => /^<<-?$/.test(r.op)) ? '下に書いた文（ヒアドキュメント）から' : env.piped ? '' : stdinFile ? `${C(stdinFile.target.text)} から` : '標準入力から',
+      input: env.passed ? '引数で' : node.redirs.some((r) => r.op === '<<<' && r.target) ? `文字 ${C((node.redirs.find((r) => r.op === '<<<' && r.target) || node).target.text)} から` : node.redirs.some((r) => /^<<-?$/.test(r.op)) ? '下に書いた文（ヒアドキュメント）から' : env.piped ? '' : stdinFile ? `${C(stdinFile.target.text)} から` : '標準入力から',
+      // xargs から、引数を受け取るとき
+      passed: Boolean(env.passed),
+      // 前に付けた変数の代入。IFS=, read のときの , を取り出す
+      set: (/** @type {string} */ name) => { const a = node.assigns.find((y) => y.assign.name === name); return a ? a.value.slice(a.assign.valueStart - a.start) : null; },
+      here: node.redirs.filter((r) => r.op === '<<<' && r.target).map((r) => C(r.target.text))[0] || '',
       // 入力がファイルなら、その名前
       from: stdinFile && !env.passed && !/^<\(/.test(stdinFile.target.text) ? C(stdinFile.target.text) : '',
       nested: info.nested.length > 0,
@@ -462,17 +476,29 @@
     };
   }
   // sed "s|__TAG__|$TAG|" のように変数が入ったもの。変数を 1 文字に置き換えて読み、あとで戻す
-  /** @param {ShellWord} w */
-  function sedWithVars(w) {
-    const p = w.parts && w.parts.length === 1 && w.parts[0].type === 'double' ? w.parts[0] : null;
-    if (!p) return null;
-    const vars = p.parts.filter((x) => x.type === 'param');
-    if (!vars.length || p.parts.some((x) => x.type !== 'param' && x.type !== 'text' && x.type !== 'escape')) return null;
-    let src = w.text.slice(1, -1);
-    for (let k = vars.length - 1; k >= 0; k--) src = `${src.slice(0, vars[k].start - w.start - 1)}${String.fromCharCode(0xe000 + k)}${src.slice(vars[k].end - w.start - 1)}`;
-    if (/\\[$`"\\]/.test(src)) return null;
-    const t = V.explainSed(src);
-    return t ? t.replace(/[\ue000-\uefff]/g, (c) => w.text.slice(vars[c.charCodeAt(0) - 0xe000].start - w.start, vars[c.charCodeAt(0) - 0xe000].end - w.start)) : null;
+  function holes(w) {
+    // 変数と $(…) を 1 文字の印に置き換え、引用符を外してから読む。読めたら、印を書いたままの形に戻す
+    /** @type {string[]} */
+    const held = [];
+    const take = (/** @type {any[]} */ parts) => parts.map((p) => {
+      if (p.type === 'param' || p.type === 'command' || p.type === 'arith') return String.fromCharCode(0xe000 + held.push(w.text.slice(p.start - w.start, p.end - w.start)) - 1);
+      if (p.type === 'double') return take(p.parts.map((/** @type {any} */ q) => ({ ...q, inDouble: true })));
+      if (p.type === 'single') return w.text.slice(p.start - w.start + 1, p.end - w.start - 1);
+      if (p.type === 'text' || p.type === 'escape') return w.text.slice(p.start - w.start, p.end - w.start).replace(p.inDouble ? /\\([$`"\\])/g : /^\\([$`"\\])$/, '$1');
+      throw new Error(p.type);
+    }).join('');
+    let src;
+    try { src = take(w.parts || []); } catch (_) { return null; }
+    if (!held.length || held.length > 99) return null;
+    return { src, back: (/** @type {string} */ t) => t.replace(/[\ue000-\ue0ff]/g, (c) => held[c.charCodeAt(0) - 0xe000]) };
+  }
+  // sed や awk のプログラムを文にする。変数などを含むときは、印に置き換えて読む
+  /** @param {ShellWord} w @param {(src: string) => string | null} read */
+  function readWith(w, read) {
+    if (!w.dynamic) return read(w.value);
+    const x = holes(w);
+    const t = x && read(x.src);
+    return t ? x.back(t) : null;
   }
   /** @param {ShellWord} w */
   function bracePair(w) {
@@ -823,7 +849,9 @@
           const from = sub ? `コマンド ${C(file.target.text.replace(/^<\(\s*|\s*\)$/g, ''))} の出力を` : file ? `${C(file.target.text)} を` : env.piped ? '受け取ったものを' : '入力を';
           const vars = ri.operands.map((o) => C(o.word.text));
           const sep = ri.items.find((o) => o.type === 'opt' && o.key === '-d');
-          return step(ctx, node, add(`${from} ${sep ? (sep.value === '' ? '1 つずつ（ヌル文字で区切って）' : `${C(sep.value || '')} で区切って 1 つずつ`) : '1 行ずつ'}変数 ${vars.join('、') || C('REPLY')} に入れて、次を繰り返す`), scriptSteps(ctx, node.body));
+          const ifs = first.type === 'simple' && first.assigns.find((/** @type {any} */ a) => a.assign.name === 'IFS');
+          const split = ifs ? ifs.value.slice(ifs.assign.valueStart - ifs.start) : '';
+          return step(ctx, node, add(`${from} ${sep ? (sep.value === '' ? '1 つずつ（ヌル文字で区切って）' : `${C(sep.value || '')} で区切って 1 つずつ`) : '1 行ずつ'}${split ? `読み、${C(split)} で区切って、` : ''}変数 ${vars.join('、') || C('REPLY')} に入れて、次を繰り返す`), scriptSteps(ctx, node.body));
         }
         if (ri && node.kind === 'while' && ri.name === 'getopts' && ri.operands[1]) return step(ctx, node, add(`渡されたオプションを 1 つずつ変数 ${C(ri.operands[1].word.text)} に入れて、次を繰り返す`), scriptSteps(ctx, node.body));
         if (ri && node.kind === 'while' && (ri.name === 'true' || ri.name === ':')) return step(ctx, node, add('止めるまで、次を繰り返す'), scriptSteps(ctx, node.body));
@@ -871,7 +899,7 @@
     const base = ctx.sourced && !info.spec ? sentence(info, node, env).replace(/このコマンドの説明はまだありません(?=）$)/, '$&。読み込んだファイルで作った関数かもしれません') : sentence(info, node, env);
     // xargs や sudo の中のコマンドも受け取る側として説明する
     const tail = info.nameWord ? redirSummary(node) : [];
-    const assigns = info.nameWord && node.assigns.length ? `${node.assigns.map((a) => `変数 ${C(a.assign.name)}`).join('と')}を決めたうえで、` : '';
+    const assigns = info.nameWord && node.assigns.length && !(info.name === 'read' && node.assigns.every((a) => a.assign.name === 'IFS')) ? `${node.assigns.map((a) => `変数 ${C(a.assign.name)}`).join('と')}を決めたうえで、` : '';
     const s = step(ctx, node, `${assigns}${base}${tail.length ? `。${tail.join('。')}` : ''}`);
     if (info.name === 'exec' && !info.nested.length) s.text = s.text.replace(/。エラーの出力に出す$/, '。出力は、エラーの出力の所に出す');
     for (const n of info.nested) {
