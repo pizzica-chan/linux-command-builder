@@ -477,6 +477,7 @@ details.more > summary { cursor: pointer; font-size: 0.92rem; color: var(--accen
 .tabs { display: flex; max-width: 420px; margin: 0 0 12px; }
 .tabs span { font-weight: 600; }
 .back-to-script { margin: 0 0 8px; border-color: var(--accent); color: var(--accent); }
+body.wide .site-header { max-width: 1500px; }
 .script-main {
   display: grid;
   grid-template-columns: minmax(0, 5fr) minmax(0, 8fr);
@@ -593,7 +594,8 @@ details.more > summary { cursor: pointer; font-size: 0.92rem; color: var(--accen
 .pickable { cursor: pointer; }
 .box.chosen, .area.chosen, li.chosen, .fork.chosen > .ask { box-shadow: 0 0 0 2px var(--accent); border-radius: 8px; }
 .say { display: inline; }
-.say > .steps { margin-right: 4px; }
+.say .steps .steps { padding-left: 1em; }
+.say .step-text { padding: 0; }
 .say .badge { margin-left: 6px; }
 .memo { margin: 0 0 4px; color: var(--tok-comment); font-size: 0.88rem; }
 .memo::before { content: '# '; }
@@ -614,6 +616,8 @@ details.more > summary { cursor: pointer; font-size: 0.92rem; color: var(--accen
 .branches { display: flex; flex-wrap: wrap; gap: 14px 12px; margin-top: 14px; }
 .branch { position: relative; flex: 1 1 250px; min-width: 0; padding: 8px 8px 10px; border: 1px solid var(--border); border-top: 3px solid var(--ok); border-radius: 8px; background: var(--bg); }
 .branch.no { border-top-color: var(--muted); }
+/* することのない側は狭くして、ある側に幅を譲る */
+.branch.idle { flex: 0 1 150px; }
 .branch::before { content: ''; position: absolute; left: 22px; top: -17px; height: 14px; border-left: 2px solid var(--muted); }
 .branch-head { margin-bottom: 8px; }
 .pill { display: inline-block; padding: 1px 10px; border-radius: 12px; background: var(--ok-bg); color: var(--ok); font-size: 0.85rem; font-weight: 600; }

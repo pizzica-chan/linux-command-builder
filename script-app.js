@@ -296,7 +296,7 @@
         const ask = h('div', { class: 'ask' }, memo,
           h('div', { class: 'ask-head' }, h('span', { class: 'mark', 'aria-hidden': 'true', text: '?' }), h('span', { html: rich(b.question) }), b.test.length ? null : badgeOf(b)),
           b.test.length ? h('div', { class: 'test' }, flowEl(b.test, model, trail)) : null, alertEls(b), side);
-        const branch = (x) => h('div', { class: `branch${x.label === 'いいえ' || x.other ? ' no' : ''}` },
+        const branch = (x) => h('div', { class: `branch${x.label === 'いいえ' || x.other ? ' no' : ''}${x.blocks.length || (x.test && x.test.length) ? '' : ' idle'}` },
           h('div', { class: 'branch-head' }, h('span', { class: 'pill', html: rich(x.label || x.text) })),
           x.test && x.test.length ? h('div', { class: 'test' }, flowEl(x.test, model, trail)) : null,
           x.blocks.length ? flowEl(x.blocks, model, trail) : h('p', { class: 'skip', text: '何もしないで次へ' }),

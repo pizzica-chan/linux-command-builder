@@ -389,9 +389,12 @@
     }
     if (!info.spec) {
       const n = info.nameWord;
-      if (info.func) return `関数 ${C(n.text)} を動かす${info.items.length > 1 ? `（渡す値は ${join(info.items.filter((i) => i !== info.items[0] && i.word).map((i) => C(i.word.text)))}）` : ''}`;
+      // 名前のあとに書いたもの
+      const given = info.items.filter((x) => x.type !== 'name' && x.word).map((x) => C(x.word.text));
+      const pass = given.length ? `（渡す値は ${join(given)}）` : '';
+      if (info.func) return `関数 ${C(n.text)} を動かす${pass}`;
       if (n.dynamic) return `${C(n.text)} に入っているコマンドを実行する`;
-      if (n.value.includes('/')) return `ファイル ${C(n.text)} をプログラムやスクリプトとして実行する`;
+      if (n.value.includes('/')) return `ファイル ${C(n.text)} をプログラムやスクリプトとして実行する${pass}`;
       return `${C(n.text)} を実行する（このコマンドの説明はまだありません）`;
     }
     if (info.unknownSub) return `${C(info.nameWord.text)} の ${C(info.unknownSub.text)} を実行する（このサブコマンドの説明はまだありません）`;

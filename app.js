@@ -2,19 +2,9 @@
 (function () {
   'use strict';
 
-  // 新しい版を公開した直後は、前の版の index.html と新しい app.js が組み合わさることがある。
-  // そのまま動かすと、ボタンなどがなくて途中で止まるので、少し待って読み込み直す
+  // 前の版の index.html と組み合わさったときは動かさない。そのときは index.html の最後の所が読み込み直す
   const PAGE = '3';
-  const RETRY = 'linux-command-builder-reload';
-  if (document.documentElement.dataset.page !== PAGE) {
-    let count = 9;
-    try { count = Number(sessionStorage.getItem(RETRY)) || 0; sessionStorage.setItem(RETRY, String(count + 1)); } catch (_) { /* 数えられないときは、読み込み直しを繰り返さない */ }
-    const lead = document.querySelector('.lead');
-    if (lead) lead.textContent = count < 5 ? '新しい版に替わったところです。読み込み直しています。' : '新しい版に替わったところです。少し待ってから、ページを読み込み直してください。';
-    if (count < 5) setTimeout(() => location.reload(), 1500);
-    return;
-  }
-  try { sessionStorage.removeItem(RETRY); } catch (_) { /* 残っていても困らない */ }
+  if (document.documentElement.dataset.page !== PAGE) return;
 
   const $ = (id) => document.getElementById(id);
   const { explain } = window.CommandExplain;
@@ -913,6 +903,7 @@
   function showTab(tab) {
     $('tab-command').hidden = tab !== 'command';
     $('tab-script').hidden = tab !== 'script';
+    document.body.classList.toggle('wide', tab === 'script');
     for (const r of document.querySelectorAll('input[name="tab"]')) r.checked = r.value === tab;
     try { sessionStorage.setItem(TAB, tab); } catch (_) { /* 覚えられなくても困らない */ }
     if (tab === 'script') window.ScriptApp.shown();
@@ -1075,4 +1066,5 @@
   let tab = null;
   try { tab = sessionStorage.getItem(TAB); } catch (_) { /* 既定のタブを開く */ }
   showTab(first === null && tab === 'script' ? 'script' : 'command');
+  document.documentElement.dataset.ready = '1';
 })();
