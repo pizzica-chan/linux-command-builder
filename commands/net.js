@@ -63,7 +63,7 @@
       const url = x.join(x.args) || 'URL';
       const m = x.val('-X');
       const send = x.has('-d', '--data-raw', '--data-binary', '--data-urlencode', '--json', '-F', '-T');
-      const show = x.val('-w') ? `。終わったあとに ${x.val('-w')} の形で情報を表示する` : '';
+      const show = /^%\{http_code\}(?:\\n)?$/.test(x.raw('-w')) ? '。HTTP の状態コード（200 など）を表示する' : x.val('-w') ? `。終わったあとに ${x.val('-w')} の形で情報を表示する` : '';
       const none = x.raw('-o') === '/dev/null';
       const to = none ? '捨てる' : x.val('-o') ? `${x.val('-o')} に保存する` : x.has('-O') ? 'URL と同じ名前のファイルに保存する' : '';
       if (x.has('-I')) return `${url} のヘッダーだけを取ってくる`;

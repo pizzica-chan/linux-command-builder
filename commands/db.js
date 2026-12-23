@@ -339,6 +339,9 @@
 
   // ---------- Oracle Database ----------
 
+  add('exp expdp', { cat: 'db', noman: true, sum: 'Oracle Database のデータをファイルに書き出す', args: 'つなぎ方と名前=値*', opts: '', say: (x) => { const f = x.texts.map((w) => /^(?:file|dumpfile)=(.+)$/i.exec(w.text)).find(Boolean); return f ? `Oracle Database のデータをファイル ${x.code(f[1])} に書き出す` : null; } });
+  add('imp impdp', { cat: 'db', noman: true, sum: 'ファイルに書き出したデータを Oracle Database に入れる', args: 'つなぎ方と名前=値*', opts: '', say: (x) => { const f = x.texts.map((w) => /^(?:file|dumpfile)=(.+)$/i.exec(w.text)).find(Boolean); return f ? `ファイル ${x.code(f[1])} のデータを Oracle Database に入れる` : null; } });
+  add('sqlldr', { cat: 'db', noman: true, sum: 'ファイルのデータを Oracle Database のテーブルにまとめて入れる（SQL*Loader）', args: 'つなぎ方と名前=値*', opts: '' });
   add('sqlplus', {
     cat: 'db',
     style: 'long',

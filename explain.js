@@ -186,6 +186,8 @@
     if (q && q.type === 'param' && /^[@*]$/.test(q.name)) return `受け取った引数（${C(w.text)}）`;
     if (p && p.type === 'command') return `コマンド ${C(w.text.replace(/^(?:\$\(|`)\s*|\s*[)`]$/g, ''))} の出力`;
     if (w.glob) return `${C(w.text)} に合うファイル`;
+    const range = /^\{(-?\d+)\.\.(-?\d+)\}$/.exec(w.text);
+    if (range) return `${C(range[1])} から ${C(range[2])} までの数`;
     return C(w.text);
   }
   /** @param {Extract<ShellCommand, { type: 'for' }>} node */
@@ -309,6 +311,8 @@
         if (fd === 1) { toFile = r; out.push(nul ? '出力は捨てる' : `出力は ${t} に${r.op === '>>' ? '書き足す' : '書き込む（中身は置き換わる）'}`); } else if (fd === 2) out.push(nul ? 'エラーは表示しない' : `エラーは ${t} に${r.op === '>>' ? '書き足す' : '書き込む'}`);
       }
     }
+    // echo … >&2 のように、ほかの出し先に向けたもの
+    for (const r of node.redirs) if (r.op === '>&' && r.target && r.fd !== 2 && /^\d+$/.test(r.target.value) && r.target.value !== '1') out.push(r.target.value === '2' ? 'エラーの出力に出す' : `${C(r.target.value)} 番の出力に出す`);
     if (errToOut) {
       const order = node.redirs.findIndex((r) => r.op === '>&' && r.fd === 2);
       const f = toFile ? node.redirs.indexOf(toFile) : -1;
@@ -375,6 +379,8 @@
       word: (name) => { const o = info.operands.find((x) => x.role && x.role.name === name); return o ? o.word : null; },
       join,
       code: C,
+      // cp a{,.bak} のように、1 つの語が 2 つに広がるときの、その 2 つ
+      pair: own.length === 1 ? bracePair(own[0].word) : null,
       // 引数を書いたままの形で見るとき（変数の代入の並びなど）
       texts: own.map((o) => o.word),
       // 続けて書いた引数を 1 つのコードとして見せる
@@ -393,6 +399,11 @@
       redirected: node.redirs.some((r) => /^(?:>|>>|&>|&>>|>\|)$/.test(r.op) && r.fd !== 2),
       afterDash: info.afterDash === null ? null : own.slice(info.afterDash).map(word),
     };
+  }
+  /** @param {ShellWord} w */
+  function bracePair(w) {
+    const m = w.brace && /^([^{}]*)\{([^{},]*),([^{},]*)\}([^{}]*)$/.exec(w.text.replace(/\$\{(\w+)\}/g, '$$$1'));
+    return m ? [C(m[1] + m[2] + m[4]), C(m[1] + m[3] + m[4])] : null;
   }
   function signalText(s) {
     const x = V.signalName(s);

@@ -24,7 +24,10 @@
     const v = word.value.replace(/^\\/, '');
     // /usr/bin/ls のように、決まった場所のパスで書いたとき
     const m = /^(?:\/usr\/local|\/usr)?\/s?bin\/([^/]+)$/.exec(v);
-    return m ? m[1] : v;
+    if (m) return m[1];
+    // プロジェクトに入っている ./mvnw と ./gradlew は mvn と gradle と同じように使う
+    const w = /^(?:\S*\/)?(mvn|gradle)w$/.exec(v);
+    return w ? w[1] : v;
   }
 
   // 辞書にないオプションを man の名前の一覧で調べる。{ known, arg } を返す。一覧がなければ null
@@ -533,7 +536,7 @@
         nestScript(ctx, o.valueWord, { owner: o, note: '' });
       }
     }
-    for (const o of info.operands) if (o.role && o.role.kind === 'script') nestScript({ info }, o.word, { note: '' });
+    for (const o of info.operands) if (o.role && o.role.kind === 'script' && !/^-?$/.test(o.word.value)) nestScript({ info }, o.word, { note: '' });
   }
 
   root.CommandAnalyze = { analyze, commandName, specPath, lookupName };

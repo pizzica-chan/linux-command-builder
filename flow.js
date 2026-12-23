@@ -42,7 +42,9 @@
     // 先頭のコメントは、次の文との間が空いていれば、スクリプト全体の説明とみなす
     const first = ast && ast.items[0] ? ast.items[0].node.start : text.length;
     const head = notes.filter((c) => c.end <= first);
-    if (head.length && (head.length > 1 || first === text.length || /\n[ \t]*\n/.test(text.slice(head[0].end, first)) || (ast.items[0].node.cmds[0] || {}).type === 'func')) {
+    // 1 行目の #! のすぐ下にあるものも同じ
+    const top = head.length && m && lineAt(model, head[0].start) === 2;
+    if (head.length && (top || head.length > 1 || first === text.length || /\n[ \t]*\n/.test(text.slice(head[0].end, first)) || (ast.items[0].node.cmds[0] || {}).type === 'func')) {
       model.header = head[0].lines;
       notes.splice(notes.indexOf(head[0]), 1);
     }

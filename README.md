@@ -37,7 +37,7 @@ Linux のコマンドを画面で組み立て、内容を日本語で説明す�
 
 ## 対応しているコマンド
 
-430 のコマンドと、406 のサブコマンド（`git commit`、`docker run`、`kubectl get` など）です。
+433 のコマンドと、406 のサブコマンド（`git commit`、`docker run`、`kubectl get` など）です。
 
 | 分類 | コマンド |
 |---|---|
@@ -52,7 +52,7 @@ Linux のコマンドを画面で組み立て、内容を日本語で説明す�
 | ユーザーと権限 | chmod chown chgrp sudo su visudo useradd usermod userdel gpasswd passwd chage id who last lastlog getent setfacl getenforce など |
 | ディスク | du df ncdu mount umount findmnt lsblk blkid fdisk parted mkfs dd fsck pvs vgs lvs lvextend resize2fs xfs_growfs mdadm smartctl など |
 | ソフトウェアの導入 | apt apt-get dpkg dnf yum rpm apk snap pip update-alternatives など |
-| データベース | mysql mysqldump mysqladmin mysqlbinlog psql pg_dump pg_restore sqlite3 sqlplus lsnrctl mongosh mongodump mongorestore redis-cli valkey-cli など |
+| データベース | mysql mysqldump mysqladmin mysqlbinlog psql pg_dump pg_restore sqlite3 sqlplus expdp impdp lsnrctl mongosh mongodump mongorestore redis-cli valkey-cli など |
 | 開発 | git svn docker podman docker-compose kubectl java javac jar keytool jstack jcmd jmap jstat mvn gradle npm npx node python3 perl php gcc openssl gpg make strace など |
 | シェルの機能 | echo printf cd export source set alias history env test read bash date bc man tmux など。パイプ、リダイレクト、変数、`if`、`for`、`while`、関数などの構文も読めます |
 

@@ -446,6 +446,7 @@
       if (x.has('-l')) return `${who} cron の予定を表示する`.replace('の cron', 'の cron');
       if (x.has('-e')) return `${who} cron の予定をエディターで編集する`;
       if (x.has('-r')) return `${who} cron の予定をすべて消す`;
+      if (x.rawArg(0) === '-' || (!x.args.length && x.stdin)) return `受け取ったものを${who} cron の予定にする（今の予定は置き換わる）`;
       return x.args.length ? `${x.arg(0)} の中身を${who} cron の予定にする（今の予定は置き換わる）` : null;
     },
   });

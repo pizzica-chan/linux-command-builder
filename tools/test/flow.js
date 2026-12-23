@@ -68,6 +68,16 @@ flow('mysql db <<E\nDELETE FROM t;\nE\npwd', ['!下に書いた文（ヒアド�
 flow("ssh h <<'E'\nrm a\nE", ['!h につないで、次のコマンドを実行する']);
 flow("sudo bash <<'E'\nls\nE", ['管理者（root）として、次のコマンドを実行する']);
 
+// ---------- 文 ----------
+flow('echo a >&2', ['a と表示する。エラーの出力に出す']);
+flow('export A=1\nexport B', ['[環境変数 A を 1 にする（このあと動かすコマンドにも渡る）; 変数 B を環境変数にする（このあと動かすコマンドにも渡る）]']);
+flow('for i in {1..30}; do pwd; done', ['1 から 30 までの数を 1 つずつ変数 i に入れて、繰り返す{今いるディレクトリの場所を表示する}']);
+flow('cat a | crontab -', ['!a の中身を出力する | 受け取ったものを自分の cron の予定にする（今の予定は置き換わる）']);
+flow('set -Eeuo pipefail', ['[どこかで失敗したら、そこで終わる。決めていない変数を使ったら、エラーにする。パイプのどれかが失敗したら、全体を失敗とみなすようにする]'.slice(1, -1)]);
+flow("trap 'rm x' EXIT 2\ntrap - EXIT\ntrap '' HUP", ['!シェルやスクリプトが終わるときか、Ctrl+C で止められたときに、次のコマンドを実行するようにする', 'シェルやスクリプトが終わるときの動きを元に戻す', '端末が切れたとき（HUP）に、何もしないようにする（無視する）']);
+flow('mv a.log{,.bak}', ['!a.log を a.log.bak へ移動する（移動先が今ないなら、その名前に変える）']);
+flow('./mvnw package', ['!Maven で package（JAR などにまとめる）をする']);
+
 // ---------- 変数と引数 ----------
 const vars = (text) => { const v = model(text).files[0].vars; return [v.args.join(), v.outside.map((x) => x.name).join()]; };
 is('引数と、外から来る変数', vars('A=1; echo $A $B "$1" "${2:-x}" $HOME ${C:-$D}; f() { echo $3; local e=1; echo $e; }; read g; echo $g'), ['1,2', 'B,C,D']);

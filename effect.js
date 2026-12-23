@@ -72,6 +72,22 @@
   const REDIS_WRITE = new Set('set setnx setex psetex mset msetnx append setrange incr incrby incrbyfloat decr decrby getset getdel getex del unlink expire pexpire expireat pexpireat persist rename renamenx copy move restore migrate flushdb flushall swapdb hset hmset hsetnx hdel hincrby hincrbyfloat hexpire lpush rpush lpushx rpushx lpop rpop lmpop lset lrem ltrim linsert lmove rpoplpush blpop brpop sadd srem spop smove sinterstore sunionstore sdiffstore zadd zrem zincrby zpopmin zpopmax zremrangebyrank zremrangebyscore zremrangebylex zrangestore zinterstore zunionstore zdiffstore xadd xdel xtrim xack xclaim xautoclaim xgroup xreadgroup setbit bitop pfadd pfmerge geoadd geosearchstore publish save bgsave bgrewriteaof blmove blmpop brpoplpush bzpopmin bzpopmax bzmpop zmpop bitfield georadius georadiusbymember xsetid shutdown failover replicaof slaveof'.split(' '));
   const REDIS_SUB = { memory: /^(?:usage|stats|doctor|malloc-stats|help)$/i, config: /^(?:get|help)$/i, client: /^(?:list|info|id|getname|help)$/i, cluster: /^(?:info|nodes|slots|shards|myid|keyslot|countkeysinslot|help)$/i, slowlog: /^(?:get|len|help)$/i, latency: /^(?:latest|history|graph|doctor|histogram|help)$/i, acl: /^(?:list|whoami|users|cat|getuser|help)$/i };
 
+  // SQL*Plus に渡す文。SQL のほかに、画面の設定などの命令が混ざる
+  function plusEffect(text) {
+    const what = [];
+    let unknown = false;
+    const sql = text.split('\n').filter((l) => {
+      const t = l.trim();
+      const spool = /^spo(?:ol)?\s+(\S+)/i.exec(t);
+      if (spool && !/^(?:off|out)\b/i.test(spool[1])) what.push(`${C(spool[1].replace(/;$/, ''))} に結果を書き込む`);
+      if (/^(?:@|start\s|host\b|ho\s|!)/i.test(t)) unknown = true;
+      return !/^(?:@|!|\/$|(?:set|spo(?:ol)?|exit|quit|prompt|pro|col(?:umn)?|ttitle|btitle|break|compute|whenever|def(?:ine)?|undef(?:ine)?|var(?:iable)?|conn(?:ect)?|disc(?:onnect)?|host|ho|start|desc(?:ribe)?|show|rem(?:ark)?|print|clear|pause|accept)\b)/i.test(t);
+    }).join('\n');
+    const own = sql.trim() ? sqlEffect(sql, false) : READ;
+    if (what.length || own.level === 'change') return change(...what, ...(own.level === 'change' ? own.what : []));
+    return unknown ? maybe('読み込むスクリプトや、動かすコマンドによる') : own;
+  }
+
   function redisEffect(x, server) {
     if (x.has('--rdb')) return change(writes(x.val('--rdb'), x.raw('--rdb')));
     if (x.has('--pipe', '--eval')) return maybe('送る内容による');
@@ -428,7 +444,10 @@ return sedEffect(code);
       const e = worst(list.map(liteEffect));
       return x.has('-readonly') && e.level === 'change' && !/ファイル/.test(e.what.join('')) ? READ : e;
     },
-    sqlplus: (x) => (x.has('-V', '-H') ? READ : maybe('実行する SQL による')),
+    sqlplus: (x) => (x.has('-V', '-H') ? READ : x.doc !== undefined && !x.args.some((a) => a[0] === '@') ? plusEffect(x.doc) : maybe('実行する SQL による')),
+    exp: change('書き出したファイルを作る'),
+    imp: change('データベースにデータを入れる'),
+    sqlldr: change('データベースにデータを入れる'),
     mongosh: (x) => {
       const list = [...x.raws('--eval')];
       if (x.has('--version')) return READ;
