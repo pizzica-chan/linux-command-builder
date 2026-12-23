@@ -76,7 +76,7 @@ flow('cat a | crontab -', ['!a の中身を出力する | 受け取ったもの�
 flow('set -Eeuo pipefail', ['[どこかで失敗したら、そこで終わる。決めていない変数を使ったら、エラーにする。パイプのどれかが失敗したら、全体を失敗とみなすようにする]'.slice(1, -1)]);
 flow("trap 'rm x' EXIT 2\ntrap - EXIT\ntrap '' HUP", ['!シェルやスクリプトが終わるときか、Ctrl+C で止められたときに、次のコマンドを実行するようにする', 'シェルやスクリプトが終わるときの動きを元に戻す', '端末が切れたとき（HUP）に、何もしないようにする（無視する）']);
 flow('mv a.log{,.bak}', ['!a.log を a.log.bak へ移動する（移動先が今ないなら、その名前に変える）']);
-flow('set x -a "$@"', ['スクリプトの引数を x、-a、"$@" に決め直す']);
+flow('set x -a "$@"', ['スクリプトの引数を x、-a、"$@" に決め直す（$@ は受け取った引数の全部）']);
 flow('eval apt-get -y update', ['?apt-get -y update の文字をコマンドとして実行する']);
 flow('java $JAVA_OPTS -jar app.jar', ['?app.jar のプログラムを動かす']);
 flow('PID=$!', ['変数 PID を、最後に裏で動かしたプロセスの番号（$!）にする']);
@@ -107,6 +107,22 @@ is('読み込んだ関数の判定', p.level(p.files[0].calls.find((c) => c.name
 /** 1 つ目の文と、その中の文をつなげる */
 const said = (text) => { const go = (l) => l.flatMap((s) => [(s.link ? `[${s.link}] ` : '') + plain(s.text), ...go(s.kids)]); const b = model(text).files[0].blocks[0]; return go((b.kind === 'list' ? b.items[0] : b).steps || []); };
 const one = (text, ...want) => is(text, said(text), want);
+// ---------- 引数の使われ方 ----------
+{
+  const p = globalThis.ScriptFlow.build([
+    { name: 'common.sh', text: 'log() { echo "$(date +%F) $*"; }\nbackup() { local db=$1 dir=${2:-/b}; shift 2; dump "$@" "$db"; }\nopts() { while getopts "a:" o; do :; done; }\neach() { for f; do echo "$f"; done; }\nnone() { echo a; }' },
+    { name: 'main.sh', text: '. ./common.sh\nV=${1:?版}\nlog "$V を入れます"\nbackup app /x --quick -v\nopts -a 1\nnone x\nbackup $LIST "$@"\n./child.sh "$V"' },
+    { name: 'child.sh', text: 'echo "$1"' },
+  ]);
+  const F = globalThis.ScriptFlow;
+  const uses = (list) => list.map((x) => `${F.paramName(x.name)} $${x.name}: ${plain(F.paramUse(x))}`);
+  is('関数の引数の使い道', p.files[0].funcs.map((f) => uses(f.params)), [['全部 $*: 表示する文に入れる'], ['1 番目 $1: 変数 db に入れて使う', '2 番目 $2: 変数 dir に入れて使う。なければ /b とみなす', '全部 $@: dump に渡す'], ['全部 $@: オプションとして読む'], ['全部 $@: 1 つずつ取り出して繰り返す'], []]);
+  is('スクリプトの引数の使い道', uses(p.files[1].params), ['1 番目 $1: 変数 V に入れて使う。なければ、エラーで終わる', '全部 $@: 関数 backup に渡す']);
+  const to = (c) => F.passes(c.args, (c.type === 'func' ? F.funcOf(p, c) : p.files[c.to]).params).map((x) => [x.value, x.param ? x.param.name : x.why]);
+  is('渡した値の行き先', p.files[1].calls.filter((c) => c.args.length).map(to), [[['"$V を入れます"', '*']], [['app', '1'], ['/x', '2'], ['--quick -v', '@']], [['-a 1', '@']], [['x', 'unused']], [['$LIST', '1'], ['"$@"', '@']], [['"$V"', '1']]]);
+}
+is('$* が何かを、はじめの 1 回だけ書く', globalThis.ScriptFlow.build([{ name: 'a', text: 'f() { echo "$*"; ls; echo "$*"; }' }]).files[0].funcs[0].blocks.map((b) => plain(b.steps[0].text)), ['"$*" と表示する（$* は受け取った引数の全部）', '今いるディレクトリの一覧を表示する', '"$*" と表示する']);
+
 one('kill $(lsof -t -i:8080)', 'プロセス $(lsof -t -i:8080) に、終了を求めるシグナル（TERM）を送る', '[中のコマンド] ポート 8080 を使っているプロセスの番号だけを表示する');
 one('apt install -y nginx', 'パッケージ nginx を入れる（もう入っていれば新しくする）');
 one('apt remove --purge nginx', 'パッケージ nginx を、設定ファイルも含めて消す');
@@ -124,7 +140,7 @@ one('systemctl kill nginx', 'サービス nginx のプロセスにシグナル�
 one('gh run watch 5', '自動の処理 5 が終わるまで、様子を表示し続ける');
 one("awk 'NR>1 && $1 !~ /tmpfs/ {print $5}' f", "f を 1 行ずつ、空白で列に分けて処理する: 1 行目よりあとの行のうち、1 列目が tmpfs に合わない行で、5 列目を表示する");
 one("awk 'NR==FNR{a[$1];next} !($1 in a)' a b", "a、b を 1 行ずつ、空白で列に分けて処理する: 1 つ目のファイルの行で、a に、1 列目を覚える。次に、次の行に進む。1 列目が、a に覚えた値の中にない行で、行全体を表示する");
-one("sed -n \"/$(date +%F)/,\\$p\" a.log", "a.log の各行を編集する: $(date +%F) に合う行から最後の行までを表示する");
+one("sed -n \"/$(date +%F)/,\\$p\" a.log", "a.log の各行を編集する: $(date +%F) に合う行から最後の行までを表示する", "[中のコマンド] 今の日時を +%F の形（例: 2026-01-31）で表示する");
 one("exec 3>&1", "このシェルの、入力や出力の行き先を変える。番号 3 を、今の出力と同じ所につなぐ");
 one("iptables -A INPUT -p tcp --dport 22 -s 10.0.0.0/8 -j ACCEPT", "このマシンに入る通信のうち、10.0.0.0/8 からの、ポート 22 へのものを通す（決まりを最後に加える）");
 one("valkey-cli get a", "Valkey で、キー a の値を表示する");
@@ -146,12 +162,12 @@ one("git revert -n a", "コミット a の変更を打ち消す（コミット�
 one("mount -o remount,rw /", "/ を外さずに、設定 remount,rw でつなげ直す");
 one("chown -R app: /data", "/data の所有者を app に、グループを app がログインしたときのグループに、中身もすべてたどって変える");
 one("alias ll='ls -la'", "ls -la に、ll という別名を付ける");
-one('cp a "b_$(date +%F)"', 'a を "b_$(date +%F)" へコピーする');
+one('cp a "b_$(date +%F)"', 'a を "b_$(date +%F)" へコピーする', '[中のコマンド] 今の日時を +%F の形（例: 2026-01-31）で表示する');
 one('diff <(sort a) b', '<(sort a) と b を比べて、違う行を表示する', '[読ませる出力] a の行を並べ替える');
 one('mapfile -t a < <(ls)', '受け取ったものを 1 行ずつ読んで、配列 a に入れる', '[読ませる出力] 今いるディレクトリの一覧を表示する');
 one('exec > >(tee -a x) 2>&1', 'このシェルの、入力や出力の行き先を変える。出力は >(tee -a x) に渡す。エラーも同じ所に出す', '[書き込む先] 受け取ったものを、x に書き足しながら、そのまま次にも渡す');
 one('bash -c "$(curl -s x)"', '新しいシェルで、次のコマンドを実行する', '次のコマンドの出力を、コマンドとして実行する', '[中のコマンド] x の中身を取ってくる');
-one('exec "$0" "$@"', '今のシェルを次のコマンドに置き換える（終わっても、元のシェルには戻らない）', 'このスクリプト自身を、もう一度はじめから動かす（渡す値は "$@"）');
+one('exec "$0" "$@"', '今のシェルを次のコマンドに置き換える（終わっても、元のシェルには戻らない）', 'このスクリプト自身を、もう一度はじめから動かす（渡す値は "$@"。$@ は受け取った引数の全部）');
 one('$DRY_RUN git push origin main', '$DRY_RUN の値を前に付けて（空なら、そのまま）、次のコマンドを実行する', '手元の main を origin に送る');
 one('$PIP install x', '$PIP に入っているコマンドを実行する（渡す値は install、x）');
 one('export -f f', '関数 f を、このあと動かす bash にも渡す');

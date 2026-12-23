@@ -181,7 +181,8 @@ interface FlowBlock extends Partial<Span> {
   names?: string[];
   func?: FlowFunc;
 }
-interface FlowFunc extends Span { name: string; memo: string[]; calls: ScriptCall[]; blocks: FlowBlock[] }
+interface FlowParam { name: string; into: string[]; uses: string[]; fallback: string; must: boolean; shifts?: boolean }
+interface FlowFunc extends Span { params?: FlowParam[]; name: string; memo: string[]; calls: ScriptCall[]; blocks: FlowBlock[] }
 interface FlowFile {
   name: string;
   text: string;
@@ -193,6 +194,7 @@ interface FlowFile {
   shell: string;
   lines: number[];
   vars?: { args: string[]; outside: { name: string; start: number; fallback: boolean }[]; set: Set<string> };
+  params?: FlowParam[];
   index?: number;
   near?: number[];
 }
@@ -254,6 +256,9 @@ interface Window {
     treeOf(project: FlowProject): FlowTree[];
     changesOf(model: FlowFile): { block: FlowBlock; within: string; what: string[] }[];
     lineAt(model: FlowFile, at: number): number;
+    passes(args: string[], params: FlowParam[]): { value: string; param: FlowParam | null; why: string }[];
+    paramUse(p: FlowParam): string;
+    paramName(name: string): string;
     resolve(files: { name: string }[], path: string): number;
   };
   ScriptExamples: { name: string; files: { name: string; text: string }[] }[];

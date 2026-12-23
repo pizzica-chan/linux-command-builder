@@ -37,7 +37,7 @@
       model.shell = prog.split('/').pop();
       if (notes.length && notes[0].start === 0) notes.shift();
     }
-    const ctx = { model, now, text, notes, effects: effectsOf(now), warnings: now.warnings.filter((w) => w.start !== undefined && !w.detached) };
+    const ctx = { model, now, text, notes, noted: new Set(), effects: effectsOf(now), warnings: now.warnings.filter((w) => w.start !== undefined && !w.detached) };
     const ast = now.asts[0];
     // 先頭のコメントは、次の文との間が空いていれば、スクリプト全体の説明とみなす
     const first = ast && ast.items[0] ? ast.items[0].node.start : text.length;
@@ -50,7 +50,148 @@
     }
     if (ast) model.blocks = readScript(ctx, ast, text.length);
     model.vars = readVars(ast, now);
+    model.params = ast ? paramsOf(ast, now) : [];
     return model;
+  }
+
+  // ---------- 引数の使われ方 ----------
+
+  const PARAM = /^(?:[1-9]\d*|[@*#])$/;
+  /** @param {any} n @param {(p: any) => void} fn 関数の定義の中には入らない */
+  function eachParam(n, fn) {
+    if (!n || typeof n !== 'object') return;
+    if (Array.isArray(n)) { for (const x of n) eachParam(x, fn); return; }
+    if (n.type === 'func') return;
+    if (n.type === 'param' && PARAM.test(n.name)) fn(n);
+    if (n.type === 'arithcmd' || n.type === 'arith') for (const m of String(n.text).matchAll(/\$\{?([1-9]|[@*#])/g)) fn({ name: m[1], rest: '', prefix: '' });
+    for (const k of Object.keys(n)) if (!SKIP.has(k)) eachParam(n[k], fn);
+  }
+  // $1 や $* を、どの変数に入れ、何に使っているか。1 番目、2 番目、… 全部、数の順に並べる
+  /** @param {any} body @param {Explained} now @returns {FlowParam[]} */
+  function paramsOf(body, now) {
+    /** @type {Map<string, FlowParam>} */
+    const all = new Map();
+    let shifts = false;
+    const get = (name) => { if (!all.has(name)) all.set(name, { name, into: [], uses: [], fallback: '', must: false }); return all.get(name); };
+    const use = (part, how) => eachParam(part, (p) => {
+      const at = get(p.name);
+      if (p.name === '#' || p.prefix === '#') { if (!at.uses.includes('数を調べる')) at.uses.push('数を調べる'); return; }
+      const m = /^:?([-=?])([^]*)$/.exec(p.rest || '');
+      if (m && m[1] === '?') at.must = true; else if (m && m[2]) at.fallback = m[2];
+      if (!at.uses.includes(how)) at.uses.push(how);
+    });
+    const assign = (word) => {
+      const value = word.parts.filter((p) => p.end > word.assign.valueStart);
+      const only = value.length === 1 && value[0].type === 'double' ? value[0].parts : value;
+      const p = only.length === 1 && only[0].type === 'param' && PARAM.test(only[0].name) && !only[0].prefix ? only[0] : null;
+      const m = p && /^(?::?([-=?])([^]*))?$/.exec(p.rest || '');
+      if (!p || !m) { walk(word.parts, `変数 ${C(word.assign.name)} の値を作るのに使う`); return; }
+      const at = get(p.name);
+      if (m[1] === '?') at.must = true; else if (m[2]) at.fallback = m[2];
+      if (!at.into.includes(word.assign.name)) at.into.push(word.assign.name);
+    };
+    // $(…) の中は、そのコマンドで使うものとして読む
+    const walk = (parts, how) => {
+      for (const p of parts || []) {
+        if (p.type === 'command' || p.type === 'procsub') go(p.body);
+        else if (p.type === 'double' || p.type === 'array') walk(p.parts || (p.words || []).flatMap((w) => w.parts), how);
+        else use(p, how);
+      }
+    };
+    const word = (w, how) => { if (w) walk(w.parts, how); };
+    const go = (n) => {
+      if (!n || typeof n !== 'object') return;
+      if (Array.isArray(n)) { n.forEach(go); return; }
+      switch (n.type) {
+        case 'func': return;
+        case 'simple': {
+          n.assigns.forEach(assign);
+          const info = now.tell.info(n);
+          const name = info.name || '';
+          if (name === 'shift') shifts = true;
+          if (name === 'getopts' && info.operands.length < 3) { const at = get('@'); if (!at.uses.length) at.uses.push('オプションとして読む'); }
+          // local a=$1 のように、引数の形で書いた代入
+          const declares = /^(?:local|export|readonly|declare|typeset)$/.test(name);
+          const how = /^(?:echo|printf)$/.test(name) ? '表示する文に入れる' : /^(?:\[|test)$/.test(name) ? '条件を調べるのに使う' : info.func ? `関数 ${C(name)} に渡す` : name === 'set' ? '引数を決め直すのに使う' : /^(?:return|exit)$/.test(name) ? '終了コードにする' : info.nameWord ? `${C(text(info.nameWord))} に渡す` : '';
+          for (const w of n.words) {
+            const m = declares && /^([A-Za-z_]\w*)\+?=/.exec(w.text);
+            if (m) assign({ ...w, assign: { name: m[1], valueStart: w.start + m[0].length } });
+            else if (w === info.nameWord) word(w, 'コマンドとして実行する');
+            else word(w, how);
+          }
+          break;
+        }
+        case 'cond': for (const w of n.words) word(w, '条件を調べるのに使う'); break;
+        case 'arithcmd': use(n, '計算に使う'); break;
+        case 'for': for (const w of n.words || []) word(w, '1 つずつ取り出して繰り返す'); if (!n.words && !n.select) { const at = get('@'); at.uses.push('1 つずつ取り出して繰り返す'); } go(n.body); break;
+        case 'case': word(n.word, 'どの場合かを見分けるのに使う'); for (const x of n.items) { for (const w of x.patterns) word(w, 'どの場合かを見分けるのに使う'); go(x.body); } break;
+        default: for (const k of Object.keys(n)) if (!SKIP.has(k) && k !== 'redirs') go(n[k]);
+      }
+      for (const r of n.redirs || []) {
+        word(r.target, r.op[0] === '<' && !/^<<</.test(r.op) ? '読むファイルの名前に使う' : r.op === '<<<' ? '読ませる文字に使う' : '書き込む先の名前に使う');
+        if (r.body) use(r.body, '下に書いた文（ヒアドキュメント）に入れる');
+      }
+    };
+    go(body);
+    const rank = (name) => (/^\d/.test(name) ? Number(name) : name === '#' ? 1001 : 1000);
+    const list = [...all.values()].sort((a, b) => rank(a.name) - rank(b.name));
+    if (shifts) for (const p of list) p.shifts = true;
+    return list;
+  }
+  // 引数の使われ方を 1 つの文にする
+  /** @param {FlowParam} p */
+  function paramUse(p) {
+    const out = [];
+    if (p.into.length) out.push(`変数 ${p.into.map(C).join('、')} に入れて使う`);
+    out.push(...p.uses.slice(0, p.into.length ? 1 : 3));
+    const tail = p.must ? '。なければ、エラーで終わる' : p.fallback ? `。なければ ${C(p.fallback.replace(/^(["'])([^]*)\1$/, '$2'))} とみなす` : '';
+    return `${out.join('、')}${tail}`;
+  }
+  const paramName = (name) => (/^\d/.test(name) ? `${name} 番目` : name === '#' ? '引数の数' : '全部');
+  // 呼ぶときに渡した値が、呼ばれた側のどの引数に入るか。param がないときの why は、unused（使っていない）と loose（動かすまで決まらない）
+  /** @param {string[]} args @param {FlowParam[]} params @returns {{ value: string, param: FlowParam | null, why: string }[]} */
+  function passes(args, params) {
+    const rest = params.find((p) => p.name === '@' || p.name === '*') || null;
+    // "$@" や引用符のない $X のように、いくつに分かれるか分からないもの。それからあとは、何番目かを決められない
+    const at = args.findIndex((a) => /\$(?:[@*]|\{[@*]|\{\w+\[[@*]\])/.test(a) || !/^["']/.test(a) && /[*?`]|\$\(/.test(a));
+    const loose = at >= 0;
+    const shifts = params.some((p) => p.shifts);
+    const out = [];
+    const left = [];
+    args.forEach((value, k) => {
+      const param = !loose || k < at ? params.find((p) => p.name === String(k + 1)) : null;
+      if (param) out.push({ value, param, why: '' }); else left.push(value);
+    });
+    if (left.length) out.push({ value: left.join(' '), param: rest, why: rest ? '' : loose || shifts ? 'loose' : 'unused' });
+    return out;
+  }
+  // $* や $1 をそのまま見せている文に、はじめの 1 回だけ、それが何かを書き足す
+  const PARAM_WORDS = { '*': '受け取った引数の全部', '@': '受け取った引数の全部', '#': '受け取った引数の数' };
+  /** @param {any} ctx @param {any} node @param {Step[]} steps */
+  function notePassed(ctx, node, steps) {
+    const used = new Set();
+    eachParam(node, (p) => { if (!ctx.noted.has(p.name)) used.add(p.name); });
+    if (!used.size) return;
+    const shows = (/** @type {string} */ codes, /** @type {string} */ n) => {
+      for (const start of [`$${n}`, `\${${n}`, `\${#${n}`]) {
+        const k = codes.indexOf(start);
+        if (k >= 0 && !(/\d/.test(n) && /\d/.test(codes[k + start.length] || ''))) return true;
+      }
+      return false;
+    };
+    const look = (/** @type {Step[]} */ list) => {
+      for (const s of list) {
+        const codes = (s.text.match(/\u0001[^\u0002]*\u0002/g) || []).join(' ');
+        const found = [...used].filter((n) => shows(codes, n) && !s.text.includes(PARAM_WORDS[n] || `${n} 番目の引数`));
+        if (found.length) {
+          const t = found.map((n) => `${C(`$${n}`)} は${PARAM_WORDS[n] || ` ${n} 番目の引数`}`).join('、');
+          s.text = /）$/.test(s.text) ? `${s.text.slice(0, -1)}。${t}）` : `${s.text}（${t}）`;
+          for (const n of found) { used.delete(n); ctx.noted.add(n); }
+        }
+        look(s.kids);
+      }
+    };
+    look(steps);
   }
 
   function lineStarts(text) {
@@ -140,7 +281,7 @@
     const { info, node } = cmd;
     if (!info.nameWord) return null;
     const at = { start: node.start, end: node.end };
-    if (info.func) return { ...at, type: 'func', name: info.name, args: info.operands.map((o) => o.word.text) };
+    if (info.func) return { ...at, type: 'func', name: info.name, args: node.words.slice(node.words.indexOf(info.nameWord) + 1).map((w) => w.text) };
     const ops = info.operands.map((o) => o.word);
     const back = Boolean(cmd.node.pipeline && cmd.node.pipeline.background);
     /** @type {(word: ShellWord, mode: 'source' | 'run', rest: ShellWord[]) => ScriptCall} */
@@ -324,6 +465,7 @@
   /** @param {any} ctx @param {any} p @returns {FlowBlock} */
   function readDo(ctx, p) {
     const block = describe(ctx, { kind: 'do', start: p.start, end: Math.max(p.end, heredocEnd(p)), steps: ctx.now.tell.steps(p) }, p.start, Math.max(p.end, heredocEnd(p), p.start + 1));
+    notePassed(ctx, p, block.steps);
     const c = p.cmds[0];
     if (!c || p.cmds.length > 1 || c.type !== 'simple') return block;
     if (block.calls.some((x) => x.pick)) block.steps = [{ ...block.steps[0], text: `${C(ctx.pick.word)} の値と同じ名前の関数（${ctx.pick.names.map(C).join(' か ')}）を動かす`, kids: [] }];
@@ -431,7 +573,11 @@
         /** @type {FlowFunc} */
         const f = { name: node.name ? node.name.value : '', start: node.start, end: node.end, memo: [], calls: [], blocks: [] };
         const before = ctx.model.calls.length;
+        const outer = ctx.noted;
+        ctx.noted = new Set();
         f.blocks = body ? inner(body.body, node.end) : node.body ? [Object.assign(readPipeline(ctx, { cmds: [node.body], pipes: [], start: node.body.start, end: node.body.end }), { start: node.body.start, end: node.body.end, memo: [] })] : [];
+        ctx.noted = outer;
+        f.params = node.body ? paramsOf(node.body, ctx.now) : [];
         f.calls = ctx.model.calls.slice(before);
         for (const c of f.calls) if (!c.within) c.within = f.name;
         ctx.model.funcs.push(f);
@@ -628,5 +774,5 @@
 
   const baseName = (path) => parts(path).pop() || path;
 
-  root.ScriptFlow = { build, baseName, funcOf, eachBlock, treeOf, changesOf, lineAt, resolve };
+  root.ScriptFlow = { build, passes, paramUse, paramName, baseName, funcOf, eachBlock, treeOf, changesOf, lineAt, resolve };
 })(typeof window !== 'undefined' ? window : globalThis);

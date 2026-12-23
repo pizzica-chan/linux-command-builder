@@ -133,6 +133,13 @@ for (const e of a.w.ScriptExamples) {
   ok(`例「${e.name}」に、説明のないコマンドがない`, !/説明はまだありません/.test(a.flow()));
 }
 
+// ---------- 引数の使われ方 ----------
+a.press('すべて消す', '#script-input');
+a.type('log() { echo "$(date +%F) $*"; }\nsave() { cp "$1" "$2"; }\nV=$1\nlog "$V を入れます"\nsave a /b');
+is('関数の引数の使い道が出る', a.all('#script-funcs .params dl').map((x) => x.textContent), ['全部 $*表示する文に入れる', '1 番目 $1cp に渡す2 番目 $2cp に渡す']);
+is('スクリプトの引数の使い道が出る', a.all('#script-summary .params dl').map((x) => x.textContent), ['1 番目 $1変数 V に入れて使う']);
+is('渡した値の行き先が出る', a.all('#script-flow .passes li').map((x) => x.textContent), ['"$V を入れます" は、中では $*（受け取った引数の全部）になる。使い道: 表示する文に入れる', 'a は、中では $1（1 番目の引数）になる。使い道: cp に渡す', '/b は、中では $2（2 番目の引数）になる。使い道: cp に渡す']);
+
 // ---------- 「コマンド」のタブに、スクリプトを貼ったとき ----------
 a.tab('command');
 const cmd = (t) => { a.$('command').value = t; a.fire(a.$('command'), 'input'); };

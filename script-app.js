@@ -256,7 +256,7 @@
       show(on);
     });
     show(opened.has(key));
-    return h('div', { class: 'call' }, btn, body);
+    return h('div', { class: 'call' }, call.pick ? null : passesEl(call, target.params || []), btn, body);
   }
 
   /** @param {FlowBlock[]} blocks @param {FlowFile} model @param {(FlowFile | FlowFunc)[]} trail */
@@ -394,19 +394,38 @@
     for (const f of model.funcs) from(f.blocks, f.name);
     alerts.sort((a, b) => a.w.start - b.w.start);
     const kinds = ['danger', 'caution', 'pitfall'];
-    const args = model.vars.args.map((a) => (/^\d+$/.test(a) ? `${a} 番目（\u0001$${a}\u0002）` : a === '#' ? '' : `全部（\u0001$${a}\u0002）`)).filter(Boolean);
     const facts = [
-      args.length && ['受け取る引数', args.join('、')],
       model.vars.outside.length && ['この中で決めていない変数', `${model.vars.outside.map((v) => `\u0001$${v.name}\u0002`).join('、')}（動かす前に決めておくか、環境変数で渡す）`],
     ].filter(Boolean);
     $('script-summary').replaceChildren(...[
       h('div', { class: 'card-head' }, h('h2', { text: model.name }), level ? effectBadge(level) : null, model.shell ? h('span', { class: 'hint', text: `${model.shell} で動かす` }) : null),
       model.header.length ? memoEl(model.header) : null,
       files[model.index].crlf ? h('div', { class: 'alert caution' }, h('span', { class: 'alert-label', text: '注意' }), h('div', { html: rich('改行が Windows の形（CRLF）のファイルでした。このままだと Linux で動かないことが多いので、\u0001dos2unix\u0002 などで直してください') })) : null,
+      paramsEl(model.params),
       facts.length ? h('dl', {}, facts.flatMap(([k, v]) => [h('dt', { text: k }), h('dd', { html: rich(v) })])) : null,
       ...kinds.map((k) => { const l = alerts.filter((x) => x.w.level === k); return listBox({ danger: '危険な操作', caution: '注意する所', pitfall: '書き方の注意' }[k], l.map(({ w, b, within }) => jumpButton(model, b, within, rich(w.text))), k, 3); }),
       listBox('変更が起きる所', changes.map((c) => jumpButton(model, c.block, c.within, rich(c.what.join('。')))), 'change'),
     ].filter(Boolean));
+  }
+
+  // 受け取る引数と、その使われ方
+  /** @param {FlowParam[]} params */
+  function paramsEl(params) {
+    const list = params.filter((p) => p.name !== '#');
+    if (!list.length) return null;
+    return h('div', { class: 'params' }, h('p', { class: 'params-head', text: `受け取る引数${list.some((p) => p.shifts) ? '（shift で前にずらしながら使う）' : ''}` }),
+      h('dl', {}, list.flatMap((p) => [h('dt', { html: rich(`${Flow.paramName(p.name)} \u0001$${p.name}\u0002`) }), h('dd', { html: rich(Flow.paramUse(p)) })])));
+  }
+  // 呼ぶときに渡した値の行き先
+  /** @param {ScriptCall} call @param {FlowParam[]} params */
+  function passesEl(call, params) {
+    if (!call.args.length) return null;
+    return h('ul', { class: 'passes' }, Flow.passes(call.args, params).map((x) => h('li', { html: rich(`\u0001${x.value}\u0002 ${passText(x)}`) })));
+  }
+  function passText({ param, why }) {
+    if (why) return why === 'unused' ? 'は、中では使われていない' : 'が何番目の引数になるかは、動かすときに決まる';
+    if (param.into.length) return `は、中の変数 ${param.into.map((v) => `\u0001${v}\u0002`).join('、')} に入る`;
+    return `は、中では \u0001$${param.name}\u0002（${/^\d/.test(param.name) ? `${param.name} 番目の引数` : '受け取った引数の全部'}）になる。使い道: ${Flow.paramUse(param)}`;
   }
 
   /** @param {FlowFile} model @param {FlowFunc} f */
@@ -414,7 +433,7 @@
     const callers = project.files.flatMap((m) => m.calls.filter((c) => c.type === 'func' && c.name === f.name && c.to === model.index));
     const level = project.level({ type: 'func', name: f.name, to: model.index });
     const el = h('details', { class: 'func' }, h('summary', {}, h('b', { text: `関数 ${f.name}` }), level === 'change' || level === 'maybe' ? effectBadge(level) : null,
-      h('small', { text: callers.length ? `${callers.length} か所から呼んでいる` : project.files.length > 1 ? '貼り付けたスクリプトの中では呼ばれていない' : 'この中では呼ばれていない' })), memoEl(f.memo));
+      h('small', { text: callers.length ? `${callers.length} か所から呼んでいる` : project.files.length > 1 ? '貼り付けたスクリプトの中では呼ばれていない' : 'この中では呼ばれていない' })), memoEl(f.memo), paramsEl(f.params));
     el.fill = () => { if (!el.querySelector('.flow, .skip')) { counts = new Map(); el.append(flowEl(f.blocks, model, [f])); } };
     el.addEventListener('toggle', () => { if (el.open) { openFuncs.add(f.name); el.fill(); } else openFuncs.delete(f.name); });
     if (openFuncs.has(f.name)) { el.open = true; el.fill(); }

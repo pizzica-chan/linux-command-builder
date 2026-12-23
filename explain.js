@@ -333,7 +333,7 @@
       case '<': return nul ? '入力を空にする' : `${r.fd ? `${what}に` : ''} ${C(t)} の中身を入力として渡す`;
       case '<>': return `${C(t)} を読み書きの両方ができるように開く`;
       case '<<<': return `${C(t)} という文字を入力として渡す`;
-      case '<<': case '<<-': return `次の行から、${C(v)} だけの行の前までを入力として渡す（ヒアドキュメント）${r.op === '<<-' ? '。行の先頭のタブは除く' : ''}${r.target.quoted ? '。中の $ などはそのままの文字として渡す' : ''}`;
+      case '<<': case '<<-': return `次の行から、${C(v)} だけの行の前までを入力として渡す（ヒアドキュメント）${r.op === '<<-' ? '。行の先頭のタブは除く' : ''}${r.target && r.target.quoted ? '。中の $ などはそのままの文字として渡す' : ''}`;
       case '>&':
         if (/^\d+$/.test(v)) return `${what}を${FD(v)}と同じ所に出す`;
         if (v === '-') return `${what}を閉じる`;
@@ -917,6 +917,8 @@
     const p = body.items.length === 1 ? body.items[0].node : null;
     if (!p || p.cmds.length !== 1 || p.cmds[0].type !== 'simple') return false;
     const i = infoOf(ctx, p.cmds[0]);
+    // date +%F のように、形を決めているものは、何が出るのかを見せる
+    if (i.name === 'date' && i.operands.length) return false;
     return PLAIN.test(i.name) || Boolean(i.func) || (i.sub && PLAIN.test(`${i.name} ${i.sub.name}`));
   }
   /** @param {CommandInfo} info @param {ShellSimple} node */
