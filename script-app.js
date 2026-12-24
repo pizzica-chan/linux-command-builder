@@ -319,6 +319,7 @@
       case 'group': return h('div', { class: 'node' }, link(h('div', { class: 'area' }, memo, h('p', { class: 'area-head', text: b.sub ? '別のシェルで動かす（中で場所や変数を変えても、外には影響しない）' : 'まとめて実行する' }), flowEl(b.body, model, trail), io, side, backTag), model, b));
       case 'loop': return h('div', { class: 'node' }, link(h('div', { class: 'area loop' }, memo,
         h('div', { class: 'loop-head' }, h('span', { class: 'mark', 'aria-hidden': 'true', text: '↻' }), h('span', { html: rich(b.text) })),
+        b.from && b.from.length ? h('ul', { class: 'passes' }, b.from.map((x) => h('li', { html: rich(x) }))) : null,
         insideEl(b),
         b.test.length ? h('div', { class: 'test' }, flowEl(b.test, model, trail)) : null,
         alertEls(b),

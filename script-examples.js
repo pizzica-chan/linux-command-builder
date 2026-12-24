@@ -109,6 +109,7 @@
           'log "$VERSION を入れます"',
           './build.sh "$VERSION"',
           '',
+          '# web1 と web2 は、アプリを動かしているサーバーの名前（例）',
           'for host in web1 web2; do',
           '  scp "dist/app-$VERSION.jar" "$host:/opt/app/app.jar"',
           '  ssh "$host" sudo systemctl restart app',

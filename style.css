@@ -184,6 +184,29 @@ button:disabled { opacity: 0.45; cursor: default; }
 /* 長いコマンドで、この欄が画面の高さの大半を占めるときも固定しない（app.js の fitDock が付ける） */
 .command-dock.tall { position: static; }
 
+/* Tab キーで出す候補 */
+.complete {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 10;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+  font-size: 0.9rem;
+}
+.complete[hidden] { display: none; }
+.complete-count, .complete-foot { margin: 0; padding: 6px 10px; color: var(--muted); font-size: 0.82rem; }
+.complete-list { list-style: none; margin: 0; padding: 0; max-height: min(320px, 42vh); overflow-y: auto; border: solid var(--border); border-width: 1px 0; }
+.complete-list[hidden] { display: none; }
+.complete-list li { display: flex; gap: 4px 12px; padding: 5px 10px; cursor: pointer; }
+.complete-list li:hover { background: var(--lit-bg); }
+.complete-list li[aria-selected="true"] { background: var(--accent-weak); box-shadow: inset 3px 0 0 var(--accent); }
+.complete-list code { flex: 0 0 min(38%, 260px); overflow-wrap: anywhere; font-family: var(--mono); font-weight: 600; }
+.complete-list span { flex: 1; min-width: 0; }
+
 /* 入力欄の下に色付きの層（editor-view）を重ねる。両者の文字の位置がそろうよう、文字と余白の指定をそろえる */
 .editor { position: relative; min-width: 0; font-size: 1.05rem; }
 .editor-view, .editor textarea {

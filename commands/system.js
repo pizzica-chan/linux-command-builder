@@ -11,6 +11,9 @@
 
   // ---------- プロセスとメモリ ----------
 
+  // ps の -o に書ける項目。Tab キーでの補完（complete.js）でも使う
+  const PS_COLUMNS = { pid: '番号（PID）', ppid: '親の番号（PPID）', pgid: 'プロセスグループの番号', sid: 'セッションの番号', user: 'ユーザー', uid: 'ユーザーの番号', group: 'グループ', '%cpu': 'CPU の使用率', pcpu: 'CPU の使用率', '%mem': 'メモリの使用率', pmem: 'メモリの使用率', rss: '使っているメモリの量', vsz: '仮想メモリの量', etime: '動いている時間', etimes: '動いている秒数', time: '使った CPU の時間', lstart: '始めた日時', start: '始めた時刻', stat: '状態', state: '状態', s: '状態', tty: '端末', tt: '端末', ni: 'nice 値', nice: 'nice 値', pri: '優先度', nlwp: 'スレッドの数', lwp: 'スレッドの番号', tid: 'スレッドの番号', psr: '動いている CPU の番号', cmd: 'コマンド', args: 'コマンド', command: 'コマンド', comm: 'コマンドの名前', wchan: '待っているカーネルの処理' };
+  root.CommandDict.PS_COLUMNS = PS_COLUMNS;
   add('ps', {
     also: '--forest',
     cat: 'process',
@@ -47,15 +50,17 @@
     `,
     say: (x) => {
       const all = x.has('-e') || (x.has('a') && x.has('x'));
-      const SORT = { '%mem': 'メモリの使用率', pmem: 'メモリの使用率', '%cpu': 'CPU の使用率', pcpu: 'CPU の使用率', rss: 'メモリの使用量', time: '使った CPU の時間', pid: 'プロセスの番号', etime: '動いている時間', vsz: '仮想メモリの量' };
+      const SORT = { '%mem': 'メモリの使用率', pmem: 'メモリの使用率', '%cpu': 'CPU の使用率', pcpu: 'CPU の使用率', rss: 'メモリの使用量', time: '使った CPU の時間', pid: 'プロセスの番号', etime: '動いている時間', vsz: '仮想メモリの量', nlwp: 'スレッドの数' };
       const by = /^([-+]?)([%\w]+)$/.exec(x.raw('--sort'));
       const LONG = by && by[2] === 'etime';
       const sort = !x.has('--sort') ? '' : LONG ? `、動いている時間の${by[1] === '-' ? '長い' : '短い'}順に` : by && SORT[by[2]] ? `、${SORT[by[2]]}の${by[1] === '-' ? '大きい' : '小さい'}順に` : `、${x.val('--sort')} の順に`;
       const who = x.has('-p') ? `番号が ${x.val('-p')} のプロセスの情報` : x.has('-u') ? `ユーザー ${x.val('-u')} のプロセスの一覧` : x.has('-C') ? `名前が ${x.val('-C')} のプロセスの一覧` : x.has('--ppid') ? `番号が ${x.val('--ppid')} のプロセスから作られたプロセスの一覧` : `動いている${all ? 'すべての' : ''}プロセスの一覧`;
       const thread = x.has('-L', '-T') ? '、スレッドごとに' : '';
-      const COL = { pid: '番号（PID）', ppid: '親の番号（PPID）', pgid: 'プロセスグループの番号', sid: 'セッションの番号', user: 'ユーザー', uid: 'ユーザーの番号', group: 'グループ', '%cpu': 'CPU の使用率', pcpu: 'CPU の使用率', '%mem': 'メモリの使用率', pmem: 'メモリの使用率', rss: '使っているメモリの量', vsz: '仮想メモリの量', etime: '動いている時間', etimes: '動いている秒数', time: '使った CPU の時間', lstart: '始めた日時', start: '始めた時刻', stat: '状態', state: '状態', s: '状態', tty: '端末', tt: '端末', ni: 'nice 値', nice: 'nice 値', pri: '優先度', nlwp: 'スレッドの数', lwp: 'スレッドの番号', tid: 'スレッドの番号', psr: '動いている CPU の番号', cmd: 'コマンド', args: 'コマンド', command: 'コマンド', comm: 'コマンドの名前', wchan: '待っているカーネルの処理' };
+      const COL = PS_COLUMNS;
       const cols = x.vals('-o').length ? x.opts('-o').flatMap((/** @type {any} */ o) => (o.value.dynamic ? [''] : String(o.value.value).split(/[\s,]+/).map((c) => COL[c.replace(/(?::\d+)?=.*$|:\d+$/, '').toLowerCase()] || ''))) : [];
       const how = x.has('u') ? '、CPU やメモリの使用率付きで' : x.has('-f', '-F') ? '、詳しい情報付きで' : x.has('-o') ? (cols.length && cols.every(Boolean) ? `、${cols.join('、')}の項目で` : `、${x.val('-o')} の項目で`) : '';
+      // 1 つの項目だけのとき
+      if (cols.length === 1 && cols[0] && !how.includes('付きで') && x.has('-p', '-C')) return `${who.replace(/の(?:情報|一覧)$/, '')}の${thread ? '、スレッドごとの' : ''}${cols[0]}だけを${sort}表示する`;
       return `${who}を${thread}${how}${sort}表示する`;
     },
   });

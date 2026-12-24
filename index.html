@@ -1,6 +1,6 @@
 <!doctype html>
 <!-- data-page は app.js の PAGE と同じ数にする。要素の id を足すか消したら、両方を 1 増やす -->
-<html lang="ja" data-page="4">
+<html lang="ja" data-page="5">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -37,6 +37,7 @@
           <button type="button" id="effect-badge" class="badge" hidden></button>
           <button type="button" id="alert-badge" class="badge" hidden></button>
           <div class="head-tools">
+            <button type="button" id="complete-open" class="head-button" title="カーソルの続きに書けるものを出す（Tab）">候補</button>
             <button type="button" id="undo" class="head-button" title="元に戻す（Ctrl+Z）" disabled>元に戻す</button>
             <button type="button" id="redo" class="head-button" title="やり直す（Ctrl+Y）" disabled>やり直す</button>
           </div>
@@ -211,12 +212,14 @@
   <script src="explain.js"></script>
   <script src="flow.js"></script>
   <script src="builder.js"></script>
+  <script src="complete.js"></script>
   <script src="examples.js"></script>
   <script src="local-html.js"></script>
   <script src="dom.js"></script>
   <script src="script-examples.js"></script>
   <script src="script-app.js"></script>
   <script src="alias-app.js"></script>
+  <script src="complete-app.js"></script>
   <script src="app.js"></script>
   <script>
     // 新しい版を公開した直後は、前の版のファイルが混ざって届き、途中で止まることがある。

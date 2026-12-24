@@ -65,6 +65,51 @@
     return model;
   }
 
+  // ---------- 繰り返しに使う値の出どころ ----------
+
+  // 変数の名前ごとに、値を入れている行
+  /** @param {any} ctx @returns {Map<string, number[]>} */
+  function setLines(ctx) {
+    if (ctx.setAt) return ctx.setAt;
+    /** @type {Map<string, number[]>} */
+    const at = new Map();
+    const add = (name, start) => {
+      const line = lineAt(ctx.model, start);
+      if (!at.has(name)) at.set(name, []);
+      if (!at.get(name).includes(line)) at.get(name).push(line);
+    };
+    const go = (n) => {
+      if (!n || typeof n !== 'object') return;
+      if (Array.isArray(n)) { n.forEach(go); return; }
+      if (n.type === 'for' && n.name) add(n.name.value, n.start);
+      if (n.assign) add(n.assign.name, n.start);
+      for (const k of Object.keys(n)) if (!SKIP.has(k)) go(n[k]);
+    };
+    go(ctx.now.asts[0]);
+    for (const { info, node } of ctx.now.commands) {
+      if (/^(?:local|declare|typeset|readonly|export)$/.test(info.name)) { for (const o of info.operands) if (/^[A-Za-z_]\w*\+?=/.test(o.word.value)) add(o.word.value.replace(/\+?=[^]*$/, ''), node.start); }
+      else if (/^(?:read|mapfile|readarray)$/.test(info.name)) { for (const o of info.operands) add(o.word.value, node.start); for (const o of info.opts) if (o.key === '-a' && o.value) add(o.value, node.start); }
+    }
+    ctx.setAt = at;
+    return at;
+  }
+  /** @param {any} ctx @param {any} node for @returns {string[]} */
+  function sourcesOf(ctx, node) {
+    const words = node.words || [];
+    const name = node.name ? C(node.name.text) : '';
+    if (words.length > 1 && !node.select && words.every((w) => !w.dynamic && !w.glob && !/[{}]/.test(w.text))) {
+      const turn = (k) => `${k + 1} 回目は ${C(words[k].text)}`;
+      return [`${name} の中身は、${words.length > 3 ? `${turn(0)}、${turn(1)}、…、最後は ${C(words[words.length - 1].text)}` : words.map((_, k) => turn(k)).join('、')} になる`];
+    }
+    const used = new Set();
+    const go = (parts) => { for (const p of parts || []) if (p.type === 'param' && /^[A-Za-z_]\w*$/.test(p.name)) used.add(p.name); else if (p.type === 'double') go(p.parts); };
+    for (const w of words) go(w.parts);
+    return [...used].flatMap((v) => {
+      const lines = (setLines(ctx).get(v) || []).filter((x) => x !== lineAt(ctx.model, node.start) || v !== (node.name && node.name.value));
+      return lines.length ? [`${C(v)} には、${lines.slice(0, 3).join('、')} 行目${lines.length > 3 ? 'など' : ''}で値を入れている`] : [];
+    });
+  }
+
   // ---------- 引数の使われ方 ----------
 
   const PARAM = /^(?:[1-9]\d*|[@*#])$/;
@@ -637,6 +682,7 @@
       case 'for': case 'cfor': {
         const block = files({ kind: 'loop', text: ctx.now.tell.node({ ...node, redirs: [], body: { items: [], start: node.body.start, end: node.body.start } }).replace(/、次を繰り返す/, '、繰り返す').replace('に入れて、次を繰り返す', 'に入れて、繰り返す'), inside: node.type === 'for' ? ctx.now.tell.inside(node.words || []) : [], test: [] });
         mix(block, describe(ctx, {}, node.start, node.body.items.length ? node.body.items[0].node.start : node.end));
+        if (node.type === 'for') block.from = sourcesOf(ctx, node);
         block.body = inner(node.body, node.end);
         return block;
       }

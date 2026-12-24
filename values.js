@@ -601,5 +601,5 @@
     return { text: out, whole: !part, print, named: Boolean(m[5] || m[4]) && !part, rest };
   }
 
-  root.CommandValues = { C, explainHistory, uncode, explainValue, signalName, explainSed, explainAwk, octalMode, symbolicMode };
+  root.CommandValues = { C, SIGNALS, explainHistory, uncode, explainValue, signalName, explainSed, explainAwk, octalMode, symbolicMode };
 })(typeof window !== 'undefined' ? window : globalThis);

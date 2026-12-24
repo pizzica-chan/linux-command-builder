@@ -3,7 +3,7 @@
   'use strict';
 
   // 前の版の index.html と組み合わさったときは動かさない。そのときは index.html の最後の所が読み込み直す
-  const PAGE = '4';
+  const PAGE = '5';
   if (document.documentElement.dataset.page !== PAGE) return;
 
   /** @type {(id: string) => any} */
@@ -1021,8 +1021,9 @@
   }
 
   function setupInput() {
-    inputEl.addEventListener('input', () => {
-      remember(inputEl.value, inputEl.selectionStart, 'type');
+    inputEl.addEventListener('input', (e) => {
+      // 補完で入れた分は、手で打った分とは別に戻せるようにする
+      remember(inputEl.value, inputEl.selectionStart, e.detail === 'complete' ? '' : 'type');
       picker = null;
       update();
       selectAt(inputEl.selectionStart);
@@ -1143,6 +1144,7 @@
   }
 
   setupInput();
+  window.CompleteApp.start({ input: inputEl, button: $('complete-open') });
   setupTools();
   setupTabs();
   // 開いているタブのアドレス欄に共有 URL を貼ったときは、ページが読み込み直されないので、ここで読み込む

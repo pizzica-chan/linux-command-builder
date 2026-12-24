@@ -1,0 +1,376 @@
+/*
+ * Tab キーでの補完。カーソルの位置に書けるもの（コマンド、サブコマンド、オプション、その値など）を探す。
+ *
+ * complete(文字列, カーソルの位置, { aliases }) は、{ start, prefix, items, common, note, more } を返す。
+ *   start   置き換える所の始まり（終わりはカーソルの位置）
+ *   items   候補。{ text: 入れる文字, show: 一覧に出す形, desc: 説明, tail: 後ろに付ける文字 }
+ *   common  候補のどれにも共通する、始まりの文字
+ *   note    候補がないときに、ここに何を書くかを伝える文。候補があるときは、断り書き
+ * ファイルの一覧は、ブラウザからは見られない。/ で始まる場所は、どのマシンにもよくあるものだけを出す
+ */
+(function (root) {
+  'use strict';
+
+  const { explain } = root.CommandExplain;
+  const { COMMANDS } = root.CommandDict;
+  const { specPath } = root.CommandAnalyze;
+  const { SIGNALS } = root.CommandValues;
+
+  // カーソルの位置に入れて、そこを 1 つの語として読ませるための文字
+  const MARK = '\ue000';
+
+  // よくある場所。/ で終わるものはディレクトリ
+  const PLACES = {
+    '/bin/': '基本のコマンド',
+    '/boot/': '起動に使うファイル（カーネルなど）',
+    '/dev/': 'ディスクや端末などの機器',
+    '/dev/null': '書いたものを捨てる所。読むと空',
+    '/dev/random': '乱数が出てくる所',
+    '/dev/sda': '1 台目のディスク',
+    '/dev/shm/': 'メモリの上に作る、一時的なファイルの置き場',
+    '/dev/stderr': '標準エラー出力',
+    '/dev/stdin': '標準入力',
+    '/dev/stdout': '標準出力',
+    '/dev/urandom': '乱数が出てくる所（待たされない）',
+    '/dev/zero': '0 が出続ける所',
+    '/etc/': '設定ファイル',
+    '/etc/cron.d/': '決まった時刻に動かすもの（cron）の設定',
+    '/etc/crontab': '決まった時刻に動かすもの（cron）の表',
+    '/etc/environment': 'ログインしたときに入る環境変数',
+    '/etc/fstab': '起動したときにつなぐ（マウントする）ディスクの表',
+    '/etc/group': 'グループの一覧',
+    '/etc/hostname': 'マシンの名前',
+    '/etc/hosts': '名前と IP アドレスの対応表',
+    '/etc/logrotate.d/': 'ログの切り替えの設定',
+    '/etc/nginx/': 'nginx の設定',
+    '/etc/nginx/nginx.conf': 'nginx の設定ファイル',
+    '/etc/os-release': 'OS の名前と版',
+    '/etc/passwd': 'ユーザーの一覧',
+    '/etc/profile': 'ログインしたときに読み込む、全員の設定',
+    '/etc/resolv.conf': '名前を調べる相手（DNS サーバー）の設定',
+    '/etc/shadow': '暗号化したパスワード（管理者だけが読める）',
+    '/etc/ssh/': 'SSH の設定',
+    '/etc/ssh/ssh_config': 'SSH でつなぐ側の設定',
+    '/etc/ssh/sshd_config': 'SSH を受け付ける側の設定',
+    '/etc/ssl/certs/': '証明書',
+    '/etc/sudoers': 'sudo を使える人の設定（visudo で直す）',
+    '/etc/sysctl.conf': 'カーネルの設定',
+    '/etc/systemd/system/': '自分で作ったサービスの設定',
+    '/home/': 'ユーザーごとのホームディレクトリ',
+    '/lib/': '基本のライブラリ',
+    '/media/': 'USB メモリなどをつなぐ所',
+    '/mnt/': 'ディスクを一時的につなぐ所',
+    '/opt/': 'あとから入れたアプリ',
+    '/proc/': '動いているプロセスと、カーネルの情報',
+    '/proc/cpuinfo': 'CPU の情報',
+    '/proc/loadavg': 'マシンの混み具合',
+    '/proc/meminfo': 'メモリの情報',
+    '/proc/version': 'カーネルの版',
+    '/root/': '管理者（root）のホームディレクトリ',
+    '/run/': '動いている間だけ使うファイル（プロセスの番号など）',
+    '/srv/': 'サーバーが配るファイル',
+    '/sys/': '機器とカーネルの情報',
+    '/tmp/': '一時的なファイル。起動し直すと消えることが多い',
+    '/usr/': 'コマンドやライブラリ',
+    '/usr/bin/': 'ほとんどのコマンド',
+    '/usr/lib/': 'ライブラリ',
+    '/usr/local/': '自分で入れたもの',
+    '/usr/local/bin/': '自分で入れたコマンド',
+    '/usr/sbin/': '管理者が使うコマンド',
+    '/usr/share/': '説明書や、共通で使うファイル',
+    '/var/': 'ログやデータなど、動かすうちに増えるもの',
+    '/var/cache/': '作り直せる、一時的なデータ',
+    '/var/lib/': 'アプリのデータ',
+    '/var/lib/docker/': 'Docker のイメージやデータ',
+    '/var/lib/mysql/': 'MySQL のデータ',
+    '/var/log/': 'ログ',
+    '/var/log/auth.log': 'ログインや sudo の記録（Ubuntu など）',
+    '/var/log/messages': 'システム全体のログ（Red Hat 系）',
+    '/var/log/nginx/': 'nginx のログ',
+    '/var/log/nginx/access.log': 'nginx に来たアクセスの記録',
+    '/var/log/nginx/error.log': 'nginx のエラーの記録',
+    '/var/log/secure': 'ログインや sudo の記録（Red Hat 系）',
+    '/var/log/syslog': 'システム全体のログ（Ubuntu など）',
+    '/var/run/': '動いている間だけ使うファイル（/run と同じ）',
+    '/var/spool/cron/': 'ユーザーごとの cron の表',
+    '/var/tmp/': '一時的なファイル。起動し直しても残る',
+    '/var/www/': 'Web サーバーが配るファイル',
+    '/var/www/html/': 'Web サーバーが配るページ',
+    '~/': '自分のホームディレクトリ',
+    '~/.bash_history': '打ったコマンドの履歴',
+    '~/.bash_profile': 'ログインしたときに読み込む設定',
+    '~/.bashrc': 'シェルを開いたときに読み込む設定',
+    '~/.profile': 'ログインしたときに読み込む設定',
+    '~/.ssh/': 'SSH の鍵と設定',
+    '~/.ssh/authorized_keys': 'この鍵を持つ人のログインを許す、公開鍵の一覧',
+    '~/.ssh/config': 'SSH でつなぐ相手ごとの設定',
+    '~/.ssh/id_ed25519': 'SSH の秘密鍵',
+    '~/.ssh/known_hosts': 'つないだことのある相手の鍵',
+  };
+
+  // 辞書では自由に書く値にしているが、決まったものをよく使う所。オプションの値は「コマンド 名前」、引数は「コマンド」で探す
+  const METHODS = { GET: '取り出す', POST: '送って作る', PUT: '送って置き換える', PATCH: '送って一部を変える', DELETE: '消す', HEAD: '見出し（ヘッダー）だけを取り出す', OPTIONS: '使える方法を調べる' };
+  const KINDS = {
+    pods: 'コンテナをまとめた単位', deployments: 'Pod を決めた数だけ動かす設定', services: 'Pod への入り口', nodes: 'Pod を動かすマシン', namespaces: '名前を分ける区切り', configmaps: '設定の値', secrets: '隠しておく値', ingress: '外からの HTTP の入り口',
+    jobs: '1 回だけ動かすもの', cronjobs: '決まった時刻に動かすもの', statefulsets: 'データを持つ Pod をまとめて動かす設定', daemonsets: 'すべてのマシンで 1 つずつ動かす設定', replicasets: 'Pod の数を保つもの', persistentvolumeclaims: 'データの置き場の要求', events: '最近起きたこと', all: '主な種類をまとめて',
+  };
+  const IP = { show: '表示する', add: '加える', del: '消す', flush: 'まとめて消す' };
+  /** @type {Record<string, Record<string, string>>} */
+  const COMMON = {
+    'ps -o': root.CommandDict.PS_COLUMNS,
+    'curl -X': METHODS,
+    'kubectl get': KINDS, 'kubectl describe': KINDS, 'kubectl delete': KINDS,
+    'ip address': IP, 'ip neighbour': IP,
+    'ip route': { ...IP, get: '相手までに使う経路を調べる', replace: '置き換える' },
+    'ip link': { show: '表示する', set: '設定を変える', add: '加える', delete: '消す' },
+  };
+  // コマンドの名前を引数に書くもの
+  const NAMES = /^(?:man|which|type|whatis|whereis|command|info|tldr|hash|builtin)$/;
+
+  // シェルが値を入れている変数
+  const VARS = {
+    HOME: '自分のホームディレクトリ', PATH: 'コマンドを探す場所の一覧', PWD: '今いるディレクトリ', OLDPWD: '1 つ前にいたディレクトリ', USER: '自分のユーザー名', SHELL: 'ログインしたときのシェル',
+    LANG: '言葉と地域の設定', TERM: '端末の種類', HOSTNAME: 'マシンの名前', RANDOM: '見るたびに変わる乱数', SECONDS: 'シェルを始めてからの秒数', UID: '自分のユーザーの番号', EDITOR: 'ふだん使うエディター', JAVA_HOME: 'Java を入れた場所', TMPDIR: '一時的なファイルの置き場', LINENO: '今の行の番号', PIPESTATUS: 'パイプのそれぞれの終了コード',
+  };
+
+  /** @param {OptSpec} o */
+  const optDesc = (o) => (o.desc === '{v}' ? `${o.arg ? o.arg.name : '値'}を指定する` : o.desc.replace(/ ?\{v\} ?/g, () => `〈${o.arg ? o.arg.name : '値'}〉`));
+
+  /** @param {string[]} list */
+  function commonStart(list) {
+    if (!list.length) return '';
+    let s = list[0];
+    for (const x of list) while (!x.startsWith(s)) s = s.slice(0, -1);
+    return s;
+  }
+
+  /** @typedef {{ text: string, show: string, desc: string, tail: string }} Candidate */
+  /** @param {string} text @param {string} desc @param {string} [tail] @param {string} [show] @returns {Candidate} */
+  const item = (text, desc, tail = ' ', show = text) => ({ text, show, desc, tail });
+
+  /** @param {number} start @param {string} prefix @param {Candidate[]} items @param {string} [note] @param {string[]} [names] 共通の始まりを調べる名前（一覧で 1 行にまとめたとき） */
+  const answer = (start, prefix, items, note = '', names) => ({ start, prefix, items, common: items.length ? commonStart(names || items.map((x) => x.text)) : prefix, note });
+
+  // ---------- 候補 ----------
+
+  /** @param {string} prefix @param {Map<string, string>} aliases */
+  function commandItems(prefix, aliases) {
+    const list = [];
+    const own = new Set();
+    for (const [name, body] of aliases) if (name.startsWith(prefix)) { own.add(name); list.push(item(name, `登録したエイリアス（${body}）`)); }
+    for (const [name, spec] of COMMANDS) if (name.startsWith(prefix) && !own.has(name)) list.push(item(name, spec.sum));
+    return list.sort((a, b) => (a.text < b.text ? -1 : 1));
+  }
+
+  // 同じサブコマンドの別の名前は、1 行にまとめる
+  /** @param {CommandSpec} spec @param {string} prefix */
+  function subItems(spec, prefix) {
+    const rows = new Map();
+    for (const [name, sub] of spec.subMap || []) if (name.startsWith(prefix)) { if (!rows.has(sub)) rows.set(sub, []); rows.get(sub).push(name); }
+    return {
+      items: [...rows].map(([sub, names]) => item(names[0], sub.sum, ' ', names.join('、'))).sort((a, b) => (a.text < b.text ? -1 : 1)),
+      names: [...rows.values()].flat(),
+    };
+  }
+
+  // 値の要るオプションの後ろに付ける文字
+  /** @param {CommandSpec} spec @param {OptSpec} o @param {string} name */
+  function optTail(spec, o, name) {
+    if (!o.arg) return ' ';
+    if (spec.style === 'dd') return '=';
+    if ((spec.glued || []).includes(name) || name.endsWith('=')) return '';
+    if (o.arg.optional) return name.startsWith('--') || spec.eqOnly ? '' : ' ';
+    return name.startsWith('--') && spec.eq ? '=' : ' ';
+  }
+  /** @param {CommandInfo} info @param {string} prefix */
+  function optionItems(info, prefix) {
+    const spec = info.sub || info.spec;
+    const items = [];
+    const names = [];
+    const seen = new Set();
+    /** @type {CommandSpec[]} */
+    const path = [spec];
+    for (let s = spec.parent; s; s = s.parent) if (s.globalAnywhere) path.push(s);
+    for (const s of path) {
+      const list = [...s.optList].sort((a, b) => Number(b.common) - Number(a.common));
+      for (const o of list) {
+        const hit = o.names.filter((n) => n.startsWith(prefix) && !seen.has(n));
+        for (const n of o.names) seen.add(n);
+        if (!hit.length) continue;
+        names.push(...hit);
+        const value = o.arg ? (o.arg.optional ? ` [${o.arg.name}]` : ` ${o.arg.name}`) : '';
+        items.push(item(hit[0], optDesc(o), optTail(s, o, hit[0]), `${hit.join(' ')}${value}`));
+      }
+    }
+    // 辞書に説明がなく、名前だけが分かっているもの
+    const table = root.OptionNames || {};
+    for (const s of path) {
+      // 親と同じ 1 つのマニュアルから取った一覧には、このサブコマンドに書けないものも入っている
+      if (s.parent && table[specPath(s)] === table[specPath(s.parent)]) continue;
+      for (const raw of (table[specPath(s)] || '').split(' ')) {
+        const m = /^(.+?)([=?]?)$/.exec(raw);
+        if (!m || !m[1].startsWith(prefix) || seen.has(m[1])) continue;
+        seen.add(m[1]);
+        names.push(m[1]);
+        items.push(item(m[1], '', m[2] === '=' && m[1].startsWith('--') && s.eq ? '=' : m[2] === '?' ? '' : ' '));
+      }
+    }
+    return { items, names };
+  }
+
+  // 1 段ずつ出す。/e なら /etc/、/etc/n なら /etc/nginx/ まで
+  /** @param {string} prefix */
+  function placeItems(prefix) {
+    const next = new Set();
+    for (const p of Object.keys(PLACES)) {
+      if (!p.startsWith(prefix) || p === prefix) continue;
+      const cut = p.indexOf('/', prefix.length);
+      next.add(cut < 0 ? p : p.slice(0, cut + 1));
+    }
+    return [...next].map((p) => item(p, PLACES[p] || '', p.endsWith('/') ? '' : ' '));
+  }
+
+  /** @param {string} src @param {string} prefix @param {number} start */
+  function usedWords(src, prefix, start) {
+    const words = new Set();
+    for (const m of src.matchAll(/[^\s'"|&;<>()$`]+/g)) if (m.index !== start && m[0].startsWith(prefix) && m[0] !== prefix && !m[0].startsWith('-') && /[/.]/.test(m[0])) words.add(m[0]);
+    return [...words].map((w) => item(w, 'このコマンドの中に、もう書いてあるもの'));
+  }
+
+  /** @param {string} key @param {number} start @param {string} prefix */
+  function commonItems(key, start, prefix) {
+    const table = Object.prototype.hasOwnProperty.call(COMMON, key) ? COMMON[key] : null;
+    if (!table) return null;
+    // ps -o pid,cmd のように、, で並べて書くもの
+    const cut = key === 'ps -o' ? prefix.lastIndexOf(',') + 1 : 0;
+    const p = prefix.slice(cut);
+    const list = Object.entries(table).filter(([k]) => k.startsWith(p)).map(([k, d]) => item(k, d, cut || key === 'ps -o' ? '' : ' '));
+    return list.length ? answer(start + cut, p, list) : null;
+  }
+
+  /** @param {any} role @param {number} start @param {string} prefix @param {string} src @param {Map<string, string>} aliases */
+  function valueItems(role, start, prefix, src, aliases) {
+    if (role && role.choices) {
+      const list = role.choices.filter((c) => c.value.startsWith(prefix)).map((c) => item(c.value, c.desc));
+      return answer(start, prefix, list, list.length ? '' : `「${prefix}」で始まる値は、このツールの一覧にはありません`);
+    }
+    if (role && role.kind === 'signal') {
+      const list = Object.entries(SIGNALS).filter(([k]) => k.startsWith(prefix)).map(([k, v]) => item(k, `${v[0]} 番。${v[1]}`));
+      if (list.length) return answer(start, prefix, list);
+    }
+    if (role && role.kind === 'cmd' && !prefix.includes('/')) {
+      const list = commandItems(prefix, aliases);
+      if (list.length) return answer(start, prefix, list);
+    }
+    if (prefix) {
+      const places = /^[/~]/.test(prefix) ? placeItems(prefix) : [];
+      const have = new Set(places.map((x) => x.text));
+      const used = usedWords(src, prefix, start).filter((x) => !have.has(x.text));
+      if (places.length || used.length) return answer(start, prefix, [...used, ...places], places.length ? 'よくある場所です。実際にあるかどうかは、マシンによって違います' : '');
+    }
+    return null;
+  }
+  const say = (/** @type {any} */ role) => (role ? `ここには「${role.name}」を書きます。${/^(?:path|remote)$/.test(role.kind) ? 'マシンの中のファイルは見えないので、候補を出せません' : '決まった候補はありません'}` : 'ここに出せる候補はありません');
+
+  // ---------- カーソルの位置を調べる ----------
+
+  /** @param {string} src @param {number} at @param {{ aliases?: Map<string, string> }} [opts] aliases は、登録したエイリアスの名前と中身 */
+  function complete(src, at, { aliases = new Map() } = {}) {
+    const before = src.slice(0, at);
+    // $HO や ${HO
+    const v = /\$\{?([A-Za-z_]\w*)?$/.exec(before);
+    if (v && !/(?:^|[^\\])(?:\\\\)*\\$/.test(before.slice(0, v.index)) && !inSingle(before)) {
+      const prefix = v[1] || '';
+      const brace = v[0].startsWith('${');
+      const own = new Set();
+      for (const m of src.matchAll(/(?:^|[\s;&|(])([A-Za-z_]\w*)\+?=|\b(?:for|read(?:\s+-\w+)*)\s+([A-Za-z_]\w*)/g)) own.add(m[1] || m[2]);
+      const list = [...[...own].map((n) => item(n, 'このコマンドの中で値を入れている変数')), ...Object.entries(VARS).filter(([n]) => !own.has(n)).map(([n, d]) => item(n, d))]
+        .filter((x) => x.text.startsWith(prefix)).map((x) => ({ ...x, tail: brace ? '}' : '' }));
+      return answer(at - prefix.length, prefix, list, list.length ? '' : `「${prefix}」で始まる変数は、このツールの一覧にはありません`);
+    }
+    const found = findWord(before);
+    if (!found) return answer(at, '', [], 'ここに出せる候補はありません');
+    const { info, word, redir } = found;
+    const start = word.start;
+    const prefix = before.slice(start);
+    const none = (/** @type {string} */ note) => answer(start, prefix, [], note);
+    // 引用符の中は、書いた文字がそのまま値になるので、候補を出さない
+    if (/['"\\`$]/.test(prefix)) return none('引用符や $ のある所には、候補を出せません');
+    if (redir) return valueItems({ name: 'ファイル', kind: 'path' }, start, prefix, src, aliases) || none(say({ name: 'ファイル', kind: 'path' }));
+    if (info.nameWord === word) {
+      if (/^[/~.]/.test(prefix)) return valueItems({ name: 'コマンド', kind: 'path' }, start, prefix, src, aliases) || none('マシンの中のファイルは見えないので、候補を出せません');
+      const list = commandItems(prefix, aliases);
+      return answer(start, prefix, list, list.length ? '' : `「${prefix}」で始まるコマンドは、このツールの一覧にはありません`);
+    }
+    // エイリアスのあとは、中身のコマンドに置き換えて調べる
+    const body = info.nameWord && info.nameWord.text === info.nameWord.value ? aliases.get(info.nameWord.value) : undefined;
+    if (body !== undefined && !/\n/.test(body)) {
+      const text = before.slice(0, info.nameWord.start) + body + before.slice(info.nameWord.end);
+      const r = complete(text, text.length);
+      return { ...r, start: r.start - body.length + (info.nameWord.end - info.nameWord.start) };
+    }
+    if (!info.spec) return valueItems(null, start, prefix, src, aliases) || none('このコマンドの説明はまだないので、候補を出せません');
+    // オプションの値を書いている所
+    const opt = info.opts.find((o) => o.opt && o.opt.arg && o.valueSpan && o.valueSpan.end > at && (o.valueWord === word || o.attached));
+    if (opt && opt.valueSpan.start <= at) {
+      const s = opt.valueSpan.start;
+      const p = before.slice(s);
+      const r = commonItems(`${specPath(opt.spec)} ${opt.key}`, s, p) || valueItems(opt.opt.arg, s, p, src, aliases);
+      if (r && (r.items.length || !(opt.attached && !opt.name.startsWith('--')))) return r;
+      if (!opt.attached || opt.name.startsWith('--')) return answer(s, p, [], say(opt.opt.arg));
+    }
+    const spec = info.sub || info.spec;
+    // サブコマンドを書く所
+    const atSub = info.items.some((i) => i.type === 'unknownsub' && i.start === start);
+    if (atSub && !prefix.startsWith('-')) {
+      const { items, names } = subItems(spec, prefix);
+      return answer(start, prefix, items, items.length ? '' : `「${prefix}」で始まるサブコマンドは、このツールの一覧にはありません`, names);
+    }
+    const marked = /^[-+]/.test(prefix) || spec.style === 'dd';
+    if (marked && !info.items.some((i) => i.type === 'end' && i.end < start)) {
+      const { items, names } = optionItems(info, prefix);
+      return answer(start, prefix, items, items.length ? '' : `「${prefix}」で始まるオプションは、このツールの一覧にはありません`, names);
+    }
+    const operand = info.operands.find((o) => o.word === word);
+    const role = operand && operand.role;
+    const first = operand && info.operands[0] === operand;
+    const r = (first && commonItems(specPath(spec), start, prefix)) || valueItems(NAMES.test(info.name) && prefix ? { ...role, kind: 'cmd' } : role, start, prefix, src, aliases);
+    if (r) return r;
+    // まだ何も打っていないときは、書けるオプションを見せる
+    if (!prefix) {
+      const { items, names } = optionItems(info, '');
+      if (items.length) return answer(start, prefix, items.filter((x) => /^[-+]/.test(x.text)), role ? `ここには「${role.name}」も書けます` : '', [...names, '']);
+    }
+    return none(say(role));
+  }
+
+  // ' の中か
+  /** @param {string} s */
+  function inSingle(s) {
+    let q = '';
+    for (let i = 0; i < s.length; i++) {
+      const c = s[i];
+      if (c === '\\' && q !== "'") i++;
+      else if (q) { if (c === q) q = ''; } else if (c === "'" || c === '"') q = c;
+    }
+    return q === "'";
+  }
+
+  // カーソルの所の語と、それを引数に持つコマンド。入れ子のときは、いちばん内側のもの
+  /** @param {string} before @returns {{ info: CommandInfo, word: ShellWord, redir: boolean } | null} */
+  function findWord(before) {
+    const now = explain(before + MARK);
+    let hit = null;
+    for (const c of now.commands) {
+      if (c.detached || c.escaped) continue;
+      const has = (/** @type {ShellWord | null} */ w) => Boolean(w) && w.end === before.length + 1 && w.text.endsWith(MARK);
+      const word = c.node.words.find(has);
+      const r = c.node.redirs.find((x) => has(x.target));
+      if (word) hit = { info: c.info, word, redir: false };
+      else if (r) hit = { info: c.info, word: r.target, redir: true };
+    }
+    return hit;
+  }
+
+  root.CommandComplete = { complete };
+})(typeof window !== 'undefined' ? window : globalThis);

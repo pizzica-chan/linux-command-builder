@@ -689,7 +689,7 @@
       return `${files.length ? x.join(files) : `${x.input}受け取ったもの`} の JSON ${x.texts[0] && /^(['"]?)\.\1$/.test(x.texts[0].text) && !x.has('-f') ? `を${x.has('-c') ? ' 1 行に縮めて' : '読みやすく整えて'}表示する` : `から、${x.role('フィルター')[0] || 'フィルター'} の結果を取り出す`}`;
     },
   });
-  add('printf', { cat: 'shell', sum: '書式（%s など）に値を当てはめて表示する（最後に改行は付かない）', args: '書式 値*', raw: true, style: 'posix', opts: '-v =変数 | （bash の機能）表示する代わりに、変数 {v} に入れる', say: (x) => (x.has('-v') ? `${x.args.length > 1 ? `${x.join(x.args.slice(1))} を書式 ${x.arg(0)} に当てはめた文字列` : `文字 ${x.arg(0) || ''} `}を、変数 ${x.val('-v')} に入れる` : '') || (x.args.length === 1 && !/%|\$/.test(x.rawArg(0)) ? `${x.arg(0)} を表示する` : x.args.length > 1 ? `書式 ${x.arg(0)} に、${x.join(x.args.slice(1))} を当てはめて表示する` : `書式 ${x.arg(0) || ''} のとおりに表示する`) });
+  add('printf', { cat: 'shell', sum: '書式（%s など）に値を当てはめて表示する（最後に改行は付かない）', args: '書式 値*', raw: true, style: 'posix', opts: '-v =変数 | （bash の機能）表示する代わりに、変数 {v} に入れる', say: (x) => (x.has('-v') ? `${x.args.length > 1 ? `${x.join(x.args.slice(1))} を書式 ${x.arg(0)} に当てはめた文字列` : `文字 ${x.arg(0) || ''} `}を、変数 ${x.val('-v')} に入れる` : '') || (x.args.length === 1 && !/%|\$/.test(x.rawArg(0)) ? `${x.arg(0)} を表示する` : x.args.length === 2 && /^%#?[xXo](?:\\n)?$/.test(x.rawArg(0)) ? `${x.arg(1)} を ${/o/.test(x.rawArg(0)) ? 8 : 16} 進数に変えて表示する` : x.args.length > 1 ? `書式 ${x.arg(0)} に、${x.join(x.args.slice(1))} を当てはめて表示する` : `書式 ${x.arg(0) || ''} のとおりに表示する`) });
   // それだけを echo で見ることの多い、決まった変数
   /** @type {Record<string, string>} */
   const ECHO = { '$!': '最後に裏で動かしたプロセスの番号', '$?': '直前のコマンドの終了コード', $$: '今のシェルのプロセスの番号', $0: '今のシェルかスクリプトの名前', '$#': '受け取った引数の数' };

@@ -181,6 +181,8 @@ interface FlowBlock extends Partial<Span> {
   steps?: Step[];
   /** for や if の値に書いた $( ) の中のコマンドがすること */
   inside?: Step[];
+  /** for で使う値がどこから来るか */
+  from?: string[];
   jump?: string;
   plain?: string;
   items?: FlowBlock[];
@@ -273,6 +275,8 @@ interface Window {
     lines(map: Map<string, string>): string;
   };
   CommandExplain: { explain(src: string, options?: { script?: boolean; funcs?: [string, number | null][]; aliases?: Map<string, string> }): Explained; tidy(s: string): string };
+  CommandComplete: { complete(src: string, at: number, opts?: { aliases?: Map<string, string> }): { start: number; prefix: string; items: { text: string; show: string; desc: string; tail: string }[]; common: string; note: string } };
+  CompleteApp: { start(options: { input: HTMLTextAreaElement; button: HTMLElement }): void };
   CommandBuilder: Record<string, (...args: any[]) => any>;
   CommandExamples: { name: string; cat: string; cmd: string; [more: string]: any }[];
   ScriptFlow: {

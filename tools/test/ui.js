@@ -356,6 +356,53 @@ is('入れ子の枠', [...a.d.querySelectorAll('.tree .in-sub2 > .row .src')].ma
 a.type("awk '{print $(NF)}' a");
 is('置換でない $( )', colored(a.d.body, '.edge'), []);
 
+// ---------- Tab キーでの補完 ----------
+{
+  const x = open();
+  const t = x.$('command');
+  const box = () => x.d.querySelector('.complete');
+  const rows = () => (box().hidden ? null : [...box().querySelectorAll('li')].map((r) => r.querySelector('code').textContent));
+  // 既定の動き（次の欄へ移る）を止めたかを返す
+  const key = (k, init = {}) => !t.dispatchEvent(new x.w.KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...init }));
+  const tab = (init) => key('Tab', init);
+  x.type('gre');
+  is('Tab で補う', [tab(), x.cmd(), rows()], [true, 'grep ', null]);
+  x.press('元に戻す', '.head-tools');
+  is('元に戻す', x.cmd(), 'gre');
+  x.type('git ch');
+  is('共通の所まで補って、候補を出す', [tab(), x.cmd(), rows().includes('checkout')], [true, 'git che', true]);
+  is('Tab で候補を選ぶ', [tab(), box().querySelector('[aria-selected="true"] code').textContent, x.cmd()], [true, 'check-ignore', 'git che']);
+  is('Tab と Shift+Tab で動く', [tab(), tab({ shiftKey: true }), key('ArrowDown'), box().querySelector('[aria-selected="true"] code').textContent], [true, true, true, 'checkout']);
+  is('選んでいるものを伝える', x.$(t.getAttribute('aria-activedescendant')).querySelector('code').textContent, 'checkout');
+  is('Enter で入れる', [key('Enter'), x.cmd(), rows()], [true, 'git checkout ', null]);
+  x.type('git ch'); tab();
+  x.type('git chec');
+  is('続けて打つと絞り込む', rows(), ['check-ignore', 'checkout', 'checkout-index']);
+  [...box().querySelectorAll('li')][1].click();
+  is('押して入れる', [x.cmd(), rows()], ['git checkout ', null]);
+  x.type('git ch'); tab();
+  is('Esc で閉じる', [key('Escape'), rows(), x.cmd()], [true, null, 'git che']);
+  is('Esc のあとの Tab は、次の欄へ移る', tab(), false);
+  x.type('git status'); t.blur(); t.focus();
+  is('Tab で通り過ぎるとき', tab(), false);
+  x.type('');
+  is('空の欄', tab(), false);
+  x.type('gti');
+  is('候補がないとき', [tab(), rows(), box().querySelector('.complete-count').textContent], [true, [], '「gti」で始まるコマンドは、このツールの一覧にはありません']);
+  x.type('gti s');
+  is('打つと消える', rows(), null);
+  x.type('git sta -s'); x.caret(7);
+  is('途中の語でも出す', [tab(), x.cmd(), rows()], [true, 'git sta -s', ['stash', 'status']]);
+  tab(); tab(); key('Enter');
+  is('後ろの空白は足さない', [x.cmd(), t.selectionStart], ['git status -s', 11]);
+  x.type('git ch'); tab(); x.caret(0);
+  is('カーソルを動かすと閉じる', rows(), null);
+  x.type('ls --col'); x.press('候補', '.head-tools');
+  is('ボタンでも出せる', [x.cmd(), x.d.activeElement === t], ['ls --color', true]);
+  is('IME の変換中', (() => { x.type('gre'); return [tab({ isComposing: true }), x.cmd()]; })(), [false, 'gre']);
+  is('補完で起きたエラー', x.errors, []);
+}
+
 console.log(`画面: ${count} 件`);
 console.log(bad ? `${bad} 件が違う` : 'すべて合っている');
 process.exit(bad ? 1 : 0);
