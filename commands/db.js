@@ -19,6 +19,7 @@
   const at = (x) => (x.has('-h') ? `サーバー ${x.val('-h')} の ` : '');
 
   add('mysql', {
+    modes: '--print-defaults',
     cat: 'db',
     sum: 'MySQL につないで、SQL を実行する',
     args: 'データベース?',
@@ -40,7 +41,43 @@
       -X --xml | XML で表示する
       -w --wait | つながらないとき、やめずに待ってやり直す
       -v --verbose | 詳しい情報を表示する
-      -V --version | 版を表示する`,
+      -V --version | 版を表示する
+    --auto-vertical-output | 結果が画面の幅に入らないときだけ、縦に並べて表示する
+    --auto-rehash | テーブルや列の名前を、Tab で補えるようにする
+    --binary-as-hex | バイナリの値を 16 進数で表示する
+    --binary-mode | 改行（CR LF）やヌル文字を、そのまま扱う
+    --bind-address =アドレス | 自分の側のアドレスを {v} にする
+    --column-names | 結果に、列の名前を付ける（はじめからこの動き）
+    --column-type-info | 列の型なども表示する
+    -c --comments | SQL のコメントも、サーバーに送る
+    --connect-expired-password | パスワードの期限が切れていても、変えるためにつなぐ
+    --connect-timeout =秒数:num | {v} 秒でつながらなければ、あきらめる
+    --defaults-group-suffix =文字 | 設定ファイルの、名前の終わりが {v} の組も読む
+    --delimiter =記号 | 文の区切りを {v} にする
+    --enable-cleartext-plugin | パスワードを、そのままの文字で送る方式を使えるようにする
+    --get-server-public-key | パスワードを送るための公開鍵を、サーバーに頼む
+    -i --ignore-spaces | 関数の名前の後ろの空白を無視する
+    --init-command =SQL:sql | つないだあと、はじめに {v} を実行する
+    --line-numbers | エラーに行番号を付ける（はじめからこの動き）
+    -L --skip-line-numbers | エラーに行番号を付けない
+    --max-allowed-packet =大きさ | 1 回にやり取りできる大きさを {v} までにする
+    -b --no-beep | エラーのときに、音を鳴らさない
+    --no-defaults | 設定ファイルを読まない
+    -o --one-database | 選んだデータベースの文だけを実行する
+    --print-defaults | 設定ファイルから読んだ値を表示する
+    --prompt =文 | 入力を待つ印を {v} にする
+    --reconnect | つながりが切れたら、自動でつなぎ直す
+    --select-limit =行数:num | SELECT の結果を {v} 行までにする
+    --show-warnings | 文ごとに、警告があれば表示する
+    --sigint-ignore | Ctrl+C を無視する
+    -j --syslog | 打った SQL を、システムのログにも残す
+    --tee =ファイル:path | 画面に出たものを {v} にも書き足す
+    --tls-version =版 | 使ってよい TLS の版を {v} にする
+    -n --unbuffered | 1 つ終わるたびに、結果を出す
+    -T --debug-info | 終わるときに、メモリや CPU の使用量などを表示する
+    -G --named-commands | 名前で書いた命令を、どこでも使えるようにする
+    --default-auth =方式 | 認証の方式を {v} にする
+    --compression-algorithms =方式 | 圧縮の方式を {v} にする`,
     say: (x) => {
       const db = x.val('-D') || x.arg(0);
       const where = `${at(x)}MySQL${db ? `（データベース ${db}）` : ''}`;
@@ -51,6 +88,8 @@
   });
 
   add('mysqldump', {
+    also: '-T -F --delete-source-logs --xml -d -t --single-transaction',
+    modes: '--print-defaults',
     cat: 'db',
     sum: 'MySQL のデータを、元に戻すための SQL として書き出す',
     args: (x) => (x.has('-A') ? '名前*' : x.has('-B') ? 'データベース+' : 'データベース テーブル*'),
@@ -81,7 +120,47 @@
       --compact | コメントなどを省いて、短く書き出す
       --tables | このあとの引数をテーブルの名前とみなす（-B を取り消す）
       -v --verbose | 詳しい情報を表示する
-      -V --version | 版を表示する`,
+      -V --version | 版を表示する
+    --add-drop-database | CREATE DATABASE の前に、DROP DATABASE を書く
+    --add-drop-trigger | CREATE TRIGGER の前に、DROP TRIGGER を書く
+    --add-locks | テーブルごとに、LOCK TABLES で囲む
+    --bind-address =アドレス | 自分の側のアドレスを {v} にする
+    --column-statistics | 列の値の散らばりを調べる文も書く
+    -i --comments | 版などの情報を、コメントで書く（はじめからこの動き）
+    --skip-comments | 版などの情報を書かない
+    --compatible =形 | {v} でも読みやすい書き方にする
+    -a --create-options | MySQL だけの設定も、CREATE TABLE に書く
+    --delete-source-logs --delete-master-logs | 書き出したあとで、元のサーバーの変更の記録（バイナリログ）を消す
+    -K --disable-keys | 入れ直すとき、索引をあとで作るようにする
+    --dump-date | 書き出した日時を、コメントで書く
+    --dump-replica --dump-slave [=値:num] | 写しのサーバーから、元のサーバーの位置も書き出す
+    -e --extended-insert | 1 つの INSERT に、たくさんの行をまとめる
+    --fields-terminated-by =文字 | -T のとき、列の区切りを {v} にする
+    --fields-enclosed-by =文字 | -T のとき、値を {v} で囲む
+    --fields-optionally-enclosed-by =文字 | -T のとき、文字の値だけを {v} で囲む
+    --fields-escaped-by =文字 | -T のとき、特別な文字の前に {v} を付ける
+    --lines-terminated-by =文字 | -T のとき、行の終わりを {v} にする
+    -F --flush-logs | 始める前に、サーバーのログを新しいファイルに切り替える
+    --flush-privileges | mysql データベースのあとに、権限を読み直す文を書く
+    -f --force | エラーがあっても続ける
+    --get-server-public-key | パスワードを送るための公開鍵を、サーバーに頼む
+    --ignore-error =番号 | エラー {v} を無視する
+    --insert-ignore | INSERT ではなく、INSERT IGNORE で書く
+    --replace | INSERT ではなく、REPLACE で書く
+    --log-error =ファイル:path | 警告とエラーを {v} に書き足す
+    --source-data --master-data [=値:num] | 変更の記録（バイナリログ）の位置も書き出す（{v} が 2 ならコメントにする）
+    --max-allowed-packet =大きさ | 1 回にやり取りできる大きさを {v} までにする
+    --no-autocommit | テーブルごとに、1 つのまとまりとして入れ直す形にする
+    --no-defaults | 設定ファイルを読まない
+    -N --no-set-names | 文字コードを決める文（SET NAMES）を書かない
+    --order-by-primary | 主キーの順に書き出す
+    -Q --quote-names | 名前をバッククォートで囲む（はじめからこの動き）
+    --set-charset | 文字コードを決める文（SET NAMES）を書く（はじめからこの動き）
+    -T --tab =場所:path | テーブルごとに、作り方の .sql と中身の .txt を {v} に作る
+    --tz-utc | 日時を、協定世界時（UTC）で書き出す（はじめからこの動き）
+    -X --xml | XML で書き出す
+    -Y --all-tablespaces | テーブルの置き場所を作る文もすべて書く
+    --print-defaults | 設定ファイルから読んだ値を表示する`,
     say: (x) => {
       const what = x.has('-A') ? 'すべてのデータベース' : x.has('-B') ? `データベース ${x.join(x.args)}` : x.args.length > 1 ? `データベース ${x.arg(0)} のテーブル ${x.join(x.args.slice(1))}` : x.args.length ? `データベース ${x.arg(0)}` : 'データベース';
       const only = x.has('-d') ? 'の、テーブルの定義だけ' : x.has('-t') ? 'の、データだけ' : '';

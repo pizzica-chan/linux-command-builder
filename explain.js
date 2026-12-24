@@ -9,7 +9,7 @@
   'use strict';
 
   const { parse } = root.ShellParse;
-  const { analyze } = root.CommandAnalyze;
+  const { analyze, wrapAt } = root.CommandAnalyze;
   const V = root.CommandValues;
   const { C } = V;
 
@@ -39,6 +39,13 @@
     '?': '直前のコマンドの終了コード（0 なら成功）', $: '今のシェルのプロセスの番号', '!': '最後に裏で動かしたもののプロセスの番号', '#': '受け取った引数の数', '@': '受け取った引数のすべて', '*': '受け取った引数のすべて', 0: 'スクリプトの名前', '-': '今のシェルの設定', _: '直前のコマンドの最後の引数',
   };
   function varText(p) {
+    // eval の中の ${$name:-x} は、先に $name が値に置き換わる
+    const by = p.name === '$' && /^(\w+)((?::?[-=?+][\s\S]*)?)$/.exec(p.rest || '');
+    if (by) {
+      const m = /^:?([-=?+])([\s\S]*)$/.exec(by[2]);
+      const other = m && (m[2] ? C(m[2]) : '空');
+      return `名前が ${C(`$${by[1]}`)} の値になっている変数の値${!m ? '' : m[1] === '?' ? '（なければ、エラーを出して終わる）' : m[1] === '+' ? `（あれば、代わりに ${other}）` : `（なければ ${other}）`}`;
+    }
     const n = p.name;
     const base = VARS[n] || (/^\d+$/.test(n) ? `${n} 番目の引数` : `変数 ${C(n)} の値`);
     const it = VARS[n] ? `${base}（変数 ${C(n)}）` : base;
@@ -578,6 +585,9 @@
   function valueText(w, off) {
     const text = w.text.slice(off);
     if (!text) return '空';
+    // eval "x=\$$name" の中の $$name も、先に $name が値に置き換わる
+    const twice = /^"?\$(\$[A-Za-z_]\w*)"?$/.exec(text);
+    if (twice) return `名前が ${C(twice[1])} の値になっている変数の値`;
     const all = w.parts.filter((p) => p.end > w.start + off);
     const only = all.length === 1 && all[0].type === 'double' ? all[0].parts : all;
     const p = only.length === 1 && only[0].start >= w.start + off ? only[0] : null;
@@ -623,7 +633,7 @@
   // 「実際にはせずに、することだけを表示する」のような、試すだけにするオプションの説明
   const TRIAL = /^(?:実際には|変えずに(?:試す|、すること)|変えずに、変わる|書き込まずに、試す|証明書を残さずに試す|データを入れずに、試す|取り込まずに、試す|取り出さずに、対象|作らずに、|調べずに、何をするか|入れずに、すること|まとめずに、結果|つなげたことにするだけ|ファイルを変えずに、当てはめ)/;
   // 「変えずに、一覧を表示する」のように、代わりにすることを書いた説明
-  const INSTEAD = /^(?:変えずに|直さずに|編集せずに|移らずに|時計を(?:変え|直さ)ずに|動かさずに、書き方|実行せずに、(?:書き方|一覧|実行するもの))/;
+  const INSTEAD = /^(?:変えずに|入れる代わりに、|直さずに|編集せずに|移らずに|時計を(?:変え|直さ)ずに|動かさずに、書き方|実行せずに、(?:書き方|一覧|実行するもの))/;
   // 試すだけのときは、「…するとどうなるかを、実際にはせずに調べる」の文にする。もう、そう書いてあるときは空にする
   /** @param {CommandInfo} info @param {ShellSimple} node @param {string} text */
   function trialText(info, node, text) {
@@ -653,7 +663,7 @@
     const main = modeOpts(info);
     const seen = new Set();
     // 結果を書き込むファイル。書き込むことは、よく使うものでなくても書き足す
-    const wrote = info.opts.filter((o) => o.opt && o.opt.arg && o.value && o.value !== '-' && !main.includes(o) && /\{v\} に(?:も)?書(?:き込む|き足す|き出す|く)/.test(o.opt.desc) && !['に', 'を作る'].some((t) => text.includes(`${valueInfo(o).text} ${t}`)));
+    const wrote = info.opts.filter((o) => o.opt && o.opt.arg && o.value && !/^(?:-|\/dev\/(?:null|stdout|stderr|tty))$/.test(o.value) && !main.includes(o) && /\{v\} に(?:も)?書(?:き込む|き足す|き出す|く)/.test(o.opt.desc) && !['に', 'を作る'].some((t) => text.includes(`${valueInfo(o).text} ${t}`)));
     const fits = info.opts.filter((o) => o.opt && !main.includes(o) && !seen.has(o.key) && seen.add(o.key) && (keys.includes(o.key) || auto && !MINOR.test(o.opt.desc) && use.optList.includes(o.opt)));
     const known = fits.filter((o) => keys.includes(o.key) || o.opt.common);
     // よく使うものがひとつもないときは、ほかのオプションを 2 つまで書く
@@ -685,7 +695,7 @@
       // 名前のあとに書いたもの
       const given = info.items.filter((x) => x.type !== 'name' && x.word).map((x) => C(x.word.text));
       const pass = given.length ? `（渡す値は ${join(given)}）` : '';
-      if (info.func) return `関数 ${C(n.text)} を動かす${pass}`;
+      if (info.func) return info.nested.length ? `関数 ${C(n.text)} に、次のコマンドを渡して動かす${given.length ? `（ほかに渡す値は ${join(given)}）` : ''}` : `関数 ${C(n.text)} を動かす${pass}`;
       if (info.prefix) return `${C(n.text)} の値を前に付けて（空なら、そのまま）、次のコマンドを実行する`;
       if (/^"\$@"$|^\$@$/.test(n.text)) return `受け取った引数（${C(n.text)}）を、そのままコマンドとして実行する${pass}`;
       if (outputOnly(n)) return `次のコマンドの出力を、コマンドとして実行する${pass}`;
@@ -1153,16 +1163,16 @@
 
   // script はスクリプトを丸ごと読むとき。funcs にはほかのスクリプトで作った関数の名前を渡す
   // aliases は登録したエイリアス。スクリプトの中では働かないので、script と一緒には渡さない
-  /** @param {string} src @param {{ script?: boolean, funcs?: string[], aliases?: Map<string, string> }} [options] @returns {Explained} */
+  /** @param {string} src @param {{ script?: boolean, funcs?: [string, number | null][], aliases?: Map<string, string> }} [options] @returns {Explained} */
   function explain(src, { script = false, funcs = [], aliases } = {}) {
-    const ctx = { src, infos: new Map(), detached: false, funcs: new Set(funcs), aliases, noAlias: new Set(), aliasUsed: new Map() };
+    const ctx = { src, infos: new Map(), detached: false, funcs: new Map(funcs), aliases, noAlias: new Set(), aliasUsed: new Map() };
     const table = script ? null : crontabLines(src);
     const parsed = table || [{ start: 0, ...parse(src) }];
     const errors = parsed.flatMap((x) => x.errors || []);
     const comments = parsed.flatMap((x) => x.comments || []);
     const keywords = parsed.flatMap((x) => x.keywords || []);
     // 同じ入力の中で作った関数はコマンドより先に使われる
-    for (const x of parsed) if (x.ast) root.ShellParse.eachFunction(x.ast, (f) => { if (f.name) ctx.funcs.add(f.name.value); });
+    for (const x of parsed) if (x.ast) root.ShellParse.eachFunction(x.ast, (f) => { if (f.name) { const at = wrapAt(f); ctx.funcs.set(f.name.value, ctx.funcs.has(f.name.value) && ctx.funcs.get(f.name.value) !== at ? null : at); } });
     const commands = [];
     const collect = (node, parent, detached) => {
       root.ShellParse.eachSimple(node, (n) => {

@@ -34,6 +34,8 @@
 
   // 圧縮するコマンド。ふつうは、新しいファイルを作って元のファイルを消す
   const packer = (made, keeps) => (x) => {
+    if (x.has('--info-memory', '-H', '-b')) return READ;
+    if (x.has('--train')) return change('辞書のファイルを作る');
     // 標準出力に出すときは、--rm を付けても消さない
     if (x.has('-l', '-t', '-c') || x.raw('-o') === '-' || (!x.args.length && !x.has('-o'))) return READ;
     if (x.raw('-o') && NOWHERE.test(x.raw('-o'))) return x.has('--rm') ? change('元のファイルを消す') : READ;
@@ -646,8 +648,8 @@ return sedEffect(code);
     ...all(READ, 'apt-mark showhold, apt-mark showauto, apt-mark showmanual'),
     ...Object.fromEntries(['hold', 'unhold', 'auto', 'manual'].map((n) => [`apt-mark ${n}`, () => change('パッケージの印を変える')])),
     ...Object.fromEntries(['update', 'upgrade', 'install', 'remove', 'purge', 'autoremove', 'clean', 'autoclean', 'download', 'full-upgrade', 'dist-upgrade', 'source', 'build-dep', 'edit-sources']
-      .flatMap((n) => [`apt ${n}`, `apt-get ${n}`].map((k) => [k, (x) => (x.has('-s') ? READ : change())]))),
-    dpkg: (x) => (x.has('--dry-run') ? READ : x.has('--unpack', '--triggers-only', '--add-architecture', '--set-selections') ? change('パッケージの状態を変える') : x.has('-i', '-r', '-P', '-x', '--configure') ? change(x.has('-i') ? 'パッケージを入れる' : x.has('-x') ? 'ファイルを取り出す' : x.has('--configure') ? 'パッケージの設定を終える' : 'パッケージを消す') : x.has('-l', '-L', '-S', '-s', '-c', '-I', '--get-selections', '-V', '-C', '--print-architecture', '--print-foreign-architectures', '--compare-versions', '--validate-version') ? READ : maybe('することを決めるオプションがない')),
+      .flatMap((n) => [`apt ${n}`, `apt-get ${n}`].map((k) => [k, (x) => (x.has('-s', '--print-uris') ? READ : change())]))),
+    dpkg: (x) => (x.has('--dry-run') ? READ : x.has('-b', '-e', '-X') ? change(x.has('-b') ? '.deb のファイルを作る' : 'ファイルを取り出す') : x.has('-A', '--clear-avail', '--clear-selections', '--forget-old-unavail', '--remove-architecture') ? change('パッケージの記録や印を変える') : x.has('--fsys-tarfile', '-f', '-p', '--yet-to-unpack', '--force-help') ? READ : x.has('--unpack', '--triggers-only', '--add-architecture', '--set-selections') ? change('パッケージの状態を変える') : x.has('-i', '-r', '-P', '-x', '--configure') ? change(x.has('-i') ? 'パッケージを入れる' : x.has('-x') ? 'ファイルを取り出す' : x.has('--configure') ? 'パッケージの設定を終える' : 'パッケージを消す') : x.has('-l', '-L', '-S', '-s', '-c', '-I', '--get-selections', '-V', '-C', '--print-architecture', '--print-foreign-architectures', '--compare-versions', '--validate-version') ? READ : maybe('することを決めるオプションがない')),
     ...Object.fromEntries(['dnf', 'yum'].flatMap((d) => [
       [d, () => maybe('操作による')],
       ...['search', 'info', 'list', 'provides', 'check-update', 'repolist', 'repoquery'].map((n) => [`${d} ${n}`, READ]),
@@ -729,12 +731,18 @@ return sedEffect(code);
     make: (x) => (x.has('-n') ? READ : maybe('Makefile の内容による')),
     strace: (x) => (x.has('-o') ? change(writes(x.val('-o'), x.raw('-o'))) : x.nested ? PASS : READ),
     mysql: (x) => {
-      if (x.has('-V')) return READ;
+      if (x.has('-V', '--print-defaults')) return READ;
       const list = x.raws('-e');
       if (!list.length && x.doc !== undefined) return sure(sqlEffect(x.doc, true), x.docLoose);
       return list.length ? sure(sqlEffect(list.join(';'), true), x.loose('-e')) : maybe('実行する SQL による');
     },
-    mysqldump: (x) => toFile(x.has('-r') && writes(x.val('-r'), x.raw('-r'))),
+    mysqldump: (x) => {
+      const list = ['-r', '--log-error'].filter((o) => x.has(o)).map((o) => writes(x.val(o), x.raw(o))).filter(Boolean);
+      if (x.has('-T')) list.push('テーブルごとのファイルを作る');
+      if (x.has('-F')) list.push('サーバーのログを切り替える');
+      if (x.has('--delete-source-logs')) list.push('サーバーの変更の記録を消す');
+      return list.length ? change(...list) : READ;
+    },
     'redis-cli': (x) => redisEffect(x, 'Redis'),
     'valkey-cli': (x) => redisEffect(x, 'Valkey'),
     mysqladmin: (x) => (/^(?:status|extended-status|ping|processlist|proc|variables|version)$/.test(x.args[0] || '') || x.has('-V') ? READ : x.args.length ? change('サーバーの状態やデータベースを変える') : maybe('指定する操作による')),
@@ -891,7 +899,7 @@ return sedEffect(code);
   /** @param {FoundCommand} cmd @returns {EffectResult | null} */
   function of(cmd) {
     const { info } = cmd;
-    if (!info.nameWord || info.func) return null;
+    if (!info.nameWord || info.func) return info.nested.length ? PASS : null;
     // 登録したエイリアスは、置き換えた中身のコマンドで決まる
     if (info.alias) return PASS;
     if (info.prefix) return PASS;

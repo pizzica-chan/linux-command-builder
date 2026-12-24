@@ -188,7 +188,7 @@ interface FlowBlock extends Partial<Span> {
   func?: FlowFunc;
 }
 interface FlowParam { name: string; into: string[]; uses: string[]; fallback: string; must: boolean; shifts?: boolean }
-interface FlowFunc extends Span { params?: FlowParam[]; name: string; memo: string[]; calls: ScriptCall[]; blocks: FlowBlock[] }
+interface FlowFunc extends Span { wraps: number | null; params?: FlowParam[]; name: string; memo: string[]; calls: ScriptCall[]; blocks: FlowBlock[] }
 interface FlowFile {
   name: string;
   text: string;
@@ -237,7 +237,8 @@ interface Window {
     symbolicMode(v: string): string | null;
   };
   CommandAnalyze: {
-    analyze(node: ShellSimple, funcs?: Set<string>): CommandInfo;
+    analyze(node: ShellSimple, funcs?: Map<string, number | null>): CommandInfo;
+    wrapAt(func: any): number | null;
     commandName(word: ShellWord): string;
     specPath(spec: CommandSpec): string;
     lookupName(spec: CommandSpec, name: string): { known: boolean; arg: boolean; optional?: boolean } | null;
@@ -260,7 +261,7 @@ interface Window {
     read(text: string): { name: string; text: string }[];
     lines(map: Map<string, string>): string;
   };
-  CommandExplain: { explain(src: string, options?: { script?: boolean; funcs?: string[]; aliases?: Map<string, string> }): Explained; tidy(s: string): string };
+  CommandExplain: { explain(src: string, options?: { script?: boolean; funcs?: [string, number | null][]; aliases?: Map<string, string> }): Explained; tidy(s: string): string };
   CommandBuilder: Record<string, (...args: any[]) => any>;
   CommandExamples: { name: string; cat: string; cmd: string; [more: string]: any }[];
   ScriptFlow: {

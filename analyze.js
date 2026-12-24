@@ -58,8 +58,33 @@
     o.attached = attached;
   }
 
-  // funcs は同じ入力の中で作った関数の名前
-  /** @param {ShellSimple} node @param {Set<string>} [funcs] @returns {CommandInfo} */
+  // run() { "$@"; } のように、受け取った引数をコマンドとして動かす関数で、コマンドが何番目の引数から始まるか（0 が 1 つ目）。
+  // 分からないときと、そういう関数でないときは null
+  /** @param {any} f @returns {number | null} */
+  function wrapAt(f) {
+    const runs = [];
+    const shifts = [];
+    root.ShellParse.eachSimple(f.body, (/** @type {ShellSimple} */ n) => {
+      const k = n.words.findIndex((w) => /^"?\$(?:@|\{@\})"?$/.test(w.text));
+      if (k >= 0 && n.words.slice(0, k).every((w, j) => (j ? /^-/.test(w.value) : /^(?:sudo|command|exec|nohup|nice|env|builtin)$/.test(w.value)))) runs.push(n.start);
+      if (n.words[0] && n.words[0].value === 'shift') shifts.push(n);
+    });
+    if (!runs.length) return null;
+    const first = Math.min(...runs);
+    // いつも通る所に書いた shift だけなら、いくつずらすかが決まる
+    const always = new Set(f.body && f.body.body && f.body.type === 'group' ? f.body.body.items.filter((/** @type {any} */ x) => x.node.cmds.length === 1).map((/** @type {any} */ x) => x.node.cmds[0]) : []);
+    let at = 0;
+    for (const n of shifts) {
+      if (n.start > first) continue;
+      const by = n.words[1] ? n.words[1].value : '1';
+      if (!always.has(n) || !/^\d+$/.test(by)) return null;
+      at += Number(by);
+    }
+    return at;
+  }
+
+  // funcs は同じ入力の中で作った関数の名前と、wrapAt の番号
+  /** @param {ShellSimple} node @param {Map<string, number | null>} [funcs] @returns {CommandInfo} */
   function analyze(node, funcs) {
     const words = wordsOf(node);
     /** @type {CommandInfo} */
@@ -78,11 +103,15 @@
       return info;
     }
     if (!info.spec) {
-      for (const w of words.slice(1)) {
+      const at = info.func && funcs ? funcs.get(/** @type {string} */ (info.name)) : null;
+      const inner = at === null || at === undefined ? null : words[1 + at];
+      const known = inner && !inner.dynamic && (inner.value.includes('/') || COMMANDS.has(commandName(inner)) || funcs.has(commandName(inner)));
+      for (const w of known ? words.slice(1, 1 + at) : words.slice(1)) {
         const isOpt = !w.quoted && /^-./.test(w.value);
         info.items.push({ type: isOpt ? 'unknown' : 'arg', reason: info.func ? 'func' : 'command', role: null, start: w.start, end: w.end, word: w });
         if (!isOpt) info.operands.push({ word: w, role: null });
       }
+      if (known) nestWords(ctx, words.slice(1 + at), {});
       return info;
     }
     runSpec(ctx, info.spec);
@@ -642,5 +671,5 @@
     for (const o of info.operands) if (o.role && o.role.kind === 'script' && !/^-?$/.test(o.word.value)) nestScript({ info }, o.word, { note: '' });
   }
 
-  root.CommandAnalyze = { analyze, commandName, specPath, lookupName };
+  root.CommandAnalyze = { analyze, wrapAt, commandName, specPath, lookupName };
 })(typeof window !== 'undefined' ? window : globalThis);

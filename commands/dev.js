@@ -433,6 +433,54 @@
       --gpus =数 | GPU を {v} 使えるようにする
       --read-only | コンテナの中のファイルを読むだけにする
       --shm-size =大きさ | 共有メモリの大きさを {v} にする
+    -a --attach =種類 | {v}（stdin、stdout、stderr）を、今の画面につなぐ
+    --blkio-weight =重み:num | ディスクの読み書きの優先度を {v} にする
+    --cap-drop =権限 | root の特別な権限 {v} を外す
+    --cgroup-parent =名前 | 資源のグループ {v} の下に置く
+    --cidfile =ファイル:path | コンテナの番号を {v} に書き込む
+    --cpu-shares =重み:num | CPU の割り当ての重みを {v} にする
+    --cpuset-cpus =番号 | 使う CPU を {v} だけにする
+    --cpu-period =マイクロ秒:num | CPU の時間を区切る長さを {v} にする
+    --cpu-quota =マイクロ秒:num | 区切りの中で使える CPU の時間を {v} にする
+    --detach-keys =キー | つないだまま離れるときのキーを {v} にする
+    --device =機器 | ホストの機器 {v} を使えるようにする
+    --device-read-bps =機器:速さ | 機器から読む速さの上限を {v} にする
+    --device-write-bps =機器:速さ | 機器に書く速さの上限を {v} にする
+    --device-read-iops =機器:回数 | 機器から読む回数の上限を {v} にする
+    --device-write-iops =機器:回数 | 機器に書く回数の上限を {v} にする
+    --dns =アドレス | DNS サーバーを {v} にする
+    --dns-search =ドメイン | 短い名前のあとに補うドメインを {v} にする
+    --dns-option =設定 | DNS の設定 {v} を使う
+    --domainname =ドメイン | コンテナのドメインの名前を {v} にする
+    --expose =ポート | ポート {v} を使うことを、ほかのコンテナに示す（外には出さない）
+    --group-add =グループ | グループ {v} にも入れる
+    --ip =アドレス | コンテナの IP アドレスを {v} にする
+    --ip6 =アドレス | コンテナの IPv6 のアドレスを {v} にする
+    --ipc =方式 | 共有メモリなどを分ける範囲を {v} にする（host、container:名前 など）
+    --label-file =ファイル:path | ラベルを {v} から読む
+    --log-driver =方式 | ログの残し方を {v} にする（json-file、journald など）
+    --log-opt =設定 | ログの設定 {v} を使う
+    --mac-address =アドレス | MAC アドレスを {v} にする
+    --memory-reservation =大きさ | メモリが足りないとき、{v} まで減らすようにする
+    --memory-swap =大きさ | メモリとスワップを合わせた上限を {v} にする
+    --memory-swappiness =値:num | スワップの使いやすさを {v}（0 から 100）にする
+    --network-alias =名前 | ネットワークの中での別の名前を {v} にする
+    --oom-kill-disable | メモリが足りなくても、強制で終わらせない
+    --oom-score-adj =値:num | メモリが足りないときの、終わらせやすさを {v} にする
+    --pid =方式 | プロセスの番号を分ける範囲を {v} にする（host など）
+    --pids-limit =数:num | 動かせるプロセスの数の上限を {v} にする
+    --security-opt =設定 | 安全のための設定 {v} を使う
+    --sig-proxy | 受け取ったシグナルを、中のプロセスに渡す（はじめからこの動き）
+    --stop-signal =シグナル | 止めるときのシグナルを {v} にする
+    --stop-timeout =秒数:num | 止めるとき、{v} 秒待ってから強制で終わらせる
+    --storage-opt =設定 | 保存する場所の設定 {v} を使う
+    --sysctl =名前=値 | カーネルの設定 {v} を、コンテナの中で使う
+    --tmpfs =場所 | {v} を、メモリの上の一時的な置き場所にする
+    --ulimit =種類=値 | 使える量の上限を {v} にする
+    --userns =方式 | ユーザーの番号を分ける範囲を {v} にする
+    --uts =方式 | ホストの名前を分ける範囲を {v} にする
+    --volume-driver =方式 | ボリュームの保存の方式を {v} にする
+    --volumes-from =コンテナ | コンテナ {v} と同じボリュームを使う
   `;
   const C_RUN = { also: '--name -p -v --network', sum: 'イメージから新しいコンテナを作って、動かす', style: 'posix', nest: 1, nestNote: 'コンテナの中で実行する', args: `${IMG} 実行するコマンド:cmd`, opts: RUN, say: (x) => `イメージ ${x.arg(0) || ''} から新しいコンテナを作って、${x.has('-d') ? '裏で' : ''}動かす${x.nested ? '。中で実行するのは次のコマンド' : ''}${x.has('--rm') ? '（終わったら消す）' : ''}` };
   const C_EXEC = { sum: '動いているコンテナの中で、コマンドを実行する', style: 'posix', nest: 1, nestNote: 'コンテナの中で実行する', args: 'コンテナ 実行するコマンド:cmd', opts: '* -i --interactive | 標準入力を開いたままにする（-t と一緒に、対話するときに使う）\n* -t --tty | 端末を割り当てる（-i と一緒に、対話するときに使う）\n* -u --user =ユーザー | ユーザー {v} として実行する\n* -e --env =変数=値 | 環境変数 {v} を渡す\n* -w --workdir =場所:path | 中の {v} で実行する\n-d --detach | 裏で実行する', say: (x) => `動いているコンテナ ${x.arg(0) || ''} の中で、次のコマンドを実行する` };
@@ -533,7 +581,7 @@
   });
 
   add('make', { also: '-C -f', cat: 'dev', noman: true, sum: 'Makefile に書いた手順で、プログラムなどを作る', args: '作るもの*', opts: '* -j --jobs [=数:num] | 同時に {v} 個まで動かす\n* -f --file --makefile =ファイル:path | Makefile として {v} を使う\n* -C --directory =場所:path | {v} に移ってから実行する\n* -n --just-print --dry-run --recon | 実行せずに、動かすコマンドを表示する\n-B --always-make | 変わっていなくても、すべて作り直す\n-k --keep-going | 失敗しても、できる所まで続ける\n-s --silent --quiet | 動かすコマンドを表示しない', shortOptional: ['-j'], valueNextNum: ['-j'], say: (x) => (x.args.length ? `Makefile に書いた ${x.join(x.args)} の手順を${x.has('-n') ? '実行せずに表示する' : '実行する'}` : x.has('-n') ? 'Makefile に書いた手順で、動かすコマンドを表示する（実行はしない）' : null) });
-  add('strace', { say: (x) => { const at = x.vals('-p'); const save = x.has('-o') ? `、${x.val('-o')} に書き込む` : null; const what = `OS に頼んだ処理（システムコール）を${x.has('-c') ? '、回数と時間にまとめて' : ''}`; return at.length ? `動いているプロセス ${x.join(at)} が ${what}${save ? `調べて${save}` : '表示する'}`.replace('が OS', 'が、OS').replace('まとめて調べて', 'まとめて') : null; }, cat: 'dev', style: 'posix', nest: 0, sum: 'コマンドが OS に頼んだ処理（システムコール）を表示する', args: '調べるコマンド:cmd', opts: '* -f --follow-forks | 途中で作った子プロセスも調べる\n* -p --attach =番号 | 動いているプロセス {v} を調べる\n* -e =条件 | {v} に合うものだけを表示する\n* -o --output =ファイル:path | 結果を {v} に書き込む\n-c --summary-only | 1 つずつではなく、回数と時間をまとめて表示する\n-t | 時刻も表示する\n-T --syscall-times | かかった時間も表示する\n-s --string-limit =文字数:num | 文字を {v} 文字まで表示する' });
+  add('strace', { longNames: true, say: (x) => { const at = x.vals('-p'); const save = x.has('-o') ? `、${x.val('-o')} に書き込む` : null; const what = `OS に頼んだ処理（システムコール）を${x.has('-c') ? '、回数と時間にまとめて' : ''}`; return at.length ? `動いているプロセス ${x.join(at)} が ${what}${save ? `調べて${save}` : '表示する'}`.replace('が OS', 'が、OS').replace('まとめて調べて', 'まとめて') : null; }, cat: 'dev', style: 'posix', nest: 0, sum: 'コマンドが OS に頼んだ処理（システムコール）を表示する', args: '調べるコマンド:cmd', opts: '* -f --follow-forks | 途中で作った子プロセスも調べる\n* -p --attach =番号 | 動いているプロセス {v} を調べる\n* -e =条件 | {v} に合うものだけを表示する\n* -o --output =ファイル:path | 結果を {v} に書き込む\n-c --summary-only | 1 つずつではなく、回数と時間をまとめて表示する\n-t | 時刻も表示する\n-T --syscall-times | かかった時間も表示する\n-s --string-limit =文字数:num | 文字を {v} 文字まで表示する\n-A --output-append-mode | -o のファイルに、消さずに書き足す\n-C | ふつうの結果のあとに、-c のまとめも表示する\n-D | strace のほうを裏で動かす\n-d --debug | strace 自身の調べもの用の表示も出す\n-E --env =名前=値 | 環境変数を {v} にして動かす（名前だけなら外す）\n-F | -f と同じ（古い書き方）\n-i --instruction-pointer | 呼び出した場所のアドレスも表示する\n-k --stack-trace | 呼び出しまでの道筋も表示する\n-n --syscall-number | 呼び出しの番号も表示する\n-P --trace-path =場所:path | {v} に触る呼び出しだけを表示する\n-q --quiet [=種類] | つないだことなどの知らせを表示しない\n-qq | つないだことと、終わったことの知らせを表示しない\n-r --relative-timestamps | 前の呼び出しからの時間も表示する\n-tt | 時刻を、マイクロ秒まで表示する\n-ttt | 時刻を、1970 年からの秒で、マイクロ秒まで表示する\n-S --summary-sort-by =項目 | -c の結果を {v} の順に並べる（time、calls など）\n-u --user =ユーザー | ユーザー {v} として動かす\n-v --no-abbrev | 構造の中身を、省略せずに表示する\n-w --summary-wall-clock | -c で、かかった実際の時間を数える\n-x | 画面に出せない文字を、16 進数で表示する\n-xx | 文字をすべて、16 進数で表示する\n-y --decode-fds [=種類] | 番号と一緒に、開いているファイルの名前も表示する\n-yy | ファイルの名前と、通信の相手なども表示する\n-z --successful-only | 成功した呼び出しだけを表示する\n-Z --failed-only | 失敗した呼び出しだけを表示する\n-a --columns =文字数:num | 結果の値を表示する位置を {v} 文字目にする\n--trace =種類 | {v} の呼び出しだけを調べる\n--signal =シグナル | {v} のシグナルだけを表示する\n--status =種類 | 結果が {v} の呼び出しだけを表示する（failed など）\n--inject =設定 | 呼び出しに、わざと失敗などを起こす（{v}）\n--fault =設定 | 呼び出しを、わざと失敗させる（{v}）\n--kill-on-exit | strace が終わるとき、調べていたプロセスも終わらせる' });
 
   // ---------- シェルの機能 ----------
 
@@ -548,7 +596,7 @@
     if (list.every((v) => !v.m)) return `${x.join(x.args)} を作る`;
     return list.map(({ w, m }) => (m ? `${x.code(m[1])} ${m[2] === '+=' ? 'に' : 'を'} ${m[3] && !/^\(\s*\)$/.test(m[3]) ? x.value(w, m[1].length + m[2].length) : '空'} ${m[2] === '+=' ? 'を足す' : 'にする'}`.replace(/([をに]) (?=[^\u0001])/, '$1').replace(/([^\u0002]) (?=にする$|を足す$)/, '$1') : `${x.code(w.text)} を作る`)).join('。');
   };
-  add('export', { cat: 'shell', builtin: true, sum: '変数を、このあと動かすコマンドにも渡す（環境変数にする）', args: '変数か変数=値:assign*', opts: '-n | 渡すのをやめる\n-p | 渡している変数の一覧を表示する\n-f | 変数ではなく、関数を渡す', say: (x) => (x.has('-f') && x.args.length ? `関数 ${x.join(x.args)} を${x.has('-n') ? '渡すのをやめる' : '、このあと動かす bash にも渡す'}` : x.args.length && !x.has('-n') ? `${x.texts.some((w) => /=/.test(w.text)) ? `環境変数 ${VARS(x).replace(/ を作る/g, ' を環境変数にする')}` : `変数 ${x.join(x.args)} を環境変数にする`}（このあと動かすコマンドにも渡る）` : x.args.length ? `${x.texts.some((w) => /=/.test(w.text)) ? `変数 ${VARS(x)}。` : `変数 ${x.join(x.args)} を、`}このあと動かすコマンドには渡さないようにする` : 'ほかのコマンドにも渡している変数（環境変数）の一覧を表示する') });
+  add('export', { cat: 'shell', builtin: true, sum: '変数を、このあと動かすコマンドにも渡す（環境変数にする）', args: '変数か変数=値:assign*', opts: '-n | 渡すのをやめる\n-p | 渡している変数の一覧を表示する\n-f | 変数ではなく、関数を渡す', say: (x) => (x.has('-f') && x.args.length ? `関数 ${x.join(x.args)} を${x.has('-n') ? '渡すのをやめる' : '、このあと動かす bash にも渡す'}` : x.args.length && !x.has('-n') ? `${x.texts.length === 1 && /^"?\$[^=]*=/.test(x.texts[0].text) ? `名前が ${x.code(x.texts[0].text.replace(/^"([^"=]*)=[\s\S]*$/, '$1').replace(/=[\s\S]*$/, ''))} の値になっている環境変数を、${x.code(x.texts[0].text.replace(/^("?)[^"=]*("?)=/, (_, a, b) => (a && !b ? '"' : '')))} にする` : x.texts.some((w) => /=/.test(w.text)) ? `環境変数 ${VARS(x).replace(/ を作る/g, ' を環境変数にする')}` : `変数 ${x.join(x.args)} を環境変数にする`}（このあと動かすコマンドにも渡る）` : x.args.length ? `${x.texts.some((w) => /=/.test(w.text)) ? `変数 ${VARS(x)}。` : `変数 ${x.join(x.args)} を、`}このあと動かすコマンドには渡さないようにする` : 'ほかのコマンドにも渡している変数（環境変数）の一覧を表示する') });
   add('source .', { cat: 'shell', builtin: true, style: 'posix', sum: 'ファイルに書いたコマンドを今のシェルで実行する（変数や設定がそのまま残る）', args: 'ファイル:path 引数*', opts: '', say: (x) => `${x.arg(0) || 'ファイル'} に書いたコマンドを今のシェルで実行する（変数や設定がそのまま残る）` });
   add('bash sh dash zsh', { cat: 'shell', sum: 'シェルを動かす。または、スクリプトを実行する', style: 'posix', args: (x) => (x.has('-c') ? '引数*' : 'スクリプト:path? 引数*'), man: 'bash', plusToggle: (/** @type {string} */ w, /** @type {string | null} */ n) => setOff(w, n), opts: '* -c =コマンド:script | {v} をコマンドとして実行する\n* -x | 実行するコマンドを表示しながら動かす\n* -e | どこかで失敗したら、そこで終わる\n* -n | 実行せずに、書き方の誤りだけを調べる\n* -u | 決めていない変数を使ったら、エラーにする\n-l --login | ログインしたときと同じ設定で動かす\n-i | 対話するシェルとして動かす\n-s | コマンドを標準入力から読む\n-v | 読んだ行をそのまま表示する\n-o =設定 | 設定 {v} を働かせる\n--norc | ~/.bashrc を読まない\n--posix | POSIX に合わせて動く', say: (x) => (x.has('-c') || x.nested ? '新しいシェルで、次のコマンドを実行する' : x.args.length ? `スクリプト ${x.arg(0)} を${x.has('-n') ? '、実行せずに書き方の誤りだけ調べる' : `実行する${x.has('-x') ? '（実行するコマンドを表示しながら）' : ''}`}` : x.stdin ? `${x.input}受け取ったものを、コマンドとして実行する` : '新しいシェルを動かす') });
   // set で切り替える動き
@@ -580,7 +628,7 @@
     const out = [on.length ? `${on.join('。')}ようにする` : x.has('-o') ? '設定の一覧を表示する' : '', ...x.off].filter(Boolean);
     return out.length ? out.join('。') : '変数と関数の一覧を、値と一緒に表示する';
   } });
-  add('unset', { cat: 'shell', builtin: true, sum: '変数や関数を消す', args: '名前+', opts: '-v | 変数を消す\n-f | 関数を消す', say: (x) => (x.args.length ? `${x.has('-f') ? '関数' : '変数'} ${x.join(x.args)} を消す` : null) });
+  add('unset', { cat: 'shell', builtin: true, sum: '変数や関数を消す', args: '名前+', opts: '-v | 変数を消す\n-f | 関数を消す', say: (x) => (x.args.length ? x.args.length === 1 && /^"?\$\{?\w+\}?"?$/.test(x.texts[0].text) ? `名前が ${x.arg(0)} の値になっている${x.has('-f') ? '関数' : '変数'}を消す` : `${x.has('-f') ? '関数' : '変数'} ${x.join(x.args)} を消す` : null) });
   add('alias', { cat: 'shell', builtin: true, sum: 'コマンドに、別の短い名前を付ける（引数がないと、一覧を表示する）', args: '名前=コマンド:assign*', opts: '-p | 一覧を表示する', say: (x) => (x.args.length && x.texts.every((w) => !/=/.test(w.text) && !w.dynamic) ? `別名 ${x.join(x.args)} の中身を表示する` : x.args.length ? (/^\w[\w.-]*=./.test(x.texts[0].value) && x.args.length === 1 && !x.texts[0].dynamic ? `${x.code(x.texts[0].value.replace(/^[^=]*=/, ''))} に、${x.code(x.texts[0].value.replace(/=[^]*$/, ''))} という別名を付ける` : `${x.join(x.args)} という別名を付ける`) : '付けてある別名の一覧を表示する') });
   add('unalias', { cat: 'shell', builtin: true, sum: 'alias で付けた別の名前を消す', given: ['alias で付けた別の名前 {*} を消す'], args: '名前*', opts: '-a | すべて消す' });
   add('history', { modes: '-c -d -a -r -w', cat: 'shell', builtin: true, sum: 'これまでに打ったコマンドの一覧を表示する', given: ['これまでに打ったコマンドの、最後の {1} 件を表示する'], args: '件数?', opts: '* -c | 一覧をすべて消す\n* -d =番号 | {v} 番を消す\n-a | 新しく打った分を履歴のファイルに書き足す\n-r | 履歴のファイルを読み込む\n-w | 今の一覧を履歴のファイルに書き込む' });
@@ -615,7 +663,7 @@
   add('declare typeset', { cat: 'shell', builtin: true, sum: '変数の種類を決めて作る。または、変数の一覧を表示する', args: '変数か変数=値:assign*', opts: '-n | ほかの変数の別名にする\n-l | 入れた値を小文字にする\n-u | 入れた値を大文字にする\n-F | 関数の名前だけを表示する\n-a | 番号で引く配列にする\n-A | 名前で引く配列（連想配列）にする\n-i | 整数にする\n-r | あとから変えられないようにする\n-x | 環境変数にする\n-p | 今の値を表示する\n-f | 関数を表示する\n-g | 関数の中でも、全体で使える変数にする', say: (x) => (x.has('-n') && x.args.length && !x.has('-f', '-F', '-p') ? x.texts.map((w) => { const m = /^([A-Za-z_]\w*)=(.+)$/.exec(w.text); return m ? `変数 ${x.code(m[1])} を、変数 ${x.value(w, m[1].length + 1)} の別名にする` : `変数 ${x.code(w.text)} を、ほかの変数の別名にする`; }).join('。') : x.args.length && !x.has('-f', '-F', '-p') ? `${x.has('-A') ? '名前で引く配列' : x.has('-a') ? '配列' : x.has('-i') ? '整数の変数' : x.has('-r') ? 'あとから変えられない変数' : x.has('-x') ? '環境変数' : '変数'} ${VARS(x)}${[x.has('-l') && '入れた値は小文字になる', x.has('-u') && '入れた値は大文字になる', x.has('-r') && x.has('-A', '-a', '-i') && 'あとから変えられない', x.has('-x') && x.has('-A', '-a', '-i', '-r') && 'このあと動かすコマンドにも渡る'].filter(Boolean).map((t) => `（${t}）`).join('').replace(/）（/g, '。')}` : x.has('-f', '-F') ? `関数${x.args.length ? ` ${x.join(x.args)} ` : ''}の${x.has('-F') ? '名前' : '中身'}を表示する` : x.args.length ? `変数 ${x.join(x.args)} の種類と値を表示する` : `${x.has('-x') ? '環境変数' : x.has('-A') ? '名前で引く配列' : x.has('-a') ? '配列' : x.has('-i') ? '整数の変数' : x.has('-r') ? 'あとから変えられない変数' : '変数'}の一覧を、値と一緒に表示する`) });
   add('readonly', { cat: 'shell', builtin: true, sum: '変数をあとから変えられないようにする', args: '変数か変数=値:assign*', opts: '-a | 番号で引く配列にする\n-A | 名前で引く配列（連想配列）にする\n-f | 関数を対象にする\n-p | 一覧を表示する', say: (x) => (x.has('-f') && x.args.length ? `関数 ${x.join(x.args)} を、あとから変えられないようにする` : x.args.length && !x.texts.some((w) => /=/.test(w.text)) ? `${x.has('-A') ? '名前で引く配列' : x.has('-a') ? '配列' : '変数'} ${x.join(x.args)} を、あとから変えられないようにする` : x.args.length ? `あとから変えられない${x.has('-A') ? '、名前で引く配列' : x.has('-a') ? '配列' : '変数'} ${VARS(x)}` : x.has('-f') ? 'あとから変えられない関数の一覧を表示する' : 'あとから変えられない変数の一覧を表示する') });
   add('let', { cat: 'shell', builtin: true, sum: '計算をする', args: '式:raw+', opts: '', say: (x) => (x.args.length ? `${x.join(x.args)} を計算する` : null) });
-  add('man', { modes: '-k -f', cat: 'shell', noman: true, sum: 'コマンドのマニュアルを表示する', given: ['コマンド {1} のマニュアルを表示する', 'マニュアルの {1} 章にある {2} を表示する', null], args: '章か名前*', opts: '* -k --apropos | 名前と短い説明から、キーワードで探す\n-f --whatis | 短い説明だけを表示する\n-a --all | 見つかったものをすべて順に表示する' });
+  add('man', { modes: '-k -f -K -w -W', cat: 'shell', noman: true, sum: 'コマンドのマニュアルを表示する', say: (x) => (x.has('-l') && x.args.length ? `マニュアルのファイル ${x.join(x.args)} を、読める形で表示する` : null), given: ['コマンド {1} のマニュアルを表示する', 'マニュアルの {1} 章にある {2} を表示する', null], args: '章か名前*', opts: '* -k --apropos | 名前と短い説明から、キーワードで探す\n-f --whatis | 短い説明だけを表示する\n-a --all | 見つかったものをすべて順に表示する\n--config-file -C =ファイル:path | 設定を {v} から読む\n-d --debug | 調べもの用の表示を出す\n-e --extension =種類 | 節の中の、種類が {v} のものだけを表示する\n-i --ignore-case | 名前の大文字と小文字を区別しない（はじめからこの動き）\n-I --match-case | 名前の大文字と小文字を区別する\n-K --global-apropos | すべてのマニュアルの本文から探す\n-l --local-file | マニュアルではなく、書いたファイルを読んで表示する\n-L --locale =言語 | {v} のマニュアルを表示する\n-M --manpath =場所 | マニュアルを {v} から探す\n-P --pager =コマンド | 表示するのに {v} を使う\n-r --prompt =文 | less の下に出る文を {v} にする\n-R --recode =文字コード | もとの文章を、文字コード {v} にして出す\n-E --encoding =文字コード | 出力の文字コードを {v} にする\n-S -s --sections =節 | 節 {v} の中だけから探す\n-t --troff | 印刷用の形にして標準出力に出す\n-T --troff-device [=機器] | {v} 用の形にして出す\n-H --html [=ブラウザ] | HTML にして、ブラウザ {v} で表示する\n-u --update | マニュアルの一覧が古くないかも確かめる\n-w --where --path --location | 表示する代わりに、ファイルの場所を表示する\n-W --where-cat --location-cat | 表示する代わりに、整えたあとのファイルの場所を表示する\n-7 --ascii | 出せない文字を、似た ASCII の文字に置き換える\n--names-only | 名前だけから探す（--regex などと使う）\n--regex | 名前を正規表現として探す\n--wildcard | 名前を * や ? のパターンとして探す\n--no-subpages | git diff を git-diff とみなすような探し方をしない\n--no-hyphenation --nh | 語の途中で行を分けない\n--no-justification --nj | 行の右側をそろえない\n--warnings [=種類] | マニュアルの書き方の警告（{v}）も出す' });
   add('clear', { cat: 'shell', noman: true, sum: '画面を消す', args: '', opts: '-x | さかのぼって見られる分は消さない' });
   // +%Y%m%d のような形で書くと、どう出るか。知らない記号があれば、例は出さない
   const SAMPLE = { Y: '2026', y: '26', m: '01', d: '31', e: '31', H: '09', I: '09', M: '05', S: '07', F: '2026-01-31', T: '09:05:07', R: '09:05', D: '01/31/26', j: '031', a: 'Sat', A: 'Saturday', b: 'Jan', B: 'January', p: 'AM', u: '6', w: '6', '%': '%' };

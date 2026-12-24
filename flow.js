@@ -25,7 +25,7 @@
 
   // ---------- 1 つのスクリプト ----------
 
-  /** @param {{ name: string, text: string }} file @param {string[]} funcs @returns {FlowFile} */
+  /** @param {{ name: string, text: string }} file @param {[string, number | null][]} funcs @returns {FlowFile} */
   function readFile(file, funcs) {
     const { text } = file;
     const now = explain(text, { script: true, funcs });
@@ -613,7 +613,7 @@
       case 'func': {
         const body = node.body && (node.body.type === 'group' || node.body.type === 'subshell') ? node.body : null;
         /** @type {FlowFunc} */
-        const f = { name: node.name ? node.name.value : '', start: node.start, end: node.end, memo: [], calls: [], blocks: [] };
+        const f = { name: node.name ? node.name.value : '', start: node.start, end: node.end, memo: [], calls: [], blocks: [], wraps: root.CommandAnalyze.wrapAt(node) };
         const before = ctx.model.calls.length;
         const outer = ctx.noted;
         ctx.noted = new Set();
@@ -707,8 +707,9 @@
       for (const c of m.calls) if (c.type === 'script' && c.mode === 'source') { const to = resolve(files, c.path); if (to >= 0) group[top(to)] = top(k); }
     });
     const models = first.map((m, k) => {
-      const names = new Set();
-      first.forEach((o, j) => { if (j !== k && top(j) === top(k)) for (const f of o.funcs) names.add(f.name); });
+      /** @type {Map<string, number | null>} */
+      const names = new Map();
+      first.forEach((o, j) => { if (j !== k && top(j) === top(k)) for (const f of o.funcs) names.set(f.name, names.has(f.name) && names.get(f.name) !== f.wraps ? null : f.wraps); });
       return names.size ? readFile(files[k], [...names]) : m;
     });
     models.forEach((m, k) => {

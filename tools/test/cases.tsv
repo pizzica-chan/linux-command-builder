@@ -637,3 +637,55 @@ objdump -d a	read	`a` の中身を、詳しく表示する（実行できる部�
 mount --source /dev/sdb1 --target /mnt	change	`/dev/sdb1` を `/mnt` につなげて、使えるようにする	
 curl --stderr - http://a	read	`http://a` の中身を取ってくる	
 git clone --recurse-submodules=lib u	change	リポジトリ `u` を手元にコピーする（サブモジュールも取る）	
+apt install --print-uris x	read	入れる代わりに、取ってくる URL を表示する（対象は `x`）	
+apt-get install --assume-no x	change	パッケージ `x` を入れる（もう入っていれば新しくする）	
+dnf install --downloaddir=/t x	change	パッケージ `x` を入れる	
+docker run --cidfile c img	change	イメージ `img` から新しいコンテナを作って、動かす（コンテナの番号を `c` に書き込む）	
+docker run --cap-drop ALL --read-only img	change	イメージ `img` から新しいコンテナを作って、動かす	
+rpm -qi bash	read	`bash` の詳しい情報を表示する	
+rpm -qd bash	read	`bash` に入っている説明の文書の一覧を表示する	
+rpm -qa --last	read	入っているパッケージの一覧を表示する	
+rpm -q --whatprovides /bin/ls	read	`/bin/ls` を用意しているパッケージを調べる	
+rpm -q --scripts bash	read	`bash` を入れるときと消すときに動くスクリプトを表示する	
+dpkg -b d a.deb	change	ディレクトリ `d` から、`a.deb` を作る	
+dpkg -e a.deb d	change	`a.deb` の管理用のファイルを、`d` に取り出す	
+dpkg -X a.deb d	change	`a.deb` の中身を、`d` に取り出す（名前も表示する）	
+dpkg --fsys-tarfile a.deb	read	`a.deb` の中身を、tar の形で標準出力に出す	
+dpkg -f a.deb Version	read	`a.deb` の情報のうち、`Version` の項目を表示する	
+dpkg --clear-selections	change	入れるか消すかの印を、すべて「消す」にする	
+dpkg -p bash	read	`bash` の、入れられる版の情報を表示する	
+dpkg --yet-to-unpack	read	入れる印があるのに、まだ入れていないものの一覧を表示する	
+dpkg --force-help	read	--force-… に書けるものの一覧を表示する	
+dpkg -A a.deb	change	`a.deb` を、入れられるパッケージの記録に加える	
+xz --info-memory	read	使えるメモリの上限などを表示する	
+xz -H	read	詳しい使い方を表示する	
+zstd --train a b -o d	change	`a`、`b` から、圧縮に使う辞書を作って、`d` に書き込む	
+zstd -b3 a	read	`a` を圧縮して、速さと、どれだけ小さくなるかを測る（ファイルは作らない）	
+zstd --patch-from=a b -o c	change	`b` を、`a` との違いだけにして、zstd で圧縮して、`c` に書き込む	
+strace -A -o f ls	change	コマンドが OS に頼んだ処理（システムコール）を表示する（結果を `f` に書き込む）	
+strace -D ls	read	コマンドが OS に頼んだ処理（システムコール）を表示する（strace のほうを裏で動かす）	
+tcpdump -L	read	使える通信の種類の一覧を表示する	
+tcpdump -d port 80	read	条件を、読める形の命令にして表示して終わる（対象は `port`、`80`）	
+tcpdump -w a -z gzip -G 60	change	流れているパケットを `a` に保存する（管理者の権限が要る）	
+man -w ls	read	表示する代わりに、ファイルの場所を表示する（対象は `ls`）	
+man -K foo	read	すべてのマニュアルの本文から探す（対象は `foo`）	
+man -l a.1	read	マニュアルのファイル `a.1` を、読める形で表示する	
+pip install --log l x	change	パッケージ `x` を入れる（詳しい記録を `l` に書き足す）	
+mysql --tee=o db	maybe	MySQL（データベース `db`）につなぐ（画面に出たものを `o` にも書き足す）	
+mysql --print-defaults	read	設定ファイルから読んだ値を表示する	
+mysql --init-command='SET a=1' db	maybe	MySQL（データベース `db`）につなぐ	
+mysqldump --delete-source-logs db	change	データベース `db` を、SQL として書き出す（書き出したあとで、元のサーバーの変更の記録（バイナリログ）を消す）	
+mysqldump -T /tmp db	change	データベース `db` を、SQL として書き出す（テーブルごとに、作り方の .sql と中身の .txt を `/tmp` に作る）	
+mysqldump --log-error=e db	change	データベース `db` を、SQL として書き出す（警告とエラーを `e` に書き足す）	
+mysqldump -F db	change	データベース `db` を、SQL として書き出す（始める前に、サーバーのログを新しいファイルに切り替える）	
+findmnt -p	read	マウントしているものの一覧を木の形で表示する（変わるのを待って、変わるたびに表示する）	
+findmnt --verify	read	/etc/fstab の書き方に誤りがないかを調べる	
+rpm -qR bash	read	`bash` に要るものを表示する	
+rpm -q --changelog bash	read	`bash` の変更の履歴を表示する	
+rpm -qac	read	入っているすべてのパッケージの設定ファイルの一覧を表示する	
+rpm -qlp a.rpm	read	`a.rpm` に含まれるファイルの一覧を表示する	
+zstd -b a	read	`a` を圧縮して、速さと、どれだけ小さくなるかを測る（ファイルは作らない）	
+zstd -19 a	change	`a` を zstd で圧縮して、名前の最後に .zst を付けたファイルにする（元のファイルは残す）	
+strace -tt -ff -o f ls	change	コマンドが OS に頼んだ処理（システムコール）を表示する（途中で作った子プロセスも調べる。結果を `f` に書き込む）	
+strace -yy -p 1	read	動いているプロセス `1` が、OS に頼んだ処理（システムコール）を表示する	
+tcpdump -tttt -vv -i eth0	read	`eth0` を流れているパケットを表示する（管理者の権限が要る）	

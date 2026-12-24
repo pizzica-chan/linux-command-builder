@@ -223,6 +223,19 @@ flow('. ./lib.sh\nstatus', ['./lib.sh に書いたコマンドを今のシェル
 flow('if [ "${1#-}" != "$1" ]; then pwd; fi', ['$1 が - で始まるか はい{今いるディレクトリの場所を表示する} いいえ{}']);
 flow('if [[ -z $(git status --porcelain) ]]; then pwd; fi', ['git status --porcelain の出力が空の文字か はい{今いるディレクトリの場所を表示する} いいえ{}']);
 
+// 受け取った引数を、コマンドとして動かす関数
+const wrapped = (def, call) => { const m = Flow.build([{ name: 'a.sh', text: `${def}\n${call}` }]).files[0]; const b = m.blocks[m.blocks.length - 1]; return [b.level, ...b.steps.flatMap((s) => [s, ...s.kids]).map((s) => s.text.replace(/[\u0001\u0002]/g, ''))]; };
+is('run コマンド', wrapped('run() { echo "+ $*"; "$@"; }', 'run rm -f a'), ['change', '関数 run に、次のコマンドを渡して動かす', 'a を、確認せずに消す（元に戻せない）']);
+is('retry 回数 コマンド', wrapped('retry() { local n=$1; shift; until "$@"; do sleep $n; done; }', 'retry 3 curl -s a'), ['read', '関数 retry に、次のコマンドを渡して動かす（ほかに渡す値は 3）', 'a の中身を取ってくる']);
+is('いくつずらすかが決まらない', wrapped('try() { while [ "$1" = -q ]; do shift; done; "$@"; }', 'try rm a')[1], '関数 try を動かす（渡す値は rm、a）');
+is('表示するだけの関数', wrapped('log() { echo "$@"; }', 'log rm a')[1], '関数 log を動かす（渡す値は rm、a）');
+is('コマンドが変数で決まる', wrapped('run() { "$@"; }', 'run "$X" b')[1], '関数 run を動かす（渡す値は "$X"、b）');
+
+one('eval "v=\\${$n:-}"', '文字をつなげて、次のコマンドとして実行する', '変数 v を、名前が $n の値になっている変数の値（なければ空）にする');
+one('eval "v=\\$$n"', '文字をつなげて、次のコマンドとして実行する', '変数 v を、名前が $n の値になっている変数の値にする');
+one('export "$n=$v"', '名前が $n の値になっている環境変数を、"$v" にする（このあと動かすコマンドにも渡る）');
+one('unset "$n"', '名前が "$n" の値になっている変数を消す');
+
 const loop = Flow.build([{ name: 'a.sh', text: './b.sh' }, { name: 'b.sh', text: './a.sh' }]);
 is('互いに呼び合っていても止まる', Flow.treeOf(loop).length, 1);
 is('互いに呼び合うときの判定', loop.level({ type: 'script', to: 0 }), null);

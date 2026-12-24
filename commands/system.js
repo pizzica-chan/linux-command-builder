@@ -907,6 +907,37 @@
       --allow-downgrades | 古い版に戻すことを許す
       --purge | 消すとき、設定ファイルも消す
       -t --target-release --default-release =版 | {v} の版から入れる
+    --allow-change-held-packages | 変えない印の付いたパッケージも変える
+    --allow-insecure-repositories | 署名を確かめられない置き場所も使う
+    --allow-releaseinfo-change | 置き場所の名前などが変わっていても受け入れる
+    --allow-remove-essential | 大事なパッケージを消すのも許す
+    --allow-unauthenticated | 署名を確かめられないパッケージも入れる
+    --assume-no | すべての質問に「いいえ」と答える
+    --auto-remove --autoremove | いらなくなったパッケージも一緒に消す
+    --diff-only | 変更を書いたファイルだけを取る（source）
+    --dsc-only | 説明のファイル（.dsc）だけを取る（source）
+    --tar-only | もとのソースコードのまとまりだけを取る（source）
+    -b --compile --build | 取ったソースコードから、パッケージを作る（source）
+    -m --ignore-missing --fix-missing | 取れなかったパッケージを飛ばして進める
+    --ignore-hold | 変えない印を無視する
+    --install-suggests | 提案されているパッケージも入れる
+    -c --config-file =ファイル:path | 設定を {v} から読む
+    -o --option =名前=値 | 設定 {v} を、この 1 回だけ使う
+    --no-download | 取りに行かず、手元にあるものだけを使う
+    --no-remove | 何かが消えるなら、進めずに止める
+    --no-upgrade | もう入っているものは、新しくしない
+    --no-show-upgraded | 新しくするパッケージの一覧を表示しない
+    --print-uris | 入れる代わりに、取ってくる URL を表示する
+    --show-progress | 進み具合の線を表示する
+    --trivial-only | 確認の要らない作業だけをする
+    -V --verbose-versions | 今の版と新しい版の番号も表示する
+    --with-new-pkgs | upgrade で、新しく要るパッケージも入れる
+    -P --build-profiles =名前 | ビルドの設定 {v} を使う
+    -a --host-architecture =種類 | {v} 用のパッケージを作る（source、build-dep）
+    --arch-only | CPU の種類ごとのものだけを対象にする（build-dep）
+    --indep-only | CPU の種類によらないものだけを対象にする（build-dep）
+    --only-source | 名前を、ソースのパッケージの名前とみなす
+    --error-on =種類 | {v} の問題があれば、失敗にする（any など）
   `;
   const APT_SUBS = {
     update: 'パッケージの一覧を新しいものにする（パッケージそのものは新しくしない）',
@@ -951,6 +982,7 @@
   } });
   add('apt-cache', { cat: 'package', sum: 'パッケージの一覧の情報を調べる', args: '', globalAnywhere: true, opts: '-n --names-only | 名前だけを調べる', subs: { search: { sum: '名前や説明から、パッケージを探す', given: ['名前や説明から、{*} に合うパッケージを探す'], args: 'パターン:pattern+' }, show: { sum: 'パッケージの詳しい情報を表示する', args: PKG }, policy: { sum: '入っている版と、入れられる版を表示する', given: ['パッケージ {*} の、入っている版と、入れられる版を表示する'], args: 'パッケージ*' }, depends: { sum: '必要としているパッケージを表示する', given: ['パッケージ {*} が必要としているものを表示する'], args: PKG }, rdepends: { sum: 'このパッケージを必要としているものを表示する', given: ['パッケージ {*} を必要としているものを表示する'], args: PKG } } });
   add('dpkg', {
+    modes: '--clear-selections --clear-avail --forget-old-unavail --yet-to-unpack --force-help',
     cat: 'package',
     sum: 'Debian や Ubuntu のパッケージのファイル（.deb）を直接扱う',
     args: 'パッケージ:path*',
@@ -979,8 +1011,45 @@
       -a --pending | --configure などで、残っているものすべてを対象にする
       --get-selections | 入っているパッケージの選択の一覧を表示する
       --compare-versions | 2 つの版を比べる（合えば成功になる）
+    --abort-after =数:num | エラーが {v} 個になったら止める
+    --admindir =場所:path | 記録の場所を {v} にする
+    --root =場所:path | {v} の中を対象にする
+    --instdir =場所:path | {v} の中に入れる
+    -B --auto-deconfigure | 要るものがなくなるパッケージを、使えない状態にして進める
+    -R --recursive | ディレクトリの中の .deb を、すべて対象にする
+    -G --refuse-downgrade | もう新しい版が入っていれば、入れない
+    -E --skip-same-version | 同じ版が入っていれば、入れない
+    -O --selected-only | 入れる印の付いているものだけを対象にする
+    --clear-avail | 入れられるパッケージの記録を消す
+    --clear-selections | 入れるか消すかの印を、すべて「消す」にする
+    --forget-old-unavail | 入っていなくて、もう手に入らないパッケージの記録を消す
+    --ignore-depends =名前 | {v} の足りないものを確かめない
+    --log =ファイル:path | 記録を {v} に書き足す
+    --no-triggers | あとでまとめてする処理（トリガー）を動かさない
+    --triggers | あとでまとめてする処理（トリガー）も動かす
+    --no-debsig | 署名を確かめない
+    --no-pager | 1 画面ずつではなく、まとめて表示する
+    --path-exclude =パターン:pattern | {v} に合うファイルを入れない
+    --path-include =パターン:pattern | 除いたもののうち、{v} に合うファイルは入れる
+    --pre-invoke =コマンド:script | 始める前に {v} を動かす
+    --post-invoke =コマンド:script | 終わったあとに {v} を動かす
+    --remove-architecture =種類 | {v} 用のパッケージを使わないようにする
+    --force-help | --force-… に書けるものの一覧を表示する
+    --robot | ほかのプログラムが読みやすい形で表示する
+    --status-fd =番号:num | 進み具合を、番号 {v} の所に出す
+    --verify-format =形 | -V の結果を {v} の形で表示する
+    --yet-to-unpack | 入れる印があるのに、まだ入れていないものの一覧を表示する
+    -A --record-avail | .deb のファイルを、入れられるパッケージの記録に加える
+    -p --print-avail | 入れられるパッケージの情報を表示する
+    -b --build | ディレクトリから .deb を作る
+    -e --control | .deb のファイルから、管理用のファイルを取り出す
+    -X --vextract | .deb のファイルから、名前を表示しながら中身を取り出す
+    --fsys-tarfile | .deb のファイルの中身を、tar の形で標準出力に出す
+    -f --field | .deb のファイルの情報の項目を表示する
     `,
-    say: (x) => { for (const [k, t] of [['-i', 'を入れる'], ['-r', 'を消す（設定ファイルは残す）'], ['-P', 'を、設定ファイルも含めて消す'], ['-L', 'が入れたファイルの一覧を表示する'], ['-S', 'を入れたパッケージを探す'], ['-s', 'の状態を表示する'], ['-c', 'の中身の一覧を表示する'], ['-I', 'の情報を表示する'], ['--configure', 'の、途中になっている設定を終える'], ['--unpack', 'を、設定はせずに置くところまで進める'], ['--triggers-only', 'の、ほかのパッケージから頼まれて残っている作業だけをする']]) if (x.has(k) && (x.args.length || k !== '-S')) return `${x.join(x.args) || 'パッケージ'} ${t}`; if (x.has('-V')) return `${x.args.length ? `パッケージ ${x.join(x.args)} の` : '入っているすべてのパッケージの'}ファイルが、入れたときから変わっていないかを調べる`; if (x.has('--compare-versions')) { const op = { lt: 'より古い', le: 'と同じか、古い', eq: 'と同じである', ne: 'と違う', ge: 'と同じか、新しい', gt: 'より新しい' }[x.rawArg(1)]; return op && x.args.length === 3 ? `版 ${x.arg(0)} が ${x.arg(2)} ${op}かを調べる（合えば成功になる）` : null; } for (const [k, t] of [['--print-architecture', 'パッケージの、CPU の種類（amd64 など）を表示する'], ['--print-foreign-architectures', 'ほかに入れられる CPU の種類を表示する'], ['--set-selections', 'パッケージの選択を、受け取った一覧のとおりにする'], ['-C', 'おかしな状態のパッケージを表示する'], ['--get-selections', '入っているパッケージの選択の一覧を表示する']]) if (x.has(k)) return t; if (x.has('--add-architecture')) return `${x.val('--add-architecture')} の CPU 用のパッケージも入れられるようにする`; if (x.has('--validate-version')) return `${x.arg(0) || '版'} の書き方が、版として正しいかを調べる`; if (x.has('-x') && x.args.length > 1) return `${x.arg(0)} の中身を ${x.arg(1)} に取り出す`; if (x.has('-S')) return null; return x.has('-l') ? `入っているパッケージ${x.args.length ? `のうち、${x.join(x.args)} に合うもの` : ''}の一覧を表示する` : null; },
+    say: (x) => { for (const k of ['-b', '-e', '-X']) if (x.has(k) && x.args.length > (k === '-X' ? 1 : 0)) return k === '-b' ? `ディレクトリ ${x.arg(0)} から${x.args.length > 1 ? `、${x.arg(1)} を作る` : ' .deb のファイルを作る'}` : `${x.arg(0)} の${k === '-e' ? '管理用のファイル' : '中身'}を、${x.args.length > 1 ? x.arg(1) : '今いるディレクトリの DEBIAN'} に取り出す${k === '-X' ? '（名前も表示する）' : ''}`;
+      if (x.has('-f') && x.args.length) return `${x.arg(0)} の情報${x.args.length > 1 ? `のうち、${x.join(x.args.slice(1))} の項目` : ''}を表示する`;
+      for (const [k, t] of [['--fsys-tarfile', 'の中身を、tar の形で標準出力に出す'], ['-p', 'の、入れられる版の情報を表示する'], ['-A', 'を、入れられるパッケージの記録に加える'], ['-i', 'を入れる'], ['-r', 'を消す（設定ファイルは残す）'], ['-P', 'を、設定ファイルも含めて消す'], ['-L', 'が入れたファイルの一覧を表示する'], ['-S', 'を入れたパッケージを探す'], ['-s', 'の状態を表示する'], ['-c', 'の中身の一覧を表示する'], ['-I', 'の情報を表示する'], ['--configure', 'の、途中になっている設定を終える'], ['--unpack', 'を、設定はせずに置くところまで進める'], ['--triggers-only', 'の、ほかのパッケージから頼まれて残っている作業だけをする']]) if (x.has(k) && (x.args.length || k !== '-S')) return `${x.join(x.args) || 'パッケージ'} ${t}`; if (x.has('-V')) return `${x.args.length ? `パッケージ ${x.join(x.args)} の` : '入っているすべてのパッケージの'}ファイルが、入れたときから変わっていないかを調べる`; if (x.has('--compare-versions')) { const op = { lt: 'より古い', le: 'と同じか、古い', eq: 'と同じである', ne: 'と違う', ge: 'と同じか、新しい', gt: 'より新しい' }[x.rawArg(1)]; return op && x.args.length === 3 ? `版 ${x.arg(0)} が ${x.arg(2)} ${op}かを調べる（合えば成功になる）` : null; } for (const [k, t] of [['--print-architecture', 'パッケージの、CPU の種類（amd64 など）を表示する'], ['--print-foreign-architectures', 'ほかに入れられる CPU の種類を表示する'], ['--set-selections', 'パッケージの選択を、受け取った一覧のとおりにする'], ['-C', 'おかしな状態のパッケージを表示する'], ['--get-selections', '入っているパッケージの選択の一覧を表示する']]) if (x.has(k)) return t; if (x.has('--add-architecture')) return `${x.val('--add-architecture')} の CPU 用のパッケージも入れられるようにする`; if (x.has('--validate-version')) return `${x.arg(0) || '版'} の書き方が、版として正しいかを調べる`; if (x.has('-x') && x.args.length > 1) return `${x.arg(0)} の中身を ${x.arg(1)} に取り出す`; if (x.has('-S')) return null; return x.has('-l') ? `入っているパッケージ${x.args.length ? `のうち、${x.join(x.args)} に合うもの` : ''}の一覧を表示する` : null; },
   });
   const DNF_OPTS = `
       * -y --assumeyes | 質問にすべて「はい」と答える
@@ -996,6 +1065,40 @@
       --showduplicates | 手に入るすべての版を表示する
       --installroot =場所:path | {v} を / とみなして扱う
       -C --cacheonly | ダウンロード済みの情報だけを使う
+    --advisory =番号 | お知らせ {v} に関係するパッケージだけを対象にする
+    --best | いちばん新しい版を入れられなければ、失敗にする
+    --bugfix | 不具合の修正だけを対象にする
+    --enhancement | 機能の追加だけを対象にする
+    --newpackage | 新しく加わったパッケージだけを対象にする
+    --security | 安全のための修正だけを対象にする
+    --sec-severity --secseverity =度合い | 安全のための修正のうち、重さが {v} のものだけを対象にする
+    --cve =番号 | 弱点 {v} の修正だけを対象にする
+    --bz =番号 | 不具合の報告 {v} の修正だけを対象にする
+    --color =いつ{always:いつも;never:付けない;auto:画面に出すときだけ} | 色を「{v}」付ける
+    --comment =文 | 履歴に {v} と書いておく
+    -c --config =ファイル:path | 設定を {v} から読む
+    -d --debuglevel =段階:num | 調べもの用の表示の細かさを {v} にする
+    -e --errorlevel =段階:num | エラーの表示の細かさを {v} にする
+    --debugsolver | 組み合わせの調べ方の記録を残す
+    --destdir --downloaddir =場所:path | 取ったパッケージを {v} に置く
+    --disableexcludes --disableexcludepkgs =置き場所 | 除くパッケージの設定を使わない（{v}）
+    --disableplugin =名前 | 追加の機能 {v} を使わない
+    --enableplugin =名前 | 追加の機能 {v} を使う
+    --noplugins | 追加の機能を使わない
+    --forcearch =種類 | {v} 用のパッケージを入れる
+    --noautoremove | いらなくなったパッケージを消さない
+    --nodocs | 説明の文書を入れない
+    --nogpgcheck | 署名を確かめない
+    -R --randomwait =分:num | 始めるまで、最長 {v} 分、でたらめな時間だけ待つ
+    --refresh | パッケージの一覧を、新しく取り直す
+    --releasever =版 | OS の版を {v} とみなす
+    --repo --repoid =置き場所 | 置き場所 {v} だけを使う
+    --repofrompath =名前,場所 | 置き場所 {v} を、この 1 回だけ足す
+    --setopt =名前=値 | 設定 {v} を、この 1 回だけ使う
+    --skip-broken | 組み合わせの問題があるパッケージを飛ばす
+    --rpmverbosity =段階 | rpm の表示の細かさを {v} にする
+    -4 | IPv4 だけを使う
+    -6 | IPv6 だけを使う
   `;
   const DNF = {
     cat: 'package',
@@ -1026,6 +1129,8 @@
   };
   add('dnf', { ...DNF, sum: 'RHEL や Fedora などで、パッケージ（ソフトウェア）を管理する' });
   add('yum', { ...DNF, man: 'dnf', sum: 'RHEL や CentOS などで、パッケージ（ソフトウェア）を管理する（新しい版では dnf と同じ）' });
+  // rpm -q に付けて、調べることを決めるもの
+  const ASK = [['-d', '{v} に入っている説明の文書の一覧を表示する'], ['-c', '{v} の設定ファイルの一覧を表示する'], ['-L', '{v} のライセンスのファイルの一覧を表示する'], ['--scripts', '{v} を入れるときと消すときに動くスクリプトを表示する'], ['--triggers', '{v} の、ほかのパッケージが変わったときに動くスクリプトを表示する'], ['--changelog', '{v} の変更の履歴を表示する'], ['--provides', '{v} が用意しているものを表示する'], ['-R', '{v} に要るものを表示する'], ['--conflicts', '{v} とぶつかるものを表示する'], ['--obsoletes', '{v} が置き換える、古いパッケージの名前を表示する'], ['--recommends', '{v} と一緒に入れるとよいものを表示する'], ['--whatprovides', '{v} を用意しているパッケージを調べる'], ['--whatrequires', '{v} が要るパッケージを調べる'], ['--whatconflicts', '{v} とぶつかるパッケージを調べる'], ['--whatobsoletes', '{v} を置き換えるパッケージを調べる'], ['--whatrecommends', '{v} を勧めているパッケージを調べる'], ['-g', '分類が {v} のパッケージを調べる']];
   add('rpm', {
     cat: 'package',
     sum: 'RHEL や Fedora などの、パッケージのファイル（.rpm）を直接扱う',
@@ -1055,9 +1160,84 @@
       -E --eval =式 | マクロ {v} を展開した結果を表示する
       --showrc | rpm の設定を表示する
       --macros =ファイル:path | マクロの設定を {v} から読む
+    --allmatches | 名前に合うものが 2 つ以上あっても、すべて消す（-e）
+    --badreloc | 場所を変えられないと書いてあるパッケージも、場所を変えて入れる
+    --changes | 変更の履歴を、日時も詳しく表示する（-q）
+    --conflicts | ぶつかるものの名前を表示する（-q）
+    -d --docfiles | 説明の文書だけを表示する（-q）
+    -L --licensefiles | ライセンスのファイルだけを表示する（-q）
+    -s --state | ファイルごとの状態も表示する（-q）
+    --dump | ファイルの大きさや権限などをすべて表示する（-q）
+    --filesbypkg | ファイルを、パッケージごとに表示する（-q）
+    --fileprovide | ファイルと、それが用意するものを表示する（-q）
+    --filerequire | ファイルと、それに要るものを表示する（-q）
+    --fileclass | ファイルの種類を表示する（-q）
+    --filecaps | ファイルの特別な権限を表示する（-q）
+    --last | 入れた日時の新しい順に表示する（-qa）
+    --obsoletes | 置き換える古いパッケージの名前を表示する（-q）
+    --provides | 用意しているものを表示する（-q）
+    --recommends | 一緒に入れるとよいものを表示する（-q）
+    --suggests | 一緒に使えるものを表示する（-q）
+    --supplements | これがあると役に立つパッケージを表示する（-q）
+    --enhances | これがあると機能が増えるパッケージを表示する（-q）
+    --scripts | 入れるときと消すときに動くスクリプトを表示する（-q）
+    --triggers --triggerscripts | ほかのパッケージが変わったときに動くスクリプトを表示する（-q）
+    --filetriggers | ファイルが変わったときに動くスクリプトを表示する（-q）
+    -g --group =分類 | 分類が {v} のパッケージを調べる（-q）
+    --specfile =ファイル:path | 作り方のファイル {v} を調べる（-q）
+    --whatprovides =名前 | {v} を用意しているパッケージを調べる（-q）
+    --whatrequires =名前 | {v} が要るパッケージを調べる（-q）
+    --whatconflicts =名前 | {v} とぶつかるパッケージを調べる（-q）
+    --whatobsoletes =名前 | {v} を置き換えるパッケージを調べる（-q）
+    --whatrecommends =名前 | {v} を勧めているパッケージを調べる（-q）
+    --whatsuggests =名前 | {v} を提案しているパッケージを調べる（-q）
+    --dbpath =場所:path | 記録の場所を {v} にする
+    --root =場所:path | {v} の中を対象にする
+    -D --define =名前 値 | 設定（マクロ）を {v} と決める
+    --undefine =名前 | 設定（マクロ）{v} をなくす
+    --rcfile =ファイル:path | 設定を {v} から読む
+    --pipe =コマンド:script | 結果を {v} に渡す
+    --quiet | 表示を減らす
+    --excludedocs | 説明の文書を入れない
+    --includedocs | 説明の文書も入れる（はじめからこの動き）
+    --excludepath =場所:path | {v} で始まるファイルを入れない
+    --ignorearch | CPU の種類が違っても入れる
+    --ignoreos | OS の種類が違っても入れる
+    --ignoresize | ディスクの空きを確かめない
+    --justdb | ファイルは変えず、記録だけを変える
+    --nodigest | 中身の印を確かめない
+    --nosignature | 署名を確かめない
+    --nofiledigest | ファイルの中身の印を確かめない
+    --noorder | 入れる順番を並べ直さない
+    --noplugins | 追加の機能を使わない
+    --noscripts | 入れるときと消すときのスクリプトを動かさない
+    --nopre | 入れる前のスクリプトを動かさない
+    --nopost | 入れたあとのスクリプトを動かさない
+    --nopreun | 消す前のスクリプトを動かさない
+    --nopostun | 消したあとのスクリプトを動かさない
+    --notriggers | ほかのパッケージが変わったときのスクリプトを動かさない
+    --noverify | 入れる前に、パッケージを確かめない
+    --oldpackage | 古い版に戻すのも許す
+    --percent | 進み具合を % で表示する
+    --prefix =場所:path | 入れる場所を {v} にする（場所を変えられるパッケージだけ）
+    --relocate =元=先 | 入れる場所を {v} のように変える
+    --replacefiles | ほかのパッケージのファイルを置き換えることになっても入れる
+    --replacepkgs | もう入っていても、入れ直す
+    --nogroup | グループを確かめない（-V）
+    --nouser | 所有者を確かめない（-V）
+    --nomode | 権限を確かめない（-V）
+    --nomtime | 更新日時を確かめない（-V）
+    --nosize | 大きさを確かめない（-V）
+    --nolinkto | シンボリックリンクの先を確かめない（-V）
+    --nordev | 機器の番号を確かめない（-V）
+    --nocaps | 特別な権限を確かめない（-V）
+    --nofiles | ファイルを確かめない（-V）
+    --noconfig | 設定ファイルを確かめない（-V）
     `,
     say: (x) => {
       const p = x.join(x.args) || 'パッケージ';
+      const ask = x.has('-q') ? ASK.filter(([k]) => x.has(k)) : [];
+      if (ask.length) return ask.map(([k, t]) => t.replace('{v}', x.val(k) || (x.has('-a') ? '入っているすべてのパッケージ' : p))).join('。');
       if (x.has('-q')) return x.has('-a') ? '入っているパッケージの一覧を表示する' : x.has('-f') ? `${p} を含むパッケージを調べる` : x.has('-l') ? `${p} に含まれるファイルの一覧を表示する` : x.has('-i') ? `${p} の詳しい情報を表示する` : `${p} が入っているかと、その版を調べる`;
       for (const [k, t] of [['-F', 'を、もう入っているときだけ新しくする'], ['-V', 'が入れたファイルが、入れたときから変わっていないかを調べる'], ['-K', 'の署名と、壊れていないかを確かめる'], ['--import', 'を、パッケージの署名を確かめるための鍵として取り込む']]) if (x.has(k)) return x.has('-V') && x.has('-a') ? `入っているすべてのパッケージ${t}` : `${p} ${t}`;
       if (x.has('-E')) return `マクロ ${x.val('-E')} を展開した結果を表示する`;

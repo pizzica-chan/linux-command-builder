@@ -874,10 +874,13 @@
   const zipSay = (/** @type {string} */ ext, /** @type {string} */ tool, always = false, keeps = false) => (/** @type {any} */ x) => {
     const keep = x.has('-k') || keeps && !x.has('--rm') ? '（元のファイルは残す）' : '（元のファイルは残らない）';
     const what = x.join(x.args) || (x.stdin ? '前のコマンドの出力' : '標準入力');
+    if (x.has('--info-memory')) return '使えるメモリの上限などを表示する';
+    if (x.has('--train')) return `${what} から、圧縮に使う辞書を作って、${x.val('-o') || x.code('dictionary')} に書き込む`;
+    if (x.has('-b')) return `${what} を圧縮して、速さと、どれだけ小さくなるかを測る（ファイルは作らない）`;
     if (x.has('-l')) return `${what} の大きさと圧縮率を表示する`;
     if (x.has('-t')) return `${what} が壊れていないか調べる`;
     const un = always || x.has('-d');
-    if (x.has('-o') && x.raw('-o') !== '-') return `${what} を ${tool} で${un ? '展開' : '圧縮'}して、${x.val('-o')} に書き込む${x.has('--rm') ? '（終わったら、元のファイルを消す）' : ''}`;
+    if (x.has('-o') && x.raw('-o') !== '-') return `${what} を${x.has('--patch-from') ? `、${x.val('--patch-from')} との違いだけにして、` : ' '}${tool} で${un ? '展開' : '圧縮'}して、${x.val('-o')} に書き込む${x.has('--rm') ? '（終わったら、元のファイルを消す）' : ''}`;
     if (x.raw('-o') === '-' || x.has('-c') || !x.args.length) return `${what} を ${tool} で${un ? '展開' : '圧縮'}して、標準出力に出す`;
     return un ? `${what} を展開して、元のファイルに戻す${x.has('-k') || keeps && !x.has('--rm') ? '（圧縮したファイルも残す）' : '（圧縮したファイルは残らない）'}` : `${what} を ${tool} で圧縮して、名前の最後に ${ext} を付けたファイルにする${keep}`;
   };
@@ -905,6 +908,7 @@
   });
   add('bunzip2', { cat: 'archive', sum: 'bzip2（.bz2）で圧縮したファイルを元に戻す', args: 'ファイル:path*', man: 'bzip2', opts: '* -k --keep | 圧縮したファイルを残す\n-f --force | 同じ名前のファイルがあっても、上書きする\n-c --stdout | 結果を標準出力に出す\n-v --verbose | 詳しい情報を表示する\n-d --decompress | 元に戻す（はじめからこの動き）', say: zipSay('.bz2', 'bzip2', true) });
   add('xz', {
+    modes: '-H',
     cat: 'archive',
     sum: 'ファイルを xz（.xz）で圧縮する',
     args: 'ファイル:path*',
@@ -930,6 +934,25 @@
       -7 | 圧縮の強さを 7 にする（0 が最も速く、9 が最も小さい）
       -8 | 圧縮の強さを 8 にする（0 が最も速く、9 が最も小さい）
       -9 | 圧縮の強さを 9 にする（最も小さくなるが、メモリを多く使う）
+    --best | いちばん小さくする（-9 と同じ）
+    --fast | いちばん速く圧縮する（-0 と同じ）
+    --block-size =大きさ | {v} ごとに分けて圧縮する
+    -C --check =方式 | 壊れていないかを確かめる印の方式を {v} にする（crc32、sha256 など）
+    --files [=ファイル:path] | 対象の名前を {v} から 1 行ずつ読む
+    --files0 [=ファイル:path] | 対象の名前を {v} から、ヌル文字区切りで読む
+    -F --format =形 | 圧縮の形を {v} にする（xz、lzma、raw など）
+    --ignore-check | 取り出すとき、壊れていないかを確かめない
+    --info-memory | 使えるメモリの上限などを表示する
+    -H --long-help | 詳しい使い方を表示する
+    -M --memlimit --memory =大きさ | 使うメモリの上限を {v} にする
+    --memlimit-compress =大きさ | 圧縮で使うメモリの上限を {v} にする
+    --memlimit-decompress =大きさ | 取り出すときに使うメモリの上限を {v} にする
+    --no-adjust | メモリが足りないとき、設定を下げずに失敗にする
+    --no-sparse | 取り出すとき、ゼロの続く所も、そのまま書く
+    -Q --no-warn | 警告があっても、成功として終わる
+    --robot | ほかのプログラムが読みやすい形で表示する
+    --single-stream | いくつかつながっていても、はじめの 1 つだけを取り出す
+    -S --suffix =終わり | 名前の終わりを .xz の代わりに {v} にする
     `,
     say: zipSay('.xz', 'xz'),
   });
@@ -1063,7 +1086,7 @@
       return `${part}${x.val('-d') || '今いるディレクトリ'} に取り出す${x.has('-o') ? '（同じ名前のファイルは、確認せずに置き換える）' : x.has('-n') ? '（同じ名前のファイルは置き換えない）' : ''}${but}`;
     },
   });
-  add('zstd', { also: '-r', say: zipSay('.zst', 'zstd', false, true),
+  add('zstd', { shortOptional: ['-b'], also: '-r', say: zipSay('.zst', 'zstd', false, true),
     cat: 'archive',
     sum: 'ファイルを zstd（.zst）で圧縮する',
     args: 'ファイル:path*',
@@ -1080,6 +1103,31 @@
       -l --list | 圧縮したファイルの情報を表示する
       -v --verbose | 詳しい情報を表示する
       -q --quiet | 表示を減らす
+    -D =ファイル:path | 辞書 {v} を使う
+    -z --compress | 圧縮する（はじめからこの動き）
+    --adapt [=範囲] | 送る速さに合わせて、圧縮の強さを変える（{v} の間で）
+    -C --check | 壊れていないかを確かめる印を付ける（はじめからこの動き）
+    --no-check | 壊れていないかを確かめる印を付けない
+    --content-size | 元の大きさを記録する（はじめからこの動き）
+    --no-content-size | 元の大きさを記録しない
+    --no-dictID | 使った辞書の番号を記録しない
+    --fast [=段階:num] | 圧縮の強さを下げて、とても速くする（段階 {v}）
+    --filelist =ファイル:path | 対象の名前を {v} から読む
+    --format =形 | 圧縮の形を {v} にする（gzip、xz、lz4 など）
+    --long [=大きさ:num] | 遠くの同じ並びも探して、小さくする（2 の {v} 乗バイトまで）
+    -M --memory =大きさ | 取り出すときに使うメモリの上限を {v} にする
+    --output-dir-flat =場所:path | 結果を、すべて {v} に置く
+    --output-dir-mirror =場所:path | 結果を、元と同じディレクトリの形で {v} に置く
+    --patch-from =ファイル:path | {v} との違いだけを圧縮する
+    --no-progress | 進み具合だけを表示しない
+    --rsyncable | rsync で送りやすい形にする
+    --single-thread | 1 つの流れだけで処理する
+    --sparse | 取り出すとき、ゼロの続く所を、実際には書かずに済ませる
+    --no-sparse | 取り出すとき、ゼロの続く所も、そのまま書く
+    --train | 書いたファイルから、辞書を作る
+    --maxdict =大きさ | --train で作る辞書の大きさを {v} までにする
+    --ultra | 20 から 22 の、とても強い圧縮も使えるようにする
+    -b [=段階:num] | 速さと、どれだけ小さくなるかを測る（段階 {v} から）
     `,
   });
 
