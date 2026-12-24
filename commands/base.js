@@ -1,7 +1,7 @@
 /*
  * コマンドの辞書の入れ物と、短い書き方で書いたオプションの表を読む処理。
  *
- * opts の 1 行の形（空白で区切る）
+ * opts の 1 行の形式（空白で区切る）
  *   * -n --lines =行数:num | 最後の {v} 行を表示する
  *   先頭の *        よく使うもの（「組み立てる」の欄で先に出す）
  *   =名前:種類      値が要る。[=名前:種類] は値を省ける（省けるときは、くっつけて書く）
@@ -21,7 +21,7 @@
  * dashNest  -- のあとが別のコマンドになる（kubectl exec）
  * many   値をいくつでも並べて書けるオプション（cmake --target a b）
  * eqOnly   -color=never のように、省ける値を = でだけつなぐ（ip）
- * shortEq  -f=形 のように、短いオプションの値を = でつなげても書ける（dpkg）
+ * shortEq  -f=形式 のように、短いオプションの値を = でつなげても書ける（dpkg）
  * nestAfter  そのオプションのあとがすべて別のコマンドになる（fd -x）
  * subs   サブコマンド。中身はコマンドと同じ形
  * each   引数の 1 つ 1 つを受け取り、役割の代わりに出す説明を返す（make の CC=gcc。要らないときは null）
@@ -77,7 +77,7 @@
       let head = line.slice(0, bar).trim();
       const opt = { names: [], arg: null, common: false, desc: line.slice(bar + 3).trim() };
       if (head.startsWith('* ')) { opt.common = true; head = head.slice(2); }
-      // 値の候補の説明には空白を書けるように、値の形は先に取り出す
+      // 値の候補の説明には空白を書けるように、値の形式は先に取り出す
       const eq = head.search(/(?:^| )\[?=/);
       if (eq >= 0) { opt.arg = parseArg(head.slice(eq).trim()); head = head.slice(0, eq); }
       opt.names = head.trim().split(/\s+/).filter(Boolean);

@@ -241,7 +241,7 @@
   const SPECIAL = { '$?': '直前のコマンドの終了コード', '$!': '最後に裏で動かしたプロセスの番号', '$$': 'このシェルのプロセスの番号', '$#': '受け取った引数の数', '$PIPESTATUS': '直前のパイプの 1 つ目の終了コード' };
   /** @param {string} t */
   const named = (t) => { const s = SPECIAL[t.replace(/^"(.*)"$/, '$1').replace(/^\$\{(.*)\}$/, '$$$1')]; return s ? `${s}（${C(t)}）` : C(t); };
-  // ${1:-app.jar} のような、値がないときの決まりも書いた引数
+  // ${1:-app.jar} のような、値がないときのルールも書いた引数
   /** @param {string} t */
   function valued(t) {
     const m = /^"?\$(?:([1-9])|\{([1-9]|[A-Za-z_]\w*)(?::?([-?=])((?:[^{}$`]|\$\w+)*))?\})"?$/.exec(t);
@@ -304,7 +304,7 @@
         // 引用符のない $x の中身は、== の右側ではパターンになる
         const loose = double && /^(?:==?|!=)$/.test(next.value) && r.dynamic && !r.quoted && !r.glob;
         const pat = double && (next.value === '==' || next.value === '=' || next.value === '!=') && r.glob;
-        const tail = pat ? (next.value === '!=' ? 'の形ではない' : 'の形である') : b;
+        const tail = pat ? (next.value === '!=' ? 'の形式ではない' : 'の形式である') : b;
         out.push({ start: w.start, end: r.end, text: strippedTest(w, next.value, r) || `${tested(w)} ${a} ${outputOnly(r) ? tested(r) : C(r.text)} ${tail}`.replace('） が', '）が').replace(/(の出力|の中身) ([がとよ])/g, '$1$2'), hint: loose ? '右側に引用符がないので、中身の * や ? はパターンとして働く' : '', words: [w, r] });
         i += 3;
         continue;
@@ -321,7 +321,7 @@
     if (!list) return words.map((w) => row(ctx, w.start, w.end, '条件の一部（この書き方の説明はまだありません）', { kind: 'unknown' }));
     return list.map((t) => row(ctx, t.start, t.end, t.hint ? `${t.text}（${t.hint}）` : t.text, { kind: t.sym ? 'op' : 'arg', kids: (t.words || []).flatMap((w) => wordRows(ctx, w, { split: !double, names: false })) }));
   }
-  // 「〜でない」の形にする。決まった形で終わっていないときは null
+  // 「〜でない」の形式にする。決まった形で終わっていないときは null
   const OPPOSITE = [['で始まる', 'で始まらない'], ['で始まらない', 'で始まる'], ['で終わる', 'で終わらない'], ['で終わらない', 'で終わる'], ['より小さい', '以上である'], ['より大きい', '以下である'], ['以上である', 'より小さい'], ['以下である', 'より大きい'], ['ではない', 'である'], ['である', 'ではない'], ['存在する', '存在しない'], ['読める', '読めない'], ['書き込める', '書き込めない'], ['できる', 'できない'], ['に合う', 'に合わない'], ['を含む', 'を含まない'], ['いる', 'いない'], ['成り立つ', '成り立たない'], ['新しい', '新しくない'], ['古い', '古くない']];
   function opposite(text) {
     const hit = OPPOSITE.find(([a]) => text.endsWith(a));
@@ -582,7 +582,7 @@
       said: (/** @type {number} */ k) => (own[k] ? saidValue(own[k].word) : ''),
       // cp a{,.bak} のように、1 つの語が 2 つに広がるときの、その 2 つ
       pair: own.length === 1 ? bracePair(own[0].word) : null,
-      // 引数を書いたままの形で見るとき（変数の代入の並びなど）
+      // 引数を書いたままの形式で見るとき（変数の代入の並びなど）
       texts: own.map((o) => o.word),
       // 続けて書いた引数を 1 つのコードとして見せる
       // 権限の書き方を文にする
@@ -620,7 +620,7 @@
   }
   // sed "s|__TAG__|$TAG|" のように変数が入ったもの。変数を 1 文字に置き換えて読み、あとで戻す
   function holes(w) {
-    // 変数と $(…) を 1 文字の印に置き換え、引用符を外してから読む。読めたら、印を書いたままの形に戻す
+    // 変数と $(…) を 1 文字の印に置き換え、引用符を外してから読む。読めたら、印を書いたままの形式に戻す
     /** @type {string[]} */
     const held = [];
     const take = (/** @type {any[]} */ parts) => parts.map((p) => {
@@ -757,6 +757,12 @@
     if (!more.length) return text;
     return /）$/.test(text) ? `${text.slice(0, -1)}。${more.join('。')}）` : `${text}（${more.join('。')}）`;
   }
+  // 「表示する。または、変える」のような文は、このコマンドがする側だけにする
+  /** @param {CommandInfo} info @param {ShellSimple} node @param {string} [sum] */
+  function sideText(info, node, sum = info.spec.sum) {
+    const level = sum.includes('。または、') ? root.CommandEffect.of({ info, node, prev: null }) : null;
+    return level ? root.CommandEffect.side(sum, level.level) : sum;
+  }
   // 付けると、コマンドのすること自体が変わるオプション（辞書の modes）
   /** @param {CommandInfo} info */
   function modeOpts(info) {
@@ -812,8 +818,7 @@
     const args = x.args;
     if (info.nested.length) return `${use.sum}`;
     // 「表示する。または、変える」のような文は、このコマンドがする側だけにする
-    const level = use.sum.includes('。または、') ? root.CommandEffect.of({ info, node, prev: null }) : null;
-    const sum = level ? root.CommandEffect.side(use.sum, level.level) : use.sum;
+    const sum = sideText(info, node, use.sum);
     if (!args.length) return sum;
     // 書いた引数の数に合わせた文（辞書の given）。{1} は 1 つ目、{*} は全部
     const made = use.given || [];
@@ -865,7 +870,7 @@
     const t = x.any ? findAny(x.any) : optText(x.it).replace(/（(?:大文字と小文字を区別する)）/, '');
     return x.not ? `「${t}」ではないもの` : t;
   }
-  // 条件をつなげて、「…に合い、…のファイル」の形にする
+  // 条件をつなげて、「…に合い、…のファイル」の形式にする
   /** @param {string[]} all */
   function findAll(all) {
     // 「種類が普通のファイルのもの」は、いちばん後ろの名詞にする
@@ -898,8 +903,8 @@
       if (/^-(?:exec|execdir|ok|okdir)$/.test(k)) { const end = info.items.find((x) => x.type === 'execend' && x.start > it.start); acts.push(`見つけたもの（${C('{}')} の所に入る）${end && end.batch ? 'をまとめて渡して' : 'ごとに 1 回'}、次のコマンドを実行する${/^-ok/.test(k) ? '（1 回ずつ確認する）' : ''}`); }
       else if (k === '-delete') acts.push('消す（元に戻せない）');
       else if (k === '-ls') acts.push('詳しい情報を表示する');
-      else if (k === '-printf') acts.push(`${C(it.valueText)} の形で表示する`);
-      else if (k === '-fprintf') acts.push(`${it.form ? `${C(it.form.text)} の形で ` : ''}${C(it.valueText)} に書き込む`);
+      else if (k === '-printf') acts.push(`${C(it.valueText)} の形式で表示する`);
+      else if (k === '-fprintf') acts.push(`${it.form ? `${C(it.form.text)} の形式で ` : ''}${C(it.valueText)} に書き込む`);
       else if (k === '-print' || k === '-print0' || k === '-fprint' || k === '-fprint0' || k === '-fls') acts.push(k === '-fls' ? `詳しい情報を ${C(it.valueText)} に書き込む` : k === '-fprint' || k === '-fprint0' ? `名前を ${C(it.valueText)} に書き込む` : k === '-print0' ? '名前をヌル文字（名前には使えない、区切り専用の文字）で区切って表示する' : '名前を表示する');
     }
     // 最後の -quit は、1 つ見つけたら終わるという決まった書き方
@@ -948,7 +953,7 @@
       else if (!info.spec) {
         text = SELF.test(n.text) ? 'このスクリプト自身' : outputOnly(n) ? '中のコマンドの出力を、コマンドとして実行する' : info.prefix ? '入っている値を、次のコマンドの前に付ける（空なら、何も付けない）' : n.dynamic ? `${C(n.text)} に入っているコマンド` : n.value.includes('/') ? 'ファイルをプログラムやスクリプトとして実行する' : 'このコマンドの説明はまだありません。書き間違いか、このツールが知らないコマンドです';
         if (!n.dynamic && !n.value.includes('/')) kind = 'unknown';
-      } else text = info.spec.sum;
+      } else text = sideText(info, node);
       const name = row(ctx, n.start, n.end, text, { kind, kids: [...(n.dynamic ? wordRows(ctx, n, { split: false }) : []), ...kids] });
       rows.push(name);
       name.kids.push(...node.redirs.map((r) => redirRow(ctx, r, node.redirs)));
@@ -1298,7 +1303,7 @@
       else s.kids.push(...scriptSteps(n.detached ? { ...ctx, detached: true, source: n.source } : ctx, n.ast));
     }
     // 図では短く書く
-    if (!ctx.script && /^(?:echo|printf)$/.test(info.name) && /と(?:表示|出力)する|の形で/.test(s.text) && info.operands.some((o) => o.word.dynamic)) s.text = s.text.replace(/(と(?:表示|出力)する|の形で[^。（]*表示する)/, '$1（$ の部分は、値に置き換わる）');
+    if (!ctx.script && /^(?:echo|printf)$/.test(info.name) && /と(?:表示|出力)する|の形式で/.test(s.text) && info.operands.some((o) => o.word.dynamic)) s.text = s.text.replace(/(と(?:表示|出力)する|の形式で[^。（]*表示する)/, '$1（$ の部分は、値に置き換わる）');
     const note = info.nested.map((n) => expandNote(info, n)).filter(Boolean)[0];
     if (note) s.text += `（${note}）`;
     // 「管理者として、次のコマンドを実行する」は、中のコマンドが 1 つなら、1 つの文にまとめる

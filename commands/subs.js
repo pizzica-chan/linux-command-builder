@@ -22,11 +22,11 @@
   const runOpts = docker.get('run').opts.split('\n').filter((/** @type {string} */ l) => !/(?:^|\s)(?:--detach|--detach-keys|--sig-proxy)(?:\s|$)/.test(l.split(' | ')[0])).join('\n');
   addSubs('docker', {
     create: { ...docker.get('run'), opts: runOpts, sum: 'イメージから新しいコンテナを作る（まだ動かさない）', nestNote: 'コンテナを動かしたときに実行される', does: 'change:コンテナを作る', say: (x) => (x.args.length ? `イメージ ${x.arg(0)} から、${x.has('--name') ? `${x.val('--name')} という名前の` : '新しい'}コンテナを作る（まだ動かさない。docker start で動かす）` : null) },
-    export: { sum: 'コンテナの中のファイルを tar の形にまとめて書き出す', args: 'コンテナ', opts: '* -o --output =ファイル:path | {v} に書き込む', does: (x) => (x.has('-o') ? 'change:ファイルを作る' : 'read'), say: (x) => (x.args.length ? `コンテナ ${x.arg(0)} の中のファイルを tar の形にまとめて${x.has('-o') ? ` ${x.val('-o')} に` : '標準出力に'}書き出す` : null) },
+    export: { sum: 'コンテナの中のファイルを tar の形式にまとめて書き出す', args: 'コンテナ', opts: '* -o --output =ファイル:path | {v} に書き込む', does: (x) => (x.has('-o') ? 'change:ファイルを作る' : 'read'), say: (x) => (x.args.length ? `コンテナ ${x.arg(0)} の中のファイルを tar の形式にまとめて${x.has('-o') ? ` ${x.val('-o')} に` : '標準出力に'}書き出す` : null) },
     import: { sum: 'export で書き出したファイルなどから、イメージを作る', args: 'ファイルかURL:path 名前?', given: ['{1} からイメージを作る', '{1} から、イメージ {2} を作る'], opts: '-m --message =文 | 説明を {v} にする\n-c --change =命令 | Dockerfile の命令 {v} を加える', does: 'change:イメージを作る' },
-    events: { sum: 'Docker で起きたこと（コンテナの開始や停止など）を、起きるたびに表示する（Ctrl+C で終わる）', args: '', opts: `* --since =日時 | {v} からあとのものを表示する\n* --until =日時 | {v} までのものを表示して終わる\n${FILTER}\n--format =形 | {v} の形で表示する`, does: 'read' },
-    search: { sum: 'Docker Hub から、イメージを探す', args: '言葉', given: ['Docker Hub から、{1} に合うイメージを探す'], opts: `${FILTER}\n* --limit =数:num | {v} 件まで表示する\n--no-trunc | 長い所を省略しない\n--format =形 | {v} の形で表示する`, does: 'read' },
-    swarm: { sum: 'いくつものマシンを 1 つのまとまり（Swarm）として扱う', args: '', does: 'maybe:操作による', subs: {
+    events: { sum: 'Docker で起きたこと（コンテナの開始や停止など）を、起きるたびに表示する（Ctrl+C で終わる）', args: '', opts: `* --since =日時 | {v} からあとのものを表示する\n* --until =日時 | {v} までのものを表示して終わる\n${FILTER}\n--format =形式 | {v} の形式で表示する`, does: 'read' },
+    search: { sum: 'Docker Hub から、イメージを探す', args: '言葉', given: ['Docker Hub から、{1} に合うイメージを探す'], opts: `${FILTER}\n* --limit =数:num | {v} 件まで表示する\n--no-trunc | 長い所を省略しない\n--format =形式 | {v} の形式で表示する`, does: 'read' },
+    swarm: { sum: 'いくつものマシンを、Swarm（1 つの大きな Docker のように使う仕組み）に加えたり、外したりする', args: '', does: 'maybe:操作による', subs: {
       init: { sum: 'このマシンを新しい Swarm の管理役にする', args: '', opts: '* --advertise-addr =アドレス | ほかのマシンに知らせるアドレスを {v} にする', does: 'change' },
       join: { sum: 'このマシンを Swarm に加える', args: 'つなぐ先', opts: '* --token =合言葉 | 加わるための合言葉 {v} を渡す', does: 'change' },
       leave: { sum: 'このマシンを Swarm から外す', args: '', opts: '* -f --force | 管理役でも外す', does: 'change' },
@@ -48,11 +48,11 @@
       'rm remove': { sum: 'マシンを Swarm から外す', args: 'マシン+', opts: '-f --force | 確かめずに外す', does: 'change' },
     } },
     stack: { sum: '設定ファイルに書いたサービスを Swarm でまとめて扱う', args: '', does: 'maybe:操作による', subs: {
-      'deploy up': { sum: '設定ファイルに書いたサービスをまとめて動かす。または、新しくする', args: '名前', given: ['設定ファイルに書いたサービスを、まとまり {1} として動かす。または、新しくする'], opts: '* -c --compose-file =ファイル:path | 設定ファイルとして {v} を使う', does: 'change:サービスを動かすか、新しくする' },
-      'ls list': { sum: 'まとまりの一覧を表示する', args: '', does: 'read' },
-      ps: { sum: 'まとまりの中のコンテナを表示する', args: '名前', does: 'read' },
-      services: { sum: 'まとまりの中のサービスを表示する', args: '名前', does: 'read' },
-      'rm remove down': { sum: 'まとまりのサービスをすべて消す', args: '名前+', does: 'change' },
+      'deploy up': { sum: '設定ファイルに書いたサービスをまとめて動かす。または、新しくする', args: '名前', given: ['設定ファイルに書いたサービスを、スタック {1} として動かす。または、新しくする'], opts: '* -c --compose-file =ファイル:path | 設定ファイルとして {v} を使う', does: 'change:サービスを動かすか、新しくする' },
+      'ls list': { sum: 'スタック（サービスをまとめたもの）の一覧を表示する', args: '', does: 'read' },
+      ps: { sum: 'スタック（サービスをまとめたもの）の中のコンテナを表示する', args: '名前', does: 'read' },
+      services: { sum: 'スタック（サービスをまとめたもの）の中のサービスを表示する', args: '名前', does: 'read' },
+      'rm remove down': { sum: 'スタック（サービスをまとめたもの）のサービスをすべて消す', args: '名前+', does: 'change' },
     } },
   });
   addSubs('docker container', same(['start', 'restart', 'kill', 'inspect', 'top', 'stats', 'cp', 'pause', 'unpause', 'rename', 'attach', 'commit', 'diff', 'port', 'update', 'wait', 'create', 'export']));
@@ -97,16 +97,16 @@
   addSubs('terraform', {
     refresh: { style: 'long', sum: '記録（state）を、今の実際の状態に合わせる（今は apply -refresh-only を使う）', args: '', opts: `* -target =リソース | {v} だけを対象にする\n* -var =名前=値 | 変数 {v} を渡す\n* -var-file =ファイル:path | 変数を {v} から読む\n${TF}`, does: 'change:Terraform の記録を書き換える' },
     console: { style: 'long', sum: '式を打つと、結果を表示する画面を開く', args: '', opts: '* -var =名前=値 | 変数 {v} を渡す\n-var-file =ファイル:path | 変数を {v} から読む', does: 'read' },
-    graph: { style: 'long', sum: '設定に書いたもののつながりを、図にするための形（DOT）で表示する', args: '', opts: '-type =種類 | {v} の図にする', does: 'read' },
+    graph: { style: 'long', sum: '設定に書いたもののつながりを、図にするための形式（DOT）で表示する', args: '', opts: '-type =種類 | {v} の図にする', does: 'read' },
     get: { style: 'long', sum: '設定で使っているモジュール（部品）を取ってくる', args: '', opts: '* -update | 新しい版があれば取ってくる', does: 'change' },
-    taint: { style: 'long', sum: 'リソースに、次の apply で作り直す印を付ける', args: 'リソース', given: ['リソース {1} に、次の apply で作り直す印を付ける'], does: 'change' },
-    untaint: { style: 'long', sum: 'リソースから、作り直す印を外す', args: 'リソース', given: ['リソース {1} から、作り直す印を外す'], does: 'change' },
+    taint: { style: 'long', sum: 'リソースに、次の apply で作り直す（taint）指定を付ける', args: 'リソース', given: ['リソース {1} に、次の apply で作り直す（taint）指定を付ける'], does: 'change' },
+    untaint: { style: 'long', sum: 'リソースから、作り直す（taint）指定を外す', args: 'リソース', given: ['リソース {1} から、作り直す（taint）指定を外す'], does: 'change' },
     providers: { style: 'long', sum: '設定で使っているプロバイダー（AWS などを操作する部品）を表示する', args: '', does: 'read', subs: {
       lock: { style: 'long', sum: 'プロバイダーの確認用の値を記録のファイルに書き込む', args: 'プロバイダー*', opts: '* -platform =種類 | {v} 用の値も書き込む', does: 'change' },
       schema: { style: 'long', sum: 'プロバイダーで書ける設定の一覧を表示する', args: '', opts: '* -json | JSON で表示する', does: 'read' },
       mirror: { style: 'long', sum: 'プロバイダーを手元のディレクトリに取ってくる', args: '場所:path', given: ['プロバイダーを {1} に取ってくる'], does: 'change' },
     } },
-    'force-unlock': { style: 'long', sum: 'ほかの人が作業中という印（ロック）を、無理に外す', args: '番号', given: ['作業中という印（ロック）{1} を、無理に外す'], opts: '* -force | 確認せずに外す', does: 'change' },
+    'force-unlock': { style: 'long', sum: 'ほかの人がロック（ほかの人が作業中という記録）を、無理に外す', args: '番号', given: ['ロック（ほかの人が作業中という記録）{1} を、無理に外す'], opts: '* -force | 確認せずに外す', does: 'change' },
     login: { style: 'long', sum: 'Terraform Cloud などにログインして、合言葉を保存する', args: 'ホスト?', does: 'change' },
     logout: { style: 'long', sum: '保存した合言葉を消す', args: 'ホスト?', does: 'change' },
     test: { style: 'long', sum: 'テストのファイルに書いた確認を動かす（実際にものを作って確かめ、終わったら消すこともある）', args: '', opts: '* -filter =ファイル:path | {v} だけを動かす\n-verbose | 詳しく表示する', does: 'maybe:テストの内容による' },
@@ -125,12 +125,12 @@
     'proplist plist pl': { sum: '付いている属性の一覧を表示する', args: '対象:path*', given: ['{*} に付いている属性の一覧を表示する'], opts: '* -v --verbose | 値も表示する\n* -R --recursive | 中のものもすべて表示する\n-q --quiet | 表示を減らす', does: 'read' },
     'propdel pdel pd': { sum: '属性を消す', args: '属性 対象:path*', given: ['属性 {1} を消す', '{2} の属性 {1} を消す'], opts: '* -R --recursive | 中のものからも消す\n-q --quiet | 表示を減らす', does: 'change' },
     'propedit pedit pe': { sum: '属性の値をエディターで編集する', args: '属性 対象:path+', given: [null, '{2} の属性 {1} をエディターで編集する'], opts: `--editor-cmd =コマンド | エディターとして {v} を使う\n${MSG}`, does: 'change:ファイルの属性を変える' },
-    import: { sum: '手元のファイル一式をリポジトリに初めて入れる', args: '元:path URL:url?', given: ['{1} の中身をリポジトリに初めて入れる', '{1} の中身を{2} に初めて入れる'], opts: `${MSG}\n--no-ignore | 無視する決まりのファイルも入れる\n-q --quiet | 表示を減らす`, does: 'change:リポジトリにファイルを入れる' },
+    import: { sum: '手元のファイル一式をリポジトリに初めて入れる', args: '元:path URL:url?', given: ['{1} の中身をリポジトリに初めて入れる', '{1} の中身を{2} に初めて入れる'], opts: `${MSG}\n--no-ignore | 無視するルールのファイルも入れる\n-q --quiet | 表示を減らす`, does: 'change:リポジトリにファイルを入れる' },
     mkdir: { sum: '記録するディレクトリを作る', args: '場所+', given: ['記録するディレクトリ {*} を作る'], opts: `* --parents | 途中のディレクトリもまとめて作る\n${MSG}`, does: 'change' },
     lock: { sum: 'ほかの人が変えられないように、ファイルにロックをかける', args: '対象+', given: ['ほかの人が変えられないように、{*} にロックをかける'], opts: '* -m --message =文 | 理由を {v} と書く\n--force | ほかの人のロックを奪う', does: 'change' },
     unlock: { sum: 'ファイルのロックを外す', args: '対象+', given: ['{*} のロックを外す'], opts: '--force | ほかの人のロックも外す', does: 'change' },
     relocate: { sum: 'リポジトリの URL が変わったときに、手元の記録を新しい URL に直す', args: 'URL:url*', does: 'change' },
-    'changelist cl': { sum: '変えたファイルに、まとまりの名前を付ける', args: '名前 対象:path*', given: [null, '{2} をまとまり {1} に入れる'], opts: '--remove | まとまりから外す', does: 'change' },
+    'changelist cl': { sum: '変えたファイルに、変更リスト（まとめてコミットするためのグループ）の名前を付ける', args: '名前 対象:path*', given: [null, '{2} を変更リスト {1} に入れる'], opts: '--remove | 変更リストから外す', does: 'change' },
     upgrade: { sum: '手元の記録を新しい形に直す', args: '場所:path*', does: 'change' },
     patch: { sum: 'パッチのファイルの変更を手元のファイルに加える', args: 'パッチ:path 場所:path?', given: ['{1} の変更を手元のファイルに加える'], opts: '* --dry-run | 実際には変えずに、どうなるかだけを表示する\n--strip =段数:num | 名前のはじめから {v} 段を取り除く', does: (x) => (x.has('--dry-run') ? 'read' : 'change') },
     mergeinfo: { sum: 'どのリビジョンがマージしてあるかを表示する', args: '元 先:path?', opts: '* --show-revs =種類{merged:マージしてあるもの;eligible:まだのもの} | {v} を表示する', does: 'read' },
@@ -142,13 +142,13 @@
   const REL = 'リリース';
   addSubs('helm', {
     get: { sum: '入れたリリースの情報を表示する', args: '', does: 'read', subs: {
-      values: { sum: '入れたときの設定の値を表示する', args: REL, given: ['リリース {1} の設定の値を表示する'], opts: '* -a --all | 決めていない値もすべて表示する\n--revision =番号:num | {v} 回目のものを表示する\n-o --output =形 | {v} の形で表示する', does: 'read' },
+      values: { sum: '入れたときの設定の値を表示する', args: REL, given: ['リリース {1} の設定の値を表示する'], opts: '* -a --all | 決めていない値もすべて表示する\n--revision =番号:num | {v} 回目のものを表示する\n-o --output =形式 | {v} の形式で表示する', does: 'read' },
       manifest: { sum: '入れたときに作られた、Kubernetes の設定を表示する', args: REL, given: ['リリース {1} で作られた、Kubernetes の設定を表示する'], opts: '--revision =番号:num | {v} 回目のものを表示する', does: 'read' },
       notes: { sum: '入れたあとに出る案内を、もう一度表示する', args: REL, does: 'read' },
       hooks: { sum: '決まったときに動かすものの設定を表示する', args: REL, does: 'read' },
       all: { sum: 'リリースの情報をすべて表示する', args: REL, does: 'read' },
     } },
-    'show inspect': { sum: 'チャート（アプリの設定のまとまり）の情報を表示する', args: '', does: 'read', subs: {
+    'show inspect': { sum: 'チャート（アプリを入れるための設定をまとめたパッケージ）の情報を表示する', args: '', does: 'read', subs: {
       values: { sum: 'チャートで決められる値の一覧を表示する', args: 'チャート', given: ['チャート {1} で決められる値の一覧を表示する'], opts: '--version =版 | 版 {v} を表示する', does: 'read' },
       chart: { sum: 'チャートの名前や版などを表示する', args: 'チャート', opts: '--version =版 | 版 {v} を表示する', does: 'read' },
       readme: { sum: 'チャートの説明書を表示する', args: 'チャート', opts: '--version =版 | 版 {v} を表示する', does: 'read' },
@@ -240,7 +240,7 @@
   addSubs('pip', {
     config: { sum: 'pip の設定を扱う', args: '操作 値*', does: (x) => (/^(?:list|get|debug)$/.test(x.args[0] || '') ? 'read' : 'change:pip の設定を変える') },
     cache: { sum: '取っておいたファイルを扱う', args: '操作 値*', does: (x) => (/^(?:dir|info|list)$/.test(x.args[0] || '') ? 'read' : 'change:取っておいたファイルを消す') },
-    wheel: { sum: 'パッケージを、入れる前の形（wheel）のファイルにする', args: 'パッケージ*', opts: '* -w --wheel-dir =場所:path | {v} に置く\n* -r --requirement =ファイル:path | {v} に書いたパッケージを対象にする\n--no-deps | 必要な別のパッケージを含めない', does: 'change' },
+    wheel: { sum: 'パッケージを、入れる前の形式（wheel）のファイルにする', args: 'パッケージ*', opts: '* -w --wheel-dir =場所:path | {v} に置く\n* -r --requirement =ファイル:path | {v} に書いたパッケージを対象にする\n--no-deps | 必要な別のパッケージを含めない', does: 'change' },
     index: { sum: 'パッケージの公開されている版を調べる', args: '操作 パッケージ', does: 'read' },
     hash: { sum: 'ファイルの確認用の値を表示する', args: 'ファイル:path+', opts: '-a --algorithm =方式 | 方式を {v} にする', does: 'read' },
     inspect: { sum: '入っているパッケージの詳しい情報を、JSON で表示する', args: '', does: 'read' },

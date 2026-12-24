@@ -24,15 +24,15 @@ find -O3 "$p" -name a	read	`"$p"` の中から、名前が `a` に合うもの�
 find -O2 -D tree . -name a	read	`.` の中から、名前が `a` に合うものを探して、名前を表示する	
 find -L . -uid 0 -gid 5	read	`.` の中から、所有者の番号が `0` のもので、グループの番号が `5` のものを探して、名前を表示する	
 find . -fprint0 x	change	`.` の中から、すべてのものを探して、名前を `x` に書き込む	
-printf '%s\n' '/fake' '- a'	read	`%s\n` の形で、`/fake`、`- a` を表示する	
+printf '%s\n' '/fake' '- a'	read	書式 `%s\n` に、`/fake`、`- a` を当てはめて表示する	
 printf 'hello\n'	read	`hello\n` を表示する	
-printf "$fmt"	read	`"$fmt"` の形で表示する（$ の部分は、値に置き換わる）	
-printf -v a '%s' x	read	`x` を `%s` の形にした文字を、変数 `a` に入れる	
+printf "$fmt"	read	書式 `"$fmt"` のとおりに表示する	
+printf -v a '%s' x	read	`x` を書式 `%s` に当てはめた文字列を、変数 `a` に入れる	
 git ${repo:+-C "$repo"} status	maybe	変更したファイルと、次のコミットに入るものを表示する	
 less +F a	read	`a` の中身を、1 画面ずつ見る。書き足された分も表示し続ける（Ctrl+C で止めて、q で終わる）	
 git apply --check a.patch	read	パッチ `a.patch` を当てられるかを調べる（ファイルは変えない）	
 git apply a.patch	change	パッチ `a.patch` を、作業中のファイルに当てる	
-git apply -R --cached	change	受け取ったパッチを、次のコミットに入れるものにだけ逆向きに当てる	
+git apply -R --cached	change	受け取ったパッチを、ステージしたものにだけ逆向きに当てる	
 git am --abort	change	やめて、元に戻す	
 git am *.patch	change	メールの形のパッチ `*.patch` に合うファイルを当てて、コミットする	
 git format-patch -3	change	新しい順に 3 個のコミットを、メールの形のパッチのファイルにする	
@@ -40,7 +40,7 @@ git format-patch origin/main..HEAD -o out	change	`origin/main..HEAD` の範囲�
 git format-patch -1 --stdout	read	新しい順に 1 個のコミットを、メールの形のパッチにして、標準出力に出す	
 git gc --prune=now	change	リポジトリの中を整理して、小さくする（どこからも使われていない、`now` より古いものを消す）	
 git fsck --full	read	リポジトリの中が壊れていないかを調べる（まとめたものの中も、すべて調べる）	
-git mergetool	change	ぶつかった所を、合流のための道具を開いて直す	
+git mergetool	change	ぶつかった所を、マージのための道具を開いて直す	
 git cherry -v origin/main	read	まだ相手のブランチに入っていないコミットを調べる（対象は `origin/main`。コミットの説明も表示する）	
 git notes add -m x	change	コミットにメモを付ける	
 git notes show	read	コミットに付けたメモを表示する	
@@ -71,7 +71,7 @@ openssl ec -in k.pem -text -noout	read	鍵 `k.pem` の中身を表示する
 openssl genpkey -algorithm RSA -out k.pem	change	`RSA` の秘密鍵を作り、`k.pem` に書き込む	
 openssl ecparam -name prime256v1 -genkey -noout -out k.pem	change	`prime256v1` の秘密鍵を作り、`k.pem` に書き込む	
 openssl ecparam -list_curves	read	使える楕円曲線の一覧を表示する	
-openssl pkcs8 -topk8 -nocrypt -in a -out b	change	秘密鍵 `a` の形を変えて、`b` に書き込む	
+openssl pkcs8 -topk8 -nocrypt -in a -out b	change	秘密鍵 `a` の形式を変えて、`b` に書き込む	
 openssl verify -CAfile ca.pem c.pem	read	証明書 `c.pem` が、信頼できる認証局から出たものかを確かめる（`ca.pem` の認証局で確かめる）	
 openssl passwd -6 x	read	パスワード `x` を、保存に使うハッシュ値に変えて表示する（SHA-512 の方式を使う）	
 openssl crl -in a -text -noout	read	証明書を取り消した一覧（CRL）の中身を表示する（`a` から読む。中身を読める形で表示する）	
@@ -117,8 +117,8 @@ ls >&2	read	今いるディレクトリの一覧を表示する。出力は標�
 ls >&$fd	read	今いるディレクトリの一覧を表示する。出力は `$fd` の番号の所に出す	
 env -S 'rm x'	change	今の環境変数のまま、次のコマンドを実行する	caution 消したファイルはごみ箱に入らず、元に戻せません
 env -S 'A=1 rm x' y	change	今の環境変数のまま、次のコマンドを実行する	caution 消したファイルはごみ箱に入らず、元に戻せません
-dc -e '!rm x'	maybe	数を先に書く順番（逆ポーランド記法）で計算する（式 `!rm x` を計算する）	
-dc -e '2 3 + p'	read	数を先に書く順番（逆ポーランド記法）で計算する（式 `2 3 + p` を計算する）	
+dc -e '!rm x'	maybe	数を先に書く順番（逆ポーランド記法）の式を計算して、結果を表示する（式 `!rm x` を計算する）	
+dc -e '2 3 + p'	read	数を先に書く順番（逆ポーランド記法）の式を計算して、結果を表示する（式 `2 3 + p` を計算する）	
 m4 file.m4	maybe	`file.m4` の中のマクロを置き換えて出力する	
 lpc stop all	change	プリンターのすべての印刷を止める	
 lpc status	read	プリンターの状態を表示する	
@@ -135,7 +135,7 @@ rm -rf / --help	read	`rm` の使い方を表示する
 mke2fs -n /dev/sda1	read	`/dev/sda1` に ext2 のファイルシステムを作るとどうなるかを、実際にはせずに調べる	
 lvreduce -t -L 1G vg/a	read	領域 `vg/a` を `1G` まで小さくするとどうなるかを、実際にはせずに調べる	
 hwclock --test -w	read	マシンの時計を、OS の時計に合わせるとどうなるかを、実際にはせずに調べる	
-ifup -a -n	read	ネットワークの口を、設定のファイルに合わせて使えるようにするとどうなるかを、実際にはせずに調べる	
+ifup -a -n	read	ネットワークインターフェースを、設定のファイルに合わせて使えるようにするとどうなるかを、実際にはせずに調べる	
 udevadm trigger -n	read	つながっている機器について、もう一度知らせを出して、規則を当て直すとどうなるかを、実際にはせずに調べる	
 quotaon -p -a	read	変えずに、今の状態を表示する	
 tar -I 'gzip -9' -cf a.tar.gz dir	change	`dir` を `a.tar.gz` にまとめる（`gzip -9` で圧縮する）	
@@ -145,9 +145,9 @@ eject -t	change	CD などのトレイを閉じる
 systemd-escape -u 'a-b'	read	systemd のサービスの名前に使う形にした `a-b` を、元の文字に戻す	
 sg docker -c "id -u"	read	グループ `docker` として、次のコマンドを実行する	
 sg - docker	maybe	グループ `docker` として、シェルを開く（ログインし直したときと同じ環境にする）	
-tc -json qdisc show	read	送る順番の決まりを表示する	
-bridge -json link show	read	ブリッジのつないでいる口を表示する	
-bridge -netns ns1 link	read	ブリッジのつないでいる口を表示する	
+tc -json qdisc show	read	送る順番のルールを表示する	
+bridge -json link show	read	ブリッジのつないでいるインターフェースを表示する	
+bridge -netns ns1 link	read	ブリッジのつないでいるインターフェースを表示する	
 command -v ls	read	コマンド `ls` の場所などを表示する（実行はしない。あるかを調べるのに使う）	
 eval 'rm x'	change	文字列をもう一度シェルに読ませて、次のコマンドとして実行する	caution 消したファイルはごみ箱に入らず、元に戻せません
 eval "$(ssh-agent)"	change	次のコマンドの出力を、コマンドとして実行する	
@@ -168,8 +168,8 @@ chrt -p 123	read	番号が `123` のプロセスの、リアルタイムの優�
 ip netns exec ns1 rm x	change	ネットワークの名前空間 `ns1` の中で、`x` を消す（元に戻せない）	caution 消したファイルはごみ箱に入らず、元に戻せません
 ip netns list	read	ネットワークの名前空間を表示する	
 ip netns add a	change	ネットワークの名前空間 `a` を作る	
-runcon -t httpd_t id -u	read	SELinux のラベルを変えて、コマンドを実行する（種類を `httpd_t` にする）	
-runcon a:b:c rm x	change	SELinux のラベルを変えて、コマンドを実行する	caution 消したファイルはごみ箱に入らず、元に戻せません
+runcon -t httpd_t id -u	read	SELinux ラベル（アクセスの制限に使う情報）を変えて、コマンドを実行する（種類を `httpd_t` にする）	
+runcon a:b:c rm x	change	SELinux ラベル（アクセスの制限に使う情報）を変えて、コマンドを実行する	caution 消したファイルはごみ箱に入らず、元に戻せません
 su -c'rm x'	change	root に切り替えて、`rm x` を実行する	caution 消したファイルはごみ箱に入らず、元に戻せません
 sudo -e /etc/hosts	change	管理者（root）として、`/etc/hosts` をエディターで編集する	
 zstd -c a	read	`a` を zstd で圧縮して、標準出力に出す	
@@ -190,13 +190,13 @@ adduser foo sudo	change	ユーザー `foo` を、グループ `sudo` に加え�
 deluser foo sudo	change	ユーザー `foo` を、グループ `sudo` から外す	
 eject -n	read	CD や USB などの機器を取り出すとどうなるかを、実際にはせずに調べる	
 eject /dev/sr0	change	`/dev/sr0` を取り出す	
-git add -n .	read	今いるディレクトリの中の、すべての変更を次のコミットに入れるとどうなるかを、実際にはせずに調べる	
+git add -n .	read	今いるディレクトリの中の、すべての変更をステージするとどうなるかを、実際にはせずに調べる	
 npm install --dry-run a	read	パッケージ `a` を入れるとどうなるかを、実際にはせずに調べる	
 ssh-copy-id -n h	read	公開鍵を `h` に登録するとどうなるかを、実際にはせずに調べる	
 mkfs.ext4 -n /dev/sda1	read	ディスク `/dev/sda1` に ext4 のファイルシステムを作るとどうなるかを、実際にはせずに調べる	
 e2fsck -n /dev/sda1	read	直さずに、誤りがないかを調べる（対象は `/dev/sda1`）	
 mount.nfs -f a:/ /b	read	`a:/` を `/b` につなげるとどうなるかを、実際にはせずに調べる	
-dc -e '2 3 !<a p'	read	数を先に書く順番（逆ポーランド記法）で計算する（式 `2 3 !<a p` を計算する）	
+dc -e '2 3 !<a p'	read	数を先に書く順番（逆ポーランド記法）の式を計算して、結果を表示する（式 `2 3 !<a p` を計算する）	
 runuser www	maybe	ユーザー `www` として、シェルを開く	
 60 9 * * * cmd	maybe	時刻の書き方に誤りがあるので、このままでは動かない。直したときは、次を実行する	
 [[ -o pipefail ]]	-	`pipefail` というシェルの設定が働いているかを調べる	
@@ -217,7 +217,7 @@ mysql -e 'UPDATE users SET name="where"'	change	MySQL で `UPDATE users SET name
 mysql -e 'WITH a AS (select 1) DELETE FROM t'	change	MySQL で `WITH a AS (select 1) DELETE FROM t` を実行する	danger WHERE がないので、テーブルのすべての行が対象になります
 psql -c 'WITH a AS (select 1) SELECT * from a'	read	PostgreSQL で `WITH a AS (select 1) SELECT * from a` を実行する	
 psql -c 'WITH a AS (delete from t returning *) SELECT * from a'	change	PostgreSQL で `WITH a AS (delete from t returning *) SELECT * from a` を実行する	danger WHERE がないので、テーブルのすべての行が対象になります
-find . -fprintf x '%p\n'	change	`.` の中から、すべてのものを探して、`'%p\n'` の形で `x` に書き込む	
+find . -fprintf x '%p\n'	change	`.` の中から、すべてのものを探して、`'%p\n'` の形式で `x` に書き込む	
 find . -fls x	change	`.` の中から、すべてのものを探して、詳しい情報を `x` に書き込む	
 fd -X rm	change	今いるディレクトリの中から、ファイルやディレクトリを探す。見つけたものをまとめて渡して、次のコマンドを実行する	caution 消したファイルはごみ箱に入らず、元に戻せません
 curl -D h.txt http://a	change	`http://a` の中身を取ってくる。受け取ったヘッダーは `h.txt` に書き込む	
@@ -321,21 +321,21 @@ dpkg --validate-version 1.0	read	`1.0` の書き方が、版として正しい�
 dpkg --verify	read	入っているすべてのパッケージのファイルが、入れたときから変わっていないかを調べる	
 dpkg --verify bash	read	パッケージ `bash` のファイルが、入れたときから変わっていないかを調べる	
 dpkg --triggers-only a	change	`a` の、ほかのパッケージから頼まれて残っている作業だけをする	
-dpkg -S	read	Debian や Ubuntu のパッケージのファイル（.deb）を直接扱う（ファイルを入れたパッケージを探す）	
+dpkg -S	read	Debian や Ubuntu のパッケージのファイル（.deb）を、直接入れたり、調べたり、消したりする（ファイルを入れたパッケージを探す）	
 dpkg -S /bin/ls	read	`/bin/ls` を入れたパッケージを探す	
 dpkg-query -W bash	read	パッケージ `bash` の名前と版を表示する	
 dpkg-query -l	read	入っているパッケージの一覧を表示する	
-dpkg-query -W -f='${Version}' bash	read	パッケージ `bash` の情報を、`${Version}` の形で表示する	
+dpkg-query -W -f='${Version}' bash	read	パッケージ `bash` の情報を、`${Version}` の形式で表示する	
 dpkg-query -L bash	read	パッケージ `bash` が入れたファイルの一覧を表示する	
 dpkg-query -s bash	read	パッケージ `bash` の状態を表示する	
 dpkg-divert --listpackage /bin/a	read	`/bin/a` を別の名前に移しているパッケージの名前を表示する	
 dpkg-divert --truename /bin/a	read	`/bin/a` が、実際にはどの名前に移されるかを表示する	
-dpkg-divert --add /bin/a	change	パッケージのファイル `/bin/a` を別の名前に移す決まりを加える	
+dpkg-divert --add /bin/a	change	パッケージのファイル `/bin/a` を別の名前に移すルールを加える	
 autossh -M 0 -N -L 80:localhost:80 h	maybe	`h` との SSH の接続を保って、切れたらつなぎ直す（手元のポートから先への通り道 `80:localhost:80` を作る）	
 chgrp staff a	change	`a` のグループを `staff` に変える	
 cmp a b	read	`a` と `b` を 1 バイトずつ比べて、最初に違う所を表示する	
 cmp -s a b	read	`a` と `b` を 1 バイトずつ比べて、同じかどうかを終了コードで返す（何も表示しない）	
-chcon --reference=a b	change	`b` の SELinux の印を、`a` と同じに変える	
+chcon --reference=a b	change	`b` の SELinux ラベルを、`a` と同じに変える	
 findmnt /	read	`/` に当たる、マウントしているものの情報を表示する	
 findmnt -n -o SOURCE /	read	`/` に当たる、マウントしているものの項目 `SOURCE` を表示する	
 getopt -o ab: -- "$@"	read	スクリプトに渡されたオプションを、扱いやすい順番に並べ直して表示する（対象は `"$@"`。使える 1 文字のオプションを `ab:` にする）	
@@ -368,22 +368,22 @@ dmsetup info	read	仮のディスクの情報を表示する
 git --exec-path	read	git のプログラムが置いてある場所を表示する	
 less -V	read	less の版を表示する	
 mdadm --export --detail /dev/md0	read	RAID の詳しい状態を表示する（対象は `/dev/md0`）	
-mdadm --run /dev/md0	change	ソフトウェア RAID（複数のディスクを 1 つにまとめたもの）を扱う（対象は `/dev/md0`。ディスクが足りなくても、RAID を動かす）	
+mdadm --run /dev/md0	change	ソフトウェア RAID（複数のディスクを 1 つにまとめたもの）を、作ったり、調べたりする（対象は `/dev/md0`。ディスクが足りなくても、RAID を動かす）	
 mdadm --wait-clean --scan	read	書きかけのものを書き終えた状態になるまで待つ	
 mdadm -Q /dev/md0	read	機器が RAID か、RAID の一部かを調べて表示する（対象は `/dev/md0`）	
 mdadm -G /dev/md0 -n 3	change	使っている RAID の大きさや形を変える（対象は `/dev/md0`）	
-iptables -P INPUT DROP	change	このマシンに入る通信のうち、どの決まりにも合わないものを返事をせずに捨てる	danger 離れた所からつないでいると、つながらなくなることがあります
-iptables -N A	change	決まりをまとめるチェーン `A` を作る	
+iptables -P INPUT DROP	change	このマシンに入る通信のうち、どのルールにも合わないものを返事をせずに捨てる	danger 離れた所からつないでいると、つながらなくなることがあります
+iptables -N A	change	ルールをまとめるチェーン `A` を作る	
 iptables -X A	change	空のチェーン `A` を消す	
-iptables -t nat -L	read	ファイアウォールの決まりの一覧を表示する	
-iptables -t nat -A POSTROUTING -j MASQUERADE	change	通信の送り元を、このマシンのアドレスに書き換える（決まりを、nat の表の `POSTROUTING` の最後に加える）	
+iptables -t nat -L	read	ファイアウォールのルールの一覧を表示する	
+iptables -t nat -A POSTROUTING -j MASQUERADE	change	通信の送り元を、このマシンのアドレスに書き換える（ルールを、nat の表の `POSTROUTING` の最後に加える）	
 od -x a	read	`a` の中身を、2 バイトずつ 16 進数で表示する	
 od -b a	read	`a` の中身を、1 バイトずつ 8 進数で表示する	
 od -d a	read	`a` の中身を、2 バイトずつ 10 進数で表示する	
 od -An -tx1 a	read	`a` の中身を、1 バイトずつ 16 進数で表示する	
 ls -i a	read	`a` の一覧を、inode の番号も付けて表示する	
 ls -v	read	今いるディレクトリの一覧を、名前の中の数を、数の大きさで比べた順に表示する	
-localedef -i ja_JP -f UTF-8 ja_JP.UTF-8	change	ロケール `ja_JP.UTF-8` を作る（決まりを書いたファイル `ja_JP` を使う。文字コードを `UTF-8` にする）	
+localedef -i ja_JP -f UTF-8 ja_JP.UTF-8	change	ロケール `ja_JP.UTF-8` を作る（ルールを書いたファイル `ja_JP` を使う。文字コードを `UTF-8` にする）	
 localedef --list-archive	read	作ってあるロケールの一覧を表示する	
 losetup -j a.img	read	`a.img` をディスクのように使っている機器を表示する	
 losetup -O NAME	read	ディスクのように使っているファイルの一覧を表示する	
@@ -440,7 +440,7 @@ lsb_release -cs	read	Linux の種類（Ubuntu など）と版を表示する（�
 lsb_release -a	read	Linux の種類（Ubuntu など）と版を表示する（すべて表示する）	
 cmake --build b --target app lib -j 4	change	`b` で、`app`、`lib` を作る（同時に `4` 個まで動かす）	
 sort -dr a	read	`a` の行を、空白、英字、数字だけを見て、逆の順に並べ替える	
-iptables -t nat -F	change	送り先や送り元を書き換える決まり（nat の表）を、すべて消す	danger 離れた所からつないでいると、つながらなくなることがあります
+iptables -t nat -F	change	送り先や送り元を書き換えるルール（nat の表）を、すべて消す	danger 離れた所からつないでいると、つながらなくなることがあります
 trap - INT	shell	Ctrl+C で止められたときの動きを元に戻す	
 ls -lai	read	今いるディレクトリの一覧を、inode の番号も付けて、隠しファイルも含めて、権限や大きさなどの詳しい情報付きで表示する	
 tar -df a.tar	read	`a.tar` の中身と、今あるファイルの違いを調べる（取り出さない）	
@@ -464,15 +464,15 @@ apachectl -M	read	読み込んでいるモジュールの一覧を表示する
 setcap -v cap_net_raw+ep /usr/bin/ping	read	`/usr/bin/ping` に付けた特別な権限が、`cap_net_raw+ep` と合っているかを調べる	
 ethtool -s eth0	change	速さなどの設定を変える（対象は `eth0`）	
 resize2fs -P /dev/sda1	read	いちばん小さくできる大きさを調べるだけにする（対象は `/dev/sda1`）	
-sfdisk -d /dev/sda	read	今の区切りを、あとで戻せる形で表示する（対象は `/dev/sda`）	
-sgdisk -n 1:0:0 -t 1:8300 /dev/sda	change	区切り `1:0:0` を作る。区切りの種類を `1:8300` にする（対象は `/dev/sda`）	
-cfdisk -r /dev/sda	read	`/dev/sda` の区切り（パーティション）を、画面の一覧で見る（変えない）	
+sfdisk -d /dev/sda	read	今のパーティションを、あとで戻せる形で表示する（対象は `/dev/sda`）	
+sgdisk -n 1:0:0 -t 1:8300 /dev/sda	change	パーティション `1:0:0` を作る。パーティションの種類を `1:8300` にする（対象は `/dev/sda`）	
+cfdisk -r /dev/sda	read	`/dev/sda` のパーティション（区画）を、画面の一覧で見る（変えない）	
 postmap -q a hash:/etc/postfix/virtual	read	`a` を探して、値を表示する（対象は `hash:/etc/postfix/virtual`）	
 sort -o a.txt a.txt	change	`a.txt` の行を並べ替える（結果を `a.txt` に書き込む）	
 nmap -oN out.txt 192.168.0.1	change	`192.168.0.1` の開いているポートを調べる（許可のある相手だけに使う。結果を `out.txt` にも書き込む）	caution 許可をもらった相手だけに使ってください
 mount -L data /mnt	change	名前が `data` のディスクを `/mnt` につなげて、使えるようにする	
-git branch --merged main	read	ブランチの一覧を表示する（もう `main` に合流したものだけを表示する）	
-git branch --no-merged	read	ブランチの一覧を表示する（まだ今のブランチに合流していないものだけを表示する）	
+git branch --merged main	read	ブランチの一覧を表示する（もう `main` にマージしたものだけを表示する）	
+git branch --no-merged	read	ブランチの一覧を表示する（まだ今のブランチにマージしていないものだけを表示する）	
 git branch --contains	read	ブランチの一覧を表示する（今のコミットを含むものだけを表示する）	
 git branch -u origin/main	change	今のブランチの、送ったり取ったりする相手を `origin/main` にする	
 git branch -f release HEAD~2	change	ブランチ `release` を、`HEAD~2` の位置に付け替える（なければ作る）	
@@ -482,14 +482,14 @@ git tag -s v1 -m x	change	今のコミットに、タグ `v1` を付ける（電
 git config --get-regexp '^user'	read	設定のうち、名前が `^user` に合うものと、その値を表示する	
 git config set user.name x	change	設定 `user.name` を `x` にする	
 git commit --dry-run	read	入れておいた変更を、1 つの記録（コミット）にするとどうなるかを、実際にはせずに調べる	
-git status -uno	read	変更したファイルと、次のコミットに入るものを表示する（まだ管理していないファイルの表示を「表示しない（`no`）」にする）	
-git status -u	read	変更したファイルと、次のコミットに入るものを表示する（まだ管理していないファイルの表示を「すべて 1 つずつ表示する」にする）	
-git diff --no-index a b	read	`a` と `b` の違いを表示する（Git で管理していないファイルも比べられる）	
-git diff --quiet	read	まだ入れていない変更があるかだけを、終了コードで返す（何も表示しない）	
+git status -uno	read	変更したファイルと、次のコミットに入るものを表示する（まだ追跡していない（git add したことのない）ファイルの表示を「表示しない（`no`）」にする）	
+git status -u	read	変更したファイルと、次のコミットに入るものを表示する（まだ追跡していない（git add したことのない）ファイルの表示を「すべて 1 つずつ表示する」にする）	
+git diff --no-index a b	read	`a` と `b` の違いを表示する（Git で追跡していないファイルも比べられる）	
+git diff --quiet	read	まだステージしていない（git add していない）変更があるかだけを、終了コードで返す（何も表示しない）	
 git show --name-status HEAD	read	`HEAD` の説明と、変えたファイルを表示する	
 git show -s	read	今のコミットの説明を表示する（変更の中身は表示しない）	
 git log --all --oneline --graph	read	コミットの履歴を、枝分かれの線も付けて表示する（すべてのブランチを対象にする）	
-git log --branches='rel*' --no-merges	read	コミットの履歴を表示する（`rel*` に合うブランチを対象にする。合流のコミットを除く）	
+git log --branches='rel*' --no-merges	read	コミットの履歴を表示する（`rel*` に合うブランチを対象にする。マージのコミットを除く）	
 git grep -e foo -e bar -- src	read	Git で管理しているファイル（`src`）の中から、`foo`、`bar` のどれかに合う行を表示する	
 git rebase -x 'make test' main	change	今のブランチのコミットを `main` の後ろに付け直す（コミットを 1 つ付け直すたびに、`make test` を動かす）	
 git apply --numstat a.patch	read	パッチ `a.patch` で増える行数と減る行数を表示する（ファイルは変えない）	
@@ -500,7 +500,7 @@ cat image.iso >& /dev/sda	change	`image.iso` の中身を出力する。出力�
 cat a >& a	change	`a` の中身を出力する。出力とエラーは `a` に書き込む	danger 読む前に `a` の中身が空になります。別の名前に書き出してから、置き換えてください
 [ a \< b ]	read	`a` が `b` より辞書の順で前かを調べる	
 [ a \> b ]	read	`a` が `b` より辞書の順で後ろかを調べる	
-bridge -color=never link	read	ブリッジのつないでいる口を表示する	
+bridge -color=never link	read	ブリッジのつないでいるインターフェースを表示する	
 curl --trace t.txt http://a	change	`http://a` の中身を取ってくる（やり取りの中身を、16 進数も付けてすべて `t.txt` に書き込む）	
 curl --trace-ascii t.txt http://a	change	`http://a` の中身を取ってくる（やり取りの中身をすべて、文字だけで `t.txt` に書き込む）	
 curl --stderr e.txt http://a	change	`http://a` の中身を取ってくる（エラーを `e.txt` に書き込む）	
@@ -546,8 +546,8 @@ systemctl --when=23:00 reboot	change	マシンを再起動する（`23:00` に�
 mount -f /dev/sdb1 /mnt	read	`/dev/sdb1` を `/mnt` につなげて、使えるようにするとどうなるかを、実際にはせずに調べる	
 passwd -n 5 -w 7 bob	change	ユーザー `bob` のパスワードの期限の設定を変える（次に変えられるまで `5` 日、知らせるのは期限の `7` 日前から）	
 passwd -S -a	read	すべてのユーザーのパスワードの状態を表示する	
-gcc -MM a.c	read	`a.c` が読み込んでいるファイルの一覧を、make の決まりの形で表示する	
-gcc -M -o d a.c	change	`a.c` が読み込んでいるファイルの一覧を、make の決まりの形で `d` に書き込む	
+gcc -MM a.c	read	`a.c` が読み込んでいるファイルの一覧を、make の規則の形式で表示する	
+gcc -M -o d a.c	change	`a.c` が読み込んでいるファイルの一覧を、make の規則の形式で `d` に書き込む	
 0 5 * * * /bin/x	maybe	毎日 5:00 に、次を実行する	
 */5 * * * * * /bin/x	maybe	時刻の欄が 6 つあるので、cron では正しく動かない	
 17 * * * * root cd / && run-parts --report /etc/cron.hourly	maybe	毎時 17 分に、ユーザー `root` として、次を実行する	
@@ -577,7 +577,7 @@ sudo echo a > /etc/x	change	管理者（root）として、`a` と表示する�
 git push -f	change	手元のコミットをリモートに送る（リモートの履歴を、手元のもので置き換える）	danger リモートの履歴を置き換えます。ほかの人のコミットが消えることがあります。`--force-with-lease` のほうが安全です
 git push --force-with-lease	change	手元のコミットをリモートに送る（自分が最後に見たときから変わっていなければ、リモートの履歴を手元のもので置き換える）	
 git reset --hard	change	今のブランチを今のコミットの状態にし、作業中の変更もすべて捨てる	danger 作業中の変更（コミットしていないもの）は消えて、元に戻せません
-git clean -fd	change	まだ管理していないファイルとディレクトリを消す（元に戻せない）	danger 管理していないファイルを消します。元に戻せません。先に `-n` を付けて、消えるものを確かめてください
+git clean -fd	change	まだ追跡していない（git add したことのない）ファイルとディレクトリを消す（元に戻せない）	danger git add したことのないファイルを消します。元に戻せません。先に `-n` を付けて、消えるものを確かめてください
 git checkout .	change	`.` の作業中の変更を捨てて、元に戻す	caution 作業中の変更を捨てます。元に戻せません
 docker system prune -a	change	止まっているコンテナ、使われていないネットワーク、使われていないイメージすべてなどを、まとめて消す	caution 使っていないものをまとめて消します
 systemctl stop sshd	change	サービス `sshd` を停止する	danger 離れた所からつないでいると、つながらなくなることがあります
@@ -588,8 +588,8 @@ mysql -e 'DROP TABLE t'	change	MySQL で `DROP TABLE t` を実行する	danger `
 redis-cli FLUSHALL	change	Redis で、すべてのデータベースのキーをすべて消す	danger すべてのデータベースのキーがすべて消えます。元に戻せません
 redis-cli KEYS '*'	read	Redis で、`*` に合うキーをすべて表示する	caution キーが多いと、調べ終わるまで、サーバーがほかの処理を受け付けなくなります。`--scan` のほうが安全です
 crontab -r	change	自分の cron の予定をすべて消す	danger cron の予定がすべて消えます。先に crontab `-l` で控えを取ってください（`-e` と打ち間違えやすいので、気を付けてください）
-iptables -F	change	ファイアウォールの決まりを、すべて消す	danger 離れた所からつないでいると、つながらなくなることがあります
-ufw enable	change	ファイアウォールを働かせる	caution ssh でつないでいるなら、先に `ufw allow ssh` で通しておいてください。つながらなくなることがあります
+iptables -F	change	ファイアウォールのルールを、すべて消す	danger 離れた所からつないでいると、つながらなくなることがあります
+ufw enable	change	ファイアウォールを有効にする	caution ssh でつないでいるなら、先に `ufw allow ssh` で通しておいてください。つながらなくなることがあります
 shutdown -h now	change	マシンの電源を切る（今すぐ）	caution マシンが止まるか、再起動します。使っている人がいないか確かめてください
 reboot	change	マシンを再起動する	caution マシンが止まるか、再起動します。使っている人がいないか確かめてください
 :(){ :|:& };:	maybe	関数 `:` を作る（名前を打つと、次が動く） | 関数 `:` を動かす	danger 自分自身を呼び続ける関数です。動かすと、プロセスが増え続けて、マシンが動かなくなります
@@ -650,7 +650,7 @@ rpm -q --scripts bash	read	`bash` を入れるときと消すときに動くス�
 dpkg -b d a.deb	change	ディレクトリ `d` から、`a.deb` を作る	
 dpkg -e a.deb d	change	`a.deb` の管理用のファイルを、`d` に取り出す	
 dpkg -X a.deb d	change	`a.deb` の中身を、`d` に取り出す（名前も表示する）	
-dpkg --fsys-tarfile a.deb	read	`a.deb` の中身を、tar の形で標準出力に出す	
+dpkg --fsys-tarfile a.deb	read	`a.deb` の中身を、tar の形式で標準出力に出す	
 dpkg -f a.deb Version	read	`a.deb` の情報のうち、`Version` の項目を表示する	
 dpkg --clear-selections	change	入れるか消すかの印を、すべて「消す」にする	
 dpkg -p bash	read	`bash` の、入れられる版の情報を表示する	
@@ -734,7 +734,7 @@ exec 3>&-	shell	このシェルの、入力や出力の行き先を変える。�
 last reboot	read	マシンを起動した記録を、新しい順に表示する	
 sleep infinity	read	止められるまで、ずっと待つ	
 yes | apt install a	change	同じ文字（指定しないと y）を、止めるまで表示し続ける | パッケージ `a` を入れる（もう入っていれば新しくする）	
-docker stack deploy -c a.yml app	change	設定ファイルに書いたサービスを、まとまり `app` として動かす。または、新しくする（設定ファイルとして `a.yml` を使う）	
+docker stack deploy -c a.yml app	change	設定ファイルに書いたサービスを、スタック `app` として動かす。または、新しくする（設定ファイルとして `a.yml` を使う）	
 aws iam list-users	read	`aws` の `iam list-users` を実行する（この操作の説明はまだありません）	
 aws ec2 describe-instances	read	仮想のマシンの一覧と詳しい情報を表示する	
 aws ec2 terminate-instances --instance-ids i-1	change	仮想のマシン `i-1` を消す	danger 仮想のマシンは元に戻せません。止めるだけなら stop-instances を使います
@@ -746,19 +746,19 @@ rclone sync -n a b	read	`b` を `a` と同じ中身にするとどうなるか�
 rclone purge r:a	change	`r:a` を中身ごと消す	danger 中のファイルがすべて消えます。先に `--dry-run` を付けて、何が消えるか確かめてください
 restic forget --keep-last 3 --prune	change	古いバックアップを一覧から外す	caution 選ばれなかったバックアップが消えます。先に `--dry-run` を付けて、何が消えるか確かめてください
 vagrant destroy -f	change	仮想のマシンを消す	danger 仮想のマシンが中のデータごと消えます
-ufw --dry-run enable	read	ファイアウォールを働かせるとどうなるかを、実際にはせずに調べる	
+ufw --dry-run enable	read	ファイアウォールを有効にするとどうなるかを、実際にはせずに調べる	
 docker create nginx	change	イメージ `nginx` から、新しいコンテナを作る（まだ動かさない。docker start で動かす）	
 docker swarm init	change	このマシンを新しい Swarm の管理役にする	
 docker service ls	read	サービスの一覧を表示する	
 docker events	read	Docker で起きたこと（コンテナの開始や停止など）を、起きるたびに表示する（Ctrl+C で終わる）	
-docker export -o a.tar c	change	コンテナ `c` の中のファイルを tar の形にまとめて `a.tar` に書き出す	
+docker export -o a.tar c	change	コンテナ `c` の中のファイルを tar の形式にまとめて `a.tar` に書き出す	
 kubectl debug pod/a -it --image=busybox	change	`pod/a` を調べるためのコンテナを足すか、新しく作る	
 kubectl replace --force -f a.yml	change	今あるものを `a.yml` に書いた内容に置き換える（消してから作り直す）	
 kubectl proxy	read	手元のマシンから、Kubernetes の API を使えるようにする（Ctrl+C で終わる）	
 kubectl kustomize dir	read	`dir` の kustomization.yaml から作った設定を表示する	
 terraform refresh	change	記録（state）を、今の実際の状態に合わせる（今は apply -refresh-only を使う）	
-terraform graph	read	設定に書いたもののつながりを、図にするための形（DOT）で表示する	
-terraform force-unlock -force 1	change	作業中という印（ロック）`1` を、無理に外す	
+terraform graph	read	設定に書いたもののつながりを、図にするための形式（DOT）で表示する	
+terraform force-unlock -force 1	change	ロック（ほかの人が作業中という記録）`1` を、無理に外す	
 terraform state push a.tfstate	change	記録 `a.tfstate` を置き場所に書き込む	
 terraform login	change	Terraform Cloud などにログインして、合言葉を保存する	
 svn propset svn:ignore '*.log' .	change	`.` の属性 `svn:ignore` を `*.log` にする	
@@ -793,8 +793,8 @@ cargo build --release	change	Rust のプログラムを作る（速く動くよ�
 cargo check	change	プログラムは作らずに、誤りがないかだけを調べる	
 rustc a.rs	change	`a.rs` から、プログラムを作る	
 javap -c A	read	クラス `A` に、どんなメソッドがあるかを表示する（中の命令も表示する）	
-pandoc a.md -o a.html	change	`a.md` を別の形に変えて、`a.html` に書き込む	
-pandoc a.md	read	`a.md` を別の形に変えて表示する	
+pandoc a.md -o a.html	change	`a.md` を別の形式に変えて、`a.html` に書き込む	
+pandoc a.md	read	`a.md` を別の形式に変えて表示する	
 shellcheck a.sh	read	シェルスクリプト `a.sh` の、間違えやすい書き方を探す	
 shfmt -w a.sh	change	シェルスクリプト `a.sh` の字下げなどを整えて、元のファイルを書き換える	
 shfmt -d a.sh	read	シェルスクリプト `a.sh` の字下げなどを整えて、変わる所だけを表示する	
@@ -934,7 +934,7 @@ nmap -iL hosts	read	相手のマシンで開いているポートを調べる（
 nmap --iflist	read	このマシンのネットワークの機器と経路を表示する	caution 許可をもらった相手だけに使ってください
 nmap --script vuln a	read	`a` の開いているポートを調べる。確認用のスクリプト `vuln` も動かす（許可のある相手だけに使う）	caution 許可をもらった相手だけに使ってください
 nmap --script-updatedb	change	確認用のスクリプトの一覧を新しくする	caution 許可をもらった相手だけに使ってください
-nmap -oA scan a	change	`a` の開いているポートを調べる（許可のある相手だけに使う。結果を 3 つの形で、`scan` で始まる名前のファイルに書き込む）	caution 許可をもらった相手だけに使ってください
+nmap -oA scan a	change	`a` の開いているポートを調べる（許可のある相手だけに使う。結果を 3 つの形式で、`scan` で始まる名前のファイルに書き込む）	caution 許可をもらった相手だけに使ってください
 nmap -oG - a	read	`a` の開いているポートを調べる（許可のある相手だけに使う。結果を grep で探しやすい形で `-` に書き込む）	caution 許可をもらった相手だけに使ってください
 nmap --top-ports 100 a	read	`a` の開いているポートを調べる（許可のある相手だけに使う）	caution 許可をもらった相手だけに使ってください
 nmap -sC -sV a	read	`a` の開いているポートを調べる（動いているソフトの種類と版も）。よく使う確認用のスクリプトも動かす（許可のある相手だけに使う）	caution 許可をもらった相手だけに使ってください
@@ -953,7 +953,7 @@ gpg --export-secret-keys -a -o k.asc a	change	秘密鍵を取り出す（対象�
 gpg --send-keys A	change	鍵のサーバーに、公開鍵を送る（対象は `A`）	
 gpg --search-keys a	maybe	鍵のサーバーで鍵を探す（対象は `a`）	
 gpg --batch --yes --passphrase-file p --pinentry-mode loopback -c a	change	`a` をパスワードで暗号化する	
-gpg --list-packets a.gpg	read	中のまとまりの並びを表示する（対象は `a.gpg`）	
+gpg --list-packets a.gpg	read	中のパケット（データの部品）の並びを表示する（対象は `a.gpg`）	
 gpg --no-default-keyring --keyring ./k.gpg --import a	change	鍵を取り込む（対象は `a`）	
 gpg --quick-gen-key a@b	change	質問を減らして、鍵を作る（対象は `a@b`）	
 gpg --print-md SHA256 a	read	ハッシュ値を `SHA256` で計算して表示する（対象は `a`）	
@@ -983,16 +983,16 @@ local a=1 b c	shell	関数の中だけで使う変数 `a` を `1` にする。`b
 export A=1 B	shell	環境変数 `A` を `1` にする。`B` も同じようにする（このあと動かすコマンドにも渡る）	
 date +%s	read	今の日時を `+%s` の形（1970 年からの秒数）で表示する	
 find . -name a -print -delete	change	`.` の中から、名前が `a` に合うものを探して、名前を表示して、消す（元に戻せない）	danger 見つけたものを消します。元に戻せません。先に `-delete` を外して、対象を確かめてください
-cat a | while read x; do n=$((n+1)); done; echo $n	shell	`a` の中身を出力する | その中身を 1 行ずつ変数 `x` に入れて、次を繰り返す | 変数 `n` の値を表示する	pitfall bash では、| の後ろは別のシェルで動くので、この中で変えた `n` は、あとの行に残りません。`while …; do …; done < <(コマンド)` の形にすると残ります
-cat a | while read x; do n=$((n+1)); done | mail b; echo $n	change	`a` の中身を出力する | その中身を 1 行ずつ変数 `x` に入れて、次を繰り返す | 受け取った文を `b` にメールで送る | 変数 `n` の値を表示する	pitfall bash では、| の後ろは別のシェルで動くので、この中で変えた `n` は、あとの行に残りません。`while …; do …; done < <(コマンド)` の形にすると残ります
-n=0; cat a | while read x; do ((n++)); done; echo "$n"	shell	変数 `n` を `0` にする | `a` の中身を出力する | その中身を 1 行ずつ変数 `x` に入れて、次を繰り返す | 変数 `n` の値を表示する	pitfall bash では、| の後ろは別のシェルで動くので、この中で変えた `n` は、あとの行に残りません。`while …; do …; done < <(コマンド)` の形にすると残ります
-cat a | while read x; do if true; then n=1; fi; done\necho $n	shell	`a` の中身を出力する | その中身を 1 行ずつ変数 `x` に入れて、次を繰り返す | 変数 `n` の値を表示する	pitfall bash では、| の後ろは別のシェルで動くので、この中で変えた `n` は、あとの行に残りません。`while …; do …; done < <(コマンド)` の形にすると残ります
+cat a | while read x; do n=$((n+1)); done; echo $n	shell	`a` の中身を出力する | その中身を 1 行ずつ変数 `x` に入れて、次を繰り返す | 変数 `n` の値を表示する	pitfall bash では、| の後ろは別のシェルで動くので、この中で変えた `n` は、あとの行に残りません。`while …; do …; done < <(コマンド)` の形式にすると残ります
+cat a | while read x; do n=$((n+1)); done | mail b; echo $n	change	`a` の中身を出力する | その中身を 1 行ずつ変数 `x` に入れて、次を繰り返す | 受け取った文を `b` にメールで送る | 変数 `n` の値を表示する	pitfall bash では、| の後ろは別のシェルで動くので、この中で変えた `n` は、あとの行に残りません。`while …; do …; done < <(コマンド)` の形式にすると残ります
+n=0; cat a | while read x; do ((n++)); done; echo "$n"	shell	変数 `n` を `0` にする | `a` の中身を出力する | その中身を 1 行ずつ変数 `x` に入れて、次を繰り返す | 変数 `n` の値を表示する	pitfall bash では、| の後ろは別のシェルで動くので、この中で変えた `n` は、あとの行に残りません。`while …; do …; done < <(コマンド)` の形式にすると残ります
+cat a | while read x; do if true; then n=1; fi; done\necho $n	shell	`a` の中身を出力する | その中身を 1 行ずつ変数 `x` に入れて、次を繰り返す | 変数 `n` の値を表示する	pitfall bash では、| の後ろは別のシェルで動くので、この中で変えた `n` は、あとの行に残りません。`while …; do …; done < <(コマンド)` の形式にすると残ります
 while read x; do n=1; done < a; echo $n	shell	`a` を 1 行ずつ変数 `x` に入れて、次を繰り返す | 変数 `n` の値を表示する	
 cat a | read x; echo $x	shell	`a` の中身を出力する | その中身から 1 行読んで、変数 `x` に入れる | 変数 `x` の値を表示する	pitfall bash では、| の後ろは別のシェルで動くので、読んだ値はあとの行に残りません。`read x < <(…)` と書くか、`… | { read x; … }` のように、使う所まで囲んでください
 cat a | while read x; do echo $x; done	shell	`a` の中身を出力する | その中身を 1 行ずつ変数 `x` に入れて、次を繰り返す	
 cat a | while read x; do n=1; echo $n; done	shell	`a` の中身を出力する | その中身を 1 行ずつ変数 `x` に入れて、次を繰り返す	
-cat a | while read x; do arr+=("$x"); done; echo "${#arr[@]}"	shell	`a` の中身を出力する | その中身を 1 行ずつ変数 `x` に入れて、次を繰り返す | 配列 `arr` の要素の数を表示する	pitfall bash では、| の後ろは別のシェルで動くので、この中で変えた `arr` は、あとの行に残りません。`while …; do …; done < <(コマンド)` の形にすると残ります
-shopt -s lastpipe; cat a | while read x; do n=1; done; echo $n	shell	bash の設定 `lastpipe` を働かせるようにする | `a` の中身を出力する | その中身を 1 行ずつ変数 `x` に入れて、次を繰り返す | 変数 `n` の値を表示する	
+cat a | while read x; do arr+=("$x"); done; echo "${#arr[@]}"	shell	`a` の中身を出力する | その中身を 1 行ずつ変数 `x` に入れて、次を繰り返す | 配列 `arr` の要素の数を表示する	pitfall bash では、| の後ろは別のシェルで動くので、この中で変えた `arr` は、あとの行に残りません。`while …; do …; done < <(コマンド)` の形式にすると残ります
+shopt -s lastpipe; cat a | while read x; do n=1; done; echo $n	shell	bash の設定 `lastpipe` を有効にする | `a` の中身を出力する | その中身を 1 行ずつ変数 `x` に入れて、次を繰り返す | 変数 `n` の値を表示する	
 cat a | tee >(wc -l) >(gzip > b.gz) | sort	change	`a` の中身を出力する | その中身を、`wc -l`、`gzip > b.gz` にも渡しながら、標準出力にもそのまま出す | その中身の行を並べ替える	
 cat a | tee >(wc -l) b	change	`a` の中身を出力する | その中身を、`b` に書き込み（中身は置き換わる）、`wc -l` にも渡しながら、標準出力にもそのまま出す	
 cat a | tee >(rm x)	change	`a` の中身を出力する | その中身を、`rm x` にも渡しながら、標準出力にもそのまま出す	caution 消したファイルはごみ箱に入らず、元に戻せません

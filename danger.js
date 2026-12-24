@@ -122,8 +122,8 @@
       if (name === 'hdparm' && has('--security-erase', '--security-erase-enhanced')) add('danger', node, 'ディスクの中のデータはすべて失われます。lsblk で、相手が正しいか確かめてください');
       if (name === 'wipefs' && has('-a') && !has('-n')) add('danger', node, 'ファイルシステムの印が消えて、中のデータを読めなくなります');
       if (name === 'sgdisk' && has('-Z', '-z', '-o')) add('danger', node, 'ディスクの区切りの情報が消えて、中のデータを読めなくなります');
-      if (name === 'pvremove' && !has('-t')) add('danger', node, 'LVM の印が消えます。中のデータを使っていないか、先に pvs で確かめてください');
-      if (/^(?:lvreduce|vgremove)$/.test(name || '') && !has('-t')) add('danger', node, name === 'vgremove' ? 'まとまりの中の領域と、中のデータは元に戻せません' : `小さくした分のデータは元に戻せません。${has('-r') ? '' : '先に中のファイルシステムを小さくするか、-r を付けてください。'}先にバックアップを取ってください`);
+      if (name === 'pvremove' && !has('-t')) add('danger', node, 'LVM の情報（ラベル）が消えます。中のデータを使っていないか、先に pvs で確かめてください');
+      if (/^(?:lvreduce|vgremove)$/.test(name || '') && !has('-t')) add('danger', node, name === 'vgremove' ? 'ボリュームグループの中の論理ボリュームと、中のデータは元に戻せません' : `小さくした分のデータは元に戻せません。${has('-r') ? '' : '先に中のファイルシステムを小さくするか、-r を付けてください。'}先にバックアップを取ってください`);
       if (name === 'xfs_repair' && has('-L')) add('danger', node, '変更の記録を捨てるので、書きかけのデータが失われます。ほかの方法で直らないときだけ使ってください');
       if (name === 'deluser' && has('--remove-all-files')) add('danger', node, 'ホームディレクトリの外も含めて、そのユーザーのファイルをすべて消します。元に戻せません');
       if (name === 'rmmod' && has('-f')) add('danger', node, '使われている部品を無理に外すと、マシンが止まることがあります');
@@ -147,15 +147,15 @@
       if (name === 'git') {
         const h = (k) => has(k);
         if (sub === 'reset' && h('--hard')) add('danger', node, '作業中の変更（コミットしていないもの）は消えて、元に戻せません');
-        if (sub === 'clean' && (h('-f') || h('-i')) && !h('-n')) add('danger', node, '管理していないファイルを消します。元に戻せません。先に -n を付けて、消えるものを確かめてください');
+        if (sub === 'clean' && (h('-f') || h('-i')) && !h('-n')) add('danger', node, 'git add したことのないファイルを消します。元に戻せません。先に -n を付けて、消えるものを確かめてください');
         const refs = sub === 'push' ? words.slice(1).filter((w) => !w.dynamic) : [];
         if (sub === 'push' && !h('-n') && (h('-d') || refs.some((w) => /^\+?:./.test(w.value)))) add('caution', node, 'リモートのブランチが消えます。ほかの人が使っていないか確かめてください');
         if (sub === 'push' && (h('-f') || refs.some((w) => /^\+[^:]/.test(w.value)))) add('danger', node, 'リモートの履歴を置き換えます。ほかの人のコミットが消えることがあります。--force-with-lease のほうが安全です');
         if (sub === 'push' && h('--mirror')) add('danger', node, '手元にないブランチやタグはリモートから消えます');
-        if (sub === 'branch' && h('-D')) add('caution', node, '合流していないコミットがあっても、ブランチを消します');
+        if (sub === 'branch' && h('-D')) add('caution', node, 'マージしていないコミットがあっても、ブランチを消します');
         if (sub === 'restore' && (!h('-S') || h('-W')) && !h('-p')) add('caution', node, '作業中の変更を捨てます。元に戻せません');
         if (sub === 'checkout' && (info.afterDash !== null || (words[0] && words[0].value === '.') || h('-f'))) add('caution', node, '作業中の変更を捨てます。元に戻せません');
-        if (sub === 'stash drop' || sub === 'stash clear') add('caution', node, 'よけておいた変更は元に戻しにくくなります');
+        if (sub === 'stash drop' || sub === 'stash clear') add('caution', node, 'スタッシュに退避した変更は元に戻しにくくなります');
       }
 
       if (name === 'docker-compose' && sub === 'down' && has('-v')) add('danger', node, 'ボリュームの中のデータ（データベースの中身など）も消えて、元に戻せません');
@@ -383,7 +383,7 @@
         for (const name of names) {
           const use = new RegExp(`\\$(?:${name}\\b|\\{[#!]?${name}\\b)`).exec(rest);
           const set = new RegExp(`(?:^|[\\s;(])(?:${name}\\+?=|(?:read|for)\\s[^;\\n]*\\b${name}\\b)`).exec(rest);
-          if (use && !(set && set.index < use.index)) { add('pitfall', loop, `bash では、| の後ろは別のシェルで動くので、この中で変えた ${C(name)} は、あとの行に残りません。${C('while …; do …; done < <(コマンド)')} の形にすると残ります`); break; }
+          if (use && !(set && set.index < use.index)) { add('pitfall', loop, `bash では、| の後ろは別のシェルで動くので、この中で変えた ${C(name)} は、あとの行に残りません。${C('while …; do …; done < <(コマンド)')} の形式にすると残ります`); break; }
         }
       }));
     }

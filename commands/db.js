@@ -65,7 +65,7 @@
     --no-defaults | 設定ファイルを読まない
     -o --one-database | 選んだデータベースの文だけを実行する
     --print-defaults | 設定ファイルから読んだ値を表示する
-    --prompt =文 | 入力を待つ印を {v} にする
+    --prompt =文 | プロンプト（入力を待つときの文字）を {v} にする
     --reconnect | つながりが切れたら、自動でつなぎ直す
     --select-limit =行数:num | SELECT の結果を {v} 行までにする
     --show-warnings | 文ごとに、警告があれば表示する
@@ -128,7 +128,7 @@
     --column-statistics | 列の値の散らばりを調べる文も書く
     -i --comments | 版などの情報を、コメントで書く（はじめからこの動き）
     --skip-comments | 版などの情報を書かない
-    --compatible =形 | {v} でも読みやすい書き方にする
+    --compatible =形式 | {v} でも読みやすい書き方にする
     -a --create-options | MySQL だけの設定も、CREATE TABLE に書く
     --delete-source-logs --delete-master-logs | 書き出したあとで、元のサーバーの変更の記録（バイナリログ）を消す
     -K --disable-keys | 入れ直すとき、索引をあとで作るようにする
@@ -150,7 +150,7 @@
     --log-error =ファイル:path | 警告とエラーを {v} に書き足す
     --source-data --master-data [=値:num] | 変更の記録（バイナリログ）の位置も書き出す（{v} が 2 ならコメントにする）
     --max-allowed-packet =大きさ | 1 回にやり取りできる大きさを {v} までにする
-    --no-autocommit | テーブルごとに、1 つのまとまりとして入れ直す形にする
+    --no-autocommit | テーブルごとに、1 つのトランザクション（全部成功するか、全部取り消すかの単位）で入れ直す形にする
     --no-defaults | 設定ファイルを読まない
     -N --no-set-names | 文字コードを決める文（SET NAMES）を書かない
     --order-by-primary | 主キーの順に書き出す
@@ -298,14 +298,14 @@
       -x | 最後の引数を標準入力から読む
       -e | コマンドが失敗したら、終了コードで知らせる
       -s =ファイル:path | ソケットのファイル {v} でつなぐ
-      -u =URI | {v} につなぐ（redis://ユーザー:パスワード@ホスト:ポート/番号 の形）
+      -u =URI | {v} につなぐ（redis://ユーザー:パスワード@ホスト:ポート/番号 の形式）
       --askpass | パスワードを打ち込むように求める
       --no-auth-warning | -a でパスワードを書いたときの警告を表示しない
       --raw | 結果を飾りを付けずに表示する
       --no-raw | 結果をいつも飾りを付けて表示する
-      --csv | CSV の形で表示する
-      --json | JSON の形で表示する
-      --rdb =ファイル:path | サーバーのデータを RDB の形で取ってきて、{v} に書き込む
+      --csv | CSV 形式で表示する
+      --json | JSON 形式で表示する
+      --rdb =ファイル:path | サーバーのデータを RDB 形式で取ってきて、{v} に書き込む
       --pipe | 標準入力から読んだ ${NAME} の通信の形のデータをそのまま送る
       --eval =ファイル:path | {v} に書いた Lua のスクリプトを実行する
       --cacert =ファイル:path | サーバーの証明書を {v} の認証局で確かめる
@@ -338,7 +338,7 @@
   const MYSQLADMIN = { status: '動いている時間や、つながっている数を表示する', 'extended-status': '状態を表す値をすべて表示する', ping: 'サーバーが動いているかを調べる', processlist: '今つないでいる相手と、実行している処理の一覧を表示する', variables: '設定の値をすべて表示する', version: 'サーバーの版を表示する', create: 'データベースを作る', drop: 'データベースを中のデータごと消す', shutdown: 'サーバーを止める', kill: '指定した番号のつながりを切る', password: 'パスワードを変える', 'flush-logs': 'ログのファイルを開き直す', 'flush-privileges': '権限の設定を読み直す', 'flush-tables': '開いているテーブルを閉じる', reload: '権限の設定を読み直す', refresh: 'テーブルを閉じて、ログのファイルを開き直す' };
   add('mysqladmin', {
     cat: 'db',
-    sum: 'MySQL のサーバーを管理する',
+    sum: 'MySQL のサーバーの状態を調べたり、止めたり、データベースを作ったりする',
     args: '操作 引数*',
     shortOptional: ['-p', '-w'],
     opts: `${MYSQL_CONNECT}
@@ -377,7 +377,7 @@
       --role =ロール | つないだあと、ロール {v} に切り替える
       -v --verbose | 詳しい情報を表示する
       -V --version | 版を表示する`;
-  const PG_FORMAT = '{c:pg_restore で戻す、圧縮した形;d:ディレクトリの形;t:tar の形;p:SQL のテキストの形}';
+  const PG_FORMAT = '{c:pg_restore で戻す、圧縮した形;d:ディレクトリの形;t:tar の形式;p:SQL のテキストの形式}';
   /** @type {[RegExp, string][]} */
   const PG_META = [[/^\\d[tT]\+?$/, 'テーブルの一覧を表示する'], [/^\\d\+?$/, 'テーブルやビューの一覧を表示する'], [/^\\d\+?\s+\S/, 'テーブルなどの定義を表示する'], [/^\\l\+?\b/, 'データベースの一覧を表示する'], [/^\\d[ug]\+?$/, 'ユーザー（ロール）の一覧を表示する'], [/^\\dn\+?$/, 'スキーマの一覧を表示する'], [/^\\di\+?/, 'インデックスの一覧を表示する'], [/^\\dv\+?/, 'ビューの一覧を表示する'], [/^\\df\+?/, '関数の一覧を表示する'], [/^\\conninfo/, '今つないでいる相手を表示する'], [/^\\copy\b/, '手元のファイルとの間で、データをコピーする']];
   const pgWhere = (x, db) => `${at(x)}PostgreSQL${db ? `（データベース ${db}）` : ''}`;
@@ -392,7 +392,7 @@
       * -l --list | データベースの一覧を表示して終わる
       * -t --tuples-only | 列の名前と件数を表示しない
       * -A --no-align | 桁をそろえずに表示する
-      * --csv | CSV の形で表示する
+      * --csv | CSV 形式で表示する
       * -x --expanded | 1 列を 1 行にして、縦に並べて表示する
       * -o --output =ファイル:path | 結果を {v} に書き込む
       * -v --set --variable =名前=値 | 変数 {v} を決める（ON_ERROR_STOP=1 で、エラーのときに止まる）
@@ -464,7 +464,7 @@
       * -d --dbname =データベース | データベース {v} に戻す
       * -l --list | ファイルの中身の一覧を表示する（戻さない）
       * -f --file =ファイル:path | データベースに入れる代わりに、SQL として {v} に書き込む
-      -F --format =形{c:pg_dump の -Fc の形;d:ディレクトリの形;t:tar の形} | {v}として読む（ふつうは自動で見分ける）${PG_PICK}
+      -F --format =形式{c:pg_dump の -Fc の形式;d:ディレクトリの形;t:tar の形式} | {v}として読む（ふつうは自動で見分ける）${PG_PICK}
       -1 --single-transaction | 全体を 1 つのトランザクションで戻す（途中で失敗したら、すべて取り消す）
       -e --exit-on-error | エラーが出たら止まる
       -L --use-list =ファイル:path | {v} に書いた一覧のものだけをその順に戻す
@@ -491,8 +491,8 @@
     args: 'ファイル:path? SQL:sql*',
     opts: `
       * -header | 列の名前も表示する
-      * -csv | CSV の形で表示する
-      * -json | JSON の形で表示する
+      * -csv | CSV 形式で表示する
+      * -json | JSON 形式で表示する
       * -column | 桁をそろえて表示する
       * -box | 罫線の付いた表で表示する
       * -line | 1 列を 1 行にして、縦に並べて表示する
@@ -534,9 +534,9 @@
     sum: 'Oracle Database につないで、SQL を実行する（SQL*Plus）',
     args: 'つなぎ方 役割やスクリプト*',
     opts: `
-      * -S -s -SILENT -silent | はじめの案内や入力を待つ印を表示しない
+      * -S -s -SILENT -silent | はじめの案内やプロンプト（入力を待つときの文字）を表示しない
       * -L -l -LOGON -logon | ログインに失敗したら、聞き直さずに終わる
-      * -M -m -MARKUP -markup =形 | 結果を {v} の形で出力する（"CSV ON" で CSV、"HTML ON" で HTML）
+      * -M -m -MARKUP -markup =形式 | 結果を {v} の形式で出力する（"CSV ON" で CSV、"HTML ON" で HTML）
       -F -f -FAST -fast | スクリプトなどが速くなるように、設定をまとめて変える
       -R -r -RESTRICT -restrict =段階{1:少し;2:中くらい;3:いちばん強い} | OS のコマンドやファイルを扱う機能を制限する（強さは{v}）
       -C -c -COMPATIBILITY -compatibility =版 | 版 {v} と同じ動きにする
@@ -581,7 +581,7 @@
       * --eval =処理:code | {v} を実行して終わる
       * --quiet | はじめの案内を表示しない
       * -f --file =ファイル:path | {v} に書いた処理を実行する
-      * --json [=形]{canonical:型の情報を残した形;relaxed:読みやすい形} | --eval の結果を JSON で表示する
+      * --json [=形式]{canonical:型の情報を残した形;relaxed:読みやすい形} | --eval の結果を JSON で表示する
       * --tls | TLS で暗号化してつなぐ
       --tlsCAFile =ファイル:path | サーバーの証明書を {v} の認証局で確かめる
       --tlsCertificateKeyFile =ファイル:path | クライアントの証明書と秘密鍵として {v} を使う
@@ -646,10 +646,10 @@
   });
 
   add('mysqlimport', { cat: 'db', sum: 'ファイルのデータを MySQL のテーブルに入れる（ファイルの名前がテーブルの名前になる）', args: 'データベース ファイル:path+', shortOptional: ['-p'], opts: `${MYSQL_CONNECT}\n* -L --local | つないでいる側のファイルを読む\n* --fields-terminated-by =文字 | 列を {v} で区切る\n* --ignore-lines =行数:num | 始めの {v} 行を飛ばす\n-D --delete | 入れる前に、テーブルを空にする\n-r --replace | 同じキーの行を置き換える\n-i --ignore | 同じキーの行を飛ばす\n-c --columns =列 | 列を {v} の順とする` });
-  add('mysqlbinlog', { cat: 'db', sum: 'MySQL の変更の記録（バイナリログ）を、読める形で表示する', args: 'ファイル:path+', shortOptional: ['-p'], opts: '* --start-datetime =日時 | {v} からあとを表示する\n* --stop-datetime =日時 | {v} より前までを表示する\n* -v --verbose | 行の変更を SQL の形で表示する\n* -d --database =データベース | データベース {v} のものだけを表示する\n-j --start-position =位置:num | 位置 {v} から表示する\n--stop-position =位置:num | 位置 {v} までを表示する\n--base64-output =形 | 読めない形の部分の扱いを {v} にする（DECODE-ROWS など）\n-R --read-from-remote-server | サーバーから読む\n-r --result-file =ファイル:path | 結果を {v} に書き込む\n-h --host =ホスト | サーバー {v} につなぐ\n-u --user =ユーザー | ユーザー {v} としてつなぐ\n-p --password [=パスワード] | パスワード {v} でつなぐ' });
+  add('mysqlbinlog', { cat: 'db', sum: 'MySQL の変更の記録（バイナリログ）を、読める形で表示する', args: 'ファイル:path+', shortOptional: ['-p'], opts: '* --start-datetime =日時 | {v} からあとを表示する\n* --stop-datetime =日時 | {v} より前までを表示する\n* -v --verbose | 行の変更を SQL 形式で表示する\n* -d --database =データベース | データベース {v} のものだけを表示する\n-j --start-position =位置:num | 位置 {v} から表示する\n--stop-position =位置:num | 位置 {v} までを表示する\n--base64-output =形式 | 読めない形の部分の扱いを {v} にする（DECODE-ROWS など）\n-R --read-from-remote-server | サーバーから読む\n-r --result-file =ファイル:path | 結果を {v} に書き込む\n-h --host =ホスト | サーバー {v} につなぐ\n-u --user =ユーザー | ユーザー {v} としてつなぐ\n-p --password [=パスワード] | パスワード {v} でつなぐ' });
   add('mysqlcheck', { say: (x) => { const t = x.has('-A') ? 'すべてのデータベースのテーブル' : x.args.length > 1 && !x.has('-B') ? `データベース ${x.arg(0)} のテーブル ${x.join(x.args.slice(1))}` : x.args.length ? `データベース ${x.join(x.args)} のテーブル` : 'MySQL のテーブル'; return x.has('-r') ? `${t}を直す` : x.has('-o') ? `${t}のすき間を詰める` : x.has('-a') ? `${t}の、速く探すための統計を取り直す` : `${t}が壊れていないかを調べる`; }, cat: 'db', sum: 'MySQL のテーブルを調べる。または、直す', args: 'データベース? テーブル*', shortOptional: ['-p'], opts: `${MYSQL_CONNECT}\n* -c --check | 壊れていないかを調べる（はじめからこの動き）\n* -a --analyze | 速く探すための統計を取り直す\n* -o --optimize | すき間を詰める\n* -r --repair | 直す\n* -A --all-databases | すべてのデータベースを対象にする\n-B --databases | 引数をすべてデータベースの名前とみなす` });
   add('redis-server', { cat: 'db', noman: true, sum: 'Redis のサーバーを動かす', args: '設定ファイル:path?', style: 'posix', opts: '* --port =ポート:num | ポート {v} で待ち受ける\n* --daemonize =値{yes:裏で動かす;no:裏で動かさない} | {v}\n--requirepass =パスワード | パスワードを {v} にする\n--maxmemory =大きさ | 使うメモリを {v} までにする\n-v --version | 版を表示する' });
-  add('redis-benchmark', { cat: 'db', noman: true, sum: 'Redis の速さを測る（つないだサーバーにデータを書き込む）', args: 'コマンド*', style: 'posix', opts: '* -h =ホスト | サーバー {v} につなぐ\n* -p =ポート:num | ポート {v} につなぐ\n* -c =数:num | 同時に {v} 本つなぐ\n* -n =回数:num | 全部で {v} 回送る\n* -t =種類 | {v} だけを測る（set,get など）\n* -q | 結果だけを短く表示する\n-d =大きさ:num | 値の大きさを {v} バイトにする\n-a =パスワード | パスワード {v} でつなぐ\n-P =数:num | {v} 個ずつまとめて送る\n--csv | CSV の形で表示する' });
-  add('lsnrctl', { cat: 'db', noman: true, sum: 'Oracle Database の接続を受け付ける部分（リスナー）を操作する', args: '操作? リスナー?', opts: '', say: (x) => { const k = { status: 'の状態を表示する', start: 'を動かす', stop: 'を止める', reload: 'に、止めずに設定を読み直させる', services: 'が受け付けているサービスを表示する', version: 'の版を表示する' }[String(x.rawArg(0) || '').toLowerCase()]; return k ? `Oracle Database のリスナー${x.arg(1) ? ` ${x.arg(1)} ` : ''}${k}` : null; } });
+  add('redis-benchmark', { cat: 'db', noman: true, sum: 'Redis の速さを測る（つないだサーバーにデータを書き込む）', args: 'コマンド*', style: 'posix', opts: '* -h =ホスト | サーバー {v} につなぐ\n* -p =ポート:num | ポート {v} につなぐ\n* -c =数:num | 同時に {v} 本つなぐ\n* -n =回数:num | 全部で {v} 回送る\n* -t =種類 | {v} だけを測る（set,get など）\n* -q | 結果だけを短く表示する\n-d =大きさ:num | 値の大きさを {v} バイトにする\n-a =パスワード | パスワード {v} でつなぐ\n-P =数:num | {v} 個ずつまとめて送る\n--csv | CSV 形式で表示する' });
+  add('lsnrctl', { cat: 'db', noman: true, sum: 'Oracle Database の接続を受け付ける部分（リスナー）を、動かしたり、止めたり、状態を調べたりする', args: '操作? リスナー?', opts: '', say: (x) => { const k = { status: 'の状態を表示する', start: 'を動かす', stop: 'を止める', reload: 'に、止めずに設定を読み直させる', services: 'が受け付けているサービスを表示する', version: 'の版を表示する' }[String(x.rawArg(0) || '').toLowerCase()]; return k ? `Oracle Database のリスナー${x.arg(1) ? ` ${x.arg(1)} ` : ''}${k}` : null; } });
   add('tnsping', { cat: 'db', noman: true, sum: 'Oracle Database のリスナーに届くかを調べる', args: 'つなぐ先 回数:num?', opts: '' });
 })(typeof window !== 'undefined' ? window : globalThis);

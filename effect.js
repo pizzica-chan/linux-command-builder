@@ -260,10 +260,10 @@
     'git reset': (x) => {
       const file = x.dash || x.args.length > 1 || /^(?:HEAD|@)?$/.test(x.args[0] || '') || /^\.{1,2}(?:\/|$)|[*]|\/$/.test(x.args[0]);
       if (x.has('--hard')) return change('作業中の変更を捨てる', !/^(?:HEAD|@)?$/.test(x.args[0] || '') && '今のブランチの位置を戻す');
-      return change(file && !x.has('--soft', '--keep', '--merge') ? '次のコミットに入れる予定から外す' : '今のブランチの位置を戻す');
+      return change(file && !x.has('--soft', '--keep', '--merge') ? 'ステージ（次のコミットに入れる指定）から外す' : '今のブランチの位置を戻す');
     },
     'git checkout': (x) => change(x.dash || x.args.length > 1 && !x.has('-b', '-B') || /^\.{1,2}(?:\/|$)|[*]|\/$/.test(x.args[0] || '') ? 'ファイルの変更を捨てて、元に戻す' : 'ブランチを切り替える'),
-    'git restore': (x) => (x.has('--staged') && !x.has('--worktree') ? change('次のコミットに入れる予定から外す') : change()),
+    'git restore': (x) => (x.has('--staged') && !x.has('--worktree') ? change('ステージ（次のコミットに入れる指定）から外す') : change()),
 
     // ---- あとから足したもの ----
     ...all(READ, `systemd-cgtop, coredumpctl, coredumpctl list, coredumpctl info, supervisorctl status, supervisorctl reread, supervisorctl tail,
@@ -396,7 +396,7 @@
       const key = ['-oN', '-oX', '-oG', '-oA', '--resume'].find((k) => x.has(k));
       return x.has('--script-updatedb') ? change('確認用のスクリプトの一覧を書き直す') : key === '-oA' ? change(`名前が ${x.val(key)} で始まるファイルに書き込む`) : key === '--resume' ? change('結果のファイルに書き足す') : toFile(key && writes(x.val(key), x.raw(key)));
     },
-    ethtool: (x) => (x.has('-s') ? change('ネットワークの口の設定を変える') : READ),
+    ethtool: (x) => (x.has('-s') ? change('ネットワークインターフェースの設定を変える') : READ),
     'nmcli general': (x) => (x.args.length > 1 || x.args[0] === 'logging' && x.args.length > 1 ? change('ネットワークの設定を変える') : READ),
     'nmcli networking': (x) => (/^(?:on|off)$/.test(x.args[0] || '') ? change('ネットワークを入れるか切る') : READ),
     'nmcli radio': (x) => (/^(?:on|off)$/.test(x.args[x.args.length - 1] || '') ? change('無線を入れるか切る') : READ),
@@ -467,7 +467,7 @@
     chronyc: (x) => (/^(?:tracking|sources|sourcestats|activity|clients|ntpdata|waitsync|serverstats|help)$/.test(x.args[0] || '') ? READ : /^(?:makestep|online|offline|burst|add|delete)$/.test(x.args[0] || '') ? change('時刻合わせの動きを変える') : maybe('打つ命令による')),
     pwck: (x) => (x.has('-r') ? READ : maybe('おかしい所があると、直すかを聞かれる')),
     grpck: (x) => (x.has('-r') ? READ : maybe('おかしい所があると、直すかを聞かれる')),
-    faillog: (x) => (x.has('-r', '-m', '-l') ? change('失敗した回数の記録や決まりを変える') : READ),
+    faillog: (x) => (x.has('-r', '-m', '-l') ? change('失敗した回数の記録やルールを変える') : READ),
     faillock: (x) => (x.has('--reset') ? change('失敗した記録を消す') : READ),
     login: () => maybe('ログインしたあとの操作による'),
     sg: (x) => (x.nested ? PASS : maybe('開いたシェルでする操作による')),
@@ -534,7 +534,7 @@
     ifup: (x) => (x.has('-n') ? READ : change()),
     ifdown: (x) => (x.has('-n') ? READ : change()),
     nmtui: () => maybe('画面での操作による'),
-    tc: (x) => (/^(?:|show|list|ls|get)$/.test(x.args[1] || '') ? READ : change('通信の速さや順番の決まりを変える')),
+    tc: (x) => (/^(?:|show|list|ls|get)$/.test(x.args[1] || '') ? READ : change('通信の速さや順番のルールを変える')),
     bridge: (x) => (/^(?:|show|list|ls|get)$/.test(x.args[1] || '') || x.args[0] === 'monitor' ? READ : change('ブリッジの設定を変える')),
     brctl: (x) => (/^show/.test(x.args[0] || '') ? READ : change('ブリッジの設定を変える')),
     'named-checkzone': (x) => toFile(x.has('-o') && writes(x.val('-o'), x.raw('-o'))),
@@ -561,9 +561,9 @@
     xgettext: (x) => (NOWHERE.test(x.raw('-o') || '') ? READ : change('訳の一覧のファイルを作る')),
     virsh: (x) => (x.has('-r') || /^(?:list|dominfo|domstate|dumpxml|domiflist|domblklist|domifaddr|nodeinfo|version|\w+-(?:list|info|dumpxml))$/.test(x.args[0] || '') ? READ : !x.args.length || x.args[0] === 'console' ? maybe('打つ命令による') : change('仮想マシンの状態や設定を変える')),
     semanage: () => maybe('操作による'),
-    ...Object.fromEntries(['port', 'fcontext', 'boolean', 'login', 'user', 'permissive'].map((n) => [`semanage ${n}`, (x) => (x.has('-l') || !(x.args.length || x.has('-D')) ? READ : change('SELinux の決まりを変える'))])),
-    auditctl: (x) => (x.has('-l', '-s') ? READ : change('監査の決まりを変える')),
-    audit2allow: (x) => (x.has('-M') ? change('決まりのファイルを作る') : READ),
+    ...Object.fromEntries(['port', 'fcontext', 'boolean', 'login', 'user', 'permissive'].map((n) => [`semanage ${n}`, (x) => (x.has('-l') || !(x.args.length || x.has('-D')) ? READ : change('SELinux のポリシーを変える'))])),
+    auditctl: (x) => (x.has('-l', '-s') ? READ : change('監査のルールを変える')),
+    audit2allow: (x) => (x.has('-M') ? change('ルールのファイルを作る') : READ),
     'fail2ban-client': (x) => (x.has('-t') || /^(?:status|ping|get|version)$/.test(x.args[0] || '') ? READ : change('締め出しの動きを変える')),
     entr: (x) => (x.nested ? PASS : maybe('動かすコマンドによる')),
 
@@ -653,7 +653,7 @@ return sedEffect(code);
     dd: (x) => toFile(x.has('of') && writes(x.val('of'), x.raw('of'))),
     fsck: (x) => (x.has('-N') ? READ : change('誤りがあれば、ファイルシステムを直す')),
     parted: (x) => { const op = x.args.slice(1).find((a) => /^(?:rm|mk|resize|set|name|toggle|type|disk_)/.test(a)); return op ? change('パーティションの情報を変える') : x.has('-l') || (x.args.length > 1 && x.args.slice(1).some((a) => /^(?:p|print|help|align-check|version)$/.test(a))) ? READ : maybe('操作による'); },
-    wipefs: (x) => (x.has('-n') || !x.has('-a', '-o') ? READ : change('ファイルシステムなどの印を消す')),
+    wipefs: (x) => (x.has('-n') || !x.has('-a', '-o') ? READ : change('ファイルシステムなどの署名（種類を見分ける情報）を消す')),
 
     // ---- パッケージ ----
     apt: () => maybe('操作による'),
@@ -714,7 +714,7 @@ return sedEffect(code);
 
     // ---- 開発 ----
     'git hash-object': (x) => (x.has('-w') ? change('ファイルの中身を Git に保存する') : READ),
-    'git update-index': () => change('次のコミットに入れるものの記録を変える'),
+    'git update-index': () => change('ステージの記録（インデックス）を変える'),
     'git symbolic-ref': (x) => (x.args.length > 1 || x.has('-d') ? change('名前が指す先を変える') : READ),
     'docker buildx bake': (x) => (x.has('--print') ? READ : change('イメージを作る')),
     'git branch': (x) => (x.has('-d', '-D', '-m', '-M', '-c', '-C', '-u', '-f', '--unset-upstream', '--edit-description') ? change(x.has('-d', '-D') ? 'ブランチを消す' : x.has('-c', '-C') ? 'ブランチを写す' : 'ブランチを変える') : x.args.length && !x.has('-l', '-a', '-r', '--merged', '--no-merged', '--contains', '--no-contains', '--points-at', '--show-current') ? change('ブランチを作る') : READ),

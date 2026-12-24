@@ -32,7 +32,7 @@
       -e --referer =URL | 前に見ていたページを {v} と伝える
       -x --proxy =プロキシ | プロキシ {v} を通す
       -m --max-time =秒数:num | 全体で {v} 秒を過ぎたらやめる
-      -w --write-out =形 | 終わったあとに、{v} の形で情報を表示する（%{http_code} は状態の番号）
+      -w --write-out =形式 | 終わったあとに、{v} の形式で情報を表示する（%{http_code} は状態の番号）
       -C --continue-at =位置 | {v} バイト目から続ける（- なら、続きの位置を自動で決める）
       -T --upload-file =ファイル:path | {v} を送る
       -G --get | -d のデータを URL の後ろに付けて GET で送る
@@ -89,8 +89,8 @@
     --ca-native | OS が持っている証明書も使う
     --crlfile =ファイル:path | 取り消された証明書の一覧を {v} から読む
     --cert-status | 証明書が取り消されていないかも確かめる
-    --cert-type =形 | 自分の証明書の形を {v} にする（PEM、DER、P12）
-    --key-type =形 | 自分の秘密鍵の形を {v} にする
+    --cert-type =形式 | 自分の証明書の形式を {v} にする（PEM、DER、P12）
+    --key-type =形式 | 自分の秘密鍵の形式を {v} にする
     --pass =パスワード | 秘密鍵のパスフレーズを {v} にする
     --pubkey =ファイル:path | SSH で使う公開鍵を {v} にする
     --hostpubsha256 =値 | SSH の相手の鍵が {v} と合うときだけつなぐ
@@ -156,13 +156,13 @@
     -Y --speed-limit =速さ:num | 1 秒に {v} バイトより遅いのが続いたら止める
     --parallel-max =数:num | 同時に {v} 個まで取る（-Z と使う）
     --parallel-immediate | つなぎ終わるのを待たずに、すぐ並べて取る
-    --interface =口 | ネットワークの口かアドレス {v} から送る
+    --interface =インターフェース | ネットワークインターフェースかアドレス {v} から送る
     --local-port =番号 | 自分の側のポートを {v} にする
     --connect-to =対応 | {v}（ホスト:ポート:別のホスト:ポート）のとおりに、つなぐ先を替える
     --unix-socket =場所:path | ネットワークではなく、Unix ドメインソケット {v} につなぐ
     --abstract-unix-socket =名前 | 名前だけの Unix ドメインソケット {v} につなぐ
     --dns-servers =アドレス | 名前を調べるのに、DNS サーバー {v} を使う
-    --dns-interface =口 | DNS の問い合わせを {v} から送る
+    --dns-interface =インターフェース | DNS の問い合わせを {v} から送る
     --doh-url =URL:url | 名前を、{v} の DNS over HTTPS で調べる
     --doh-insecure | DNS over HTTPS のサーバーの証明書を確かめない
     --happy-eyeballs-timeout-ms =ミリ秒:num | IPv6 を {v} ミリ秒待ってから、IPv4 も試す
@@ -213,7 +213,7 @@
       const url = x.join(x.args) || (x.passed ? '受け取った URL' : 'URL');
       const m = x.val('-X');
       const send = x.has('-d', '--data-raw', '--data-binary', '--data-urlencode', '--json', '-F', '-T');
-      const show = /^%\{http_code\}(?:\\n)?$/.test(x.raw('-w')) ? '。HTTP の状態コード（200 など）を表示する' : x.val('-w') ? `。終わったあとに ${x.val('-w')} の形で情報を表示する` : '';
+      const show = /^%\{http_code\}(?:\\n)?$/.test(x.raw('-w')) ? '。HTTP の状態コード（200 など）を表示する' : x.val('-w') ? `。終わったあとに ${x.val('-w')} の形式で情報を表示する` : '';
       const head = !x.has('-D') ? '' : x.raw('-D') === '-' ? '。受け取ったヘッダーは、標準出力に出す' : x.raw('-D') === '/dev/null' ? '' : `。受け取ったヘッダーは ${x.val('-D')} に書き込む`;
       const none = x.raw('-o') === '/dev/null';
       const to = none ? '捨てる' : x.val('-o') ? `${x.val('-o')} に保存する` : x.has('-O') ? 'URL と同じ名前のファイルに保存する' : '';
@@ -342,7 +342,7 @@
     --secure-protocol =版 | TLS の版を {v} にする
     --https-only | HTTPS のリンクだけをたどる
     --no-hsts | HTTPS だけでつなぐ相手の記録を使わない
-    --progress =形{bar:横に伸びる線;dot:点} | 進み具合を「{v}」で表示する
+    --progress =形式{bar:横に伸びる線;dot:点} | 進み具合を「{v}」で表示する
     --report-speed =単位 | 速さを {v} の単位で表示する
     --config =ファイル:path | 設定を {v} から読む
     --rejected-log =ファイル:path | 取らなかった URL の記録を {v} に書き込む
@@ -356,8 +356,8 @@
     --no-iri | 日本語などを含む URL の変換をしない
     --local-encoding =文字コード | URL などの文字コードを {v} とみなす
     --remote-encoding =文字コード | サーバーの側の文字コードを {v} とみなす
-    --warc-file =名前 | 取ったものを、保存用の形（WARC）で {v} にも残す
-    --strict-comments | HTML のコメントを、決まりどおりに厳しく読む
+    --warc-file =名前 | 取ったものを、保存用の形式（WARC）で {v} にも残す
+    --strict-comments | HTML のコメントを、仕様どおりに厳しく読む
     --xattr | 元の URL などを、保存したファイルの属性に記録する
     `,
     say: (x) => {
@@ -410,8 +410,8 @@
       -W =ホスト:ポート | 標準入力と標準出力を、つないだ先から {v} へつなぐ
     -M | あとからの接続が使い回せる、親の接続にする
     -O =命令{check:動いているか調べる;forward:転送を加える;cancel:転送をやめる;exit:終わらせる;stop:新しい使い回しを断る} | 使い回している接続に「{v}」の命令を送る
-    -S =場所:path | 使い回す接続の受け口を {v} にする
-    -B =口 | つなぐときに、ネットワークの口 {v} を使う
+    -S =場所:path | 使い回す接続のソケットを {v} にする
+    -B =インターフェース | つなぐときに、ネットワークインターフェース {v} を使う
     -b =アドレス | つなぐときに、自分の側のアドレスとして {v} を使う
     -e =文字 | 接続を操作するときの、始まりの文字を ~ の代わりに {v} にする（none なら使わない）
     -I =ファイル:path | IC カードなどの鍵を、{v} を通して使う
@@ -421,7 +421,7 @@
     -P =名前 | 設定で使う目印を {v} にする
     -Q =種類 | 使える方式の一覧を表示する（{v} は cipher、mac、kex、key など）
     -s | コマンドの代わりに、相手の決まったサービス（sftp など）を使う
-    -w =番号 | 仮想のネットワークの口（tun）{v} をつなぐ
+    -w =番号 | 仮想のネットワークインターフェース（tun）{v} をつなぐ
     -x | 相手の画面（X11）の転送をしない
     -y | 記録を、システムのログに出す
     -V | 版を表示する
@@ -476,7 +476,7 @@
       -y | 秘密鍵から、公開鍵を作って表示する
       -F =ホスト | known_hosts から、{v} の鍵を探す
       -q | 表示を減らす
-      -m =形 | 鍵のファイルの形を {v} にする
+      -m =形式 | 鍵のファイルの形式を {v} にする
       -E =方式 | 指紋の計算の方式を {v} にする
     `,
     say: (x) => (x.has('-R') ? `known_hosts に記録した、${x.val('-R')} の鍵を消す` : x.has('-F') ? `known_hosts に記録した、${x.val('-F')} の鍵を探して表示する` : x.has('-l') ? `${x.val('-f') || '鍵'} の指紋を表示する` : x.has('-p') ? `${x.val('-f') || '秘密鍵'} のパスフレーズを変える` : x.has('-y') ? '秘密鍵から、公開鍵を作って表示する' : x.has('-t') || x.has('-f') ? `ssh で使う${x.has('-t') ? ` ${x.val('-t')} の` : ''}鍵の組（秘密鍵と公開鍵）を${x.has('-f') ? ` ${x.val('-f')} に` : ''}作る` : null),
@@ -546,7 +546,7 @@
     -B --block-size =大きさ | 違いを調べるかたまりを {v} バイトにする
     -C --cvs-exclude | .git や *.o など、ふつう写さないものを除く
     -E --executability | 実行できるかの権限だけを引き継ぐ
-    -F | それぞれのディレクトリの .rsync-filter に書いた決まりを使う
+    -F | それぞれのディレクトリの .rsync-filter に書いたルールを使う
     -I --ignore-times | 日時と大きさが同じでも、すべて調べ直す
     -J --omit-link-times | シンボリックリンクの日時を引き継がない
     -K --keep-dirlinks | 写す先で、ディレクトリを指すシンボリックリンクをディレクトリとして扱う
@@ -557,7 +557,7 @@
     -T --temp-dir =場所:path | 途中のファイルを {v} に置く
     -U --atimes | 読んだ日時も引き継ぐ
     -d --dirs --old-dirs | ディレクトリの中には入らずに、ディレクトリそのものを写す
-    -f --filter =決まり | 写すものと除くものの決まり {v} を加える
+    -f --filter =ルール | 写すものと除くもののルール {v} を加える
     -m --prune-empty-dirs | 空になるディレクトリを作らない
     -s --secluded-args --protect-args | 名前の空白や * を、相手のシェルに解釈させない
     -y --fuzzy | 写す先に同じファイルがないとき、似たファイルを元にして送る量を減らす
@@ -592,9 +592,9 @@
     --super | 管理者でなくても、所有者などを引き継ごうとする
     --fake-super | 所有者などを、拡張した属性に記録しておく
     --list-only | 写さずに、ファイルの一覧を表示する
-    --out-format =形 | 写したものを {v} の形で表示する
+    --out-format =形式 | 写したものを {v} の形式で表示する
     --log-file =ファイル:path | 記録を {v} に書き込む
-    --log-file-format =形 | 記録の形を {v} にする
+    --log-file-format =形式 | 記録の形式を {v} にする
     --no-motd | 相手のサーバーの案内を表示しない
     --password-file =ファイル:path | rsync のサーバーのパスワードを {v} から読む
     --timeout =秒数:num | {v} 秒やり取りがなければ、あきらめる
@@ -655,7 +655,7 @@
       -s =大きさ:num | {v} バイトのデータを送る
       -n | アドレスを名前に変えない
       -q | 最後のまとめだけを表示する
-      -I =送る口 | ネットワークの口（またはアドレス）{v} から送る
+      -I =送るインターフェース | ネットワークインターフェース（またはアドレス）{v} から送る
       -M =方式{do:分けない（経路が狭ければ送らない）;want:分けてもよい（手元で調べる）;dont:分けてもよい} | パケットを分けるかを {v} にする
       -t =数:num | 通れる機器の数（TTL）を {v} にする
       -D | 日時も表示する
@@ -680,7 +680,7 @@
       -s -stats -statistics | 送った量などの統計も表示する
       -d -details | 詳しく表示する
       -o -oneline | 1 つを 1 行で表示する
-      -j -json | JSON の形で表示する
+      -j -json | JSON 形式で表示する
       -p -pretty | JSON などを読みやすい形にする
       -n -netns =名前 | ネットワークの名前空間 {v} の中で行う
       -b -batch =ファイル:path | {v} に書いた操作を、順にする
@@ -690,10 +690,10 @@
     `,
     subs: {
       'address addr a ad': { sum: 'IP アドレス', restWords: true, args: '操作? その他*', verbs: { show: '表示する', list: '表示する', add: '加える', del: '消す', delete: '消す', flush: 'すべて消す', replace: '置き換える' } },
-      'link l li': { sum: 'ネットワークの口（インターフェース）', restWords: true, args: '操作? その他*', verbs: { show: '表示する', list: '表示する', set: '設定を変える', add: '加える', delete: '消す', del: '消す' } },
+      'link l li': { sum: 'ネットワークインターフェース（eth0 など、通信の出入り口）', restWords: true, args: '操作? その他*', verbs: { show: '表示する', list: '表示する', set: '設定を変える', add: '加える', delete: '消す', del: '消す' } },
       'route r ro': { sum: '経路（どこへ送るか）', restWords: true, args: '操作? その他*', verbs: { show: '表示する', list: '表示する', add: '加える', del: '消す', delete: '消す', get: '調べる', flush: 'すべて消す', replace: '置き換える' } },
       'neighbour neighbor neigh n': { sum: '近くのマシンの IP アドレスと MAC アドレスの対応', restWords: true, args: '操作? その他*', verbs: { show: '表示する', list: '表示する', flush: 'すべて消す', add: '加える', del: '消す', delete: '消す' } },
-      'rule ru': { sum: '経路を選ぶ決まり', restWords: true, args: '操作? その他*', verbs: { show: '表示する', list: '表示する', add: '加える', del: '消す', delete: '消す' } },
+      'rule ru': { sum: '経路を選ぶルール', restWords: true, args: '操作? その他*', verbs: { show: '表示する', list: '表示する', add: '加える', del: '消す', delete: '消す' } },
       netns: { sum: 'ネットワークの名前空間', restWords: true, nest: (x) => (x.args[0] === 'exec' ? 2 : undefined), args: '操作? その他*', verbs: { list: '表示する', add: '作る', delete: '消す', del: '消す', exec: '中でコマンドを実行する' } },
       monitor: { sum: 'ネットワークの設定の変化', restWords: true, args: 'その他*', verbs: {}, base: '表示し続ける' },
     },
@@ -702,7 +702,7 @@
       if (x.nested) return `ネットワークの名前空間 ${x.arg(1)} の中で、次のコマンドを実行する`;
       const v = x.sub.verbs[x.rawArg(0)];
       const rest = x.args.slice(v ? 1 : 0);
-      // よく使う形は、口やアドレスを文に入れる
+      // よく使う形は、インターフェースやアドレスを文に入れる
       const op = x.rawArg(0);
       const raw = x.texts.slice(1).map((w) => w.value);
       const after = (/** @type {string} */ k) => { const i = raw.indexOf(k); return i >= 0 && rest[i + 1] ? rest[i + 1] : ''; };
@@ -710,20 +710,20 @@
       if (x.sub.name === 'link' && op === 'set') {
         const at = raw[0] === 'dev' ? 1 : 0;
         const list = raw.slice(at + 1);
-        const name = `ネットワークの口 ${rest[at] || ''}`;
+        const name = `ネットワークインターフェース ${rest[at] || ''}`;
         if (list.length === 1 && list[0] === 'up') return `${name} を使えるようにする（up）`;
         if (list.length === 1 && list[0] === 'down') return `${name} を使えないようにする（down）`;
         if (list.length === 2 && list[0] === 'mtu') return `${name} で 1 回に送れる大きさ（MTU）を ${rest[at + 2]} バイトにする`;
         if (rest.length > at + 1) return `${name} の設定を変える（${rest.slice(at + 1).join(' ')}）`;
       }
-      if (x.sub.name === 'address' && /^(?:add|del|delete)$/.test(op) && dev && raw.length === 3 && raw[1] === 'dev') return `ネットワークの口 ${dev} ${op === 'add' ? 'に、IP アドレス' : 'から、IP アドレス'} ${rest[0]} を${op === 'add' ? '加える' : '外す'}`;
-      if (x.sub.name === 'address' && op === 'flush' && dev && raw.length === 2) return `ネットワークの口 ${dev} の IP アドレスを、すべて外す`;
-      if (/^(?:address|link)$/.test(x.sub.name) && /^(?:show|list)$/.test(op) && raw.length && raw.length <= 2 && (raw.length === 1 || dev)) return `ネットワークの口 ${dev || rest[0]} の${x.sub.name === 'address' ? ' IP アドレス' : '状態'}を表示する`;
+      if (x.sub.name === 'address' && /^(?:add|del|delete)$/.test(op) && dev && raw.length === 3 && raw[1] === 'dev') return `ネットワークインターフェース ${dev} ${op === 'add' ? 'に、IP アドレス' : 'から、IP アドレス'} ${rest[0]} を${op === 'add' ? '加える' : '外す'}`;
+      if (x.sub.name === 'address' && op === 'flush' && dev && raw.length === 2) return `ネットワークインターフェース ${dev} の IP アドレスを、すべて外す`;
+      if (/^(?:address|link)$/.test(x.sub.name) && /^(?:show|list)$/.test(op) && raw.length && raw.length <= 2 && (raw.length === 1 || dev)) return `ネットワークインターフェース ${dev || rest[0]} の${x.sub.name === 'address' ? ' IP アドレス' : '状態'}を表示する`;
       if (x.sub.name === 'route' && /^(?:add|replace|del|delete)$/.test(op) && raw.length) {
         const via = after('via');
         const known = raw.length === 1 + (via ? 2 : 0) + (dev ? 2 : 0);
         const to = raw[0] === 'default' ? 'ほかに合うものがない宛先（default）' : `宛先 ${rest[0]}`;
-        const how = via && dev ? `${via} を通し、ネットワークの口 ${dev} から送る` : via ? `${via} を通す` : dev ? `ネットワークの口 ${dev} から送る` : '';
+        const how = via && dev ? `${via} を通し、ネットワークインターフェース ${dev} から送る` : via ? `${via} を通す` : dev ? `ネットワークインターフェース ${dev} から送る` : '';
         if (known && /^del/.test(op)) return `${to} への経路${how ? `（${how}もの）` : ''}を消す`;
         if (known && how) return `${to} への通信は、${how}ようにする`.replace('通すように', '通るように');
       }
@@ -770,7 +770,7 @@
       * -p --program | 使っているプロセスも表示する
       * -a --all | 待ち受けているものも、つながっているものも表示する
       * -r --route | 経路の一覧を表示する
-      -i --interfaces | ネットワークの口ごとの統計を表示する
+      -i --interfaces | ネットワークインターフェースごとの統計を表示する
       -s --statistics | 統計を表示する
       -e --extend | 詳しい情報も表示する
       -c --continuous | 1 秒ごとに表示し続ける
@@ -778,12 +778,12 @@
     say: (x) => {
       const old = '（古いコマンド。今は ss や ip を使う）';
       if (x.has('-r')) return `通信の経路の一覧を表示する${old}`;
-      if (x.has('-i') || x.has('-s')) return `${x.has('-i') ? 'ネットワークの口' : 'プロトコル（TCP など）'}ごとの統計を表示する${old}`;
+      if (x.has('-i') || x.has('-s')) return `${x.has('-i') ? 'ネットワークインターフェース' : 'プロトコル（TCP など）'}ごとの統計を表示する${old}`;
       const p = [x.has('-t') && 'TCP', x.has('-u') && 'UDP'].filter(Boolean).join(' と ');
       return `${p ? `${p} の` : 'ネットワークの'}${x.has('-l') ? '、待ち受けているポート' : x.has('-a') ? '接続と、待ち受けているポート' : 'つながっている接続'}を表示する${x.has('-p') ? '。使っているプロセスも表示する' : ''}${old}`;
     },
   });
-  add('ifconfig', { cat: 'net', sum: 'ネットワークの口の設定を表示する。または、変える（古いコマンド。今は ip を使う）', args: '口? 設定*', say: (x) => { const a = x.args.map((_, k) => x.rawArg(k)); if (a.length < 2) return a.length ? `ネットワークの口 ${x.arg(0)} の設定を表示する` : null; const out = []; for (let k = 1; k < a.length; k++) { const w = a[k]; if (w === 'up') out.push('使えるようにする'); else if (w === 'down') out.push('止める'); else if (w === 'mtu') out.push(`1 回に送る大きさ（MTU）を ${x.arg(++k)} にする`); else if (w === 'netmask') out.push(`ネットマスクを ${x.arg(++k)} にする`); else if (w === 'broadcast') out.push(`ブロードキャストのアドレスを ${x.arg(++k)} にする`); else if (w === 'add') out.push(`IPv6 のアドレス ${x.arg(++k)} を加える`); else if (w === 'del') out.push(`IPv6 のアドレス ${x.arg(++k)} を外す`); else if (w === 'hw') { out.push(`MAC アドレスを ${x.arg(k + 2)} に変える`); k += 2; } else if (w === 'promisc') out.push('流れてくる通信をすべて受け取るようにする'); else if (w === '-promisc') out.push('自分あての通信だけを受け取るようにする'); else if (/^[\d.]+(?:\/\d+)?$|^\$/.test(w)) out.push(`IP アドレスを ${x.arg(k)} にする`); else return null; } if (out.includes(undefined)) return null; const plain = out.length === 1 && /^(?:使える|止める)/.test(out[0]); return `ネットワークの口 ${x.arg(0)} ${plain ? 'を' : 'の'}${out.map((t, k) => (k < out.length - 1 ? t.replace(/にする$/, 'にし').replace(/加える$/, '加え').replace(/外す$/, '外し').replace(/変える$/, '変え').replace(/止める$/, '止め') : t)).join('、')}`; }, opts: '* -a | 止まっているものも表示する\n-s | 短い形で表示する' });
+  add('ifconfig', { cat: 'net', sum: 'ネットワークインターフェースの設定を表示する。または、変える（古いコマンド。今は ip を使う）', args: 'インターフェース? 設定*', say: (x) => { const a = x.args.map((_, k) => x.rawArg(k)); if (a.length < 2) return a.length ? `ネットワークインターフェース ${x.arg(0)} の設定を表示する` : null; const out = []; for (let k = 1; k < a.length; k++) { const w = a[k]; if (w === 'up') out.push('使えるようにする'); else if (w === 'down') out.push('止める'); else if (w === 'mtu') out.push(`1 回に送る大きさ（MTU）を ${x.arg(++k)} にする`); else if (w === 'netmask') out.push(`ネットマスクを ${x.arg(++k)} にする`); else if (w === 'broadcast') out.push(`ブロードキャストのアドレスを ${x.arg(++k)} にする`); else if (w === 'add') out.push(`IPv6 のアドレス ${x.arg(++k)} を加える`); else if (w === 'del') out.push(`IPv6 のアドレス ${x.arg(++k)} を外す`); else if (w === 'hw') { out.push(`MAC アドレスを ${x.arg(k + 2)} に変える`); k += 2; } else if (w === 'promisc') out.push('流れてくる通信をすべて受け取るようにする'); else if (w === '-promisc') out.push('自分あての通信だけを受け取るようにする'); else if (/^[\d.]+(?:\/\d+)?$|^\$/.test(w)) out.push(`IP アドレスを ${x.arg(k)} にする`); else return null; } if (out.includes(undefined)) return null; const plain = out.length === 1 && /^(?:使える|止める)/.test(out[0]); return `ネットワークインターフェース ${x.arg(0)} ${plain ? 'を' : 'の'}${out.map((t, k) => (k < out.length - 1 ? t.replace(/にする$/, 'にし').replace(/加える$/, '加え').replace(/外す$/, '外し').replace(/変える$/, '変え').replace(/止める$/, '止め') : t)).join('、')}`; }, opts: '* -a | 止まっているものも表示する\n-s | 短い形で表示する' });
   add('dig', {
     cat: 'net',
     sum: 'DNS に問い合わせて、名前や IP アドレスを調べる',
@@ -835,13 +835,13 @@
   add('tcpdump', {
     longNames: true,
     modes: '-L -J -d',
-    say: (x) => (x.has('-r') ? `${x.val('-r')} に保存したパケット` : `${x.has('-i') ? `${x.raw('-i') === 'any' ? 'すべての口' : x.val('-i')} を` : ''}流れているパケット`) + (x.args.length ? `のうち、${x.code(x.texts.map((w) => w.value).join(' '))} に合うもの` : '') + (x.has('-w') ? `を ${x.val('-w')} に保存する` : 'を表示する') + (x.has('-c') ? `（${x.val('-c')} 個で終わる）` : '') + (x.has('-r') ? '' : '（管理者の権限が要る）'),
+    say: (x) => (x.has('-r') ? `${x.val('-r')} に保存したパケット` : `${x.has('-i') ? `${x.raw('-i') === 'any' ? 'すべてのインターフェース' : x.val('-i')} を` : ''}流れているパケット`) + (x.args.length ? `のうち、${x.code(x.texts.map((w) => w.value).join(' '))} に合うもの` : '') + (x.has('-w') ? `を ${x.val('-w')} に保存する` : 'を表示する') + (x.has('-c') ? `（${x.val('-c')} 個で終わる）` : '') + (x.has('-r') ? '' : '（管理者の権限が要る）'),
     cat: 'net',
     sum: '流れているパケットを表示する（管理者の権限が要る）',
     args: '条件:raw*',
     man: 'tcpdump',
     opts: `
-      * -i --interface =口 | ネットワークの口 {v} を見る（any ならすべて）
+      * -i --interface =インターフェース | ネットワークインターフェース {v} を見る（any ならすべて）
       * -n | アドレスやポートを名前に変えない
       * -c =数:num | {v} 個受け取ったら終わる
       * -w =ファイル:path | 表示する代わりに、{v} に書き込む
@@ -853,7 +853,7 @@
       -s --snapshot-length =大きさ:num | 1 つのパケットから {v} バイトまで取る
       -q | 短く表示する
       -t | 時刻を表示しない
-      -D --list-interfaces | 見られるネットワークの口の一覧を表示する
+      -D --list-interfaces | 見られるネットワークインターフェースの一覧を表示する
       -l | 1 行ごとに出力する
       -C =大きさ | ファイルが {v}（およそ 100 万バイト単位）を超えたら、次のファイルに書く
       -W =数:num | -C などで作るファイルを {v} 個までにする
@@ -862,7 +862,7 @@
     -B --buffer-size =大きさ:num | ためておく場所を {v} KB にする
     --count | 中身の代わりに、数だけを表示する（-r と使う）
     -Q --direction =向き{in:入ってくるもの;out:出ていくもの;inout:両方} | 向きが「{v}」のパケットを対象にする
-    -K --dont-verify-checksums | 壊れていないかの印を確かめない
+    -K --dont-verify-checksums | 壊れていないかを確かめる値（チェックサム）を確かめない
     --immediate-mode | ためずに、届いたらすぐに表示する
     -y --linktype =種類 | 通信の種類を {v} とする
     -L --list-data-link-types | 使える通信の種類の一覧を表示する
@@ -903,18 +903,18 @@
     if (!act) return null;
     const at = (/** @type {string} */ name) => x.args.findIndex((_, k) => x.rawArg(k) === name);
     const to = x.args.findIndex((_, k) => k > 0 && !/^(?:-net|-host|default|gw|dev|netmask|metric)$/.test(x.rawArg(k)) && !/^(?:gw|dev|netmask|metric)$/.test(x.rawArg(k - 1)));
-    const dest = at('default') > 0 ? 'ほかに決まりのない宛先' : to > 0 ? `宛先 ${x.arg(to)} ` : '';
+    const dest = at('default') > 0 ? 'ほかにルールのない宛先' : to > 0 ? `宛先 ${x.arg(to)} ` : '';
     const gw = at('gw') > 0 ? `${x.arg(at('gw') + 1)} を通す` : '';
     return `${dest ? `${dest}への通信の経路を` : '通信の経路を'}${act}${gw ? `（${gw}）` : ''}`;
   };
   add('route', { cat: 'net', sum: '通信の経路の一覧を表示する。または、変える（古いコマンド。今は ip route を使う）', args: '操作? 設定*', opts: '* -n --numeric | 名前に直さず、数字のアドレスで表示する\n-e --extend | netstat と同じ形で表示する\n-v --verbose | 詳しい情報を表示する\n-V --version | 版を表示する', say: (x) => (x.args.length ? ROUTE(x) : `通信の経路の一覧を表示する${x.has('-n') ? '（数字のアドレスで）' : ''}`) });
   add('hostname', { cat: 'net', sum: 'このマシンの名前を表示する。または、変える', args: '新しい名前?', opts: '* -I --all-ip-addresses | このマシンの IP アドレスをすべて表示する\n* -f --fqdn --long | ドメインまで含めた名前を表示する\n-s --short | 最初の . までの短い名前を表示する\n-d --domain | ドメインの名前を表示する\n-i --ip-address | ホスト名に当たる IP アドレスを表示する', say: (x) => (x.arg(0) ? `このマシンの名前を ${x.arg(0)} に変える` : x.has('-I') ? 'このマシンの IP アドレスをすべて表示する' : 'このマシンの名前を表示する') });
   add('hostnamectl', { say: (x) => (x.rawArg(0) === 'set-hostname' || x.rawArg(0) === 'hostname' ? (x.args.length > 1 ? `このマシンの名前を ${x.arg(1)} に変える` : 'このマシンの名前を表示する') : !x.args.length || x.rawArg(0) === 'status' ? 'このマシンの名前や OS などの情報を表示する' : null), cat: 'net', sum: 'このマシンの名前などを表示する。または、変える', args: '操作? 名前?', opts: '--static | 固定の名前を対象にする\n--pretty | 表示用の名前（空白や記号も使える）を対象にする\n--transient | 一時的な名前を対象にする' });
-  add('ufw', { cat: 'net', noman: true, sum: 'ファイアウォール（通信を通すか止めるかの設定）を操作する', args: '操作 その他*', opts: '--dry-run | 実際には変えずに、変わる所を表示する\n--force | 確かめずに進める', say: (x) => ({ status: 'ファイアウォールの設定を表示する', enable: 'ファイアウォールを働かせる', disable: 'ファイアウォールを止める', reload: 'ファイアウォールの設定を読み直す', allow: `${x.args.slice(1).join(' ')} の通信を通す`, deny: `${x.args.slice(1).join(' ')} の通信を止める`, reject: `${x.args.slice(1).join(' ')} の通信を断る（相手に知らせる）`, limit: `${x.args.slice(1).join(' ')} の通信を通す。ただし、短い間に何度もつないでくる相手は止める`, delete: `ルール ${x.args.slice(1).join(' ')} を消す`, reset: 'ルールをすべて消して、ファイアウォールを止める（入れたばかりの状態に戻す）', default: `ルールに当てはまらないとき、${{ incoming: '外から入る', outgoing: '外へ出る', routed: 'このマシンを通り抜ける' }[x.rawArg(2)] || '外から入る'}通信を、${{ allow: '通す', deny: '止める', reject: '断る（相手に知らせる）' }[x.rawArg(1)] || `${x.arg(1)} にする`}` }[x.rawArg(0)] || null) });
+  add('ufw', { cat: 'net', noman: true, sum: 'ファイアウォール（通信を通すか止めるかの設定）のルールを、加えたり消したりする', args: '操作 その他*', opts: '--dry-run | 実際には変えずに、変わる所を表示する\n--force | 確かめずに進める', say: (x) => ({ status: 'ファイアウォールの設定を表示する', enable: 'ファイアウォールを有効にする', disable: 'ファイアウォールを止める', reload: 'ファイアウォールの設定を読み直す', allow: `${x.args.slice(1).join(' ')} の通信を通す`, deny: `${x.args.slice(1).join(' ')} の通信を止める`, reject: `${x.args.slice(1).join(' ')} の通信を断る（相手に知らせる）`, limit: `${x.args.slice(1).join(' ')} の通信を通す。ただし、短い間に何度もつないでくる相手は止める`, delete: `ルール ${x.args.slice(1).join(' ')} を消す`, reset: 'ルールをすべて消して、ファイアウォールを止める（入れたばかりの状態に戻す）', default: `ルールに当てはまらないとき、${{ incoming: '外から入る', outgoing: '外へ出る', routed: 'このマシンを通り抜ける' }[x.rawArg(2)] || '外から入る'}通信を、${{ allow: '通す', deny: '止める', reject: '断る（相手に知らせる）' }[x.rawArg(1)] || `${x.arg(1)} にする`}` }[x.rawArg(0)] || null) });
   add('firewall-cmd', { modes: '--list-all --add-port --add-service --remove-port --remove-service --reload --state --list-ports --list-services --get-active-zones --get-default-zone --add-rich-rule --add-source --complete-reload --runtime-to-permanent --check-config --reset-to-defaults --set-default-zone --get-zones --get-services --get-zone-of-interface --get-zone-of-source --list-all-zones --list-interfaces --list-sources --list-rich-rules --list-forward-ports --list-protocols --list-source-ports --list-icmp-blocks --info-zone --info-service --new-zone --delete-zone --new-service --delete-service --add-interface --change-interface --remove-interface --query-interface --change-source --remove-source --query-source --query-port --query-service --remove-rich-rule --query-rich-rule --add-forward-port --remove-forward-port --query-forward-port --add-masquerade --remove-masquerade --query-masquerade --add-protocol --remove-protocol --add-icmp-block --remove-icmp-block --get-icmptypes --get-log-denied --set-log-denied --panic-on --panic-off --query-panic',
    also: '--permanent --zone --service --timeout',
     cat: 'net',
-    sum: 'RHEL などのファイアウォール（通信を通すか止めるかの設定）を操作する',
+    sum: 'RHEL などのファイアウォール（通信を通すか止めるかの設定）を、調べたり変えたりする',
     args: '',
     opts: `
       * --list-all | 今の設定をすべて表示する
@@ -930,7 +930,7 @@
       --list-services | 通しているサービスの一覧を表示する
       --get-active-zones | 使っているゾーンを表示する
       --get-default-zone | はじめに使うゾーンを表示する
-      --add-rich-rule =決まり | 細かい決まり {v} を加える
+      --add-rich-rule =ルール | 細かいルール {v} を加える
       --add-source =アドレス | {v} からの通信をこのゾーンで扱う
       --timeout =時間 | 加えた設定を {v} で取り消す
     -q --quiet | 結果の知らせを表示しない
@@ -988,24 +988,24 @@
     `,
   });
   const IPT = `
-      * -A --append =チェーン | チェーン {v} の最後に、決まりを加える
-      * -I --insert =チェーン | チェーン {v} の最初（または、続けて書いた番号の所）に、決まりを入れる
-      * -D --delete =チェーン | チェーン {v} から、決まりを消す
-      * -L --list | 決まりの一覧を表示する
-      * -F --flush | 決まりをすべて消す
+      * -A --append =チェーン | チェーン {v} の最後に、ルールを加える
+      * -I --insert =チェーン | チェーン {v} の最初（または、続けて書いた番号の所）に、ルールを入れる
+      * -D --delete =チェーン | チェーン {v} から、ルールを消す
+      * -L --list | ルールの一覧を表示する
+      * -F --flush | ルールをすべて消す
       * -p --protocol =種類 | 種類（tcp、udp など）が {v} のものを対象にする
       * -s --source =アドレス | {v} からのものを対象にする
       * -d --destination =アドレス | {v} へのものを対象にする
       * -j --jump =動作{ACCEPT:通す;DROP:返事をせずに捨てる;REJECT:断ったことを知らせて捨てる;LOG:記録する;MASQUERADE:送り元を自分のアドレスに変える;DNAT:送り先を変える;SNAT:送り元を変える} | 合ったものを {v} する
       * -n --numeric | アドレスやポートを名前に変えない
-      -i --in-interface =口 | {v} から入るものを対象にする
-      -o --out-interface =口 | {v} から出るものを対象にする
+      -i --in-interface =インターフェース | {v} から入るものを対象にする
+      -o --out-interface =インターフェース | {v} から出るものを対象にする
       -t --table =表 | 表 {v} を対象にする
-      -P --policy =チェーン | チェーン {v} の、どの決まりにも合わないときの動作を決める
+      -P --policy =チェーン | チェーン {v} の、どのルールにも合わないときの動作を決める
       -v --verbose | 詳しく表示する
-      -S --list-rules | 決まりをコマンドの形で表示する
+      -S --list-rules | ルールをコマンドの形式で表示する
       -m --match =機能 | 機能 {v} を使って、細かい条件を書けるようにする
-      --line-numbers | 決まりの番号も表示する
+      --line-numbers | ルールの番号も表示する
       -N --new-chain =名前 | チェーン {v} を作る
       -X --delete-chain | 空のチェーンを消す
       -Z --zero | 数えた量を 0 に戻す
@@ -1014,18 +1014,18 @@
   const ruleSay = (/** @type {any} */ x) => {
     const CH = { INPUT: 'このマシンに入る通信', OUTPUT: 'このマシンから出る通信', FORWARD: 'このマシンを通り抜ける通信' };
     const ACT = { ACCEPT: '通す', DROP: '返事をせずに捨てる', REJECT: '断ったことを知らせて捨てる', LOG: '記録する' };
-    if (x.has('-L', '-S')) return `ファイアウォールの決まりの一覧を表示する`;
-    const table = x.has('-t') && x.raw('-t') !== 'filter' ? `${x.raw('-t') === 'nat' ? '送り先や送り元を書き換える決まり（nat の表）' : `${x.val('-t')} の表`}の` : '';
-    if (x.has('-F')) return `${x.val('-F') ? `チェーン ${x.val('-F')} の` : ''}${table ? table.replace(/の$/, '') : 'ファイアウォールの決まり'}を、すべて消す`;
-    if (x.has('-Z')) return '決まりごとの、通った数の記録を 0 に戻す';
-    if (x.has('-N')) return `${table}決まりをまとめるチェーン ${x.val('-N')} を作る`;
+    if (x.has('-L', '-S')) return `ファイアウォールのルールの一覧を表示する`;
+    const table = x.has('-t') && x.raw('-t') !== 'filter' ? `${x.raw('-t') === 'nat' ? '送り先や送り元を書き換えるルール（nat の表）' : `${x.val('-t')} の表`}の` : '';
+    if (x.has('-F')) return `${x.val('-F') ? `チェーン ${x.val('-F')} の` : ''}${table ? table.replace(/の$/, '') : 'ファイアウォールのルール'}を、すべて消す`;
+    if (x.has('-Z')) return 'ルールごとの、通った数の記録を 0 に戻す';
+    if (x.has('-N')) return `${table}ルールをまとめるチェーン ${x.val('-N')} を作る`;
     if (x.has('-X')) return x.args.length || x.val('-X') ? `${table}空のチェーン ${x.val('-X') || x.arg(0)} を消す` : `${table}自分で作った空のチェーンを、すべて消す`;
     if (table) {
       const nat = { MASQUERADE: '送り元を、このマシンのアドレスに書き換える', SNAT: `送り元を ${x.val('--to-source') || '指定したもの'} に書き換える`, DNAT: `送り先を ${x.val('--to-destination') || '指定したもの'} に書き換える`, REDIRECT: `このマシンの${x.has('--to-ports') ? `ポート ${x.val('--to-ports')}` : '別のポート'} に送る` }[x.raw('-j')];
       const how = ['-A', '-I'].find((k) => x.has(k));
-      return nat && how ? `${x.has('-o') ? `${x.val('-o')} から出る通信の` : x.has('-i') ? `${x.val('-i')} から入る通信の` : '通信の'}${nat}（決まりを、nat の表の ${x.val(how)} の${how === '-A' ? '最後に加える' : '最初に入れる'}）` : null;
+      return nat && how ? `${x.has('-o') ? `${x.val('-o')} から出る通信の` : x.has('-i') ? `${x.val('-i')} から入る通信の` : '通信の'}${nat}（ルールを、nat の表の ${x.val(how)} の${how === '-A' ? '最後に加える' : '最初に入れる'}）` : null;
     }
-    if (x.has('-P')) { const act = ACT[x.rawArg(0)]; const ch = CH[x.raw('-P')]; return act && ch ? `${ch}のうち、どの決まりにも合わないものを${act}` : null; }
+    if (x.has('-P')) { const act = ACT[x.rawArg(0)]; const ch = CH[x.raw('-P')]; return act && ch ? `${ch}のうち、どのルールにも合わないものを${act}` : null; }
     const op = ['-A', '-I', '-D'].find((k) => x.has(k));
     const ch = op && CH[x.raw(op)];
     const act = ACT[x.raw('-j')];
@@ -1037,15 +1037,15 @@
     const more = [state && (/^(?:ESTABLISHED|RELATED)(?:,(?:ESTABLISHED|RELATED))?$/.test(state) ? `すでに始まっているやり取りの続き（${state}）` : `接続の状態が ${x.code(state)}`), x.has('-i') && (x.raw('-i') === 'lo' ? 'このマシンの中だけの通信（lo）' : `${x.val('-i')} から入るもの`), x.has('-o') && (x.raw('-o') === 'lo' ? 'このマシンの中だけの通信（lo）' : `${x.val('-o')} から出るもの`)].filter(Boolean);
     const main = from || port ? what : ch;
     const text = more.length ? `${main}${from || port ? '（' : 'のうち、'}${more.join('で、')}${from || port ? '）' : ''}${state && !/続き/.test(more[0]) && !(from || port) && more.length === 1 ? 'のもの' : ''}` : main;
-    return op === '-D' ? `${text}を${act}決まりを消す` : `${text}を${act}（決まりを${op === '-A' ? '最後に加える' : '最初に入れる'}）`;
+    return op === '-D' ? `${text}を${act}ルールを消す` : `${text}を${act}（ルールを${op === '-A' ? '最後に加える' : '最初に入れる'}）`;
   };
-  add('iptables', { say: ruleSay, cat: 'net', sum: 'Linux のファイアウォール（通信を通すか止めるかの決まり）を操作する', args: '番号など:raw*', opts: IPT, extraOpts: { '--dport': '送り先のポートが {v} のものを対象にする', '--sport': '送り元のポートが {v} のものを対象にする', '--state': '接続の状態が {v} のものを対象にする', '--ctstate': '接続の状態が {v} のものを対象にする', '--dports': '送り先のポートが {v} のどれかのものを対象にする', '--to-destination': '送り先を {v} に書き換える', '--to-source': '送り元を {v} に書き換える', '--to-ports': 'ポート {v} に送る', '--limit': '{v} の速さまでの通信に合わせる', '--limit-burst': '続けて {v} 個までは、速さの制限より多くても合わせる', '--comment': '決まりに、説明 {v} を付ける', '--icmp-type': 'ICMP の種類が {v} のものを対象にする', '--reject-with': '断るときに、{v} を返す', '--log-prefix': '記録の先頭に {v} を付ける', '--mac-source': '送り元の MAC アドレスが {v} のものを対象にする' } });
-  add('ip6tables', { say: ruleSay, cat: 'net', man: 'iptables', sum: 'Linux の IPv6 のファイアウォールを操作する', args: '番号など:raw*', opts: IPT, extraOpts: { '--dport': '送り先のポートが {v} のものを対象にする', '--sport': '送り元のポートが {v} のものを対象にする', '--to-destination': '送り先を {v} に書き換える', '--to-source': '送り元を {v} に書き換える', '--to-ports': 'ポート {v} に送る', '--limit': '{v} の速さまでの通信に合わせる', '--limit-burst': '続けて {v} 個までは、速さの制限より多くても合わせる', '--comment': '決まりに、説明 {v} を付ける', '--icmp-type': 'ICMP の種類が {v} のものを対象にする', '--reject-with': '断るときに、{v} を返す', '--log-prefix': '記録の先頭に {v} を付ける', '--mac-source': '送り元の MAC アドレスが {v} のものを対象にする' } });
+  add('iptables', { say: ruleSay, cat: 'net', sum: 'Linux のファイアウォールの、通信を通すか止めるかのルールを、調べたり変えたりする', args: '番号など:raw*', opts: IPT, extraOpts: { '--dport': '送り先のポートが {v} のものを対象にする', '--sport': '送り元のポートが {v} のものを対象にする', '--state': '接続の状態が {v} のものを対象にする', '--ctstate': '接続の状態が {v} のものを対象にする', '--dports': '送り先のポートが {v} のどれかのものを対象にする', '--to-destination': '送り先を {v} に書き換える', '--to-source': '送り元を {v} に書き換える', '--to-ports': 'ポート {v} に送る', '--limit': '{v} の速さまでの通信に合わせる', '--limit-burst': '続けて {v} 個までは、速さの制限より多くても合わせる', '--comment': 'ルールに、説明 {v} を付ける', '--icmp-type': 'ICMP の種類が {v} のものを対象にする', '--reject-with': '断るときに、{v} を返す', '--log-prefix': '記録の先頭に {v} を付ける', '--mac-source': '送り元の MAC アドレスが {v} のものを対象にする' } });
+  add('ip6tables', { say: ruleSay, cat: 'net', man: 'iptables', sum: 'Linux の IPv6 のファイアウォールのルールを、調べたり変えたりする', args: '番号など:raw*', opts: IPT, extraOpts: { '--dport': '送り先のポートが {v} のものを対象にする', '--sport': '送り元のポートが {v} のものを対象にする', '--to-destination': '送り先を {v} に書き換える', '--to-source': '送り元を {v} に書き換える', '--to-ports': 'ポート {v} に送る', '--limit': '{v} の速さまでの通信に合わせる', '--limit-burst': '続けて {v} 個までは、速さの制限より多くても合わせる', '--comment': 'ルールに、説明 {v} を付ける', '--icmp-type': 'ICMP の種類が {v} のものを対象にする', '--reject-with': '断るときに、{v} を返す', '--log-prefix': '記録の先頭に {v} を付ける', '--mac-source': '送り元の MAC アドレスが {v} のものを対象にする' } });
   add('whois', { cat: 'net', sum: 'ドメインや IP アドレスの登録の情報を調べる', given: ['{*} の登録の情報を調べる'], args: '調べるもの+', opts: '-h =サーバー:host | {v} に問い合わせる' });
 
   add('mail mailx', { cat: 'net', noman: true, sum: 'このマシンに届いたメールを読む。宛先を書くと、メールを送る', args: '宛先*', opts: '* -s =件名 | 件名を {v} にする\n* -c =宛先 | 写しを {v} にも送る\n-b =宛先 | ほかの人に見えない写しを {v} に送る\n-u =ユーザー | ユーザー {v} に届いたメールを読む\n-a =内容 | ヘッダーを加える。版によってはファイルを付ける', say: (x) => (x.args.length ? `${x.input}受け取った文を ${x.join(x.args)} にメールで送る${x.has('-s') ? `（件名は ${x.val('-s')}）` : ''}` : x.has('-u') ? `ユーザー ${x.val('-u')} に届いたメールを読む` : 'このマシンに届いたメールを読む') });
   add('ftp', { given: ['{1} につないで、FTP でファイルをやり取りする（暗号化されない。今は sftp を使う）', '{1} のポート {2} につないで、FTP でファイルをやり取りする（暗号化されない）'], cat: 'net', noman: true, sum: 'FTP でファイルをやり取りする（暗号化されない。今は sftp を使う）', args: '相手:host? ポート?', opts: '-i | まとめてやり取りするとき、確認しない\n-n | 自動でログインしない\n-p | 受け身の方式（パッシブ）でつなぐ\n-v | 詳しい情報を表示する' });
   add('sshfs', { cat: 'net', sum: 'SSH で、離れたマシンのディレクトリを手元につなげる', args: '相手の場所:remote 手元の場所:path', opts: '* -p =ポート:num | ポート {v} につなぐ\n* -o =設定 | 設定 {v} を使う\n-C | 通信を圧縮する' });
   add('sshpass', { cat: 'net', noman: true, style: 'posix', nest: 0, sum: 'SSH のパスワードを自動で入れて、コマンドを実行する', args: '実行するコマンド:cmd', opts: '* -p =パスワード | パスワード {v} を使う（ほかの人に見られることがある）\n* -e | 環境変数 SSHPASS のパスワードを使う\n* -f =ファイル:path | {v} の 1 行目をパスワードとして使う' });
-  add('dhclient', { modes: '-r', cat: 'net', noman: true, sum: 'DHCP で IP アドレスを取り直す', args: '口*', opts: '* -r | 今の IP アドレスを返す\n* -v | 詳しい情報を表示する' });
+  add('dhclient', { modes: '-r', cat: 'net', noman: true, sum: 'DHCP で IP アドレスを取り直す', args: 'インターフェース*', opts: '* -r | 今の IP アドレスを返す\n* -v | 詳しい情報を表示する' });
 })(typeof window !== 'undefined' ? window : globalThis);

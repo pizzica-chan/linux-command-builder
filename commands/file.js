@@ -36,7 +36,7 @@
       --color [=いつ]{auto:画面に出すときだけ色を付ける;always:いつも色を付ける;never:色を付けない} | 種類ごとに色を付ける
       --sort =並べ方{none:並べ替えない;size:大きさ;time:日時;version:名前の中の数字;extension:拡張子;width:名前の長さ} | 並べ方を {v} にする
       --time =日時の種類{atime:アクセス日時;ctime:属性などが変わった日時;mtime:更新日時;birth:作成日時} | 表示や並べ替えに使う日時を {v} にする
-      --time-style =形{full-iso:秒より細かい所まで;long-iso:2026-01-31 09:30 の形;iso:短い形;locale:言語の設定に合わせた形} | -l の日時の形を {v} にする
+      --time-style =形式{full-iso:秒より細かい所まで;long-iso:2026-01-31 09:30 の形式;iso:短い形;locale:言語の設定に合わせた形} | -l の日時の形式を {v} にする
       --full-time | -l と同じ表示で、日時を秒より細かい所まで表示する
       --group-directories-first | ディレクトリをファイルより先に並べる
       -Q --quote-name | 名前を " で囲んで表示する
@@ -45,15 +45,15 @@
     -x | 名前を、横の順に列に分けて並べる
     -p | ディレクトリの名前の後ろに / を付ける
     --file-type | 種類を示す印を付ける（-F から、実行できるファイルの * を除いたもの）
-    --indicator-style =形{none:付けない;slash:ディレクトリに / だけ;file-type:* を除く印;classify:すべての印} | 名前の後ろに付ける印を「{v}」にする
-    --format =形{across:横の順の列;commas:カンマ区切り;long:詳しい形;single-column:1 行に 1 つ;verbose:詳しい形;vertical:縦の順の列} | 並べ方を「{v}」にする
+    --indicator-style =形式{none:付けない;slash:ディレクトリに / だけ;file-type:* を除く印;classify:すべての印} | 名前の後ろに付ける印を「{v}」にする
+    --format =形式{across:横の順の列;commas:カンマ区切り;long:詳しい形;single-column:1 行に 1 つ;verbose:詳しい形;vertical:縦の順の列} | 並べ方を「{v}」にする
     -w --width =文字数:num | 画面の幅を {v} 文字とみなして並べる（0 は無制限）
     -T --tabsize =文字数:num | タブの幅を {v} 文字とみなす
     -N --literal | 名前を引用符で囲まずに、そのまま表示する
     -b --escape | 表示できない文字や空白を、バックスラッシュを付けた形で表示する
     -q --hide-control-chars | 表示できない文字を ? にする
     --show-control-chars | 表示できない文字も、そのまま出す
-    --quoting-style =形 | 名前の引用符の付け方を {v} にする（literal、shell、c など）
+    --quoting-style =形式 | 名前の引用符の付け方を {v} にする（literal、shell、c など）
     -f | 並べ替えずに、. で始まるものも含めてすべて表示する
     -B --ignore-backups | 名前が ~ で終わるものを表示しない
     --hide =パターン:pattern | {v} に合うものを表示しない（-a か -A を付けると表示する）
@@ -153,7 +153,7 @@
       -S --suffix =文字 | バックアップのファイル名の終わりを {v} にする
       -t --target-directory =移動先:path | {v} の中へ移動する
       -T --no-target-directory | 移動先をいつもファイルとして扱う（中に入れない）
-      -Z --context | SELinux の情報を移動先の決まりに合わせる
+      -Z --context | SELinux の情報を移動先のルールに合わせる
     --strip-trailing-slashes | 元の名前の終わりの / を除く
     --no-copy | 別のファイルシステムなら、写して移すことをせずにエラーにする
     --debug | どう移したかを、詳しく表示する
@@ -237,7 +237,7 @@
     opts: `
       * -c --no-create | ファイルがなくても作らない
       * -d --date =日時 | 今の代わりに {v} の日時にする
-      * -t =日時 | 今の代わりに {v} の日時（[[CC]YY]MMDDhhmm[.ss] の形）にする
+      * -t =日時 | 今の代わりに {v} の日時（[[CC]YY]MMDDhhmm[.ss] の形式）にする
       -r --reference =ファイル:path | 今の代わりに {v} と同じ日時にする
       -a | アクセス日時だけを変える
       -m | 更新日時だけを変える
@@ -253,13 +253,13 @@
   });
 
   add('file', {
-    say: (x) => (x.args.length ? `${x.join(x.args)} の中身を調べて、${x.has('-i') ? '種類を MIME の形で' : x.has('--mime-type') ? '種類を text/plain のような形で' : x.has('--mime-encoding') ? '文字コードだけを' : 'ファイルの種類を'}表示する` : null),
+    say: (x) => (x.args.length ? `${x.join(x.args)} の中身を調べて、${x.has('-i') ? '種類を MIME 形式で' : x.has('--mime-type') ? '種類を text/plain のような形で' : x.has('--mime-encoding') ? '文字コードだけを' : 'ファイルの種類を'}表示する` : null),
     cat: 'view',
     sum: '中身を調べて、ファイルの種類を表示する',
     args: 'ファイル:path+',
     opts: `
       * -b --brief | ファイル名を付けずに、種類だけを表示する
-      * -i --mime | text/plain; charset=us-ascii のような MIME の形で表示する
+      * -i --mime | text/plain; charset=us-ascii のような MIME 形式で表示する
       --mime-type | text/plain のような MIME の種類だけを表示する
       --mime-encoding | us-ascii のような文字コードだけを表示する
       -h --no-dereference | シンボリックリンクのときは、リンクそのものを調べる
@@ -294,11 +294,11 @@
     sum: 'ファイルの大きさ、権限、日時などの詳しい情報を表示する',
     args: 'ファイル:path+',
     opts: `
-      * -c --format =形 | 情報を {v} の形で表示する（%a は権限の数字、%s は大きさ、%n は名前、%U は所有者、%y は更新日時）
+      * -c --format =形式 | 情報を {v} の形式で表示する（%a は権限の数字、%s は大きさ、%n は名前、%U は所有者、%y は更新日時）
       * -f --file-system | ファイルの代わりに、それがあるファイルシステムの情報を表示する
       -L --dereference | シンボリックリンクのときは、リンク先の情報を表示する
       -t --terse | 1 行の短い形で表示する
-      --printf =形 | -c と同じで、\\n などの書き方を使え、最後に改行を付けない
+      --printf =形式 | -c と同じで、\\n などの書き方を使え、最後に改行を付けない
     --cached =扱い{always:いつも使う;never:使わない;default:ファイルシステムに任せる} | 覚えてある情報を「{v}」にする
     `,
     say: (x) => {
@@ -307,7 +307,7 @@
       const of = x.has('-f') ? `${x.join(x.args)} があるファイルシステム` : x.join(x.args);
       if (!x.args.length) return null;
       const items = form && !x.has('-f') ? [...new Set([...(x.raw(form) || '').matchAll(/%[-#0\d.]*([A-Za-z])/g)].map((m) => NAMES[m[1]]))] : [];
-      return items.length && items.every(Boolean) ? `${of} の${items.join('、')}を表示する` : `${of} の${x.has('-f') ? '情報' : '大きさ、権限、日時などの詳しい情報'}を${form ? `、${x.val(form)} の形で` : ''}表示する`;
+      return items.length && items.every(Boolean) ? `${of} の${items.join('、')}を表示する` : `${of} の${x.has('-f') ? '情報' : '大きさ、権限、日時などの詳しい情報'}を${form ? `、${x.val(form)} の形式で` : ''}表示する`;
     },
   });
 
@@ -433,7 +433,7 @@
     -P --no-dereference | シンボリックリンクの先を数えない（はじめからこの動き）
     -X --exclude-from =ファイル:path | 除くパターンを {v} から読む
     --files0-from =ファイル:path | 調べるものの一覧を、{v} からヌル文字の区切りで読む
-    --time-style =形 | --time の日時を {v} の形で表示する
+    --time-style =形式 | --time の日時を {v} の形式で表示する
     `,
     say: (x) => `${x.args.length ? x.join(x.args) : '今いるディレクトリ'} が使っているディスクの量を${x.has('-s') ? '、合計だけ' : x.has('-d') ? `、${x.val('-d')} 段の深さのディレクトリまで` : '、中のディレクトリごとに'}表示する`,
   });
@@ -453,7 +453,7 @@
       -t --type =種類 | 種類が {v} のものだけを表示する
       -x --exclude-type =種類 | 種類が {v} のものを表示しない
       -l --local | このマシンにあるものだけを表示する
-      -P --portability | 1 つを必ず 1 行に収める、POSIX の形で表示する
+      -P --portability | 1 つを必ず 1 行に収める、POSIX 形式で表示する
       --total | 最後に合計も表示する
       --output [=項目] | 表示する項目を選ぶ
     -B --block-size =単位 | {v}（K、M、G など）の単位で表示する
@@ -575,8 +575,8 @@
       * -print0 | 名前を、改行の代わりにヌル文字（名前には使えない、区切り専用の文字）で区切って表示する。空白の入った名前も正しく渡せる（xargs -0 と組み合わせる）
       * -empty | 空のファイルか、空のディレクトリ
       -print | 見つけたものを、1 行に 1 つずつ表示する（動作を何も書かないときと同じ）
-      -ls | 見つけたものを ls -dils の形で表示する
-      -printf =形 | 見つけたものを {v} の形で表示する
+      -ls | 見つけたものを ls -dils の形式で表示する
+      -printf =形式 | 見つけたものを {v} の形式で表示する
       -path -wholename =パターン:pattern | 探す場所から始まるパス全体が {v} に合うもの
       -ipath -iwholename =パターン:pattern | パス全体が {v} に合うもの（大文字と小文字を区別しない）
       -regex =正規表現:pattern | パス全体が正規表現 {v} に合うもの
@@ -627,7 +627,7 @@
       -uid =番号:num | 所有者の番号が {v} のもの
       -gid =番号:num | グループの番号が {v} のもの
       -xtype =種類{f:普通のファイル;d:ディレクトリ;l:先のないシンボリックリンク} | シンボリックリンクの先まで見たときの種類が {v} のもの
-      -fls =ファイル:path | 見つけたものを ls -dils の形で {v} に書き込む
+      -fls =ファイル:path | 見つけたものを ls -dils の形式で {v} に書き込む
       -fprintf =ファイル:path | 見つけたものを、このあとに書く形で {v} に書き込む
       -fprint0 =ファイル:path | 見つけたものの名前を、ヌル文字で区切って {v} に書き込む
       -used =日数:days | 属性を変えてから、読むまでの日数が {v}
@@ -743,7 +743,7 @@
     -o | 作るときは古い形にし、取り出すときは所有者を自分にする
     -s --same-order --preserve-order | 取り出すものの一覧を、アーカイブと同じ順に書いたものとみなす
     -F --info-script --new-volume-script =コマンド:script | 1 本が終わるたびに {v} を動かす
-    -H --format =形{gnu:GNU の形;oldgnu:古い GNU の形;pax:POSIX の新しい形;posix:POSIX の新しい形;ustar:POSIX の古い形;v7:とても古い形} | アーカイブの形を「{v}」にする
+    -H --format =形式{gnu:GNU の形式;oldgnu:古い GNU の形式;pax:POSIX の新しい形;posix:POSIX の新しい形;ustar:POSIX の古い形;v7:とても古い形} | アーカイブの形式を「{v}」にする
     -K --starting-file =名前 | アーカイブの中の {v} から始める
     -L --tape-length =大きさ | {v}（KB の単位）書いたら、次の 1 本に替える
     -M --multi-volume | 何本にも分けて作る。または、分けたものを扱う
@@ -812,7 +812,7 @@
     --totals [=シグナル] | 終わりに、合計の大きさを表示する
     --full-time | 一覧の日時を、細かい所まで表示する
     --utc | 一覧の日時を、協定世界時（UTC）で表示する
-    --quoting-style =形 | 名前の引用符の付け方を {v} にする
+    --quoting-style =形式 | 名前の引用符の付け方を {v} にする
     --index-file =ファイル:path | -v の出力を {v} に書き込む
     --warning =種類 | 出す注意を {v} で選ぶ
     --show-omitted-dirs | 飛ばしたディレクトリも表示する
@@ -827,7 +827,7 @@
     --no-auto-compress | 名前から圧縮の方式を決めない
     --rsh-command =コマンド | 離れたマシンに、ssh などの {v} でつなぐ
     --rmt-command =コマンド | 離れたマシンで動かすプログラムを {v} にする
-    --posix | 新しい POSIX の形（pax）にする
+    --posix | 新しい POSIX 形式（pax）にする
     --old-archive --portability | とても古い形（v7）にする
     --pax-option =設定 | pax の形の設定 {v} を使う
     --restrict | あぶない使い方のオプションを使えなくする
@@ -869,7 +869,7 @@
       -N --name | 元の名前と日時を記録する（展開のときは、記録された名前と日時に戻す）
       -q --quiet | 警告を表示しない
       -S --suffix =終わり | 圧縮したファイルの名前の終わりを {v} にする
-    -a --ascii | 改行をこのマシンの形に直す（Linux では何も変わらない）
+    -a --ascii | 改行をこのマシンの形式に直す（Linux では何も変わらない）
     -L --license | ライセンスを表示する
     --rsyncable | rsync で変わった分だけを送りやすい形にする
     --synchronous | 書き込みがディスクに済むまで待つ
@@ -941,10 +941,10 @@
     --best | いちばん小さくする（-9 と同じ）
     --fast | いちばん速く圧縮する（-0 と同じ）
     --block-size =大きさ | {v} ごとに分けて圧縮する
-    -C --check =方式 | 壊れていないかを確かめる印の方式を {v} にする（crc32、sha256 など）
+    -C --check =方式 | 壊れていないかを確かめる値（チェックサム）の方式を {v} にする（crc32、sha256 など）
     --files [=ファイル:path] | 対象の名前を {v} から 1 行ずつ読む
     --files0 [=ファイル:path] | 対象の名前を {v} から、ヌル文字区切りで読む
-    -F --format =形 | 圧縮の形を {v} にする（xz、lzma、raw など）
+    -F --format =形式 | 圧縮の形式を {v} にする（xz、lzma、raw など）
     --ignore-check | 取り出すとき、壊れていないかを確かめない
     --info-memory | 使えるメモリの上限などを表示する
     -H --long-help | 詳しい使い方を表示する
@@ -1011,14 +1011,14 @@
     -ds --dot-size =大きさ | {v} 進むごとに、点を 1 つ表示する
     -g --grow | 作り直さずに、今のアーカイブの後ろに足す
     -ic --ignore-case | アーカイブの中の名前で、大文字と小文字を区別しない
-    -k --DOS-names | 名前を古い DOS の形（8 文字と 3 文字）にする
-    -l --to-crlf | 改行を LF から CR LF（Windows の形）に変える
+    -k --DOS-names | 名前を古い DOS 形式（8 文字と 3 文字）にする
+    -l --to-crlf | 改行を LF から CR LF（Windows の形式）に変える
     -ll --from-crlf | 改行を CR LF から LF に変える
     -la --log-append | 記録のファイルに書き足す
     -lf --logfile-path =ファイル:path | 記録を {v} に書き込む
     -li --log-info | 記録に、ふつうの知らせも書く
     -MM --must-match | 合うファイルのないパターンがあれば、エラーにする
-    -n --suffixes =拡張子 | {v}（.zip:.png の形）のファイルは圧縮しない
+    -n --suffixes =拡張子 | {v}（.zip:.png の形式）のファイルは圧縮しない
     -nw --no-wild | * などを、ただの文字として扱う
     -o --latest-time | アーカイブの日時を、中のいちばん新しいファイルと同じにする
     -p --paths | 場所の名前も入れる（はじめからこの動き）
@@ -1026,8 +1026,8 @@
     -so --show-options | 使えるオプションの一覧を表示する
     -sc --show-command | 読み取ったコマンドを表示して終わる
     -sp --split-pause | 分けるとき、1 つごとに止まる
-    -t --from-date =日付 | {v}（mmddyyyy の形）より前のファイルを除く
-    -tt --before-date =日付 | {v}（mmddyyyy の形）からあとのファイルを除く
+    -t --from-date =日付 | {v}（mmddyyyy の形式）より前のファイルを除く
+    -tt --before-date =日付 | {v}（mmddyyyy の形式）からあとのファイルを除く
     -UN --unicode =扱い | 名前の文字コードの扱いを {v} にする
     -w --VMS-versions | VMS のファイルの版の番号も入れる
     -ws --wild-stop-dirs | * が / に合わないようにする
@@ -1110,14 +1110,14 @@
     -D =ファイル:path | 辞書 {v} を使う
     -z --compress | 圧縮する（はじめからこの動き）
     --adapt [=範囲] | 送る速さに合わせて、圧縮の強さを変える（{v} の間で）
-    -C --check | 壊れていないかを確かめる印を付ける（はじめからこの動き）
-    --no-check | 壊れていないかを確かめる印を付けない
+    -C --check | 壊れていないかを確かめる値（チェックサム）を付ける（はじめからこの動き）
+    --no-check | 壊れていないかを確かめる値（チェックサム）を付けない
     --content-size | 元の大きさを記録する（はじめからこの動き）
     --no-content-size | 元の大きさを記録しない
     --no-dictID | 使った辞書の番号を記録しない
     --fast [=段階:num] | 圧縮の強さを下げて、とても速くする（段階 {v}）
     --filelist =ファイル:path | 対象の名前を {v} から読む
-    --format =形 | 圧縮の形を {v} にする（gzip、xz、lz4 など）
+    --format =形式 | 圧縮の形式を {v} にする（gzip、xz、lz4 など）
     --long [=大きさ:num] | 遠くの同じ並びも探して、小さくする（2 の {v} 乗バイトまで）
     -M --memory =大きさ | 取り出すときに使うメモリの上限を {v} にする
     --output-dir-flat =場所:path | 結果を、すべて {v} に置く
@@ -1135,10 +1135,10 @@
     `,
   });
 
-  add('install', { cat: 'file', sum: '権限と所有者を決めて、ファイルをコピーする', args: '元:path+ 先:path', opts: '* -m --mode =権限:mode | 権限を {v} にする\n* -o --owner =ユーザー | 所有者を {v} にする\n* -g --group =グループ | グループを {v} にする\n* -d --directory | 引数の名前でディレクトリを作る\n* -D | 要るディレクトリも作る\n-b | 上書きする前に、元のファイルを別の名前で残す\n-v --verbose | したことを表示する\n-t --target-directory =場所:path | {v} の中にコピーする\n-p --preserve-timestamps | 日時を引き継ぐ', say: (x) => { const how = [x.has('-m') && `権限を ${x.val('-m')} に`, x.has('-o') && `所有者を ${x.val('-o')} に`, x.has('-g') && `グループを ${x.val('-g')} に`].filter(Boolean).join('、'); if (x.has('-d')) return x.args.length ? `ディレクトリ ${x.join(x.args)} を${how ? `、${how}して` : ''}作る` : null; return x.args.length > 1 ? `${x.join(x.args.slice(0, -1))} を ${x.arg(x.args.length - 1)} にコピーする${how ? `（${how}する）` : ''}` : null; } });
-  add('rename', { cat: 'file', noman: true, sum: 'たくさんのファイルの名前をまとめて変える（Ubuntu などでは s/前/後/ の形で書く）', args: '変え方 ファイル:path+', opts: '* -n --nono | 変えずに、することだけを表示する\n* -v --verbose | 変えた名前を表示する\n-f --force | 同じ名前があっても上書きする', say: (x) => (x.args.length > 1 ? `${x.join(x.args.slice(1))} の名前を ${x.arg(0)} のとおりに変え${x.has('-n') ? 'るとどうなるかを表示する（実際には変えない）' : 'る'}` : null) });
+  add('install', { cat: 'file', sum: 'ファイルをコピーして、同時に権限と所有者も決める（cp と chmod と chown をまとめて行う）', args: '元:path+ 先:path', opts: '* -m --mode =権限:mode | 権限を {v} にする\n* -o --owner =ユーザー | 所有者を {v} にする\n* -g --group =グループ | グループを {v} にする\n* -d --directory | 引数の名前でディレクトリを作る\n* -D | 要るディレクトリも作る\n-b | 上書きする前に、元のファイルを別の名前で残す\n-v --verbose | したことを表示する\n-t --target-directory =場所:path | {v} の中にコピーする\n-p --preserve-timestamps | 日時を引き継ぐ', say: (x) => { const how = [x.has('-m') && `権限を ${x.val('-m')} に`, x.has('-o') && `所有者を ${x.val('-o')} に`, x.has('-g') && `グループを ${x.val('-g')} に`].filter(Boolean).join('、'); if (x.has('-d')) return x.args.length ? `ディレクトリ ${x.join(x.args)} を${how ? `、${how}して` : ''}作る` : null; return x.args.length > 1 ? `${x.join(x.args.slice(0, -1))} を ${x.arg(x.args.length - 1)} にコピーする${how ? `（${how}する）` : ''}` : null; } });
+  add('rename', { cat: 'file', noman: true, sum: 'たくさんのファイルの名前をまとめて変える（Ubuntu などでは s/前/後/ の形式で書く）', args: '変え方 ファイル:path+', opts: '* -n --nono | 変えずに、することだけを表示する\n* -v --verbose | 変えた名前を表示する\n-f --force | 同じ名前があっても上書きする', say: (x) => (x.args.length > 1 ? `${x.join(x.args.slice(1))} の名前を ${x.arg(0)} のとおりに変え${x.has('-n') ? 'るとどうなるかを表示する（実際には変えない）' : 'る'}` : null) });
   add('mkfifo', { cat: 'file', sum: '名前の付いたパイプ（プロセスどうしでデータを渡すためのファイル）を作る', args: '名前:path+', opts: '-m --mode =権限:mode | 権限を {v} にする' });
-  add('fallocate', { cat: 'file', sum: '大きさを決めて、ファイルを作る', args: 'ファイル:path', opts: '* -l --length =大きさ | 大きさを {v} にする（1G などと書ける）\n-o --offset =位置 | {v} の位置から始める\n-d --dig-holes | 中の 0 が続く部分の領域を空ける', say: (x) => (x.has('-d') ? `${x.arg(0)} の、中の 0 が続く部分の領域を空ける` : x.has('-l') && x.args.length ? `${x.arg(0)} に、大きさ ${x.val('-l')} の領域を取る（ファイルがなければ作る）` : null) });
+  add('fallocate', { cat: 'file', sum: '中身を書かずに、決まった大きさの領域を確保して、ファイルを作る', args: 'ファイル:path', opts: '* -l --length =大きさ | 大きさを {v} にする（1G などと書ける）\n-o --offset =位置 | {v} の位置から始める\n-d --dig-holes | 中の 0 が続く部分の領域を空ける', say: (x) => (x.has('-d') ? `${x.arg(0)} の、中の 0 が続く部分の領域を空ける` : x.has('-l') && x.args.length ? `${x.arg(0)} に、大きさ ${x.val('-l')} の領域を取る（ファイルがなければ作る）` : null) });
   add('ncdu', { cat: 'disk', sum: '容量を使っている場所を画面で中をたどりながら調べる（q で終わる）', args: '場所:path?', opts: '* -x --one-file-system | ほかのファイルシステムに入らない\n-r | 消せないようにする\n--exclude =パターン:pattern | {v} に合うものを除く\n-o =ファイル:path | 調べた結果を {v} に書き込む\n-f =ファイル:path | 前に調べた結果 {v} を読む' });
   add('updatedb', { cat: 'find', noman: true, sum: 'locate で使う、ファイルの名前の一覧を新しくする', args: '', opts: '' });
 })(typeof window !== 'undefined' ? window : globalThis);
