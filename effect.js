@@ -140,7 +140,7 @@
   const ipSub = (x) => (x.args[0] === undefined || SHOW.test(x.args[0]) ? READ : change('ネットワークの設定を変える'));
 
   const RULES = {
-    ...all(READ, `ls, factor, getopt, file, stat, du, df, basename, dirname, realpath, readlink, locate, which, whereis, zcat, cat, tac, nl, less, more, head, tail, wc,
+    ...all(READ, `ls, ll, la, factor, getopt, file, stat, du, df, basename, dirname, realpath, readlink, locate, which, whereis, zcat, cat, tac, nl, less, more, head, tail, wc,
       grep, egrep, fgrep, zgrep, cut, tr, paste, join, column, diff, cmp, comm, seq, rev, fold, od, base64, md5sum, sha1sum, sha256sum, sha512sum, jq, printf, echo,
       ps, top, pgrep, pstree, free, uptime, vmstat, lsof, sleep, id, groups, whoami, who, w, last, getfacl, lsblk, blkid, sync,
       ping, traceroute, tracepath, netstat, dig, nslookup, host, whois, pwd, printenv, test, [, true, false, type, man, clear, cal, uname, nproc, yes, expr, bc,
@@ -167,13 +167,29 @@
       docker container, docker container ls, docker container logs, docker image, docker image ls, docker volume, docker volume ls, docker volume inspect, docker network, docker network ls, docker network inspect, docker system, docker system df, docker system info,
       docker compose, docker compose ps, docker compose logs, docker compose config,
       openssl, openssl version, openssl s_client`),
-    ...all(SHELL, 'complete, pushd, popd, dirs, hash, mapfile, getopts, logout, newgrp, jobs, fg, bg, disown, wait, cd, export, set, unset, alias, unalias, read, exit, return, break, continue, shift, trap, umask, ulimit, local, declare, readonly, let, shopt'),
+    ...all(SHELL, 'pushd, popd, mapfile, getopts, logout, newgrp, fg, bg, disown, wait, cd, unset, unalias, read, exit, return, break, continue, shift, local, let'),
+    complete: (x) => (x.has('-p') || !x.args.length && !x.has('-r', '-D', '-E') ? READ : SHELL),
+    // 中身を表示するだけの書き方と、このシェルの中を変える書き方がある
+    jobs: READ,
+    dirs: (x) => (x.has('-c') ? SHELL : READ),
+    hash: (x) => (x.has('-r', '-d', '-p') || x.args.length && !x.has('-t', '-l') ? SHELL : READ),
+    export: (x) => (x.args.length ? SHELL : READ),
+    readonly: (x) => (x.args.length ? SHELL : READ),
+    declare: (x) => (x.args.length && !x.has('-p', '-f', '-F') ? SHELL : READ),
+    set: (x) => (x.args.length || x.dash || x.off || x.names.some((n) => n !== '-o' || x.raw('-o')) ? SHELL : READ),
+    alias: (x) => (x.dynamic || x.args.some((a) => /=/.test(a)) ? SHELL : READ),
+    trap: (x) => (x.args.length && !x.has('-p', '-l') ? SHELL : READ),
+    umask: (x) => (x.args.length ? SHELL : READ),
+    ulimit: (x) => (x.args.length ? SHELL : READ),
+    shopt: (x) => (x.has('-s', '-u') ? SHELL : READ),
+    enable: (x) => (x.args.length || x.has('-f', '-d') ? SHELL : READ),
+    bind: (x) => (x.args.length || x.has('-f', '-x', '-u', '-r') ? SHELL : READ),
     // 何が変わるかは辞書の説明の文を使う
     ...all(() => change(), `cp, mv, rm, mkdir, rmdir, ln, touch, chmod, chown, chgrp, truncate, shred, split,
       systemctl start, systemctl stop, systemctl restart, systemctl reload, systemctl reload-or-restart, systemctl try-restart, systemctl enable, systemctl disable, systemctl mask, systemctl unmask, systemctl daemon-reload, systemctl edit, systemctl reset-failed, systemctl kill, systemctl poweroff, systemctl reboot, systemctl suspend, systemctl set-default, systemctl isolate,
       shutdown, reboot, poweroff, halt, useradd, usermod, userdel, groupadd, groupdel, setfacl, umount, mkswap, swapoff, logger,
       ssh-copy-id, scp,
-      git init, git clone, git commit, git pull, git fetch, git checkout, git switch, git restore, git merge, git rebase, git reset, git revert, git cherry-pick, git stash, git stash push, git stash pop, git stash apply, git stash drop, git stash clear, git remote add, git remote remove, git remote set-url, git remote rename, git remote prune,
+      git init, git clone, git commit, git pull, git fetch, git switch, git restore, git merge, git rebase, git revert, git cherry-pick, git stash, git stash push, git stash pop, git stash apply, git stash drop, git stash clear, git remote add, git remote remove, git remote set-url, git remote rename, git remote prune,
       install, mkfifo, fallocate, updatedb, unix2dos, csplit, renice, atrm, chsh, chcon, vgcreate, vgextend, pvcreate, lvcreate, lvextend, lvremove, chattr,
       timedatectl set-timezone, timedatectl set-time, timedatectl set-ntp, loginctl enable-linger, loginctl disable-linger, loginctl terminate-session, loginctl terminate-user, localectl set-locale, localectl set-keymap,
       nmcli connection up, nmcli connection down, nmcli connection modify, nmcli connection add, nmcli connection delete, nmcli connection reload, nmcli device connect, nmcli device disconnect,
@@ -192,6 +208,12 @@
     ...Object.fromEntries(Object.entries({ start: 'サービスを起動する', stop: 'サービスを止める', restart: 'サービスを起動し直す', 'try-restart': 'サービスを起動し直す', reload: 'サービスに設定を読み直させる', 'reload-or-restart': 'サービスに設定を読み直させるか、起動し直す', enable: 'サービスを自動で起動するようにする', disable: 'サービスを自動で起動しないようにする', mask: 'サービスを起動できないようにする', unmask: 'サービスを起動できるように戻す' })
       .map(([n, what]) => [`systemctl ${n}`, (x) => change(what, x.has('--now') && (n === 'enable' ? 'サービスを今すぐ起動する' : 'サービスを今すぐ止める'))])),
 
+    'git reset': (x) => {
+      const file = x.dash || x.args.length > 1 || /^(?:HEAD|@)?$/.test(x.args[0] || '') || /^\.{1,2}(?:\/|$)|[*]|\/$/.test(x.args[0]);
+      if (x.has('--hard')) return change('作業中の変更を捨てる', !/^(?:HEAD|@)?$/.test(x.args[0] || '') && '今のブランチの位置を戻す');
+      return change(file && !x.has('--soft', '--keep', '--merge') ? '次のコミットに入れる予定から外す' : '今のブランチの位置を戻す');
+    },
+    'git checkout': (x) => change(x.dash || x.args.length > 1 && !x.has('-b', '-B') || /^\.{1,2}(?:\/|$)|[*]|\/$/.test(x.args[0] || '') ? 'ファイルの変更を捨てて、元に戻す' : 'ブランチを切り替える'),
     'git restore': (x) => (x.has('--staged') && !x.has('--worktree') ? change('次のコミットに入れる予定から外す') : change()),
 
     // ---- あとから足したもの ----
@@ -249,7 +271,11 @@
     e2fsck: (x) => (x.has('-n') ? READ : change('誤りがあれば、ファイルシステムを直す')),
     badblocks: (x) => (x.has('-w') ? change('ディスクの中のデータをすべて消す') : toFile(x.has('-o') && writes(x.val('-o'), x.raw('-o')))),
     sfdisk: (x) => (x.has('-l', '-d', '-J', '-n', '-s') ? READ : change('ディスクの区切りを変える')),
-    hdparm: (x) => (x.has('-I', '-i', '-t', '-T', '-C', '-g') && !x.has('-y') ? READ : maybe('設定による')),
+    hdparm: (x) => {
+      if (x.has('--security-erase', '--security-erase-enhanced')) return change('ディスクの中のデータをすべて消す');
+      if (x.has('-y', '-Y', '-S', '-z', '--security-set-pass', '--security-disable', '--security-unlock', '--security-freeze')) return change('ディスクの設定を変える');
+      return ['-B', '-W', '-a', '-A', '-M', '-r'].some((k) => x.raw(k)) ? change('ディスクの設定を変える') : READ;
+    },
     growpart: (x) => (x.has('-N') ? READ : change()),
     pigz: packer('圧縮したファイルを作る'),
     lz4: (x) => (x.has('-t', '-c') || !x.args.length ? READ : change('ファイルを作る', x.has('--rm') && '元のファイルを消す')),
@@ -349,10 +375,10 @@
       zypper, zypper search, zypper info, zypper repos, zypper list-updates, zypper what-provides, zypper packages, zypper ps,
       ping6, traceroute6, tracepath6, arping, fping, nstat, named-checkconf, iftop, certbot certificates, w3m, lynx, links, xwininfo, xdpyinfo, sensors, wl-paste,
       nm, objdump, readelf, gettext, getsebool, ausearch, aureport, aa-status, fzf, bat, dc, units, ncal, lzcat, ngettext`),
-    ...all(SHELL, 'enable, suspend, bind, compopt'),
-    ...all(() => change(), `uudecode, link, unlink, mknod, wall, write, talk, adduser, deluser, addgroup, delgroup, chpasswd, newusers, chfn, pwconv, pwunconv, grpconv, grpunconv, ipcrm, insmod, rmmod, init, systemd-tmpfiles,
+    ...all(SHELL, 'suspend, compopt'),
+    ...all(() => change(), `uudecode, link, unlink, mknod, wall, write, talk, deluser, addgroup, delgroup, newusers, chfn, pwconv, pwunconv, grpconv, grpunconv, ipcrm, insmod, rmmod, init, systemd-tmpfiles,
       udevadm control, networkctl up, networkctl down, networkctl renew, networkctl reload, networkctl reconfigure, networkctl delete, grub-install, update-grub, update-initramfs, mkinitramfs, dracut,
-      lpr, lprm, lp, cancel, cupsenable, cupsdisable, cupsaccept, cupsreject, lpadmin, newaliases, setquota,
+      lpr, lprm, lp, cancel, cupsenable, cupsdisable, cupsaccept, cupsreject, newaliases, setquota,
       btrfs filesystem resize, btrfs filesystem defragment, btrfs subvolume create, btrfs subvolume delete, btrfs subvolume snapshot, btrfs scrub start, btrfs scrub cancel, btrfs balance start, btrfs balance cancel, btrfs device add, btrfs device remove,
       mkfs.vfat, mkfs.btrfs, xfs_fsr, xfs_metadump, xfs_freeze, blkdiscard, mount.nfs, mount.cifs, smbpasswd, dpkg-reconfigure, apt-file update, aptitude clean, aptitude autoclean, aptitude hold, aptitude unhold, rpmbuild,
       zypper addrepo, zypper removerepo, zypper clean, zypper refresh, nsupdate, certbot revoke, certbot delete, certbot install, a2ensite, a2dissite, a2enmod, a2dismod, a2enconf, a2disconf, startx, xinit, wl-copy, setsebool, aa-enforce, aa-complain`),
@@ -368,7 +394,10 @@
     unzstd: (x) => (x.has('-c') || !x.args.length ? READ : change('展開したファイルを作る', x.has('--rm') && '元のファイルを消す')),
     compress: packer('圧縮したファイルを作る'),
     uncompress: packer('展開したファイルを作る'),
-    pax: (x) => (x.has('-r') ? change('取り出したファイルを作る') : x.has('-w') && x.has('-f') ? change(writes(x.val('-f'), x.raw('-f'))) : READ),
+    adduser: (x) => (x.args.length > 1 ? change('ユーザーをグループに加える') : change('ユーザーを作る')),
+    chpasswd: () => change('ユーザーのパスワードを変える'),
+    lpadmin: (x) => (x.has('-x') ? change('プリンターを消す') : x.has('-v') ? change('プリンターを登録する') : change('プリンターの設定を変える')),
+    pax: (x) => (x.has('-r') && x.has('-w') ? change('ファイルやディレクトリをコピーする') : x.has('-r') ? change('取り出したファイルを作る') : x.has('-w') && x.has('-f') ? change(writes(x.val('-f'), x.raw('-f'))) : READ),
     hardlink: (x) => (x.has('-n') ? READ : change('同じ中身のファイルをまとめる')),
     mesg: (x) => (x.args.length ? SHELL : READ),
     hwclock: (x) => (x.has('--test') || !x.has('-s', '-w', '--set', '--adjust') ? READ : change('時計の日時を変える')),
@@ -451,10 +480,10 @@
     'certbot renew': (x) => (x.has('--dry-run') ? READ : change('証明書のファイルを新しくする')),
     xhost: (x) => (x.args.length ? change('画面を使ってよい相手を変える') : READ),
     xauth: (x) => (/^(?:list|nlist|info|extract|nextract|)$/.test(x.args[0] || '') ? (x.args[0] ? READ : maybe('打つ命令による')) : change('画面を使うための鍵を変える')),
-    xrandr: (x) => (x.has('--output') ? change('画面の設定を変える') : READ),
+    xrandr: (x) => (x.has('--output', '--auto', '--mode', '--rotate', '-s', '-o') ? change('画面の設定を変える') : READ),
     xset: (x) => (x.args[0] === 'q' ? READ : change('画面やキーの設定を変える')),
     xclip: (x) => (x.has('-o') ? READ : change('クリップボードの中身を置き換える')),
-    xsel: (x) => (x.has('-i', '-c', '-a') ? change('クリップボードの中身を変える') : READ),
+    xsel: (x) => (x.has('-i', '-c', '-a') || !x.has('-o') && (x.piped || x.fed) ? change('クリップボードの中身を変える') : READ),
     'xdg-open': () => maybe('開くアプリによる'),
     ctags: (x) => (x.has('-x') || NOWHERE.test(x.raw('-f') || '') ? READ : change(writes(x.has('-f') ? x.val('-f') : 'ファイル tags', x.raw('-f') || 'tags'))),
     flex: (x) => (x.has('-t') ? READ : change('プログラムのファイルを作る')),
@@ -552,7 +581,7 @@ return sedEffect(code);
     dd: (x) => toFile(x.has('of') && writes(x.val('of'), x.raw('of'))),
     fsck: (x) => (x.has('-N') ? READ : change('誤りがあれば、ファイルシステムを直す')),
     parted: (x) => (x.has('-l') || (x.args.length && ['print', 'p', 'help'].includes(x.args[x.args.length - 1]) && !x.args.some((a) => /^(?:rm|mk|resize|set|name|toggle|move|rescue|disk_set)/.test(a))) ? READ : maybe('操作による')),
-    wipefs: (x) => (x.has('-n') || !x.has('-a') ? READ : change('ファイルシステムなどの印を消す')),
+    wipefs: (x) => (x.has('-n') || !x.has('-a', '-o') ? READ : change('ファイルシステムなどの印を消す')),
 
     // ---- パッケージ ----
     apt: () => maybe('操作による'),
@@ -754,9 +783,15 @@ return sedEffect(code);
       texts: (...keys) => pick(keys).map((w) => w.text),
       // どこかに変数などが入っていて、内容が決まらないか
       dynamic: own.some((o) => o.word.dynamic) || info.opts.some((o) => o.valueWord && o.valueWord.dynamic),
+      // set +e のように、やめるほうの書き方があるか
+      off: info.items.some((i) => i.type === 'plusoff' && !/^今の設定を/.test(i.text)),
+      // -- を書いたか
+      dash: info.afterDash !== null,
       nested: info.nested.length > 0,
       signal: info.signal,
       piped: Boolean(cmd.prev),
+      // < などで、標準入力に渡しているか
+      fed: node.redirs.some((r) => /^<(?:<-?|<<)?$/.test(r.op)),
       // ヒアドキュメントの中身（ないときは undefined）と、その中に、値に置き換わる変数などがあるか
       doc: docIn(node) ? docIn(node).body.text : undefined,
       docLoose: Boolean(docIn(node) && !docIn(node).target.quoted && /[$`]/.test(docIn(node).body.text)),
@@ -765,7 +800,22 @@ return sedEffect(code);
   }
 
   // 辞書の説明の文から、かっこの中と「。または、…」を除いたもの
-  const sumOf = (spec) => spec.sum.replace(/（[^）]*）/g, '').replace(/。.*$/, '');
+  const sumOf = (spec) => side(spec.sum, 'change').replace(/（[^）]*）/g, '').replace(/。.*$/, '');
+
+  // 「…を表示する。または、変える」のような説明の文から、実際にすること（読むか、変えるか）に合う側を選ぶ
+  /** @param {string} sum @param {string} level @returns {string} */
+  function side(sum, level) {
+    const at = sum.indexOf('。または、');
+    if (at < 0 || level === 'maybe') return sum;
+    const reads = (/** @type {string} */ s) => /(?:表示する|調べる|見る|読む)$/.test(s);
+    const note = (sum.match(/（[^（）]*）$/) || [''])[0];
+    const first = sum.slice(0, at);
+    const other = sum.slice(at + 5, sum.length - note.length);
+    if (!reads(first) || reads(other)) return sum;
+    if (level === 'read') return first + note;
+    const target = other.includes('を') ? '' : first.slice(0, first.lastIndexOf('を') + 1);
+    return target + other + note;
+  }
 
   // 1 つのコマンドだけの判定。中で動くコマンドで決まるものは null を返す
   /** @param {FoundCommand} cmd @returns {EffectResult | null} */
@@ -843,5 +893,5 @@ return sedEffect(code);
     return { level, what: what[level] || [], also: level === 'change' ? what.maybe : [] };
   }
 
-  root.CommandEffect = { of, ofCommand, redirs: redirEffect, summary, RULES };
+  root.CommandEffect = { of, ofCommand, side, redirs: redirEffect, summary, RULES };
 })(typeof window !== 'undefined' ? window : globalThis);

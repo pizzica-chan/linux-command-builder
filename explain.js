@@ -420,6 +420,8 @@
   function noValueText(o) {
     const D = { '--tmpdir': { mktemp: '一時ファイル用のディレクトリの中に作る' }, '-p': { mysql: 'パスワードを打ち込むように求める', mysqldump: 'パスワードを打ち込むように求める' }, '-n': { journalctl: '最後の 10 行を表示する' }, '-b': { journalctl: '今回の起動からのログだけを表示する' }, '-i': { lsof: 'ネットワークの接続を表示する' }, '-j': { make: '同時に、数を決めずに動かす' }, '-o': { set: '設定の一覧を表示する' } };
     const t = D[o.key] && D[o.key][o.spec.name];
+    // hdparm -W のように、値を書かないと今の値を表示するもの
+    if (o.spec.name === 'hdparm') return o.opt.desc.replace(/ ?\{v\}.*$/, '表示する');
     return t || o.opt.desc.replace(/ ?\{v\} ?/, '');
   }
 
@@ -436,6 +438,8 @@
       raw: (key) => { const l = find([key]).filter((o) => o.value !== null); return l.length ? l[l.length - 1].value : ''; },
       opts: (key) => find([key]).filter((o) => o.value !== null).map((o) => ({ text: o.valueText, value: o.valueWord && !o.attached ? o.valueWord : { value: o.value, dynamic: o.valueWord && o.valueWord.dynamic } })),
       args: own.map(word),
+      // set +e のように、やめるほうの書き方の説明
+      off: info.items.filter((i) => i.type === 'plusoff').map((i) => i.text),
       // -- の前にあった引数の数（-- がなければ null）
       dash: info.afterDash,
       arg: (k) => (own[k] ? word(own[k]) : ''),
@@ -573,7 +577,10 @@
     const auto = !info.said && use.also === undefined;
     const main = modeOpts(info);
     const seen = new Set();
-    const more = info.opts.filter((o) => o.opt && !main.includes(o) && !seen.has(o.key) && seen.add(o.key) && (keys.includes(o.key) || auto && o.opt.common && !MINOR.test(o.opt.desc) && use.optList.includes(o.opt)))
+    const fits = info.opts.filter((o) => o.opt && !main.includes(o) && !seen.has(o.key) && seen.add(o.key) && (keys.includes(o.key) || auto && !MINOR.test(o.opt.desc) && use.optList.includes(o.opt)));
+    const known = fits.filter((o) => keys.includes(o.key) || o.opt.common);
+    // よく使うものがひとつもないときは、ほかのオプションを 2 つまで書く
+    const more = (known.length || main.length ? known : fits.slice(0, 2))
       .filter((o) => !o.opt.arg || o.opt.arg.optional || o.value !== null && !text.includes(valueInfo(o).text)).slice(0, 4).map((o) => optText(o).replace(/（[^（）]*）$/, '')).filter((t) => t && !/^\u0001[^\u0002]*\u0002$/.test(t));
     if (!more.length) return text;
     return /）$/.test(text) ? `${text.slice(0, -1)}。${more.join('。')}）` : `${text}（${more.join('。')}）`;
@@ -627,15 +634,18 @@
     }
     const args = x.args;
     if (info.nested.length) return `${use.sum}`;
-    if (!args.length) return use.sum;
+    // 「表示する。または、変える」のような文は、このコマンドがする側だけにする
+    const level = use.sum.includes('。または、') ? root.CommandEffect.of({ info, node, prev: null }) : null;
+    const sum = level ? root.CommandEffect.side(use.sum, level.level) : use.sum;
+    if (!args.length) return sum;
     // 書いた引数の数に合わせた文（辞書の given）。{1} は 1 つ目、{*} は全部
     const made = use.given || [];
     const last = made[made.length - 1];
     const tpl = args.length <= made.length ? made[args.length - 1] : last && last.includes('{*}') ? last : null;
     if (tpl) return tpl.replace(/\{(\d|\*)\}/g, (_, k) => (k === '*' ? join(args) : args[+k - 1]));
-    const t = Array.isArray(use.roles) && use.roles.length && (use.roles.length === 1 || args.length === 1 && use.roles.slice(1).every((r) => r.optional)) ? withArg(use.sum, use.roles[0].name, join(args)) : '';
+    const t = Array.isArray(use.roles) && use.roles.length && (use.roles.length === 1 || args.length === 1 && use.roles.slice(1).every((r) => r.optional)) ? withArg(sum, use.roles[0].name, join(args)) : '';
     if (t) return t;
-    return /^[^（）]*（[^（）]*）$/.test(use.sum) ? `${use.sum.slice(0, -1)}。対象は ${join(args)}）` : `${use.sum}（対象は ${join(args)}）`;
+    return /^[^（）]*（[^（）]*）$/.test(sum) ? `${sum.slice(0, -1)}。対象は ${join(args)}）` : `${sum}（対象は ${join(args)}）`;
   }
 
   /** @param {CommandInfo} info */
@@ -767,7 +777,7 @@
         case 'plus': add(it, it.text.replace(/\{v\}/g, C(it.word.value.slice(1))), { kind: 'opt' }); break;
         case 'optvar': add(it, '変数に入っているオプション（中身によって動きが変わる）', { kind: 'opt', kids: wordRows(ctx, it.word, { split: false }) }); break;
         case 'plusword': add(it, it.text || 'この設定の説明はまだありません', { kind: it.text ? 'opt' : 'unknown' }); break;
-        case 'plusoff': add(it, `${C(it.word.value.replace('+', '-'))} の設定をやめる`, { kind: 'opt' }); break;
+        case 'plusoff': add(it, it.text, { kind: 'opt' }); break;
         case 'findsym': add(it, { '(': '条件のまとまりの始まり', ')': '条件のまとまりの終わり', '!': '次の条件が成り立たないもの', ',': '前を調べたあと、続けて次も調べる' }[it.word.value], { kind: 'op' }); break;
         case 'misplaced': add(it, '探す場所は条件より前に書きます', { kind: 'unknown' }); break;
         case 'execend': add(it, it.batch ? '-exec の終わり。見つけたものをできるだけまとめて 1 回で渡す' : '-exec の終わり。見つけたもの 1 つごとに、1 回実行する', { kind: 'op' }); break;

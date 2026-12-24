@@ -3,7 +3,8 @@
   'use strict';
   const { add } = root.CommandDict;
 
-  add('ls dir', {
+  /** @type {any} */
+  const LS = {
     cat: 'file',
     sum: 'ファイルとディレクトリの一覧を表示する',
     args: '見る場所:path*',
@@ -45,13 +46,17 @@
       const what = x.has('-d') ? (x.args.length ? '情報' : 'ディレクトリそのものの情報') : `一覧${x.has('-R') ? '（中のディレクトリもたどる）' : ''}`;
       const extra = [];
       if (x.has('-a', '-A')) extra.push('隠しファイルも含めて');
-      if (x.has('-l', '-n', '-g', '-o', '--full-time')) extra.push('権限や大きさなどの詳しい情報付きで');
+      if (x.name === 'll' || x.has('-l', '-n', '-g', '-o', '--full-time')) extra.push('権限や大きさなどの詳しい情報付きで');
       const back = x.has('-r');
       const order = x.has('-t') ? (back ? '更新日時の古い順に' : '更新日時の新しい順に') : x.has('-S') ? (back ? '小さい順に' : '大きい順に') : '';
       if (order) extra.push(order);
       return `${where}${what}を、${extra.join('、')}${extra.length ? '' : ''}表示する`.replace('を、表示', 'を表示');
     },
-  });
+  };
+  add('ls dir', LS);
+  // 多くの環境で、はじめから付いている別名
+  add('ll', { ...LS, man: 'ls', sum: 'ファイルとディレクトリの一覧を、詳しい情報付きで表示する（ls -l に付けた別名）' });
+  add('la', { ...LS, man: 'ls', sum: '隠しファイルも含めて、ファイルとディレクトリの一覧を表示する（ls -A に付けた別名）', say: (x) => LS.say({ ...x, has: (/** @type {string[]} */ ...k) => k.includes('-A') || x.has(...k) }) });
 
   add('cp', {
    also: '-n -u -p',

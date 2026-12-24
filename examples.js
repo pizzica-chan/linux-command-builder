@@ -13,6 +13,7 @@
     { cat: 'find', name: '見つけたファイルの中をまとめて調べる', cmd: "find . -name '*.xml' -print0 | xargs -0 grep -l 'select'" },
 
     { cat: 'file', name: '隠しファイルも含めて、詳しい一覧を見る', cmd: 'ls -lah' },
+    { cat: 'file', name: '詳しい一覧を、短い別名で見る', cmd: 'll /var/log' },
     { cat: 'file', name: 'ディレクトリごとコピーする', cmd: 'cp -a src/ backup/' },
     { cat: 'file', name: 'ディレクトリを同じ内容にそろえる（試すだけ）', cmd: 'rsync -avn --delete src/ backup/' },
     { cat: 'file', name: 'シンボリックリンクを付け替える', cmd: 'ln -sfn /opt/app-2.0 /opt/app' },

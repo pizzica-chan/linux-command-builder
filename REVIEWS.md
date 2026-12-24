@@ -193,3 +193,17 @@
 - `set -o posix` のように、`say` が文を作らなかったときに、オプションの説明が要約に出ていなかった
 
 入れていないもの：SCCS や UUCP など、POSIX にはあっても今の Linux で使わないもの。`tzconfig`（なくなったコマンド）、`mkinitrd`（`dracut` に置き換わった）。
+
+## 14 回目（表示と変更の両方ができるコマンド）
+
+調べ方：説明の文に「または、」が残るコマンドを書き出し、オプションや引数を変えて約 250 通りの説明と判定を読んだ。
+
+直した所：
+
+- `sysctl --system`、`tune2fs -m 1`、`ifconfig eth0 up`、`mysqlcheck --repair` など約 60 のコマンドで、要約が「表示する。または、変える」のままで、どちらをするのかが分からなかった。参照か変更かの判定と合わせて、する側だけを書くようにした
+- `set +o pipefail` を「スクリプトの引数を pipefail に決め直す」、`git checkout main a.txt` を「main に切り替える」、`jinfo -flag +名前` を「値を表示する」と説明していた
+- `set +x`、`set --`、`set -o noclobber` の意味が要約に出ていなかった
+- `git reset ファイル` の変更の内容を「ブランチの位置を戻す」、`adduser 名前 グループ` を「ユーザーを作る」、`lpadmin -x` を「プリンターを登録する」としていた
+- `bind -p`、`hash`、`umask`、`declare -p` のように表示するだけの書き方を、シェルの中を変えるものとしていた
+- `hdparm` の設定のオプション（データを消す `--security-erase` の注意も）と、`tune2fs -O` などを足した
+- `ll` と `la`（`ls` に付けた別名）を足した

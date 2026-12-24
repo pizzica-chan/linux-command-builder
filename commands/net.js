@@ -409,7 +409,7 @@
       return `${p ? `${p} の` : 'ネットワークの'}${x.has('-l') ? '、待ち受けているポート' : x.has('-a') ? '接続と、待ち受けているポート' : 'つながっている接続'}を表示する${x.has('-p') ? '。使っているプロセスも表示する' : ''}${old}`;
     },
   });
-  add('ifconfig', { cat: 'net', sum: 'ネットワークの口の設定を表示する。または、変える（古いコマンド。今は ip を使う）', args: '口? 設定*', opts: '* -a | 止まっているものも表示する\n-s | 短い形で表示する' });
+  add('ifconfig', { cat: 'net', sum: 'ネットワークの口の設定を表示する。または、変える（古いコマンド。今は ip を使う）', args: '口? 設定*', say: (x) => { const a = x.args.map((_, k) => x.rawArg(k)); if (a.length < 2) return a.length ? `ネットワークの口 ${x.arg(0)} の設定を表示する` : null; const out = []; for (let k = 1; k < a.length; k++) { const w = a[k]; if (w === 'up') out.push('使えるようにする'); else if (w === 'down') out.push('止める'); else if (w === 'mtu') out.push(`1 回に送る大きさ（MTU）を ${x.arg(++k)} にする`); else if (w === 'netmask') out.push(`ネットマスクを ${x.arg(++k)} にする`); else if (w === 'broadcast') out.push(`ブロードキャストのアドレスを ${x.arg(++k)} にする`); else if (w === 'add') out.push(`IPv6 のアドレス ${x.arg(++k)} を加える`); else if (w === 'del') out.push(`IPv6 のアドレス ${x.arg(++k)} を外す`); else if (w === 'hw') { out.push(`MAC アドレスを ${x.arg(k + 2)} に変える`); k += 2; } else if (w === 'promisc') out.push('流れてくる通信をすべて受け取るようにする'); else if (w === '-promisc') out.push('自分あての通信だけを受け取るようにする'); else if (/^[\d.]+(?:\/\d+)?$|^\$/.test(w)) out.push(`IP アドレスを ${x.arg(k)} にする`); else return null; } if (out.includes(undefined)) return null; const plain = out.length === 1 && /^(?:使える|止める)/.test(out[0]); return `ネットワークの口 ${x.arg(0)} ${plain ? 'を' : 'の'}${out.map((t, k) => (k < out.length - 1 ? t.replace(/にする$/, 'にし').replace(/加える$/, '加え').replace(/外す$/, '外し').replace(/変える$/, '変え').replace(/止める$/, '止め') : t)).join('、')}`; }, opts: '* -a | 止まっているものも表示する\n-s | 短い形で表示する' });
   add('dig', {
     cat: 'net',
     sum: 'DNS に問い合わせて、名前や IP アドレスを調べる',
@@ -484,7 +484,17 @@
       -G =秒数:num | {v} 秒ごとに、次のファイルに書く
     `,
   });
-  add('route', { cat: 'net', sum: '通信の経路の一覧を表示する。または、変える（古いコマンド。今は ip route を使う）', args: '操作? 設定*', opts: '* -n --numeric | 名前に直さず、数字のアドレスで表示する\n-e --extend | netstat と同じ形で表示する\n-v --verbose | 詳しい情報を表示する\n-V --version | 版を表示する', say: (x) => (x.args.length ? ({ add: '通信の経路を加える', del: '通信の経路を消す' }[x.rawArg(0)] || null) : `通信の経路の一覧を表示する${x.has('-n') ? '（数字のアドレスで）' : ''}`) });
+  // route add default gw 192.168.1.1 や route add -net 10.0.0.0/8 gw 192.168.1.1 など
+  const ROUTE = (x) => {
+    const act = { add: '加える', del: '消す' }[x.rawArg(0)];
+    if (!act) return null;
+    const at = (/** @type {string} */ name) => x.args.findIndex((_, k) => x.rawArg(k) === name);
+    const to = x.args.findIndex((_, k) => k > 0 && !/^(?:-net|-host|default|gw|dev|netmask|metric)$/.test(x.rawArg(k)) && !/^(?:gw|dev|netmask|metric)$/.test(x.rawArg(k - 1)));
+    const dest = at('default') > 0 ? 'ほかに決まりのない宛先' : to > 0 ? `宛先 ${x.arg(to)} ` : '';
+    const gw = at('gw') > 0 ? `${x.arg(at('gw') + 1)} を通す` : '';
+    return `${dest ? `${dest}への通信の経路を` : '通信の経路を'}${act}${gw ? `（${gw}）` : ''}`;
+  };
+  add('route', { cat: 'net', sum: '通信の経路の一覧を表示する。または、変える（古いコマンド。今は ip route を使う）', args: '操作? 設定*', opts: '* -n --numeric | 名前に直さず、数字のアドレスで表示する\n-e --extend | netstat と同じ形で表示する\n-v --verbose | 詳しい情報を表示する\n-V --version | 版を表示する', say: (x) => (x.args.length ? ROUTE(x) : `通信の経路の一覧を表示する${x.has('-n') ? '（数字のアドレスで）' : ''}`) });
   add('hostname', { cat: 'net', sum: 'このマシンの名前を表示する。または、変える', args: '新しい名前?', opts: '* -I --all-ip-addresses | このマシンの IP アドレスをすべて表示する\n* -f --fqdn --long | ドメインまで含めた名前を表示する\n-s --short | 最初の . までの短い名前を表示する\n-d --domain | ドメインの名前を表示する\n-i --ip-address | ホスト名に当たる IP アドレスを表示する', say: (x) => (x.arg(0) ? `このマシンの名前を ${x.arg(0)} に変える` : x.has('-I') ? 'このマシンの IP アドレスをすべて表示する' : 'このマシンの名前を表示する') });
   add('hostnamectl', { say: (x) => (x.rawArg(0) === 'set-hostname' || x.rawArg(0) === 'hostname' ? (x.args.length > 1 ? `このマシンの名前を ${x.arg(1)} に変える` : 'このマシンの名前を表示する') : !x.args.length || x.rawArg(0) === 'status' ? 'このマシンの名前や OS などの情報を表示する' : null), cat: 'net', sum: 'このマシンの名前などを表示する。または、変える', args: '操作? 名前?', opts: '--static | 固定の名前を対象にする\n--pretty | 表示用の名前（空白や記号も使える）を対象にする\n--transient | 一時的な名前を対象にする' });
   add('ufw', { cat: 'net', noman: true, sum: 'ファイアウォール（通信を通すか止めるかの設定）を操作する', args: '操作 その他*', opts: '', say: (x) => ({ status: 'ファイアウォールの設定を表示する', enable: 'ファイアウォールを働かせる', disable: 'ファイアウォールを止める', reload: 'ファイアウォールの設定を読み直す', allow: `${x.args.slice(1).join(' ')} の通信を通す`, deny: `${x.args.slice(1).join(' ')} の通信を止める`, reject: `${x.args.slice(1).join(' ')} の通信を断る（相手に知らせる）`, limit: `${x.args.slice(1).join(' ')} の通信を通す。ただし、短い間に何度もつないでくる相手は止める`, delete: `ルール ${x.args.slice(1).join(' ')} を消す`, reset: 'ルールをすべて消して、ファイアウォールを止める（入れたばかりの状態に戻す）', default: `ルールに当てはまらないとき、${{ incoming: '外から入る', outgoing: '外へ出る', routed: 'このマシンを通り抜ける' }[x.rawArg(2)] || '外から入る'}通信を、${{ allow: '通す', deny: '止める', reject: '断る（相手に知らせる）' }[x.rawArg(1)] || `${x.arg(1)} にする`}` }[x.rawArg(0)] || null) });
@@ -560,7 +570,7 @@
   add('ip6tables', { say: ruleSay, cat: 'net', man: 'iptables', sum: 'Linux の IPv6 のファイアウォールを操作する', args: '番号など:raw*', opts: IPT, extraOpts: { '--dport': '送り先のポートが {v} のものを対象にする', '--sport': '送り元のポートが {v} のものを対象にする' } });
   add('whois', { cat: 'net', sum: 'ドメインや IP アドレスの登録の情報を調べる', given: ['{*} の登録の情報を調べる'], args: '調べるもの+', opts: '-h =サーバー:host | {v} に問い合わせる' });
 
-  add('mail mailx', { cat: 'net', noman: true, sum: 'メールを送る。または、このマシンに届いたメールを読む', args: '宛先*', opts: '* -s =件名 | 件名を {v} にする\n* -c =宛先 | 写しを {v} にも送る\n-b =宛先 | ほかの人に見えない写しを {v} に送る\n-u =ユーザー | ユーザー {v} に届いたメールを読む\n-a =内容 | ヘッダーを加える。版によってはファイルを付ける', say: (x) => (x.args.length ? `${x.input}受け取った文を ${x.join(x.args)} にメールで送る${x.has('-s') ? `（件名は ${x.val('-s')}）` : ''}` : null) });
+  add('mail mailx', { cat: 'net', noman: true, sum: 'このマシンに届いたメールを読む。宛先を書くと、メールを送る', args: '宛先*', opts: '* -s =件名 | 件名を {v} にする\n* -c =宛先 | 写しを {v} にも送る\n-b =宛先 | ほかの人に見えない写しを {v} に送る\n-u =ユーザー | ユーザー {v} に届いたメールを読む\n-a =内容 | ヘッダーを加える。版によってはファイルを付ける', say: (x) => (x.args.length ? `${x.input}受け取った文を ${x.join(x.args)} にメールで送る${x.has('-s') ? `（件名は ${x.val('-s')}）` : ''}` : x.has('-u') ? `ユーザー ${x.val('-u')} に届いたメールを読む` : 'このマシンに届いたメールを読む') });
   add('ftp', { cat: 'net', noman: true, sum: 'FTP でファイルをやり取りする（暗号化されない。今は sftp を使う）', args: '相手:host? ポート?', opts: '-i | まとめてやり取りするとき、確認しない\n-n | 自動でログインしない\n-p | 受け身の方式（パッシブ）でつなぐ\n-v | 詳しい情報を表示する' });
   add('sshfs', { cat: 'net', sum: 'SSH で、離れたマシンのディレクトリを手元につなげる', args: '相手の場所:remote 手元の場所:path', opts: '* -p =ポート:num | ポート {v} につなぐ\n* -o =設定 | 設定 {v} を使う\n-C | 通信を圧縮する' });
   add('sshpass', { cat: 'net', noman: true, style: 'posix', nest: 0, sum: 'SSH のパスワードを自動で入れて、コマンドを実行する', args: '実行するコマンド:cmd', opts: '* -p =パスワード | パスワード {v} を使う（ほかの人に見られることがある）\n* -e | 環境変数 SSHPASS のパスワードを使う\n* -f =ファイル:path | {v} の 1 行目をパスワードとして使う' });

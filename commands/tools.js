@@ -96,7 +96,7 @@
       return `動いている Java（プロセス ${x.arg(0)}）の${what}を${every}表示する`;
     },
   });
-  add('jinfo', { cat: 'dev', style: 'long', sum: '動いている Java の設定を表示する。または、変える', args: PID, opts: '* -flag =設定 | 設定 {v} の値を表示する（名前=値 や +名前 と書くと変える）\n* -flags | Java の設定をすべて表示する\n* -sysprops | システムプロパティをすべて表示する' });
+  add('jinfo', { cat: 'dev', style: 'long', sum: '動いている Java の設定を表示する。または、変える', args: PID, say: (x) => { const f = x.raw('-flag'); const p = x.args.length ? `動いている Java（プロセス ${x.arg(0)}）の` : '動いている Java の'; return !f ? (x.has('-flags') ? `${p}設定をすべて表示する` : x.has('-sysprops') ? `${p}システムプロパティをすべて表示する` : `${p}設定とシステムプロパティを表示する`) : /^\+/.test(f) ? `${p}設定 ${x.val('-flag')} を入れる` : /^-/.test(f) ? `${p}設定 ${x.val('-flag')} を切る` : /=/.test(f) ? `${p}設定を ${x.val('-flag')} に変える` : `${p}設定 ${x.val('-flag')} の値を表示する`; }, opts: '* -flag =設定 | 設定 {v} を扱う（名前だけなら値を表示する。名前=値、+名前、-名前 と書くと変える）\n* -flags | Java の設定をすべて表示する\n* -sysprops | システムプロパティをすべて表示する' });
   const JCMD = {
     'Thread.print': 'スレッドダンプを表示する', 'GC.heap_info': 'ヒープの使用量を表示する', 'GC.class_histogram': 'ヒープの中をクラスごとに数えて表示する', 'GC.heap_dump': 'ヒープの中身をファイルに書き出す（その間、プログラムは止まる）',
     'GC.run': 'ガベージコレクションを動かす', 'VM.flags': 'Java の設定を表示する', 'VM.system_properties': 'システムプロパティを表示する', 'VM.command_line': '動かしたときのオプションを表示する', 'VM.version': 'Java の版を表示する',
@@ -224,6 +224,16 @@
   const K_LABEL = '* -l --selector =ラベル | ラベルが {v} のものだけを対象にする';
   const K_FILE = '* -f --filename =ファイル:path | {v} に書いてあるものを対象にする';
   const K_OUT = '* -o --output =形{wide:項目を増やした表;yaml:YAML;json:JSON;name:名前だけ} | {v}で表示する';
+  // kubectl の label と annotate。名前=値 で付けて、名前- で外す
+  const K_MARK = (/** @type {string} */ what) => (/** @type {any} */ x) => {
+    const at = x.args.findIndex((_, k) => k > 0 && /=|-$/.test(x.rawArg(k)));
+    if (at < 0) return null;
+    const marks = x.args.slice(at);
+    const add = marks.filter((_, k) => /=/.test(x.rawArg(at + k)));
+    const drop = marks.filter((_, k) => !/=/.test(x.rawArg(at + k)));
+    const to = `${x.arg(0)}${at > 1 ? ` の ${x.join(x.args.slice(1, at))}` : x.has('--all') ? ' のすべて' : ''} `;
+    return `${add.length ? `${to}に、${what} ${x.join(add)} を付ける` : ''}${add.length && drop.length ? '。' : ''}${drop.length ? `${to}から、${what} ${x.join(drop)} を外す（最後の - は、外す印）` : ''}`;
+  };
   const K_DRY = '--dry-run [=方法]{client:手元だけ;server:サーバー} | 変えずに試す（client は手元だけ、server はサーバーで確かめる）';
   const K_TARGET = '種類 名前*';
   // pod/app-1 か、pod app-1 app-2 の形で書いた対象
@@ -284,8 +294,8 @@
       } },
       run: { sum: 'イメージから Pod を 1 つ作って動かす', dashNest: true, nestNote: 'コンテナの中で実行する', args: '名前', opts: `* --image =イメージ | イメージ {v} を使う\n* -i --stdin | 標準入力を開いたままにする\n* -t --tty | 端末につなぐ\n* --rm | 終わったら消す\n--restart =決まり{Always:いつも;OnFailure:失敗したとき;Never:しない} | 止まったときに動かし直すかを決める\n--env =名前=値 | 環境変数 {v} を渡す\n--command | -- のあとを、はじめに動かすコマンドにする\n${K_DRY}`, say: (x) => (x.args.length ? `${x.has('--image') ? `イメージ ${x.val('--image')} から ` : ''}Pod ${x.arg(0)} を作って動かす${x.has('--rm') ? '（終わったら消す）' : ''}` : null) },
       expose: { sum: 'Pod などをサービスとしてつなげるようにする', args: K_TARGET, opts: `* --port =ポート:num | サービスのポートを {v} にする\n* --target-port =ポート | コンテナのポートを {v} にする\n--type =種類{ClusterIP:中だけ;NodePort:各マシンのポート;LoadBalancer:外から} | 種類を {v} にする\n--name =名前 | 名前を {v} にする\n${K_DRY}` },
-      label: { sum: 'ラベルを付ける。または、外す（名前のあとに - ）', args: '種類 名前や値*', opts: `--overwrite | 今の値を置き換える\n--all | その種類のものをすべて対象にする\n${K_LABEL}\n${K_DRY}` },
-      annotate: { sum: '注釈を付ける。または、外す（名前のあとに - ）', args: '種類 名前や値*', opts: `--overwrite | 今の値を置き換える\n--all | その種類のものをすべて対象にする\n${K_LABEL}\n${K_DRY}` },
+      label: { sum: 'ラベルを付ける。または、外す（名前のあとに - ）', args: '種類 名前や値*', say: K_MARK('ラベル'), opts: `--overwrite | 今の値を置き換える\n--all | その種類のものをすべて対象にする\n${K_LABEL}\n${K_DRY}` },
+      annotate: { sum: '注釈を付ける。または、外す（名前のあとに - ）', args: '種類 名前や値*', say: K_MARK('注釈'), opts: `--overwrite | 今の値を置き換える\n--all | その種類のものをすべて対象にする\n${K_LABEL}\n${K_DRY}` },
       patch: { sum: '設定の一部を書き換える', args: K_TARGET, opts: `* -p --patch =内容 | {v} のとおりに書き換える\n--patch-file =ファイル:path | 書き換える内容を {v} から読む\n* --type =方法 | 書き方を {v} とする（merge、json など）\n${K_DRY}` },
       cordon: { sum: 'マシン（ノード）に、新しい Pod を置かないようにする', given: ['マシン（ノード）{1} に、新しい Pod を置かないようにする'], args: 'ノード' },
       uncordon: { sum: 'マシン（ノード）に、また Pod を置けるようにする', given: ['マシン（ノード）{1} に、また Pod を置けるようにする'], args: 'ノード' },

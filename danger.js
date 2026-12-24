@@ -54,6 +54,9 @@
         }
       }
 
+      // はじめから付いていることの多い別名。この入力の中で付けたものなら、何も言わない
+      if ((name === 'll' || name === 'la') && !info.func && !commands.some((x) => x.info.name === 'alias' && x.info.operands.some((o) => o.word.value.startsWith(`${name}=`)))) add('pitfall', at, `${C(name)} は、${C(name === 'll' ? 'ls -l' : 'ls -A')} などに付けた別名です。使えない環境もあり、${name === 'll' ? `Ubuntu では ${C('ls -alF')} の別名なので、隠しファイルも出ます。` : ''}シェルスクリプトの中や sudo のあとでは動きません`);
+
       if (name === 'find') {
         const i = info.opts.findIndex((o) => o.key === '-delete');
         if (i >= 0) {
@@ -75,6 +78,7 @@
         if (of && DEVICE.test(of.value)) add('danger', of, `ディスク ${C(of.valueText)} に直接書き込みます。中のデータはすべて失われます。lsblk で、相手が正しいか確かめてください`);
       }
       if (/^mkfs(?:\.|$)|^(?:mkswap|mke2fs|blkdiscard)$/.test(name || '') && !has('-n')) add('danger', at, 'ディスクの中のデータはすべて失われます。lsblk で、相手が正しいか確かめてください');
+      if (name === 'hdparm' && has('--security-erase', '--security-erase-enhanced')) add('danger', at, 'ディスクの中のデータはすべて失われます。lsblk で、相手が正しいか確かめてください');
       if (name === 'wipefs' && has('-a') && !has('-n')) add('danger', at, 'ファイルシステムの印が消えて、中のデータを読めなくなります');
       if (name === 'sgdisk' && has('-Z', '-z', '-o')) add('danger', at, 'ディスクの区切りの情報が消えて、中のデータを読めなくなります');
       if (name === 'pvremove' && !has('-t')) add('danger', at, 'LVM の印が消えます。中のデータを使っていないか、先に pvs で確かめてください');
