@@ -25,9 +25,9 @@
   --tok-comment: #6b7280;
   /* コマンド置換の範囲。入れ子は、2 つの色をかわるがわる使う */
   --sub1: #0f766e;
-  --sub1-bg: #d3f0ea;
+  --sub1-bg: #ddf5f0;
   --sub2: #a21caf;
-  --sub2-bg: #f7dcfa;
+  --sub2-bg: #fae6fc;
   --mono: ui-monospace, "Cascadia Code", Consolas, "BIZ UDGothic", monospace;
 }
 
