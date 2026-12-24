@@ -293,7 +293,7 @@
     if (node.select) return `${node.words.length ? join(node.words.map((w) => C(w.text))) : '空の一覧'} を番号付きで並べて選ばせ、選んだものを変数 ${name} に入れて、繰り返す`;
     // 書いた文字そのままのときは、どこから来た値かが分かるように書く
     const plain = node.words.length && node.words.every((w) => !w.dynamic && !w.glob && !/^\{.*\}$/.test(w.text));
-    return `${plain ? `ここに書いた ${join(node.words.map((w) => C(w.text)))}` : node.words.length ? join(node.words.map(listText)) : '空の一覧'} を 1 つずつ変数 ${name} に入れて、繰り返す`;
+    return `${plain ? `for の行に書いた ${join(node.words.map((w) => C(w.text)))}` : node.words.length ? join(node.words.map(listText)) : '空の一覧'} を 1 つずつ変数 ${name} に入れて、繰り返す`;
   }
 
   // ---------- 条件（test、[ ]、[[ ]]） ----------

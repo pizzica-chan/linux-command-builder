@@ -12,7 +12,7 @@
   'use strict';
 
   const { explain } = root.CommandExplain;
-  const { COMMANDS } = root.CommandDict;
+  const { COMMANDS, descOf } = root.CommandDict;
   const { specPath } = root.CommandAnalyze;
   const { SIGNALS } = root.CommandValues;
 
@@ -133,9 +133,6 @@
     LANG: '言葉と地域の設定', TERM: '端末の種類', HOSTNAME: 'マシンの名前', RANDOM: '見るたびに変わる乱数', SECONDS: 'シェルを始めてからの秒数', UID: '自分のユーザーの番号', EDITOR: 'ふだん使うエディター', JAVA_HOME: 'Java を入れた場所', TMPDIR: '一時的なファイルの置き場', LINENO: '今の行の番号', PIPESTATUS: 'パイプのそれぞれの終了コード',
   };
 
-  /** @param {OptSpec} o */
-  const optDesc = (o) => (o.desc === '{v}' ? `${o.arg ? o.arg.name : '値'}を指定する` : o.desc.replace(/ ?\{v\} ?/g, () => `〈${o.arg ? o.arg.name : '値'}〉`));
-
   /** @param {string[]} list */
   function commonStart(list) {
     if (!list.length) return '';
@@ -199,7 +196,7 @@
         if (!hit.length) continue;
         names.push(...hit);
         const value = o.arg ? (o.arg.optional ? ` [${o.arg.name}]` : ` ${o.arg.name}`) : '';
-        items.push(item(hit[0], optDesc(o), optTail(s, o, hit[0]), `${hit.join(' ')}${value}`));
+        items.push(item(hit[0], descOf(o), optTail(s, o, hit[0]), `${hit.join(' ')}${value}`));
       }
     }
     // 辞書に説明がなく、名前だけが分かっているもの

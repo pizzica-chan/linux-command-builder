@@ -46,7 +46,7 @@ flow('case $1 in a) pwd ;; esac', ['$1 がどれに合うか a のとき{今い�
 flow('for f in *.log; do pwd; done', ['*.log に合うファイルを 1 つずつ変数 f に入れて、繰り返す{今いるディレクトリの場所を表示する}']);
 flow('for x in "${A[@]}"; do pwd; done', ['配列 A の要素を 1 つずつ変数 x に入れて、繰り返す{今いるディレクトリの場所を表示する}']);
 // 繰り返しに使う値の出どころ
-flow('for h in a b; do pwd; done', ['ここに書いた a、b を 1 つずつ変数 h に入れて、繰り返す{今いるディレクトリの場所を表示する}']);
+flow('for h in a b; do pwd; done', ['for の行に書いた a、b を 1 つずつ変数 h に入れて、繰り返す{今いるディレクトリの場所を表示する}']);
 const from = (text) => { const out = []; Flow.eachBlock(model(text).files[0].blocks, (b) => { if (b.kind === 'loop') out.push((b.from || []).map(plain).join(' / ')); }); return out; };
 is('書いた値', from('for h in a b; do ls; done; for h in 1 2 3 4 5; do ls; done; for h in a; do ls; done'), ['h の中身は、1 回目は a、2 回目は b になる', 'h の中身は、1 回目は 1、2 回目は 2、…、最後は 5 になる', '']);
 is('変数の値', from('S="a b"\nL=(x y)\nfor s in $S; do ls; done\nfor s in "${L[@]}"; do for q in $s; do ls; done; done\nfor i in $NO {1..3} *.txt; do ls; done\nread -r a b\nfor i in $b; do ls; done'), ['S には、1 行目で値を入れている', 'L には、2 行目で値を入れている', 's には、3、4 行目で値を入れている', '', 'b には、6 行目で値を入れている']);

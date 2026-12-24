@@ -147,5 +147,19 @@
     }
   }
 
-  root.CommandDict = { COMMANDS, CATEGORIES, add, addSubs, parseArgs, get: (name) => COMMANDS.get(name) || null };
+  // 説明が値だけの文になっているオプションの、値を入れる前の説明
+  const BARE = {
+    ports: 'ホストのポートをコンテナのポートにつなぐ（ホスト:コンテナ）',
+    volume: 'ホストの場所やボリュームをコンテナの中につなげる（ホスト:コンテナ）',
+    forward: '手元のポートへの接続を、つないだ先を通して転送する（手元のポート:相手:ポート）',
+  };
+  // 値を入れる前のオプションの説明。「組み立てる」の欄と、Tab キーでの補完で使う
+  /** @param {any} opt */
+  function descOf(opt) {
+    const name = opt.arg ? opt.arg.name : '値';
+    if (opt.desc === '{v}') return (opt.arg && BARE[opt.arg.kind]) || `${name}を指定する`;
+    return opt.desc.replace(/ ?\{v\} ?/g, () => `〈${name}〉`);
+  }
+
+  root.CommandDict = { COMMANDS, CATEGORIES, descOf, add, addSubs, parseArgs, get: (name) => COMMANDS.get(name) || null };
 })(typeof window !== 'undefined' ? window : globalThis);

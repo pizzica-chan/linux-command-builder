@@ -233,7 +233,7 @@ interface Window {
   };
   CommandDict: {
     COMMANDS: Map<string, CommandSpec>;
-    CATEGORIES: [string, string][];
+    CATEGORIES: [string, string][]; descOf(opt: any): string;
     add(names: string, def: Record<string, any>): any;
     parseArgs(text: string): ArgSpec[];
     get(name: string): CommandSpec | null;

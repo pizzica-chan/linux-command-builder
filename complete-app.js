@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const { h, rich } = window.Dom;
+  const { h, rich, touch } = window.Dom;
   const { complete } = window.CommandComplete;
   // 一度に並べる数。これより多いときは、続けて打って絞ってもらう
   const MAX = 200;
@@ -41,7 +41,8 @@
         h('code', { text: x.show }), h('span', { html: rich(x.desc) }))));
       list.hidden = !items.length;
       list.scrollTop = 0;
-      foot.textContent = `${items.length && r.note ? `${r.note}。` : ''}${items.length ? 'Tab か ↑↓ で選んで、Enter で入れます。Esc で閉じます' : 'Esc を押してから Tab を押すと、次の欄へ移れます'}`;
+      foot.textContent = `${items.length && r.note ? `${r.note}。` : ''}${touch ? (items.length ? '押すと入ります' : '') : items.length ? 'Tab か ↑↓ で選んで、Enter で入れます。Esc で閉じます' : 'Esc を押してから Tab を押すと、次の欄へ移れます'}`;
+      foot.hidden = !foot.textContent;
       box.hidden = false;
       input.removeAttribute('aria-activedescendant');
     }

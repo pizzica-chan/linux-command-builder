@@ -9,7 +9,7 @@
   /** @type {(id: string) => any} */
   const $ = (id) => document.getElementById(id);
   const { explain } = window.CommandExplain;
-  const { COMMANDS, CATEGORIES } = window.CommandDict;
+  const { COMMANDS, CATEGORIES, descOf } = window.CommandDict;
   const B = window.CommandBuilder;
   const EXAMPLES = window.CommandExamples;
   const { esc, rich, h, touch, toast, copy, EFFECTS, LEVELS, effectBadge, tokenKinds, badMarks, setSubs, subClass, subMarks, markSubs } = window.Dom;
@@ -401,20 +401,9 @@
     mode: '例: 644', signal: '例: TERM', duration: '例: 10s', fsize: '例: +100M', days: '例: +7', minutes: '例: -30', cutlist: '例: 1,3',
     sed: '例: s/前/後/g', awk: "例: {print $1}", jq: '例: .items[].name', sql: '例: SELECT 1', script: '例: echo hello', datefmt: '例: +%Y-%m-%d', owner: '例: user:group',
   };
-  // 説明が値だけの文になっているオプションの、値を入れる前の説明
-  const BARE = {
-    ports: 'ホストのポートをコンテナのポートにつなぐ（ホスト:コンテナ）',
-    volume: 'ホストの場所やボリュームをコンテナの中につなげる（ホスト:コンテナ）',
-    forward: '手元のポートへの接続を、つないだ先を通して転送する（手元のポート:相手:ポート）',
-  };
   const hintOf = (arg) => (arg.optional ? '省略できます' : HINTS[arg.kind] || arg.name);
   // 正規表現を書く所ではファイル名のパターン（*.log）の例を出さない
   const regexOption = (opt) => opt.arg.name === '正規表現' || opt.names.some((n) => /^--(?:regexp|grep|pattern)$/.test(n) && opt.arg.kind === 'pattern');
-
-  function descOf(opt) {
-    if (opt.desc === '{v}') return (opt.arg && BARE[opt.arg.kind]) || `${opt.arg.name}を指定する`;
-    return opt.desc.replace(/ ?\{v\} ?/g, () => `〈${opt.arg.name}〉`);
-  }
 
   function commandPanel(cmd) {
     const { info } = cmd;
