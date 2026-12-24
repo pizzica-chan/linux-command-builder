@@ -138,6 +138,10 @@ interface Explained {
     steps(p: Partial<ShellPipeline>): Step[];
     node(node: any, env?: { piped?: boolean }): string;
     cond(script: ShellScript): string | null;
+    /** $( ) の中のコマンドがすること */
+    inside(words: ShellWord[]): Step[];
+    insideCond(script: { items: ShellScript['items'] }): Step[];
+    value(word: ShellWord): string;
     test(node: ShellCommand): string | null;
     info(node: ShellCommand): CommandInfo;
     redirs(node: ShellCommand): string[];
@@ -161,7 +165,7 @@ interface ScriptCall extends Span {
   from?: number;
   within?: string;
 }
-interface FlowBranch { label?: string; text?: string; other?: boolean; test?: FlowBlock[]; blocks: FlowBlock[]; fall?: string }
+interface FlowBranch { label?: string; text?: string; other?: boolean; test?: FlowBlock[]; inside?: Step[]; blocks: FlowBlock[]; fall?: string }
 interface FlowBlock extends Partial<Span> {
   kind?: 'do' | 'list' | 'chain' | 'if' | 'loop' | 'pipe' | 'group' | 'def' | 'note';
   level: EffectLevel | null;
@@ -172,6 +176,8 @@ interface FlowBlock extends Partial<Span> {
   side?: string[];
   back?: boolean;
   steps?: Step[];
+  /** for や if の値に書いた $( ) の中のコマンドがすること */
+  inside?: Step[];
   jump?: string;
   plain?: string;
   items?: FlowBlock[];

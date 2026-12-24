@@ -661,6 +661,9 @@ body.wide .site-header { max-width: 1500px; }
 .area-head { margin: 0 0 8px; color: var(--muted); font-size: 0.88rem; }
 .area.loop { border: 2px solid var(--tok-opt); border-radius: 12px; }
 .loop-head { margin-bottom: 10px; }
+.inside { margin: -4px 0 10px 32px; font-size: 0.9rem; }
+.ask > .inside { margin: 4px 0 0 32px; }
+.branch > .inside { margin: 4px 0 8px; }
 .loop-head .mark { background: var(--tok-opt); }
 .loop > .test { margin-bottom: 12px; }
 .loop-foot { margin: 10px 0 0; color: var(--tok-opt); font-size: 0.85rem; }

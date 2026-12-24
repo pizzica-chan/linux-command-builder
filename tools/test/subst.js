@@ -30,6 +30,21 @@ is('case の値', steps('case $(uname -s) in Linux) ls;; esac').slice(0, 2), ['`
 is('長いものは途中まで', steps('x=$(find /var/log/app -name "*.log" -mtime +7 -print)')[1].split('] ')[0], '[`$(find /var/log/app -name "*.l…` は');
 is('もう文にしてあるもの', steps('cd "$(dirname "$0")"'), ['このスクリプトがあるディレクトリに移る']);
 
+// スクリプトの図でも、箱の中と、分かれ道や繰り返しの見出しの下に出す
+const Flow = globalThis.ScriptFlow;
+const blocks = (text) => Flow.build([{ name: 'a.sh', text }]).files[0].blocks;
+const under = (text) => flat(blocks(text)[0].inside || [], (s) => `[${plain(s.link)}] ${plain(s.text)}`);
+const FIND = '[`$(find . -name a)` は] `.` の中から、名前が `a` に合うものを探して、名前を表示する';
+is('図の箱', flat(blocks('cd `pwd`')[0].steps, (s) => plain(s.text)), ['`pwd` の出力に移る', '今いるディレクトリの場所を表示する']);
+is('図の for', under('for f in $(find . -name a); do rm $f; done'), [FIND]);
+is('図の while read', under('while read f; do rm $f; done < <(find . -name a)'), [FIND.replace('$(', '<(')]);
+is('図の while', under('while [ "$(find . -name a)" ]; do sleep 1; done'), [FIND]);
+is('図の if', under('if [ -n "$(find . -name a)" ]; then ls; fi'), [FIND]);
+is('図の [ ] &&', under('[ -n "$(find . -name a)" ] && ls'), [FIND]);
+is('図の case', under('case $(find . -name a) in a) ls;; esac'), [FIND]);
+is('図の elif', flat(blocks('if [ $a ]; then ls; elif [ -n "$(find . -name a)" ]; then ls; fi')[0].branches[1].inside, (s) => plain(s.text)), [FIND.split('] ')[1]]);
+is('図の関数の呼び出し', under('for f in $(names); do rm $f; done; names() { ls; }'), []);
+
 // 詳細の行では、同じ所の説明を 1 行にまとめる
 is('まとめた行', rows('echo `date +%F`').slice(1, 3), [`\`date +%F\` → 文字: 今の日時を \`+%F\` の形（例: 2026-01-31）で表示する ${NOTE}`, 'date → 今の日時を表示する']);
 is('同じ説明の行は出さない', rows('echo $(date)').length, 2);

@@ -449,7 +449,7 @@
       const from = run[0].node.start;
       const test = describe(ctx, {}, from, run[k - 1].node.end);
       /** @type {FlowBlock} */
-      const block = { ...test, kind: 'if', short: true, question: question(tests.join('、かつ ')), test: [], branches: [] };
+      const block = { ...test, kind: 'if', short: true, question: question(tests.join('、かつ ')), inside: ctx.now.tell.insideCond({ items: run.slice(0, k) }), test: [], branches: [] };
       const yes = { label: 'はい', blocks: [] };
       const no = { label: 'いいえ', blocks: [] };
       if (op === '||') no.blocks = [readRun(ctx, rest)];
@@ -552,17 +552,18 @@
     const testOf = (script) => {
       const t = ctx.now.tell.cond(script);
       const from = script.items.length ? script.items[0].node.start : script.start;
-      if (t) return { ...describe(ctx, {}, from, script.end), text: t, blocks: [] };
+      const inside = ctx.now.tell.insideCond(script);
+      if (t) return { ...describe(ctx, {}, from, script.end), text: t, inside, blocks: [] };
       const only = script.items.length === 1 ? script.items[0].node : null;
       const negated = Boolean(only && only.negated);
       if (negated) {
-        const inside = only.cmds.length === 1 ? ctx.now.tell.test(only.cmds[0]) : null;
-        if (inside) return { ...describe(ctx, {}, from, script.end), text: ctx.now.tell.opposite(inside) || `「${inside}」が成り立たない`, blocks: [] };
+        const back = only.cmds.length === 1 ? ctx.now.tell.test(only.cmds[0]) : null;
+        if (back) return { ...describe(ctx, {}, from, script.end), text: ctx.now.tell.opposite(back) || `「${back}」が成り立たない`, inside, blocks: [] };
         only.negated = false;
       }
       const blocks = readScript(ctx, script, script.end);
       if (negated) only.negated = true;
-      return { level: null, what: [], calls: [], warnings: [], text: '', negated, blocks, many: script.items.length > 1 };
+      return { level: null, what: [], calls: [], warnings: [], text: '', negated, inside: [], blocks, many: script.items.length > 1 };
     };
     switch (node.type) {
       case 'if': {
@@ -577,20 +578,21 @@
           const { test, blocks } = list[0];
           block.question = test.text ? question(test.text) : test.many ? '最後のコマンドが成功するか' : `次のコマンドが${test.negated ? '失敗' : '成功'}するか`;
           block.test = test.blocks;
+          block.inside = test.inside;
           mix(block, test);
           block.branches = [{ label: 'はい', blocks }, { label: 'いいえ', blocks: other || [] }];
         } else {
           block.question = '上から順に調べて、はじめに成り立った所だけを実行する';
           block.branches = list.map(({ test, blocks }) => {
             mix(block, test);
-            return { text: test.text ? `${test.text}とき` : `次のコマンドが${test.negated ? '失敗' : '成功'}したとき`, test: test.blocks, blocks };
+            return { text: test.text ? `${test.text}とき` : `次のコマンドが${test.negated ? '失敗' : '成功'}したとき`, test: test.blocks, inside: test.inside, blocks };
           });
           block.branches.push({ text: 'どれでもないとき', other: true, blocks: other || [] });
         }
         return block;
       }
       case 'case': {
-        const block = files({ kind: 'if', branches: [], test: [], question: `${node.word ? C(node.word.text) : '値'} がどれに合うか` });
+        const block = files({ kind: 'if', branches: [], test: [], question: `${node.word ? ctx.now.tell.value(node.word) : '値'} がどれに合うか`.replace('の出力 が', 'の出力が'), inside: node.word ? ctx.now.tell.inside([node.word]) : [] });
         // getopts で受け取ったオプションを見分けるとき
         const opt = node.word && new RegExp(`\\bgetopts\\s+\\S+\\s+${node.word.text.replace(/[^\w]/g, '')}\\b`).test(ctx.text);
         const made = madeNames(ctx.text);
@@ -613,11 +615,17 @@
         const first = node.cond.items.length === 1 ? node.cond.items[0].node.cmds[0] : null;
         const name = first && first.type === 'simple' ? ctx.now.tell.info(first).name : '';
         const plain = ctx.now.tell.cond(node.cond) || (node.kind === 'while' && /^(?:read|getopts|true|:)$/.test(name) && node.cond.items[0].node.cmds.length === 1);
-        if (plain) mix(block, describe(ctx, {}, node.start, node.cond.end));
+        // while read … done < <(コマンド) の、読むもの
+        block.inside = ctx.now.tell.inside((node.redirs || []).flatMap((r) => (r.op === '<' && r.target ? [r.target] : [])));
+        if (plain) {
+          mix(block, describe(ctx, {}, node.start, node.cond.end));
+          block.inside.push(...ctx.now.tell.insideCond(node.cond));
+        }
         else {
           mix(block, describe(ctx, {}, node.start, node.cond.start));
           const test = testOf(node.cond);
           block.test = test.blocks;
+          block.inside.push(...test.inside);
           mix(block, test);
           if (test.text) block.text = `${test.text}${node.kind === 'while' ? '間' : '状態になるまで'}、繰り返す`;
           else block.text = `次のコマンドが${(node.kind === 'while') === !test.negated ? '成功' : '失敗'}する間、繰り返す`;
@@ -627,7 +635,7 @@
         return block;
       }
       case 'for': case 'cfor': {
-        const block = files({ kind: 'loop', text: ctx.now.tell.node({ ...node, redirs: [], body: { items: [], start: node.body.start, end: node.body.start } }).replace(/、次を繰り返す/, '、繰り返す').replace('に入れて、次を繰り返す', 'に入れて、繰り返す'), test: [] });
+        const block = files({ kind: 'loop', text: ctx.now.tell.node({ ...node, redirs: [], body: { items: [], start: node.body.start, end: node.body.start } }).replace(/、次を繰り返す/, '、繰り返す').replace('に入れて、次を繰り返す', 'に入れて、繰り返す'), inside: node.type === 'for' ? ctx.now.tell.inside(node.words || []) : [], test: [] });
         mix(block, describe(ctx, {}, node.start, node.body.items.length ? node.body.items[0].node.start : node.end));
         block.body = inner(node.body, node.end);
         return block;

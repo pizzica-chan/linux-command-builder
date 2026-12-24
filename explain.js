@@ -1229,12 +1229,10 @@
     const tail = node.redirs ? redirSummary(node) : [];
     const add = (t) => (tail.length ? `${t}。${tail.join('。')}` : t);
     const cond = (script) => condText(ctx, script);
-    // for や if の値に書いた $( ) の中のコマンドがすること。図では、くわしい説明の行に出るので付けない
     const inside = (/** @type {any[]} */ words, /** @type {any[]} */ kids, link = 'すること') => {
-      const subs = ctx.script ? [] : words.flatMap((w) => innerCommands(w.parts)).flatMap((c) => subSteps(ctx, c));
+      const subs = wordSteps(ctx, words);
       return subs.length ? [...subs, ...kids.map((x, i) => ({ ...x, link: i ? x.link : link }))] : kids;
     };
-    const condWords = (/** @type {ShellScript} */ script) => script.items.flatMap((x) => x.node.cmds.flatMap((c) => (c.type === 'simple' || c.type === 'cond' ? c.words : [])));
     switch (node.type) {
       case 'simple': return simpleStep(ctx, node, env);
       case 'subshell': return step(ctx, node, add('( ) の中を、別のシェルで実行する（中で移った場所や変えた変数は、外に残らない）'), scriptSteps(ctx, node.body));
@@ -1261,7 +1259,7 @@
           const sep = ri.items.find((o) => o.type === 'opt' && o.key === '-d');
           const ifs = first.type === 'simple' && first.assigns.find((/** @type {any} */ a) => a.assign.name === 'IFS');
           const split = ifs ? ifs.value.slice(ifs.assign.valueStart - ifs.start) : '';
-          return step(ctx, node, add(`${from} ${sep ? (sep.value === '' ? '1 つずつ（ヌル文字で区切って）' : `${C(sep.value || '')} で区切って 1 つずつ`) : '1 行ずつ'}${split ? `読み、${C(split)} で区切って、` : ''}変数 ${vars.join('、') || C('REPLY')} に入れて、次を繰り返す`), scriptSteps(ctx, node.body));
+          return step(ctx, node, add(`${from} ${sep ? (sep.value === '' ? '1 つずつ（ヌル文字で区切って）' : `${C(sep.value || '')} で区切って 1 つずつ`) : '1 行ずつ'}${split ? `読み、${C(split)} で区切って、` : ''}変数 ${vars.join('、') || C('REPLY')} に入れて、次を繰り返す`), inside(sub ? [file.target] : [], scriptSteps(ctx, node.body), '繰り返すこと'));
         }
         if (ri && node.kind === 'while' && ri.name === 'getopts' && ri.operands[1]) return step(ctx, node, add(`渡されたオプションを 1 つずつ変数 ${C(ri.operands[1].word.text)} に入れて、次を繰り返す`), scriptSteps(ctx, node.body));
         if (ri && node.kind === 'while' && (ri.name === 'true' || ri.name === ':')) return step(ctx, node, add('止めるまで、次を繰り返す'), scriptSteps(ctx, node.body));
@@ -1308,13 +1306,26 @@
     const read = (w) => info.nested.some((n) => n.type === 'script' && !n.detached && n.ast.items.length && n.ast.items[0].node.start >= w.start && n.ast.items[0].node.start < w.end);
     return node.words.filter((w) => !read(w) && ((w !== info.nameWord || outputOnly(w)) && (!inner || w.end <= inner.node.start || w.start >= inner.node.end)));
   }
+  // 条件に書いた単語の一覧
+  /** @param {ShellScript} script @returns {ShellWord[]} */
+  const condWords = (script) => script.items.flatMap((x) => x.node.cmds.flatMap((c) => (c.type === 'simple' || c.type === 'cond' ? c.words : [])));
+  // for や if の値に書いた $( ) の中のコマンドがすること
+  /** @param {any} ctx @param {ShellWord[]} words */
+  const wordSteps = (ctx, words) => words.flatMap((w) => innerCommands(w.parts, true)).filter((c) => !calls(ctx, c)).flatMap((c) => subSteps(ctx, c));
+  // $(関数) のように、スクリプトの中で作った関数を呼ぶだけか。関数の中身は、図の別の所に出る
+  /** @param {any} ctx @param {any} c */
+  function calls(ctx, c) {
+    const p = c.body.items.length === 1 ? c.body.items[0].node : null;
+    return Boolean(p && p.cmds.length === 1 && p.cmds[0].type === 'simple' && infoOf(ctx, p.cmds[0]).func);
+  }
   // $( ) や <( ) の中のコマンドがすることの一覧。2 つ以上あっても見分けられるように、「`date` は」のように書く
   /** @param {any} ctx @param {any} c */
   function subSteps(ctx, c) {
     const whole = (ctx.detached ? ctx.source : ctx.src).slice(c.start, c.end);
     const line = whole.split('\n')[0];
     const name = line === whole && line.length <= 40 ? line : `${line.slice(0, 30)}…`;
-    return (readsFile(c) ? pipelineSteps(ctx, c.body.items[0].node, { output: true }) : scriptSteps(ctx, c.body))
+    const inner = { ...ctx, subs: (ctx.subs || 0) + 1 };
+    return (readsFile(c) ? pipelineSteps(inner, c.body.items[0].node, { output: true }) : scriptSteps(inner, c.body))
       .map((/** @type {any} */ x, /** @type {number} */ k) => ({ ...x, text: !k && c.dir === '>' ? x.text.replace(/^標準入力から受け取った/, '受け取った') : x.text, link: k ? x.link : `${C(name)} は` }));
   }
   // 値に置き換わる部分が、`コマンド` だけか
@@ -1370,8 +1381,8 @@
     // kill $(lsof -t -i:8080) や diff <(a) <(b) では、値を作るコマンドがすることも見せる。
     // sudo などの中にあるものは、中のコマンドの文に付ける
     if (info.nameWord && !own.length) for (const w of ownWords(info, node)) for (const c of innerCommands(w.parts, true)) {
-      // cd "$(dirname "$0")" のように、もう文に書いてあるものは、繰り返さない
-      const said = plain(ctx, c.body) && (ctx.script || !s.text.includes((ctx.detached ? ctx.source : ctx.src).slice(c.body.start, c.body.end).trim()));
+      // cd "$(dirname "$0")" のように、もう文に書いてあるものは、繰り返さない。図では、入れ子の中の簡単なものも省く
+      const said = calls(ctx, c) || plain(ctx, c.body) && (ctx.script && ctx.subs || !s.text.includes((ctx.detached ? ctx.source : ctx.src).slice(c.body.start, c.body.end).trim()));
       if (c.type === 'procsub' || !said) show(c);
     }
     for (const r of node.redirs) if (r.target) for (const c of innerCommands(r.target.parts, true)) if (c.type === 'procsub') show(c);
@@ -1519,6 +1530,9 @@
       steps: (p) => pipelineSteps(ctx, p),
       node: (node, env = {}) => nodeStep(ctx, node, env).text,
       cond: (sc) => condText(ctx, sc),
+      inside: (words) => wordSteps(ctx, words),
+      value: (w) => (innerCommands(w.parts).length && saidValue(w)) || C(w.text),
+      insideCond: (sc) => wordSteps(ctx, condWords(sc)),
       test: (node) => testOf(ctx, node),
       info: (node) => infoOf(ctx, node),
       redirs: (node) => redirSummary(node),

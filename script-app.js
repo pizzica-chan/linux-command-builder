@@ -238,6 +238,9 @@
       s.kids.length ? stepsEl(s.kids) : null)));
   }
 
+  // for や if の値に書いた $( ) の中のコマンドがすること
+  const insideEl = (/** @type {{ inside?: Step[] }} */ b) => (b.inside && b.inside.length ? h('div', { class: 'inside' }, stepsEl(b.inside)) : null);
+
   // 呼び出しの中身を、その場で開くボタン
   let counts = new Map();
   /** @param {ScriptCall} call @param {(FlowFile | FlowFunc)[]} trail */
@@ -314,6 +317,7 @@
       case 'group': return h('div', { class: 'node' }, link(h('div', { class: 'area' }, memo, h('p', { class: 'area-head', text: b.sub ? '別のシェルで動かす（中で場所や変数を変えても、外には影響しない）' : 'まとめて実行する' }), flowEl(b.body, model, trail), io, side, backTag), model, b));
       case 'loop': return h('div', { class: 'node' }, link(h('div', { class: 'area loop' }, memo,
         h('div', { class: 'loop-head' }, h('span', { class: 'mark', 'aria-hidden': 'true', text: '↻' }), h('span', { html: rich(b.text) })),
+        insideEl(b),
         b.test.length ? h('div', { class: 'test' }, flowEl(b.test, model, trail)) : null,
         alertEls(b),
         flowEl(b.body, model, trail),
@@ -321,9 +325,11 @@
       case 'if': {
         const ask = h('div', { class: 'ask' }, memo,
           h('div', { class: 'ask-head' }, h('span', { class: 'mark', 'aria-hidden': 'true', text: '?' }), h('span', { html: rich(b.question) }), b.test.length ? null : badgeOf(b)),
+          insideEl(b),
           b.test.length ? h('div', { class: 'test' }, flowEl(b.test, model, trail)) : null, alertEls(b), side);
         const branch = (x) => h('div', { class: `branch${x.label === 'いいえ' || x.other ? ' no' : ''}${x.blocks.length || (x.test && x.test.length) ? '' : ' idle'}` },
           h('div', { class: 'branch-head' }, h('span', { class: 'pill', html: rich(x.label || x.text) })),
+          insideEl(x),
           x.test && x.test.length ? h('div', { class: 'test' }, flowEl(x.test, model, trail)) : null,
           x.blocks.length ? flowEl(x.blocks, model, trail) : h('p', { class: 'skip', text: '何もしないで次へ' }),
           x.fall ? h('p', { class: 'skip', text: x.fall === 'next' ? '続けて、すぐ下の場合の中身も実行する' : '続けて、残りの場合も調べる' }) : null);
