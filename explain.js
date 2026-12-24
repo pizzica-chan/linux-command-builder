@@ -27,8 +27,8 @@
     const codes = [];
     // 空白 1 つだけの値は、見えないので言葉で書く
     let t = s.replace(/\u0001( |' '|" ")\u0002/g, '空白').replace(/\u0001[^\u0002]*\u0002/g, (c) => { codes.push(c); return '\u0001'; });
-    // 「文字 x から受け取ったもの」は、文字 x そのもののこと
-    t = t.replace(/文字 \u0001 から受け取ったもの/g, '文字 \u0001');
+    // 「文字列 x から受け取ったもの」は、文字列 x そのもののこと
+    t = t.replace(/文字列 \u0001 から受け取ったもの/g, '文字列 \u0001').replace(/の値から受け取ったもの/g, 'の値');
     for (const [re, to] of RULES) t = t.replace(re, to);
     return t.trim().replace(/\u0001/g, () => codes.shift());
   }
@@ -41,7 +41,12 @@
     HOME: '自分のホームディレクトリ', USER: '自分のユーザー名', LOGNAME: '自分のユーザー名', PATH: 'コマンドを探す場所の一覧', PWD: '今いるディレクトリ', OLDPWD: '1 つ前にいたディレクトリ', SHELL: 'ログインしたときのシェル', HOSTNAME: 'このマシンの名前', RANDOM: '0 から 32767 までのでたらめな数', SECONDS: 'シェルを始めてからの秒数', UID: '自分のユーザーの番号', EDITOR: 'いつも使うエディター', LANG: '言語の設定', TMPDIR: '一時ファイルを置く場所', LINENO: 'スクリプトの行番号',
     '?': '直前のコマンドの終了コード（0 なら成功）', $: '今のシェルのプロセスの番号', '!': '最後に裏で動かしたもののプロセスの番号', '#': '受け取った引数の数', '@': '受け取った引数のすべて', '*': '受け取った引数のすべて', 0: 'スクリプトの名前', '-': '今のシェルの設定', _: '直前のコマンドの最後の引数',
   };
-  function varText(p) {
+  // $@ と $* は、" で囲むかどうかで、引数の分かれ方が変わる
+  /** @param {string} name @param {boolean} quoted */
+  const allArgs = (name, quoted) => `受け取った引数のすべて（${!quoted ? '引数の中の空白でも、別々に分かれる' : name === '@' ? '1 つずつ分かれたまま' : '空白でつないで、1 つの文字列にする'}）`;
+  /** @param {any} p @param {boolean} [quoted] */
+  function varText(p, quoted) {
+    if (quoted !== undefined && /^[@*]$/.test(p.name) && !p.rest && !p.prefix && !p.index) return allArgs(p.name, quoted);
     // eval の中の ${$name:-x} は、先に $name が値に置き換わる
     const by = p.name === '$' && /^(\w+)((?::?[-=?+][\s\S]*)?)$/.exec(p.rest || '');
     if (by) {
@@ -51,7 +56,7 @@
     }
     const n = p.name;
     const base = VARS[n] || (/^\d+$/.test(n) ? `${n} 番目の引数` : `変数 ${C(n)} の値`);
-    const it = VARS[n] ? `${base}（変数 ${C(n)}）` : base;
+    const it = /^[A-Z]/.test(n) && VARS[n] ? `${base}（変数 ${C(n)}）` : base;
     if (p.prefix === '#') return p.index ? `配列 ${C(n)} の要素の数` : `${it}の長さ（文字数）`;
     if (p.prefix === '!') return p.index ? `配列 ${C(n)} の番号や名前の一覧` : `変数 ${C(n)} に入っている名前の、別の変数の値`;
     const target = p.index ? (/^\[[@*]\]$/.test(p.index) ? `配列 ${C(n)} のすべての要素` : `配列 ${C(n)} の ${C(p.index.slice(1, -1))} 番の要素`) : it;
@@ -88,12 +93,12 @@
       if (p.type === 'param') {
         const more = (p.inner || []).filter((x) => x.type === 'command' && x.body);
         const kids = { kids: more.flatMap((x) => scriptRows(ctx, x.body)) };
-        add(p, varText(p), !quoted && !/^[?$!#]$/.test(p.name) && p.prefix !== '#' && opt.split !== false ? { note: opt.quoteNote === false ? '' : `" で囲んでいないので、値に空白があると別々の引数に分かれます`, ...kids } : kids);
+        add(p, varText(p, quoted), !quoted && !/^[?$!#@*]$/.test(p.name) && p.prefix !== '#' && opt.split !== false ? { note: opt.quoteNote === false ? '' : `" で囲んでいないので、値に空白があると別々の引数に分かれます`, ...kids } : kids);
       } else if (p.type === 'command') {
         if (!p.body) add(p, 'このコマンドの出力に置き換わる', {});
-        else add(p, '中のコマンドの出力に置き換わる', { kids: scriptRows(ctx, p.body) });
+        else add(p, '中のコマンドの出力に置き換わる（コマンド置換）', { kids: scriptRows(ctx, p.body) });
       } else if (p.type === 'arith') add(p, `${C(p.text.trim())} を計算した結果に置き換わる`);
-      else if (p.type === 'procsub') add(p, p.dir === '<' ? '中のコマンドの出力をファイルのように読ませる' : 'ここに書き込まれたものを中のコマンドに渡す', { kids: p.body ? scriptRows(ctx, p.body) : [] });
+      else if (p.type === 'procsub') add(p, p.dir === '<' ? '中のコマンドの出力を、ファイルの代わりに読ませる（プロセス置換）' : 'ここに書き込んだデータを、中のコマンドの入力に渡す（プロセス置換）', { kids: p.body ? scriptRows(ctx, p.body) : [] });
       else if (p.type === 'double') p.parts.forEach((q) => visit(q, true));
       else if (p.type === 'array') for (const x of p.words) rows.push(...wordRows(ctx, x, opt));
     };
@@ -152,7 +157,8 @@
     script.items.forEach((item, k) => {
       rows.push(...pipelineRows(ctx, item.node));
       if (item.op && item.op.text !== '\n' && (item.op.text !== ';' || k < script.items.length - 1)) {
-        rows.push(row(ctx, item.op.start, item.op.end, OPS[item.op.text], { kind: 'op' }));
+        const link = linkText(script.items, k + 1);
+        rows.push(row(ctx, item.op.start, item.op.end, link ? `${link}、次を実行する` : OPS[item.op.text], { kind: 'op' }));
       }
     });
     return rows;
@@ -164,7 +170,7 @@
     p.cmds.forEach((c, k) => {
       if (k) {
         const pipe = p.pipes[k - 1];
-        rows.push(row(ctx, pipe.start, pipe.end, pipe.text === '|&' ? '前のコマンドの出力とエラーを次のコマンドの入力に渡す' : '前のコマンドの出力を次のコマンドの入力に渡す', { kind: 'op' }));
+        rows.push(row(ctx, pipe.start, pipe.end, pipe.text === '|&' ? '前のコマンドの出力とエラーを次のコマンドの入力に渡す' : '前のコマンドの出力を次のコマンドの入力に渡す（両方が同時に動き、出たものから順に流れる）', { kind: 'op' }));
       }
       rows.push(...nodeRows(ctx, c, { piped: k > 0, last: k === p.cmds.length - 1 }));
     });
@@ -348,43 +354,56 @@
 
   // ---------- リダイレクト ----------
 
-  const FD = (n) => ({ 0: '標準入力', 1: '出力', 2: 'エラー' }[n] || `${n} 番の入出力`);
+  const FD = (n) => ({ 0: '標準入力', 1: '標準出力', 2: '標準エラー出力' }[n] || `${n} 番の入出力`);
   // >(コマンド) に渡すとき
   /** @param {ShellRedir} r */
   const sent = (r) => Boolean(/^[>&]/.test(r.op) && r.target && r.target.parts.length === 1 && r.target.parts[0].type === 'procsub');
   // >&$fd や >&"${BC[1]}" のように、番号が変数に入っているもの
   /** @param {ShellRedir} r */
   const byNumber = (r) => Boolean(r.op === '>&' && r.target && /^"?\$(?:\w+|\{\w+(?:\[\w+\])?\})"?$/.test(r.target.text));
-  /** @param {ShellRedir} r */
-  function redirText(r) {
+  // 2>&1 は、書いた所での行き先に合わせるので、> との順番で結果が変わる
+  /** @param {ShellRedir} r @param {ShellRedir[]} all */
+  function sameText(r, all) {
+    const [from, to] = [r.fd === null ? 1 : r.fd, Number(r.target.value)];
+    const at = all.indexOf(r);
+    const file = (/** @type {ShellRedir} */ x) => Boolean(x.target && /^(?:>|>>|>\||&>|&>>)$/.test(x.op) && (/^&/.test(x.op) || (x.fd === null ? 1 : x.fd) === to));
+    const before = all.slice(0, at).filter(file).pop();
+    const after = all.slice(at + 1).find(file);
+    if (before && !sent(before)) return `${FD(from)}を、${FD(to)}と同じ行き先（${before.target.value === '/dev/null' ? '捨てる' : C(before.target.text)}）に出す`;
+    if (after) return `${FD(from)}を、${FD(to)}の、ここまでの行き先（画面など）に出す。あとに書いた ${C(after.op + ' ' + after.target.text)} は、${FD(from)}には効かない`;
+    return `${FD(from)}を、${FD(to)}と同じ所に出す`;
+  }
+  /** @param {ShellRedir} r @param {ShellRedir[]} [all] */
+  function redirText(r, all = [r]) {
     const t = r.target ? r.target.text : '';
     const v = r.target ? r.target.value : '';
     const nul = v === '/dev/null';
     const what = FD(r.fd === null ? (r.op[0] === '<' ? 0 : 1) : r.fd);
     switch (r.op) {
-      case '>': case '>|': if (sent(r)) return `${what}を、${C(t)} の中のコマンドに渡す`; return nul ? `${what}を捨てる` : `${what}を ${C(t)} に書き込む（もうあれば、中身は置き換わる）`;
+      case '>': case '>|': if (sent(r)) return `${what}を、${C(t)} の中のコマンドに渡す`; return nul ? `${what}を捨てる` : `${what}を ${C(t)} に書き込む（もうあれば、中身は置き換わる${r.op === '>|' ? '。上書きを禁じる設定（noclobber）でも書き込む' : ''}）`;
       case '>>': return nul ? `${what}を捨てる` : `${what}を ${C(t)} の最後に書き足す`;
-      case '&>': return nul ? '出力とエラーの両方を捨てる' : `出力とエラーの両方を ${C(t)} に書き込む（もうあれば、中身は置き換わる）`;
-      case '&>>': return `出力とエラーの両方を ${C(t)} の最後に書き足す`;
+      case '&>': return nul ? '標準出力と標準エラー出力の両方を捨てる' : `標準出力と標準エラー出力の両方を ${C(t)} に書き込む（もうあれば、中身は置き換わる）`;
+      case '&>>': return `標準出力と標準エラー出力の両方を ${C(t)} の最後に書き足す`;
       case '<': return nul ? '入力を空にする' : `${r.fd ? `${what}に` : ''} ${C(t)} の中身を入力として渡す`;
       case '<>': return `${C(t)} を読み書きの両方ができるように開く`;
-      case '<<<': return `${C(t)} という文字を入力として渡す`;
-      case '<<': case '<<-': return `次の行から、${C(v)} だけの行の前までを入力として渡す（ヒアドキュメント）${r.op === '<<-' ? '。行の先頭のタブは除く' : ''}${r.target && r.target.quoted ? '。中の $ などはそのままの文字として渡す' : ''}`;
+      case '<<<': return `文字列 ${C(t)} を入力として渡す`;
+      case '<<': case '<<-': return `次の行から、${C(v)} だけの行の前までを入力として渡す（ヒアドキュメント）${r.op === '<<-' ? '。行の先頭のタブは除く' : ''}${r.target && r.target.quoted ? '。中の $ などは、そのままの文字として渡す' : r.body && /(^|[^\\])(?:\$[\w{(@*#?!$]|`)/.test(r.body.text) ? '。中の $ などは、値に置き換えてから渡す' : ''}`;
       case '>&':
-        if (/^\d+$/.test(v)) return `${what}を${FD(v)}と同じ所に出す`;
-        if (v === '-') return `${what}を閉じる`;
+        if (/^\d+$/.test(v)) return sameText(r, all);
+        if (v === '-') return `${what}を閉じる（コマンドが何かを出そうとすると、エラーになる）`;
         if (byNumber(r)) return `${what}を、${C(t)} の番号の所に出す`;
-        return `出力とエラーの両方を ${C(t)} に書き込む（もうあれば、中身は置き換わる）`;
+        return `標準出力と標準エラー出力の両方を ${C(t)} に書き込む（もうあれば、中身は置き換わる）`;
       case '<&':
-        if (v === '-') return `${what}を閉じる`;
+        if (v === '-') return `${what}を閉じる（コマンドが読もうとすると、エラーになる）`;
         return `${what}を${/^\d+$/.test(v) ? FD(v) : C(t)}と同じ所から読む`;
       default: return '';
     }
   }
-  function redirRow(ctx, r) {
+  /** @param {any} ctx @param {ShellRedir} r @param {ShellRedir[]} [all] */
+  function redirRow(ctx, r, all) {
     const kids = r.target ? wordRows(ctx, r.target, { quoteNote: false }) : [];
     if (r.body && r.body.text) kids.push(row(ctx, r.body.start, r.body.end, '渡す中身', { kind: 'arg' }));
-    return row(ctx, r.start, r.end, redirText(r), { kind: 'redir', kids });
+    return row(ctx, r.start, r.end, redirText(r, all), { kind: 'redir', kids });
   }
   // echo a > f1 > f2 や、2>&1 1>&2 のように、同じ出力の行き先を何度も変えるもの。左から順にたどって、最後の行き先を書く
   /** @param {{ redirs?: ShellRedir[] }} node @returns {string[] | null} */
@@ -401,7 +420,7 @@
       if (r.op === '>&' && /^[12]$/.test(r.target.value)) now[fd] = now[r.target.value];
       else if (/&/.test(r.op)) { now[1] = r; now[2] = r; } else now[fd] = r;
     }
-    const where = (/** @type {any} */ x) => (x === 'out' ? '画面などの、元の出力の所に出す' : x === 'err' ? 'エラーの出力に出す' : x.target.value === '/dev/null' ? '捨てる' : `${C(x.target.text)} に${/>>/.test(x.op) ? '書き足す' : '書き込む（中身は置き換わる）'}`);
+    const where = (/** @type {any} */ x) => (x === 'out' ? '、画面などの元の行き先に出す' : x === 'err' ? '標準エラー出力に出す' : x.target.value === '/dev/null' ? '捨てる' : `${C(x.target.text)} に${/>>/.test(x.op) ? '書き足す' : '書き込む（中身は置き換わる）'}`);
     const left = list.filter((r) => !(r.op === '>&' && /^[12]$/.test(r.target.value)) && now[1] !== r && now[2] !== r && r.target.value !== '/dev/null');
     const out = left.map((r) => `${C(r.target.text)} は${/>>/.test(r.op) ? '、なければ作られるだけになる' : '空になるだけで、何も書き込まれない'}`);
     if (now[1] === now[2]) out.push(`出力とエラーは${typeof now[1] === 'string' ? '、どちらも' : ''}${where(now[1])}`);
@@ -412,12 +431,13 @@
   // 入力をどこから受け取るか。文にもう書いてあるときは書かない
   /** @param {{ redirs?: ShellRedir[] }} node @param {string} text @param {boolean} nested @returns {string[]} */
   function inputSummary(node, text, nested) {
-    const r = (node.redirs || []).filter((x) => x.target && /^<(?:<-?|<<|&)?$/.test(x.op) && !x.fd).pop();
+    const r = (node.redirs || []).filter((x) => x.target && /^<(?:<-?|<<|&|>)?$/.test(x.op) && !x.fd).pop();
     if (!r || !r.target) return [];
     const t = C(r.target.text);
-    if (text.includes(t) || /ヒアドキュメント|下に書いた文|標準入力|受け取/.test(text)) return [];
+    if (r.op !== '<>' && (text.includes(t) || /ヒアドキュメント|下に書いた文|標準入力|受け取/.test(text))) return [];
     if (r.op === '<') return [r.target.value === '/dev/null' ? '入力は空にする' : `入力は ${t} から読む`];
-    if (r.op === '<<<') return [`入力として、文字 ${t} を渡す`];
+    if (r.op === '<>') return [`${t} を、読み書きの両方ができる入力として開く`];
+    if (r.op === '<<<') return [`入力として、文字列 ${t} を渡す`];
     if (r.op === '<&') return r.target.value === '-' ? ['入力を閉じる'] : [];
     return nested ? [] : ['入力として、下に書いた文（ヒアドキュメント）を渡す'];
   }
@@ -436,10 +456,10 @@
       const nul = r.target.value === '/dev/null';
       const fd = r.fd === null ? 1 : r.fd;
       if (r.fd !== null && r.fd > 2 && /^(?:>|>>|>\||<|<>|[<>]&)$/.test(r.op)) {
-        if (/&/.test(r.op)) { const n = r.target.value; const own = { 0: '標準入力', 1: '今の出力', 2: '今のエラーの出力' }[n]; if (n === '-') closed.push(`番号 ${C(String(r.fd))} を閉じる`); else out.push(`番号 ${C(String(r.fd))} を、${own || `番号 ${C(r.target.text)}`}${own ? '' : ' '}と同じ所につなぐ`); continue; } else { out.push(`${t} を番号 ${C(String(r.fd))} の${{ '<': '入力', '<>': '入力と出力' }[r.op] || '出力'}として開く`); continue; }
+        if (/&/.test(r.op)) { const n = r.target.value; const own = { 0: '標準入力', 1: '今の標準出力', 2: '今の標準エラー出力' }[n]; if (n === '-') closed.push(`番号 ${C(String(r.fd))} を閉じる`); else out.push(`番号 ${C(String(r.fd))} を、${own || `番号 ${C(r.target.text)}`}${own ? '' : ' '}と同じ所につなぐ`); continue; } else { out.push(`${t} を番号 ${C(String(r.fd))} の${{ '<': '入力', '<>': '入力と出力' }[r.op] || '出力'}として開く`); continue; }
       }
       if (byNumber(r)) { out.push(`${r.fd === 2 ? 'エラーは' : '出力は'} ${t} の番号の所に出す`); continue; }
-      if (r.op === '>&' && r.target.value === '-') { out.push(`${fd === 2 ? 'エラーの出力' : '出力'}を閉じる`); continue; }
+      if (r.op === '>&' && r.target.value === '-') { out.push(`${fd === 2 ? '標準エラー出力' : '標準出力'}を閉じる（何かを出そうとすると、エラーになる）`); continue; }
       if (sent(r) && fd <= 2) { if (fd === 1) toFile = r; out.push(`${r.op[0] === '&' ? '出力とエラーは' : fd === 1 ? '出力は' : 'エラーは'} ${t} に渡す`); continue; }
       if (r.op === '&>' || r.op === '&>>' || (r.op === '>&' && !/^[\d-]+$/.test(r.target.value))) out.push(nul ? '出力とエラーは捨てる' : `出力とエラーは ${t} に${r.op === '&>>' ? '書き足す' : '書き込む'}`);
       else if (/^>/.test(r.op) && r.op !== '>&') {
@@ -447,12 +467,12 @@
       }
     }
     // echo … >&2 のように、ほかの出し先に向けたもの
-    for (const r of node.redirs) if (r.op === '>&' && r.target && r.fd !== 2 && !(r.fd > 2) && /^\d+$/.test(r.target.value) && r.target.value !== '1') out.push(r.target.value === '2' ? 'エラーの出力に出す' : `${C(r.target.value)} 番の出力に出す`);
+    for (const r of node.redirs) if (r.op === '>&' && r.target && r.fd !== 2 && !(r.fd > 2) && /^\d+$/.test(r.target.value) && r.target.value !== '1') out.push(r.target.value === '2' ? '出力は標準エラー出力に出す' : `${C(r.target.value)} 番の出力に出す`);
     for (const r of node.redirs) if (r.op === '>&' && r.target && r.fd === 2 && /^\d+$/.test(r.target.value) && !/^[12]$/.test(r.target.value)) out.push(`エラーは ${C(r.target.value)} 番の出力に出す`);
     if (errToOut) {
       const order = node.redirs.findIndex((r) => r.op === '>&' && r.fd === 2);
       const f = toFile ? node.redirs.indexOf(toFile) : -1;
-      out.push(f >= 0 && f < order ? 'エラーも同じ所に出す' : f > order ? 'エラーは画面などの元の所に出す' : 'エラーも出力と一緒にする');
+      out.push(f >= 0 && f < order ? 'エラーも同じ所に出す' : f > order ? 'エラーは、ファイルではなく、画面などの元の行き先に出す' : 'エラーも出力と一緒にする');
     }
     return out.concat(closed);
   }
@@ -461,6 +481,20 @@
 
   // 引用符で囲んだだけの値は引用符を外して見せる。変数などを含むときは、書いたまま見せる
   const shown = (w) => C(w.quoted && !w.dynamic && !w.parts.some((p) => p.type === 'text') ? w.value : w.text);
+
+  // コマンドに実際に渡るものが分かるように、広がるものと置き換わるものを言葉で書く
+  /** @param {ShellWord} w @returns {string} */
+  function meant(w) {
+    const p = w.parts.length === 1 ? w.parts[0] : null;
+    if (p && p.type === 'procsub' && p.dir === '<' && p.body) { const code = w.text.replace(/^<\(\s*|\s*\)$/g, ''); return code.includes('\n') || code.length > 60 ? '中のコマンドの出力' : `${C(code)} の出力`; }
+    if (w.glob && !w.dynamic && !w.brace) return `${C(w.text)} に合うファイル`;
+    if (w.brace && !w.dynamic && !w.glob && !w.quoted) {
+      const m = /^([^{}]*)\{([^{}\s]*)\}([^{}]*)$/.exec(w.text);
+      const list = m && !/\.\./.test(m[2]) ? m[2].split(',') : [];
+      if (list.length > 1 && list.length < 5) return list.map((x) => C(m[1] + x + m[3])).join(' と ');
+    }
+    return outputOnly(w) ? tested(w) : shown(w);
+  }
 
   function valueInfo(o) {
     const arg = o.opt.arg;
@@ -506,11 +540,17 @@
   }
 
   const STDIN_DASH = new Set('cat tac nl head tail wc sort uniq shuf cut paste join comm diff sdiff diff3 cmp grep egrep fgrep zgrep zcat bzcat xzcat gzip gunzip bzip2 bunzip2 xz unxz zstd md5sum sha1sum sha224sum sha256sum sha384sum sha512sum b2sum cksum sum base64 base32 basenc od xxd awk gawk mawk nawk sed fold fmt pr expand unexpand tsort ptx less file split csplit tee_ iconv column rev bat rg ag shellcheck'.split(' '));
+  // <<< のあとの文字列。変数が入っていれば、その値であることも書く
+  /** @param {any} node */
+  function hereText(node) {
+    const w = node.redirs.find((/** @type {ShellRedir} */ r) => r.op === '<<<' && r.target).target;
+    return w.dynamic ? `${saidValue(w) || `${C(w.text)} の値`}` : `文字列 ${C(w.text)} `;
+  }
   // 要約の文を作る関数（辞書の say）に渡すもの
   function sayHelper(info, node, env) {
     const find = (keys) => info.opts.filter((o) => keys.includes(o.key) || keys.includes(o.name) || keys.some((k) => o.opt.names.includes(k)));
     // cat - のように、- を標準入力と読むコマンド
-    const word = (o) => (o.word.value === '-' && o.role && o.role.kind === 'path' && !/書く/.test(o.role.name) && STDIN_DASH.has(info.name) ? (env.piped ? '受け取ったもの' : '標準入力') : shown(o.word));
+    const word = (o) => (o.word.value === '-' && o.role && o.role.kind === 'path' && !/書く/.test(o.role.name) && STDIN_DASH.has(info.name) ? (env.piped ? '受け取ったもの' : '標準入力') : o.word.value === '{}' && env.hole ? env.hole : meant(o.word));
     const stdinFile = node.redirs.find((r) => r.op === '<' && r.target);
     const own = info.operands.filter((o) => !o.fixedRole);
     return {
@@ -536,6 +576,10 @@
       word: (name) => { const o = info.operands.find((x) => x.role && x.role.name === name); return o ? o.word : null; },
       join,
       code: C,
+      // find -exec や xargs -I の中で、{} に入るもの
+      hole: env.hole || '',
+      // $(date) や ${x:-y} だけの引数を、中身が分かる言葉にしたもの。ほかの文字も混じるときは空
+      said: (/** @type {number} */ k) => (own[k] ? saidValue(own[k].word) : ''),
       // cp a{,.bak} のように、1 つの語が 2 つに広がるときの、その 2 つ
       pair: own.length === 1 ? bracePair(own[0].word) : null,
       // 引数を書いたままの形で見るとき（変数の代入の並びなど）
@@ -551,7 +595,7 @@
       doc: node.redirs.some((r) => /^<<-?$/.test(r.op)),
       // ヒアドキュメントの中の変数やコマンドが、値に置き換わるとき
       docVars: node.redirs.some((r) => /^<<-?$/.test(r.op) && r.target && !r.target.quoted && r.body && /(^|[^\\])(?:\$[\w{(@*#?!$]|`)/.test(r.body.text)),
-      input: env.passed ? '引数で' : node.redirs.some((r) => r.op === '<<<' && r.target) ? `文字 ${C((node.redirs.find((r) => r.op === '<<<' && r.target) || node).target.text)} から` : node.redirs.some((r) => /^<<-?$/.test(r.op)) ? '下に書いた文（ヒアドキュメント）から' : env.piped ? '' : stdinFile ? `${C(stdinFile.target.text)} から` : '標準入力から',
+      input: env.passed ? '引数で' : node.redirs.some((r) => r.op === '<<<' && r.target) ? `${hereText(node)}から` : node.redirs.some((r) => /^<<-?$/.test(r.op)) ? '下に書いた文（ヒアドキュメント）から' : env.piped ? '' : stdinFile ? `${C(stdinFile.target.text)} から` : '標準入力から',
       // xargs から、引数を受け取るとき
       passed: Boolean(env.passed),
       // うしろのコマンドにパイプで渡しているか
@@ -627,6 +671,18 @@
       return varText(p);
     }
     return named(text);
+  }
+  // $(date +%F) は「`date +%F` の出力」、${x:-y} は「変数 `x` の値（なければ `y`）」のように書く
+  /** @param {ShellWord} w */
+  function saidValue(w) {
+    if (!w.dynamic) return '';
+    const only = w.parts.length === 1 && w.parts[0].type === 'double' ? w.parts[0].parts : w.parts;
+    if (only.length !== 1) return '';
+    const p = only[0];
+    if (p.type === 'param' && /^[@*]$/.test(p.name) && !p.rest && !p.prefix) return allArgs(p.name, Boolean(w.quoted));
+    if (p.type === 'param' && !p.rest && !p.prefix && !p.index) return VARS[p.name] ? `${VARS[p.name].replace(/（.*）$/, '')}（${C(w.text)}）` : /^\d+$/.test(p.name) ? `${p.name} 番目の引数（${C(w.text)}）` : `変数 ${C(p.name)} の値`;
+    const t = valueText(w, 0);
+    return t.includes(C(w.text)) && !/の出力/.test(t) ? '' : t;
   }
   // 変数の代入の文。a[1]=x のような配列の 1 つの要素と、a=(x y) のような配列にも合わせる
   /** @param {ShellWord} a */
@@ -722,9 +778,9 @@
     if (!info.spec) {
       const n = info.nameWord;
       // 名前のあとに書いたもの
-      const given = info.items.filter((x) => x.type !== 'name' && x.word).map((x) => C(x.word.text));
-      const pass = given.length ? `（渡す値は ${join(given)}）` : '';
-      if (info.func) return info.nested.length ? `関数 ${C(n.text)} に、次のコマンドを渡して動かす${given.length ? `（ほかに渡す値は ${join(given)}）` : ''}` : `関数 ${C(n.text)} を動かす${pass}`;
+      const given = info.items.filter((x) => x.type !== 'name' && x.word && !node.assigns.includes(x.word)).map((x) => C(x.word.text));
+      const pass = given.length ? `（引数は ${join(given)}）` : '';
+      if (info.func) return info.nested.length ? `関数 ${C(n.text)} に、次のコマンドを渡して動かす${given.length ? `（ほかの引数は ${join(given)}）` : ''}` : `関数 ${C(n.text)} を動かす${given.length ? `（${join(given.map((x, k) => `${C(`$${k + 1}`)} に ${x}`))} を渡す）` : ''}`;
       if (info.prefix) return `${C(n.text)} の値を前に付けて（空なら、そのまま）、次のコマンドを実行する`;
       if (/^"\$@"$|^\$@$/.test(n.text)) return `受け取った引数（${C(n.text)}）を、そのままコマンドとして実行する${pass}`;
       if (outputOnly(n)) return `次のコマンドの出力を、コマンドとして実行する${pass}`;
@@ -732,8 +788,8 @@
       if (n.dynamic && !/[^{$(\s]\//.test(n.text)) return `${C(n.text)} に入っているコマンドを実行する${pass}`;
       const past = V.explainHistory(n.text);
       if (past) return `${past.text}を${past.print ? '、実行せずに表示する' : past.whole ? '、もう一度実行する' : 'コマンドとして実行する'}${past.rest ? `（後ろに ${C(past.rest)} を付ける）` : ''}${pass}`;
-      if (n.text.includes('/')) return `ファイル ${C(n.text)} をプログラムやスクリプトとして実行する${pass}`;
-      return `${C(n.text)} を実行する（このコマンドの説明はまだありません）`;
+      if (n.text.includes('/')) return `${C(n.text)} を実行する${pass}`;
+      return `${C(n.text)} を実行する（${given.length ? `引数は ${join(given)}。` : ''}このコマンドの説明はまだありません）`;
     }
     const op = root.CommandEffect.awsOp(info);
     if (op) return `${C(info.nameWord.text)} の ${C(op === info.unknownSub.text ? op : `${info.unknownSub.text} ${op}`)} を実行する（この操作の説明はまだありません）`;
@@ -839,12 +895,12 @@
       if (k === '-a' || k === '-and' || /^-[HLPOD]$/.test(k) || k === '-regextype' || k === '-depth' || k === '-xdev' || k === '-mount' || k === '-daystart' || k === '-noleaf' || k === '-follow' || k === '-mindepth') continue;
       if (k === '-maxdepth') { depth = `（${it.value === '0' ? 'その場所だけ' : it.value === '1' ? 'すぐ下だけ' : `${it.value} 段の深さまで`}）`; continue; }
       tests.push(it);
-      if (/^-(?:exec|execdir|ok|okdir)$/.test(k)) acts.push('次のコマンドを実行する');
+      if (/^-(?:exec|execdir|ok|okdir)$/.test(k)) { const end = info.items.find((x) => x.type === 'execend' && x.start > it.start); acts.push(`見つけたもの（${C('{}')} の所に入る）${end && end.batch ? 'をまとめて渡して' : 'ごとに 1 回'}、次のコマンドを実行する${/^-ok/.test(k) ? '（1 回ずつ確認する）' : ''}`); }
       else if (k === '-delete') acts.push('消す（元に戻せない）');
       else if (k === '-ls') acts.push('詳しい情報を表示する');
       else if (k === '-printf') acts.push(`${C(it.valueText)} の形で表示する`);
       else if (k === '-fprintf') acts.push(`${it.form ? `${C(it.form.text)} の形で ` : ''}${C(it.valueText)} に書き込む`);
-      else if (k === '-print' || k === '-print0' || k === '-fprint' || k === '-fprint0' || k === '-fls') acts.push(k === '-fls' ? `詳しい情報を ${C(it.valueText)} に書き込む` : k === '-fprint' || k === '-fprint0' ? `名前を ${C(it.valueText)} に書き込む` : k === '-print0' ? '名前をヌル文字で区切って表示する' : '名前を表示する');
+      else if (k === '-print' || k === '-print0' || k === '-fprint' || k === '-fprint0' || k === '-fls') acts.push(k === '-fls' ? `詳しい情報を ${C(it.valueText)} に書き込む` : k === '-fprint' || k === '-fprint0' ? `名前を ${C(it.valueText)} に書き込む` : k === '-print0' ? '名前をヌル文字（名前には使えない、区切り専用の文字）で区切って表示する' : '名前を表示する');
     }
     // 最後の -quit は、1 つ見つけたら終わるという決まった書き方
     const quit = tests.length > 1 && tests[tests.length - 1].key === '-quit' && !tests.some((x) => x.key === '-o' || x.key === '-or') && Boolean(tests.pop());
@@ -885,7 +941,7 @@
           const m = n1.moved.find((/** @type {any} */ x) => r.start >= x.from && r.end <= x.from + x.length);
           return { ...r, ...(m ? { start: r.start - m.from + m.to, end: r.end - m.from + m.to, detached: Boolean(ctx.detached) } : {}), kids: r.kids.map(back) };
         };
-        rows.push(row(ctx, n.start, n.end, `登録したエイリアス。${C(info.alias.text.trim())} に置き換わる`, { kind, kids: scriptRows({ ...ctx, detached: true, source: n1.source }, n1.ast).map(back) }), ...node.redirs.map((r) => redirRow(ctx, r)));
+        rows.push(row(ctx, n.start, n.end, `登録したエイリアス。${C(info.alias.text.trim())} に置き換わる`, { kind, kids: scriptRows({ ...ctx, detached: true, source: n1.source }, n1.ast).map(back) }), ...node.redirs.map((r) => redirRow(ctx, r, node.redirs)));
         return rows;
       }
       if (info.func) text = 'この入力の中で作った関数を動かす';
@@ -895,15 +951,15 @@
       } else text = info.spec.sum;
       const name = row(ctx, n.start, n.end, text, { kind, kids: [...(n.dynamic ? wordRows(ctx, n, { split: false }) : []), ...kids] });
       rows.push(name);
-      name.kids.push(...node.redirs.map((r) => redirRow(ctx, r)));
+      name.kids.push(...node.redirs.map((r) => redirRow(ctx, r, node.redirs)));
       // [ a > b ] や ls > f a のように、途中に書いた > も書いた順に並べる
       if (node.redirs.length) name.kids.sort((x, y) => x.start - y.start);
-    } else rows.push(...node.redirs.map((r) => redirRow(ctx, r)));
+    } else rows.push(...node.redirs.map((r) => redirRow(ctx, r, node.redirs)));
     return rows;
   }
 
   function unknownText(it) {
-    if (it.reason === 'func') return '関数に渡す引数';
+    if (it.reason === 'func') return `関数の中で ${C(`$${it.nth}`)} になる引数`;
     if (it.reason === 'command') return '知らないコマンドのオプションなので、説明できません';
     if (it.reason === 'sub') return '知らないサブコマンドのオプションなので、説明できません';
     if (it.name === '--help') return '使い方を表示する';
@@ -949,6 +1005,11 @@
           if (it.reason) text = '引数';
           else if (info.spec && info.spec.each && !it.word.dynamic) text = info.spec.each(it.word.value, C) || text;
           if (it.note) text = it.note;
+          // cp a{,.bak} のように、1 つの語が 2 つの引数になるもの
+          const two = /^(?:cp|mv|ln)$/.test(info.name) && info.operands.length === 1 ? bracePair(it.word) : null;
+          if (two) text = { cp: `コピー元 ${two[0]} と、コピー先 ${two[1]}`, mv: `移動元 ${two[0]} と、移動先 ${two[1]}`, ln: `元のファイル ${two[0]} と、作るリンク ${two[1]}` }[info.name];
+          if (/^(?:sh|bash|dash|zsh|ksh)$/.test(info.name) && info.opts.some((o) => o.key === '-c')) { const k = info.operands.findIndex((o) => o.word === it.word); text = `コマンドの中で ${C(`$${k}`)} になる${k ? '引数' : '名前（1 つ目の引数ではない）'}`; }
+          if (info.name === 'eval' && it.word.dynamic) text = '値に置き換えてから、もう一度コマンドとして読む文字列';
           if (role && role.kind === 'script') break;
           if (it.word.value === '-' && role && role.kind === 'path' && !/書く/.test(role.name) && STDIN_DASH.has(info.name)) note = 'ファイルの代わりに、標準入力（前のコマンドの出力など）から読む';
           if (role && !it.word.dynamic) {
@@ -986,8 +1047,8 @@
       return rows;
     }
     const sub = nested.detached ? { ...ctx, detached: true, source: nested.source, infos: ctx.infos } : ctx;
-    const label = `中身をコマンドとして${info.name === 'trap' ? '、あとで' : ''}実行する`;
-    return [row(ctx, nested.start, nested.end, label, { kind: 'block', note: nested.note || '', kids: scriptRows(sub, nested.ast) })];
+    const label = `中身をコマンドとして${info.name === 'trap' ? '、あとで' : info.name === 'ssh' ? '、つないだ先で' : ''}実行する`;
+    return [row(ctx, nested.start, nested.end, label, { kind: 'block', note: tidy([nested.note, expandNote(info, nested)].filter(Boolean).join('。')), kids: scriptRows(sub, nested.ast) })];
   }
 
   // ---------- 「ひとことで」 ----------
@@ -1039,29 +1100,72 @@
     return info;
   }
 
+  // a && b || c の c は、a と b のどちらが失敗しても動く
+  /** @param {{ op: any }[]} items @param {number} k */
+  function linkText(items, k) {
+    const op = items[k - 1].op.text;
+    if (op !== '&&' && op !== '||') return '';
+    const before = [];
+    for (let i = k - 2; i >= 0 && items[i].op && /^(?:&&|\|\|)$/.test(items[i].op.text); i--) before.push(items[i].op.text);
+    if (before.every((x) => x === op)) return '';
+    const result = op === '||' ? '失敗' : '成功';
+    if (before.some((x) => x === op)) return `ここまでの結果が${result}なら`;
+    return `ここまでの${before.length > 1 ? 'どれか' : 'どちらか'}が${result}したら`;
+  }
   /** @param {any} ctx @param {ShellScript} script @returns {Step[]} */
   function scriptSteps(ctx, script) {
     const steps = [];
     script.items.forEach((item, k) => {
       const prev = k ? script.items[k - 1].op : null;
       const list = pipelineSteps(ctx, item.node);
-      if (list.length && prev) list[0].link = LINKS[prev.text] || '';
-      if (list.length && item.op && item.op.text === '&') list[list.length - 1].text += '（裏で動かす）';
+      if (list.length && prev) list[0].link = linkText(script.items, k) || LINKS[prev.text] || '';
+      if (list.length && item.op && item.op.text === '&') list[0].text = `裏で動かす（終わるのを待たずに、先へ進む）: ${list[0].text}`;
       steps.push(...list);
     });
     return steps;
   }
+  // パイプの次に流れるものの名前。「受け取ったもの」の代わりに使う
+  const OUTPUT = {
+    ls: 'ファイルの一覧', ll: 'ファイルの一覧', la: 'ファイルの一覧', dir: 'ファイルの一覧', find: '見つけたファイルの一覧', fd: '見つけたファイルの一覧', locate: '見つけたファイルの一覧', ps: 'プロセスの一覧', pstree: 'プロセスの一覧', pgrep: 'プロセスの番号', pidof: 'プロセスの番号', ss: '接続の一覧', netstat: '接続の一覧', lsof: '開いているファイルの一覧', du: '大きさの一覧', df: 'ディスクの一覧', history: '履歴', env: '環境変数の一覧', printenv: '環境変数の一覧',
+    sort: '並べ替えた行', uniq: 'まとめた行', head: 'その行', tail: 'その行', cut: '取り出した列', sed: '編集した結果', awk: '処理した結果', gawk: '処理した結果', jq: '取り出した結果', journalctl: 'ログ', dmesg: 'ログ', curl: '取ってきたデータ', wget: '取ってきたデータ', mysqldump: '書き出した SQL', 'mariadb-dump': '書き出した SQL', pg_dump: '書き出した SQL', pg_dumpall: '書き出した SQL', tar: 'まとめたデータ', gzip: '圧縮したデータ', zcat: '元に戻したデータ', gunzip: '元に戻したデータ', bzip2: '圧縮したデータ', xz: '圧縮したデータ', zstd: '圧縮したデータ',
+  };
+  /** @param {any} ctx @param {any} c @param {string} from */
+  function outputName(ctx, c, from) {
+    if (c.type !== 'simple') return '前のコマンドの出力';
+    let i = infoOf(ctx, c);
+    while (i.nested.length === 1 && i.nested[0].type === 'command' && /^(?:sudo|doas|env|nice|ionice|time|timeout|nohup|stdbuf)$/.test(i.name)) i = i.nested[0].info;
+    const has = (/** @type {string[]} */ ...keys) => i.opts.some((o) => keys.includes(o.key));
+    if (/^(?:tee|pv)$/.test(i.name) && from) return from;
+    if (/^(?:cat|tac|nl|less|more)$/.test(i.name)) return i.operands.length ? 'その中身' : from || '前のコマンドの出力';
+    if (/^(?:echo|printf)$/.test(i.name)) return 'その文字列';
+    if (/^[ef]?grep$|^rg$/.test(i.name)) return has('-c') ? '行の数' : has('-l', '-L') ? '合ったファイルの一覧' : has('-o') ? '合った部分' : '選んだ行';
+    if (/^(?:tar|gzip|bzip2|xz|zstd)$/.test(i.name)) return has('-d', '-x') ? '元に戻したデータ' : has('-t', '-l') ? '中の一覧' : OUTPUT[i.name];
+    if (i.name === 'git' && i.sub) return { log: 'コミットの履歴', diff: '差分', status: '変更の一覧', branch: 'ブランチの一覧', 'ls-files': 'ファイルの一覧', show: 'コミットの内容' }[i.sub.name] || '前のコマンドの出力';
+    if (i.sub && /^(?:docker|podman|kubectl)$/.test(i.name)) return i.sub.name === 'logs' ? 'ログ' : /^(?:ps|images|get|ls)$/.test(i.sub.name) ? '一覧' : '前のコマンドの出力';
+    return OUTPUT[i.name] || '前のコマンドの出力';
+  }
+  // 文の「受け取ったもの」を、何を受け取ったのかが分かる名前にする
+  /** @param {Step} s @param {string} from */
+  function nameInput(s, from) {
+    s.text = s.text.replace(/(^|[、。]|: )受け取ったもの(の行)?/, (_, a, b) => tidy(`${a}${from}${b && !/行$/.test(from) ? b : ''}`));
+    // sudo などの中のコマンド
+    if (s.kids.length === 1 && !/引数にして|の所に入れて|繰り返す/.test(s.text)) nameInput(s.kids[0], from);
+  }
   /** @param {any} ctx @param {any} p @param {any} [env] @returns {Step[]} */
   function pipelineSteps(ctx, p, env = {}) {
     const steps = [];
+    /** @type {string} */
+    let from = '';
     p.cmds.forEach((c, k) => {
       const s = nodeStep(ctx, c, { ...env, piped: k > 0 || Boolean(p.piped) });
+      if (k && from) nameInput(s, from);
+      from = outputName(ctx, c, from);
       if (k) s.link = p.pipes[k - 1].text === '|&' ? 'その出力とエラーを渡して' : 'その出力を渡して';
       steps.push(s);
     });
     if (steps.length && p.timed) steps[0].text = `かかった時間を計りながら、${steps[0].text}`;
     if (steps.length && p.coproc) steps[0].text = `裏で動かし、その出力を ${C(`${p.coproc}[0]`)} から、入力を ${C(`${p.coproc}[1]`)} へ、このシェルとやり取りできるようにする。${steps[0].text}`;
-    if (steps.length && p.negated) steps[steps.length - 1].text += '（成功と失敗を逆にする）';
+    if (steps.length && p.negated) steps[0].text = `成功と失敗を逆にして${steps.length > 1 ? '（最後のコマンドの結果で決まる）' : ''}、${steps[0].text}`;
     return steps;
   }
   // 条件が 1 つのテスト（[ ] や [[ ]]）だけなら、その文。ほかのコマンドなら null
@@ -1093,8 +1197,8 @@
     const cond = (script) => condText(ctx, script);
     switch (node.type) {
       case 'simple': return simpleStep(ctx, node, env);
-      case 'subshell': return step(ctx, node, add('別のシェルで、次を実行する'), scriptSteps(ctx, node.body));
-      case 'group': return step(ctx, node, add('次をまとめて実行する'), scriptSteps(ctx, node.body));
+      case 'subshell': return step(ctx, node, add('( ) の中を、別のシェルで実行する（中で移った場所や変えた変数は、外に残らない）'), scriptSteps(ctx, node.body));
+      case 'group': return step(ctx, node, tail.length ? `次のコマンドの入出力をまとめて扱う。${tail.join('。')}` : '次をまとめて実行する', scriptSteps(ctx, node.body));
       case 'if': {
         const kids = [];
         node.clauses.forEach((c, k) => {
@@ -1164,27 +1268,49 @@
     const read = (w) => info.nested.some((n) => n.type === 'script' && !n.detached && n.ast.items.length && n.ast.items[0].node.start >= w.start && n.ast.items[0].node.start < w.end);
     return node.words.filter((w) => !read(w) && ((w !== info.nameWord || outputOnly(w)) && (!inner || w.end <= inner.node.start || w.start >= inner.node.end)));
   }
+  // ssh host "echo $HOME" と '…' のように、引用符で、$ の部分をどこで値に置き換えるかが変わるもの
+  /** @param {CommandInfo} info @param {any} nested @returns {string} */
+  function expandNote(info, nested) {
+    const w = nested.type === 'script' ? nested.word : null;
+    if (!w || info.name === 'eval') return '';
+    const far = info.name === 'ssh';
+    if (w.dynamic) {
+      const list = [...new Set(w.parts.flatMap((/** @type {any} */ p) => (p.type === 'double' ? p.parts : [p])).filter((/** @type {any} */ p) => p.type === 'param' || p.type === 'command' || p.type === 'arith').map((/** @type {any} */ p) => C(w.text.slice(p.start - w.start, p.end - w.start))))];
+      return list.length ? `${join(list, 3)} は、先に${far ? 'このマシン' : '今のシェル'}で置き換えてから渡す` : '';
+    }
+    const list = far ? [...new Set(w.value.match(/\$\w+|\$\{[^{}]*\}/g) || [])] : [];
+    return list.length ? `${join(list.map(C), 3)} は、つないだ先の値になる` : '';
+  }
   /** @param {any} ctx @param {ShellSimple} node @param {any} env @returns {Step} */
   function simpleStep(ctx, node, env) {
     const info = infoOf(ctx, node);
     const base = ctx.sourced && !info.spec ? sentence(info, node, env).replace(/このコマンドの説明はまだありません(?=）$)/, '$&。読み込んだファイルで作った関数かもしれません') : sentence(info, node, env);
     // xargs や sudo の中のコマンドも受け取る側として説明する
     const tail = info.nameWord ? [...inputSummary(node, base, info.nested.length > 0), ...redirSummary(node)] : [];
-    const assigns = info.nameWord && node.assigns.length && !(info.name === 'read' && node.assigns.every((a) => a.assign.name === 'IFS')) ? `${node.assigns.map((a) => `変数 ${C(a.assign.name)}`).join('と')}を決めたうえで、` : '';
+    const assigns = info.nameWord && node.assigns.length && !(info.name === 'read' && node.assigns.every((a) => a.assign.name === 'IFS')) ? `環境変数 ${node.assigns.some((a) => a.text.length > 40) ? node.assigns.map((a) => C(a.assign.name)).join(' と ') : node.assigns.map((a) => C(a.text)).join(' と ')} を付けて（このコマンドの間だけ）、` : '';
     const s = step(ctx, node, `${assigns}${base}${tail.length ? `。${tail.join('。')}` : ''}`);
-    if (info.name === 'exec' && !info.nested.length) s.text = s.text.replace(/。エラーの出力に出す$/, '。出力は、エラーの出力の所に出す');
     // エイリアスにパイプで渡したものは、中身のはじめのコマンドが受け取る
     if (info.alias && env.piped) for (const x of info.nested) if (x.type === 'script' && x.ast.items.length) /** @type {any} */ (x.ast.items[0].node).piped = true;
     for (const n of info.nested) {
       // docker run イメージ のあとは、イメージの決めたプログラムに渡す引数のこともある
       if (n.type === 'command' && info.sub && info.sub.name === 'run' && /^(?:docker|podman)$/.test(info.name) && !n.info.spec && !n.info.func && !n.info.nameWord.dynamic && !n.info.nameWord.text.includes('/')) s.kids.push(step(ctx, n.node, `コンテナに ${C(n.node.words.map((w) => w.text).join(' '))} を渡す（コンテナの中のコマンドか、イメージが決めているプログラムの引数）`));
-      else if (n.type === 'command') s.kids.push(nodeStep(ctx, n.node, info.name === 'xargs' ? { passed: true } : { piped: env.piped }));
+      else if (n.type === 'command') s.kids.push(nodeStep(ctx, n.node, info.name === 'xargs' ? { passed: true, hole: '受け取った値' } : { piped: env.piped, hole: info.name === 'find' ? '見つけたもの' : env.hole, passed: env.passed && !info.spec.style === true }));
       else s.kids.push(...scriptSteps(n.detached ? { ...ctx, detached: true, source: n.source } : ctx, n.ast));
+    }
+    // 図では短く書く
+    if (!ctx.script && /^(?:echo|printf)$/.test(info.name) && /と(?:表示|出力)する|の形で/.test(s.text) && info.operands.some((o) => o.word.dynamic)) s.text = s.text.replace(/(と(?:表示|出力)する|の形で[^。（]*表示する)/, '$1（$ の部分は、値に置き換わる）');
+    const note = info.nested.map((n) => expandNote(info, n)).filter(Boolean)[0];
+    if (note) s.text += `（${note}）`;
+    // 「管理者として、次のコマンドを実行する」は、中のコマンドが 1 つなら、1 つの文にまとめる
+    const one = s.kids.length === 1 && info.nested.length === 1 && info.nested[0].type === 'command' && !/^(?:xargs|find|parallel|fd|fdfind)$/.test(info.name) ? s.kids[0] : null;
+    if (one && /(^|、)次のコマンドを実行する/.test(s.text)) {
+      s.text = s.text.replace(/(^|、)次のコマンドを実行する/, (_, a) => `${a}${one.text}`);
+      s.kids = one.kids;
     }
     // x=$(コマンド) では、中のコマンドがすることも見せる
     if (info.alias) return s;
     const own = !info.nameWord ? node.assigns : /^(?:local|export|readonly|declare|typeset)$/.test(info.name) ? node.words.slice(1) : [];
-    const show = (c) => s.kids.push(...(readsFile(c) ? pipelineSteps(ctx, c.body.items[0].node, { output: true }) : scriptSteps(ctx, c.body)).map((x, k) => ({ ...x, text: !k && c.dir === '>' ? x.text.replace(/^標準入力から受け取った/, '受け取った') : x.text, link: k ? x.link : c.type === 'procsub' ? (c.dir === '<' ? '読ませる出力' : '書き込む先') : '中のコマンド' })));
+    const show = (c) => s.kids.push(...(readsFile(c) ? pipelineSteps(ctx, c.body.items[0].node, { output: true }) : scriptSteps(ctx, c.body)).map((x, k) => ({ ...x, text: !k && c.dir === '>' ? x.text.replace(/^標準入力から受け取った/, '受け取った') : x.text, link: k ? x.link : c.type === 'procsub' ? `${c.dir}( ) の中` : '$( ) の中' })));
     for (const w of own) for (const c of innerCommands(w.parts)) show(c);
     // kill $(lsof -t -i:8080) や diff <(a) <(b) では、値を作るコマンドがすることも見せる。
     // sudo などの中にあるものは、中のコマンドの文に付ける

@@ -428,10 +428,11 @@
     `,
     say: (x) => {
       const h = x.arg(0) || '別のマシン';
-      if (x.nested) return `${h} につないで、次のコマンドを実行する`;
-      if (x.has('-N')) return `${h} につないで、ポートの転送だけをする${x.vals('-L').length === 1 ? `（${x.val('-L')}）` : ''}`;
+      const hop = x.has('-J') ? `${x.val('-J')} を経由して、` : '';
+      if (x.nested) return `${hop}${h} につないで、次のコマンドを実行する`;
+      if (x.has('-N')) return `${hop}${h} につないで、ポートの転送だけをする${x.vals('-L').length === 1 ? `（${x.val('-L')}）` : ''}`;
       const via = [x.has('-L') && `手元のポートを、つないだ先から見た場所へ転送する（${x.vals('-L').join('、')}）`, x.has('-R') && `つないだ先のポートを、手元から見た場所へ転送する（${x.vals('-R').join('、')}）`, x.has('-D') && `手元のポート ${x.val('-D')} を、つないだ先を通る SOCKS の入り口にする`].filter(Boolean);
-      return `${h} につないで、操作できるようにする${via.length ? `。つないでいる間、${via.join('。また、')}` : ''}`;
+      return `${hop}${h} につないで、操作できるようにする${via.length ? `。つないでいる間、${via.join('。また、')}` : ''}`;
     },
   });
   add('scp', {

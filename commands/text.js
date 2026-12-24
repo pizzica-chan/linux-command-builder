@@ -476,7 +476,7 @@
   });
   add('tee', {
     cat: 'text',
-    sum: '受け取ったものを画面に出しながら、ファイルにも書き込む',
+    sum: '標準入力の内容を画面に出しながら、ファイルにも書き込む',
     args: 'ファイル:path*',
     opts: `
       * -a --append | 上書きせずに、ファイルの最後に書き足す
@@ -488,23 +488,23 @@
       const into = x.args.filter((_, i) => /^>\(/.test(x.rawArg(i) || ''));
       const files = x.args.filter((a) => !into.includes(a));
       if (!x.args.length) return `${x.input}受け取ったものを、そのまま出力する`;
-      const how = [files.length ? `${x.join(files)} に${x.has('-a') ? '書き足し' : `書き込み${into.length ? '（中身は置き換わる）' : ''}`}` : '', into.length ? `${into.length > 1 ? `${into.length} つの ` : ''}${x.code('>(…)')} の中のコマンドにも渡し` : ''].filter(Boolean).join('、');
-      return `${x.input}受け取ったものを、${how}ながら${files.length && !into.length && !x.has('-a') ? '（中身は置き換わる）' : ''}、そのまま次にも渡す`;
+      const how = [files.length ? `${x.join(files)} に${x.has('-a') ? '書き足し' : `書き込み${into.length ? '（中身は置き換わる）' : ''}`}` : '', into.length ? `${''}${x.join(into.map((w) => x.code(w.replace(/[\u0001\u0002]/g, '').replace(/^>\(\s*|\s*\)$/g, ''))))} にも渡し` : ''].filter(Boolean).join('、');
+      return `${x.input}受け取ったものを、${how}ながら${files.length && !into.length && !x.has('-a') ? '（中身は置き換わる）' : ''}、標準出力にもそのまま出す`;
     },
   });
   add('xargs', {
     cat: 'text',
-    sum: '受け取ったものを引数にして、コマンドを実行する',
+    sum: '標準入力から読んだ値を引数にして、コマンドを実行する',
     style: 'posix',
     nest: 0,
     args: '実行するコマンド:cmd',
     opts: `
-      * -0 --null | 空白や改行ではなく、ヌル文字で区切って読む（find -print0 と組み合わせる）
+      * -0 --null | 空白や改行ではなく、ヌル文字（名前には使えない、区切り専用の文字）で区切って読む。空白の入った名前も正しく渡せる（find -print0 と組み合わせる）
       * -I =目印 | コマンドの中の {v} を、受け取った 1 行ごとの値に置き換えて、1 行に 1 回実行する
       * -n --max-args =数:num | 1 回の実行に渡す引数を {v} 個までにする
       * -P --max-procs =数:num | 同時に {v} 個まで実行する（0 なら、できるだけ多く）
       * -t --verbose | 実行する前に、コマンドを表示する
-      * -r --no-run-if-empty | 受け取ったものが空なら、実行しない
+      * -r --no-run-if-empty | 標準入力が空なら、実行しない
       -p --interactive | 実行する前に、1 回ずつ確認する
       -d --delimiter =区切り | {v} で区切って読む
       -L =行数:num | 1 回の実行に、空でない行を {v} 行まで渡す
@@ -517,8 +517,8 @@
     --process-slot-var =名前 | 同時に動かしている中での番号を、環境変数 {v} に入れる
     `,
     say: (x) => {
-      const each = x.raw('-I') ? `1 行ずつ ${x.val('-I')} の所に入れて` : x.has('-n') ? `${x.val('-n')} 個ずつ引数にして` : 'まとめて引数にして';
-      return `${x.input}受け取ったものを、${each}、次のコマンドを実行する${x.has('-P') ? `（同時に ${x.val('-P')} 個まで）` : ''}`;
+      const each = x.raw('-I') ? `1 行ずつ ${x.val('-I')} の所に入れて` : x.has('-n') ? `${x.val('-n')} 個ずつ引数にして` : 'できるだけまとめて引数にして';
+      return `${x.input}受け取ったものを、${each}、${x.nested ? '次のコマンドを実行する' : `${x.code('echo')} で表示する（コマンドを書いていないので）`}${x.has('-P') ? `（同時に ${x.val('-P')} 個まで）` : ''}`;
     },
   });
   add('diff', {
@@ -698,7 +698,7 @@
       * -e | \\n（改行）や \\t（タブ）などの書き方を使えるようにする
       -E | \\n などの書き方をそのまま表示する（はじめからこの動き）
     `,
-    say: (x) => (x.args.length ? `${x.args.length === 1 && ECHO[x.texts[0].text.replace(/"/g, '')] ? `${ECHO[x.texts[0].text.replace(/"/g, '')]}（${x.args[0]}）を` : `${x.args.join(' ')} と`}${x.redirected ? '出力' : '表示'}する${x.has('-n') ? '（改行は付けない）' : ''}` : '空の行を表示する'),
+    say: (x) => (x.args.length ? `${x.args.length === 1 && ECHO[x.texts[0].text.replace(/"/g, '')] ? `${ECHO[x.texts[0].text.replace(/"/g, '')]}（${x.args[0]}）を` : x.args.length === 1 && x.said(0) ? `${x.said(0)} を` : x.hole && x.args.length === 1 && x.args[0] === x.hole ? `${x.hole}を` : `${x.args.join(' ')} と`}${x.redirected ? '出力' : '表示'}する${x.has('-n') ? '（改行は付けない）' : ''}` : x.passed ? '渡された値を表示する' : '空の行を表示する'),
   });
 
   // ---------- 文字コード、変換、ほか ----------

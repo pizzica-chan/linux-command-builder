@@ -224,7 +224,7 @@
     `,
     say: (x) => `名前が ${x.join(x.args) || '指定したもの'} のプロセスのすべてに、${x.signal || '終了を求めるシグナル（TERM）'}を送る`,
   });
-  add('nohup', { cat: 'process', sum: 'ログアウトしても終わらないようにして、コマンドを実行する', style: 'posix', nest: 0, args: '実行するコマンド:cmd', opts: '', say: (x) => `ログアウトしても終わらないようにして、次のコマンドを実行する${x.redirected || x.next ? '' : '（出力先が端末なら、nohup.out に書き足す）'}` });
+  add('nohup', { cat: 'process', sum: 'ログアウトしても終わらないようにして、コマンドを実行する', style: 'posix', nest: 0, args: '実行するコマンド:cmd', opts: '', say: (x) => `端末を閉じても止まらないようにして、次のコマンドを実行する${x.redirected || x.next ? '' : '（出力先が端末なら、nohup.out に書き足す）'}` });
   add('nice', { say: (x) => { const n = x.raw('-n'); return !x.nested ? (x.has('-n') ? null : '今の優先度を表示する') : n === '' || /^\+?\d+$/.test(n) ? `優先度を ${n.replace('+', '') || 10} だけ下げて（ほかのプロセスに譲って）、コマンドを実行する` : /^-\d+$/.test(n) ? `優先度を ${n.slice(1)} だけ上げて、コマンドを実行する（管理者の権限が要る）` : null; }, cat: 'process', sum: '優先度を変えて、コマンドを実行する', style: 'posix', nest: 0, args: '実行するコマンド:cmd', opts: '* -n --adjustment =値:num | 優先度の値に {v} を足す（指定しないと 10。大きいほど、ほかのプロセスに譲る）' });
   add('ionice', { cat: 'process', sum: 'ディスクの読み書きの優先度を変えて、コマンドを実行する', style: 'posix', nest: 0, args: '実行するコマンド:cmd', opts: '* -c --class =種類{0:指定なし;1:最優先;2:できるだけ;3:ほかが使っていないときだけ} | 優先度の種類を {v} にする\n* -n --classdata =値:num | 種類の中での優先度を {v} にする（0 から 7。小さいほど優先）\n-p --pid =番号 | コマンドを実行する代わりに、動いているプロセス {v} の優先度を変える', say: (x) => (x.has('-p') ? `動いているプロセス ${x.val('-p')} の、ディスクの読み書きの優先度を${x.has('-c', '-n') ? '変える' : '表示する'}` : !x.nested && !x.has('-c', '-n', '-t') ? '今のシェルの、ディスクの読み書きの優先度を表示する' : null) });
   add('gosu su-exec', { cat: 'user', noman: true, sum: 'ユーザーを変えて、コマンドを実行する（コンテナの中でよく使う）', style: 'posix', nest: 1, args: 'ユーザー 実行するコマンド:cmd', opts: '', say: (x) => (x.args.length ? `ユーザー ${x.arg(0)} として、次のコマンドを実行する` : null) });
@@ -243,7 +243,7 @@
       --foreground | コマンドが端末から入力を読めるようにする
       -v --verbose | 時間を過ぎてシグナルを送ったとき、そのことを知らせる
     `,
-    say: (x) => `${x.word('時間') ? DURATION(x, x.word('時間').value, x.role('時間')[0]) : '決まった時間'}を過ぎたら終わらせることにして、次のコマンドを実行する`,
+    say: (x) => `${x.word('時間') ? DURATION(x, x.word('時間').value, x.role('時間')[0]) : '決まった時間'}たっても終わらなければ${x.raw('-s') ? `、${x.signal}を送って` : ''}強制的に止めることにして、次のコマンドを実行する`,
   });
   add('watch', {
     cat: 'process',

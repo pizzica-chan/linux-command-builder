@@ -108,7 +108,7 @@
       const known = inner && !inner.dynamic && (inner.value.includes('/') || COMMANDS.has(commandName(inner)) || funcs.has(commandName(inner)));
       for (const w of known ? words.slice(1, 1 + at) : words.slice(1)) {
         const isOpt = !w.quoted && /^-./.test(w.value);
-        info.items.push({ type: isOpt ? 'unknown' : 'arg', reason: info.func ? 'func' : 'command', role: null, start: w.start, end: w.end, word: w });
+        info.items.push({ type: isOpt ? 'unknown' : 'arg', reason: info.func ? 'func' : 'command', nth: info.items.filter((x) => x.reason === 'func').length + 1, role: null, start: w.start, end: w.end, word: w });
         if (!isOpt) info.operands.push({ word: w, role: null });
       }
       if (known) nestWords(ctx, words.slice(1 + at), {});
@@ -589,7 +589,7 @@
     else if (p && p.type === 'double' && !/\\/.test(word.text)) result = parse(word.text.slice(1, -1), p.start + 1);
     else if (p && p.type === 'text') result = parse(p.value, p.start);
     else { result = parse(word.value, 0); detached = true; }
-    const nested = { type: 'script', ast: result.ast, errors: result.errors, detached, start: word.start, end: word.end, source: detached ? word.value : null, ...extra };
+    const nested = { type: 'script', ast: result.ast, errors: result.errors, detached, start: word.start, end: word.end, source: detached ? word.value : null, word, ...extra };
     ctx.info.nested.push(nested);
     ctx.info.items.push({ type: 'nest', start: word.start, end: word.end, nested });
     return nested;

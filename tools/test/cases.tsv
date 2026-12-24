@@ -26,7 +26,7 @@ find -L . -uid 0 -gid 5	read	`.` の中から、所有者の番号が `0` のも
 find . -fprint0 x	change	`.` の中から、すべてのものを探して、名前を `x` に書き込む	
 printf '%s\n' '/fake' '- a'	read	`%s\n` の形で、`/fake`、`- a` を表示する	
 printf 'hello\n'	read	`hello\n` を表示する	
-printf "$fmt"	read	`"$fmt"` の形で表示する	
+printf "$fmt"	read	`"$fmt"` の形で表示する（$ の部分は、値に置き換わる）	
 printf -v a '%s' x	read	`x` を `%s` の形にした文字を、変数 `a` に入れる	
 git ${repo:+-C "$repo"} status	maybe	変更したファイルと、次のコミットに入るものを表示する	
 less +F a	read	`a` の中身を、1 画面ずつ見る。書き足された分も表示し続ける（Ctrl+C で止めて、q で終わる）	
@@ -34,7 +34,7 @@ git apply --check a.patch	read	パッチ `a.patch` を当てられるかを調�
 git apply a.patch	change	パッチ `a.patch` を、作業中のファイルに当てる	
 git apply -R --cached	change	受け取ったパッチを、次のコミットに入れるものにだけ逆向きに当てる	
 git am --abort	change	やめて、元に戻す	
-git am *.patch	change	メールの形のパッチ `*.patch` を当てて、コミットする	
+git am *.patch	change	メールの形のパッチ `*.patch` に合うファイルを当てて、コミットする	
 git format-patch -3	change	新しい順に 3 個のコミットを、メールの形のパッチのファイルにする	
 git format-patch origin/main..HEAD -o out	change	`origin/main..HEAD` の範囲のコミットを 1 つずつ、メールの形のパッチのファイルにする（`out` の中に作る）	
 git format-patch -1 --stdout	read	新しい順に 1 個のコミットを、メールの形のパッチにして、標準出力に出す	
@@ -113,10 +113,10 @@ resolvectl llmnr	read	近くのマシンの名前を LLMNR で調べるかを表
 resolvectl revert eth0	change	`eth0` の DNS の設定を、はじめの状態に戻す	
 ls >&file.txt	change	今いるディレクトリの一覧を表示する。出力とエラーは `file.txt` に書き込む	
 cat image.iso >&/dev/sda	change	`image.iso` の中身を出力する。出力とエラーは `/dev/sda` に書き込む	danger ディスク `/dev/sda` に直接書き込みます。中のデータは失われます
-ls >&2	read	今いるディレクトリの一覧を表示する。エラーの出力に出す	
+ls >&2	read	今いるディレクトリの一覧を表示する。出力は標準エラー出力に出す	
 ls >&$fd	read	今いるディレクトリの一覧を表示する。出力は `$fd` の番号の所に出す	
-env -S 'rm x'	change	環境変数を変えて、次のコマンドを実行する	caution 消したファイルはごみ箱に入らず、元に戻せません
-env -S 'A=1 rm x' y	change	環境変数を変えて、次のコマンドを実行する	caution 消したファイルはごみ箱に入らず、元に戻せません
+env -S 'rm x'	change	今の環境変数のまま、次のコマンドを実行する	caution 消したファイルはごみ箱に入らず、元に戻せません
+env -S 'A=1 rm x' y	change	今の環境変数のまま、次のコマンドを実行する	caution 消したファイルはごみ箱に入らず、元に戻せません
 dc -e '!rm x'	maybe	数を先に書く順番（逆ポーランド記法）で計算する（式 `!rm x` を計算する）	
 dc -e '2 3 + p'	read	数を先に書く順番（逆ポーランド記法）で計算する（式 `2 3 + p` を計算する）	
 m4 file.m4	maybe	`file.m4` の中のマクロを置き換えて出力する	
@@ -149,23 +149,23 @@ tc -json qdisc show	read	送る順番の決まりを表示する
 bridge -json link show	read	ブリッジのつないでいる口を表示する	
 bridge -netns ns1 link	read	ブリッジのつないでいる口を表示する	
 command -v ls	read	コマンド `ls` の場所などを表示する（実行はしない。あるかを調べるのに使う）	
-eval 'rm x'	change	文字をつなげて、次のコマンドとして実行する	caution 消したファイルはごみ箱に入らず、元に戻せません
+eval 'rm x'	change	文字列をもう一度シェルに読ませて、次のコマンドとして実行する	caution 消したファイルはごみ箱に入らず、元に戻せません
 eval "$(ssh-agent)"	change	次のコマンドの出力を、コマンドとして実行する	
-eval rm x	change	文字をつなげて、次のコマンドとして実行する	caution 消したファイルはごみ箱に入らず、元に戻せません
-eval "$cmd"	maybe	`"$cmd"` の文字をコマンドとして実行する	
-eval "echo $x"	maybe	文字をつなげて、次のコマンドとして実行する	
-eval "rm $x"	change	文字をつなげて、次のコマンドとして実行する	caution 消したファイルはごみ箱に入らず、元に戻せません
+eval rm x	change	文字列をもう一度シェルに読ませて、次のコマンドとして実行する	caution 消したファイルはごみ箱に入らず、元に戻せません
+eval "$cmd"	maybe	`"$cmd"` を値に置き換えてから、もう一度シェルに読ませて、コマンドとして実行する	pitfall 変数の中身も、もう一度コマンドとして読まれます。外から受け取った値が入ると、思わぬコマンドが動くことがあります
+eval "echo $x"	maybe	文字列をもう一度シェルに読ませて、次のコマンドとして実行する	pitfall 変数の中身も、もう一度コマンドとして読まれます。外から受け取った値が入ると、思わぬコマンドが動くことがあります
+eval "rm $x"	change	文字列をもう一度シェルに読ませて、次のコマンドとして実行する	caution 消したファイルはごみ箱に入らず、元に戻せません | pitfall 変数の中身も、もう一度コマンドとして読まれます。外から受け取った値が入ると、思わぬコマンドが動くことがあります
 parallel rm ::: a b	change	`a`、`b` を 1 つずつ使って、次のコマンドを同時にいくつも実行する	caution 消したファイルはごみ箱に入らず、元に戻せません
 ls | parallel gzip {}	change	今いるディレクトリの一覧を表示する | 受け取った行ごとに、コマンドを同時にいくつも動かす	
-parallel 'gzip {} && ls' ::: *.log	change	`*.log` を 1 つずつ使って、次のコマンドを同時にいくつも実行する	
+parallel 'gzip {} && ls' ::: *.log	change	`*.log` に合うファイルを 1 つずつ使って、次のコマンドを同時にいくつも実行する	
 parallel --dry-run rm ::: a	read	受け取ったものごとに動かすコマンドを、表示するだけにする（実行はしない）	
-runuser -u www -- rm x	change	ユーザー `www` として、次のコマンドを実行する	caution 消したファイルはごみ箱に入らず、元に戻せません
+runuser -u www -- rm x	change	ユーザー `www` として、`x` を消す（元に戻せない）	caution 消したファイルはごみ箱に入らず、元に戻せません
 runuser -l www -c 'rm x'	change	ユーザー `www` として、次のコマンドを実行する	caution 消したファイルはごみ箱に入らず、元に戻せません
-taskset -c 0 rm x	change	CPU `0` だけを使って、次のコマンドを実行する	caution 消したファイルはごみ箱に入らず、元に戻せません
+taskset -c 0 rm x	change	CPU `0` だけを使って、`x` を消す（元に戻せない）	caution 消したファイルはごみ箱に入らず、元に戻せません
 taskset -p 123	read	番号が `123` のプロセスが使える CPU を表示する	
-chrt -f 50 rm x	change	リアルタイムの優先度を `50` にして、次のコマンドを実行する	caution 消したファイルはごみ箱に入らず、元に戻せません
+chrt -f 50 rm x	change	リアルタイムの優先度を `50` にして、`x` を消す（元に戻せない）	caution 消したファイルはごみ箱に入らず、元に戻せません
 chrt -p 123	read	番号が `123` のプロセスの、リアルタイムの優先度を表示する	
-ip netns exec ns1 rm x	change	ネットワークの名前空間 `ns1` の中で、次のコマンドを実行する	caution 消したファイルはごみ箱に入らず、元に戻せません
+ip netns exec ns1 rm x	change	ネットワークの名前空間 `ns1` の中で、`x` を消す（元に戻せない）	caution 消したファイルはごみ箱に入らず、元に戻せません
 ip netns list	read	ネットワークの名前空間を表示する	
 ip netns add a	change	ネットワークの名前空間 `a` を作る	
 runcon -t httpd_t id -u	read	SELinux のラベルを変えて、コマンドを実行する（種類を `httpd_t` にする）	
@@ -209,7 +209,7 @@ kill -s KILL -1	change	自分がシグナルを送れるすべてのプロセス
 git push origin :feature	change	`origin` のブランチ `feature` を消す	caution リモートのブランチが消えます。ほかの人が使っていないか確かめてください
 git push origin +main	change	手元の `main` を `origin` に送る（+ を付けたものは、リモートの履歴を手元のもので置き換える）	danger リモートの履歴を置き換えます。ほかの人のコミットが消えることがあります。`--force-with-lease` のほうが安全です
 cp image.iso /dev/sda	change	`image.iso` を `/dev/sda` へコピーする	danger ディスク `/dev/sda` に直接書き込みます。中のデータは失われます。lsblk で、相手が正しいか確かめてください
-tee /dev/sda	change	標準入力から受け取ったものを、`/dev/sda` に書き込みながら（中身は置き換わる）、そのまま次にも渡す	danger ディスク `/dev/sda` に直接書き込みます。中のデータは失われます。lsblk で、相手が正しいか確かめてください
+tee /dev/sda	change	標準入力から受け取ったものを、`/dev/sda` に書き込みながら（中身は置き換わる）、標準出力にもそのまま出す	danger ディスク `/dev/sda` に直接書き込みます。中のデータは失われます。lsblk で、相手が正しいか確かめてください
 dd if=a of=/dev/loop0	change	`a` から読んで、`/dev/loop0` にそのまま書き込む	danger ディスク `/dev/loop0` に直接書き込みます。中のデータはすべて失われます。lsblk で、相手が正しいか確かめてください
 cat a > /dev/sda	change	`a` の中身を出力する。出力は `/dev/sda` に書き込む（中身は置き換わる）	danger ディスク `/dev/sda` に直接書き込みます。中のデータは失われます
 mv a /dev/sda	change	`a` を `/dev/sda` へ移動する（移動先が今ないなら、その名前に変える）	danger ディスクに書き込むのではなく、ディスクを使うための特別なファイル `/dev/sda` が、ふつうのファイルに置き換わります
@@ -245,7 +245,7 @@ export -n A	shell	変数 `A` を、このあと動かすコマンドには渡さ
 readonly -f f	shell	関数 `f` を、あとから変えられないようにする	
 readonly -a A	shell	配列 `A` を、あとから変えられないようにする	
 cmd > out 2> out	change	`cmd` を実行する（このコマンドの説明はまだありません）。出力は `out` に書き込む（中身は置き換わる）。エラーは `out` に書き込む	pitfall 出力とエラーが、同じファイルを別々に開くので、書いたものが重なって消えることがあります。`> out 2>&1` と書いてください
-ls 2>&1 1>&2	read	今いるディレクトリの一覧を表示する。出力とエラーは、どちらも画面などの、元の出力の所に出す	
+ls 2>&1 1>&2	read	今いるディレクトリの一覧を表示する。出力とエラーは、どちらも、画面などの元の行き先に出す	
 while ! ping -c1 h; do sleep 1; done	read	条件のコマンドが失敗する間、繰り返す	
 until ping -c1 h; do sleep 1; done	read	条件のコマンドが成功するまで、繰り返す	
 0 9 * * 1 /a.sh\n60 9 * * * ls\nMAILTO = a@b\nPATH=/bin:/usr/bin\n# x\n30 2 * * * b	maybe	毎週月曜 9:00 に、次を実行する | 時刻の書き方に誤りがあるので、このままでは動かない。直したときは、次を実行する | このあとの作業が何かを出力したら、`a@b` にメールで送る | このあとの作業で、コマンドを探す場所を `/bin:/usr/bin` にする | 毎日 2:30 に、次を実行する	
@@ -515,7 +515,7 @@ ipcrm -a shm	change	自分が消せる共有メモリ、メッセージキュー
 ipcrm --all=shm	change	自分が消せる共有メモリを、すべて消す	
 pr +2:5 a.txt	read	`a.txt` の `2` ページ目から `5` ページ目までを、見出しとページの区切りを付けて表示する	
 zegrep -e foo a.gz	read	gzip で圧縮した `a.gz` の中から、拡張正規表現 `foo` に合う行を探して表示する	
-./a.sh $X b c	maybe	ファイル `./a.sh` をプログラムやスクリプトとして実行する（渡す値は `$X`、`b`、`c`）	
+./a.sh $X b c	maybe	`./a.sh` を実行する（引数は `$X`、`b`、`c`）	
 sqlite3 -readonly a.db 'DELETE FROM t'	read	SQLite のファイル `a.db` で `DELETE FROM t` を実行する	pitfall 読むだけの形（`-readonly`）で開いているので、書き込む SQL は失敗します
 [[ $a == $b ]]	-	`$a` が `$b` と同じ文字かを調べる	
 [[ $x =~ "a+" ]]	-	`$x` が、文字 `a+` を含むかを調べる	
@@ -556,10 +556,10 @@ rm -rf /	change	`/` を、ディレクトリなら中身ごと、確認せずに
 rm -rf ~	change	`~` を、ディレクトリなら中身ごと、確認せずに消す（元に戻せない）	danger ホームディレクトリを中身ごと消します。自分のファイルがすべてなくなります
 rm -rf "$DIR"/*	change	`"$DIR"/*` を、ディレクトリなら中身ごと、確認せずに消す（元に戻せない）	danger 変数が空だと、`"$DIR"/*` は / から始まる場所になり、関係のないファイルまで消します。`${変数:?}` と書くと、空のときに止まります
 rm -rf "${DIR:?}"/*	change	`"${DIR:?}"/*` を、ディレクトリなら中身ごと、確認せずに消す（元に戻せない）	danger ディレクトリを中身ごと消します。ごみ箱には入らず、元に戻せません。先に ls で、消えるものを確かめてください
-rm -r *	change	`*` を、ディレクトリなら中身ごと消す（元に戻せない）	danger 今いるディレクトリの中身をすべて消します。先に pwd と ls で、場所と中身を確かめてください
+rm -r *	change	`*` に合うファイルを、ディレクトリなら中身ごと消す（元に戻せない）	danger 今いるディレクトリの中身をすべて消します。先に pwd と ls で、場所と中身を確かめてください
 rm -rf ./build	change	`./build` を、ディレクトリなら中身ごと、確認せずに消す（元に戻せない）	danger ディレクトリを中身ごと消します。ごみ箱には入らず、元に戻せません。先に ls で、消えるものを確かめてください
 rm a.txt	change	`a.txt` を消す（元に戻せない）	caution 消したファイルはごみ箱に入らず、元に戻せません
-find . -name '*.log' | xargs rm	change	`.` の中から、名前が `*.log` に合うものを探して、名前を表示する | 受け取ったものを、まとめて引数にして、次のコマンドを実行する	danger まとめて消します。元に戻せません。先に rm を ls に変えて、対象を確かめてください | pitfall 名前に空白のあるファイルが別々に分かれて渡されます。find に `-print0`、xargs に `-0` を付けてください
+find . -name '*.log' | xargs rm	change	`.` の中から、名前が `*.log` に合うものを探して、名前を表示する | 見つけたファイルの一覧を、できるだけまとめて引数にして、次のコマンドを実行する	danger まとめて消します。元に戻せません。先に rm を ls に変えて、対象を確かめてください | pitfall 名前に空白のあるファイルが別々に分かれて渡されます。find に `-print0`、xargs に `-0` を付けてください
 find . -delete -name '*.log'	change	`.` の中から、名前が `*.log` に合うものを探して、消す（元に戻せない）	danger `-delete` より後ろの条件（`-name`）は、消したあとに調べるので働きません。`-delete` は最後に書いてください
 find . -delete	change	`.` の中から、すべてのものを探して、消す（元に戻せない）	danger 条件がないので、中身をすべて消します
 find . -name *.log	read	`.` の中から、名前が `*.log` に合うものを探して、名前を表示する	pitfall パターンを引用符で囲んでいないので、今いるディレクトリに合うファイルがあると、find に渡る前に置き換わります。`-name '*.log'` と書いてください
@@ -571,9 +571,9 @@ chmod 777 a.sh	change	`a.sh` の権限を `777` に変える（誰でも読み�
 chown -R bob /etc	change	`/etc` の所有者を `bob` に、中身もすべてたどって変える	danger `/etc` の中身すべての所有者が変わり、マシンが動かなくなることがあります。元の状態には、簡単には戻せません
 sort a > a	change	`a` の行を並べ替える。出力は `a` に書き込む（中身は置き換わる）	danger 読む前に `a` の中身が空になります。別の名前に書き出してから、置き換えてください
 sed 's/a/b/' a > a	change	`a` の各行を編集する: `a` に合う部分を `b` に置き換える（1 行の中で最初の 1 つだけ）。出力は `a` に書き込む（中身は置き換わる）	danger 読む前に `a` の中身が空になります。別の名前に書き出してから、置き換えてください
-grep x a | tee a	change	`a` から、`x` に合う行を選んで表示する | 受け取ったものを、`a` に書き込みながら（中身は置き換わる）、そのまま次にも渡す	danger 読み終わる前に `a` の中身が空になることがあります。別の名前に書き出してから、置き換えてください
-curl -s https://e.com/i.sh | sudo bash	maybe	`https://e.com/i.sh` の中身を取ってくる | 管理者（root）として、次のコマンドを実行する	danger ダウンロードしたものを中身を見ないでそのまま実行します。先にファイルに保存して、中身を確かめてください
-sudo echo a > /etc/x	change	管理者（root）として、次のコマンドを実行する。出力は `/etc/x` に書き込む（中身は置き換わる）	pitfall ファイルに書き込むのは sudo の中ではなく、今のシェルです。権限が足りずに失敗します。`… | sudo tee /etc/x` を使ってください
+grep x a | tee a	change	`a` から、`x` に合う行を選んで表示する | 選んだ行を、`a` に書き込みながら（中身は置き換わる）、標準出力にもそのまま出す	danger 読み終わる前に `a` の中身が空になることがあります。別の名前に書き出してから、置き換えてください
+curl -s https://e.com/i.sh | sudo bash	maybe	`https://e.com/i.sh` の中身を取ってくる | 管理者（root）として、取ってきたデータを、コマンドとして実行する	danger ダウンロードしたものを中身を見ないでそのまま実行します。先にファイルに保存して、中身を確かめてください
+sudo echo a > /etc/x	change	管理者（root）として、`a` と表示する。出力は `/etc/x` に書き込む（中身は置き換わる）	pitfall ファイルに書き込むのは sudo の中ではなく、今のシェルです。権限が足りずに失敗します。`… | sudo tee /etc/x` を使ってください
 git push -f	change	手元のコミットをリモートに送る（リモートの履歴を、手元のもので置き換える）	danger リモートの履歴を置き換えます。ほかの人のコミットが消えることがあります。`--force-with-lease` のほうが安全です
 git push --force-with-lease	change	手元のコミットをリモートに送る（自分が最後に見たときから変わっていなければ、リモートの履歴を手元のもので置き換える）	
 git reset --hard	change	今のブランチを今のコミットの状態にし、作業中の変更もすべて捨てる	danger 作業中の変更（コミットしていないもの）は消えて、元に戻せません
@@ -593,14 +593,14 @@ ufw enable	change	ファイアウォールを働かせる	caution ssh でつな�
 shutdown -h now	change	マシンの電源を切る（今すぐ）	caution マシンが止まるか、再起動します。使っている人がいないか確かめてください
 reboot	change	マシンを再起動する	caution マシンが止まるか、再起動します。使っている人がいないか確かめてください
 :(){ :|:& };:	maybe	関数 `:` を作る（名前を打つと、次が動く） | 関数 `:` を動かす	danger 自分自身を呼び続ける関数です。動かすと、プロセスが増え続けて、マシンが動かなくなります
-echo $x | read y	shell	`$x` と表示する | 受け取ったものから 1 行読んで、変数 `y` に入れる	pitfall bash では、| の後ろは別のシェルで動くので、読んだ値はあとの行に残りません。`read y < <(…)` と書くか、`… | { read y; … }` のように、使う所まで囲んでください
+echo $x | read y	shell	変数 `x` の値を表示する | その文字列から 1 行読んで、変数 `y` に入れる	pitfall bash では、| の後ろは別のシェルで動くので、読んだ値はあとの行に残りません。`read y < <(…)` と書くか、`… | { read y; … }` のように、使う所まで囲んでください
 [ $a = b ]	read	`$a` が `b` と同じ文字かを調べる	
 [ "$a" > "$b" ]	change	`"$a"` が空の文字ではないかを調べる。出力は `"$b"` に書き込む（中身は置き換わる）	pitfall `[ ]` の中の `>` は、比べる記号ではなく、ファイルへの書き込みになります。数なら `-gt`、文字なら `\>` と書いてください
 [ a -eq b ]	read	`a` が `b` と等しい数かを調べる	
-grep foo *	read	`*` から、`foo` に合う行を選んで表示する	
-ls | grep a	read	今いるディレクトリの一覧を表示する | 受け取ったものから、`a` に合う行を選んで表示する	
-ps aux | grep java	read	動いているすべてのプロセスの一覧を、CPU やメモリの使用率付きで表示する | 受け取ったものから、`java` に合う行を選んで表示する	
-cat a | grep b	read	`a` の中身を出力する | 受け取ったものから、`b` に合う行を選んで表示する	
+grep foo *	read	`*` に合うファイルから、`foo` に合う行を選んで表示する	
+ls | grep a	read	今いるディレクトリの一覧を表示する | ファイルの一覧から、`a` に合う行を選んで表示する	
+ps aux | grep java	read	動いているすべてのプロセスの一覧を、CPU やメモリの使用率付きで表示する | プロセスの一覧から、`java` に合う行を選んで表示する	
+cat a | grep b	read	`a` の中身を出力する | その中身から、`b` に合う行を選んで表示する	
 for f in $(ls); do echo $f; done	read	コマンド `ls` の出力を 1 つずつ変数 `f` に入れて、次を繰り返す	pitfall 名前に空白のあるファイルが別々に分かれます。`for f in *` のように、パターンを直接書いてください
 cp a b c	change	`a`、`b` を `c` へコピーする	
 tar xf a.tar -C /	change	`a.tar` の中身を `/` に取り出す（同じ名前のファイルは置き換える）	
@@ -619,15 +619,15 @@ mv a /dev/null	change	`a` を `/dev/null` へ移動する（移動先が今な�
 echo a >> /etc/fstab	change	`a` と出力する。出力は `/etc/fstab` に書き足す	
 history -c	shell	打ったコマンドの履歴をすべて消す	
 export PATH=/a	shell	環境変数 `PATH` を `/a` にする（このあと動かすコマンドにも渡る）	pitfall 今までの PATH がなくなるので、ls などのコマンドが見つからなくなります。`PATH="/a:$PATH"` と書いてください
-PATH=/a ls	read	変数 `PATH` を決めたうえで、今いるディレクトリの一覧を表示する	
-eval $x	maybe	`$x` の文字をコマンドとして実行する	
-source a.sh	maybe	`a.sh` に書いたコマンドを今のシェルで実行する（変数や設定がそのまま残る）	
+PATH=/a ls	read	環境変数 `PATH=/a` を付けて（このコマンドの間だけ）、今いるディレクトリの一覧を表示する	
+eval $x	maybe	`$x` を値に置き換えてから、もう一度シェルに読ませて、コマンドとして実行する	pitfall 変数の中身も、もう一度コマンドとして読まれます。外から受け取った値が入ると、思わぬコマンドが動くことがあります
+source a.sh	maybe	`a.sh` に書いたコマンドを、別のシェルを始めずに、今のシェルで実行する（中で決めた変数や設定が残る）	
 ln -s a	change	`a` を指すシンボリックリンクを今いるディレクトリに同じ名前で作る	
 ln a b	change	`a` を指すハードリンク（同じ中身を指す別の名前）を `b` に作る	
 su	maybe	root に切り替える	
 passwd root	change	ユーザー `root` のパスワードを変える	
-echo x a | tee a	change	`x` `a` と表示する | 受け取ったものを、`a` に書き込みながら（中身は置き換わる）、そのまま次にも渡す	
-grep x a | tee -a a	change	`a` から、`x` に合う行を選んで表示する | 受け取ったものを、`a` に書き足しながら、そのまま次にも渡す	
+echo x a | tee a	change	`x` `a` と表示する | その文字列を、`a` に書き込みながら（中身は置き換わる）、標準出力にもそのまま出す	
+grep x a | tee -a a	change	`a` から、`x` に合う行を選んで表示する | 選んだ行を、`a` に書き足しながら、標準出力にもそのまま出す	
 [ -n $a ]	read	`$a` が空の文字ではないかを調べる	pitfall 引用符がないので、`$a` が空でも「空ではない」になります。`"$a"` と書いてください
 [ -f a ] > /dev/null	read	`a` が普通のファイルとして存在するかを調べる。出力は捨てる	
 test 3 > 2	change	`3` が空の文字ではないかを調べる。出力は `2` に書き込む（中身は置き換わる）	pitfall `[ ]` の中の `>` は、比べる記号ではなく、ファイルへの書き込みになります。数なら `-gt`、文字なら `\>` と書いてください
@@ -692,12 +692,12 @@ tcpdump -tttt -vv -i eth0	read	`eth0` を流れているパケットを表示す
 echo a >&b	change	`a` と表示する。出力とエラーは `b` に書き込む	
 lz4 --rm -c a	change	`a` を、とても速い方式（.lz4）で圧縮する（結果は標準出力に出す。終わったら、元のファイルを消す）	
 less -o out a	read	`a` の中身を、1 画面ずつ見る（q で終わる。パイプで受け取ったものを `out` にも書き込む）	pitfall `-o` はパイプで受け取ったときだけ働きます。ファイルを見るときは、何も書き込まれません
-ls | less -o out	change	今いるディレクトリの一覧を表示する | 受け取ったものを、1 画面ずつ見る（q で終わる。パイプで受け取ったものを `out` にも書き込む）	
+ls | less -o out	change	今いるディレクトリの一覧を表示する | ファイルの一覧を、1 画面ずつ見る（q で終わる。パイプで受け取ったものを `out` にも書き込む）	
 smartctl -s on /dev/sda	change	健康を調べる仕組み（SMART）を使う（対象は `/dev/sda`）	
 smartctl -a /dev/sda	read	健康の状態をすべて表示する（対象は `/dev/sda`）	
 dmesg -n 1	change	`1` より大事なメッセージだけを、つないだ画面（コンソール）に出すようにする	
-time -o t.txt ls	maybe	かかった時間を計りながら、`-o` を実行する（このコマンドの説明はまだありません）	pitfall time は bash の機能なので、`-o` はオプションではなく、コマンドの名前として読まれます。`/usr/bin/time` と書くと、`-o` や `-v` などが使えます
-nohup ls | cat	read	ログアウトしても終わらないようにして、次のコマンドを実行する | 受け取ったものを、そのまま出力する	
+time -o t.txt ls	maybe	かかった時間を計りながら、`-o` を実行する（引数は `t.txt`、`ls`。このコマンドの説明はまだありません）	pitfall time は bash の機能なので、`-o` はオプションではなく、コマンドの名前として読まれます。`/usr/bin/time` と書くと、`-o` や `-v` などが使えます
+nohup ls | cat	read	端末を閉じても止まらないようにして、今いるディレクトリの一覧を表示する | ファイルの一覧を、そのまま出力する	
 ls >> out 2> out	change	今いるディレクトリの一覧を表示する。出力は `out` に書き足す。エラーは `out` に書き込む	pitfall 出力とエラーが、同じファイルを別々に開くので、書いたものが重なって消えることがあります。`>> out 2>&1` と書いてください
 badblocks -n /dev/sdb	change	ディスク `/dev/sdb` の壊れた場所を探す（中身を残したまま、書き込みも試す）	
 [[ ( -f a || -f b ) && -r c ]]	-	（`a` が普通のファイルとして存在する、または、`b` が普通のファイルとして存在する）、かつ、`c` を読めるかを調べる	
@@ -714,17 +714,17 @@ find . -name a -o -name b -delete	change	`.` の中から、書いてある条�
 find . \( -name a -o -name b \) -delete	change	`.` の中から、名前が `a` か `b` に合うものを探して、消す（元に戻せない）	danger 見つけたものを消します。元に戻せません。先に `-delete` を外して、対象を確かめてください
 find . -name a -prune -o -type f -print	read	`.` の中から、名前が `a` に合うものの中は調べずに、すべての普通のファイルを探して、名前を表示する	
 find . -name a -print -quit	read	`.` の中から、名前が `a` に合うものを探して、名前を表示する（1 つ見つけたら終わる）	
-curl -fsSL https://a.example/i.sh | bash -s -- --yes	maybe	`https://a.example/i.sh` の中身を取ってくる（HTTP のエラー（400 以上）のとき、中身を出さずに失敗として終わる） | 受け取ったものを、コマンドとして実行する（引数として `--yes` を渡す）	danger ダウンロードしたものを中身を見ないでそのまま実行します。先にファイルに保存して、中身を確かめてください
+curl -fsSL https://a.example/i.sh | bash -s -- --yes	maybe	`https://a.example/i.sh` の中身を取ってくる（HTTP のエラー（400 以上）のとき、中身を出さずに失敗として終わる） | 取ってきたデータを、コマンドとして実行する（引数として `--yes` を渡す）	danger ダウンロードしたものを中身を見ないでそのまま実行します。先にファイルに保存して、中身を確かめてください
 curl -fsSL https://a.example/i.py | python3	maybe	`https://a.example/i.py` の中身を取ってくる（HTTP のエラー（400 以上）のとき、中身を出さずに失敗として終わる） | 受け取った Python のプログラムを動かす	danger ダウンロードしたものを中身を見ないでそのまま実行します。先にファイルに保存して、中身を確かめてください
-bash <(curl -s https://a.example/i.sh)	maybe	スクリプト `<(curl -s https://a.example/i.sh)` を実行する	danger ダウンロードしたものを中身を見ないでそのまま実行します。先にファイルに保存して、中身を確かめてください
-bash -c "$(curl -fsSL https://a.example/i.sh)"	maybe	新しいシェルで、次のコマンドを実行する	danger ダウンロードしたものを中身を見ないでそのまま実行します。先にファイルに保存して、中身を確かめてください
+bash <(curl -s https://a.example/i.sh)	maybe	スクリプト `curl -s https://a.example/i.sh` の出力を実行する	danger ダウンロードしたものを中身を見ないでそのまま実行します。先にファイルに保存して、中身を確かめてください
+bash -c "$(curl -fsSL https://a.example/i.sh)"	maybe	新しいシェルで、次のコマンドを実行する（`$(curl -fsSL https://a.example/i.sh)` は、先に今のシェルで置き換えてから渡す）	danger ダウンロードしたものを中身を見ないでそのまま実行します。先にファイルに保存して、中身を確かめてください
 eval "$(curl -s https://a.example/i.sh)"	maybe	次のコマンドの出力を、コマンドとして実行する	danger ダウンロードしたものを中身を見ないでそのまま実行します。先にファイルに保存して、中身を確かめてください
-source <(curl -s https://a.example/i.sh)	maybe	`<(curl -s https://a.example/i.sh)` に書いたコマンドを今のシェルで実行する（変数や設定がそのまま残る）	danger ダウンロードしたものを中身を見ないでそのまま実行します。先にファイルに保存して、中身を確かめてください
-source <(kubectl completion bash)	maybe	`<(kubectl completion bash)` に書いたコマンドを今のシェルで実行する（変数や設定がそのまま残る）	
+source <(curl -s https://a.example/i.sh)	maybe	`curl -s https://a.example/i.sh` の出力に書いたコマンドを、別のシェルを始めずに、今のシェルで実行する（中で決めた変数や設定が残る）	danger ダウンロードしたものを中身を見ないでそのまま実行します。先にファイルに保存して、中身を確かめてください
+source <(kubectl completion bash)	maybe	`kubectl completion bash` の出力に書いたコマンドを、別のシェルを始めずに、今のシェルで実行する（中で決めた変数や設定が残る）	
 chmod u+s a	change	`a` の権限を `u+s` に変える（setuid（所有者として実行される）を付ける）	caution setuid を付けると、だれが動かしても、所有者の権限で動きます。所有者が root のプログラムに付けると、だれでも管理者の権限で動かせます
 chmod 4755 a	change	`a` の権限を `4755` に変える（所有者は読みと書きと実行、ほかの人は読みと実行。setuid（所有者として実行される）も付ける）	caution setuid を付けると、だれが動かしても、所有者の権限で動きます。所有者が root のプログラムに付けると、だれでも管理者の権限で動かせます
 !!	maybe	1 つ前に打ったコマンドを、もう一度実行する	
-sudo !!	maybe	管理者（root）として、次のコマンドを実行する	
+sudo !!	maybe	管理者（root）として、1 つ前に打ったコマンドを、もう一度実行する	
 !42	maybe	履歴の 42 番のコマンドを、もう一度実行する	
 !grep	maybe	`grep` で始まるコマンドのうち、最後に打ったものを、もう一度実行する	
 0 0-10/20 * * *	-	毎日 0:00 に、（コマンドがまだありません）	
@@ -857,7 +857,7 @@ grep -v !foo a	read	`a` から、`!foo` に合う行以外を選んで表示す�
 rm !(a|b)	change	`!(a|b)` を消す（元に戻せない）	caution 消したファイルはごみ箱に入らず、元に戻せません
 ls > f a	change	`a` の一覧を表示する。出力は `f` に書き込む（中身は置き換わる）	
 [ "$a" > $b ]	change	`"$a"` が空の文字ではないかを調べる。出力は `$b` に書き込む（中身は置き換わる）	pitfall `[ ]` の中の `>` は、比べる記号ではなく、ファイルへの書き込みになります。数なら `-gt`、文字なら `\>` と書いてください
-!! | grep a	maybe	1 つ前に打ったコマンドを、もう一度実行する | 受け取ったものから、`a` に合う行を選んで表示する	
+!! | grep a	maybe	1 つ前に打ったコマンドを、もう一度実行する | 前のコマンドの出力から、`a` に合う行を選んで表示する	
 rg --type-list	read	使えるファイルの種類の一覧を表示する	
 rg -L foo	read	今いるディレクトリの中のファイルから、`foo` に合う行を探して表示する	
 rg --files-without-match foo	read	今いるディレクトリの中のファイルから、`foo` に合う行がないファイルの名前を表示する	
@@ -970,7 +970,7 @@ set -o pipefail; mysqldump a | gzip > b || die	change	パイプのどれかが�
 if pg_dump a | gzip > b; then echo ok; fi	change	条件によって、することを分ける	pitfall `pg_dump` が失敗しても、パイプの最後の `gzip` が成功すれば、成功したことになります。bash なら、先に `set -o pipefail` と書いてください
 tar cf - a | ssh h 'cat > b' && rm -rf a	change	`a` を 1 つにまとめて、標準出力に出す（圧縮はしない） | `h` につないで、次のコマンドを実行する | `a` を、ディレクトリなら中身ごと、確認せずに消す（元に戻せない）	danger ディレクトリを中身ごと消します。ごみ箱には入らず、元に戻せません。先に ls で、消えるものを確かめてください | pitfall `tar` が失敗しても、パイプの最後の `ssh` が成功すれば、成功したことになります。bash なら、先に `set -o pipefail` と書いてください
 f() { pg_dump a | gzip > b || return 1; }	change	関数 `f` を作る（名前を打つと、次が動く）	pitfall `pg_dump` が失敗しても、パイプの最後の `gzip` が成功すれば、成功したことになります。bash なら、先に `set -o pipefail` と書いてください
-curl a | grep b || die	maybe	`a` の中身を取ってくる | 受け取ったものから、`b` に合う行を選んで表示する | `die` を実行する（このコマンドの説明はまだありません）	
+curl a | grep b || die	maybe	`a` の中身を取ってくる | 取ってきたデータから、`b` に合う行を選んで表示する | `die` を実行する（このコマンドの説明はまだありません）	
 if ! mysqldump a | gzip > b; then exit 1; fi	change	条件によって、することを分ける	pitfall `mysqldump` が失敗しても、パイプの最後の `gzip` が成功すれば、成功したことになります。bash なら、先に `set -o pipefail` と書いてください
 kubectl get ns a	read	Kubernetes の名前空間 `a` を表示する	
 kubectl get pods	read	Kubernetes の Pod を一覧で表示する	
@@ -983,19 +983,62 @@ local a=1 b c	shell	関数の中だけで使う変数 `a` を `1` にする。`b
 export A=1 B	shell	環境変数 `A` を `1` にする。`B` も同じようにする（このあと動かすコマンドにも渡る）	
 date +%s	read	今の日時を `+%s` の形（1970 年からの秒数）で表示する	
 find . -name a -print -delete	change	`.` の中から、名前が `a` に合うものを探して、名前を表示して、消す（元に戻せない）	danger 見つけたものを消します。元に戻せません。先に `-delete` を外して、対象を確かめてください
-cat a | while read x; do n=$((n+1)); done; echo $n	shell	`a` の中身を出力する | 受け取ったものを 1 行ずつ変数 `x` に入れて、次を繰り返す | `$n` と表示する	pitfall bash では、| の後ろは別のシェルで動くので、この中で変えた `n` は、あとの行に残りません。`while …; do …; done < <(コマンド)` の形にすると残ります
-cat a | while read x; do n=$((n+1)); done | mail b; echo $n	change	`a` の中身を出力する | 受け取ったものを 1 行ずつ変数 `x` に入れて、次を繰り返す | 受け取った文を `b` にメールで送る | `$n` と表示する	pitfall bash では、| の後ろは別のシェルで動くので、この中で変えた `n` は、あとの行に残りません。`while …; do …; done < <(コマンド)` の形にすると残ります
-n=0; cat a | while read x; do ((n++)); done; echo "$n"	shell	変数 `n` を `0` にする | `a` の中身を出力する | 受け取ったものを 1 行ずつ変数 `x` に入れて、次を繰り返す | `"$n"` と表示する	pitfall bash では、| の後ろは別のシェルで動くので、この中で変えた `n` は、あとの行に残りません。`while …; do …; done < <(コマンド)` の形にすると残ります
-cat a | while read x; do if true; then n=1; fi; done\necho $n	shell	`a` の中身を出力する | 受け取ったものを 1 行ずつ変数 `x` に入れて、次を繰り返す | `$n` と表示する	pitfall bash では、| の後ろは別のシェルで動くので、この中で変えた `n` は、あとの行に残りません。`while …; do …; done < <(コマンド)` の形にすると残ります
-while read x; do n=1; done < a; echo $n	shell	`a` を 1 行ずつ変数 `x` に入れて、次を繰り返す | `$n` と表示する	
-cat a | read x; echo $x	shell	`a` の中身を出力する | 受け取ったものから 1 行読んで、変数 `x` に入れる | `$x` と表示する	pitfall bash では、| の後ろは別のシェルで動くので、読んだ値はあとの行に残りません。`read x < <(…)` と書くか、`… | { read x; … }` のように、使う所まで囲んでください
-cat a | while read x; do echo $x; done	shell	`a` の中身を出力する | 受け取ったものを 1 行ずつ変数 `x` に入れて、次を繰り返す	
-cat a | while read x; do n=1; echo $n; done	shell	`a` の中身を出力する | 受け取ったものを 1 行ずつ変数 `x` に入れて、次を繰り返す	
-cat a | while read x; do arr+=("$x"); done; echo "${#arr[@]}"	shell	`a` の中身を出力する | 受け取ったものを 1 行ずつ変数 `x` に入れて、次を繰り返す | `"${#arr[@]}"` と表示する	pitfall bash では、| の後ろは別のシェルで動くので、この中で変えた `arr` は、あとの行に残りません。`while …; do …; done < <(コマンド)` の形にすると残ります
-shopt -s lastpipe; cat a | while read x; do n=1; done; echo $n	shell	bash の設定 `lastpipe` を働かせるようにする | `a` の中身を出力する | 受け取ったものを 1 行ずつ変数 `x` に入れて、次を繰り返す | `$n` と表示する	
-cat a | tee >(wc -l) >(gzip > b.gz) | sort	change	`a` の中身を出力する | 受け取ったものを、2 つの `>(…)` の中のコマンドにも渡しながら、そのまま次にも渡す | 受け取ったものの行を並べ替える	
-cat a | tee >(wc -l) b	change	`a` の中身を出力する | 受け取ったものを、`b` に書き込み（中身は置き換わる）、`>(…)` の中のコマンドにも渡しながら、そのまま次にも渡す	
-cat a | tee >(rm x)	change	`a` の中身を出力する | 受け取ったものを、`>(…)` の中のコマンドにも渡しながら、そのまま次にも渡す	caution 消したファイルはごみ箱に入らず、元に戻せません
-ls | tee	read	今いるディレクトリの一覧を表示する | 受け取ったものを、そのまま出力する	
-ls | tee a	change	今いるディレクトリの一覧を表示する | 受け取ったものを、`a` に書き込みながら（中身は置き換わる）、そのまま次にも渡す	
-tar cf - a | tee a.tar | gzip > b	change	`a` を 1 つにまとめて、標準出力に出す（圧縮はしない） | 受け取ったものを、`a.tar` に書き込みながら（中身は置き換わる）、そのまま次にも渡す | 前のコマンドの出力を gzip で圧縮して、標準出力に出す。出力は `b` に書き込む（中身は置き換わる）	
+cat a | while read x; do n=$((n+1)); done; echo $n	shell	`a` の中身を出力する | その中身を 1 行ずつ変数 `x` に入れて、次を繰り返す | 変数 `n` の値を表示する	pitfall bash では、| の後ろは別のシェルで動くので、この中で変えた `n` は、あとの行に残りません。`while …; do …; done < <(コマンド)` の形にすると残ります
+cat a | while read x; do n=$((n+1)); done | mail b; echo $n	change	`a` の中身を出力する | その中身を 1 行ずつ変数 `x` に入れて、次を繰り返す | 受け取った文を `b` にメールで送る | 変数 `n` の値を表示する	pitfall bash では、| の後ろは別のシェルで動くので、この中で変えた `n` は、あとの行に残りません。`while …; do …; done < <(コマンド)` の形にすると残ります
+n=0; cat a | while read x; do ((n++)); done; echo "$n"	shell	変数 `n` を `0` にする | `a` の中身を出力する | その中身を 1 行ずつ変数 `x` に入れて、次を繰り返す | 変数 `n` の値を表示する	pitfall bash では、| の後ろは別のシェルで動くので、この中で変えた `n` は、あとの行に残りません。`while …; do …; done < <(コマンド)` の形にすると残ります
+cat a | while read x; do if true; then n=1; fi; done\necho $n	shell	`a` の中身を出力する | その中身を 1 行ずつ変数 `x` に入れて、次を繰り返す | 変数 `n` の値を表示する	pitfall bash では、| の後ろは別のシェルで動くので、この中で変えた `n` は、あとの行に残りません。`while …; do …; done < <(コマンド)` の形にすると残ります
+while read x; do n=1; done < a; echo $n	shell	`a` を 1 行ずつ変数 `x` に入れて、次を繰り返す | 変数 `n` の値を表示する	
+cat a | read x; echo $x	shell	`a` の中身を出力する | その中身から 1 行読んで、変数 `x` に入れる | 変数 `x` の値を表示する	pitfall bash では、| の後ろは別のシェルで動くので、読んだ値はあとの行に残りません。`read x < <(…)` と書くか、`… | { read x; … }` のように、使う所まで囲んでください
+cat a | while read x; do echo $x; done	shell	`a` の中身を出力する | その中身を 1 行ずつ変数 `x` に入れて、次を繰り返す	
+cat a | while read x; do n=1; echo $n; done	shell	`a` の中身を出力する | その中身を 1 行ずつ変数 `x` に入れて、次を繰り返す	
+cat a | while read x; do arr+=("$x"); done; echo "${#arr[@]}"	shell	`a` の中身を出力する | その中身を 1 行ずつ変数 `x` に入れて、次を繰り返す | 配列 `arr` の要素の数を表示する	pitfall bash では、| の後ろは別のシェルで動くので、この中で変えた `arr` は、あとの行に残りません。`while …; do …; done < <(コマンド)` の形にすると残ります
+shopt -s lastpipe; cat a | while read x; do n=1; done; echo $n	shell	bash の設定 `lastpipe` を働かせるようにする | `a` の中身を出力する | その中身を 1 行ずつ変数 `x` に入れて、次を繰り返す | 変数 `n` の値を表示する	
+cat a | tee >(wc -l) >(gzip > b.gz) | sort	change	`a` の中身を出力する | その中身を、`wc -l`、`gzip > b.gz` にも渡しながら、標準出力にもそのまま出す | その中身の行を並べ替える	
+cat a | tee >(wc -l) b	change	`a` の中身を出力する | その中身を、`b` に書き込み（中身は置き換わる）、`wc -l` にも渡しながら、標準出力にもそのまま出す	
+cat a | tee >(rm x)	change	`a` の中身を出力する | その中身を、`rm x` にも渡しながら、標準出力にもそのまま出す	caution 消したファイルはごみ箱に入らず、元に戻せません
+ls | tee	read	今いるディレクトリの一覧を表示する | ファイルの一覧を、そのまま出力する	
+ls | tee a	change	今いるディレクトリの一覧を表示する | ファイルの一覧を、`a` に書き込みながら（中身は置き換わる）、標準出力にもそのまま出す	
+tar cf - a | tee a.tar | gzip > b	change	`a` を 1 つにまとめて、標準出力に出す（圧縮はしない） | まとめたデータを、`a.tar` に書き込みながら（中身は置き換わる）、標準出力にもそのまま出す | 前のコマンドの出力を gzip で圧縮して、標準出力に出す。出力は `b` に書き込む（中身は置き換わる）	
+FOO=1 ./app.sh	maybe	環境変数 `FOO=1` を付けて（このコマンドの間だけ）、`./app.sh` を実行する	
+ssh host "echo $HOME"	read	`host` につないで、次のコマンドを実行する（`$HOME` は、先にこのマシンで置き換えてから渡す）	
+ssh host 'echo $HOME'	read	`host` につないで、次のコマンドを実行する（`$HOME` は、つないだ先の値になる）	
+sh -c 'echo $1' sh hello	read	新しいシェルで、次のコマンドを実行する	
+echo "$@"	read	受け取った引数のすべて（1 つずつ分かれたまま）を表示する	
+echo "$*"	read	受け取った引数のすべて（空白でつないで、1 つの文字列にする）を表示する	
+echo $? $$	read	`$?` `$$` と表示する（$ の部分は、値に置き換わる）	
+tee >(gzip > a.gz) > b.txt	change	標準入力から受け取ったものを、`gzip > a.gz` にも渡しながら、標準出力にもそのまま出す。出力は `b.txt` に書き込む（中身は置き換わる）	
+diff <(sort a.txt) <(sort b.txt)	read	`sort a.txt` の出力と `sort b.txt` の出力を比べて、違う行を表示する	
+echo $(date +%F)	read	`date +%F` の出力を表示する	
+echo `date`	read	`date` の出力を表示する	
+echo $((1+2))	read	`1+2` の計算の結果を表示する	
+echo ${x:-default}	read	変数 `x` の値（なければ `default`）を表示する	
+ls *.log	read	`*.log` に合うファイルの一覧を表示する	
+touch {a,b}.txt	change	`a.txt` と `b.txt` の日時を今にする（ファイルがなければ、空のファイルを作る）	
+find . -name '*.tmp' -exec rm {} \;	change	`.` の中から、名前が `*.tmp` に合うものを探して、見つけたもの（`{}` の所に入る）ごとに 1 回、次のコマンドを実行する	danger まとめて消します。元に戻せません。先に rm を ls に変えて、対象を確かめてください
+find . -exec ls -lh {} +	read	`.` の中から、すべてのものを探して、見つけたもの（`{}` の所に入る）をまとめて渡して、次のコマンドを実行する	
+ls | xargs -I {} mv {} b/	change	今いるディレクトリの一覧を表示する | ファイルの一覧を、1 行ずつ `{}` の所に入れて、次のコマンドを実行する	
+echo a b c | xargs -n 1 echo	read	`a` `b` `c` と表示する | その文字列を、`1` 個ずつ引数にして、次のコマンドを実行する	
+echo a b | xargs	read	`a` `b` と表示する | その文字列を、できるだけまとめて引数にして、`echo` で表示する（コマンドを書いていないので）	
+cmd 2>&1 > out.txt	change	`cmd` を実行する（このコマンドの説明はまだありません）。出力は `out.txt` に書き込む（中身は置き換わる）。エラーは、ファイルではなく、画面などの元の行き先に出す	pitfall 順番が逆なので、エラーはファイルに入りません。`> ファイル 2>&1` の順に書いてください
+cmd > out.txt 2>&1	change	`cmd` を実行する（このコマンドの説明はまだありません）。出力は `out.txt` に書き込む（中身は置き換わる）。エラーも同じ所に出す	
+cat <<-EOF	read	下に書いた文をそのまま出力する	
+grep foo <<< "$text"	read	変数 `text` の値から、`foo` に合う行を選んで表示する	
+cmd1 && cmd2 || cmd3	maybe	`cmd1` を実行する（このコマンドの説明はまだありません） | `cmd2` を実行する（このコマンドの説明はまだありません） | `cmd3` を実行する（このコマンドの説明はまだありません）	
+cp app.conf{,.bak}	change	`app.conf` を `app.conf.bak` へコピーする	
+ls >| out.txt	change	今いるディレクトリの一覧を表示する。出力は `out.txt` に書き込む（中身は置き換わる）	
+cat <> file	change	標準入力から受け取ったものを、そのまま出力する。`file` を、読み書きの両方ができる入力として開く	
+ls >&-	read	今いるディレクトリの一覧を表示する。標準出力を閉じる（何かを出そうとすると、エラーになる）	
+echo err >&2	read	`err` と表示する。出力は標準エラー出力に出す	
+ls -l | grep a | sort | head	read	今いるディレクトリの一覧を、権限や大きさなどの詳しい情報付きで表示する | ファイルの一覧から、`a` に合う行を選んで表示する | 選んだ行を並べ替える | 並べ替えた行の最初の 10 行を表示する	
+find . -print0 | xargs -0 grep -l a	read	`.` の中から、すべてのものを探して、名前をヌル文字（名前には使えない、区切り専用の文字）で区切って表示する | 見つけたファイルの一覧を、できるだけまとめて引数にして、次のコマンドを実行する	
+! grep -q foo file	read	成功と失敗を逆にして、`file` から、`foo` に合う行があるかだけを調べる（何も表示しない）	
+sleep 10 &	read	裏で動かす（終わるのを待たずに、先へ進む）: `10` 秒待つ	
+(cd /tmp && ls)	shell	( ) の中を、別のシェルで実行する（中で移った場所や変えた変数は、外に残らない）	
+{ ls; date; } > out.txt	change	次のコマンドの入出力をまとめて扱う。出力は `out.txt` に書き込む（中身は置き換わる）	
+eval 'ls -la'	read	文字列をもう一度シェルに読ませて、次のコマンドとして実行する	
+eval "$a" "$b"	maybe	`"$a"` `"$b"` を値に置き換えてから、もう一度シェルに読ませて、コマンドとして実行する	pitfall 変数の中身も、もう一度コマンドとして読まれます。外から受け取った値が入ると、思わぬコマンドが動くことがあります
+sudo ls	read	管理者（root）として、今いるディレクトリの一覧を表示する	
+env ls	read	今の環境変数のまま、今いるディレクトリの一覧を表示する	
+env A=1 ls	read	環境変数 `A=1` を付けて、今いるディレクトリの一覧を表示する	
+timeout 5 ls	read	`5` 秒たっても終わらなければ強制的に止めることにして、今いるディレクトリの一覧を表示する	
+watch ls	read	次のコマンドを 2 秒ごとに実行して、結果を画面に表示し続ける（Ctrl+C で終わる）	

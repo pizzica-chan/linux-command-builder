@@ -329,6 +329,7 @@
           if (hit) add('pitfall', hit, `${C(hit.word.text)} は、-o の後ろの条件に合うものだけにします。前の条件に合うものにもするなら、条件のまとまりを ${C('\\( … \\)')} で囲んでください`);
         }
       }
+      if (name === 'eval' && words.some((w) => w.dynamic && /(^|[^\\])\$(?!\()/.test(w.text)) && !words.some((w) => /\$\(/.test(w.text))) add('pitfall', node, '変数の中身も、もう一度コマンドとして読まれます。外から受け取った値が入ると、思わぬコマンドが動くことがあります');
       // bash <(curl …)、bash -c "$(curl …)"、eval "$(curl …)" のように、取ってきたものを、そのまま動かすもの
       const run = /^(?:sh|bash|zsh|dash|ksh)$/.test(name || '') ? (has('-c') ? info.opts.filter((o) => o.key === '-c').map((o) => o.valueWord) : words.slice(0, 1)) : /^(?:eval|source|\.)$/.test(name || '') ? words.slice(0, 1) : [];
       const got = run.find((w) => w && fetched(w));
