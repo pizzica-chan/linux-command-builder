@@ -22,8 +22,15 @@
     const out = [];
     /** @type {Set<string>} */
     const seen = new Set();
+    // いま調べているコマンド
+    /** @type {FoundCommand | null} */
+    let now = null;
     const add = (level, node, message) => {
       const text = markOptions(message);
+      // 引用符の中のコマンドは、位置が元の文字とずれるので、外側のコマンドの位置を使う
+      let outer = now;
+      while (outer && outer.detached && outer.parent) outer = outer.parent;
+      if (now && now.detached) node = { start: outer.node.start, end: outer.node.end, detached: outer.detached };
       // 同じ注意は 1 回だけ出す。スクリプトの図では場所ごとに出す
       const key = script ? `${node.start} ${text}` : text;
       if (seen.has(key)) return;
@@ -42,8 +49,7 @@
 
     for (const c of commands) {
       const { info, node } = c;
-      if (c.detached) node.detached = true;
-      const at = { start: node.start, end: node.end, detached: c.detached };
+      now = c;
       const has = (...keys) => info.opts.some((o) => keys.some((k) => o.name === k || o.opt.names.includes(k)));
       const words = info.operands.map((o) => o.word);
       const sub = info.path.map((s) => s.name).join(' ');
@@ -66,15 +72,15 @@
         }
         const pure = words.filter((w) => w.value !== '{}');
         if (out.filter((w) => w.level === 'danger').length === before) {
-          if (deep) add('danger', at, `ディレクトリを中身ごと消します。ごみ箱には入らず、元に戻せません${pure.length ? '。先に ls で、消えるものを確かめてください' : ''}`);
-          else if (viaXargs || (c.parent && c.parent.info.name === 'find')) add('danger', at, 'まとめて消します。元に戻せません。先に rm を ls に変えて、対象を確かめてください');
-          else add('caution', at, '消したファイルはごみ箱に入らず、元に戻せません');
+          if (deep) add('danger', node, `ディレクトリを中身ごと消します。ごみ箱には入らず、元に戻せません${pure.length ? '。先に ls で、消えるものを確かめてください' : ''}`);
+          else if (viaXargs || (c.parent && c.parent.info.name === 'find')) add('danger', node, 'まとめて消します。元に戻せません。先に rm を ls に変えて、対象を確かめてください');
+          else add('caution', node, '消したファイルはごみ箱に入らず、元に戻せません');
         }
       }
 
       // time は bash の機能なので、-o などは使えない
       if (node.pipeline && node.pipeline.timed && !node.pipeIndex && info.nameWord && /^-[a-zA-Z-]/.test(info.nameWord.value)) add('pitfall', info.nameWord, `time は bash の機能なので、${C(info.nameWord.text)} はオプションではなく、コマンドの名前として読まれます。${C('/usr/bin/time')} と書くと、${C('-o')} や ${C('-v')} などが使えます`);
-      if (name === 'less' && has('-o', '-O') && info.operands.length) add('pitfall', at, `${C('-o')} はパイプで受け取ったときだけ働きます。ファイルを見るときは、何も書き込まれません`);
+      if (name === 'less' && has('-o', '-O') && info.operands.length) add('pitfall', node, `${C('-o')} はパイプで受け取ったときだけ働きます。ファイルを見るときは、何も書き込まれません`);
 
       // ls --all=x のように、値を取らないオプションに値を付けたもの
       for (const o of info.opts) if (o.extraValue !== undefined) add('pitfall', { start: o.start, end: o.word.end }, `${C(o.name)} は値を取らないオプションです。${C(`=${o.extraValue}`)} を付けると、エラーになることがあります`);
@@ -82,10 +88,10 @@
 
       // sudo や xargs のあと、bash -c の中などに書いた、登録したエイリアス
       const word = info.nameWord;
-      if (aliases && word && !(c.parent && c.parent.info.alias) && !info.alias && !info.spec && !info.func && !word.quoted && aliases.has(word.value)) add('pitfall', at, `登録したエイリアス ${C(word.value)} は、ここでは動きません。sudo や xargs のあと、${C('bash -c')} の中などでは置き換わらないので、${C(/** @type {string} */ (aliases.get(word.value)).trim())} と直接書いてください`);
+      if (aliases && word && !(c.parent && c.parent.info.alias) && !info.alias && !info.spec && !info.func && !word.quoted && aliases.has(word.value)) add('pitfall', node, `登録したエイリアス ${C(word.value)} は、ここでは動きません。sudo や xargs のあと、${C('bash -c')} の中などでは置き換わらないので、${C(/** @type {string} */ (aliases.get(word.value)).trim())} と直接書いてください`);
 
       // はじめから付いていることの多い別名。この入力の中で付けたものなら、何も言わない
-      if ((name === 'll' || name === 'la') && !info.func && !commands.some((x) => x.info.name === 'alias' && x.info.operands.some((o) => o.word.value.startsWith(`${name}=`)))) add('pitfall', at, `${C(name)} は、${C(name === 'll' ? 'ls -l' : 'ls -A')} などに付けた別名です。使えない環境もあり、${name === 'll' ? `Ubuntu では ${C('ls -alF')} の別名なので、隠しファイルも出ます。` : ''}シェルスクリプトの中や sudo のあとでは動きません`);
+      if ((name === 'll' || name === 'la') && !info.func && !commands.some((x) => x.info.name === 'alias' && x.info.operands.some((o) => o.word.value.startsWith(`${name}=`)))) add('pitfall', node, `${C(name)} は、${C(name === 'll' ? 'ls -l' : 'ls -A')} などに付けた別名です。使えない環境もあり、${name === 'll' ? `Ubuntu では ${C('ls -alF')} の別名なので、隠しファイルも出ます。` : ''}シェルスクリプトの中や sudo のあとでは動きません`);
 
       if (name === 'find') {
         const i = info.opts.findIndex((o) => o.key === '-delete');
@@ -112,20 +118,20 @@
       }
       if (name === 'mv' && words.length > 1 && DEVICE.test(words[words.length - 1].value)) add('danger', words[words.length - 1], `ディスクに書き込むのではなく、ディスクを使うための特別なファイル ${C(words[words.length - 1].text)} が、ふつうのファイルに置き換わります`);
       if (name === 'mv' && words.length === 2 && words[1].value === '/dev/null') add('danger', words[1], `捨てるつもりなら rm を使ってください。root で動かすと、${C('/dev/null')} がふつうのファイルに置き換わり、出力を捨てる先として使えなくなります`);
-      if (/^mkfs(?:\.|$)|^(?:mkswap|mke2fs|blkdiscard)$/.test(name || '') && !has('-n') && !(name === 'mkfs.xfs' && has('-N'))) add('danger', at, 'ディスクの中のデータはすべて失われます。lsblk で、相手が正しいか確かめてください');
-      if (name === 'hdparm' && has('--security-erase', '--security-erase-enhanced')) add('danger', at, 'ディスクの中のデータはすべて失われます。lsblk で、相手が正しいか確かめてください');
-      if (name === 'wipefs' && has('-a') && !has('-n')) add('danger', at, 'ファイルシステムの印が消えて、中のデータを読めなくなります');
-      if (name === 'sgdisk' && has('-Z', '-z', '-o')) add('danger', at, 'ディスクの区切りの情報が消えて、中のデータを読めなくなります');
-      if (name === 'pvremove' && !has('-t')) add('danger', at, 'LVM の印が消えます。中のデータを使っていないか、先に pvs で確かめてください');
-      if (/^(?:lvreduce|vgremove)$/.test(name || '') && !has('-t')) add('danger', at, name === 'vgremove' ? 'まとまりの中の領域と、中のデータは元に戻せません' : `小さくした分のデータは元に戻せません。${has('-r') ? '' : '先に中のファイルシステムを小さくするか、-r を付けてください。'}先にバックアップを取ってください`);
-      if (name === 'xfs_repair' && has('-L')) add('danger', at, '変更の記録を捨てるので、書きかけのデータが失われます。ほかの方法で直らないときだけ使ってください');
-      if (name === 'deluser' && has('--remove-all-files')) add('danger', at, 'ホームディレクトリの外も含めて、そのユーザーのファイルをすべて消します。元に戻せません');
-      if (name === 'rmmod' && has('-f')) add('danger', at, '使われている部品を無理に外すと、マシンが止まることがあります');
-      if (name === 'xhost' && words.some((w) => w.value === '+')) add('danger', at, 'ネットワークの先からも、画面やキーの入力を見られるようになります');
-      if (name === 'virsh' && words[0] && words[0].value === 'destroy') add('caution', at, '電源を抜くのと同じ止め方なので、書きかけのデータが失われることがあります。ふだんは virsh shutdown を使ってください');
-      if (name === 'shred') add('danger', at, '中身を上書きするので、元に戻せません');
-      if (name === 'fdisk' && !has('-l', '-x', '-s') && words.length) add('caution', at, 'パーティションを変えると、中のデータを失うことがあります');
-      if (name === 'truncate') add('caution', at, '縮めた分の中身は元に戻せません');
+      if (/^mkfs(?:\.|$)|^(?:mkswap|mke2fs|blkdiscard)$/.test(name || '') && !has('-n') && !(name === 'mkfs.xfs' && has('-N'))) add('danger', node, 'ディスクの中のデータはすべて失われます。lsblk で、相手が正しいか確かめてください');
+      if (name === 'hdparm' && has('--security-erase', '--security-erase-enhanced')) add('danger', node, 'ディスクの中のデータはすべて失われます。lsblk で、相手が正しいか確かめてください');
+      if (name === 'wipefs' && has('-a') && !has('-n')) add('danger', node, 'ファイルシステムの印が消えて、中のデータを読めなくなります');
+      if (name === 'sgdisk' && has('-Z', '-z', '-o')) add('danger', node, 'ディスクの区切りの情報が消えて、中のデータを読めなくなります');
+      if (name === 'pvremove' && !has('-t')) add('danger', node, 'LVM の印が消えます。中のデータを使っていないか、先に pvs で確かめてください');
+      if (/^(?:lvreduce|vgremove)$/.test(name || '') && !has('-t')) add('danger', node, name === 'vgremove' ? 'まとまりの中の領域と、中のデータは元に戻せません' : `小さくした分のデータは元に戻せません。${has('-r') ? '' : '先に中のファイルシステムを小さくするか、-r を付けてください。'}先にバックアップを取ってください`);
+      if (name === 'xfs_repair' && has('-L')) add('danger', node, '変更の記録を捨てるので、書きかけのデータが失われます。ほかの方法で直らないときだけ使ってください');
+      if (name === 'deluser' && has('--remove-all-files')) add('danger', node, 'ホームディレクトリの外も含めて、そのユーザーのファイルをすべて消します。元に戻せません');
+      if (name === 'rmmod' && has('-f')) add('danger', node, '使われている部品を無理に外すと、マシンが止まることがあります');
+      if (name === 'xhost' && words.some((w) => w.value === '+')) add('danger', node, 'ネットワークの先からも、画面やキーの入力を見られるようになります');
+      if (name === 'virsh' && words[0] && words[0].value === 'destroy') add('caution', node, '電源を抜くのと同じ止め方なので、書きかけのデータが失われることがあります。ふだんは virsh shutdown を使ってください');
+      if (name === 'shred') add('danger', node, '中身を上書きするので、元に戻せません');
+      if (name === 'fdisk' && !has('-l', '-x', '-s') && words.length) add('caution', node, 'パーティションを変えると、中のデータを失うことがあります');
+      if (name === 'truncate') add('caution', node, '縮めた分の中身は元に戻せません');
 
       if ((name === 'chmod' || name === 'chown') && has('-R')) {
         const t = info.operands.filter((o) => o.role && o.role.name === '対象').find((o) => SYSTEM.test(o.word.value) && !o.word.dynamic);
@@ -140,41 +146,41 @@
 
       if (name === 'git') {
         const h = (k) => has(k);
-        if (sub === 'reset' && h('--hard')) add('danger', at, '作業中の変更（コミットしていないもの）は消えて、元に戻せません');
-        if (sub === 'clean' && (h('-f') || h('-i')) && !h('-n')) add('danger', at, '管理していないファイルを消します。元に戻せません。先に -n を付けて、消えるものを確かめてください');
+        if (sub === 'reset' && h('--hard')) add('danger', node, '作業中の変更（コミットしていないもの）は消えて、元に戻せません');
+        if (sub === 'clean' && (h('-f') || h('-i')) && !h('-n')) add('danger', node, '管理していないファイルを消します。元に戻せません。先に -n を付けて、消えるものを確かめてください');
         const refs = sub === 'push' ? words.slice(1).filter((w) => !w.dynamic) : [];
-        if (sub === 'push' && !h('-n') && (h('-d') || refs.some((w) => /^\+?:./.test(w.value)))) add('caution', at, 'リモートのブランチが消えます。ほかの人が使っていないか確かめてください');
-        if (sub === 'push' && (h('-f') || refs.some((w) => /^\+[^:]/.test(w.value)))) add('danger', at, 'リモートの履歴を置き換えます。ほかの人のコミットが消えることがあります。--force-with-lease のほうが安全です');
-        if (sub === 'push' && h('--mirror')) add('danger', at, '手元にないブランチやタグはリモートから消えます');
-        if (sub === 'branch' && h('-D')) add('caution', at, '合流していないコミットがあっても、ブランチを消します');
-        if (sub === 'restore' && (!h('-S') || h('-W')) && !h('-p')) add('caution', at, '作業中の変更を捨てます。元に戻せません');
-        if (sub === 'checkout' && (info.afterDash !== null || (words[0] && words[0].value === '.') || h('-f'))) add('caution', at, '作業中の変更を捨てます。元に戻せません');
-        if (sub === 'stash drop' || sub === 'stash clear') add('caution', at, 'よけておいた変更は元に戻しにくくなります');
+        if (sub === 'push' && !h('-n') && (h('-d') || refs.some((w) => /^\+?:./.test(w.value)))) add('caution', node, 'リモートのブランチが消えます。ほかの人が使っていないか確かめてください');
+        if (sub === 'push' && (h('-f') || refs.some((w) => /^\+[^:]/.test(w.value)))) add('danger', node, 'リモートの履歴を置き換えます。ほかの人のコミットが消えることがあります。--force-with-lease のほうが安全です');
+        if (sub === 'push' && h('--mirror')) add('danger', node, '手元にないブランチやタグはリモートから消えます');
+        if (sub === 'branch' && h('-D')) add('caution', node, '合流していないコミットがあっても、ブランチを消します');
+        if (sub === 'restore' && (!h('-S') || h('-W')) && !h('-p')) add('caution', node, '作業中の変更を捨てます。元に戻せません');
+        if (sub === 'checkout' && (info.afterDash !== null || (words[0] && words[0].value === '.') || h('-f'))) add('caution', node, '作業中の変更を捨てます。元に戻せません');
+        if (sub === 'stash drop' || sub === 'stash clear') add('caution', node, 'よけておいた変更は元に戻しにくくなります');
       }
 
-      if (name === 'docker-compose' && sub === 'down' && has('-v')) add('danger', at, 'ボリュームの中のデータ（データベースの中身など）も消えて、元に戻せません');
-      if (name === 'lvremove' && !has('-t')) add('danger', at, '領域の中のデータは元に戻せません');
-      if (name === 'pvcreate' && !has('-t')) add('danger', at, 'ディスクに入っているデータが使えなくなります。機器の名前が合っているか確かめてください');
-      if (name === 'mdadm' && has('-C')) add('danger', at, 'ディスクに入っているデータが使えなくなります。機器の名前が合っているか確かめてください');
-      if (name === 'cryptsetup' && words[0] && words[0].value === 'luksFormat') add('danger', at, '入っているデータが消えて、元に戻せません。機器の名前が合っているか確かめてください');
-      if (name === 'resize2fs' && has('-M')) add('caution', at, 'マウントを外してから進めてください。小さくする前に、バックアップを取ってください');
-      if (name === 'keytool' && has('-storepass')) add('caution', at, 'パスワードをコマンドに書くと、履歴に残り、同じマシンのほかの人から見えることがあります');
-      if (name === 'sshpass' && has('-p')) add('caution', at, 'パスワードをコマンドに書くと、履歴に残り、同じマシンのほかの人から見えることがあります。鍵を使うほうが安全です');
-      if (name === 'nmap' || name === 'ab' || name === 'iperf3') add('caution', at, '許可をもらった相手だけに使ってください');
-      if (name === 'gpasswd' && has('-M')) add('caution', at, '書いていないユーザーはグループから外れます');
-      if (name === 'sysctl' && words.some((w) => /=/.test(w.value))) add('caution', at, `再起動すると元に戻ります。残すには ${C('/etc/sysctl.d/')} のファイルに書きます`);
+      if (name === 'docker-compose' && sub === 'down' && has('-v')) add('danger', node, 'ボリュームの中のデータ（データベースの中身など）も消えて、元に戻せません');
+      if (name === 'lvremove' && !has('-t')) add('danger', node, '領域の中のデータは元に戻せません');
+      if (name === 'pvcreate' && !has('-t')) add('danger', node, 'ディスクに入っているデータが使えなくなります。機器の名前が合っているか確かめてください');
+      if (name === 'mdadm' && has('-C')) add('danger', node, 'ディスクに入っているデータが使えなくなります。機器の名前が合っているか確かめてください');
+      if (name === 'cryptsetup' && words[0] && words[0].value === 'luksFormat') add('danger', node, '入っているデータが消えて、元に戻せません。機器の名前が合っているか確かめてください');
+      if (name === 'resize2fs' && has('-M')) add('caution', node, 'マウントを外してから進めてください。小さくする前に、バックアップを取ってください');
+      if (name === 'keytool' && has('-storepass')) add('caution', node, 'パスワードをコマンドに書くと、履歴に残り、同じマシンのほかの人から見えることがあります');
+      if (name === 'sshpass' && has('-p')) add('caution', node, 'パスワードをコマンドに書くと、履歴に残り、同じマシンのほかの人から見えることがあります。鍵を使うほうが安全です');
+      if (name === 'nmap' || name === 'ab' || name === 'iperf3') add('caution', node, '許可をもらった相手だけに使ってください');
+      if (name === 'gpasswd' && has('-M')) add('caution', node, '書いていないユーザーはグループから外れます');
+      if (name === 'sysctl' && words.some((w) => /=/.test(w.value))) add('caution', node, `再起動すると元に戻ります。残すには ${C('/etc/sysctl.d/')} のファイルに書きます`);
       if (name === 'docker') {
-        if (/^(?:system|volume|image|container|network) prune$/.test(sub)) add(has('--volumes') || sub === 'volume prune' ? 'danger' : 'caution', at, has('--volumes') || sub === 'volume prune' ? '使っていないボリュームの中のデータも消えて、元に戻せません' : '使っていないものをまとめて消します');
-        if (sub === 'volume rm') add('danger', at, 'ボリュームの中のデータは元に戻せません');
-        if (sub === 'compose down' && has('-v')) add('danger', at, 'ボリュームの中のデータ（データベースの中身など）も消えて、元に戻せません');
-        if (/run$/.test(sub) && has('--privileged')) add('caution', at, 'コンテナから、ホストのほとんどすべてを操作できるようになります');
+        if (/^(?:system|volume|image|container|network) prune$/.test(sub)) add(has('--volumes') || sub === 'volume prune' ? 'danger' : 'caution', node, has('--volumes') || sub === 'volume prune' ? '使っていないボリュームの中のデータも消えて、元に戻せません' : '使っていないものをまとめて消します');
+        if (sub === 'volume rm') add('danger', node, 'ボリュームの中のデータは元に戻せません');
+        if (sub === 'compose down' && has('-v')) add('danger', node, 'ボリュームの中のデータ（データベースの中身など）も消えて、元に戻せません');
+        if (/run$/.test(sub) && has('--privileged')) add('caution', node, 'コンテナから、ホストのほとんどすべてを操作できるようになります');
       }
 
       if (name === 'redis-cli' || name === 'valkey-cli') {
         const cmd = words[0] ? words[0].value.toUpperCase() : '';
         if (cmd === 'FLUSHALL' || cmd === 'FLUSHDB') add('danger', words[0], `${cmd === 'FLUSHALL' ? 'すべてのデータベース' : 'つないだデータベース'}のキーがすべて消えます。元に戻せません`);
         if (cmd === 'KEYS') add('caution', words[0], `キーが多いと、調べ終わるまで、サーバーがほかの処理を受け付けなくなります。--scan のほうが安全です`);
-        if (has('-a')) add('caution', at, `パスワードをコマンドに書くと、履歴に残り、同じマシンのほかの人から見えることがあります。環境変数 REDISCLI_AUTH${name === 'valkey-cli' ? '（新しい版では VALKEYCLI_AUTH）' : ''} で渡すほうが安全です`);
+        if (has('-a')) add('caution', node, `パスワードをコマンドに書くと、履歴に残り、同じマシンのほかの人から見えることがあります。環境変数 REDISCLI_AUTH${name === 'valkey-cli' ? '（新しい版では VALKEYCLI_AUTH）' : ''} で渡すほうが安全です`);
       }
       /** @type {[Span, string][]} */
       const sqls = name === 'mysql' || name === 'psql' ? info.opts.filter((o) => (o.key === '-e' || o.key === '-c') && o.value).map((o) => [o, o.value]) : name === 'sqlite3' && !has('-readonly') ? words.slice(1).map((w) => [w, w.value]) : [];
@@ -194,63 +200,63 @@
           else if (/\b(?:deleteMany|remove|updateMany)\s*\(\s*\{\s*\}/.test(o.value)) add('danger', o, '条件がないので、コレクションのすべてのデータが対象になります');
         }
       }
-      if (name === 'dropdb' || (name === 'mysqladmin' && words[0] && words[0].value === 'drop')) add('danger', at, 'データベースのデータは元に戻せません。先にバックアップがあるか確かめてください');
-      if (name === 'pg_restore' && has('-c') && has('-d')) add('danger', at, '今あるテーブルなどを消してから戻します。つなぐ先が合っているか確かめてください');
-      if (name === 'mongorestore' && has('--drop') && !has('--dryRun')) add('danger', at, '今あるコレクションを消してから戻します。つなぐ先が合っているか確かめてください');
+      if (name === 'dropdb' || (name === 'mysqladmin' && words[0] && words[0].value === 'drop')) add('danger', node, 'データベースのデータは元に戻せません。先にバックアップがあるか確かめてください');
+      if (name === 'pg_restore' && has('-c') && has('-d')) add('danger', node, '今あるテーブルなどを消してから戻します。つなぐ先が合っているか確かめてください');
+      if (name === 'mongorestore' && has('--drop') && !has('--dryRun')) add('danger', node, '今あるコレクションを消してから戻します。つなぐ先が合っているか確かめてください');
       if (name === 'sqlplus' && words[0] && /^[^/@]+\/[^@]/.test(words[0].value)) add('caution', words[0], `パスワードをコマンドに書くと、履歴に残り、同じマシンのほかの人から見えることがあります。${C(words[0].value.replace(/\/[^@]*/, ''))} のように省くと、聞いてくれます`);
-      if (/^(?:mongosh|mongodump|mongorestore|psql|pg_dump|pg_restore)$/.test(name || '') && [...words.map((w) => w.value), ...info.opts.map((o) => o.value)].some((v) => /^(?:mongodb(?:\+srv)?|postgres(?:ql)?):\/\/[^/@\s:]+:[^/@\s]+@/.test(v || ''))) add('caution', at, 'つなぐ先の URL にパスワードを書くと、履歴に残り、同じマシンのほかの人から見えることがあります');
+      if (/^(?:mongosh|mongodump|mongorestore|psql|pg_dump|pg_restore)$/.test(name || '') && [...words.map((w) => w.value), ...info.opts.map((o) => o.value)].some((v) => /^(?:mongodb(?:\+srv)?|postgres(?:ql)?):\/\/[^/@\s:]+:[^/@\s]+@/.test(v || ''))) add('caution', node, 'つなぐ先の URL にパスワードを書くと、履歴に残り、同じマシンのほかの人から見えることがあります');
 
       if (name === 'kubectl') {
-        if (sub === 'delete' && !has('--dry-run')) add(has('--all') || words.some((w) => /^(?:ns|namespaces?|pvc|persistentvolumeclaims?|pv)(?:\/|$)/.test(w.value)) ? 'danger' : 'caution', at, has('--all') ? 'その種類のものがすべて消えます' : words.some((w) => /^(?:ns|namespaces?)(?:\/|$)/.test(w.value)) ? '名前空間の中のものがすべて消えて、元に戻せません' : words.some((w) => /^(?:pvc|persistentvolumeclaims?|pv)(?:\/|$)/.test(w.value)) ? '保存しているデータも消えることがあります' : `つなぐ先が合っているか、先に ${C('kubectl config current-context')} で確かめてください`);
-        if (sub === 'config view' && has('--raw')) add('caution', at, '隠してある証明書やパスワードがそのまま表示されます。ほかの人に渡さないでください');
+        if (sub === 'delete' && !has('--dry-run')) add(has('--all') || words.some((w) => /^(?:ns|namespaces?|pvc|persistentvolumeclaims?|pv)(?:\/|$)/.test(w.value)) ? 'danger' : 'caution', node, has('--all') ? 'その種類のものがすべて消えます' : words.some((w) => /^(?:ns|namespaces?)(?:\/|$)/.test(w.value)) ? '名前空間の中のものがすべて消えて、元に戻せません' : words.some((w) => /^(?:pvc|persistentvolumeclaims?|pv)(?:\/|$)/.test(w.value)) ? '保存しているデータも消えることがあります' : `つなぐ先が合っているか、先に ${C('kubectl config current-context')} で確かめてください`);
+        if (sub === 'config view' && has('--raw')) add('caution', node, '隠してある証明書やパスワードがそのまま表示されます。ほかの人に渡さないでください');
       }
-      if (name === 'kubectl' && sub === 'drain' && !has('--dry-run')) add('caution', at, 'そのマシンで動いている Pod がすべて止まります。ほかのマシンに空きがあるか確かめてください');
+      if (name === 'kubectl' && sub === 'drain' && !has('--dry-run')) add('caution', node, 'そのマシンで動いている Pod がすべて止まります。ほかのマシンに空きがあるか確かめてください');
       if (name === 'aws') {
-        if (/^s3 (?:rm|mv|sync)$/.test(sub) && !has('--dryrun') && (has('--recursive') || has('--delete'))) add(sub === 's3 rm' ? 'danger' : 'caution', at, `${sub === 's3 rm' ? '中のファイルがすべて消えます' : sub === 's3 sync' ? '元にないファイルは先から消えます' : '元のファイルは消えます'}。先に ${C('--dryrun')} を付けて、何が起きるか確かめてください`);
-        if (sub === 's3 rb' && has('--force')) add('danger', at, 'バケットの中のファイルもすべて消えます');
-        if (sub === 'ec2 terminate-instances') add('danger', at, '仮想のマシンは元に戻せません。止めるだけなら stop-instances を使います');
-        if (/^s3 (?:cp|mv|sync)$/.test(sub) && info.opts.some((o) => o.key === '--acl' && /^public-/.test(o.value || ''))) add('danger', at, 'インターネットのだれからでも読めるようになります');
+        if (/^s3 (?:rm|mv|sync)$/.test(sub) && !has('--dryrun') && (has('--recursive') || has('--delete'))) add(sub === 's3 rm' ? 'danger' : 'caution', node, `${sub === 's3 rm' ? '中のファイルがすべて消えます' : sub === 's3 sync' ? '元にないファイルは先から消えます' : '元のファイルは消えます'}。先に ${C('--dryrun')} を付けて、何が起きるか確かめてください`);
+        if (sub === 's3 rb' && has('--force')) add('danger', node, 'バケットの中のファイルもすべて消えます');
+        if (sub === 'ec2 terminate-instances') add('danger', node, '仮想のマシンは元に戻せません。止めるだけなら stop-instances を使います');
+        if (/^s3 (?:cp|mv|sync)$/.test(sub) && info.opts.some((o) => o.key === '--acl' && /^public-/.test(o.value || ''))) add('danger', node, 'インターネットのだれからでも読めるようになります');
       }
       if (name === 'terraform' || name === 'tofu') {
-        if (sub === 'destroy' || (sub === 'apply' && has('-destroy'))) add('danger', at, `作ったものがすべて消えます。先に ${C('terraform plan -destroy')} で、何が消えるか確かめてください`);
-        else if (sub === 'apply' && has('-auto-approve')) add('caution', at, '確かめる所がないので、思わぬものが消えたり作り直されたりしても止められません。先に plan の結果を確かめてください');
+        if (sub === 'destroy' || (sub === 'apply' && has('-destroy'))) add('danger', node, `作ったものがすべて消えます。先に ${C('terraform plan -destroy')} で、何が消えるか確かめてください`);
+        else if (sub === 'apply' && has('-auto-approve')) add('caution', node, '確かめる所がないので、思わぬものが消えたり作り直されたりしても止められません。先に plan の結果を確かめてください');
       }
-      if (name === 'helm' && sub === 'uninstall' && !has('--dry-run')) add('caution', at, 'アプリが止まります。データが消えることもあります');
-      if (name === 'gh' && sub === 'repo delete') add('danger', at, '課題やプルリクエストも一緒に消えます');
-      if (name === 'badblocks' && has('-w')) add('danger', at, 'ディスクの中のデータはすべて失われます');
-      if (name === 'postsuper' && has('-d') && info.opts.some((o) => o.key === '-d' && o.value === 'ALL')) add('danger', at, '待っているメールがすべて消えて、元に戻せません');
+      if (name === 'helm' && sub === 'uninstall' && !has('--dry-run')) add('caution', node, 'アプリが止まります。データが消えることもあります');
+      if (name === 'gh' && sub === 'repo delete') add('danger', node, '課題やプルリクエストも一緒に消えます');
+      if (name === 'badblocks' && has('-w')) add('danger', node, 'ディスクの中のデータはすべて失われます');
+      if (name === 'postsuper' && has('-d') && info.opts.some((o) => o.key === '-d' && o.value === 'ALL')) add('danger', node, '待っているメールがすべて消えて、元に戻せません');
       if (name === 'svn') {
-        if (sub === 'revert') add('caution', at, '手元の変更を捨てます。元に戻せません');
-        if (sub === 'cleanup' && has('--remove-unversioned')) add('danger', at, '管理していないファイルは元に戻せません');
+        if (sub === 'revert') add('caution', node, '手元の変更を捨てます。元に戻せません');
+        if (sub === 'cleanup' && has('--remove-unversioned')) add('danger', node, '管理していないファイルは元に戻せません');
       }
-      if ((name === 'jmap' && has('-dump:')) || (name === 'jcmd' && words[1] && words[1].value === 'GC.heap_dump')) add('caution', at, '書き出す間は、プログラムが止まります。ファイルはヒープと同じくらい大きくなり、パスワードなどが入っていることもあります');
+      if ((name === 'jmap' && has('-dump:')) || (name === 'jcmd' && words[1] && words[1].value === 'GC.heap_dump')) add('caution', node, '書き出す間は、プログラムが止まります。ファイルはヒープと同じくらい大きくなり、パスワードなどが入っていることもあります');
 
-      if (name === 'crontab' && has('-r')) add('danger', at, has('-u') ? 'そのユーザーの cron の予定がすべて消えます。先に crontab -l で控えを取ってください' : 'cron の予定がすべて消えます。先に crontab -l で控えを取ってください（-e と打ち間違えやすいので、気を付けてください）');
-      if (name === 'userdel' && has('-r')) add('danger', at, 'ホームディレクトリの中身も消えて、元に戻せません');
-      if (name === 'usermod' && has('-G') && !has('-a') && !has('-r')) add('danger', at, '-a がないので、書いていないグループ（sudo など）から外れます。加えるだけなら -aG と書いてください');
-      if ((name === 'kill' || name === 'pkill' || name === 'killall') && info.signal && /^(?:9|(?:SIG)?KILL)$/i.test(info.signal)) add('caution', at, 'プログラムは後始末をせずに終わります。先に、番号なしの kill（TERM）を試してください');
-      if (name === 'kill' && words.some((w) => w.value === '-1')) add('danger', at, '自分が止められるプロセスのすべてに、シグナルを送ります');
-      if (/^(?:shutdown|reboot|poweroff|halt)$/.test(name || '') && !has('-c') && !has('-k')) add('caution', at, 'マシンが止まるか、再起動します。使っている人がいないか確かめてください');
-      if (name === 'systemctl' && /^(?:poweroff|reboot|halt)$/.test(sub) && !has('--dry-run')) add('caution', at, 'マシンが止まるか、再起動します。使っている人がいないか確かめてください');
-      if (name === 'systemctl' && /^(?:stop|disable|mask)$/.test(sub) && words.some((w) => /^(?:sshd?|network|NetworkManager|systemd-networkd|firewalld)(?:\.service)?$/.test(w.value))) add('danger', at, '離れた所からつないでいると、つながらなくなることがあります');
-      if ((name === 'iptables' || name === 'ip6tables') && (has('-F') || has('-P'))) add('danger', at, '離れた所からつないでいると、つながらなくなることがあります');
-      if (name === 'rsync' && info.opts.some((o) => /^--delete/.test(o.name)) && !has('-n')) add('caution', at, 'コピー元にないファイルはコピー先から消えます。先に -n を付けて、何が消えるか確かめてください');
-      if (name === 'gpg' && has('--delete-secret-keys', '--delete-secret-and-public-key')) add('danger', at, '秘密鍵を消すと、その鍵で暗号化したものを元に戻せなくなります。先に --export-secret-keys で控えを取ってください');
-      if (name === 'firewall-cmd' && has('--panic-on', '--complete-reload', '--reset-to-defaults')) add('danger', at, '離れた所からつないでいると、つながらなくなることがあります');
+      if (name === 'crontab' && has('-r')) add('danger', node, has('-u') ? 'そのユーザーの cron の予定がすべて消えます。先に crontab -l で控えを取ってください' : 'cron の予定がすべて消えます。先に crontab -l で控えを取ってください（-e と打ち間違えやすいので、気を付けてください）');
+      if (name === 'userdel' && has('-r')) add('danger', node, 'ホームディレクトリの中身も消えて、元に戻せません');
+      if (name === 'usermod' && has('-G') && !has('-a') && !has('-r')) add('danger', node, '-a がないので、書いていないグループ（sudo など）から外れます。加えるだけなら -aG と書いてください');
+      if ((name === 'kill' || name === 'pkill' || name === 'killall') && info.signal && /^(?:9|(?:SIG)?KILL)$/i.test(info.signal)) add('caution', node, 'プログラムは後始末をせずに終わります。先に、番号なしの kill（TERM）を試してください');
+      if (name === 'kill' && words.some((w) => w.value === '-1')) add('danger', node, '自分が止められるプロセスのすべてに、シグナルを送ります');
+      if (/^(?:shutdown|reboot|poweroff|halt)$/.test(name || '') && !has('-c') && !has('-k')) add('caution', node, 'マシンが止まるか、再起動します。使っている人がいないか確かめてください');
+      if (name === 'systemctl' && /^(?:poweroff|reboot|halt)$/.test(sub) && !has('--dry-run')) add('caution', node, 'マシンが止まるか、再起動します。使っている人がいないか確かめてください');
+      if (name === 'systemctl' && /^(?:stop|disable|mask)$/.test(sub) && words.some((w) => /^(?:sshd?|network|NetworkManager|systemd-networkd|firewalld)(?:\.service)?$/.test(w.value))) add('danger', node, '離れた所からつないでいると、つながらなくなることがあります');
+      if ((name === 'iptables' || name === 'ip6tables') && (has('-F') || has('-P'))) add('danger', node, '離れた所からつないでいると、つながらなくなることがあります');
+      if (name === 'rsync' && info.opts.some((o) => /^--delete/.test(o.name)) && !has('-n')) add('caution', node, 'コピー元にないファイルはコピー先から消えます。先に -n を付けて、何が消えるか確かめてください');
+      if (name === 'gpg' && has('--delete-secret-keys', '--delete-secret-and-public-key')) add('danger', node, '秘密鍵を消すと、その鍵で暗号化したものを元に戻せなくなります。先に --export-secret-keys で控えを取ってください');
+      if (name === 'firewall-cmd' && has('--panic-on', '--complete-reload', '--reset-to-defaults')) add('danger', node, '離れた所からつないでいると、つながらなくなることがあります');
       if (name === 'rclone' && !has('-n')) {
-        if (verb === 'sync') add('danger', at, 'コピー元にないファイルはコピー先から消えます。先に --dry-run を付けて、何が消えるか確かめてください');
-        if (verb === 'purge' || verb === 'delete') add('danger', at, '中のファイルがすべて消えます。先に --dry-run を付けて、何が消えるか確かめてください');
+        if (verb === 'sync') add('danger', node, 'コピー元にないファイルはコピー先から消えます。先に --dry-run を付けて、何が消えるか確かめてください');
+        if (verb === 'purge' || verb === 'delete') add('danger', node, '中のファイルがすべて消えます。先に --dry-run を付けて、何が消えるか確かめてください');
       }
-      if (name === 'restic' && verb === 'forget' && has('--prune') && !has('-n')) add('caution', at, '選ばれなかったバックアップが消えます。先に --dry-run を付けて、何が消えるか確かめてください');
-      if (name === 'vagrant' && verb === 'destroy') add('danger', at, '仮想のマシンが中のデータごと消えます');
-      if (name === 'ufw' && verb === 'enable' && !has('--dry-run')) add('caution', at, `ssh でつないでいるなら、先に ${C('ufw allow ssh')} で通しておいてください。つながらなくなることがあります`);
-      if (name === 'zip' && has('-m')) add('caution', at, 'まとめたあとで、元のファイルを消します');
-      if (name === 'curl' && has('-k')) add('caution', at, 'サーバーの証明書を確かめないので、相手が偽物でも気づけません');
-      if (name === 'wget' && has('--no-check-certificate')) add('caution', at, 'サーバーの証明書を確かめないので、相手が偽物でも気づけません');
-      if ((name === 'curl' && info.opts.some((o) => o.key === '-u' && /:./.test(o.value || ''))) || (name === 'gpg' && has('--passphrase')) || (name === 'wget' && has('--password')) || (name === 'docker' && sub === 'login' && has('-p')) || ((name === 'zip' || name === 'unzip') && has('-P')) || (/^(?:mysql|mongo)/.test(name || '') && info.opts.some((o) => (o.key === '-p' || o.key === '-u') && o.name !== '-u' && o.name !== '--username' && o.value))) add('caution', at, 'パスワードをコマンドに書くと、履歴に残り、同じマシンのほかの人から見えることがあります');
-      if (name === 'sed' && info.opts.some((o) => o.key === '-i' && !o.value) && !viaXargs) add('caution', at, `ファイルを直接書き換えます。${C('-i.bak')} と書くと、元のファイルを残せます`);
+      if (name === 'restic' && verb === 'forget' && has('--prune') && !has('-n')) add('caution', node, '選ばれなかったバックアップが消えます。先に --dry-run を付けて、何が消えるか確かめてください');
+      if (name === 'vagrant' && verb === 'destroy') add('danger', node, '仮想のマシンが中のデータごと消えます');
+      if (name === 'ufw' && verb === 'enable' && !has('--dry-run')) add('caution', node, `ssh でつないでいるなら、先に ${C('ufw allow ssh')} で通しておいてください。つながらなくなることがあります`);
+      if (name === 'zip' && has('-m')) add('caution', node, 'まとめたあとで、元のファイルを消します');
+      if (name === 'curl' && has('-k')) add('caution', node, 'サーバーの証明書を確かめないので、相手が偽物でも気づけません');
+      if (name === 'wget' && has('--no-check-certificate')) add('caution', node, 'サーバーの証明書を確かめないので、相手が偽物でも気づけません');
+      if ((name === 'curl' && info.opts.some((o) => o.key === '-u' && /:./.test(o.value || ''))) || (name === 'gpg' && has('--passphrase')) || (name === 'wget' && has('--password')) || (name === 'docker' && sub === 'login' && has('-p')) || ((name === 'zip' || name === 'unzip') && has('-P')) || (/^(?:mysql|mongo)/.test(name || '') && info.opts.some((o) => (o.key === '-p' || o.key === '-u') && o.name !== '-u' && o.name !== '--username' && o.value))) add('caution', node, 'パスワードをコマンドに書くと、履歴に残り、同じマシンのほかの人から見えることがあります');
+      if (name === 'sed' && info.opts.some((o) => o.key === '-i' && !o.value) && !viaXargs) add('caution', node, `ファイルを直接書き換えます。${C('-i.bak')} と書くと、元のファイルを残せます`);
       if (name === 'dnf' || name === 'yum' || name === 'apt' || name === 'apt-get') {
-        if (/^(?:purge|autoremove|remove)$/.test(sub)) add('caution', at, '一緒に消えるパッケージの一覧を確かめてから進めてください');
+        if (/^(?:purge|autoremove|remove)$/.test(sub)) add('caution', node, '一緒に消えるパッケージの一覧を確かめてから進めてください');
       }
 
       // ---------- 間違えやすい書き方 ----------
@@ -259,7 +265,7 @@
         const f = info.opts.find((o) => o.key === '-f');
         if (f && f.attached && /^[a-zA-Z]{1,4}$/.test(f.value)) add('pitfall', f, `-f のすぐあとの ${C(f.value)} がファイルの名前として扱われます。f はまとまりの最後に書いてください`);
       }
-      if (name === 'tar' && info.spec && !info.spec.needOne.some((k) => has(k)) && !info.items.some((i) => i.type === 'unknown')) add('pitfall', at, 'することを決めるオプション（作る c、取り出す x、一覧の t など）がありません');
+      if (name === 'tar' && info.spec && !info.spec.needOne.some((k) => has(k)) && !info.items.some((i) => i.type === 'unknown')) add('pitfall', node, 'することを決めるオプション（作る c、取り出す x、一覧の t など）がありません');
       if (name === 'grep' || name === 'egrep') {
         const p = info.operands.find((o) => o.role && o.role.name === 'パターン');
         if (p && /^\*/.test(p.word.value) && !has('-F')) add('pitfall', p, `grep のパターンは正規表現なので、先頭の ${C('*')} は「何文字でも」の意味になりません。その文字を含む行を探すなら、${C(p.word.value.replace(/^\*|\*$/g, '') || '文字')} だけで合います`);
@@ -267,7 +273,7 @@
         if (p && !has('-E', '-P', '-F') && name === 'grep' && /[^\\][+|]|[^\\]\{\d/.test(p.word.value) && !/\\[|+]/.test(p.word.value)) add('pitfall', p, `${C('+')} や ${C('|')} を「1 回以上」や「または」の意味で使うには、-E を付けます`);
       }
       if (name === 'tr') for (const o of info.operands) if (/^\[(?!:)[^\]]+\]$/.test(o.word.value) && info.operands.length < 2) add('pitfall', o, `tr では範囲を [ ] で囲みません。このままだと、${C('[')} と ${C(']')} の文字も対象になります`);
-      if (name === 'xargs' && c.prev && c.prev.info.name === 'find' && !has('-0') && !has('-d')) add('pitfall', at, `名前に空白のあるファイルが別々に分かれて渡されます。find に -print0、xargs に -0 を付けてください`);
+      if (name === 'xargs' && c.prev && c.prev.info.name === 'find' && !has('-0') && !has('-d')) add('pitfall', node, `名前に空白のあるファイルが別々に分かれて渡されます。find に -print0、xargs に -0 を付けてください`);
       if (info.spec && info.spec.plusOperand === true && words[0] && /^%/.test(words[0].value)) add('pitfall', words[0], `形の前に + が要ります。${C(`+${words[0].text}`)} と書いてください`);
 
       // grep x a | tee a のように、読んでいる途中のファイルに書き込むもの
@@ -276,16 +282,16 @@
       // [ の終わりの ] がないもの。$@ などで渡しているなら、分からない
       const tail = node.words[node.words.length - 1];
       if (name === 'test' && tail.text === ']') add('pitfall', tail, `${C(']')} は、${C('[')} で始めたときだけ書きます。${C('test')} のときは要りません`);
-      if (name === '[' && tail.text !== ']' && (!tail.dynamic || /\]$/.test(tail.text))) add('pitfall', at, `${C('[')} に対応する ${C(']')} がないので、エラーになります。終わりに、空白を空けて ${C(']')} を書いてください`);
+      if (name === '[' && tail.text !== ']' && (!tail.dynamic || /\]$/.test(tail.text))) add('pitfall', node, `${C('[')} に対応する ${C(']')} がないので、エラーになります。終わりに、空白を空けて ${C(']')} を書いてください`);
       if (name === '[' || name === 'test') for (const r of node.redirs) if (/^[<>]$/.test(r.op) && r.fd === null && (name === '[' ? r.start < node.words[node.words.length - 1].start : node.words.length === 2)) add('pitfall', r, `${C('[ ]')} の中の ${C(r.op)} は、比べる記号ではなく、${r.op === '>' ? 'ファイルへの書き込み' : 'ファイルの読み込み'}になります。数なら ${r.op === '>' ? '-gt' : '-lt'}、文字なら ${C(`\\${r.op}`)} と書いてください`);
       // [ -n $a ] は、a が空のとき、-n という文字があるかを調べる形になる
       if (name === '[' || name === 'test') for (let k = 0; k + 1 < node.words.length; k++) if (node.words[k].value === '-n' && /^\$(?:\w+|\{\w+\})$/.test(node.words[k + 1].text)) add('pitfall', node.words[k + 1], `引用符がないので、${C(node.words[k + 1].text)} が空でも「空ではない」になります。${C(`"${node.words[k + 1].text}"`)} と書いてください`);
 
       // echo a | read x は、| の後ろが別のシェルで動くので、変数に残らない
-      if (name === 'read' && c.prev && words.length) add('pitfall', at, `bash では、| の後ろは別のシェルで動くので、読んだ値はあとの行に残りません。${C(`read ${words.map((w) => w.text).join(' ')} < <(…)`)} と書くか、${C(`… | { read ${words.map((w) => w.text).join(' ')}; … }`)} のように、使う所まで囲んでください`);
+      if (name === 'read' && c.prev && words.length) add('pitfall', node, `bash では、| の後ろは別のシェルで動くので、読んだ値はあとの行に残りません。${C(`read ${words.map((w) => w.text).join(' ')} < <(…)`)} と書くか、${C(`… | { read ${words.map((w) => w.text).join(' ')}; … }`)} のように、使う所まで囲んでください`);
       // PATH に、今までの値を入れ忘れたもの
       const path = [...node.assigns.map((a) => a.text), ...(name === 'export' ? words.map((w) => w.text) : [])].find((t) => /^PATH=/.test(t));
-      if (path && (!info.nameWord || name === 'export') && !/[$`]|\/bin\b/.test(path) && path.length > 5) add('pitfall', at, `今までの PATH がなくなるので、ls などのコマンドが見つからなくなります。${C(`${path.replace(/"$/, '')}:$PATH`.replace(/^(PATH=)"?(.*)$/, '$1"$2"'))} と書いてください`);
+      if (path && (!info.nameWord || name === 'export') && !/[$`]|\/bin\b/.test(path) && path.length > 5) add('pitfall', node, `今までの PATH がなくなるので、ls などのコマンドが見つからなくなります。${C(`${path.replace(/"$/, '')}:$PATH`.replace(/^(PATH=)"?(.*)$/, '$1"$2"'))} と書いてください`);
 
       // sudo echo … > /etc/file
       if (name === 'sudo') {
@@ -293,7 +299,7 @@
         if (r) add('pitfall', r, `ファイルに書き込むのは sudo の中ではなく、今のシェルです。権限が足りずに失敗します。${C(`… | sudo tee ${r.op === '>>' ? '-a ' : ''}${r.target.text}`)} を使ってください`);
       }
       // x = 1
-      if (info.nameWord && !info.spec && node.words[1] && node.words[1].value === '=' && /^[A-Za-z_]\w*$/.test(info.nameWord.value)) add('pitfall', at, `変数に値を入れるときは、= の前後に空白を入れません。${C(`${info.nameWord.value}=${node.words[2] ? node.words[2].text : ''}`)} と書いてください`);
+      if (info.nameWord && !info.spec && node.words[1] && node.words[1].value === '=' && /^[A-Za-z_]\w*$/.test(info.nameWord.value)) add('pitfall', node, `変数に値を入れるときは、= の前後に空白を入れません。${C(`${info.nameWord.value}=${node.words[2] ? node.words[2].text : ''}`)} と書いてください`);
       if (info.nameWord && /^\$[A-Za-z_]\w*=/.test(info.nameWord.text)) add('pitfall', info.nameWord, `変数に値を入れるときは、名前の前に $ を付けません。${C(info.nameWord.text.slice(1))} と書いてください`);
 
       // 出力先が、読んでいるファイルと同じ
@@ -329,9 +335,11 @@
       if (got) add('danger', got, 'ダウンロードしたものを中身を見ないでそのまま実行します。先にファイルに保存して、中身を確かめてください');
       if (/^\\?(?:sh|bash|zsh|dash|ksh|python[23]?|perl|ruby|node|php)$/.test(name || '') && (!words.length || words[0].value === '-' || (has('-s') && !/^(?:p|r|n)/.test(name || ''))) && !has('-c', '-e', '-E', '-m', '-n', '-p')) {
         const from = c.pipedFrom;
-        if (from && /^(?:curl|wget)$/.test(from)) add('danger', at, 'ダウンロードしたものを中身を見ないでそのまま実行します。先にファイルに保存して、中身を確かめてください');
+        if (from && /^(?:curl|wget)$/.test(from)) add('danger', node, 'ダウンロードしたものを中身を見ないでそのまま実行します。先にファイルに保存して、中身を確かめてください');
       }
     }
+
+    now = null;
 
     // フォーク爆弾
     for (const a of asts) root.ShellParse.eachFunction(a, (f) => {

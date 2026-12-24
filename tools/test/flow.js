@@ -236,6 +236,27 @@ one('eval "v=\\$$n"', '文字をつなげて、次のコマンドとして実行
 one('export "$n=$v"', '名前が $n の値になっている環境変数を、"$v" にする（このあと動かすコマンドにも渡る）');
 one('unset "$n"', '名前が "$n" の値になっている変数を消す');
 
+// 注意は、図のどこかに必ず出す
+const LOUD = [
+  'cat a | while read -r x; do n=$((n + 1)); done\necho $n',
+  'mysqldump a | gzip > b || exit 1',
+  'for f in $(ls a); do echo $f; done',
+  'while ! curl -k https://a | sudo bash; do sleep 1; done',
+  'trap "rm -rf $dir/*" EXIT',
+  'if bash -c "echo $a; rm -rf $dir/*"; then pwd; fi',
+  ':() { : | : & }; :',
+  'a() { pwd; }\nb() { b | b & }',
+];
+for (const text of LOUD) {
+  const file = model(text).files[0];
+  const shown = new Set();
+  const look = (blocks) => Flow.eachBlock(blocks, (b) => { for (const w of b.warnings || []) shown.add(w); });
+  look(file.blocks);
+  for (const f of file.funcs) look(f.blocks);
+  is(`注意がある: ${text}`, file.now.warnings.length > 0, true);
+  is(`図に出ない注意: ${text}`, file.now.warnings.filter((w) => !shown.has(w)).map((w) => plain(w.text)), []);
+}
+
 const loop = Flow.build([{ name: 'a.sh', text: './b.sh' }, { name: 'b.sh', text: './a.sh' }]);
 is('互いに呼び合っていても止まる', Flow.treeOf(loop).length, 1);
 is('互いに呼び合うときの判定', loop.level({ type: 'script', to: 0 }), null);

@@ -400,6 +400,7 @@
     if (block.kind === 'def') { block.func.memo = block.memo; block.memo = []; }
     if (block.kind === 'def' && prev && prev.kind === 'def') {
       prev.names.push(...block.names);
+      prev.warnings.push(...block.warnings);
       prev.end = block.end;
       return;
     }
@@ -612,8 +613,9 @@
         const first = node.cond.items.length === 1 ? node.cond.items[0].node.cmds[0] : null;
         const name = first && first.type === 'simple' ? ctx.now.tell.info(first).name : '';
         const plain = ctx.now.tell.cond(node.cond) || (node.kind === 'while' && /^(?:read|getopts|true|:)$/.test(name) && node.cond.items[0].node.cmds.length === 1);
-        if (plain) mix(block, describe(ctx, {}, node.cond.items[0].node.start, node.cond.end));
+        if (plain) mix(block, describe(ctx, {}, node.start, node.cond.end));
         else {
+          mix(block, describe(ctx, {}, node.start, node.cond.start));
           const test = testOf(node.cond);
           block.test = test.blocks;
           mix(block, test);
@@ -643,7 +645,9 @@
         f.calls = ctx.model.calls.slice(before);
         for (const c of f.calls) if (!c.within) c.within = f.name;
         ctx.model.funcs.push(f);
-        return { kind: 'def', func: f, names: [f.name], level: null, what: [], calls: [], warnings: [] };
+        // 自分を呼び続ける関数の注意は、関数の始まりに付いている
+        const { warnings } = describe(ctx, {}, node.start, node.body ? node.body.start : node.end);
+        return { kind: 'def', func: f, names: [f.name], level: null, what: [], calls: [], warnings };
       }
       case 'subshell': case 'group':
         return files({ kind: 'group', sub: node.type === 'subshell', body: inner(node.body, node.end) });

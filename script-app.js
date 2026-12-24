@@ -306,7 +306,7 @@
         const li = h('li', {}, h('div', { class: 'item-row' }, h('div', { class: 'say' }, stepsEl(x.steps), badgeOf(x)), detailButton(model, x)), memoEl(x.side), x.calls.map((c) => callEl(c, trail)).filter(Boolean));
         return link(li, model, x);
       }))));
-      case 'def': return h('div', { class: 'node' }, link(h('div', { class: 'box def' }, h('span', { text: '関数を用意する（呼ばれるまで動かない）' }), h('span', { class: 'chips' }, b.names.map((n) => h('button', { type: 'button', class: 'chip', text: n, onclick: () => jumpToFunc(model, n) })))), model, b));
+      case 'def': return h('div', { class: 'node' }, link(h('div', { class: 'box def' }, h('span', { text: '関数を用意する（呼ばれるまで動かない）' }), h('span', { class: 'chips' }, b.names.map((n) => h('button', { type: 'button', class: 'chip', text: n, onclick: () => jumpToFunc(model, n) }))), alertEls(b)), model, b));
       case 'chain': return h('div', { class: 'node chain' }, memo, b.parts.map(({ when, block }) => (when
         ? h('div', { class: 'when' }, h('span', { class: `pill ${when}`, text: when === 'ok' ? '成功したとき' : '失敗したとき' }), blockEl(block, model, trail))
         : blockEl(block, model, trail))), side, backTag);
