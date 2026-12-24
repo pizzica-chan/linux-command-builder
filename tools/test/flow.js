@@ -77,7 +77,7 @@ flow('set -Eeuo pipefail', ['[どこかで失敗したら、そこで終わる�
 flow("trap 'rm x' EXIT 2\ntrap - EXIT\ntrap '' HUP", ['!シェルやスクリプトが終わるときか、Ctrl+C で止められたときに、次のコマンドを実行するようにする', 'シェルやスクリプトが終わるときの動きを元に戻す', '端末が切れたとき（HUP）に、何もしないようにする（無視する）']);
 flow('mv a.log{,.bak}', ['!a.log を a.log.bak へ移動する（移動先が今ないなら、その名前に変える）']);
 flow('set x -a "$@"', ['スクリプトの引数を x、-a、"$@" に決め直す（$@ は受け取った引数の全部）']);
-flow('eval apt-get -y update', ['?apt-get -y update の文字をコマンドとして実行する']);
+flow('eval apt-get -y update', ['!文字をつなげて、次のコマンドとして実行する']);
 flow('java $JAVA_OPTS -jar app.jar', ['?app.jar のプログラムを動かす']);
 flow('PID=$!', ['変数 PID を、最後に裏で動かしたプロセスの番号（$!）にする']);
 flow('start() { rm a; }\nstop() { ls; }\ncase "$1" in start|stop) $1;; esac', ['関数 start,stop', '"$1" がどれに合うか start か stop のとき{$1 の値と同じ名前の関数（start か stop）を動かす} どれにも合わないとき{}']);
@@ -130,7 +130,7 @@ one('docker stop web db', 'コンテナ web、db を止める');
 one('docker compose restart web', 'サービス web のコンテナを起動し直す');
 one('docker context use prod', 'つなぐ先を prod に切り替える');
 one('gh pr merge 12', 'プルリクエスト 12 を取り込む');
-one('runuser -l app -c "ls /tmp"', 'ユーザー app として、ls /tmp を実行する');
+one('runuser -l app -c "ls /tmp"', 'ユーザー app として、次のコマンドを実行する', '/tmp の一覧を表示する');
 one('init 0', 'マシンを止める（ランレベル 0）');
 one('pacman -Syu', 'パッケージの一覧を新しくする。入っているパッケージをすべて新しくする');
 one('tc qdisc show dev eth0', 'eth0 の、送る順番の決まりを表示する');
@@ -175,7 +175,7 @@ one("grep '[j]ava' f", "f から、java に合う行（grep 自身の行には�
 one("sort -t, -k3,3nr -k1,1 a", "a の行を、3 列目の数の大きい順、それが同じなら 1 列目の文字の順に並べ替える");
 one("cp -n a b", "a を b へコピーする（同じ名前のファイルがあれば、上書きしない）");
 one("kubectl -n prod get pods", "Kubernetes の pods を一覧で表示する（名前空間 prod を対象にする）");
-one("zstd -d a.zst", "圧縮したファイルを元に戻す（対象は a.zst）");
+one("zstd -d a.zst", "a.zst を展開して、元のファイルに戻す（圧縮したファイルも残す）");
 one("history -c", "一覧をすべて消す");
 one("ssh-add -D", "すべての鍵を登録から外す");
 one("uname -m", "CPU の種類を表示する");

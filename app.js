@@ -419,7 +419,7 @@
       return box;
     }
     box.append(...subFields(cmd), ...argFields(cmd), ...optionFields(cmd), ...otherItems(cmd));
-    if (spec.nest !== undefined && !info.nested.length && !info.sub) {
+    if (spec.nest !== undefined && !info.nestOff && !info.nested.length && !info.sub) {
       box.append(h('div', { class: 'now-tools' }, h('button', { type: 'button', text: '中で動かすコマンドを選ぶ', 'data-key': 'inner', onclick: () => openPicker('inner') })));
     }
     return box;

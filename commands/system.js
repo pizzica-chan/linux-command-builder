@@ -155,9 +155,10 @@
     opts: `
       * -s --signal =シグナル:signal | {v} のシグナルを送る
       * -l --list [=シグナル] | シグナルの名前の一覧を表示する
+      -n =番号:num | （bash の機能）番号が {v} のシグナルを送る
       -L --table | シグナルの名前と番号の一覧を表示する
     `,
-    say: (x) => (x.has('-l', '-L') ? 'シグナルの名前を表示する' : /何も送らず/.test(x.signal || '') ? `プロセス ${x.join(x.args)} が動いているかを確かめる（シグナルは送らない）` : `プロセス ${x.join(x.args)} に、${x.signal || '終了を求めるシグナル（TERM）'}を送る`),
+    say: (x) => (x.has('-l', '-L') ? 'シグナルの名前を表示する' : x.raw('-n') && x.raw('-n') !== '0' ? `プロセス ${x.join(x.args)} に、${x.signalText(x.raw('-n'))}を送る` : x.raw('-n') === '0' || /何も送らず/.test(x.signal || '') ? `プロセス ${x.join(x.args)} が動いているかを確かめる（シグナルは送らない）` : `プロセス ${x.join(x.args)} に、${x.signal || '終了を求めるシグナル（TERM）'}を送る`),
   });
   add('killall', {
    also: '-w',
@@ -337,6 +338,11 @@
       -p --property =項目 | show で、項目 {v} だけを表示する
       --no-block | 終わるのを待たない
       --no-legend | 見出しを表示しない
+      --value | show で、項目の名前を付けずに値だけを表示する
+      --system | マシン全体のサービスを対象にする（はじめからこの動き）
+      --plain | 印や木の形を付けずに表示する
+      --no-ask-password | パスワードを聞かない
+      --root =場所:path | {v} の中の設定ファイルを対象にする
       -s --signal =シグナル:signal | kill で送るシグナルを {v} にする
     `,
     subs: {
@@ -358,6 +364,25 @@
       'list-units': { sum: '読み込まれているサービスなどの一覧を表示する', args: 'パターン:pattern*' },
       'list-unit-files': { sum: '入っているサービスなどの設定ファイルと、自動で起動するかの一覧を表示する', args: 'パターン:pattern*' },
       'list-timers': { sum: 'タイマーの一覧を、次に動く順に表示する', args: 'パターン:pattern*' },
+      'list-sockets': { sum: '待ち受けているソケットの一覧を表示する', args: 'パターン:pattern*' },
+      'list-jobs': { sum: '待っているか、実行中の作業の一覧を表示する', args: 'パターン:pattern*' },
+      'is-system-running': 'マシンの起動が終わって、正しく動いているかを調べる',
+      'show-environment': 'systemd がサービスに渡す環境変数の一覧を表示する',
+      'set-environment': { sum: 'systemd がサービスに渡す環境変数を決める', args: '変数=値+', say: (x) => (x.args.length ? `systemd がサービスに渡す環境変数を、${x.join(x.args)} にする` : null) },
+      'unset-environment': { sum: 'systemd がサービスに渡す環境変数を消す', args: '変数+', say: (x) => (x.args.length ? `systemd がサービスに渡す環境変数から、${x.join(x.args)} を消す` : null) },
+      'import-environment': { sum: '今のシェルの環境変数を、systemd がサービスに渡すものに加える', args: '変数*', say: (x) => (x.args.length ? `今のシェルの環境変数 ${x.join(x.args)} を、systemd がサービスに渡すものに加える` : null) },
+      'daemon-reexec': 'systemd そのものを動かし直す（サービスは止まらない）',
+      'try-reload-or-restart': { sum: '動いているときだけ、設定を読み直させるか、起動し直す', args: UNIT },
+      reenable: { sum: '自動で起動する設定を、いったん外してから付け直す', args: UNIT },
+      preset: { sum: '自動で起動するかを、はじめに決めてあった設定に戻す', args: UNIT },
+      'set-property': { sum: 'メモリや CPU の上限などの設定を変える', args: 'サービス 設定=値+', say: (x) => (x.args.length > 1 ? `サービス ${x.arg(0)} の設定を ${x.join(x.args.slice(1))} に変える` : null) },
+      help: { sum: 'マニュアルを表示する', args: UNIT },
+      halt: 'マシンを止める（電源は切らない）',
+      hibernate: 'メモリの中身をディスクに書いて、マシンの電源を切る（休止）',
+      'hybrid-sleep': 'メモリの中身をディスクにも書いて、マシンをスリープさせる',
+      rescue: '管理のための最小限の状態（レスキューモード）に切り替える',
+      emergency: '非常用の、いちばん小さい状態に切り替える',
+      default: 'いつもの状態（既定のターゲット）に切り替える',
       'list-dependencies': { sum: '必要としているほかのサービスを木の形で表示する', args: UNIT },
       cat: { sum: '設定ファイルの中身を表示する', args: UNIT },
       edit: { sum: '設定を上書きするファイルを作って、エディターで編集する', args: UNIT },
@@ -377,9 +402,12 @@
         const st = x.raw('--state');
         return `${st === 'running' ? '動いている' : st === 'failed' ? '失敗した' : st ? `状態が ${x.val('--state')} の` : '読み込まれている'}${/^services?$/.test(x.raw('--type')) ? 'サービス' : /^timers?$/.test(x.raw('--type')) ? 'タイマー' : x.has('--type') ? `種類が ${x.val('--type')} のもの` : 'サービスなど'}の一覧を表示する`;
       }
+      if (/^list-(?!dependencies)/.test(x.sub.name) && x.args.length) return `${x.sub.sum.replace(/を表示する$|を、次に動く順に表示する$/, '')}のうち、${x.join(x.args)} に合うものを${x.sub.name === 'list-timers' ? '、次に動く順に' : ''}表示する`;
+      if (x.sub.name === 'show' && x.has('-p')) return `${x.args.length ? `サービス ${x.join(x.args)}` : 'systemd'} の項目 ${x.vals('-p').join('、')} ${x.has('--value') ? 'の値だけ' : ''}を表示する`;
+      if (x.sub.name === 'kill' && x.has('-s') && x.args.length) return `サービス ${x.join(x.args)} のプロセスに、${x.signalText(x.raw('-s'))}を送る`;
       const what = x.args.length ? `サービス ${x.join(x.args)} ` : '';
       const now = x.has('--now') ? (x.sub.name === 'enable' ? '。今すぐ起動もする' : x.sub.name === 'disable' ? '。今すぐ停止もする' : '') : '';
-      const p = /^(今の状態|設定|失敗した|必要と|プロセス)/.test(x.sub.sum) ? 'の' : /^(動いているか|自動で起動する設定か|失敗しているか)/.test(x.sub.sum) ? 'が' : 'を';
+      const p = /^(今の状態|設定|失敗した|必要と|プロセス|マニュアル)/.test(x.sub.sum) ? 'の' : /^(動いているか|自動で起動する設定か|失敗しているか)/.test(x.sub.sum) ? 'が' : 'を';
       return `${what ? `${what}${p}、` : ''}${x.sub.sum}${now}`.replace(/を、(止めずに|できれば止めずに)、?設定を/, 'に、$1設定を').replace('の、', 'の').replace('を、起動', 'を起動').replace('を、停止する', 'を停止する').replace('が、', 'が').replace(/（今は起動しない）(?=。今すぐ)|（今は止めない）(?=。今すぐ)/, '');
     },
   });
@@ -492,7 +520,7 @@
     cat: 'user',
     sum: '管理者（root）として、コマンドを実行する',
     style: 'posix',
-    nest: 0,
+    nest: (x) => (x.has('-l', '-e') ? undefined : 0),
     nestAssign: true,
     args: '実行するコマンド:cmd',
     opts: `
@@ -514,6 +542,8 @@
     `,
     say: (x) => {
       const who = x.val('-u') ? `ユーザー ${x.val('-u')}` : '管理者（root）';
+      if (x.has('-e')) return `${who}として、${x.join(x.args) || 'ファイル'} をエディターで編集する`;
+      if (x.has('-l') && x.args.length) return `コマンド ${x.words(x.args)} を、sudo で実行することが許されているかを調べる（実行はしない）`;
       if (x.has('-l')) return '自分が sudo で実行できるコマンドの一覧を表示する';
       if (x.nested) return `${who}として、次のコマンドを実行する`;
       if (x.has('-i', '-s')) return `${who}として、シェルを動かす`;

@@ -34,8 +34,9 @@
 
   // 圧縮するコマンド。ふつうは、新しいファイルを作って元のファイルを消す
   const packer = (made, keeps) => (x) => {
-    if (x.has('-l', '-t') || x.has('-c') || (!x.args.length && !x.has('-o'))) return x.has('--rm') ? change('元のファイルを消す') : READ;
-    if (x.raw('-o') && NOWHERE.test(x.raw('-o'))) return READ;
+    // 標準出力に出すときは、--rm を付けても消さない
+    if (x.has('-l', '-t', '-c') || x.raw('-o') === '-' || (!x.args.length && !x.has('-o'))) return READ;
+    if (x.raw('-o') && NOWHERE.test(x.raw('-o'))) return x.has('--rm') ? change('元のファイルを消す') : READ;
     return change(made, (keeps ? x.has('--rm') : !x.has('-k')) && '元のファイルを消す');
   };
 
@@ -145,28 +146,28 @@
       ps, top, pgrep, pstree, free, uptime, vmstat, lsof, sleep, id, groups, whoami, who, w, last, getfacl, lsblk, blkid, sync,
       ping, traceroute, tracepath, netstat, dig, nslookup, host, whois, pwd, printenv, test, [, true, false, type, man, clear, cal, uname, nproc, yes, expr, bc,
       apt search, apt show, apt list, apt depends, apt rdepends, apt policy, apt-get check, apt-cache, apt-cache search, apt-cache show, apt-cache policy, apt-cache depends, apt-cache rdepends,
-      systemctl, systemctl status, systemctl is-active, systemctl is-enabled, systemctl is-failed, systemctl list-units, systemctl list-unit-files, systemctl list-timers, systemctl list-dependencies, systemctl cat, systemctl show, systemctl get-default,
+      systemctl, systemctl list-sockets, systemctl list-jobs, systemctl is-system-running, systemctl show-environment, systemctl help, systemctl status, systemctl is-active, systemctl is-enabled, systemctl is-failed, systemctl list-units, systemctl list-unit-files, systemctl list-timers, systemctl list-dependencies, systemctl cat, systemctl show, systemctl get-default,
       ip, ip monitor,
-      git, git ls-tree, git cat-file, git for-each-ref, git show-ref, git merge-base, git rev-list, git ls-remote, git check-ignore, git count-objects, git diff-index, git status, git log, git diff, git show, git blame, git grep, git rev-parse, git describe, git ls-files, git shortlog, git stash list, git stash show, git remote, git remote show, git remote get-url,
+      git, git cherry, git range-diff, git whatchanged, git difftool, git diff-tree, git diff-files, git name-rev, git verify-commit, git verify-tag, git stripspace, git var, git help, git ls-tree, git cat-file, git for-each-ref, git show-ref, git merge-base, git rev-list, git ls-remote, git check-ignore, git count-objects, git diff-index, git status, git log, git diff, git show, git blame, git grep, git rev-parse, git describe, git ls-files, git shortlog, git stash list, git stash show, git remote, git remote show, git remote get-url,
       expand, unexpand, fmt, strings, hexdump, cksum, sha224sum, numfmt, envsubst, diff3, zdiff, rg, zless, bzcat, xzcat, pv,
       whatis, apropos, info, arch, tty, logname, tput, reset, ldd,
       pidof, pmap, pwdx, htop, iostat, mpstat, pidstat, iotop, ipcs, lslocks, lscpu, lspci, lsusb, lsmod, dmidecode, getconf, locale, lsb_release,
-      systemd-analyze, systemd-analyze time, systemd-analyze blame, systemd-analyze critical-chain, systemd-analyze calendar, systemd-analyze verify, systemd-analyze security,
+      systemd-analyze, systemd-analyze plot, systemd-analyze dot, systemd-analyze dump, systemd-analyze unit-paths, systemd-analyze unit-files, systemd-analyze cat-config, systemd-analyze timestamp, systemd-analyze timespan, systemd-analyze condition, systemd-analyze exit-status, systemd-analyze syscall-filter, systemd-analyze time, systemd-analyze blame, systemd-analyze critical-chain, systemd-analyze calendar, systemd-analyze verify, systemd-analyze security,
       timedatectl, timedatectl status, timedatectl show, timedatectl list-timezones, timedatectl timesync-status,
       loginctl, loginctl list-sessions, loginctl list-users, loginctl session-status, loginctl show-session, loginctl show-user, localectl, localectl status, localectl list-locales, localectl list-keymaps,
       atq, runlevel, mtr, nmcli, nmcli connection, nmcli connection show, nmcli device, nmcli device status, nmcli device show,
-      resolvectl, resolvectl status, resolvectl query, resolvectl statistics, getent, ssh-keyscan, users, lastlog, lastb, sestatus, findmnt, pvs, vgs, lvs, lsattr,
+      resolvectl, resolvectl monitor, resolvectl status, resolvectl query, resolvectl statistics, getent, ssh-keyscan, users, lastlog, lastb, sestatus, findmnt, pvs, vgs, lvs, lsattr,
       snap, snap find, snap info, snap list, snap services, apk, apk search, apk info, pip, pip list, pip freeze, pip show, pip check, dpkg-query, tnsping,
       docker context, docker context show, docker context ls, docker context inspect, docker compose ls, docker compose top, docker compose images,
       jps, jstack, jstat, getenforce, pg_isready,
       svn, svn log, svn diff, svn blame, svn info, svn status, svn cat, svn list,
-      npm, npm list, npm outdated, npm view,
+      npm, npm search, npm explain, npm root, npm prefix, npm whoami, npm fund, npm doctor, npm ping, npm help, npm list, npm outdated, npm view,
       docker buildx, docker buildx ls, docker buildx inspect, kubectl, kubectl completion, kubectl get, kubectl describe, kubectl logs, kubectl explain, kubectl events, kubectl diff, kubectl cluster-info, kubectl api-resources, kubectl version, kubectl top, kubectl top pod, kubectl top node,
       kubectl rollout, kubectl rollout status, kubectl rollout history, kubectl config, kubectl config view, kubectl config current-context, kubectl config get-contexts,
       docker, docker ps, docker logs, docker images, docker inspect, docker stats, docker top, docker port, docker diff, docker wait, docker info, docker version, docker history,
       docker container, docker container ls, docker container logs, docker image, docker image ls, docker volume, docker volume ls, docker volume inspect, docker network, docker network ls, docker network inspect, docker system, docker system df, docker system info,
       docker compose, docker compose ps, docker compose logs, docker compose config,
-      openssl, openssl version, openssl s_client`),
+      openssl, openssl version, openssl s_client, openssl verify, openssl passwd, openssl ciphers, openssl speed`),
     ...all(SHELL, 'pushd, popd, mapfile, getopts, logout, newgrp, fg, bg, disown, wait, cd, unset, unalias, read, exit, return, break, continue, shift, local, let'),
     complete: (x) => (x.has('-p') || !x.args.length && !x.has('-r', '-D', '-E') ? READ : SHELL),
     // 中身を表示するだけの書き方と、このシェルの中を変える書き方がある
@@ -186,17 +187,19 @@
     bind: (x) => (x.args.length || x.has('-f', '-x', '-u', '-r') ? SHELL : READ),
     // 何が変わるかは辞書の説明の文を使う
     ...all(() => change(), `cp, mv, rm, mkdir, rmdir, ln, touch, chmod, chown, chgrp, truncate, shred, split,
+      systemctl set-environment, systemctl unset-environment, systemctl import-environment, systemctl daemon-reexec, systemctl try-reload-or-restart, systemctl reenable, systemctl preset, systemctl set-property, systemctl halt, systemctl hibernate, systemctl hybrid-sleep, systemctl rescue, systemctl emergency, systemctl default,
       systemctl start, systemctl stop, systemctl restart, systemctl reload, systemctl reload-or-restart, systemctl try-restart, systemctl enable, systemctl disable, systemctl mask, systemctl unmask, systemctl daemon-reload, systemctl edit, systemctl reset-failed, systemctl kill, systemctl poweroff, systemctl reboot, systemctl suspend, systemctl set-default, systemctl isolate,
       shutdown, reboot, poweroff, halt, useradd, usermod, userdel, groupadd, groupdel, setfacl, umount, mkswap, swapoff, logger,
-      ssh-copy-id, scp,
+      scp,
+      git am, git gc, git mergetool, git filter-branch, git repack, git pack-refs, git update-ref, git commit-tree, git write-tree, git read-tree, git checkout-index,
       git init, git clone, git commit, git pull, git fetch, git switch, git restore, git merge, git rebase, git revert, git cherry-pick, git stash, git stash push, git stash pop, git stash apply, git stash drop, git stash clear, git remote add, git remote remove, git remote set-url, git remote rename, git remote prune,
       install, mkfifo, fallocate, updatedb, unix2dos, csplit, renice, atrm, chsh, chcon, vgcreate, vgextend, pvcreate, lvcreate, lvextend, lvremove, chattr,
       timedatectl set-timezone, timedatectl set-time, timedatectl set-ntp, loginctl enable-linger, loginctl disable-linger, loginctl terminate-session, loginctl terminate-user, localectl set-locale, localectl set-keymap,
       nmcli connection up, nmcli connection down, nmcli connection modify, nmcli connection add, nmcli connection delete, nmcli connection reload, nmcli device connect, nmcli device disconnect,
-      resolvectl flush-caches, snap install, snap remove, snap revert, apk add, apk del, apk update, apk upgrade, pip uninstall, pip download, add-apt-repository, mysqlimport,
+      resolvectl revert, resolvectl reset-statistics, resolvectl reset-server-features, resolvectl flush-caches, snap install, snap remove, snap revert, apk add, apk del, apk update, apk upgrade, pip uninstall, pip download, add-apt-repository, mysqlimport,
       docker update, docker context use, docker compose run, docker compose rm, docker compose kill, setenforce, createdb, dropdb,
       svn update, svn checkout, svn commit, svn add, svn delete, svn revert, svn switch, svn resolve, svn copy, svn move, svn export, svn cleanup,
-      npm install, npm ci, npm uninstall, npm update, npm init,
+      npm link, npm rebuild, npm login, npm logout, npm init,
       kubectl edit, kubectl rollout restart, kubectl rollout pause, kubectl rollout resume, kubectl cp, kubectl config use-context, kubectl config set-context,
       docker buildx build, docker buildx create, docker buildx use, docker buildx rm, docker buildx prune, docker run, docker pause, docker unpause, docker stop, docker start, docker restart, docker kill, docker rm, docker rmi, docker pull, docker push, docker build, docker tag, docker login, docker logout, docker rename, docker commit, docker load,
       docker container run, docker container stop, docker container rm, docker container prune, docker image rm, docker image build, docker image prune, docker volume create, docker volume rm, docker volume prune,
@@ -208,6 +211,18 @@
     ...Object.fromEntries(Object.entries({ start: 'サービスを起動する', stop: 'サービスを止める', restart: 'サービスを起動し直す', 'try-restart': 'サービスを起動し直す', reload: 'サービスに設定を読み直させる', 'reload-or-restart': 'サービスに設定を読み直させるか、起動し直す', enable: 'サービスを自動で起動するようにする', disable: 'サービスを自動で起動しないようにする', mask: 'サービスを起動できないようにする', unmask: 'サービスを起動できるように戻す' })
       .map(([n, what]) => [`systemctl ${n}`, (x) => change(what, x.has('--now') && (n === 'enable' ? 'サービスを今すぐ起動する' : 'サービスを今すぐ止める'))])),
 
+    'git apply': (x) => (x.has('--check') || x.has('--stat') ? READ : change()),
+    'git format-patch': (x) => (x.has('--stdout') ? READ : change('パッチのファイルを作る')),
+    'git fsck': (x) => (x.has('--lost-found') ? change('見つけたものを .git/lost-found に書き出す') : READ),
+    'git notes': (x) => (/^(?:list|show|)$/.test(x.args[0] || '') ? READ : change('コミットのメモを変える')),
+    'git sparse-checkout': (x) => (x.args[0] === 'list' || !x.args.length ? READ : change('作業する場所に出すファイルを変える')),
+    'git bundle': (x) => (/^(?:verify|list-heads)$/.test(x.args[0] || '') ? READ : change(x.args[0] === 'create' ? 'ファイルを作る' : 'リポジトリに取り込む')),
+    'git maintenance': () => change('リポジトリの手入れをするか、その予定を変える'),
+    'git prune': (x) => (x.has('-n') ? READ : change()),
+    'git merge-file': (x) => (x.has('-p') ? READ : change('1 つ目のファイルを書き換える')),
+    'git interpret-trailers': (x) => (x.has('--in-place') ? change('ファイルを書き換える') : READ),
+    'git rerere': (x) => (/^(?:status|diff|remaining)$/.test(x.args[0] || '') ? READ : change('直し方の記録を変える')),
+    'git lfs': (x) => (/^(?:ls-files|status|env|version|)$/.test(x.args[0] || '') || x.args[0] === 'track' && x.args.length === 1 ? READ : /^(?:install|uninstall|track|untrack|pull|fetch|push|prune|checkout|lock|unlock|migrate)$/.test(x.args[0]) ? change('Git LFS の設定かファイルを変える') : maybe('操作による')),
     'git reset': (x) => {
       const file = x.dash || x.args.length > 1 || /^(?:HEAD|@)?$/.test(x.args[0] || '') || /^\.{1,2}(?:\/|$)|[*]|\/$/.test(x.args[0]);
       if (x.has('--hard')) return change('作業中の変更を捨てる', !/^(?:HEAD|@)?$/.test(x.args[0] || '') && '今のブランチの位置を戻す');
@@ -290,7 +305,7 @@
     nkf: (x) => (x.has('--overwrite', '--in-place') ? change('ファイルを直接書き換える') : READ),
     dos2unix: (x) => (x.has('-i') ? READ : change()),
     xmllint: (x) => toFile(x.has('--output') && writes(x.val('--output'), x.raw('--output'))),
-    parallel: (x) => (x.has('--dry-run') ? READ : maybe('動かすコマンドによる')),
+    parallel: (x) => (x.has('--dry-run') ? READ : x.nested ? PASS : maybe('動かすコマンドによる')),
     sdiff: (x) => toFile(x.has('-o') && writes(x.val('-o'), x.raw('-o'))),
     fd: (x) => (x.has('-x') ? (x.nested ? PASS : maybe('動かすコマンドによる')) : READ),
     '7z': (x) => (/^[lt]$/.test(x.args[0] || '') || !x.args.length ? READ : /^[xe]$/.test(x.args[0]) ? change('展開したファイルを作る') : change('アーカイブを作るか、中身を変える')),
@@ -332,7 +347,7 @@
     nginx: (x) => (x.has('-t', '-T', '-v', '-V') ? READ : change(x.has('-s') ? 'nginx の動きを変える' : 'nginx を動かす')),
     apachectl: (x) => (x.has('-t', '-S', '-M', '-v', '-V') || /^(?:configtest|status|fullstatus)$/.test(x.args[0] || '') ? READ : change('Apache の動きを変える')),
     sar: (x) => toFile(x.has('-o') && writes(x.val('-o'), x.raw('-o'))),
-    taskset: (x) => (x.has('-p') ? (x.args.length > 1 ? change('プロセスが使う CPU を変える') : READ) : maybe('動かすコマンドによる')),
+    taskset: (x) => (x.has('-p') ? (x.args.length > 1 ? change('プロセスが使う CPU を変える') : READ) : x.nested ? PASS : maybe('動かすコマンドによる')),
     modprobe: (x) => (x.has('-n') ? READ : change('OS に読み込む部品を変える')),
     sysctl: (x) => (x.has('-p', '--system') || x.args.some((a) => /=/.test(a)) ? change('カーネルの設定を変える') : READ),
     logrotate: (x) => (x.has('-d') ? READ : change('ログのファイルを切り替える')),
@@ -345,6 +360,7 @@
     'nmcli radio': (x) => (/^(?:on|off)$/.test(x.args[x.args.length - 1] || '') ? change('無線を入れるか切る') : READ),
     'nmcli device wifi': (x) => (/^(?:|list|show)$/.test(x.args[0] || '') ? READ : change('無線の接続を変える')),
     iperf3: READ,
+    ...Object.fromEntries(['domain', 'default-route', 'llmnr', 'mdns', 'dnssec', 'dnsovertls'].map((n) => [`resolvectl ${n}`, (x) => (x.args.length > 1 ? change('DNS の設定を変える') : READ)])),
     'resolvectl dns': (x) => (x.args.length > 1 ? change('DNS サーバーの設定を変える') : READ),
     socat: () => maybe('つなぐ相手による'),
     ab: (x) => (x.has('-p') ? change('サーバーに POST の要求を送る（相手のデータが変わることがある）') : READ),
@@ -366,21 +382,21 @@
     'update-alternatives': (x) => (x.has('--display', '--list', '--get-selections') ? READ : change('使うコマンドの設定を変える')),
 
     // ---- 標準のコマンドの残り（commands/std.js、commands/ops.js） ----
-    ...all(READ, `pr, tsort, ptx, look, col, colrm, sum, base32, basenc, m4, zegrep, zfgrep, bzgrep, xzgrep, zstdgrep, bzless, xzless, zstdless, bzdiff, xzdiff, zcmp, zstdcat, zipinfo, zipgrep,
+    ...all(READ, `pr, tsort, ptx, look, col, colrm, sum, base32, basenc, zegrep, zfgrep, bzgrep, xzgrep, zstdgrep, bzless, xzless, zstdless, bzdiff, xzdiff, zcmp, zstdcat, zipinfo, zipgrep,
       vdir, dircolors, pathchk, mountpoint, namei, pinky, tabs, scriptreplay, tzselect, zdump, nologin, mkpasswd, lsns, lsipc, lsmem, lslogins, slabtop, tload, pidwait,
       modinfo, udevadm, udevadm info, udevadm monitor, udevadm settle, udevadm test, lshw, lsscsi, systemd-cgls, systemd-detect-virt, systemd-escape, networkctl, networkctl list, networkctl status, networkctl lldp,
-      help, caller, times, hostid, lpq, lpc, lpstat, lpinfo, mailq, quota, repquota, btrfs, btrfs filesystem, btrfs filesystem show, btrfs filesystem df, btrfs filesystem usage, btrfs subvolume, btrfs subvolume list, btrfs subvolume show,
+      help, caller, times, hostid, lpq, lpstat, lpinfo, mailq, quota, repquota, btrfs, btrfs filesystem, btrfs filesystem show, btrfs filesystem df, btrfs filesystem usage, btrfs subvolume, btrfs subvolume list, btrfs subvolume show,
       btrfs scrub, btrfs scrub status, btrfs balance, btrfs balance status, btrfs device, btrfs device scan, btrfs device stats, dumpe2fs, filefrag, xfs_info, findfs, pvdisplay, vgdisplay, lvdisplay, lvscan,
       showmount, rpcinfo, testparm, apt-file, apt-file search, apt-file list, aptitude search, aptitude show, aptitude why, debsums, rpm2cpio, repoquery, needs-restarting,
       zypper, zypper search, zypper info, zypper repos, zypper list-updates, zypper what-provides, zypper packages, zypper ps,
       ping6, traceroute6, tracepath6, arping, fping, nstat, named-checkconf, iftop, certbot certificates, w3m, lynx, links, xwininfo, xdpyinfo, sensors, wl-paste,
-      nm, objdump, readelf, gettext, getsebool, ausearch, aureport, aa-status, fzf, bat, dc, units, ncal, lzcat, ngettext`),
+      nm, objdump, readelf, gettext, getsebool, ausearch, aureport, aa-status, fzf, bat, units, ncal, lzcat, ngettext`),
     ...all(SHELL, 'suspend, compopt'),
-    ...all(() => change(), `uudecode, link, unlink, mknod, wall, write, talk, deluser, addgroup, delgroup, newusers, chfn, pwconv, pwunconv, grpconv, grpunconv, ipcrm, insmod, rmmod, init, systemd-tmpfiles,
+    ...all(() => change(), `uudecode, link, unlink, mknod, wall, write, talk, addgroup, delgroup, newusers, chfn, pwconv, pwunconv, grpconv, grpunconv, ipcrm, insmod, rmmod, init, systemd-tmpfiles,
       udevadm control, networkctl up, networkctl down, networkctl renew, networkctl reload, networkctl reconfigure, networkctl delete, grub-install, update-grub, update-initramfs, mkinitramfs, dracut,
       lpr, lprm, lp, cancel, cupsenable, cupsdisable, cupsaccept, cupsreject, newaliases, setquota,
       btrfs filesystem resize, btrfs filesystem defragment, btrfs subvolume create, btrfs subvolume delete, btrfs subvolume snapshot, btrfs scrub start, btrfs scrub cancel, btrfs balance start, btrfs balance cancel, btrfs device add, btrfs device remove,
-      mkfs.vfat, mkfs.btrfs, xfs_fsr, xfs_metadump, xfs_freeze, blkdiscard, mount.nfs, mount.cifs, smbpasswd, dpkg-reconfigure, apt-file update, aptitude clean, aptitude autoclean, aptitude hold, aptitude unhold, rpmbuild,
+      mkfs.vfat, mkfs.btrfs, xfs_fsr, xfs_metadump, xfs_freeze, blkdiscard, mount.cifs, smbpasswd, dpkg-reconfigure, apt-file update, aptitude clean, aptitude autoclean, aptitude hold, aptitude unhold, rpmbuild,
       zypper addrepo, zypper removerepo, zypper clean, zypper refresh, nsupdate, certbot revoke, certbot delete, certbot install, a2ensite, a2dissite, a2enmod, a2dismod, a2enconf, a2disconf, startx, xinit, wl-copy, setsebool, aa-enforce, aa-complain`),
     ed: () => maybe('打つ命令による'),
     ex: () => maybe('打つ命令による'),
@@ -391,10 +407,11 @@
     'gpg-agent': () => change('gpg-agent を動かす'),
     ruby: (x) => (x.has('-v', '-c') ? READ : maybe('プログラムの内容による')),
     pacman: (x) => (x.has('-Q', '-F') && !x.has('-y') || (x.has('-S') && x.has('-s', '-i') && !x.has('-y')) ? READ : x.has('-S', '-R', '-U', '-F') ? change(x.has('-R') ? 'パッケージを消す' : x.has('-S') && x.has('-c') ? '取ってきたファイルを消す' : 'パッケージや一覧を新しくする') : READ),
-    unzstd: (x) => (x.has('-c') || !x.args.length ? READ : change('展開したファイルを作る', x.has('--rm') && '元のファイルを消す')),
+    unzstd: packer('展開したファイルを作る', true),
     compress: packer('圧縮したファイルを作る'),
     uncompress: packer('展開したファイルを作る'),
-    adduser: (x) => (x.args.length > 1 ? change('ユーザーをグループに加える') : change('ユーザーを作る')),
+    deluser: (x) => change(x.has('--group') ? 'グループを消す' : x.args.length > 1 ? 'ユーザーをグループから外す' : 'ユーザーを消す'),
+    adduser: (x) => (x.args.length > 1 ? change('ユーザーをグループに加える') : x.has('--group') ? change(x.has('--system') ? 'ユーザーとグループを作る' : 'グループを作る') : change('ユーザーを作る')),
     chpasswd: () => change('ユーザーのパスワードを変える'),
     lpadmin: (x) => (x.has('-x') ? change('プリンターを消す') : x.has('-v') ? change('プリンターを登録する') : change('プリンターの設定を変える')),
     pax: (x) => (x.has('-r') && x.has('-w') ? change('ファイルやディレクトリをコピーする') : x.has('-r') ? change('取り出したファイルを作る') : x.has('-w') && x.has('-f') ? change(writes(x.val('-f'), x.raw('-f'))) : READ),
@@ -411,13 +428,19 @@
     faillog: (x) => (x.has('-r', '-m', '-l') ? change('失敗した回数の記録や決まりを変える') : READ),
     faillock: (x) => (x.has('--reset') ? change('失敗した記録を消す') : READ),
     login: () => maybe('ログインしたあとの操作による'),
-    sg: (x) => maybe(x.args.length > 1 || x.has('-c') ? '動かすコマンドによる' : '開いたシェルでする操作による'),
+    sg: (x) => (x.nested ? PASS : maybe('開いたシェルでする操作による')),
+    // ! のあとは、シェルで動くコマンド（!< と !> と != は、数を比べる命令）
+    dc: (x) => ([...x.raws('-e'), x.doc || ''].some((v) => /!(?![<>=])/.test(v)) || x.has('-f') || x.args.length ? maybe('式の中の ! で、ほかのコマンドを動かせる') : READ),
+    m4: () => maybe('マクロの中で、ほかのコマンドを動かせる'),
+    lpc: (x) => (/^(?:status|help|\?|)$/.test(x.args[0] || '') ? READ : change('プリンターの動きを変える')),
     sudoedit: () => maybe('エディターで保存すると、ファイルが変わる'),
-    runuser: (x) => maybe(x.has('-c') || (x.has('-u') && x.args.length) ? '動かすコマンドによる' : '開いたシェルでする操作による'),
+    runuser: (x) => (x.nested ? PASS : maybe('開いたシェルでする操作による')),
     ...Object.fromEntries(['pkexec', 'doas', 'unshare'].map((n) => [n, (x) => (x.nested ? PASS : n === 'doas' && x.has('-C') ? READ : maybe('開いたシェルでする操作による'))])),
     batch: () => change('動かすコマンドを予約する'),
+    'mount.nfs': (x) => (x.has('-f') ? READ : change()),
+    'ssh-copy-id': (x) => (x.has('-n') ? READ : change()),
     anacron: (x) => (x.has('-T') ? READ : maybe('動かす作業による')),
-    chrt: (x) => (x.has('-m') || (x.has('-p') && x.args.length < 2) ? READ : x.has('-p') ? change('プロセスの優先度を変える') : maybe('動かすコマンドによる')),
+    chrt: (x) => (x.has('-m') || (x.has('-p') && x.args.length < 2) ? READ : x.has('-p') ? change('プロセスの優先度を変える') : x.nested ? PASS : maybe('動かすコマンドによる')),
     prlimit: (x) => (['-n', '-u', '-c', '-l', '-s', '-v', '-f', '-t'].some((k) => x.raw(k)) ? change('使える量の上限を変える') : x.args.length ? maybe('動かすコマンドによる') : READ),
     depmod: (x) => (x.has('-n') ? READ : change('モジュールの一覧を作り直す')),
     'udevadm trigger': (x) => (x.has('-n') ? READ : change()),
@@ -428,7 +451,7 @@
     ldconfig: (x) => (x.has('-p') ? READ : change()),
     localedef: (x) => (x.has('--list-archive') ? READ : change('ロケールを作るか、消す')),
     fc: (x) => (x.has('-l') ? READ : maybe('実行し直すコマンドによる')),
-    runcon: (x) => (x.args.length ? maybe('動かすコマンドによる') : READ),
+    runcon: (x) => (x.nested ? PASS : READ),
     lpoptions: (x) => (x.has('-o', '-r', '-d', '-x') ? change('印刷の設定を変える') : READ),
     postfix: (x) => (/^(?:check|status)$/.test(x.args[0] || '') ? READ : change('Postfix の動きを変える')),
     postconf: (x) => (x.has('-e') || x.args.some((a) => /=/.test(a)) ? change('Postfix の設定を変える') : READ),
@@ -506,7 +529,7 @@
     tree: (x) => toFile(x.has('-o') && writes(x.val('-o'), x.raw('-o'))),
     mktemp: (x) => (x.has('-u') ? READ : change(x.has('-d') ? 'ほかと重ならない名前の、一時ディレクトリを作る' : '')),
     // -exec の中のコマンドはそれぞれで調べる
-    find: (x) => (x.has('-delete') ? change('見つけたものを消す') : x.has('-fprint') ? change(writes(x.val('-fprint'), x.raw('-fprint'))) : READ),
+    find: (x) => (x.has('-delete') ? change('見つけたものを消す') : toFile(['-fprint', '-fprint0', '-fls'].map((k) => x.has(k) && writes(x.val(k), x.raw(k))).filter(Boolean).join('。'))),
     tar: (x) => {
       if (x.has('-t', '-d')) return READ;
       if (x.has('-x')) return x.has('-O') ? READ : change(`取り出したファイルを${x.has('-C') ? ` ${x.val('-C')} の中に` : ''}作る（同じ名前があれば置き換える）`);
@@ -550,7 +573,7 @@ return sedEffect(code);
     xxd: (x) => toFile(x.args.length > 1 && writes(x.arg(1), x.args[1])),
 
     // ---- プロセスとサービス ----
-    kill: (x) => (x.has('-l', '-L') || x.signal === '0' || x.raw('-s') === '0' ? READ : change('プロセスを終わらせる。または、シグナルを送る')),
+    kill: (x) => (x.has('-l', '-L') || x.signal === '0' || x.raw('-s') === '0' || x.raw('-n') === '0' ? READ : change('プロセスを終わらせる。または、シグナルを送る')),
     pkill: (x) => (x.signal === '0' || x.raw('--signal') === '0' ? READ : change('プロセスを終わらせる。または、シグナルを送る')),
     killall: (x) => (x.signal === '0' || x.raw('-s') === '0' ? READ : change('プロセスを終わらせる。または、シグナルを送る')),
     nohup: (x) => (x.redirected ? PASS : change('端末から動かすと、nohup.out に書き足す')),
@@ -625,7 +648,7 @@ return sedEffect(code);
     'ssh-add': (x) => (x.has('-l', '-L') ? READ : change('認証エージェントの登録を変える')),
     rsync: (x) => (x.has('-n') ? READ : change('コピー先のファイルを作るか、置き換える', x.has('--delete', '--delete-after', '--delete-excluded') && 'コピー元にないファイルをコピー先から消す', x.has('--remove-source-files') && '元のファイルを消す')),
     'ip address': ipSub, 'ip link': ipSub, 'ip route': ipSub, 'ip neighbour': ipSub, 'ip rule': ipSub,
-    'ip netns': (x) => (x.args[0] === 'exec' ? maybe('中で動かすコマンドによる') : /^(?:list|ls|identify|pids|monitor)$/.test(x.args[0] || 'list') ? READ : change('ネットワークの設定を変える')),
+    'ip netns': (x) => (x.args[0] === 'exec' ? (x.nested ? PASS : maybe('中で動かすコマンドによる')) : /^(?:list|ls|identify|pids|monitor)$/.test(x.args[0] || 'list') ? READ : change('ネットワークの設定を変える')),
     ss: (x) => (x.has('-K') ? change('合った接続を切る') : READ),
     ifconfig: (x) => (x.args.length > 1 ? change('ネットワークの設定を変える') : READ),
     nc: (x) => (x.has('-z') ? READ : maybe('やり取りする内容による')),
@@ -659,6 +682,10 @@ return sedEffect(code);
     'docker attach': () => maybe('つないだあとの操作による'),
     'docker cp': (x) => (x.args[1] === '-' ? READ : change()),
     'docker save': (x) => toFile(x.has('-o') && writes(x.val('-o'), x.raw('-o'))),
+    'openssl s_server': () => change('サーバーを動かす'),
+    'openssl rehash': () => change(),
+    'openssl ca': () => change('証明書を出すか、記録を変える'),
+    ...Object.fromEntries(['enc', 'dgst', 'pkcs12', 'rsa', 'genpkey', 'ecparam', 'pkcs8', 'crl', 'dhparam'].map((n) => [`openssl ${n}`, (x) => toFile(x.has('-out') && writes(x.val('-out'), x.raw('-out')))])),
     'openssl x509': (x) => toFile(x.has('-out') && writes(x.val('-out'), x.raw('-out'))),
     'openssl req': (x) => (x.has('-newkey', '-keyout') ? change('秘密鍵のファイルを作る', x.has('-out') && writes(x.val('-out'), x.raw('-out'))) : toFile(x.has('-out') && writes(x.val('-out'), x.raw('-out')))),
     'openssl rand': (x) => toFile(x.has('-out') && writes(x.val('-out'), x.raw('-out'))),
@@ -730,6 +757,13 @@ return sedEffect(code);
     'npm start': () => maybe('スクリプトの内容による'),
     'npm test': () => maybe('スクリプトの内容による'),
     'npm audit': (x) => (x.args[0] === 'fix' || x.has('--fix') ? change('パッケージを入れ替える') : READ),
+    'npm stop': () => maybe('スクリプトの内容による'),
+    'npm restart': () => maybe('スクリプトの内容による'),
+    'npm exec': () => maybe('動かすコマンドによる'),
+    ...Object.fromEntries(['install', 'ci', 'uninstall', 'update', 'publish', 'unpublish', 'pack', 'prune', 'dedupe'].map((n) => [`npm ${n}`, (x) => (x.has('--dry-run') ? READ : change())])),
+    'npm version': (x) => (x.args.length ? change('package.json の版を変える', !x.has('--no-git-tag-version') && 'コミットとタグを作る') : READ),
+    'npm config': (x) => (/^(?:set|delete|edit|fix)$/.test(x.args[0] || '') ? change('npm の設定を変える') : READ),
+    'npm cache': (x) => (x.args[0] === 'ls' ? READ : change('残しているファイルを変える')),
     npx: () => maybe('動かすコマンドによる'),
     node: (x) => (x.has('-v', '-c') ? READ : maybe('プログラムの内容による')),
     'svn merge': (x) => (x.has('--dry-run') ? READ : change()),
@@ -743,7 +777,7 @@ return sedEffect(code);
     // ---- シェル ----
     source: () => maybe('スクリプトの内容による'),
     bash: (x) => (x.has('-n') ? READ : x.nested ? PASS : maybe(x.args.length || x.has('-s') || x.piped ? 'スクリプトの内容による' : '開いたシェルでする操作による')),
-    eval: (x) => (x.nested ? PASS : maybe('実行する文字の内容による')),
+    eval: (x) => (x.nested && !x.dynamic ? PASS : maybe('実行する文字の内容による')),
     exec: (x) => (x.nested ? PASS : SHELL),
     env: (x) => (x.nested ? PASS : READ),
     command: (x) => (x.nested && !x.has('-v', '-V') ? PASS : READ),
@@ -848,7 +882,9 @@ return sedEffect(code);
   function redirEffect(redirs) {
     const list = [];
     for (const r of redirs || []) {
-      if (!r.target || !/^(?:>|>>|>\||&>|&>>|<>)$/.test(r.op) || NOWHERE.test(r.target.value) || /^>\(/.test(r.target.text)) continue;
+      // >&file は &>file と同じで、出力もエラーも書き込む。番号（>&2）や、変数に入れた番号は書き込みではない
+      const both = r.op === '>&' && r.target && !/^(?:\d+-?|-)$/.test(r.target.value) && !/^"?\$(?:\w+|\{\w+(?:\[\w+\])?\})"?$/.test(r.target.text);
+      if (!r.target || !(both || /^(?:>|>>|>\||&>|&>>|<>)$/.test(r.op)) || NOWHERE.test(r.target.value) || /^>\(/.test(r.target.text)) continue;
       list.push(`${C(r.target.text)} ${/>>/.test(r.op) ? 'に書き足す' : 'に書き込む'}`);
     }
     return list;

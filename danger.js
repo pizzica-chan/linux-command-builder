@@ -34,6 +34,8 @@
       const words = info.operands.map((o) => o.word);
       const sub = info.path.map((s) => s.name).join(' ');
       const name = info.name;
+      // 使い方や版を表示するだけのときは、何も起きない
+      if (info.items.some((i) => i.type === 'unknown' && /^--(?:help|version)$/.test(i.name))) continue;
       const viaXargs = c.parent && c.parent.info.name === 'xargs';
 
       if (name === 'rm') {

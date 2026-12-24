@@ -87,13 +87,15 @@
     }
     runSpec(ctx, info.spec);
     assignRoles(info);
+    if (info.spec.evalWords) nestJoined(info, funcs);
     nestDoc(info, node);
     return info;
   }
 
   // $SUDO apt-get install や $DRY_RUN git push のように、sudo や echo を入れておいて、前に付ける変数
   const PREFIX_VAR = /^"?\$\{?(?:\w*_)?(?:SUDO|DRY|DRY_?RUN|RUN|NICE|ECHO|PREFIX|AS_ROOT|WRAPPER|MAYBE_SUDO)(?::?-)?\}?"?$/i;
-  const OPT_VAR = /^(?:\$\{?\w*(?:OPTS|OPTIONS?|OPT|FLAGS?|_ARGS)\}?|"?\$\{\w*(?:opts|options?|flags?|args)\[@\]\}"?)$/i;
+  // ${path:+-C "$path"} のように、変数があるときだけオプションを付ける書き方も含む
+  const OPT_VAR = /^(?:"?\$\{\w+:?\+\s*["']?-[\s\S]*\}"?|\$\{?\w*(?:OPTS|OPTIONS?|OPT|FLAGS?|_ARGS)\}?|"?\$\{\w*(?:opts|options?|flags?|args)\[@\]\}"?)$/i;
 
   function runSpec(ctx, spec) {
     const style = spec.style || 'gnu';
@@ -101,6 +103,14 @@
     if (style === 'dd') return runDd(ctx, spec);
     if (style === 'test') return runTest(ctx);
     return runGetopt(ctx, spec, style);
+  }
+
+  // 引数の何番目から別のコマンドになるか。sudo -l のように、オプションで変わるものは関数で書く（ならないときは undefined）
+  function nestAt(info, spec) {
+    if (typeof spec.nest !== 'function') return spec.nest;
+    const at = spec.nest({ has: (...keys) => info.opts.some((o) => keys.some((k) => o.opt.names.includes(k))), args: info.operands.map((o) => o.word.value) });
+    info.nestOff = at === undefined;
+    return at;
   }
 
   const push = (info, item) => {
@@ -123,6 +133,17 @@
       if (o && (s === spec || s.globalAnywhere)) return { opt: o, spec: s };
     }
     return null;
+  }
+
+  // 長い名前のオプションを、ほかと区別できる所まで縮めて書けるコマンド（GNU の getopt_long を使うもの）
+  const SHORTEN = new Set('ls cp mv rm mkdir rmdir ln touch cat head tail sort uniq cut wc tr tee stat df du date install chmod chown chgrp mktemp readlink realpath split paste join comm fold nl od tac seq truncate shred sync basename dirname env nice timeout grep egrep fgrep sed tar gzip gunzip diff cmp patch find xargs file wget cpio mount umount lsblk findmnt useradd usermod userdel groupadd'.split(' '));
+  function shortened(spec, name) {
+    if (!SHORTEN.has(specPath(spec)) || name.length < 4) return null;
+    const known = new Set([...spec.optMap].filter(([k]) => k.startsWith(name)).map(([, o]) => o));
+    const others = ((root.OptionNames || {})[specPath(spec)] || '').split(' ').map((n) => n.replace(/[=?]$/, '')).filter((n) => n.startsWith(name) && !spec.optMap.has(n));
+    if (known.size !== 1 || others.length) return null;
+    const [opt] = known;
+    return { opt, spec, full: opt.names.find((n) => n.startsWith(name)) };
   }
 
   function takeNext(ctx, o) {
@@ -156,8 +177,9 @@
         push(info, makeOpt(f.spec, f.opt, '-', w.start, w.end, w));
         continue;
       }
-      if (!ended && spec.plus && /^\+./.test(v)) {
+      if (!ended && spec.plus && /^\+./.test(v) && !(spec.plusFirst && (info.operands.length || !/^\+[\d$]/.test(w.text)))) {
         ctx.i++;
+        if (spec.plusFirst) info.num = w.text;
         info.items.push({ type: 'plus', start: w.start, end: w.end, word: w, text: spec.plus });
         continue;
       }
@@ -200,7 +222,7 @@
       if (style === 'ps' && !ended && /^[a-zA-Z]+$/.test(v) && readPsWord(ctx, spec, w)) continue;
 
       // $JAVA_OPTS のように、名前からオプションが入っていると分かる変数。引数には数えない
-      if (!ended && w.dynamic && OPT_VAR.test(w.text) && spec.cat !== 'shell' && !(spec.nest !== undefined && count)) {
+      if (!ended && w.dynamic && OPT_VAR.test(w.text) && spec.cat !== 'shell' && !(nestAt(info, spec) !== undefined && count)) {
         ctx.i++;
         info.items.push({ type: 'optvar', start: w.start, end: w.end, word: w });
         continue;
@@ -230,7 +252,8 @@
       }
 
       // ここから先が別のコマンド
-      if (spec.nest !== undefined && count >= spec.nest && !(spec.nestAssign && /^[A-Za-z_]\w*=/.test(v))) {
+      const nest = nestAt(info, spec);
+      if (nest !== undefined && count >= nest && !(spec.nestAssign && /^[A-Za-z_]\w*=/.test(v))) {
         nestFrom(ctx, spec);
         return undefined;
       }
@@ -239,7 +262,7 @@
       if (spec.nestAssign && /^[A-Za-z_]\w*=/.test(v)) item.fixedRole = '変数=値';
       else count++;
       if (spec.argNote) item.note = spec.argNote(v);
-      if (style === 'posix' && spec.nest === undefined) ended = true;
+      if (style === 'posix' && nest === undefined) ended = true;
       if (spec.passThrough) {
         for (; ctx.i < words.length; ctx.i++) addOperand(ctx, words[ctx.i]);
       }
@@ -314,10 +337,11 @@
     }
     if (v.startsWith('--') || longStyle) {
       const name = eq > 0 ? v.slice(0, eq) : v;
-      const f = findOpt(spec, name);
+      const f = findOpt(spec, name) || shortened(spec, name);
       if (f) {
         const nameEnd = eq > 0 && plainTo(w, eq) ? w.start + eq : w.end;
         const o = push(info, makeOpt(f.spec, f.opt, name, w.start, nameEnd, w));
+        if (f.full) o.full = f.full;
         if (eq > 0) {
           if (f.opt.arg) setValue(o, v.slice(eq + 1), plainTo(w, eq) ? w.text.slice(eq + 1) : v.slice(eq + 1), plainTo(w, eq) ? w.start + eq + 1 : w.start, w.end, w, true);
           else o.extraValue = v.slice(eq + 1);
@@ -346,6 +370,20 @@
         info.items.push({ type: 'num', start: w.start, end: w.end, word: w, value: v.slice(1), text: spec.num });
         return;
       }
+    }
+    // tail -1c のように、数のあとに単位を書いたもの
+    const unit = spec.numUnit && /^-(\d+)([cl])(f?)$/.exec(v);
+    if (unit && !(unit[3] && !spec.optMap.has('-f'))) {
+      info.num = unit[1];
+      info.numUnit = unit[2] === 'c' ? 'バイト' : '行';
+      info.items.push({ type: 'num', start: w.start, end: w.end, word: w, value: unit[1], text: `${spec.num.replace('行', info.numUnit).replace('-n', `-${unit[2] === 'c' ? 'c' : 'n'}`)}` });
+      return;
+    }
+    // kill -$(…) や kill -"$sig" のように、シグナルが変数などに入っているもの
+    if (spec.signal && w.dynamic && /^-["$`]/.test(w.text)) {
+      info.signalWord = w;
+      info.items.push({ type: 'signal', start: w.start, end: w.end, word: w, value: w.text.slice(1), dynamic: true });
+      return;
     }
     if (spec.signal && !spec.optMap.has(v.slice(0, 2)) || (spec.signal && /^-(?:\d+|(?:SIG)?[A-Z][A-Z0-9]+)$/.test(v))) {
       const m = /^-(\d+|(?:SIG)?[A-Z][A-Z0-9]*)$/.exec(v);
@@ -420,9 +458,11 @@
     const { info, words } = ctx;
     const isExpr = (w) => /^(?:-.|\(|\)|!|,)/.test(w.value);
     // 場所より前に書くオプション
-    while (ctx.i < words.length && spec.preOpts.includes(words[ctx.i].value)) {
+    while (ctx.i < words.length && spec.preOpts.includes(words[ctx.i].value.replace(/^-O\d+$/, '-O'))) {
       const w = words[ctx.i++];
-      push(info, makeOpt(spec, spec.optMap.get(w.value) || { key: w.value, names: [w.value], arg: null, desc: '' }, w.value, w.start, w.end, w));
+      const name = w.value.slice(0, 2);
+      const o = push(info, makeOpt(spec, spec.optMap.get(name), name, w.start, w.end, w));
+      if (name === '-D') takeNext(ctx, o);
     }
     while (ctx.i < words.length && !isExpr(words[ctx.i])) addOperand(ctx, words[ctx.i++]);
     while (ctx.i < words.length) {
@@ -522,11 +562,31 @@
   }
 
   function nestFrom(ctx, spec) {
-    const rest = ctx.words.slice(ctx.i);
-    ctx.i = ctx.words.length;
+    let rest = ctx.words.slice(ctx.i);
+    // parallel の ::: のように、中のコマンドの終わりの印があるもの
+    const stop = spec.nestUntil ? rest.findIndex((w) => spec.nestUntil.test(w.value)) : -1;
+    if (stop === 0) return;
+    if (stop > 0) rest = rest.slice(0, stop);
+    ctx.i += rest.length;
     const extra = { note: spec.nestNote || '' };
     if (spec.nestString && rest.length === 1 && rest[0].quoted) nestScript(ctx, rest[0], extra);
     else nestWords(ctx, rest, extra);
+    for (; ctx.i < ctx.words.length; ctx.i++) addOperand(ctx, ctx.words[ctx.i], { fixedRole: spec.nestUntil.test(ctx.words[ctx.i].value) ? '渡すものの始まり' : '渡すもの' });
+  }
+
+  // eval のように、引数をつなげた文字をコマンドとして読むもの。はじめが変数などで決まるときは読まない
+  function nestJoined(info, funcs) {
+    const list = info.operands;
+    if (!list.length || /^"?[$`]/.test(list[0].word.text)) return;
+    if (list.length === 1) {
+      list[0].role = { name: 'コマンド', kind: 'script' };
+      nestScript({ info }, list[0].word, { note: '' });
+    } else if (list.every((o) => !o.word.quoted)) {
+      const words = list.map((o) => o.word);
+      info.items = info.items.filter((i) => !list.includes(i));
+      info.operands = [];
+      nestWords({ info, funcs }, words, { note: '' });
+    }
   }
 
   // ---------- 引数の役割 ----------
@@ -550,9 +610,10 @@
       else o.role = roles[many];
     });
     for (const o of info.opts) {
-      if (o.value !== null && o.opt.arg && o.opt.arg.kind === 'script' && o.valueWord && !o.attached) {
-        const ctx = { info };
-        nestScript(ctx, o.valueWord, { owner: o, note: '' });
+      if (o.value !== null && o.opt.arg && o.opt.arg.kind === 'script' && o.valueWord) {
+        // -c'ls' のように、くっつけて書いたもの
+        const word = o.attached ? { ...o.valueWord, start: o.valueSpan.start, end: o.valueSpan.end, value: o.value, text: o.valueText, parts: [] } : o.valueWord;
+        nestScript({ info }, word, { owner: o, note: '' });
       }
     }
     for (const o of info.operands) if (o.role && o.role.kind === 'script' && !/^-?$/.test(o.word.value)) nestScript({ info }, o.word, { note: '' });

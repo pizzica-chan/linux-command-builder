@@ -438,6 +438,8 @@
       raw: (key) => { const l = find([key]).filter((o) => o.value !== null); return l.length ? l[l.length - 1].value : ''; },
       opts: (key) => find([key]).filter((o) => o.value !== null).map((o) => ({ text: o.valueText, value: o.valueWord && !o.attached ? o.valueWord : { value: o.value, dynamic: o.valueWord && o.valueWord.dynamic } })),
       args: own.map(word),
+      // parallel の ::: のあとのように、役割が決まっている引数
+      fixed: info.operands.filter((o) => o.fixedRole === '渡すもの').map(word),
       // set +e のように、やめるほうの書き方の説明
       off: info.items.filter((i) => i.type === 'plusoff').map((i) => i.text),
       // -- の前にあった引数の数（-- がなければ null）
@@ -477,7 +479,9 @@
       nested: info.nested.length > 0,
       sub: info.sub,
       num: info.num,
-      signal: info.signal ? signalText(info.signal) : find(['--signal']).length && find(['--signal'])[0].value ? signalText(find(['--signal'])[0].value) : '',
+      signalText,
+      numUnit: info.numUnit || '行',
+      signal: info.signalWord ? `${C(info.signalWord.text.slice(1))} のシグナル` : info.signal ? signalText(info.signal) : find(['--signal']).length && find(['--signal'])[0].value ? signalText(find(['--signal'])[0].value) : '',
       redirected: node.redirs.some((r) => /^(?:>|>>|&>|&>>|>\|)$/.test(r.op) && r.fd !== 2),
       afterDash: info.afterDash === null ? null : own.slice(info.afterDash).map(word),
     };
@@ -564,12 +568,31 @@
 
   // 図の文に書き足すほどではない、表示の細かい違いなどのオプション
   const MINOR = /詳し|減らす|色|進み具合|版を表示|「はい」|1 画面ずつ|使い方|名前に(?:変え|直さ)|はじめからこの動き|案内|パスワード|見やす|読みやす|確認|質問|待つ印|長い(?:行|文字)を省略/;
+  // 「実際にはせずに、することだけを表示する」のような、試すだけにするオプションの説明
+  const TRIAL = /^(?:実際には|変えずに(?:試す|、すること)|変えずに、変わる|書き込まずに、試す|証明書を残さずに試す|データを入れずに、試す|取り込まずに、試す|取り出さずに、対象|作らずに、|つなげたことにするだけ|ファイルを変えずに、当てはめ)/;
+  // 「変えずに、一覧を表示する」のように、代わりにすることを書いた説明
+  const INSTEAD = /^(?:変えずに|直さずに|編集せずに|移らずに|時計を(?:変え|直さ)ずに|動かさずに、書き方|実行せずに、(?:書き方|一覧|実行するもの))/;
+  // 試すだけのときは、「…するとどうなるかを、実際にはせずに調べる」の文にする。もう、そう書いてあるときは空にする
+  /** @param {CommandInfo} info @param {ShellSimple} node @param {string} text */
+  function trialText(info, node, text) {
+    const hit = info.opts.find((o) => o.opt && (TRIAL.test(o.opt.desc) || INSTEAD.test(o.opt.desc)));
+    if (!hit) return '';
+    let main = text;
+    for (let before = ''; before !== main;) { before = main; main = main.replace(/（[^（）]*）$/, ''); }
+    if (/実際に|試す|(?<!確認|質問)(?:せず|変えず|直さず|動かさず)に|(?:表示する|調べる|確かめる)$/.test(main) || !/[うくぐすつぬぶむる]$/.test(main)) return '';
+    const level = root.CommandEffect.of({ info, node, prev: null });
+    if (level && level.level === 'change') return '';
+    if (INSTEAD.test(hit.opt.desc) && !TRIAL.test(hit.opt.desc)) return `${optText(hit)}${info.operands.length ? `（対象は ${join(info.operands.map((o) => shown(o.word)))}）` : ''}`;
+    return `${main}とどうなるかを、実際にはせずに調べる`;
+  }
   // 要約の文に、オプションで変わることを書き足す。辞書の also に並べたもの（say のないコマンドと、say が文を作らなかったときは、よく使うもの）だけ
   /** @param {CommandInfo} info @param {ShellSimple} node @param {any} env */
   function sentence(info, node, env) {
     const text = mainText(info, node, env);
     const use = info.sub || info.spec;
     if (!use || info.unknownSub || !info.nameWord || use.style === 'find' || /の(?:使い方|版)を表示する$/.test(text)) return text;
+    const dry = trialText(info, node, text);
+    if (dry) return dry;
     let also = '';
     for (let s = use; s; s = s.parent) also += ` ${s.also || ''}`;
     const keys = also.split(' ');
@@ -663,14 +686,14 @@
       const k = it.key;
       if (k === '-o') { complex = true; continue; }
       if (k === '-not') { not = true; continue; }
-      if (k === '-a' || k === '-H' || k === '-L' || k === '-P' || k === '-regextype' || k === '-depth' || k === '-xdev' || k === '-daystart' || k === '-noleaf' || k === '-follow') continue;
+      if (k === '-a' || /^-[HLPOD]$/.test(k) || k === '-regextype' || k === '-depth' || k === '-xdev' || k === '-daystart' || k === '-noleaf' || k === '-follow') continue;
       if (k === '-maxdepth') { depth = `（${it.value === '0' ? 'その場所だけ' : it.value === '1' ? 'すぐ下だけ' : `${it.value} 段の深さまで`}）`; continue; }
       if (k === '-mindepth') continue;
       if (/^-(?:exec|execdir|ok|okdir)$/.test(k)) { acts.push('次のコマンドを実行する'); continue; }
       if (k === '-delete') { acts.push('消す（元に戻せない）'); continue; }
       if (k === '-ls') { acts.push('詳しい情報を表示する'); continue; }
       if (k === '-printf') { acts.push(`${C(it.valueText)} の形で表示する`); continue; }
-      if (k === '-print' || k === '-print0' || k === '-fprint') { acts.push(k === '-fprint' ? `名前を ${C(it.valueText)} に書き込む` : k === '-print0' ? '名前をヌル文字で区切って表示する' : '名前を表示する'); continue; }
+      if (k === '-print' || k === '-print0' || k === '-fprint' || k === '-fprint0' || k === '-fls') { acts.push(k === '-fls' ? `詳しい情報を ${C(it.valueText)} に書き込む` : k === '-fprint' || k === '-fprint0' ? `名前を ${C(it.valueText)} に書き込む` : k === '-print0' ? '名前をヌル文字で区切って表示する' : '名前を表示する'); continue; }
       if (k === '-prune' || k === '-quit') { complex = true; continue; }
       let t = optText(it).replace(/（(?:大文字と小文字を区別する)）/, '');
       if (not) { t = `「${t}」ではないもの`; not = false; }
@@ -784,8 +807,8 @@
         }
         case 'end': add(it, 'ここから先は - で始まっていてもオプションとして扱わない', { kind: 'op' }); break;
         case 'num': add(it, it.text.replace(/\{v\}/g, it.value), { kind: 'opt' }); break;
-        case 'signal': add(it, `${signalText(it.value)}を送る`, { kind: 'opt' }); break;
-        case 'plus': add(it, it.text.replace(/\{v\}/g, C(it.word.value.slice(1))), { kind: 'opt' }); break;
+        case 'signal': add(it, it.dynamic ? `${C(it.value)} の番号か名前のシグナルを送る` : `${signalText(it.value)}を送る`, { kind: 'opt', kids: it.dynamic ? wordRows(ctx, it.word, { split: false }) : [] }); break;
+        case 'plus': add(it, it.text.replace(/\{v\}/g, C(it.word.text.replace(/^\+/, ''))), { kind: 'opt' }); break;
         case 'optvar': add(it, '変数に入っているオプション（中身によって動きが変わる）', { kind: 'opt', kids: wordRows(ctx, it.word, { split: false }) }); break;
         case 'plusword': add(it, it.text || 'この設定の説明はまだありません', { kind: it.text ? 'opt' : 'unknown' }); break;
         case 'plusoff': add(it, it.text, { kind: 'opt' }); break;

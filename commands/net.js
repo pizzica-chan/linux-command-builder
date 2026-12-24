@@ -314,6 +314,11 @@
       -o -oneline | 1 つを 1 行で表示する
       -j -json | JSON の形で表示する
       -p -pretty | JSON などを読みやすい形にする
+      -n -netns =名前 | ネットワークの名前空間 {v} の中で行う
+      -b -batch =ファイル:path | {v} に書いた操作を、順にする
+      -r -resolve | 番号の代わりに、名前で表示する
+      -N -Numeric | 名前を引かずに、番号で表示する
+      -a -all | すべての名前空間を対象にする
     `,
     subs: {
       'address addr a ad': { sum: 'IP アドレス', restWords: true, args: '操作? その他*', verbs: { show: '表示する', list: '表示する', add: '加える', del: '消す', delete: '消す', flush: 'すべて消す', replace: '置き換える' } },
@@ -321,11 +326,12 @@
       'route r ro': { sum: '経路（どこへ送るか）', restWords: true, args: '操作? その他*', verbs: { show: '表示する', list: '表示する', add: '加える', del: '消す', delete: '消す', get: '調べる', flush: 'すべて消す', replace: '置き換える' } },
       'neighbour neighbor neigh n': { sum: '近くのマシンの IP アドレスと MAC アドレスの対応', restWords: true, args: '操作? その他*', verbs: { show: '表示する', list: '表示する', flush: 'すべて消す', add: '加える', del: '消す', delete: '消す' } },
       'rule ru': { sum: '経路を選ぶ決まり', restWords: true, args: '操作? その他*', verbs: { show: '表示する', list: '表示する', add: '加える', del: '消す', delete: '消す' } },
-      netns: { sum: 'ネットワークの名前空間', restWords: true, args: '操作? その他*', verbs: { list: '表示する', add: '作る', delete: '消す', del: '消す', exec: '中でコマンドを実行する' } },
+      netns: { sum: 'ネットワークの名前空間', restWords: true, nest: (x) => (x.args[0] === 'exec' ? 2 : undefined), args: '操作? その他*', verbs: { list: '表示する', add: '作る', delete: '消す', del: '消す', exec: '中でコマンドを実行する' } },
       monitor: { sum: 'ネットワークの設定の変化', restWords: true, args: 'その他*', verbs: {}, base: '表示し続ける' },
     },
     say: (x) => {
       if (!x.sub) return null;
+      if (x.nested) return `ネットワークの名前空間 ${x.arg(1)} の中で、次のコマンドを実行する`;
       const v = x.sub.verbs[x.rawArg(0)];
       const rest = x.args.slice(v ? 1 : 0);
       // よく使う形は、口やアドレスを文に入れる

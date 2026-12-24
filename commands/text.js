@@ -58,6 +58,7 @@
   add('more', { cat: 'view', sum: 'ファイルの中身を、1 画面ずつ表示する', args: 'ファイル:path*', opts: '-d --silent | 案内を表示する\n-s --squeeze | 続いた空の行を 1 行にまとめる' });
 
   const COUNT = (first) => ({
+    numUnit: true,
     num: `${first} {v} 行を表示する（古い書き方。-n {v} と同じ）`,
   });
   add('head', {
@@ -76,7 +77,7 @@
       const n = x.raw('-n') || (x.num ? x.num : '10');
       const from = x.args.length ? `${x.join(x.args)} の` : `${x.input}受け取ったものの`;
       if (x.has('-c')) { const c = x.raw('-c') || ''; const unit = (v) => (/^\d+$/.test(v) ? `${v} バイト` : /^\d+[KMG]$/.test(v) ? `${v.slice(0, -1)} ${v.slice(-1)}iB` : x.val('-c')); return /^-/.test(c) ? `${from}最後の ${unit(c.slice(1))} を除いて、残りを表示する` : `${from}最初の ${unit(c)} を表示する`; }
-      return /^-/.test(n) ? `${from}最後の ${n.slice(1)} 行を除いて、残りを表示する` : `${from}最初の ${n} 行を表示する`;
+      return /^-/.test(n) ? `${from}最後の ${n.slice(1)} 行を除いて、残りを表示する` : `${from}最初の ${n} ${x.numUnit}を表示する`;
     },
   });
   add('tail', {
@@ -84,6 +85,9 @@
     sum: 'ファイルの最後の部分を表示する（指定しないと 10 行）',
     args: 'ファイル:path*',
     ...COUNT('最後の'),
+    // tail +5 のように、何行目からかを書く、古い書き方
+    plus: '{v} 行目から最後までを表示する（古い書き方。-n +{v} と同じ）',
+    plusFirst: true,
     opts: `
       * -f --follow [=方式]{name:名前で追いかける;descriptor:開いたファイルを追いかける} | ファイルに書き足された分をそのまま表示し続ける（Ctrl+C で終わる）
       * -n --lines =行数:tailnum | {v}表示する
@@ -99,8 +103,9 @@
     say: (x) => {
       const n = x.raw('-n') || (x.num ? x.num : '10');
       const from = x.args.length ? `${x.join(x.args)} の` : `${x.input}受け取ったものの`;
-      const what = x.has('-c') ? '最後の部分' : /^\+/.test(n) ? `${n.slice(1)} 行目から最後まで` : `最後の ${n.replace(/^-/, '')} 行`;
-      return `${from}${what}を表示する${x.has('-f', '-F') ? '。そのあとも、書き足された分を表示し続ける（Ctrl+C で終わる）' : ''}`;
+      const c = x.has('-c') && x.val('-c');
+      const what = c ? `${c}` : /^\+/.test(n) ? `${/\$/.test(n) ? `${x.code(n.slice(1))} ` : `${n.slice(1)} `}行目から最後までを` : `最後の ${n.replace(/^-/, '')} ${x.numUnit}を`;
+      return `${from}${what}${/[をに]$/.test(what) ? '' : 'の部分を'}表示する${x.has('-f', '-F') ? '。そのあとも、書き足された分を表示し続ける（Ctrl+C で終わる）' : ''}`;
     },
   });
   add('wc', {
@@ -189,7 +194,7 @@
       const pat = x.has('-e') ? x.vals('-e').join(' か ') : x.has('-f') ? `${x.val('-f')} に書いたパターン` : x.role('パターン')[0] || 'パターン';
       const files = x.role('調べるファイル');
       const from = files.length ? `${x.join(files)}${x.has('-r', '-R') ? ' の中のすべてのファイル' : ''} から` : x.has('-r', '-R') ? '今いるディレクトリの中のすべてのファイルから' : `${x.input}受け取ったものから`;
-      const cond = `${pat} ${x.has('-F') ? 'という文字がある' : 'に合う'}`;
+      const cond = `${pat} ${x.has('-F') ? (x.has('-x') ? 'と同じ' : 'という文字がある') : x.has('-x') ? 'に全体が合う' : 'に合う'}`;
       const cs = x.has('-i') ? '（大文字と小文字は区別しない）' : '';
       const w = x.has('-e', '-f', '-F', '-P', '-w', '-x') || x.rawArg(0) === undefined || x.texts[0].dynamic ? '' : x.rawArg(0);
       const easy = grepLines(w, x.has('-E') || x.name === 'egrep', x.code);
@@ -198,7 +203,7 @@
       if (x.has('-l')) return `${from}、${line}があるファイルを探し、名前を表示する`;
       if (x.has('-L')) return `${from}、${line}がないファイルを探し、名前を表示する`;
       if (x.has('-c')) return `${from}、${line}を数えて表示する`;
-      if (x.has('-o')) return `${from}、${pat} に合う部分${cs}だけを取り出す`;
+      if (x.has('-o')) return `${from}、${pat} ${x.has('-F') ? 'と同じ' : 'に合う'}部分${cs}だけを取り出す`;
       const around = x.val('-C') ? `前後 ${x.val('-C')} 行も` : [x.val('-B') && `前の ${x.val('-B')} 行も`, x.val('-A') && `あとの ${x.val('-A')} 行も`].filter(Boolean).join('、');
       return `${from}、${line}を選んで${x.has('-n') ? '、行番号付きで' : ''}表示する${around ? `（${around}）` : ''}`;
     },
@@ -561,7 +566,7 @@
       return `${files.length ? x.join(files) : `${x.input}受け取ったもの`} の JSON ${x.texts[0] && /^(['"]?)\.\1$/.test(x.texts[0].text) && !x.has('-f') ? `を${x.has('-c') ? ' 1 行に縮めて' : '読みやすく整えて'}表示する` : `から、${x.role('フィルター')[0] || 'フィルター'} の結果を取り出す`}`;
     },
   });
-  add('printf', { cat: 'shell', sum: '形を決めて文字を表示する（最後に改行は付かない）', args: '形 値*', raw: true, opts: '-v =変数 | （bash の機能）表示する代わりに、変数 {v} に入れる', say: (x) => (x.has('-v') ? `${x.args.length > 1 ? `${x.join(x.args.slice(1))} を ${x.arg(0)} の形にした文字` : `文字 ${x.arg(0) || ''} `}を、変数 ${x.val('-v')} に入れる` : '') || `${x.arg(0) || '文字'} の形で${x.args.length > 1 ? `、${x.join(x.args.slice(1))} を` : ''}表示する` });
+  add('printf', { cat: 'shell', sum: '形を決めて文字を表示する（最後に改行は付かない）', args: '形 値*', raw: true, style: 'posix', opts: '-v =変数 | （bash の機能）表示する代わりに、変数 {v} に入れる', say: (x) => (x.has('-v') ? `${x.args.length > 1 ? `${x.join(x.args.slice(1))} を ${x.arg(0)} の形にした文字` : `文字 ${x.arg(0) || ''} `}を、変数 ${x.val('-v')} に入れる` : '') || (x.args.length === 1 && !/%|\$/.test(x.rawArg(0)) ? `${x.arg(0)} を表示する` : `${x.arg(0) || '文字'} の形で${x.args.length > 1 ? `、${x.join(x.args.slice(1))} を` : ''}表示する`) });
   add('echo', {
     cat: 'shell',
     sum: '文字を表示する',
@@ -601,7 +606,7 @@
   add('numfmt', { cat: 'text', sum: '数を見やすい単位（K や M）に変える。または、単位の付いた数を元に戻す', args: '数*', say: (x) => { const n = x.args.length ? `数 ${x.join(x.args)} ` : '受け取った数'; const up = x.has('--to') && x.raw('--to') !== 'none'; const from = x.has('--from') && x.raw('--from') !== 'none'; return up && !from ? `${n}を、見やすい単位（K や M）の付いた数に変える` : from && !up ? `${n}を、単位の付かない数に戻す` : up ? `${n}の単位を変える` : null; }, opts: '* --to =形{iec:1024 で上がる単位;si:1000 で上がる単位;iec-i:Ki や Mi の単位;none:単位なし} | {v}に変える\n* --from =形{iec:1024 で上がる単位;si:1000 で上がる単位;iec-i:Ki や Mi の単位;auto:自動;none:単位なし} | 元の数を{v}として読む\n* --field =列 | {v} 列目を変える\n-d --delimiter =文字 | 列を {v} で区切る\n--grouping | 3 桁ごとに区切る\n--suffix =文字 | 数のあとに {v} を付ける' });
   add('envsubst', { cat: 'text', sum: '文章の中の $変数 を環境変数の値に置き換えて出力する', args: '対象の変数?', opts: '-v --variables | 置き換えずに、変数の名前だけを表示する' });
   add('xmllint', { cat: 'text', longNames: true, sum: 'XML の書き方の誤りを調べる。整えたり、値を取り出したりもする', args: 'ファイル:path*', opts: '* --format | 字下げを付けて、読みやすく整える\n* --noout | 結果の XML を表示しない（誤りだけを調べるとき）\n* --xpath =式 | {v} に合う部分を取り出す\n* --html | HTML として読む\n--schema =ファイル:path | XML スキーマ {v} に合うかを調べる\n--dtdvalid =場所 | DTD {v} に合うかを調べる\n--output =ファイル:path | 結果を {v} に書き込む\n--encode =文字コード | 結果の文字コードを {v} にする\n--recover | 誤りがあっても、読める所を出力する', say: (x) => { const f = x.args.length ? x.join(x.args) : '受け取った XML'; if (x.has('--xpath')) return `${f} から ${x.val('--xpath')} に合う部分を取り出す`; if (x.has('--schema')) return `${f} が XML スキーマ ${x.val('--schema')} に合うかを調べる`; if (x.has('--format')) return `${f} を、字下げを付けて読みやすく整える`; return x.has('--noout') ? `${f} の書き方に誤りがないかを調べる` : null; } });
-  add('parallel', { cat: 'text', noman: true, style: 'posix', sum: '受け取った行ごとに、コマンドを同時にいくつも動かす', args: 'コマンド*', opts: '* -j --jobs =数 | 同時に {v} 個まで動かす\n* -0 --null | 入力を NUL 文字で区切る（find -print0 と一緒に使う）\n* --dry-run | 実行せずに、動かすコマンドを表示する\n* --bar | 進み具合を表示する\n-k --keep-order | 結果を入力の順に出す\n-n --max-args =数:num | 1 回に {v} 個ずつ渡す\n--halt =条件 | 失敗したときの止め方を {v} にする' });
+  add('parallel', { cat: 'text', noman: true, style: 'posix', nest: (x) => (x.has('--dry-run') ? undefined : 0), nestString: true, nestUntil: /^:::/, nestNote: '受け取ったものの名前は {} の所（なければ最後）に入る', say: (x) => (x.has('--dry-run') ? `受け取ったものごとに動かすコマンドを、表示するだけにする（実行はしない）` : x.nested && x.texts.length === 0 && x.fixed.length ? `${x.join(x.fixed)} を 1 つずつ使って、次のコマンドを同時にいくつも実行する` : null), sum: '受け取った行ごとに、コマンドを同時にいくつも動かす', args: '実行するコマンド:cmd', opts: '* -j --jobs =数 | 同時に {v} 個まで動かす\n* -0 --null | 入力を NUL 文字で区切る（find -print0 と一緒に使う）\n* --dry-run | 実行せずに、動かすコマンドを表示する\n* --bar | 進み具合を表示する\n-k --keep-order | 結果を入力の順に出す\n-n --max-args =数:num | 1 回に {v} 個ずつ渡す\n--halt =条件 | 失敗したときの止め方を {v} にする' });
   add('pv', { cat: 'text', sum: 'パイプを流れるデータの量と速さを表示する', args: 'ファイル:path*', opts: '* -s --size =大きさ | 全体の大きさを {v} として、残りの割合を出す\n* -L --rate-limit =速さ | 速さを 1 秒に {v} までにする\n-p --progress | 進み具合の棒を表示する\n-t --timer | かかった時間を表示する\n-e --eta | 終わるまでの見込みを表示する\n-r --rate | 今の速さを表示する\n-b --bytes | 流れた量を表示する\n-l --line-mode | バイトではなく行で数える\n-N --name =名前 | 表示の始めに {v} を付ける' });
   add('sdiff', { cat: 'text', sum: '2 つのファイルを左右に並べて、違いを見る', args: 'ファイル1:path ファイル2:path', opts: '* -s --suppress-common-lines | 同じ行を表示しない\n* -w --width =幅:num | 幅を {v} 文字にする\n-b --ignore-space-change | 空白の数の違いを無視する\n-i --ignore-case | 大文字と小文字の違いを無視する\n-o --output =ファイル:path | 選びながら 1 つにまとめて、{v} に書き込む' });
   add('diff3', { cat: 'text', sum: '3 つのファイルを比べる', args: '自分の:path 元の:path 相手の:path', opts: '* -m --merge | 1 つにまとめて出力する\n-e --ed | まとめるための ed の命令を出力する\n-A --show-all | ぶつかった所に印を付けて、すべての違いを出力する\n-L --label =名前 | 印に使うファイルの名前を {v} にする' });

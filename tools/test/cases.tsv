@@ -1,0 +1,200 @@
+tail +5 file	read	`file` の 5 行目から最後までを表示する
+tail +$skip "$i"	read	`"$i"` の `$skip` 行目から最後までを表示する
+tail -1c "$L_KEYS"	read	`"$L_KEYS"` の最後の 1 バイトを表示する
+tail -5lf a.log	read	`a.log` の最後の 5 行を表示する
+tail -c 500000 a	read	`a` の最後の 500000 バイトを表示する
+tail -c +10 a	read	`a` の 10 バイト目から最後までを表示する
+head -c5 a	read	`a` の最初の 5 バイトを表示する
+head -3c a	read	`a` の最初の 3 バイトを表示する
+mkdir --parent a/b	change	ディレクトリ `a/b` を、途中のディレクトリも含めて作る
+mkdir --par a/b	change	ディレクトリ `a/b` を、途中のディレクトリも含めて作る
+grep --colo foo a	read	`a` から、`foo` に合う行を選んで表示する
+grep --ignore foo a	read	`a` から、`foo` に合う行（大文字と小文字は区別しない）を選んで表示する
+grep -Fx foo a	read	`a` から、`foo` と同じ行を選んで表示する
+grep -x foo a	read	`a` から、`foo` に全体が合う行を選んで表示する
+grep -Fxo foo a	read	`a` から、`foo` と同じ部分だけを取り出す
+grep -Fxv foo a	read	`a` から、`foo` と同じ行以外を選んで表示する
+kill -n 0 $pid	read	プロセス `$pid` が動いているかを確かめる（シグナルは送らない）
+kill -n 9 $pid	change	プロセス `$pid` に、KILL シグナル（強制的に終わらせる。相手は後始末ができない）を送る
+kill -$(expr $res % 128) $$	change	プロセス `$$` に、`$(expr $res % 128)` のシグナルを送る
+kill -"$sig" 123	change	プロセス `123` に、`"$sig"` のシグナルを送る
+bash +e "$FILE" a	maybe	スクリプト `"$FILE"` を実行する
+bash +o pipefail x.sh	maybe	スクリプト `x.sh` を実行する
+find -O3 "$p" -name a	read	`"$p"` の中から、名前が `a` に合うものを探して、名前を表示する
+find -O2 -D tree . -name a	read	`.` の中から、名前が `a` に合うものを探して、名前を表示する
+find -L . -uid 0 -gid 5	read	`.` の中から、所有者の番号が `0` のもので、グループの番号が `5` のものを探して、名前を表示する
+find . -fprint0 x	change	`.` の中から、すべてのものを探して、名前を `x` に書き込む
+printf '%s\n' '/fake' '- a'	read	`%s\n` の形で、`/fake`、`- a` を表示する
+printf 'hello\n'	read	`hello\n` を表示する
+printf "$fmt"	read	`"$fmt"` の形で表示する
+printf -v a '%s' x	read	`x` を `%s` の形にした文字を、変数 `a` に入れる
+git ${repo:+-C "$repo"} status	maybe	変更したファイルと、次のコミットに入るものを表示する
+less +F a	read	`a` の中身を、1 画面ずつ見る。書き足された分も表示し続ける（Ctrl+C で止めて、q で終わる）
+git apply --check a.patch	read	パッチ `a.patch` を当てられるかを調べる（ファイルは変えない）
+git apply a.patch	change	パッチ `a.patch` を、作業中のファイルに当てる
+git apply -R --cached	change	受け取ったパッチを、次のコミットに入れるものにだけ逆向きに当てる
+git am --abort	change	やめて、元に戻す
+git am *.patch	change	メールの形のパッチ `*.patch` を当てて、コミットする
+git format-patch -3	change	新しい順に 3 個のコミットを、メールの形のパッチのファイルにする
+git format-patch origin/main..HEAD -o out	change	`origin/main..HEAD` の範囲のコミットを 1 つずつ、メールの形のパッチのファイルにする（`out` の中に作る）
+git format-patch -1 --stdout	read	新しい順に 1 個のコミットを、メールの形のパッチにして、標準出力に出す
+git gc --prune=now	change	リポジトリの中を整理して、小さくする（どこからも使われていない、`now` より古いものを消す）
+git fsck --full	read	リポジトリの中が壊れていないかを調べる（まとめたものの中も、すべて調べる）
+git mergetool	change	ぶつかった所を、合流のための道具を開いて直す
+git cherry -v origin/main	read	まだ相手のブランチに入っていないコミットを調べる（対象は `origin/main`。コミットの説明も表示する）
+git notes add -m x	change	コミットにメモを付ける
+git notes show	read	コミットに付けたメモを表示する
+git sparse-checkout set src docs	change	作業する場所に、`src`、`docs` だけを出す
+git filter-branch --tree-filter 'rm -f a' HEAD	change	ブランチの履歴のすべてのコミットを、コマンドを動かしながら作り直す（ファイルを `rm -f a` で変える）
+git bundle create a.bundle --all	change	履歴を `a.bundle` にまとめる
+git update-ref -d refs/x	change	`refs/x` を消す
+git update-ref refs/heads/a HEAD	change	`refs/heads/a` が指すコミットを `HEAD` に変える
+git commit-tree abc -m x	change	ファイルの一覧（ツリー）から、コミットを直接作る（スクリプト向け）（対象は `abc`。説明を `x` にする）
+git merge-file -p a b c	read	`a` に、`b` から `c` への変更を合わせる（1 つ目のファイルは変えずに、標準出力に出す）
+git merge-file a b c	change	`a` に、`b` から `c` への変更を合わせる
+git lfs track '*.psd'	change	`*.psd` に合うファイルを、Git LFS で管理する
+git lfs track	read	Git LFS で管理しているパターンの一覧を表示する
+git help commit	read	git の `commit` の使い方を表示する
+git rerere clear	change	直している途中の記録を捨てる
+openssl enc -aes-256-cbc -pbkdf2 -in a -out a.enc	change	`a` を暗号化して、`a.enc` に書き込む
+openssl enc -d -aes-256-cbc -in a.enc	read	暗号化した `a.enc` を元に戻して出力する
+openssl enc -base64 -in a	read	`a` を Base64 の文字にして出力する
+openssl dgst -sha256 a	read	`a` のハッシュ値（中身が同じかを確かめるための値）を表示する（SHA-256 で計算する）
+openssl sha256 a	read	`a` のハッシュ値（中身が同じかを確かめるための値）を表示する
+openssl dgst -sha256 -sign k.pem -out s a	change	`a` の電子署名を、秘密鍵 `k.pem` で作り、`s` に書き込む
+openssl pkcs12 -export -in c.pem -inkey k.pem -out a.p12	change	証明書 `c.pem` と秘密鍵 `k.pem` を 1 つにまとめたファイル `a.p12` を作る
+openssl pkcs12 -in a.p12 -nokeys -out c.pem	change	`a.p12` から、証明書を取り出して、`c.pem` に書き込む
+openssl rsa -in k.pem -pubout -out p.pem	change	秘密鍵 `k.pem` から公開鍵を取り出して、`p.pem` に書き込む
+openssl rsa -in k.pem -noout -text	read	鍵 `k.pem` の中身を表示する
+openssl rsa -in k.pem -check	read	鍵 `k.pem` がおかしくないかを調べる
+openssl ec -in k.pem -text -noout	read	鍵 `k.pem` の中身を表示する
+openssl genpkey -algorithm RSA -out k.pem	change	`RSA` の秘密鍵を作り、`k.pem` に書き込む
+openssl ecparam -name prime256v1 -genkey -noout -out k.pem	change	`prime256v1` の秘密鍵を作り、`k.pem` に書き込む
+openssl ecparam -list_curves	read	使える楕円曲線の一覧を表示する
+openssl pkcs8 -topk8 -nocrypt -in a -out b	change	秘密鍵 `a` の形を変えて、`b` に書き込む
+openssl verify -CAfile ca.pem c.pem	read	証明書 `c.pem` が、信頼できる認証局から出たものかを確かめる（`ca.pem` の認証局で確かめる）
+openssl passwd -6 x	read	パスワード `x` を、保存に使うハッシュ値に変えて表示する（SHA-512 の方式を使う）
+openssl crl -in a -text -noout	read	証明書を取り消した一覧（CRL）の中身を表示する（`a` から読む。中身を読める形で表示する）
+openssl ciphers -v HIGH	read	`HIGH` に当てはまる暗号の組み合わせの一覧を表示する
+openssl dhparam -out d.pem 2048	change	鍵の交換（DH）に使う、`2048` ビットの数を作る（`d.pem` に書き込む）
+openssl rehash .	change	`.` の中の証明書に、探すときに使う名前のリンクを作り直す
+npm install -g	change	今いるディレクトリのパッケージを、マシン全体に入れる
+npm link	change	手元で作っているパッケージを、ほかから使えるようにつなげる
+npm link a	change	手元のパッケージ `a` を、今のプロジェクトで使えるようにつなげる
+npm exec cowsay hi	maybe	パッケージのコマンド `cowsay` を動かす（なければ取ってくる）
+npm publish --access public	change	今いるディレクトリのパッケージを、だれでも使えるように公開する（使える人をだれでも（`public`）にする）
+npm version patch	change	package.json の版の、3 つ目の数を 1 つ上げる
+npm version	read	Node.js や npm などの版を表示する
+npm config set registry https://a	change	npm の設定 `registry` を `https://a` にする
+npm config get registry	read	npm の設定 `registry` の値を表示する
+npm config list	read	npm の設定の一覧を表示する
+npm cache clean --force	change	npm が取ってきて残しているファイルをすべて消す
+npm prune --production	change	package.json に書いていないパッケージを消す（開発のときだけ使うものも消す）
+npm why a	read	パッケージ `a` が、どうして入っているのかを表示する
+npm root -g	read	パッケージが入る場所（node_modules）を表示する（マシン全体に入れたときの場所を表示する）
+npm login	change	npm の公開先にログインする
+systemctl list-unit-files 'snap.*' 'a'	read	入っているサービスなどの設定ファイルと、自動で起動するかの一覧のうち、`snap.*`、`a` に合うものを表示する
+systemctl list-timers --all	read	タイマーの一覧を、次に動く順に表示する
+systemctl list-timers 'a*'	read	タイマーの一覧のうち、`a*` に合うものを、次に動く順に表示する
+systemctl show -p Where a	read	サービス `a` の項目 `Where` を表示する
+systemctl show --value -p A,B a	read	サービス `a` の項目 `A,B` の値だけを表示する
+systemctl kill -s HUP a	change	サービス `a` のプロセスに、HUP シグナル（つながりが切れたことを知らせる。設定を読み直させるのにもよく使う）を送る
+systemctl is-system-running	read	マシンの起動が終わって、正しく動いているかを調べる
+systemctl help sshd	read	サービス `sshd` のマニュアルを表示する
+systemctl reenable a	change	サービス `a` を、自動で起動する設定を、いったん外してから付け直す
+systemctl try-reload-or-restart a	change	サービス `a` を、動いているときだけ、設定を読み直させるか、起動し直す
+systemctl preset a	change	サービス `a` を、自動で起動するかを、はじめに決めてあった設定に戻す
+systemctl set-property a MemoryMax=1G	change	サービス `a` の設定を `MemoryMax=1G` に変える
+systemd-analyze dump	read	サービスなどの状態を、すべて詳しく表示する
+systemd-analyze plot	read	起動のときに、何がいつ動いたかを図（SVG）で出力する
+resolvectl domain eth0 a.com	change	`eth0` で、短い名前に補うドメインを `a.com` にする
+resolvectl llmnr eth0 yes	change	近くのマシンの名前を LLMNR で調べるかを変える（対象は `eth0`、`yes`）
+resolvectl llmnr	read	近くのマシンの名前を LLMNR で調べるかを表示する
+resolvectl revert eth0	change	`eth0` の DNS の設定を、はじめの状態に戻す
+ls >&file.txt	change	今いるディレクトリの一覧を表示する。出力とエラーは `file.txt` に書き込む
+cat image.iso >&/dev/sda	change	`image.iso` の中身を出力する。出力とエラーは `/dev/sda` に書き込む
+ls >&2	read	今いるディレクトリの一覧を表示する。エラーの出力に出す
+ls >&$fd	read	今いるディレクトリの一覧を表示する。出力は `$fd` の番号の所に出す
+env -S 'rm x'	change	環境変数を変えて、次のコマンドを実行する
+env -S 'A=1 rm x' y	change	環境変数を変えて、次のコマンドを実行する
+dc -e '!rm x'	maybe	数を先に書く順番（逆ポーランド記法）で計算する（式 `!rm x` を計算する）
+dc -e '2 3 + p'	read	数を先に書く順番（逆ポーランド記法）で計算する（式 `2 3 + p` を計算する）
+m4 file.m4	maybe	`file.m4` の中のマクロを置き換えて出力する
+lpc stop all	change	プリンターのすべての印刷を止める
+lpc status	read	プリンターの状態を表示する
+lpc clean x	change	プリンター `x` で待っている印刷をすべて取り消す
+zstd --rm -o /dev/null file.txt	change	`file.txt` を zstd で圧縮して、`/dev/null` に書き込む（終わったら、元のファイルを消す）
+unzstd --rm -c a.zst	read	`a.zst` を zstd で展開して、標準出力に出す
+zstd -c --rm a	read	`a` を zstd で圧縮して、標準出力に出す
+command -v rm	read	コマンド `rm` の場所などを表示する（実行はしない。あるかを調べるのに使う）
+command -V rm x	read	コマンド `rm`、`x` の場所などを表示する（実行はしない。あるかを調べるのに使う）
+sudo -l rm x	read	コマンド `rm x` を、sudo で実行することが許されているかを調べる（実行はしない）
+sudo -l	read	自分が sudo で実行できるコマンドの一覧を表示する
+rm --help	read	`rm` の使い方を表示する
+rm -rf / --help	read	`rm` の使い方を表示する
+mke2fs -n /dev/sda1	read	`/dev/sda1` に ext2 のファイルシステムを作るとどうなるかを、実際にはせずに調べる
+lvreduce -t -L 1G vg/a	read	領域 `vg/a` を `1G` まで小さくするとどうなるかを、実際にはせずに調べる
+hwclock --test -w	read	マシンの時計を、OS の時計に合わせるとどうなるかを、実際にはせずに調べる
+ifup -a -n	read	ネットワークの口を、設定のファイルに合わせて使えるようにするとどうなるかを、実際にはせずに調べる
+udevadm trigger -n	read	つながっている機器について、もう一度知らせを出して、規則を当て直すとどうなるかを、実際にはせずに調べる
+quotaon -p -a	read	変えずに、今の状態を表示する
+tar -I 'gzip -9' -cf a.tar.gz dir	change	`dir` を `a.tar.gz` にまとめる（`gzip -9` で圧縮する）
+adduser --group foo	change	グループ `foo` を作る
+deluser --group foo	change	グループ `foo` を消す
+eject -t	change	CD などのトレイを閉じる
+systemd-escape -u 'a-b'	read	systemd のサービスの名前に使う形にした `a-b` を、元の文字に戻す
+sg docker -c "id -u"	read	グループ `docker` として、次のコマンドを実行する
+sg - docker	maybe	グループ `docker` として、シェルを開く（ログインし直したときと同じ環境にする）
+tc -json qdisc show	read	送る順番の決まりを表示する
+bridge -json link show	read	ブリッジのつないでいる口を表示する
+bridge -netns ns1 link	read	ブリッジのつないでいる口を表示する
+command -v ls	read	コマンド `ls` の場所などを表示する（実行はしない。あるかを調べるのに使う）
+eval 'rm x'	change	文字をつなげて、次のコマンドとして実行する
+eval "$(ssh-agent)"	change	次のコマンドの出力を、コマンドとして実行する
+eval rm x	change	文字をつなげて、次のコマンドとして実行する
+eval "$cmd"	maybe	`"$cmd"` の文字をコマンドとして実行する
+eval "echo $x"	maybe	文字をつなげて、次のコマンドとして実行する
+eval "rm $x"	change	文字をつなげて、次のコマンドとして実行する
+parallel rm ::: a b	change	`a`、`b` を 1 つずつ使って、次のコマンドを同時にいくつも実行する
+ls | parallel gzip {}	change	今いるディレクトリの一覧を表示する | 受け取った行ごとに、コマンドを同時にいくつも動かす
+parallel 'gzip {} && ls' ::: *.log	change	`*.log` を 1 つずつ使って、次のコマンドを同時にいくつも実行する
+parallel --dry-run rm ::: a	read	受け取ったものごとに動かすコマンドを、表示するだけにする（実行はしない）
+runuser -u www -- rm x	change	ユーザー `www` として、次のコマンドを実行する
+runuser -l www -c 'rm x'	change	ユーザー `www` として、次のコマンドを実行する
+taskset -c 0 rm x	change	CPU `0` だけを使って、次のコマンドを実行する
+taskset -p 123	read	番号が `123` のプロセスが使える CPU を表示する
+chrt -f 50 rm x	change	リアルタイムの優先度を `50` にして、次のコマンドを実行する
+chrt -p 123	read	番号が `123` のプロセスの、リアルタイムの優先度を表示する
+ip netns exec ns1 rm x	change	ネットワークの名前空間 `ns1` の中で、次のコマンドを実行する
+ip netns list	read	ネットワークの名前空間を表示する
+ip netns add a	change	ネットワークの名前空間 `a` を作る
+runcon -t httpd_t id -u	read	SELinux のラベルを変えて、コマンドを実行する（種類を `httpd_t` にする）
+runcon a:b:c rm x	change	SELinux のラベルを変えて、コマンドを実行する
+su -c'rm x'	change	root に切り替えて、`rm x` を実行する
+sudo -e /etc/hosts	change	管理者（root）として、`/etc/hosts` をエディターで編集する
+zstd -c a	read	`a` を zstd で圧縮して、標準出力に出す
+zstd -d a.zst -o b	change	`a.zst` を zstd で展開して、`b` に書き込む
+zstd a	change	`a` を zstd で圧縮して、名前の最後に .zst を付けたファイルにする（元のファイルは残す）
+zstd --rm a	change	`a` を zstd で圧縮して、名前の最後に .zst を付けたファイルにする（元のファイルは残らない）
+zstd -t a	read	`a` が壊れていないか調べる
+zstd -l a	read	`a` の大きさと圧縮率を表示する
+unzstd a.zst	change	`a.zst` を展開して、元のファイルに戻す（圧縮したファイルも残す）
+unlzma -c a.lzma	read	`a.lzma` を lzma で展開して、標準出力に出す
+lzma -d a.lzma	change	`a.lzma` を展開して、元のファイルに戻す（圧縮したファイルは残らない）
+uncompress -c a.Z	read	`a.Z` を古い方式（.Z）で展開して、標準出力に出す
+compress -c a	read	`a` を古い方式（.Z）で圧縮して、標準出力に出す
+compress a	change	`a` を古い方式（.Z）で圧縮して、名前の最後に .Z を付けたファイルにする（元のファイルは残らない）
+tar -Zcf a.tar.Z d	change	`d` を `a.tar.Z` にまとめる（古い方式（.Z）で圧縮する）
+adduser --system --group foo	change	システム用のユーザー `foo` と、同じ名前のグループを作る
+adduser foo sudo	change	ユーザー `foo` を、グループ `sudo` に加える
+deluser foo sudo	change	ユーザー `foo` を、グループ `sudo` から外す
+eject -n	read	CD や USB などの機器を取り出すとどうなるかを、実際にはせずに調べる
+eject /dev/sr0	change	`/dev/sr0` を取り出す
+git add -n .	read	今いるディレクトリの中の、すべての変更を次のコミットに入れるとどうなるかを、実際にはせずに調べる
+npm install --dry-run a	read	パッケージ `a` を入れるとどうなるかを、実際にはせずに調べる
+ssh-copy-id -n h	read	公開鍵を `h` に登録するとどうなるかを、実際にはせずに調べる
+mkfs.ext4 -n /dev/sda1	read	ディスク `/dev/sda1` に ext4 のファイルシステムを作るとどうなるかを、実際にはせずに調べる
+e2fsck -n /dev/sda1	read	直さずに、誤りがないかを調べる（対象は `/dev/sda1`）
+mount.nfs -f a:/ /b	read	`a:/` を `/b` につなげるとどうなるかを、実際にはせずに調べる
+dc -e '2 3 !<a p'	read	数を先に書く順番（逆ポーランド記法）で計算する（式 `2 3 !<a p` を計算する）
+runuser www	maybe	ユーザー `www` として、シェルを開く

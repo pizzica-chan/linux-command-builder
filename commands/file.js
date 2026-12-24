@@ -526,6 +526,14 @@
       -H | 引数に書いたシンボリックリンクだけ、先をたどる
       -L | シンボリックリンクの先をたどる
       -P | シンボリックリンクの先をたどらない（はじめからこの動き）
+      -O | 条件を調べる順番の工夫のしかたを決める（場所より前に書く。見つかるものは変わらない）
+      -D =種類 | find の動きを調べるための情報 {v} を表示する（場所より前に書く）
+      -uid =番号:num | 所有者の番号が {v} のもの
+      -gid =番号:num | グループの番号が {v} のもの
+      -xtype =種類{f:普通のファイル;d:ディレクトリ;l:先のないシンボリックリンク} | シンボリックリンクの先まで見たときの種類が {v} のもの
+      -fls =ファイル:path | 見つけたものを ls -dils の形で {v} に書き込む
+      -fprint0 =ファイル:path | 見つけたものの名前を、ヌル文字で区切って {v} に書き込む
+      -used =日数:days | 属性を変えてから、読むまでの日数が {v}
       -lname =パターン:pattern | リンク先が {v} に合うシンボリックリンク
       -ilname =パターン:pattern | リンク先が {v} に合うシンボリックリンク（大文字と小文字を区別しない）
       -context =パターン:pattern | SELinux の情報が {v} に合うもの
@@ -588,6 +596,8 @@
       * -p --preserve-permissions --same-permissions | 権限を記録されているとおりに戻す
       * --strip-components =段数:num | 取り出すとき、名前の先頭から {v} 段のディレクトリを除く
       --zstd | zstd（.zst）で圧縮や展開をする
+      --lzma | lzma（.lzma）で圧縮や展開をする
+      -Z --compress --uncompress | 古い方式（.Z）で圧縮や展開をする
       -r --append | アーカイブの最後に加える（圧縮したアーカイブには使えない）
       -u --update | アーカイブの中のものより新しいファイルだけを加える
       -d --diff --compare | アーカイブと、今あるファイルの違いを調べる
@@ -620,7 +630,7 @@
     `,
     say: (x) => {
       const f = x.raw('-f') === '-' ? '標準入力から受け取ったアーカイブ' : x.val('-f') || (x.has('-c') ? '標準出力' : '標準入力のアーカイブ');
-      const zip = x.has('-z') ? 'gzip で' : x.has('-j') ? 'bzip2 で' : x.has('-J') ? 'xz で' : x.has('--zstd') ? 'zstd で' : x.has('-a') ? 'ファイル名に合わせた方式で' : '';
+      const zip = x.has('-I') ? `${x.val('-I')} で` : x.has('--lzma') ? 'lzma で' : x.has('-Z') ? '古い方式（.Z）で' : x.has('-z') ? 'gzip で' : x.has('-j') ? 'bzip2 で' : x.has('-J') ? 'xz で' : x.has('--zstd') ? 'zstd で' : x.has('-a') ? 'ファイル名に合わせた方式で' : '';
       const dir = x.val('-C');
       if (x.has('-c')) return `${dir ? `${dir} に移ってから、` : ''}${x.join(x.args) || 'ファイル'} を ${x.raw('-f') === '-' || !x.has('-f') ? '1 つにまとめて、標準出力に出す' : `${f} にまとめる`}${zip ? `（${zip}圧縮する）` : '（圧縮はしない）'}`;
       if (x.has('-x')) return `${f} の中身${x.args.length ? `のうち ${x.join(x.args)}` : ''} を${dir || '今いるディレクトリ'} に${x.has('--strip-components') ? `、名前の先頭のディレクトリを ${x.val('--strip-components')} 段除いて` : ''}取り出す（同じ名前のファイルは${x.has('-k', '--skip-old-files') ? '上書きしない' : x.has('--keep-newer-files') ? '、古いものだけ置き換える' : '置き換える'}）`;
@@ -653,15 +663,18 @@
       -q --quiet | 警告を表示しない
       -S --suffix =終わり | 圧縮したファイルの名前の終わりを {v} にする
   `;
-  const zipSay = (ext, tool, always) => (x) => {
-    const keep = x.has('-k') ? '（元のファイルは残す）' : '（元のファイルは残らない）';
+  // always は、いつも展開するもの。keeps は、--rm を付けないと元のファイルが残るもの
+  const zipSay = (/** @type {string} */ ext, /** @type {string} */ tool, always = false, keeps = false) => (/** @type {any} */ x) => {
+    const keep = x.has('-k') || keeps && !x.has('--rm') ? '（元のファイルは残す）' : '（元のファイルは残らない）';
     const what = x.join(x.args) || (x.stdin ? '前のコマンドの出力' : '標準入力');
     if (x.has('-l')) return `${what} の大きさと圧縮率を表示する`;
     if (x.has('-t')) return `${what} が壊れていないか調べる`;
     const un = always || x.has('-d');
-    if (x.has('-c') || !x.args.length) return `${what} を ${tool} で${un ? '展開' : '圧縮'}して、標準出力に出す`;
-    return un ? `${what} を展開して、元のファイルに戻す${x.has('-k') ? '（圧縮したファイルも残す）' : '（圧縮したファイルは残らない）'}` : `${what} を ${tool} で圧縮して、名前の最後に ${ext} を付けたファイルにする${keep}`;
+    if (x.has('-o') && x.raw('-o') !== '-') return `${what} を ${tool} で${un ? '展開' : '圧縮'}して、${x.val('-o')} に書き込む${x.has('--rm') ? '（終わったら、元のファイルを消す）' : ''}`;
+    if (x.raw('-o') === '-' || x.has('-c') || !x.args.length) return `${what} を ${tool} で${un ? '展開' : '圧縮'}して、標準出力に出す`;
+    return un ? `${what} を展開して、元のファイルに戻す${x.has('-k') || keeps && !x.has('--rm') ? '（圧縮したファイルも残す）' : '（圧縮したファイルは残らない）'}` : `${what} を ${tool} で圧縮して、名前の最後に ${ext} を付けたファイルにする${keep}`;
   };
+  root.CommandDict.zipSay = zipSay;
   add('gzip', { also: '-r -k', cat: 'archive', sum: 'ファイルを gzip（.gz）で圧縮する', args: 'ファイル:path*', opts: GZ, say: zipSay('.gz', 'gzip') });
   add('gunzip', { cat: 'archive', sum: 'gzip（.gz）で圧縮したファイルを元に戻す', args: 'ファイル:path*', opts: GZ, man: 'gzip', say: zipSay('.gz', 'gzip', true) });
   add('zcat', { cat: 'view', sum: 'gzip（.gz）で圧縮したファイルの中身を、展開して表示する', args: 'ファイル:path*', opts: '-f --force | 圧縮していないファイルもそのまま表示する', man: 'gzip' });
@@ -772,7 +785,7 @@
       return `${z} の中身${some.length ? `のうち ${x.join(some)}` : ''} を${x.val('-d') || '今いるディレクトリ'} に取り出す${x.has('-o') ? '（同じ名前のファイルは、確認せずに置き換える）' : x.has('-n') ? '（同じ名前のファイルは置き換えない）' : ''}`;
     },
   });
-  add('zstd', { modes: '-d -t -l',
+  add('zstd', { also: '-r', say: zipSay('.zst', 'zstd', false, true),
     cat: 'archive',
     sum: 'ファイルを zstd（.zst）で圧縮する',
     args: 'ファイル:path*',
@@ -781,7 +794,7 @@
       * -c --stdout | 結果をファイルではなく標準出力に出す
       * -o =ファイル:path | 結果を {v} に書き込む
       * -T =数:num | {v} 個のスレッドで処理する（0 なら、CPU の数に合わせる）
-      * --rm | 終わったあとで、元のファイルを消す
+      * --rm | 終わったあとで、元のファイルを消す（標準出力に出すときは消さない）
       -f --force | 同じ名前のファイルがあっても、上書きする
       -k --keep | 元のファイルを残す（はじめからこの動き）
       -r | ディレクトリの中のファイルもすべてたどって処理する
