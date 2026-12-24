@@ -737,7 +737,7 @@
       dup >= 0 || has('&>') || has('2>') ? null : add('2>&1', null, 'エラーも同じ所に出す（2>&1）'),
       has('2>') || dup >= 0 || has('&>') ? null : add('2>', '/dev/null', 'エラーを捨てる（2>）')),
     h('h3', { text: '次につなぐ' }),
-    B.inCondition(now.asts, c) ? h('p', { class: 'hint', text: 'if や while の条件の中です。つないだコマンドも条件の一部になります。' }) : null,
+    B.inCondition(now.asts, c) ? h('p', { class: 'hint', text: 'if や while の条件の中です。つないだコマンドも条件の一部になります。' }) : '',
     h('div', { class: 'now-tools', style: 'margin-top: 0' },
       link('|', '出力を次のコマンドに渡す（|）'), link('&&', '成功したら次を実行（&&）'), link('||', '失敗したら次を実行（||）'), link(';', '続けて次を実行（;）')));
     return box;

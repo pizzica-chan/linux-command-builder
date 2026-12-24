@@ -333,10 +333,13 @@ ok('入れ子が深すぎるときは、止まらずに知らせる', a.$('build
 
 // ---------- いろいろな入力で止まらないか ----------
 a = open();
+// 出すもののない所に、null や undefined という字が出ていないか
+const stray = () => { const w = a.d.createTreeWalker(a.d.body, 4); for (let n = w.nextNode(); n; n = w.nextNode()) if (/^(?:null|undefined|NaN|false|\[object .*\])$/.test(n.textContent.trim()) && n.parentElement.tagName !== 'CODE') return n.textContent; return ''; };
 const samples = [...a.w.CommandExamples.map((x) => x.cmd), 'for i in 1 2; do echo $i; done > f', 'cat <<EOF\na $x\nEOF', 'if [ -f a ]; then rm a; fi', "sh -c \"echo \\\"a\\\"\"", 'x() { ls; }; x', '(cd a && ls) | wc', '[[ $a == b* ]] && echo y', '((i++))', 'A=1 B=2 env', 'time ls', '! grep x y', 'ls &', 'echo $(ls | wc -l) `pwd`', 'dd if=/dev/zero of=a bs=1M count=1', 'ps aux', 'kill -9 12', 'openssl req -x509 -newkey rsa:2048 -nodes -keyout k -out c'];
 for (const s of samples) {
   a.type(s);
   a.openMore();
+  is(`余計な字（${s.slice(0, 30)}）`, stray(), '');
   is(`色分けの層の文字（${s.slice(0, 30)}）`, a.$('command-view').textContent.replace(/ $/, ''), s.replace(/ $/, ''));
   for (let k = 0; k < s.length; k += 5) a.type(s.slice(0, k));
 }
