@@ -10,6 +10,9 @@
   const text = h('span', {});
   const tip = h('div', { class: 'kind-tip', 'aria-hidden': 'true', hidden: true }, name, text);
   const marks = h('div', { class: 'kind-marks', 'aria-hidden': 'true' });
+  // 枠と説明を入れておく、大きさのない要素。画面ではなく、文字と同じ所に置く。
+  // 画面に固定すると、iPhone でキーボードが出て画面がずれたときに、文字から離れてしまう
+  const layer = h('div', { class: 'kind-layer' }, marks, tip);
   /** @type {Found | null} */
   let shown = null;
   const MAX_MARKS = 30; // これより多くの行にまたがるものには、枠を付けない
@@ -112,7 +115,8 @@
     name.textContent = f.kind.label;
     text.innerHTML = rich(f.kind.text);
     text.hidden = !f.kind.text;
-    if (!tip.isConnected) document.body.append(marks, tip);
+    const home = f.el.closest('.editor') || document.body;
+    if (layer.parentElement !== home) home.append(layer);
     tip.hidden = false;
     place();
   }
@@ -123,16 +127,17 @@
     const boxes = shown.el.isConnected ? boxesOf(shown.el, shown.from - shown.base, shown.to - shown.base) : [];
     // 中でスクロールする欄から、はみ出している分は出さない
     const pane = shown.el.closest('.script-editors');
-    const area = pane ? pane.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
-    const seen = boxes.filter((b) => b.bottom > area.top + 2 && b.top < area.bottom - 2);
+    const area = pane ? pane.getBoundingClientRect() : { top: 0, bottom: Infinity, left: 0, right: document.documentElement.clientWidth };
+    const seen = pane ? boxes.filter(((b) => b.bottom > area.top + 2 && b.top < area.bottom - 2)) : boxes;
     if (!seen.length) { hide(); return; }
-    marks.replaceChildren(...(seen.length > MAX_MARKS ? [] : seen.map((b) => h('i', { style: `left:${b.left - 1}px;top:${b.top - 1}px;width:${b.right - b.left + 2}px;height:${b.bottom - b.top + 2}px` }))));
-    const width = document.documentElement.clientWidth;
+    // 位置は、どれも入れ物からの差で決める。画面がずれても、差は変わらない
+    const from = layer.getBoundingClientRect();
+    marks.replaceChildren(...(seen.length > MAX_MARKS ? [] : seen.map((b) => h('i', { style: `left:${b.left - from.left - 1}px;top:${b.top - from.top - 1}px;width:${b.right - b.left + 2}px;height:${b.bottom - b.top + 2}px` }))));
     const first = seen[0];
     const { offsetWidth: w, offsetHeight: tall } = tip;
     const top = first.top - tall - 7;
-    tip.style.left = `${Math.max(8, Math.min(first.left, width - w - 8))}px`;
-    tip.style.top = `${top >= 4 ? top : seen[seen.length - 1].bottom + 7}px`;
+    tip.style.left = `${Math.max(area.left + 8, Math.min(first.left, area.right - w - 8)) - from.left}px`;
+    tip.style.top = `${(top >= area.top + 4 ? top : seen[seen.length - 1].bottom + 7) - from.top}px`;
   }
 
   // ---------- マウスと指 ----------
@@ -168,7 +173,7 @@
   document.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') hide(); }, true);
   document.addEventListener('input', hide, true);
   document.addEventListener('keydown', hide, true);
-  // 指で押すと、キーボードが出て画面が動くことがある。消さずに、文字に付いていく
+  // 文字のある欄だけが動いたとき（画面の上に固定した欄など）にも、文字に付いていく
   document.addEventListener('scroll', place, true);
   window.addEventListener('resize', place);
 

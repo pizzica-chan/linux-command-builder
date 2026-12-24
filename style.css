@@ -258,9 +258,11 @@ button:disabled { opacity: 0.45; cursor: default; }
 .editor-view .hl { background: var(--hover); border-radius: 3px; }
 /* マウスを乗せた所の、種類と説明 */
 .tok-sub1 { color: var(--sub1); }
+.kind-layer { position: absolute; z-index: 20; top: 0; left: 0; width: 0; height: 0; pointer-events: none; }
 .kind-tip {
-  position: fixed;
-  z-index: 20;
+  position: absolute;
+  z-index: 1;
+  width: max-content;
   max-width: min(360px, calc(100vw - 16px));
   padding: 5px 10px;
   border: 1px solid var(--border);
@@ -270,11 +272,10 @@ button:disabled { opacity: 0.45; cursor: default; }
   font-size: 0.85rem;
   line-height: 1.5;
   overflow-wrap: anywhere;
-  pointer-events: none;
 }
 .kind-tip b { display: inline-block; padding: 0 7px; border: 1px solid currentColor; border-radius: 999px; font-size: 0.78rem; line-height: 1.6; }
 .kind-tip b + span { margin-left: 8px; }
-.kind-marks i { position: fixed; z-index: 19; border: 1.5px solid var(--accent); border-radius: 3px; pointer-events: none; }
+.kind-marks i { position: absolute; border: 1.5px solid var(--accent); border-radius: 3px; }
 /* コマンド置換の範囲。始まりと終わりの記号は、濃い色で囲む */
 .sub1 { background: var(--sub1-bg); }
 .sub2 { background: var(--sub2-bg); }

@@ -424,6 +424,18 @@ is('置換でない $( )', colored(a.d.body, '.edge'), []);
   x.type('for h in web1; do ssh "$h" ls -l; done');
   is('コマンド', await over(t, 19), ['コマンド', '別のマシンに安全につないで、操作する']);
   is('枠は、その語の幅', x.d.querySelector('.kind-marks i').getAttribute('style'), 'left:179px;top:-1px;width:32px;height:22px');
+  is('入力欄の文字と同じ所に置く', x.d.querySelector('.kind-layer').parentElement.className, 'editor command-editor');
+  {
+    // iPhone でキーボードが出て、画面全体が上にずれたとき
+    const from = x.w.Range.prototype.getClientRects;
+    const rect = x.w.Element.prototype.getBoundingClientRect;
+    x.w.Range.prototype.getClientRects = function () { return from.call(this).map((r) => ({ ...r, top: r.top - 150, bottom: r.bottom - 150 })); };
+    x.w.Element.prototype.getBoundingClientRect = function () { return { ...rect.call(this), left: 0, top: -150 }; };
+    x.d.dispatchEvent(new x.w.Event('scroll'));
+    is('画面がずれても、枠は動かない', x.d.querySelector('.kind-marks i').getAttribute('style'), 'left:179px;top:-1px;width:32px;height:22px');
+    Object.assign(x.w.Range.prototype, { getClientRects: from });
+    x.w.Element.prototype.getBoundingClientRect = rect;
+  }
   is('変数', await over(t, 24), ['変数', 'h の値']);
   is('文字列', await over(t, 10), ['文字列', '変数 h に、1 つずつ入れる値']);
   is('オプション', (await over(t, 31))[0], 'オプション');
