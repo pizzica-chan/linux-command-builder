@@ -355,6 +355,8 @@
   add('gradle', { cat: 'dev', noman: true, sum: 'Gradle で、Java などのプログラムを作る（ビルドする）', args: '作業*', opts: '* -x --exclude-task =作業 | 作業 {v} をしない\n* -p --project-dir =場所:path | プロジェクトの場所を {v} とする\n* -D --system-prop =名前=値 | Java のシステムプロパティ {v} を渡す\n* -P --project-prop =名前=値 | プロジェクトの設定 {v} を渡す\n* -i --info | 詳しい記録を表示する\n* --refresh-dependencies | ライブラリを取り直す\n--offline | インターネットにつながずに動かす\n-q --quiet | エラーだけを表示する\n-d --debug | とても詳しい記録を表示する\n-s --stacktrace | エラーの詳しい場所を表示する\n--no-daemon | 裏で動き続けるプロセスを使わない\n--stop | 裏で動いているプロセスを止める\n--parallel | 同時に進める\n--tests =名前:pattern | 名前が {v} のテストだけを動かす\n--continue | 失敗しても、残りを続ける\n-m --dry-run | 実際には何もせず、することだけを表示する\n-v --version | 版を表示する', say: (x) => { if (x.has('-v')) return 'Gradle の版を表示する'; const l = x.args.map((a, k) => (GRADLE[x.rawArg(k)] ? `${a}（${GRADLE[x.rawArg(k)]}）` : a)); return l.length ? `Gradle で ${l.join('、')} をする` : null; } });
   add('gcc cc g++ c++ clang clang++', {
     say: (x) => {
+      if (x.has('-dumpversion', '-dumpfullversion')) return 'コンパイラーの版の番号だけを表示する';
+      if (x.has('-dumpmachine')) return 'どの種類のマシン用にコンパイルするかを表示する';
       if (!x.args.length) return null;
       const from = x.join(x.args);
       if (x.has('-E')) return `${from} の前処理だけをして、結果を${x.has('-o') ? ` ${x.val('-o')} に書き込む` : '出力する'}`;
@@ -363,7 +365,7 @@
       const parts = x.texts.every((w) => /\.(?:o|a|so)$/.test(w.value));
       return `${from} を${parts ? '' : 'コンパイルして'}つなげ、${x.has('-shared') ? '共有ライブラリ' : 'プログラム'} ${x.val('-o') || x.code('a.out')} を作る`;
     },
-    cat: 'dev', noman: true, style: 'long', glued: ['-l', '-I', '-L', '-D', '-W', '-std='], sum: 'C や C++（g++、clang++）のソースをコンパイルする', args: 'ソース:path+', opts: '* -o =ファイル:path | できたものの名前を {v} にする\n* -c | つなげずに、部品のファイル（.o）だけを作る\n-S | アセンブリ言語のファイル（.s）にするところまでで止める\n-E | 前処理だけをして、その結果を出力する\n* -g | デバッグ用の情報を付ける\n* -Wall | 気を付けたほうがよい所を多く知らせる\n* -O2 | 速く動くようにする\n* -l =名前 | ライブラリ {v} を使う\n-I =場所:path | 読み込むファイルを {v} からも探す\n-L =場所:path | ライブラリを {v} からも探す\n-D =名前 | マクロ {v} を決める\n-Wextra | さらに多く知らせる\n-Werror | 注意もエラーとして扱う\n-O0 | 速くするための変換をしない\n-O3 | もっと速く動くようにする\n-shared | 共有ライブラリを作る\n-fPIC | 共有ライブラリに入れられる形にする\n-std= =版 | 言語の版を {v} とする\n--version | 版を表示する' });
+    cat: 'dev', noman: true, style: 'long', glued: ['-l', '-I', '-L', '-D', '-W', '-std='], sum: 'C や C++（g++、clang++）のソースをコンパイルする', args: 'ソース:path+', opts: '-dumpversion | 版の番号だけを表示する\n-dumpfullversion | 版の番号を、細かい所まで表示する\n-dumpmachine | どの種類のマシン用かを表示する\n* -o =ファイル:path | できたものの名前を {v} にする\n* -c | つなげずに、部品のファイル（.o）だけを作る\n-S | アセンブリ言語のファイル（.s）にするところまでで止める\n-E | 前処理だけをして、その結果を出力する\n* -g | デバッグ用の情報を付ける\n* -Wall | 気を付けたほうがよい所を多く知らせる\n* -O2 | 速く動くようにする\n* -l =名前 | ライブラリ {v} を使う\n-I =場所:path | 読み込むファイルを {v} からも探す\n-L =場所:path | ライブラリを {v} からも探す\n-D =名前 | マクロ {v} を決める\n-Wextra | さらに多く知らせる\n-Werror | 注意もエラーとして扱う\n-O0 | 速くするための変換をしない\n-O3 | もっと速く動くようにする\n-shared | 共有ライブラリを作る\n-fPIC | 共有ライブラリに入れられる形にする\n-std= =版 | 言語の版を {v} とする\n--version | 版を表示する' });
   add('python3 python', { cat: 'dev', noman: true, style: 'posix', sum: 'Python のプログラムを動かす', args: (x) => (x.has('-c', '-m') ? '渡す引数*' : 'スクリプト:path? 渡す引数*'), opts: '* -c =コード:code | {v} を動かして終わる\n* -m =モジュール | モジュール {v} をプログラムとして動かす\n* -V --version | 版を表示する\n-u | 出力をためずに、すぐに出す\n-i | 終わったあとに、入力を待つ\n-B | 変換したファイル（.pyc）を残さない\n-O | 確かめるための文（assert）を外す\n-v | 読み込んだモジュールを表示する', say: (x) => {
     if (x.has('-V')) return 'Python の版を表示する';
     const rest = (n) => (x.args.length > n ? `（引数は ${x.words(x.args.slice(n))}）` : '');

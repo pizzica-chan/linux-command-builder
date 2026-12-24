@@ -311,3 +311,135 @@ lsmem --summary	read	マシンに付いているメモリの大きさの合計�
 pr -t -2 a	read	`a` を 2 段に並べて、見出しやページの余白を付けずに表示する
 ipcrm -a	change	自分が消せる共有メモリ、メッセージキュー、セマフォを、すべて消す
 mountpoint -d /	read	`/` に、ディスクなどがつなげてあるかを調べる。つなげてあれば、そのディスクの番号を表示する
+npm --version	read	`npm` の版を表示する
+gpg --version	read	`gpg` の版を表示する
+node -v	read	`node` の版を表示する
+dpkg --info a.deb	read	`a.deb` の情報を表示する
+dpkg --compare-versions 1.0 lt 2.0	read	版 `1.0` が `2.0` より古いかを調べる（合えば成功になる）
+dpkg --print-architecture	read	パッケージの、CPU の種類（amd64 など）を表示する
+dpkg --validate-version 1.0	read	`1.0` の書き方が、版として正しいかを調べる
+dpkg --verify	read	入っているすべてのパッケージのファイルが、入れたときから変わっていないかを調べる
+dpkg --verify bash	read	パッケージ `bash` のファイルが、入れたときから変わっていないかを調べる
+dpkg --triggers-only a	change	`a` の、ほかのパッケージから頼まれて残っている作業だけをする
+dpkg -S	read	Debian や Ubuntu のパッケージのファイル（.deb）を直接扱う（ファイルを入れたパッケージを探す）
+dpkg -S /bin/ls	read	`/bin/ls` を入れたパッケージを探す
+dpkg-query -W bash	read	パッケージ `bash` の名前と版を表示する
+dpkg-query -l	read	入っているパッケージの一覧を表示する
+dpkg-query -W -f='${Version}' bash	read	パッケージ `bash` の情報を、`${Version}` の形で表示する
+dpkg-query -L bash	read	パッケージ `bash` が入れたファイルの一覧を表示する
+dpkg-query -s bash	read	パッケージ `bash` の状態を表示する
+dpkg-divert --listpackage /bin/a	read	`/bin/a` を別の名前に移しているパッケージの名前を表示する
+dpkg-divert --truename /bin/a	read	`/bin/a` が、実際にはどの名前に移されるかを表示する
+dpkg-divert --add /bin/a	change	パッケージのファイル `/bin/a` を別の名前に移す決まりを加える
+autossh -M 0 -N -L 80:localhost:80 h	maybe	`h` との SSH の接続を保って、切れたらつなぎ直す（手元のポートから先への通り道 `80:localhost:80` を作る）
+chgrp staff a	change	`a` のグループを `staff` に変える
+cmp a b	read	`a` と `b` を 1 バイトずつ比べて、最初に違う所を表示する
+cmp -s a b	read	`a` と `b` を 1 バイトずつ比べて、同じかどうかを終了コードで返す（何も表示しない）
+chcon --reference=a b	change	`b` の SELinux の印を、`a` と同じに変える
+findmnt /	read	`/` に当たる、マウントしているものの情報を表示する
+findmnt -n -o SOURCE /	read	`/` に当たる、マウントしているものの項目 `SOURCE` を表示する
+getopt -o ab: -- "$@"	read	スクリプトに渡されたオプションを、扱いやすい順番に並べ直して表示する（対象は `"$@"`。使える 1 文字のオプションを `ab:` にする）
+false	read	何もせずに、失敗として終わる
+envsubst < a	read	文章の中の $変数を環境変数の値に置き換えて出力する
+envsubst '$A' < a	read	`a` から受け取った文章の中の `$A` だけを、環境変数の値に置き換えて出力する
+sendmail -t	change	標準入力から受け取ったメールを、文の中の To などに書いてある宛先に送る
+sendmail a@b	change	標準入力から受け取ったメールを、`a@b` に送る
+brctl setpathcost br0 eth0 5	change	ブリッジ `br0` の `eth0` を通るときの重みを `5` にする
+brctl stp br0 on	change	ブリッジ `br0` の、輪になった通り道を見つけて止める仕組み（STP）を入れる
+brctl show	read	ブリッジの一覧を表示する
+brctl addbr br0	change	ブリッジ `br0` を作る
+chown	change	ファイルの所有者とグループを変える
+touch	change	ファイルの日時を今にする。ファイルがなければ、空のファイルを作る
+mkdir	change	ディレクトリを作る
+mkdir -p	change	ディレクトリを、途中のディレクトリも含めて作る
+apt-get install	change	パッケージを入れる（もう入っていれば新しくする）
+apt-get install --reinstall a	change	パッケージ `a` を入れる（もう入っていれば新しくする）
+gcc -dumpversion	read	コンパイラーの版の番号だけを表示する
+gcc -dumpmachine	read	どの種類のマシン用にコンパイルするかを表示する
+file --dereference a	read	`a` の中身を調べて、ファイルの種類を表示する
+file --mime-type a	read	`a` の中身を調べて、種類を text/plain のような形で表示する
+file -b a	read	`a` の中身を調べて、ファイルの種類を表示する
+diff -d a b	read	`a` と `b` を比べて、違う行を表示する
+compopt -o nospace	shell	Tab キーでの補い方の設定を変える（設定 `nospace` を入れる）
+dmsetup ls	read	仮のディスクの一覧を表示する
+dmsetup create a	change	仮のディスク `a` を作る
+dmsetup remove a	change	仮のディスク `a` を消す
+dmsetup info	read	仮のディスクの情報を表示する
+git --exec-path	read	git のプログラムが置いてある場所を表示する
+less -V	read	less の版を表示する
+mdadm --export --detail /dev/md0	read	RAID の詳しい状態を表示する（対象は `/dev/md0`）
+mdadm --run /dev/md0	change	ソフトウェア RAID（複数のディスクを 1 つにまとめたもの）を扱う（対象は `/dev/md0`。ディスクが足りなくても、RAID を動かす）
+mdadm --wait-clean --scan	read	書きかけのものを書き終えた状態になるまで待つ
+mdadm -Q /dev/md0	read	機器が RAID か、RAID の一部かを調べて表示する（対象は `/dev/md0`）
+mdadm -G /dev/md0 -n 3	change	使っている RAID の大きさや形を変える（対象は `/dev/md0`）
+iptables -P INPUT DROP	change	このマシンに入る通信のうち、どの決まりにも合わないものを返事をせずに捨てる
+iptables -N A	change	決まりをまとめるチェーン `A` を作る
+iptables -X A	change	空のチェーン `A` を消す
+iptables -t nat -L	read	ファイアウォールの決まりの一覧を表示する
+iptables -t nat -A POSTROUTING -j MASQUERADE	change	通信の送り元を、このマシンのアドレスに書き換える（決まりを、nat の表の `POSTROUTING` の最後に加える）
+od -x a	read	`a` の中身を、2 バイトずつ 16 進数で表示する
+od -b a	read	`a` の中身を、1 バイトずつ 8 進数で表示する
+od -d a	read	`a` の中身を、2 バイトずつ 10 進数で表示する
+od -An -tx1 a	read	`a` の中身を、1 バイトずつ 16 進数で表示する
+ls -i a	read	`a` の一覧を、inode の番号も付けて表示する
+ls -v	read	今いるディレクトリの一覧を、名前の中の数を、数の大きさで比べた順に表示する
+localedef -i ja_JP -f UTF-8 ja_JP.UTF-8	change	ロケール `ja_JP.UTF-8` を作る（決まりを書いたファイル `ja_JP` を使う。文字コードを `UTF-8` にする）
+localedef --list-archive	read	言語と地域の設定（ロケール）を作る（作ってあるロケールの一覧を表示する）
+losetup -j a.img	read	`a.img` をディスクのように使っている機器を表示する
+losetup -O NAME	read	ディスクのように使っているファイルの一覧を表示する
+losetup -d /dev/loop0	change	`/dev/loop0` を切り離す
+lsattr a	read	`a` の、ファイルの特別な属性を表示する
+lsattr	read	今いるディレクトリの中のものの、ファイルの特別な属性を表示する
+nice	read	今の優先度を表示する
+ps -wx	read	動いているプロセスの一覧を表示する
+rm -d a	change	`a` を消す（元に戻せない）
+rpm -E %fedora	read	RHEL や Fedora などの、パッケージのファイル（.rpm）を直接扱う（マクロ `%fedora` を展開した結果を表示する）
+rpm --macros a -E %a	read	RHEL や Fedora などの、パッケージのファイル（.rpm）を直接扱う（マクロの設定を `a` から読む。マクロ `%a` を展開した結果を表示する）
+rpm -q --qf '%{VERSION}' bash	read	`bash` が入っているかと、その版を調べる
+uname	read	OS の名前や版などを表示する
+uname -r	read	カーネルの版を表示する
+uname -a	read	すべての情報を表示する
+update-alternatives --query java	read	`java` の候補を、プログラムで読みやすい形で表示する
+update-alternatives --install /usr/bin/java java /opt/java 100	change	`java` の候補に `/opt/java` を加える（優先度は `100`。自動で決めるときは、大きいものを使う）
+update-alternatives --remove java /opt/java	change	`java` の候補から `/opt/java` を外す
+update-alternatives --set java /opt/java	change	`java` で使うものを `/opt/java` にする
+ulimit -s unlimited	shell	スタックの大きさの上限を `unlimited` にする
+ulimit -c 0	shell	コアファイルの大きさの上限を `0` にする
+ulimit -v 100	shell	仮想メモリの上限を `100` にする
+ulimit -t 10	shell	CPU を使える時間の上限を `10` にする
+ulimit -m	read	実際に使うメモリの上限を表示する
+ulimit -q	read	メッセージキューの大きさの上限を表示する
+vim -c 'q' a	maybe	`a` を端末の中のエディターで開いて編集する。開いたあとに、`q` の操作をする
+vim --cmd 'set nocp' a	maybe	`a` を端末の中のエディターで開いて編集する
+vim +10 a	maybe	`a` を端末の中のエディターで開いて編集する。はじめに `10` 行目へ移る
+xset -q	read	グラフィカルな画面の設定を表示する
+xset s off	change	何もしないときに画面を隠す働き（スクリーンセーバー）を切る
+xset dpms 0 0 0	change	画面の電源を自動で落とすまでの時間を決める（0 なら落とさない）
+nc -zv h 80 443	read	`h` のポート `80`、`443` につながるかを調べる
+nc h 80	maybe	`h` のポート `80` につないで、データをやり取りする
+nc -l 80	maybe	ポート `80` で待ち受けて、受け取ったものを表示する
+nc -e /bin/sh h 80	maybe	`h` のポート `80` につないで、相手に `/bin/sh` を操作させる
+gpg a.gpg	maybe	`a.gpg` の中身を見て、暗号なら元に戻し、署名なら正しいかを確かめる
+gpg --verify a.sig	read	署名を確かめる（対象は `a.sig`）
+openssl x509 -hash -noout -in a.pem	read	`a.pem` の名前から計算したハッシュ値を表示する
+trap 0	shell	シェルやスクリプトが終わるときの動きを元に戻す
+trap - 0	shell	シェルやスクリプトが終わるときの動きを元に戻す
+trap 'rm a' 0	change	シェルやスクリプトが終わるときに、次のコマンドを実行するようにする
+trap -p ERR	read	コマンドが失敗したときに実行するものとして、決めてある内容を表示する
+trap 'a' QUIT PIPE	maybe	Ctrl+\ で止められたとき（QUIT）か、出力を受け取る相手がいなくなったとき（PIPE）に、次のコマンドを実行するようにする
+start-stop-daemon --stop --signal QUIT --pidfile a	change	`a` に番号を書いたプログラムを止める
+sort -d a	read	`a` の行を、空白、英字、数字だけを見て並べ替える
+ionice	read	今のシェルの、ディスクの読み書きの優先度を表示する
+ionice -p 5	read	動いているプロセス `5` の、ディスクの読み書きの優先度を表示する
+ionice -c 3 -p 5	change	動いているプロセス `5` の、ディスクの読み書きの優先度を変える
+parallel --minversion 2020	read	入っている parallel が `2020` 以上の版かを調べる
+tput cols	read	端末の幅（文字の数）を表示する
+tput setaf 1	read	このあとの文字の色を番号 `1` にする
+tput sgr0	read	文字の色や太さを元に戻す
+lsb_release -cs	read	Linux の種類（Ubuntu など）と版を表示する（開発のときの名前を表示する。短い形で表示する）
+lsb_release -a	read	Linux の種類（Ubuntu など）と版を表示する（すべて表示する）
+cmake --build b --target app lib -j 4	change	`b` で、`app`、`lib` を作る（同時に `4` 個まで動かす）
+sort -dr a	read	`a` の行を、空白、英字、数字だけを見て、逆の順に並べ替える
+iptables -t nat -F	change	送り先や送り元を書き換える決まり（nat の表）を、すべて消す
+trap - INT	shell	Ctrl+C で止められたときの動きを元に戻す
+ls -lai	read	今いるディレクトリの一覧を、inode の番号も付けて、隠しファイルも含めて、権限や大きさなどの詳しい情報付きで表示する

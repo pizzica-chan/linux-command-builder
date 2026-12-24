@@ -221,6 +221,10 @@
 
 - `git`、`openssl`、`npm`、`systemctl` の、辞書になかった約 80 のサブコマンドを足した
 - `tail +N`、`tail -1c`、`kill -"$sig"`、`grep --max-c 5`（GNU の省略形）、`${x:+-C "$x"}` を読めなかった
+- `dpkg --compare-versions`、`od -x`、`ulimit -s`、`losetup -j`、`update-alternatives --install`、`vim -c` などのオプションを知らず、「場合による」としたり、値を引数と読んだりしていた
+- `unzip -p`、`unzip -v`、`gcc -dumpversion`、`xset -q`、`mdadm -Q` のように表示するだけの書き方を、変更としていた
+- `trap 0`、`trap -p ERR` の引数を、実行するコマンドと読んでいた
+- `iptables -t nat` の決まりの意味が、要約に出ていなかった
 - 読んで確かめた説明と判定は、`tools/test/cases.tsv` に足して、変わったら気づけるようにした
 
 ## 17 回目（ほかの人からの指摘）

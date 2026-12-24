@@ -148,6 +148,9 @@ const CASES = [
   ['ls &', 'ls', (c, e) => B.removeCommand(e.src, c, e.asts), ''],
   ['find . -exec rm {} \\; -print', 'rm', (c, e) => B.removeCommand(e.src, c, e.asts), 'find . -print'],
   ['ls | xargs sudo rm', 'rm', (c, e) => B.removeCommand(e.src, c, e.asts), 'ls | xargs'],
+  // 値をいくつでも並べられるオプションは、引数のあとに置く
+  ['zip -r a.zip dir', 'zip', add('-x', '*.log'), "zip -r a.zip dir -x '*.log'"],
+  ['cmake --build b -j 4', 'cmake', add('--target', 'app'), 'cmake --build b -j 4 --target app'],
   // 外側の引用符を壊さない
   [`sh -c "bash -c 'ls a'"`, 'ls', arg(0, 'b c'), null],
   [`sh -c "ls a"`, 'ls', arg(0, 'b"c'), null],

@@ -242,7 +242,8 @@
       const action = items.find((i) => i.type === 'opt' && FIND_ACTION.test(i.name));
       return action ? src.slice(0, action.word.start).replace(/(?:\s|\\\r?\n)+$/, '').length : last;
     }
-    if (spec.style === 'dd') return Math.max(...items.map((i) => i.end));
+    // zip の -x のように、次のオプションまでをすべて値とするものは、引数より前に置くと、引数まで値になってしまう
+    if (spec.style === 'dd' || (opt.arg && opt.arg.kind === 'patterns') || (spec.many || []).some((n) => opt.names.includes(n))) return Math.max(...items.map((i) => (i.type === 'opt' ? endOf(info, i) : i.end)));
     const sub = items.filter((i) => i.type === 'sub').find((i) => i.spec === spec);
     let at = sub ? sub.end : info.nameWord.end;
     const stop = items.find((i) => i.type === 'opt' && (spec.endAfter || []).includes(i.key));

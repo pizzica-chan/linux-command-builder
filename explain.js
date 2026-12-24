@@ -680,7 +680,7 @@
     if (info.spec.style === 'find') return findSentence(info);
     const x = sayHelper(info, node, env);
     if (x.has('--help') || info.items.some((i) => i.type === 'unknown' && i.name === '--help')) return `${C(info.nameWord.text)} の使い方を表示する`;
-    if (info.items.some((i) => i.type === 'unknown' && i.name === '--version')) return `${C(info.nameWord.text)} の版を表示する`;
+    if (info.items.some((i) => i.type === 'unknown' && i.name === '--version') || (info.opts.length === 1 && !info.operands.length && !info.sub && info.opts[0].opt.names.includes('--version') && /^版を表示する$/.test(info.opts[0].opt.desc))) return `${C(info.nameWord.text)} の版を表示する`;
     const use = info.sub || info.spec;
     const modes = modeOpts(info);
     if (modes.length) return `${modes.map((o) => optText(o).replace(/（[^（）]*）$/, '')).join('。')}${x.args.length ? `（対象は ${join(x.args)}）` : ''}`;

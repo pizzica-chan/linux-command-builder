@@ -214,7 +214,7 @@
         readOption(ctx, spec, w, style);
         // zip の -x '*.log' '*.tmp' のように、次のオプションか @ まで、値をいくつでも並べるもの
         const many = info.opts.length > before && info.opts[info.opts.length - 1];
-        if (many && many.opt.arg && many.opt.arg.kind === 'patterns' && many.value !== null && !many.missing && info.operands.length) {
+        if (many && many.opt.arg && ((many.opt.arg.kind === 'patterns' && info.operands.length) || (spec.many || []).includes(many.key)) && many.value !== null && !many.missing) {
           while (ctx.i < words.length && !/^(?:-.|@$)/.test(words[ctx.i].value)) {
             const w2 = words[ctx.i++];
             setValue(push(info, makeOpt(spec, many.opt, many.key, w2.start, w2.end, w2)), w2.value, w2.text, w2.start, w2.end, w2, false);
@@ -305,7 +305,7 @@
     if (w.text !== v) return false;
     const pick = (c) => spec.optMap.get(dash ? `-${c}` : c);
     // ps -aux は、GNU/Linux の ps では ps aux と同じになる（x というユーザーがいなければ）
-    const compat = dash && /^a?ux$/.test(letters);
+    const compat = dash && /^[auxwf]*x[auxwf]*$/.test(letters);
     const get = (c) => (compat ? spec.optMap.get(c) : pick(c));
     if (![...letters].every((c, k) => { const o = get(c); return o || k > 0; }) || !get(letters[0])) return false;
     ctx.i++;
@@ -442,7 +442,8 @@
         if (wantsNext(spec, name, ctx)) takeNext(ctx, o);
         return;
       }
-      if (rest) setValue(o, rest, plain ? w.text.slice(k + 1) : rest, plain ? w.start + k + 1 : w.start, w.end, w, true);
+      const eq = spec.shortEq && rest[0] === '=' && plain ? 1 : 0;
+      if (rest) setValue(o, rest.slice(eq), plain ? w.text.slice(k + 1 + eq) : rest, plain ? w.start + k + 1 + eq : w.start, w.end, w, true);
       else takeNext(ctx, o);
       return;
     }
@@ -610,7 +611,7 @@
   function assignRoles(info) {
     const spec = info.sub || info.spec;
     const has = (...keys) => info.opts.some((o) => keys.includes(o.key) || keys.some((k) => o.opt.names.includes(k)));
-    const roles = typeof spec.roles === 'function' ? root.CommandDict.parseArgs(spec.roles({ has })) : spec.roles;
+    const roles = typeof spec.roles === 'function' ? root.CommandDict.parseArgs(spec.roles({ has, count: info.operands.length })) : spec.roles;
     info.roles = roles;
     const list = info.operands.filter((o) => {
       if (o.fixedRole) o.role = { name: o.fixedRole, kind: 'assign' };

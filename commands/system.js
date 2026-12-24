@@ -187,8 +187,8 @@
     say: (x) => `名前が ${x.join(x.args) || '指定したもの'} のプロセスのすべてに、${x.signal || '終了を求めるシグナル（TERM）'}を送る`,
   });
   add('nohup', { cat: 'process', sum: 'ログアウトしても終わらないようにして、コマンドを実行する', style: 'posix', nest: 0, args: '実行するコマンド:cmd', opts: '', say: () => 'ログアウトしても終わらないようにして、次のコマンドを実行する（出力先が端末なら、nohup.out に書き足す）' });
-  add('nice', { say: (x) => { const n = x.raw('-n'); return !x.nested ? null : n === '' || /^\+?\d+$/.test(n) ? `優先度を ${n.replace('+', '') || 10} だけ下げて（ほかのプロセスに譲って）、コマンドを実行する` : /^-\d+$/.test(n) ? `優先度を ${n.slice(1)} だけ上げて、コマンドを実行する（管理者の権限が要る）` : null; }, cat: 'process', sum: '優先度を変えて、コマンドを実行する', style: 'posix', nest: 0, args: '実行するコマンド:cmd', opts: '* -n --adjustment =値:num | 優先度の値に {v} を足す（指定しないと 10。大きいほど、ほかのプロセスに譲る）' });
-  add('ionice', { cat: 'process', sum: 'ディスクの読み書きの優先度を変えて、コマンドを実行する', style: 'posix', nest: 0, args: '実行するコマンド:cmd', opts: '* -c --class =種類{0:指定なし;1:最優先;2:できるだけ;3:ほかが使っていないときだけ} | 優先度の種類を {v} にする\n* -n --classdata =値:num | 種類の中での優先度を {v} にする（0 から 7。小さいほど優先）\n-p --pid =番号 | コマンドを実行する代わりに、動いているプロセス {v} の優先度を変える', say: (x) => (x.has('-p') ? `動いているプロセス ${x.val('-p')} の、ディスクの読み書きの優先度を${x.has('-c', '-n') ? '変える' : '表示する'}` : null) });
+  add('nice', { say: (x) => { const n = x.raw('-n'); return !x.nested ? (x.has('-n') ? null : '今の優先度を表示する') : n === '' || /^\+?\d+$/.test(n) ? `優先度を ${n.replace('+', '') || 10} だけ下げて（ほかのプロセスに譲って）、コマンドを実行する` : /^-\d+$/.test(n) ? `優先度を ${n.slice(1)} だけ上げて、コマンドを実行する（管理者の権限が要る）` : null; }, cat: 'process', sum: '優先度を変えて、コマンドを実行する', style: 'posix', nest: 0, args: '実行するコマンド:cmd', opts: '* -n --adjustment =値:num | 優先度の値に {v} を足す（指定しないと 10。大きいほど、ほかのプロセスに譲る）' });
+  add('ionice', { cat: 'process', sum: 'ディスクの読み書きの優先度を変えて、コマンドを実行する', style: 'posix', nest: 0, args: '実行するコマンド:cmd', opts: '* -c --class =種類{0:指定なし;1:最優先;2:できるだけ;3:ほかが使っていないときだけ} | 優先度の種類を {v} にする\n* -n --classdata =値:num | 種類の中での優先度を {v} にする（0 から 7。小さいほど優先）\n-p --pid =番号 | コマンドを実行する代わりに、動いているプロセス {v} の優先度を変える', say: (x) => (x.has('-p') ? `動いているプロセス ${x.val('-p')} の、ディスクの読み書きの優先度を${x.has('-c', '-n') ? '変える' : '表示する'}` : !x.nested && !x.has('-c', '-n', '-t') ? '今のシェルの、ディスクの読み書きの優先度を表示する' : null) });
   add('gosu su-exec', { cat: 'user', noman: true, sum: 'ユーザーを変えて、コマンドを実行する（コンテナの中でよく使う）', style: 'posix', nest: 1, args: 'ユーザー 実行するコマンド:cmd', opts: '', say: (x) => (x.args.length ? `ユーザー ${x.arg(0)} として、次のコマンドを実行する` : null) });
   add('setpriv', { cat: 'user', sum: 'ユーザーや権限を変えて、コマンドを実行する', style: 'posix', nest: 0, args: '実行するコマンド:cmd', opts: '* --reuid =ユーザー | ユーザーを {v} にする\n* --regid =グループ | グループを {v} にする\n--ruid =ユーザー | 実ユーザーだけを {v} にする\n--euid =ユーザー | 実効ユーザーだけを {v} にする\n--rgid =グループ | 実グループだけを {v} にする\n--egid =グループ | 実効グループだけを {v} にする\n* --clear-groups | ほかに入っているグループをすべて外す\n--groups =グループ | ほかに入るグループを {v} にする\n* --init-groups | ほかに入るグループを、そのユーザーの設定に合わせる\n--keep-groups | ほかに入っているグループをそのままにする\n--inh-caps =権限 | 引き継ぐ特別な権限（capability）を {v} のとおりに変える（+名前 で足し、-名前 で外す）\n--ambient-caps =権限 | 自動で引き継がれる特別な権限を {v} のとおりに変える\n--bounding-set =権限 | 持てる特別な権限の範囲を {v} のとおりに変える\n--no-new-privs | setuid などで、今より強い権限を持てないようにする\n--reset-env | TERM 以外の環境変数を消して、HOME などをユーザーに合わせて決め直す\n--pdeathsig =シグナル | 親が終わったときに {v} を受け取るようにする（keep は今のまま、clear は受け取らない）\n--securebits =設定 | 権限の細かい扱い（securebits）を {v} のとおりに変える\n--selinux-label =ラベル | SELinux のラベル {v} で動かす\n--apparmor-profile =名前 | AppArmor のプロファイル {v} で動かす\n-d --dump | 今の権限を表示する\n--list-caps | 特別な権限の一覧を表示する', say: (x) => (x.has('-d') ? '今の権限を表示する' : x.nested ? `${x.has('--reuid') ? `ユーザー ${x.val('--reuid')} として` : 'ユーザーや権限を変えて'}、次のコマンドを実行する` : null) });
   add('timeout', {
@@ -792,11 +792,21 @@
       -I --info | .deb のファイルの情報を表示する
       -x --extract | .deb のファイルの中身を、指定した場所に取り出す
       --configure | 途中になっている設定を終える
+      --unpack | .deb のファイルを、設定はせずに置くところまで進める
+      -V --verify | 入れたときから、ファイルが変わっていないか調べる
+      -C --audit | 入れている途中で止まったものなど、おかしな状態のパッケージを表示する
+      --print-architecture | パッケージの、CPU の種類（amd64 など）を表示する
+      --print-foreign-architectures | ほかに入れられる CPU の種類を表示する
+      --add-architecture =種類 | {v} の CPU 用のパッケージも入れられるようにする
+      --set-selections | パッケージの選択を、受け取った一覧のとおりにする
+      --validate-version | 版の書き方が正しいかを調べる
+      --triggers-only | ほかのパッケージから頼まれた、残っている作業だけをする
+      --dry-run --no-act --simulate | 実際には変えずに試す
       -a --pending | --configure などで、残っているものすべてを対象にする
       --get-selections | 入っているパッケージの選択の一覧を表示する
       --compare-versions | 2 つの版を比べる（合えば成功になる）
     `,
-    say: (x) => { for (const [k, t] of [['-i', 'を入れる'], ['-r', 'を消す（設定ファイルは残す）'], ['-P', 'を、設定ファイルも含めて消す'], ['-L', 'が入れたファイルの一覧を表示する'], ['-S', 'を入れたパッケージを探す'], ['-s', 'の状態を表示する'], ['-c', 'の中身の一覧を表示する']]) if (x.has(k)) return `${x.join(x.args) || 'パッケージ'} ${t}`; return x.has('-l') ? `入っているパッケージ${x.args.length ? `のうち、${x.join(x.args)} に合うもの` : ''}の一覧を表示する` : null; },
+    say: (x) => { for (const [k, t] of [['-i', 'を入れる'], ['-r', 'を消す（設定ファイルは残す）'], ['-P', 'を、設定ファイルも含めて消す'], ['-L', 'が入れたファイルの一覧を表示する'], ['-S', 'を入れたパッケージを探す'], ['-s', 'の状態を表示する'], ['-c', 'の中身の一覧を表示する'], ['-I', 'の情報を表示する'], ['--configure', 'の、途中になっている設定を終える'], ['--unpack', 'を、設定はせずに置くところまで進める'], ['--triggers-only', 'の、ほかのパッケージから頼まれて残っている作業だけをする']]) if (x.has(k) && (x.args.length || k !== '-S')) return `${x.join(x.args) || 'パッケージ'} ${t}`; if (x.has('-V')) return `${x.args.length ? `パッケージ ${x.join(x.args)} の` : '入っているすべてのパッケージの'}ファイルが、入れたときから変わっていないかを調べる`; if (x.has('--compare-versions')) { const op = { lt: 'より古い', le: 'と同じか、古い', eq: 'と同じである', ne: 'と違う', ge: 'と同じか、新しい', gt: 'より新しい' }[x.rawArg(1)]; return op && x.args.length === 3 ? `版 ${x.arg(0)} が ${x.arg(2)} ${op}かを調べる（合えば成功になる）` : null; } for (const [k, t] of [['--print-architecture', 'パッケージの、CPU の種類（amd64 など）を表示する'], ['--print-foreign-architectures', 'ほかに入れられる CPU の種類を表示する'], ['--set-selections', 'パッケージの選択を、受け取った一覧のとおりにする'], ['-C', 'おかしな状態のパッケージを表示する'], ['--get-selections', '入っているパッケージの選択の一覧を表示する']]) if (x.has(k)) return t; if (x.has('--add-architecture')) return `${x.val('--add-architecture')} の CPU 用のパッケージも入れられるようにする`; if (x.has('--validate-version')) return `${x.arg(0) || '版'} の書き方が、版として正しいかを調べる`; if (x.has('-x') && x.args.length > 1) return `${x.arg(0)} の中身を ${x.arg(1)} に取り出す`; if (x.has('-S')) return null; return x.has('-l') ? `入っているパッケージ${x.args.length ? `のうち、${x.join(x.args)} に合うもの` : ''}の一覧を表示する` : null; },
   });
   const DNF_OPTS = `
       * -y --assumeyes | 質問にすべて「はい」と答える
@@ -868,6 +878,9 @@
       -R --requires | -q と一緒に使い、必要としているものを表示する
       --test | 実際には入れずに、試すだけにする
       --qf --queryformat =形 | 情報を {v} の形で表示する
+      -E --eval =式 | マクロ {v} を展開した結果を表示する
+      --showrc | rpm の設定を表示する
+      --macros =ファイル:path | マクロの設定を {v} から読む
     `,
     say: (x) => {
       const p = x.join(x.args) || 'パッケージ';

@@ -463,7 +463,7 @@
       -e =コマンド | つながった相手に {v} を操作させる（版によっては使えない）
       -r | ポートを順番ではなく、ばらばらに使う
     `,
-    say: (x) => (x.has('-l') ? `ポート ${x.val('-p') || x.join(x.args) || ''} で待ち受けて、受け取ったものを表示する` : x.has('-z') ? `${x.args.join(' の ポート ').replace('の ポート', 'のポート')} につながるかを調べる` : null),
+    say: (x) => (x.has('-l') ? `ポート ${x.val('-p') || x.join(x.args) || ''} で待ち受けて、受け取ったものを表示する` : x.has('-z') ? `${x.arg(0) || '相手'}${x.args.length > 1 ? ` のポート ${x.join(x.args.slice(1))}` : ''} につながるかを調べる` : x.args.length > 1 ? `${x.arg(0)} のポート ${x.arg(1)} に${x.has('-u') ? '、UDP で' : ''}つないで、${x.has('-e', '-c') ? `相手に ${x.val('-e') || x.val('-c')} を操作させる` : 'データをやり取りする'}` : null),
   });
   add('telnet', { cat: 'net', noman: true, sum: '相手のマシンのポートにつなぐ（暗号化しない。つながるかを調べるのによく使う）', args: '相手:host? ポート?', opts: '' });
   add('tcpdump', {
@@ -558,8 +558,16 @@
     const CH = { INPUT: 'このマシンに入る通信', OUTPUT: 'このマシンから出る通信', FORWARD: 'このマシンを通り抜ける通信' };
     const ACT = { ACCEPT: '通す', DROP: '返事をせずに捨てる', REJECT: '断ったことを知らせて捨てる', LOG: '記録する' };
     if (x.has('-L', '-S')) return `ファイアウォールの決まりの一覧を表示する`;
-    if (x.has('-F')) return `ファイアウォールの決まりを、すべて消す`;
-    if (x.has('-t') && x.raw('-t') !== 'filter') return null;
+    const table = x.has('-t') && x.raw('-t') !== 'filter' ? `${x.raw('-t') === 'nat' ? '送り先や送り元を書き換える決まり（nat の表）' : `${x.val('-t')} の表`}の` : '';
+    if (x.has('-F')) return `${x.val('-F') ? `チェーン ${x.val('-F')} の` : ''}${table ? table.replace(/の$/, '') : 'ファイアウォールの決まり'}を、すべて消す`;
+    if (x.has('-Z')) return '決まりごとの、通った数の記録を 0 に戻す';
+    if (x.has('-N')) return `${table}決まりをまとめるチェーン ${x.val('-N')} を作る`;
+    if (x.has('-X')) return x.args.length || x.val('-X') ? `${table}空のチェーン ${x.val('-X') || x.arg(0)} を消す` : `${table}自分で作った空のチェーンを、すべて消す`;
+    if (table) {
+      const nat = { MASQUERADE: '送り元を、このマシンのアドレスに書き換える', SNAT: `送り元を ${x.val('--to-source') || '指定したもの'} に書き換える`, DNAT: `送り先を ${x.val('--to-destination') || '指定したもの'} に書き換える`, REDIRECT: `このマシンの${x.has('--to-ports') ? `ポート ${x.val('--to-ports')}` : '別のポート'} に送る` }[x.raw('-j')];
+      const how = ['-A', '-I'].find((k) => x.has(k));
+      return nat && how ? `${x.has('-o') ? `${x.val('-o')} から出る通信の` : x.has('-i') ? `${x.val('-i')} から入る通信の` : '通信の'}${nat}（決まりを、nat の表の ${x.val(how)} の${how === '-A' ? '最後に加える' : '最初に入れる'}）` : null;
+    }
     if (x.has('-P')) { const act = ACT[x.rawArg(0)]; const ch = CH[x.raw('-P')]; return act && ch ? `${ch}のうち、どの決まりにも合わないものを${act}` : null; }
     const op = ['-A', '-I', '-D'].find((k) => x.has(k));
     const ch = op && CH[x.raw(op)];
@@ -574,8 +582,8 @@
     const text = more.length ? `${main}${from || port ? '（' : 'のうち、'}${more.join('で、')}${from || port ? '）' : ''}${state && !/続き/.test(more[0]) && !(from || port) && more.length === 1 ? 'のもの' : ''}` : main;
     return op === '-D' ? `${text}を${act}決まりを消す` : `${text}を${act}（決まりを${op === '-A' ? '最後に加える' : '最初に入れる'}）`;
   };
-  add('iptables', { say: ruleSay, cat: 'net', sum: 'Linux のファイアウォール（通信を通すか止めるかの決まり）を操作する', args: '番号など:raw*', opts: IPT, extraOpts: { '--dport': '送り先のポートが {v} のものを対象にする', '--sport': '送り元のポートが {v} のものを対象にする', '--state': '接続の状態が {v} のものを対象にする', '--ctstate': '接続の状態が {v} のものを対象にする', '--dports': '送り先のポートが {v} のどれかのものを対象にする' } });
-  add('ip6tables', { say: ruleSay, cat: 'net', man: 'iptables', sum: 'Linux の IPv6 のファイアウォールを操作する', args: '番号など:raw*', opts: IPT, extraOpts: { '--dport': '送り先のポートが {v} のものを対象にする', '--sport': '送り元のポートが {v} のものを対象にする' } });
+  add('iptables', { say: ruleSay, cat: 'net', sum: 'Linux のファイアウォール（通信を通すか止めるかの決まり）を操作する', args: '番号など:raw*', opts: IPT, extraOpts: { '--dport': '送り先のポートが {v} のものを対象にする', '--sport': '送り元のポートが {v} のものを対象にする', '--state': '接続の状態が {v} のものを対象にする', '--ctstate': '接続の状態が {v} のものを対象にする', '--dports': '送り先のポートが {v} のどれかのものを対象にする', '--to-destination': '送り先を {v} に書き換える', '--to-source': '送り元を {v} に書き換える', '--to-ports': 'ポート {v} に送る', '--limit': '{v} の速さまでの通信に合わせる', '--limit-burst': '続けて {v} 個までは、速さの制限より多くても合わせる', '--comment': '決まりに、説明 {v} を付ける', '--icmp-type': 'ICMP の種類が {v} のものを対象にする', '--reject-with': '断るときに、{v} を返す', '--log-prefix': '記録の先頭に {v} を付ける', '--mac-source': '送り元の MAC アドレスが {v} のものを対象にする' } });
+  add('ip6tables', { say: ruleSay, cat: 'net', man: 'iptables', sum: 'Linux の IPv6 のファイアウォールを操作する', args: '番号など:raw*', opts: IPT, extraOpts: { '--dport': '送り先のポートが {v} のものを対象にする', '--sport': '送り元のポートが {v} のものを対象にする', '--to-destination': '送り先を {v} に書き換える', '--to-source': '送り元を {v} に書き換える', '--to-ports': 'ポート {v} に送る', '--limit': '{v} の速さまでの通信に合わせる', '--limit-burst': '続けて {v} 個までは、速さの制限より多くても合わせる', '--comment': '決まりに、説明 {v} を付ける', '--icmp-type': 'ICMP の種類が {v} のものを対象にする', '--reject-with': '断るときに、{v} を返す', '--log-prefix': '記録の先頭に {v} を付ける', '--mac-source': '送り元の MAC アドレスが {v} のものを対象にする' } });
   add('whois', { cat: 'net', sum: 'ドメインや IP アドレスの登録の情報を調べる', given: ['{*} の登録の情報を調べる'], args: '調べるもの+', opts: '-h =サーバー:host | {v} に問い合わせる' });
 
   add('mail mailx', { cat: 'net', noman: true, sum: 'このマシンに届いたメールを読む。宛先を書くと、メールを送る', args: '宛先*', opts: '* -s =件名 | 件名を {v} にする\n* -c =宛先 | 写しを {v} にも送る\n-b =宛先 | ほかの人に見えない写しを {v} に送る\n-u =ユーザー | ユーザー {v} に届いたメールを読む\n-a =内容 | ヘッダーを加える。版によってはファイルを付ける', say: (x) => (x.args.length ? `${x.input}受け取った文を ${x.join(x.args)} にメールで送る${x.has('-s') ? `（件名は ${x.val('-s')}）` : ''}` : x.has('-u') ? `ユーザー ${x.val('-u')} に届いたメールを読む` : 'このマシンに届いたメールを読む') });

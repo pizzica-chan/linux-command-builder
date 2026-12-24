@@ -45,10 +45,11 @@
       const where = x.args.length ? `${x.join(x.args)} の` : '今いるディレクトリの';
       const what = x.has('-d') ? (x.args.length ? '情報' : 'ディレクトリそのものの情報') : `一覧${x.has('-R') ? '（中のディレクトリもたどる）' : ''}`;
       const extra = [];
+      if (x.has('-i')) extra.push('inode の番号も付けて');
       if (x.has('-a', '-A')) extra.push('隠しファイルも含めて');
       if (x.name === 'll' || x.has('-l', '-n', '-g', '-o', '--full-time')) extra.push('権限や大きさなどの詳しい情報付きで');
       const back = x.has('-r');
-      const order = x.has('-t') ? (back ? '更新日時の古い順に' : '更新日時の新しい順に') : x.has('-S') ? (back ? '小さい順に' : '大きい順に') : '';
+      const order = x.has('-t') ? (back ? '更新日時の古い順に' : '更新日時の新しい順に') : x.has('-S') ? (back ? '小さい順に' : '大きい順に') : x.has('-v') ? `名前の中の数を、数の大きさで比べた${back ? '逆の' : ''}順に` : x.has('-X') ? '拡張子の順に' : x.has('-U') ? '並べ替えずに' : '';
       if (order) extra.push(order);
       return `${where}${what}を、${extra.join('、')}${extra.length ? '' : ''}表示する`.replace('を、表示', 'を表示');
     },
@@ -193,19 +194,25 @@
       -h --no-dereference | シンボリックリンクのときは、リンク先ではなくリンクの日時を変える
     `,
     say: (x) => {
+      if (!x.args.length) return null;
       const when = x.val('-d') || x.val('-t') || (x.val('-r') ? `${x.val('-r')} と同じ日時` : '今');
       return `${x.join(x.args)} の日時を${when === '今' ? '今' : ` ${when} `}にする${x.has('-c') ? '' : '（ファイルがなければ、空のファイルを作る）'}`;
     },
   });
 
   add('file', {
-    say: (x) => (x.args.length ? `${x.join(x.args)} の中身を調べて、${x.has('-i') ? '種類を MIME の形で' : 'ファイルの種類を'}表示する` : null),
+    say: (x) => (x.args.length ? `${x.join(x.args)} の中身を調べて、${x.has('-i') ? '種類を MIME の形で' : x.has('--mime-type') ? '種類を text/plain のような形で' : x.has('--mime-encoding') ? '文字コードだけを' : 'ファイルの種類を'}表示する` : null),
     cat: 'view',
     sum: '中身を調べて、ファイルの種類を表示する',
     args: 'ファイル:path+',
     opts: `
       * -b --brief | ファイル名を付けずに、種類だけを表示する
       * -i --mime | text/plain; charset=us-ascii のような MIME の形で表示する
+      --mime-type | text/plain のような MIME の種類だけを表示する
+      --mime-encoding | us-ascii のような文字コードだけを表示する
+      -h --no-dereference | シンボリックリンクのときは、リンクそのものを調べる
+      -k --keep-going | 最初に合った種類だけでなく、合うものをすべて表示する
+      -0 --print0 | 名前のあとに、ヌル文字を出す
       -L --dereference | シンボリックリンクのときは、リンク先を調べる
       -z --uncompress | 圧縮したファイルの中も調べる
       -f --files-from =一覧:path | 調べるファイルの名前を {v} から読む
@@ -276,6 +283,7 @@
     `,
     say: (x) => {
       const who = x.word('所有者');
+      if (!x.role('対象').length) return null;
       const m = who && !who.dynamic && !x.has('--reference') && /^([\w.-]*)([:.]?)([\w-]*)$/.exec(who.value);
       const deep = x.has('-R') ? '、中身もすべてたどって' : '';
       const on = x.join(x.role('対象'));
@@ -287,6 +295,7 @@
   add('chgrp', {
     cat: 'user',
     sum: 'ファイルのグループを変える',
+    say: (x) => { const on = x.role('対象'); return on.length ? `${x.join(on)} のグループを ${x.has('--reference') ? `${x.val('--reference')} と同じもの` : x.role('グループ')[0]} に${x.has('-R') ? '、中身もすべてたどって' : ''}変える` : null; },
     args: (x) => (x.has('--reference') ? '対象:path+' : 'グループ 対象:path+'),
     opts: `
       * -R --recursive | ディレクトリの中身もすべてたどって変える
