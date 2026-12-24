@@ -21,12 +21,14 @@
     { cat: 'file', name: '日付を付けて、設定ファイルのバックアップを取る', cmd: 'cp -p /etc/nginx/nginx.conf{,.$(date +%Y%m%d)}' },
     { cat: 'file', name: 'ファイルを変えたり消したりできないように守る', cmd: 'sudo chattr +i /etc/resolv.conf' },
     { cat: 'file', name: 'ファイルが変わるのを見張る', cmd: 'inotifywait -mr -e modify,create,delete src' },
+    { cat: 'file', name: '途中のディレクトリの権限を順に見て、開けない原因を探す', cmd: 'namei -l /var/www/html/index.html' },
 
     { cat: 'view', name: 'ログを追いかけて見る', cmd: 'tail -F /var/log/syslog' },
     { cat: 'view', name: 'ログからエラーの行だけを前後も付けて見る', cmd: "grep -n -C 3 -i 'error' app.log" },
     { cat: 'view', name: 'ファイルの 100 行目から 120 行目を見る', cmd: "sed -n '100,120p' app.log" },
     { cat: 'view', name: '大きなログを終わりから見る', cmd: 'less +G /var/log/syslog' },
     { cat: 'view', name: '圧縮したログを展開せずに見る', cmd: 'zcat app.log.1.gz | less' },
+    { cat: 'view', name: 'man の説明を、文字だけのファイルに保存する', cmd: 'man ls | col -b > ls.txt' },
 
     { cat: 'text', name: '同じ行の数を数えて、多い順に並べる', cmd: "awk '{print $1}' access.log | sort | uniq -c | sort -rn | head -n 10" },
     { cat: 'text', name: 'ファイルの中の文字を置き換える（元のファイルも残す）', cmd: "sed -i.bak 's/old/new/g' config.txt" },
@@ -82,6 +84,8 @@
     { cat: 'process', name: '続けて作業できる画面を作る', cmd: 'screen -S work' },
     { cat: 'process', name: '同じ処理が重ならないように動かす（ロック）', cmd: 'flock -n /var/lock/batch.lock ./batch.sh' },
     { cat: 'process', name: '使えるメモリに上限を付けて動かす', cmd: 'systemd-run --scope -p MemoryMax=1G ./batch.sh' },
+    { cat: 'process', name: 'カーネルモジュール（ドライバー）の版を調べる', cmd: 'modinfo -F version e1000e' },
+    { cat: 'process', name: '仮想マシンの中かどうかを調べる', cmd: 'systemd-detect-virt' },
 
     { cat: 'service', name: 'サービスの状態を見る', cmd: 'systemctl status nginx' },
     { cat: 'service', name: 'サービスの今日のログを見る', cmd: 'journalctl -u nginx --since today --no-pager' },
@@ -92,6 +96,10 @@
     { cat: 'service', name: '設定を確かめてから、nginx に読み直させる', cmd: 'sudo nginx -t && sudo systemctl reload nginx' },
     { cat: 'service', name: 'マシンの起動と同時に、サービスを動かすようにする', cmd: 'sudo systemctl enable --now myapp' },
     { cat: 'service', name: 'カーネルの設定を今だけ変える', cmd: 'sudo sysctl -w net.core.somaxconn=1024' },
+    { cat: 'service', name: '時刻が合っているかを調べる（chrony）', cmd: 'chronyc tracking' },
+    { cat: 'service', name: 'マシンの時計を、OS の時計に合わせる', cmd: 'sudo hwclock --systohc' },
+    { cat: 'service', name: 'ファイルを 2 部印刷する', cmd: 'lpr -P office -# 2 report.pdf' },
+    { cat: 'service', name: '印刷を待っているものの一覧を見る', cmd: 'lpq -a' },
 
     { cat: 'net', name: 'ポートを使っているプロセスを調べる', cmd: "sudo ss -ltnp 'sport = :8080'" },
     { cat: 'net', name: 'JSON を POST で送る', cmd: "curl -X POST -H 'Content-Type: application/json' -d '{\"name\":\"test\"}' https://example.com/api/items" },
@@ -111,6 +119,9 @@
     { cat: 'user', name: 'sudo の設定に、書き方の誤りがないかを調べる', cmd: 'sudo visudo -c' },
     { cat: 'user', name: '特定のユーザーにだけ、読み書きを許す', cmd: 'setfacl -m u:alice:rw report.txt' },
     { cat: 'user', name: 'ログインに失敗した記録を見る', cmd: 'sudo lastb -n 20' },
+    { cat: 'user', name: 'ログインしている全員に、知らせを送る', cmd: "sudo wall '10 分後に再起動します'" },
+    { cat: 'user', name: 'ログインに失敗して使えなくなったユーザーを戻す', cmd: 'sudo faillock --user taro --reset' },
+    { cat: 'user', name: '別のユーザーの権限で、設定ファイルを編集する', cmd: 'sudoedit /etc/hosts' },
 
     { cat: 'disk', name: 'ディスクの空き容量を見る', cmd: 'df -h' },
     { cat: 'disk', name: '容量を使っているディレクトリを大きい順に見る', cmd: 'sudo du -xh --max-depth=1 /var | sort -rh' },
@@ -118,6 +129,9 @@
     { cat: 'disk', name: 'つないだディスクと、ファイルシステムの種類を見る', cmd: 'lsblk -f' },
     { cat: 'disk', name: 'LVM の領域を空きのすべてまで広げる', cmd: 'sudo lvextend -r -l +100%FREE /dev/vg0/root' },
     { cat: 'disk', name: 'スワップの領域を作って使う', cmd: 'sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile' },
+    { cat: 'disk', name: 'ディスクの上限と使用量を、全員分見る', cmd: 'sudo repquota -as' },
+    { cat: 'disk', name: 'XFS に誤りがないかを、直さずに調べる', cmd: 'sudo xfs_repair -n /dev/sdb1' },
+    { cat: 'disk', name: 'NFS サーバーが共有しているディレクトリを見る', cmd: 'showmount -e nfs.example.com' },
 
     { cat: 'package', name: 'パッケージを入れる（Ubuntu、Debian）', cmd: 'sudo apt update && sudo apt install -y nginx' },
     { cat: 'package', name: '入れられるパッケージの版を見る', cmd: 'apt list -a nginx' },
@@ -202,5 +216,10 @@
     { cat: 'dev', name: 'Kubernetes のアプリのイメージを入れ替える', cmd: 'kubectl set image deployment/app app=registry.example.com/app:1.2.0 -n prod' },
     { cat: 'dev', name: 'Helm でアプリを入れるか、新しくする', cmd: 'helm upgrade --install app ./chart -n prod -f values.yaml' },
     { cat: 'dev', name: 'GitHub Actions の失敗した所のログを見る', cmd: 'gh run view 1234567890 --log-failed' },
+    { cat: 'dev', name: 'CMake でプログラムを作る', cmd: 'cmake -S . -B build && cmake --build build -j 4' },
+    { cat: 'dev', name: 'プログラムが使う共有ライブラリの名前を調べる', cmd: 'readelf -d /bin/ls | grep NEEDED' },
+
+    { cat: 'shell', name: 'シェルに組み込まれたコマンドの使い方を見る', cmd: 'help read' },
+    { cat: 'shell', name: '前に実行したコマンドの一覧を見る', cmd: 'history 20' },
   ];
 })(typeof window !== 'undefined' ? window : globalThis);

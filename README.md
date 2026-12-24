@@ -37,24 +37,24 @@ Linux のコマンドを画面で組み立て、内容を日本語で説明す�
 
 ## 対応しているコマンド
 
-478 のコマンドと、615 のサブコマンド（`git commit`、`docker run`、`kubectl get` など）です。
+776 のコマンドと、700 のサブコマンド（`git commit`、`docker run`、`kubectl get` など）です。coreutils、bash の組み込みコマンド、POSIX にあって今の Linux で使うもの、資格試験（LPIC と LinuC のレベル 1）の範囲のコマンドは、今の Linux で使わないものを除いて入っています。
 
 | 分類 | コマンド |
 |---|---|
 | ファイルとディレクトリ | ls cp mv rm mkdir rmdir ln touch stat tree mktemp basename dirname realpath readlink truncate shred install rename chattr など |
 | 探す | find locate which whereis rg fd など |
 | 中身を見る | file cat tac zcat nl less more head tail od xxd hexdump strings vi など |
-| 文字を加工する | grep sed awk sort uniq cut tr paste join column wc tee xargs diff cmp comm split iconv nkf dos2unix jq xmllint md5sum sha256sum base64 など |
-| 圧縮と展開 | tar gzip gunzip bzip2 xz zip unzip zstd 7z cpio など |
-| プロセスとメモリ | ps top htop pgrep pidof pstree pkill kill killall nohup nice renice timeout watch time free uptime vmstat iostat sar lsof fuser taskset lscpu など |
-| サービスと予定 | systemctl journalctl service nginx apachectl shutdown reboot crontab at logrotate timedatectl sysctl dmesg など |
-| ネットワーク | curl wget ssh scp sftp rsync ssh-keygen ping traceroute mtr ip ss netstat route arp dig nslookup nc nmap telnet tcpdump nmcli ufw firewall-cmd iptables ab など |
-| ユーザーと権限 | chmod chown chgrp sudo su visudo useradd usermod userdel gpasswd passwd chage id who last lastlog getent setfacl getenforce など |
-| ディスク | du df ncdu mount umount findmnt lsblk blkid fdisk parted mkfs dd fsck pvs vgs lvs lvextend resize2fs xfs_growfs mdadm smartctl など |
-| ソフトウェアの導入 | apt apt-get dpkg dnf yum rpm apk snap pip update-alternatives など |
+| 文字を加工する | grep sed awk sort uniq cut tr paste join column wc tee xargs diff cmp comm split iconv nkf dos2unix jq xmllint md5sum sha256sum base64 pr col ed など |
+| 圧縮と展開 | tar gzip gunzip bzip2 xz zip unzip zstd 7z cpio compress pax など |
+| プロセスとメモリ | ps top htop pgrep pidof pstree pkill kill killall nohup nice renice timeout watch time free uptime vmstat iostat sar lsof fuser taskset lscpu lsmod modprobe modinfo lsns virsh など |
+| サービスと予定 | systemctl journalctl service nginx apachectl shutdown reboot crontab at logrotate timedatectl sysctl dmesg init hwclock chronyc lpr lpstat など |
+| ネットワーク | curl wget ssh scp sftp rsync ssh-keygen ping traceroute mtr ip ss netstat route arp dig nslookup nc nmap telnet tcpdump nmcli ufw firewall-cmd iptables tc smbclient showmount postfix certbot ab など |
+| ユーザーと権限 | chmod chown chgrp sudo su visudo useradd usermod userdel gpasswd passwd chage id who last lastlog getent setfacl getenforce adduser wall write faillock semanage など |
+| ディスク | du df ncdu mount umount findmnt lsblk blkid fdisk parted mkfs dd fsck pvs vgs lvs lvextend resize2fs xfs_growfs mdadm smartctl quota repquota xfs_repair btrfs grub-install など |
+| ソフトウェアの導入 | apt apt-get dpkg dnf yum rpm apk snap pip zypper pacman aptitude dpkg-reconfigure ldconfig など |
 | データベース | mysql mysqldump mysqladmin mysqlbinlog psql pg_dump pg_restore sqlite3 sqlplus expdp impdp lsnrctl mongosh mongodump mongorestore redis-cli valkey-cli など |
-| 開発 | git svn docker podman docker-compose kubectl java javac jar keytool jstack jcmd jmap jstat mvn gradle npm npx node python3 perl php gcc openssl gpg make strace など |
-| シェルの機能 | echo printf cd export source set alias history env test read bash date bc man tmux など。パイプ、リダイレクト、変数、`if`、`for`、`while`、関数などの構文も読めます |
+| 開発 | git svn docker podman docker-compose kubectl java javac jar keytool jstack jcmd jmap jstat mvn gradle npm npx node python3 perl php gcc openssl gpg make cmake gdb nm strace など |
+| シェルの機能 | echo printf cd export source set alias history env test read bash date bc man help tmux など。パイプ、リダイレクト、変数、`if`、`for`、`while`、関数などの構文も読めます |
 
 辞書にないコマンドとオプションは「説明はまだありません」のように出し、意味を推測しません。
 

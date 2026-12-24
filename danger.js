@@ -74,8 +74,16 @@
         const of = info.opts.find((o) => o.key === 'of');
         if (of && DEVICE.test(of.value)) add('danger', of, `ディスク ${C(of.valueText)} に直接書き込みます。中のデータはすべて失われます。lsblk で、相手が正しいか確かめてください`);
       }
-      if (/^mkfs(?:\.|$)|^mkswap$/.test(name || '') && !has('-n')) add('danger', at, 'ディスクの中のデータはすべて失われます。lsblk で、相手が正しいか確かめてください');
+      if (/^mkfs(?:\.|$)|^(?:mkswap|mke2fs|blkdiscard)$/.test(name || '') && !has('-n')) add('danger', at, 'ディスクの中のデータはすべて失われます。lsblk で、相手が正しいか確かめてください');
       if (name === 'wipefs' && has('-a') && !has('-n')) add('danger', at, 'ファイルシステムの印が消えて、中のデータを読めなくなります');
+      if (name === 'sgdisk' && has('-Z', '-z', '-o')) add('danger', at, 'ディスクの区切りの情報が消えて、中のデータを読めなくなります');
+      if (name === 'pvremove' && !has('-t')) add('danger', at, 'LVM の印が消えます。中のデータを使っていないか、先に pvs で確かめてください');
+      if (/^(?:lvreduce|vgremove)$/.test(name || '') && !has('-t')) add('danger', at, name === 'vgremove' ? 'まとまりの中の領域と、中のデータは元に戻せません' : `小さくした分のデータは元に戻せません。${has('-r') ? '' : '先に中のファイルシステムを小さくするか、-r を付けてください。'}先にバックアップを取ってください`);
+      if (name === 'xfs_repair' && has('-L')) add('danger', at, '変更の記録を捨てるので、書きかけのデータが失われます。ほかの方法で直らないときだけ使ってください');
+      if (name === 'deluser' && has('--remove-all-files')) add('danger', at, 'ホームディレクトリの外も含めて、そのユーザーのファイルをすべて消します。元に戻せません');
+      if (name === 'rmmod' && has('-f')) add('danger', at, '使われている部品を無理に外すと、マシンが止まることがあります');
+      if (name === 'xhost' && words.some((w) => w.value === '+')) add('danger', at, 'ネットワークの先からも、画面やキーの入力を見られるようになります');
+      if (name === 'virsh' && words[0] && words[0].value === 'destroy') add('caution', at, '電源を抜くのと同じ止め方なので、書きかけのデータが失われることがあります。ふだんは virsh shutdown を使ってください');
       if (name === 'shred') add('danger', at, '中身を上書きするので、元に戻せません');
       if (name === 'fdisk' && !has('-l') && words.length) add('caution', at, 'パーティションを変えると、中のデータを失うことがあります');
       if (name === 'truncate') add('caution', at, '縮めた分の中身は元に戻せません');

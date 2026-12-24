@@ -560,18 +560,17 @@
 
   // 図の文に書き足すほどではない、表示の細かい違いなどのオプション
   const MINOR = /詳し|減らす|色|進み具合|版を表示|「はい」|1 画面ずつ|使い方|名前に(?:変え|直さ)|はじめからこの動き|案内|パスワード|見やす|読みやす|確認|質問|待つ印|長い(?:行|文字)を省略/;
-  // 要約の文に、オプションで変わることを書き足す。辞書の also に並べたもの（say のないコマンドでは、よく使うもの）だけ
+  // 要約の文に、オプションで変わることを書き足す。辞書の also に並べたもの（say のないコマンドと、say が文を作らなかったときは、よく使うもの）だけ
   /** @param {CommandInfo} info @param {ShellSimple} node @param {any} env */
   function sentence(info, node, env) {
     const text = mainText(info, node, env);
     const use = info.sub || info.spec;
     if (!use || info.unknownSub || !info.nameWord || use.style === 'find' || /の(?:使い方|版)を表示する$/.test(text)) return text;
     let also = '';
-    let said = false;
-    for (let s = use; s; s = s.parent) { also += ` ${s.also || ''}`; said = said || Boolean(s.say); }
+    for (let s = use; s; s = s.parent) also += ` ${s.also || ''}`;
     const keys = also.split(' ');
     // よく使うものを書き足してよいか
-    const auto = !said && use.also === undefined;
+    const auto = !info.said && use.also === undefined;
     const main = modeOpts(info);
     const seen = new Set();
     const more = info.opts.filter((o) => o.opt && !main.includes(o) && !seen.has(o.key) && seen.add(o.key) && (keys.includes(o.key) || auto && o.opt.common && !MINOR.test(o.opt.desc) && use.optList.includes(o.opt)))
@@ -623,7 +622,7 @@
     for (let s = use; s; s = s.parent) {
       if (!s.say) continue;
       const t = s.say(x);
-      if (t) return t;
+      if (t) { info.said = true; return t; }
       break;
     }
     const args = x.args;
@@ -636,7 +635,7 @@
     if (tpl) return tpl.replace(/\{(\d|\*)\}/g, (_, k) => (k === '*' ? join(args) : args[+k - 1]));
     const t = Array.isArray(use.roles) && use.roles.length && (use.roles.length === 1 || args.length === 1 && use.roles.slice(1).every((r) => r.optional)) ? withArg(use.sum, use.roles[0].name, join(args)) : '';
     if (t) return t;
-    return `${use.sum}（対象は ${join(args)}）`;
+    return /^[^（）]*（[^（）]*）$/.test(use.sum) ? `${use.sum.slice(0, -1)}。対象は ${join(args)}）` : `${use.sum}（対象は ${join(args)}）`;
   }
 
   /** @param {CommandInfo} info */

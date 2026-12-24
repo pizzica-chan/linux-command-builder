@@ -181,3 +181,15 @@
 - `$*` や `$1` をそのまま見せる文に、はじめの 1 回だけ、それが何かを書き足した
 - `echo "$(date '+%F %T') …"` の `date` で何が出るのかを見せるようにした
 - `cat <<` まで打った所で、説明が止まっていた
+
+## 13 回目（標準のコマンドの抜け）
+
+調べ方：LPIC と LinuC のレベル 1 の出題範囲、POSIX、coreutils、bash の組み込みコマンド、Ubuntu に標準で入るパッケージのコマンドの一覧と、辞書を突き合わせた。
+
+直した所：
+
+- 足りなかった約 300 個を足した（`adduser`、`wall`、`write`、`hwclock`、`init`、`ldconfig`、`modinfo`、`insmod`、`lpr`、`lpstat`、`quota`、`grub-install`、`xfs_repair`、`chronyc`、`postfix`、`ed`、`pr`、`col`、`help`、`enable`、`fc`、`zypper`、`pacman`、`cmake`、`nm` など）。オプションの名前と意味は、マニュアルと照らし合わせた
+- `mke2fs`、`vgremove`、`lvreduce`、`sgdisk -Z`、`xhost +` などに、危険の注意を付けた
+- `set -o posix` のように、`say` が文を作らなかったときに、オプションの説明が要約に出ていなかった
+
+入れていないもの：SCCS や UUCP など、POSIX にはあっても今の Linux で使わないもの。`tzconfig`（なくなったコマンド）、`mkinitrd`（`dracut` に置き換わった）。

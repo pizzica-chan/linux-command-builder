@@ -86,6 +86,8 @@ interface CommandSpec {
 
 interface InfoItem extends Span { type: string; key?: string; name?: string; opt?: OptSpec; value?: string | null; valueText?: string; valueSpan?: Span | null; valueWord?: ShellWord | null; word?: ShellWord; reason?: string; role?: any; [more: string]: any }
 interface CommandInfo {
+  /** 辞書の say が要約の文を作ったか */
+  said?: boolean;
   name: string;
   nameWord: ShellWord | null;
   func: boolean;
