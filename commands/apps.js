@@ -51,7 +51,7 @@
     test: { style: 'long', sum: 'Go のテストを動かす', args: '対象*', given: ['{*} の Go のテストを動かす'], opts: '* -v | 1 つずつの結果も表示する\n* -run =パターン:pattern | 名前が {v} に合うテストだけを動かす\n* -cover | どれだけ調べられたかも表示する\n-race | 同じ場所を同時に使う誤りを探しながら動かす\n-bench =パターン:pattern | 名前が {v} に合う速さの計測を動かす\n-count =回数:num | {v} 回動かす', does: 'maybe:テストの内容による' },
     get: { sum: '使うパッケージを加える。または、版を変える', args: 'パッケージ*', given: ['パッケージ {*} を加えるか、版を変える'], opts: '-u | 新しい版にする', does: 'change' },
     install: { sum: 'Go のプログラムを作って、使う場所に入れる', args: '対象*', given: ['{*} を作って、使う場所に入れる'], does: 'change' },
-    mod: { sum: '使うパッケージの一覧（go.mod）を扱う', args: '', does: 'maybe:操作による', subs: { init: { sum: 'go.mod を作る', args: '名前?', does: 'change' }, tidy: { sum: 'go.mod を、実際に使っているものにそろえる', args: '', does: 'change' }, download: { sum: '使うパッケージを取ってくる', args: '', does: 'change' }, graph: { sum: 'パッケージのつながりを表示する', args: '', does: 'read' }, vendor: { sum: '使うパッケージを vendor ディレクトリに写す', args: '', does: 'change' }, why: { sum: 'そのパッケージがなぜ要るかを表示する', args: 'パッケージ+', does: 'read' }, verify: { sum: '取ってきたパッケージが変わっていないかを確かめる', args: '', does: 'read' } } },
+    mod: { sum: '使うパッケージの一覧（go.mod）を、作ったり、整えたり、調べたりする', args: '', does: 'maybe:操作による', subs: { init: { sum: 'go.mod を作る', args: '名前?', does: 'change' }, tidy: { sum: 'go.mod を、実際に使っているものにそろえる', args: '', does: 'change' }, download: { sum: '使うパッケージを取ってくる', args: '', does: 'change' }, graph: { sum: 'パッケージのつながりを表示する', args: '', does: 'read' }, vendor: { sum: '使うパッケージを vendor ディレクトリに写す', args: '', does: 'change' }, why: { sum: 'そのパッケージがなぜ要るかを表示する', args: 'パッケージ+', does: 'read' }, verify: { sum: '取ってきたパッケージが変わっていないかを確かめる', args: '', does: 'read' } } },
     fmt: { sum: 'Go のソースコードの形を整える', args: '対象*', does: 'change' },
     vet: { sum: 'Go のソースコードの、間違えやすい書き方を探す', args: '対象*', given: ['{*} の、間違えやすい書き方を探す'], does: 'read' },
     env: { sum: 'Go の設定を表示する', args: '名前*', opts: '-w | 設定を変える', does: (x) => (x.has('-w') ? 'change:Go の設定を変える' : 'read') },
@@ -120,8 +120,8 @@
     sync: { sum: '環境を記録のとおりにそろえる', args: '', opts: '--frozen | 記録を変えない', does: 'change' },
     lock: { sum: '使うパッケージの版の記録（uv.lock）を作る', args: '', opts: '-U --upgrade | 新しい版にする', does: 'change' },
     init: { sum: '新しいプロジェクトを作る', args: '場所:path?', does: 'change' },
-    python: { sum: 'Python そのものを扱う', args: '', does: 'maybe:操作による', subs: { install: { sum: 'Python を入れる', args: '版*', given: ['Python の {*} を入れる'], does: 'change' }, list: { sum: '使える Python の一覧を表示する', args: '', does: 'read' }, pin: { sum: 'このプロジェクトで使う Python の版を決める', args: '版?', does: 'change' } } },
-    tool: { sum: 'Python で作られた道具を扱う', args: '', does: 'maybe:操作による', subs: { install: { sum: '道具を入れる', args: 'パッケージ', given: ['道具 {1} を入れる'], does: 'change' }, run: { sum: '道具を入れずに動かす', args: '名前 渡す引数*', does: 'maybe:動かす道具による' }, list: { sum: '入れた道具の一覧を表示する', args: '', does: 'read' } } },
+    python: { sum: 'Python そのものを、調べたり、入れたり、使う版を決めたりする', args: '', does: 'maybe:操作による', subs: { install: { sum: 'Python を入れる', args: '版*', given: ['Python の {*} を入れる'], does: 'change' }, list: { sum: '使える Python の一覧を表示する', args: '', does: 'read' }, pin: { sum: 'このプロジェクトで使う Python の版を決める', args: '版?', does: 'change' } } },
+    tool: { sum: 'Python で作られたコマンドを、入れたり、動かしたり、調べたりする', args: '', does: 'maybe:操作による', subs: { install: { sum: '道具を入れる', args: 'パッケージ', given: ['道具 {1} を入れる'], does: 'change' }, run: { sum: '道具を入れずに動かす', args: '名前 渡す引数*', does: 'maybe:動かす道具による' }, list: { sum: '入れた道具の一覧を表示する', args: '', does: 'read' } } },
   } });
   add('poetry', { cat: 'dev', noman: true, sum: 'Python のプロジェクトで使うパッケージを、入れたり、加えたり、消したりする', args: '', opts: `-V ${VERSION}\n-C --directory =場所:path | {v} に移ってから実行する`, does: 'read', subs: {
     install: { sum: '記録のとおりに、パッケージをすべて入れる', args: '', opts: '--no-root | プロジェクトそのものは入れない\n--only =種類 | {v} のものだけを入れる\n--without =種類 | {v} のものを入れない\n--with =種類 | {v} のものも入れる', does: 'change' },
@@ -147,7 +147,7 @@
     list: { sum: '入っているパッケージの一覧を表示する', args: 'パッケージ?', opts: '-n --name =名前 | 環境 {v} の中で行う', does: 'read' },
     search: { sum: 'パッケージを探す', args: 'パッケージ', does: 'read' },
     info: { sum: 'conda の設定や状態を表示する', args: '', opts: '-e --envs | 環境の一覧を表示する', does: 'read' },
-    env: { sum: '環境を扱う', args: '', does: 'maybe:操作による', subs: { list: { sum: '環境の一覧を表示する', args: '', does: 'read' }, create: { sum: 'ファイルに書いたとおりに、環境を作る', args: '', opts: '* -f --file =ファイル:path | {v} に書いたとおりに作る\n-n --name =名前 | {v} という名前で作る', does: 'change' }, export: { sum: '環境の中身を、ファイルに書ける形で表示する', args: '', opts: '-n --name =名前 | 環境 {v} の中で行う', does: 'read' }, remove: { sum: '環境を消す', args: '', opts: '* -n --name =名前 | 環境 {v} を消す', does: 'change' }, update: { sum: '環境をファイルに書いたとおりにそろえる', args: '', opts: '* -f --file =ファイル:path | {v} に書いたとおりにする', does: 'change' } } },
+    env: { sum: '環境を、調べたり、作ったり、消したりする', args: '', does: 'maybe:操作による', subs: { list: { sum: '環境の一覧を表示する', args: '', does: 'read' }, create: { sum: 'ファイルに書いたとおりに、環境を作る', args: '', opts: '* -f --file =ファイル:path | {v} に書いたとおりに作る\n-n --name =名前 | {v} という名前で作る', does: 'change' }, export: { sum: '環境の中身を、ファイルに書ける形で表示する', args: '', opts: '-n --name =名前 | 環境 {v} の中で行う', does: 'read' }, remove: { sum: '環境を消す', args: '', opts: '* -n --name =名前 | 環境 {v} を消す', does: 'change' }, update: { sum: '環境をファイルに書いたとおりにそろえる', args: '', opts: '* -f --file =ファイル:path | {v} に書いたとおりにする', does: 'change' } } },
     clean: { sum: '取っておいたファイルを消す', args: '', opts: '* -a --all | すべて消す\n-y --yes | 確認せずに進める', does: 'change' },
     init: { sum: 'シェルの設定に、conda を使うための行を書き加える', args: 'シェル?', does: 'change' },
   } });

@@ -32,7 +32,7 @@
       leave: { sum: 'このマシンを Swarm から外す', args: '', opts: '* -f --force | 管理役でも外す', does: 'change' },
       'join-token': { sum: 'Swarm に加わるための合言葉を表示する', args: '役割', opts: '--rotate | 新しい合言葉に変える\n-q --quiet | 合言葉だけを表示する', does: (x) => (x.has('--rotate') ? 'change:合言葉を新しくする' : 'read') },
     } },
-    service: { sum: 'Swarm で動かすサービスを扱う', args: '', does: 'maybe:操作による', subs: {
+    service: { sum: 'Swarm で動かすサービスを、調べたり、作ったり、消したりする', args: '', does: 'maybe:操作による', subs: {
       'ls list': { sum: 'サービスの一覧を表示する', args: '', opts: `${FILTER}\n-q --quiet | 番号だけを表示する`, does: 'read' },
       ps: { sum: 'サービスのコンテナがどのマシンで動いているかを表示する', args: 'サービス+', opts: `${FILTER}\n--no-trunc | 長い所を省略しない`, does: 'read' },
       inspect: { sum: 'サービスの詳しい情報を表示する', args: 'サービス+', opts: '* --pretty | 読みやすい形で表示する', does: 'read' },
@@ -41,7 +41,7 @@
       rollback: { sum: 'サービスを、1 つ前の設定に戻す', args: 'サービス', given: ['サービス {1} を、1 つ前の設定に戻す'], does: 'change' },
       scale: { sum: 'サービスのコンテナの数を変える', args: 'サービス=数+', given: ['サービスのコンテナの数を {*} に変える'], does: 'change' },
     } },
-    node: { sum: 'Swarm に入っているマシンを扱う', args: '', does: 'maybe:操作による', subs: {
+    node: { sum: 'Swarm に入っているマシンを、調べたり、設定を変えたり、外したりする', args: '', does: 'maybe:操作による', subs: {
       'ls list': { sum: 'Swarm に入っているマシンの一覧を表示する', args: '', opts: `${FILTER}\n-q --quiet | 番号だけを表示する`, does: 'read' },
       ps: { sum: 'マシンで動いているサービスのコンテナを表示する', args: 'マシン*', does: 'read' },
       inspect: { sum: 'マシンの詳しい情報を表示する', args: 'マシン+', opts: '* --pretty | 読みやすい形で表示する', does: 'read' },
@@ -72,11 +72,11 @@
     'api-versions': { sum: 'クラスターで使える API の版の一覧を表示する', args: '', does: 'read' },
     kustomize: { sum: 'kustomization.yaml から作った設定を表示する', args: '場所:path?', given: ['{1} の kustomization.yaml から作った設定を表示する'], opts: '-o --output =ファイル:path | {v} に書き込む', does: (x) => (x.has('-o') ? 'change:ファイルに書き込む' : 'read'), say: (x) => (x.has('-o') ? `${x.args.length ? `${x.arg(0)} の ` : ''}kustomization.yaml から作った設定を${x.val('-o')} に書き込む` : null) },
     options: { sum: 'どのサブコマンドでも使えるオプションの一覧を表示する', args: '', does: 'read' },
-    certificate: { sum: '証明書を出してほしいという申し込みを扱う', args: '', does: 'maybe:操作による', subs: {
+    certificate: { sum: '証明書を出してほしいという申し込みを、認めたり、断ったりする', args: '', does: 'maybe:操作による', subs: {
       approve: { sum: '証明書の申し込みを認める', args: '申し込み+', given: ['証明書の申し込み {*} を認める'], does: 'change' },
       deny: { sum: '証明書の申し込みを断る', args: '申し込み+', given: ['証明書の申し込み {*} を断る'], does: 'change' },
     } },
-    plugin: { sum: 'kubectl に足したコマンドを扱う', args: '', does: 'read', subs: { list: { sum: 'kubectl に足したコマンドの一覧を表示する', args: '', does: 'read' } } },
+    plugin: { sum: 'kubectl に足したコマンド（プラグイン）を調べる', args: '', does: 'read', subs: { list: { sum: 'kubectl に足したコマンドの一覧を表示する', args: '', does: 'read' } } },
   });
   addSubs('kubectl config', {
     'get-clusters': { sum: '設定に書いてあるクラスターの一覧を表示する', args: '', does: 'read' },
@@ -158,7 +158,7 @@
     create: { sum: '新しいチャートのひな形を作る', args: '名前:path', given: ['新しいチャート {1} のひな形を作る'], does: 'change' },
     package: { sum: 'チャートを 1 つのファイルにまとめる', args: '場所:path+', given: ['チャート {*} を 1 つのファイルにまとめる'], opts: '-d --destination =場所:path | {v} に置く\n--version =版 | 版を {v} にする', does: 'change' },
     push: { sum: 'まとめたチャートを置き場所に送る', args: 'ファイル:path 送り先', given: [null, 'チャート {1} を {2} に送る'], does: 'change' },
-    'dependency dep dependencies': { sum: 'チャートが使っている、ほかのチャートを扱う', args: '', does: 'maybe:操作による', subs: {
+    'dependency dep dependencies': { sum: 'チャートが使っている、ほかのチャートを調べたり、取ってきたりする', args: '', does: 'maybe:操作による', subs: {
       'list ls': { sum: '使っているチャートの一覧を表示する', args: '場所:path', does: 'read' },
       'update up': { sum: '使っているチャートを取ってきて、記録を新しくする', args: '場所:path', does: 'change' },
       build: { sum: '記録のとおりに、使っているチャートを取ってくる', args: '場所:path', does: 'change' },
@@ -187,17 +187,17 @@
   });
   addSubs('gh', {
     status: { sum: '自分に関係のある Issue やプルリクエストなどを表示する', args: '', does: 'read' },
-    secret: { sum: 'GitHub Actions で使う、隠しておく値を扱う', args: '', does: 'maybe:操作による', subs: {
+    secret: { sum: 'GitHub Actions で使うシークレット（隠しておく値）を、調べたり、決めたり、消したりする', args: '', does: 'maybe:操作による', subs: {
       'list ls': { sum: '隠しておく値の、名前の一覧を表示する', args: '', does: 'read' },
       set: { sum: '隠しておく値を保存する', args: '名前', given: ['隠しておく値 {1} を保存する'], opts: '* -b --body =値 | 値を {v} にする（履歴に残る）\n-e --env =環境 | 環境 {v} で使う値にする\n-R --repo =リポジトリ | {v} に対して行う', does: 'change' },
       'delete remove': { sum: '隠しておく値を消す', args: '名前', given: ['隠しておく値 {1} を消す'], does: 'change' },
     } },
-    variable: { sum: 'GitHub Actions で使う値を扱う', args: '', does: 'maybe:操作による', subs: {
+    variable: { sum: 'GitHub Actions で使う変数を、調べたり、決めたり、消したりする', args: '', does: 'maybe:操作による', subs: {
       'list ls': { sum: '値の一覧を表示する', args: '', does: 'read' },
       set: { sum: '値を保存する', args: '名前', given: ['値 {1} を保存する'], opts: '* -b --body =値 | 値を {v} にする', does: 'change' },
       'delete remove': { sum: '値を消す', args: '名前', given: ['値 {1} を消す'], does: 'change' },
     } },
-    gist: { sum: 'Gist（短いメモやコードの置き場所）を扱う', args: '', does: 'maybe:操作による', subs: {
+    gist: { sum: 'Gist（短いメモやコードの置き場所）を、調べたり、作ったり、変えたりする', args: '', does: 'maybe:操作による', subs: {
       'create new': { sum: 'Gist を作る', args: 'ファイル:path*', given: ['{*} から Gist を作る'], opts: '* -p --public | だれでも見つけられるようにする\n* -d --desc =文 | 説明を {v} にする', does: 'change' },
       'list ls': { sum: '自分の Gist の一覧を表示する', args: '', does: 'read' },
       view: { sum: 'Gist の中身を表示する', args: '番号かURL?', does: 'read' },
@@ -212,8 +212,8 @@
   });
 
   addSubs('npm', {
-    'dist-tag': { sum: '公開したパッケージの版に付ける目印（latest など）を扱う', args: '操作 値*', does: (x) => (/^(?:ls|)$/.test(x.args[0] || '') ? 'read' : 'change:公開したパッケージの目印を変える') },
-    owner: { sum: 'パッケージを公開できる人を扱う', args: '操作 値*', does: (x) => (/^(?:ls|)$/.test(x.args[0] || '') ? 'read' : 'change:パッケージを公開できる人を変える') },
+    'dist-tag': { sum: '公開したパッケージの版に付けるタグ（latest など）を、調べたり、付けたり、外したりする', args: '操作 値*', does: (x) => (/^(?:ls|)$/.test(x.args[0] || '') ? 'read' : 'change:公開したパッケージの目印を変える') },
+    owner: { sum: 'パッケージを公開できる人を、調べたり、加えたり、外したりする', args: '操作 値*', does: (x) => (/^(?:ls|)$/.test(x.args[0] || '') ? 'read' : 'change:パッケージを公開できる人を変える') },
     deprecate: { sum: '公開した版に、もう使わないでほしいという案内を付ける', args: 'パッケージ@版 案内', given: [null, '{1} に、{2} という案内を付ける'], does: 'change' },
     pkg: { sum: 'package.json の値を調べる。または、変える', args: '操作 値*', does: (x) => (x.args[0] === 'get' ? 'read' : 'change:package.json を書き換える') },
     get: { sum: '設定の値を表示する', args: '項目*', given: ['npm の設定 {*} の値を表示する'], does: 'read' },
@@ -238,8 +238,8 @@
     version: { sum: 'snap の版を表示する', args: '', does: 'read' },
   });
   addSubs('pip', {
-    config: { sum: 'pip の設定を扱う', args: '操作 値*', does: (x) => (/^(?:list|get|debug)$/.test(x.args[0] || '') ? 'read' : 'change:pip の設定を変える') },
-    cache: { sum: '取っておいたファイルを扱う', args: '操作 値*', does: (x) => (/^(?:dir|info|list)$/.test(x.args[0] || '') ? 'read' : 'change:取っておいたファイルを消す') },
+    config: { sum: 'pip の設定を、調べたり、変えたりする', args: '操作 値*', does: (x) => (/^(?:list|get|debug)$/.test(x.args[0] || '') ? 'read' : 'change:pip の設定を変える') },
+    cache: { sum: 'pip のキャッシュ（取ってきて残しているファイル）を、調べたり、消したりする', args: '操作 値*', does: (x) => (/^(?:dir|info|list)$/.test(x.args[0] || '') ? 'read' : 'change:取っておいたファイルを消す') },
     wheel: { sum: 'パッケージを、入れる前の形式（wheel）のファイルにする', args: 'パッケージ*', opts: '* -w --wheel-dir =場所:path | {v} に置く\n* -r --requirement =ファイル:path | {v} に書いたパッケージに対して行う\n--no-deps | 必要な別のパッケージを含めない', does: 'change' },
     index: { sum: 'パッケージの公開されている版を調べる', args: '操作 パッケージ', does: 'read' },
     hash: { sum: 'ファイルの確認用の値を表示する', args: 'ファイル:path+', opts: '-a --algorithm =方式 | 方式を {v} にする', does: 'read' },
