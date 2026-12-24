@@ -32,7 +32,9 @@
     range.setEnd(node, to);
     return [...range.getClientRects()];
   }
-  const inside = (/** @type {DOMRect} */ r, /** @type {number} */ x, /** @type {number} */ y) => x >= r.left && x < r.right && y >= r.top && y < r.bottom;
+  // 行と行のあいだにはすき間があるので、上下に少し広げて調べる
+  const GAP = 3;
+  const inside = (/** @type {DOMRect} */ r, /** @type {number} */ x, /** @type {number} */ y) => x >= r.left && x < r.right && y >= r.top - GAP && y < r.bottom + GAP;
 
   // el の中の、画面の (x, y) にある文字が、はじめから何文字目か。文字の上でなければ -1
   /** @param {Element} el @param {number} x @param {number} y */

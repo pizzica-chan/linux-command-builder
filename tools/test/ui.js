@@ -427,6 +427,7 @@ is('置換でない $( )', colored(a.d.body, '.edge'), []);
   is('変数', await over(t, 24), ['変数', 'h の値']);
   is('文字列', await over(t, 10), ['文字列', '変数 h に、1 つずつ入れる値']);
   is('オプション', (await over(t, 31))[0], 'オプション');
+  is('行のすき間', (send(t, 'pointermove', 19, {}), t.dispatchEvent(Object.assign(new x.w.MouseEvent('pointermove', { bubbles: true, clientX: 195, clientY: 22 }), { pointerType: 'mouse' })), await frame(), tip()[0]), 'コマンド');
   is('空白では消える', await over(t, 3), null);
   await over(t, 19);
   t.dispatchEvent(new x.w.KeyboardEvent('keydown', { key: 'a', bubbles: true }));
