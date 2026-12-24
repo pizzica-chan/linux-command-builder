@@ -17,6 +17,26 @@
   let shown = null;
   const MAX_MARKS = 30; // これより多くの行にまたがるものには、枠を付けない
 
+  // ---------- オンとオフ ----------
+
+  const KEY = 'linux-command-builder-kinds';
+  let on = true;
+  try { on = localStorage.getItem(KEY) !== 'off'; } catch (_) { /* 読めないブラウザでは、いつもオンで始める */ }
+  const box = /** @type {HTMLInputElement | null} */ (document.getElementById('kinds-on'));
+  function turn() {
+    document.documentElement.classList.toggle('kinds-off', !on);
+    if (box) box.checked = on;
+    if (!on) hide();
+  }
+  if (box) {
+    box.addEventListener('change', () => {
+      on = box.checked;
+      turn();
+      try { if (on) localStorage.removeItem(KEY); else localStorage.setItem(KEY, 'off'); } catch (_) { /* 保存できなくても、開いている間は切り替わる */ }
+    });
+  }
+  turn();
+
   // ---------- 文字の位置 ----------
 
   /** @param {Node} el @param {(node: Text, at: number) => boolean | void} fn 真を返したら、そこで終える */
@@ -152,6 +172,7 @@
     let last = null;
     let waiting = false;
     const look = (/** @type {MouseEvent} */ e) => {
+      if (!on) return;
       const spot = e.target instanceof Element ? spotOf(e.target) : null;
       show(!spot ? null : spot.kind ? { el: spot.el, base: 0, from: 0, to: spot.el.textContent.length, kind: spot.kind } : find(spot, e.clientX, e.clientY));
     };

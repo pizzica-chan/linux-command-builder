@@ -22,7 +22,7 @@ if (process.argv[2]) fs.writeFileSync(process.argv[2], html);
 ok('まとめた HTML がほかのファイルを読まない', !/<(?:script|link|img)[^>]+(?:src|href)="(?!data:)/.test(html));
 ok('通信する処理がダウンロードのほかにない', !/\bfetch\(|XMLHttpRequest|WebSocket|sendBeacon|EventSource/.test(html.replace(/<script data-file="local-html.js">[\s\S]*?<\/script>/, '')));
 
-function open(url = 'https://example.test/index.html', store, saved) {
+function open(url = 'https://example.test/index.html', store, saved, kinds) {
   const errors = [];
   const vc = new VirtualConsole();
   vc.on('jsdomError', (e) => { if (!/not implemented/i.test(e.message)) errors.push(e.message + (e.detail ? ` ${e.detail.stack || e.detail}` : '')); });
@@ -42,6 +42,7 @@ function open(url = 'https://example.test/index.html', store, saved) {
         return [{ left, right: left + (this.endOffset - this.startOffset) * 10, top: top(el), bottom: top(el) + 20 }];
       };
       if (saved !== undefined) w.localStorage.setItem('linux-command-builder-aliases', saved);
+      if (kinds !== undefined) w.localStorage.setItem('linux-command-builder-kinds', kinds);
       if (store !== undefined) w.sessionStorage.setItem('linux-command-builder', store);
     },
   });
@@ -460,7 +461,22 @@ is('置換でない $( )', colored(a.d.body, '.edge'), []);
   is('指で押すと出る', tip()[0], 'コマンド');
   send(x.d.body, 'pointerdown', 0, { pointerType: 'touch' });
   is('ほかを押すと消える', tip(), null);
-  is('種類の表示で起きたエラー', x.errors, []);
+  // オンとオフ
+  const box = x.$('kinds-on');
+  const off = () => x.d.documentElement.classList.contains('kinds-off');
+  is('はじめはオン', [box.checked, off()], [true, false]);
+  await over(t, 19);
+  box.click();
+  is('オフにすると、出ているものも消える', [box.checked, off(), tip(), x.d.querySelectorAll('.kind-marks i').length], [false, true, null, 0]);
+  is('オフでは、マウスを乗せても出ない', await over(t, 24), null);
+  send(t, 'pointerdown', 19, { pointerType: 'touch' }); send(t, 'click', 19);
+  is('オフでは、指で押しても出ない', tip(), null);
+  is('オフを覚える', x.w.localStorage.getItem('linux-command-builder-kinds'), 'off');
+  const y = open(undefined, undefined, undefined, 'off');
+  is('開き直してもオフ', [y.$('kinds-on').checked, y.d.documentElement.classList.contains('kinds-off')], [false, true]);
+  box.click();
+  is('オンに戻すと、また出る', [(await over(t, 19))[0], off(), x.w.localStorage.getItem('linux-command-builder-kinds')], ['コマンド', false, null]);
+  is('種類の表示で起きたエラー', [...x.errors, ...y.errors], []);
 }
 
 console.log(`画面: ${count} 件`);

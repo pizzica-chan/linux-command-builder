@@ -3,7 +3,7 @@
   'use strict';
 
   // 前の版の index.html と組み合わさったときは動かさない。そのときは index.html の最後の所が読み込み直す
-  const PAGE = '6';
+  const PAGE = '7';
   if (document.documentElement.dataset.page !== PAGE) return;
 
   /** @type {(id: string) => any} */

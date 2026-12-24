@@ -1,6 +1,6 @@
 <!doctype html>
 <!-- data-page は app.js の PAGE と同じ数にする。要素の id を足すか消したら、両方を 1 増やす -->
-<html lang="ja" data-page="6">
+<html lang="ja" data-page="7">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -17,6 +17,7 @@
     <div class="head-row">
       <h1>Linuxコマンドビルダー</h1>
       <div class="head-tools">
+        <label class="switch" title="コマンドやスクリプトの文字にマウスを乗せるか、文字を押すと、コマンド、変数、文字列などの種類が出ます"><input type="checkbox" id="kinds-on" autocomplete="off" checked>文字の種類を表示</label>
         <button type="button" id="aliases-open" aria-haspopup="dialog" title="ll や gs のような短い名前を登録して、説明できるようにします">エイリアスを登録</button>
         <button type="button" id="download-local" title="このツールを 1 つの HTML ファイルとして保存します。保存したファイルをブラウザで開くと、インターネットにつながっていなくても使えます" hidden>ローカル版をダウンロード</button>
       </div>
@@ -90,7 +91,7 @@
             <p class="hint">この端末の時刻で計算しています。サーバーのタイムゾーンが違うと、動く時刻も変わります。</p>
           </div>
           <h3>くわしく</h3>
-          <p class="hint">項目<span class="by-mouse">にマウスを乗せる</span><span class="by-touch">を押す</span>と、上のコマンドの対応する部分に色が付きます。上のコマンドの文字<span class="by-mouse">にマウスを乗せる</span><span class="by-touch">を押す</span>と、コマンド、変数、文字列などの種類が出ます。</p>
+          <p class="hint">項目<span class="by-mouse">にマウスを乗せる</span><span class="by-touch">を押す</span>と、上のコマンドの対応する部分に色が付きます。<span class="kind-hint">上のコマンドの文字<span class="by-mouse">にマウスを乗せる</span><span class="by-touch">を押す</span>と、コマンド、変数、文字列などの種類が出ます。</span></p>
           <div id="tree" class="tree"></div>
         </div>
       </section>
@@ -134,7 +135,7 @@
         <section id="script-summary" class="panel card script-summary"></section>
         <section class="panel card" aria-labelledby="flow-title">
           <h2 id="flow-title">流れ</h2>
-          <p class="hint">箱を<span class="by-mouse">クリックする</span><span class="by-touch">押す</span>と、スクリプトの中の場所に色が付きます。スクリプトの文字<span class="by-mouse">にマウスを乗せる</span><span class="by-touch">を押す</span>と、コマンド、変数、文字列などの種類が出ます。</p>
+          <p class="hint">箱を<span class="by-mouse">クリックする</span><span class="by-touch">押す</span>と、スクリプトの中の場所に色が付きます。<span class="kind-hint">スクリプトの文字<span class="by-mouse">にマウスを乗せる</span><span class="by-touch">を押す</span>と、コマンド、変数、文字列などの種類が出ます。</span></p>
           <div id="script-flow" class="script-flow"></div>
           <div id="script-funcs" class="script-funcs"></div>
         </section>

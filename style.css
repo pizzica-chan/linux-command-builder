@@ -258,6 +258,10 @@ button:disabled { opacity: 0.45; cursor: default; }
 .editor-view .hl { background: var(--hover); border-radius: 3px; }
 /* マウスを乗せた所の、種類と説明 */
 .tok-sub1 { color: var(--sub1); }
+/* 種類の表示を切っている間は、その使い方も出さない */
+.kinds-off .kind-hint { display: none; }
+.switch { display: inline-flex; align-items: center; gap: 6px; padding: 4px 2px; font-size: 0.9rem; white-space: nowrap; cursor: pointer; }
+.switch input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); cursor: inherit; }
 .kind-layer { position: absolute; z-index: 20; top: 0; left: 0; width: 0; height: 0; pointer-events: none; }
 .kind-tip {
   position: absolute;
