@@ -275,7 +275,7 @@
     for (const b of document.querySelectorAll('.toast button')) b.parentElement.remove();
     const k = current ? now.commands.indexOf(current) : -1;
     now = read(inputEl.value);
-    current = now.commands[k] && !now.commands[k].detached ? now.commands[k] : editableCommands()[0] || null;
+    current = now.commands[k] && !now.commands[k].detached && !now.commands[k].escaped ? now.commands[k] : editableCommands()[0] || null;
     hover = null;
     renderView();
     autosize();
@@ -294,7 +294,7 @@
     return window.CommandAliases.read(inputEl.value).filter((x) => known.get(x.name) !== x.text && !window.CommandAliases.problem(x.name, x.text));
   }
 
-  const editableCommands = () => now.commands.filter((c) => !c.detached && c.info.nameWord);
+  const editableCommands = () => now.commands.filter((c) => !c.detached && !c.escaped && c.info.nameWord);
 
   // 位置 at にあるコマンドのうち、いちばん内側のものを選ぶ
   function selectAt(at) {

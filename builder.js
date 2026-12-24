@@ -155,7 +155,7 @@
     return { start, end: end + (after ? after[0].length : 0), text: '' };
   }
 
-  const editable = (cmd) => !cmd.detached;
+  const editable = (cmd) => !cmd.detached && !cmd.escaped;
   const specOf = (info) => info.sub || info.spec;
 
   // 1 つのオプションが、値や、find の -exec の終わりの印まで含めて占める範囲の終わり

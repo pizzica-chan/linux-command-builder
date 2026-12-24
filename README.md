@@ -114,6 +114,7 @@ Linux のコマンドを画面で組み立て、内容を日本語で説明す�
 | `node tools/test/effect.js` | 辞書のすべてのコマンドに、参照のみか変更ありかの判定があるか。例の判定が合っているか |
 | `node tools/test/cases.js` | 要約の文、判定、注意の文が、読んで確かめた正解（`cases.tsv`）と同じか |
 | `node tools/test/texts.js` | 辞書のすべてのオプションで、説明の文が崩れないか |
+| `node tools/test/subst.js` | `$(コマンド)` と `` `コマンド` `` の中の説明と、位置 |
 | `node tools/test/alias.js` | 登録したエイリアスの置き換えが、本物の bash と同じか（bash が要る） |
 | `node tools/test/ui.js` | 画面の操作。ローカル版を組み立てて開くので、ほかのファイルを読まずに動くことも確かめられる（jsdom が要る） |
 | `node tools/test/flow.js` | スクリプトの分かれ道、繰り返し、関数、つながりの読み取りと、図の文 |

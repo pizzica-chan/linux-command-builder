@@ -84,6 +84,25 @@
     return `${target}を ${C(r)} で変えたもの（この書き方の説明はまだありません）`;
   }
 
+  // $(コマンド) の説明。中のコマンドがすることを先に書く。深い入れ子と、長いものでは、置き換わることだけを書く
+  /** @param {any} ctx @param {ShellScript} body @returns {[string, string]} */
+  function subText(ctx, body) {
+    const short = body.items.length && body.items.length < 4 && (ctx.subs || 0) < 2 && body.items.every((x) => x.node.cmds.every((c) => c.type === 'simple'));
+    const steps = short ? readsFile({ body }) ? pipelineSteps(ctx, body.items[0].node, { output: true }) : scriptSteps(ctx, body) : [];
+    if (!steps.length || steps.length > 4) return ['中のコマンドの出力に置き換わる（コマンド置換）', ''];
+    return [steps.map((s, k) => `${k && /^(?:成功|失敗|ここまで)/.test(s.link) ? `${s.link}、` : ''}${s.text}`).join('。'), 'ここは、このコマンドの出力に置き換わる（コマンド置換）'];
+  }
+  // 単語の全体が $(コマンド) のときは、同じ所の説明が 2 行にならないように、1 行にまとめる
+  /** @param {any} r */
+  function mergeSub(r) {
+    const k = r.kids.length === 1 && r.kids[0].sub ? r.kids[0] : null;
+    if (!k || r.note || !(r.kind === 'arg') || k.start - r.start > 1 || r.end - k.end > 1) return r;
+    r.text = `${r.text}: ${k.text}`;
+    r.note = k.note;
+    r.kids = k.kids;
+    return r;
+  }
+
   // 単語の中の特別な書き方の説明を行の一覧で返す
   /** @param {any} ctx @param {ShellWord} w @param {{ split?: boolean, quoteNote?: boolean, names?: boolean }} [opt] */
   function wordRows(ctx, w, opt = {}) {
@@ -95,8 +114,12 @@
         const kids = { kids: more.flatMap((x) => scriptRows(ctx, x.body)) };
         add(p, varText(p, quoted), !quoted && !/^[?$!#@*]$/.test(p.name) && p.prefix !== '#' && opt.split !== false ? { note: opt.quoteNote === false ? '' : `" で囲んでいないので、値に空白があると別々の引数に分かれます`, ...kids } : kids);
       } else if (p.type === 'command') {
-        if (!p.body) add(p, 'このコマンドの出力に置き換わる', {});
-        else add(p, '中のコマンドの出力に置き換わる（コマンド置換）', { kids: scriptRows(ctx, p.body) });
+        if (p.body) {
+          const [text, note] = subText(ctx, p.body);
+          const kids = scriptRows({ ...ctx, subs: (ctx.subs || 0) + 1 }, p.body);
+          // date だけのように、中の行が同じ説明になるときは、出さない
+          add(p, text, { note, sub: true, kids: kids.length === 1 && !kids[0].kids.length && kids[0].text === tidy(text) ? [] : kids });
+        }
       } else if (p.type === 'arith') add(p, `${C(p.text.trim())} を計算した結果に置き換わる`);
       else if (p.type === 'procsub') add(p, p.dir === '<' ? '中のコマンドの出力を、ファイルの代わりに読ませる（プロセス置換）' : 'ここに書き込んだデータを、中のコマンドの入力に渡す（プロセス置換）', { kids: p.body ? scriptRows(ctx, p.body) : [] });
       else if (p.type === 'double') p.parts.forEach((q) => visit(q, true));
@@ -221,7 +244,7 @@
     const q = p && p.type === 'double' && p.parts.length === 1 ? p.parts[0] : p;
     if (q && q.type === 'param' && q.index && /^\[[@*]\]$/.test(q.index) && !q.prefix && !q.rest) return `配列 ${C(q.name)} の要素`;
     if (q && q.type === 'param' && /^[@*]$/.test(q.name)) return `受け取った引数（${C(w.text)}）`;
-    if (p && p.type === 'command') return `コマンド ${C(w.text.replace(/^(?:\$\(|`)\s*|\s*[)`]$/g, ''))} の出力`;
+    if (p && p.type === 'command') return `コマンド ${C(w.text.replace(/^(?:\$\(|\\*`)\s*|\s*(?:\)|\\*`)$/g, ''))} の出力`;
     if (w.glob) return `${C(w.text)} に合うファイル`;
     const range = /^\{(-?\d+)\.\.(-?\d+)\}$/.exec(w.text);
     if (range) return `${C(range[1])} から ${C(range[2])} までの数`;
@@ -255,7 +278,7 @@
   /** @param {ShellWord} w */
   function tested(w) {
     if (!outputOnly(w)) return named(w.text);
-    const code = w.text.replace(/^"?(?:\$\(|`)\s*|\s*[)`]"?$/g, '');
+    const code = w.text.replace(/^"?(?:\$\(|\\*`)\s*|\s*(?:\)|\\*`)"?$/g, '');
     if (/^<\s*[^\s<(]+$/.test(code)) return `${C(code.slice(1).trim())} の中身`;
     return code.includes('\n') || code.length > 60 ? '次のコマンドの出力' : `${C(code)} の出力`;
   }
@@ -1029,6 +1052,7 @@
           if (role && role.kind === 'remote' && !note && /\/$/.test(it.word.value) && info.name === 'rsync' && role.name === 'コピー元') note = '最後に / があるので、ディレクトリそのものではなく、中身をコピーする';
           else if (role && role.kind === 'remote' && info.name === 'rsync' && role.name === 'コピー元' && /\/$/.test(it.word.value)) note += '。最後に / があるので、ディレクトリそのものではなく、中身をコピーする';
           add(it, text, { kind: 'arg', note: tidy(note), kids: wordRows(ctx, it.word, { names: !(role && role.kind === 'pattern') }) });
+          mergeSub(rows[rows.length - 1]);
           break;
         }
         case 'end': add(it, 'ここから先は - で始まっていてもオプションとして扱わない', { kind: 'op' }); break;
@@ -1205,6 +1229,12 @@
     const tail = node.redirs ? redirSummary(node) : [];
     const add = (t) => (tail.length ? `${t}。${tail.join('。')}` : t);
     const cond = (script) => condText(ctx, script);
+    // for や if の値に書いた $( ) の中のコマンドがすること。図では、くわしい説明の行に出るので付けない
+    const inside = (/** @type {any[]} */ words, /** @type {any[]} */ kids, link = 'すること') => {
+      const subs = ctx.script ? [] : words.flatMap((w) => innerCommands(w.parts)).flatMap((c) => subSteps(ctx, c));
+      return subs.length ? [...subs, ...kids.map((x, i) => ({ ...x, link: i ? x.link : link }))] : kids;
+    };
+    const condWords = (/** @type {ShellScript} */ script) => script.items.flatMap((x) => x.node.cmds.flatMap((c) => (c.type === 'simple' || c.type === 'cond' ? c.words : [])));
     switch (node.type) {
       case 'simple': return simpleStep(ctx, node, env);
       case 'subshell': return step(ctx, node, add('( ) の中を、別のシェルで実行する（中で移った場所や変えた変数は、外に残らない）'), scriptSteps(ctx, node.body));
@@ -1213,7 +1243,7 @@
         const kids = [];
         node.clauses.forEach((c, k) => {
           const t = cond(c.cond);
-          const s = step(ctx, { start: c.cond.start, end: Math.max(c.cond.end, c.body.end) }, t ? `${k ? 'そうでなく、' : ''}${t}とき` : `${k ? 'そうでなく、' : ''}次の条件が成り立つとき`, scriptSteps(ctx, c.body));
+          const s = step(ctx, { start: c.cond.start, end: Math.max(c.cond.end, c.body.end) }, t ? `${k ? 'そうでなく、' : ''}${t}とき` : `${k ? 'そうでなく、' : ''}次の条件が成り立つとき`, t ? inside(condWords(c.cond), scriptSteps(ctx, c.body)) : scriptSteps(ctx, c.body));
           if (!t) s.kids = [...scriptSteps(ctx, c.cond).map((x, i) => ({ ...x, link: i ? x.link : '条件' })), ...s.kids.map((x, i) => ({ ...x, link: i ? x.link : 'すること' }))];
           kids.push(s);
         });
@@ -1237,17 +1267,17 @@
         if (ri && node.kind === 'while' && (ri.name === 'true' || ri.name === ':')) return step(ctx, node, add('止めるまで、次を繰り返す'), scriptSteps(ctx, node.body));
         const t = cond(node.cond);
         const kids = scriptSteps(ctx, node.body);
-        if (t) return step(ctx, node, add(`${t}${node.kind === 'while' ? '間' : '状態になるまで'}、次を繰り返す`), kids);
+        if (t) return step(ctx, node, add(`${t}${node.kind === 'while' ? '間' : '状態になるまで'}、次を繰り返す`), inside(condWords(node.cond), kids, '繰り返すこと'));
         // while ! ping … のように、! で成功と失敗を逆にしたもの
         const ends = node.cond.items[node.cond.items.length - 1];
         const result = ends && ends.node.negated ? '失敗' : '成功';
         return step(ctx, node, add(`条件のコマンドが${result}する${node.kind === 'while' ? '間' : 'まで'}、繰り返す`), [...scriptSteps(ctx, node.cond).map((x, i) => ({ ...x, link: i ? x.link : '条件' })), ...kids.map((x, i) => ({ ...x, link: i ? x.link : 'すること' }))]);
       }
-      case 'for': return step(ctx, node, add(forText(node).replace('繰り返す', '次を繰り返す')), scriptSteps(ctx, node.body));
+      case 'for': return step(ctx, node, add(forText(node).replace('繰り返す', '次を繰り返す')), inside(node.words || [], scriptSteps(ctx, node.body), '繰り返すこと'));
       case 'cfor': return step(ctx, node, add(`${C(node.expr.trim())} の計算に従って、次を繰り返す`), scriptSteps(ctx, node.body));
-      case 'case': return step(ctx, node, add(`${node.word ? C(node.word.text) : '値'} によって、することを分ける`), node.items.map((x) => step(ctx, x, `${x.patterns.map((w) => C(w.text)).join(' か ')} に合うとき${x.patterns.some((w) => w.text === '*') ? '（ほかのすべて）' : ''}${fallText(x.end_)}`, scriptSteps(ctx, x.body))));
+      case 'case': return step(ctx, node, add(`${node.word ? saidValue(node.word) || C(node.word.text) : '値'} によって、することを分ける`), inside(node.word ? [node.word] : [], node.items.map((x) => step(ctx, x, `${x.patterns.map((w) => C(w.text)).join(' か ')} に合うとき${x.patterns.some((w) => w.text === '*') ? '（ほかのすべて）' : ''}${fallText(x.end_)}`, scriptSteps(ctx, x.body))), ''));
       case 'func': return step(ctx, node, `関数 ${node.name ? C(node.name.text) : ''} を作る（名前を打つと、次が動く）${node.body && node.body.redirs && node.body.redirs.length ? `。動かしたときに、${redirSummary(node.body).join('。')}` : ''}`, node.body ? (node.body.type === 'group' || node.body.type === 'subshell' ? scriptSteps(ctx, node.body.body) : [nodeStep(ctx, node.body, {})]) : []);
-      case 'cond': { const t = testText(node.words, true); return step(ctx, node, add(t ? `${t}かを調べる`.replace('であるかを', 'かを') : '条件が成り立つかを調べる')); }
+      case 'cond': { const t = testText(node.words, true); return step(ctx, node, add(t ? `${t}かを調べる`.replace('であるかを', 'かを') : '条件が成り立つかを調べる'), inside(node.words, [])); }
       case 'arithcmd': return step(ctx, node, add(calcText(node.text.trim()) || `${C(node.text.trim())} を計算する`));
       default: return step(ctx, node, '');
     }
@@ -1278,6 +1308,20 @@
     const read = (w) => info.nested.some((n) => n.type === 'script' && !n.detached && n.ast.items.length && n.ast.items[0].node.start >= w.start && n.ast.items[0].node.start < w.end);
     return node.words.filter((w) => !read(w) && ((w !== info.nameWord || outputOnly(w)) && (!inner || w.end <= inner.node.start || w.start >= inner.node.end)));
   }
+  // $( ) や <( ) の中のコマンドがすることの一覧
+  /** @param {any} ctx @param {any} c */
+  function subSteps(ctx, c) {
+    return (readsFile(c) ? pipelineSteps(ctx, c.body.items[0].node, { output: true }) : scriptSteps(ctx, c.body))
+      .map((/** @type {any} */ x, /** @type {number} */ k) => ({ ...x, text: !k && c.dir === '>' ? x.text.replace(/^標準入力から受け取った/, '受け取った') : x.text, link: k ? x.link : c.type === 'procsub' ? `${c.dir}( ) の中` : tickOf(c) }));
+  }
+  // 値に置き換わる部分が、`コマンド` だけか
+  /** @param {{ word: ShellWord }[]} list */
+  function onlyTicks(list) {
+    const parts = list.flatMap((o) => o.word.parts.flatMap((p) => (p.type === 'double' ? p.parts : [p]))).filter((p) => /^(?:param|command|arith)$/.test(p.type));
+    return parts.length > 0 && parts.every((p) => p.type === 'command' && p.tick);
+  }
+  // `コマンド` と $(コマンド) のどちらで書いたか
+  const tickOf = (/** @type {any} */ c) => (c.tick ? '` ` の中' : '$( ) の中');
   // ssh host "echo $HOME" と '…' のように、引用符で、$ の部分をどこで値に置き換えるかが変わるもの
   /** @param {CommandInfo} info @param {any} nested @returns {string} */
   function expandNote(info, nested) {
@@ -1308,7 +1352,7 @@
       else s.kids.push(...scriptSteps(n.detached ? { ...ctx, detached: true, source: n.source } : ctx, n.ast));
     }
     // 図では短く書く
-    if (!ctx.script && /^(?:echo|printf)$/.test(info.name) && /と(?:表示|出力)する|の形式で/.test(s.text) && info.operands.some((o) => o.word.dynamic)) s.text = s.text.replace(/(と(?:表示|出力)する|の形式で[^。（]*表示する)/, '$1（$ の部分は、値に置き換わる）');
+    if (!ctx.script && /^(?:echo|printf)$/.test(info.name) && /と(?:表示|出力)する|の形式で/.test(s.text) && info.operands.some((o) => o.word.dynamic)) s.text = s.text.replace(/(と(?:表示|出力)する|の形式で[^。（]*表示する)/, `$1（${onlyTicks(info.operands) ? 'バッククォートの中は、そのコマンドの出力' : '$ の部分は、値'}に置き換わる）`);
     const note = info.nested.map((n) => expandNote(info, n)).filter(Boolean)[0];
     if (note) s.text += `（${note}）`;
     // 「管理者として、次のコマンドを実行する」は、中のコマンドが 1 つなら、1 つの文にまとめる
@@ -1320,11 +1364,15 @@
     // x=$(コマンド) では、中のコマンドがすることも見せる
     if (info.alias) return s;
     const own = !info.nameWord ? node.assigns : /^(?:local|export|readonly|declare|typeset)$/.test(info.name) ? node.words.slice(1) : [];
-    const show = (c) => s.kids.push(...(readsFile(c) ? pipelineSteps(ctx, c.body.items[0].node, { output: true }) : scriptSteps(ctx, c.body)).map((x, k) => ({ ...x, text: !k && c.dir === '>' ? x.text.replace(/^標準入力から受け取った/, '受け取った') : x.text, link: k ? x.link : c.type === 'procsub' ? `${c.dir}( ) の中` : '$( ) の中' })));
+    const show = (c) => s.kids.push(...subSteps(ctx, c));
     for (const w of own) for (const c of innerCommands(w.parts)) show(c);
     // kill $(lsof -t -i:8080) や diff <(a) <(b) では、値を作るコマンドがすることも見せる。
     // sudo などの中にあるものは、中のコマンドの文に付ける
-    if (info.nameWord && !own.length) for (const w of ownWords(info, node)) for (const c of innerCommands(w.parts, true)) if (c.type === 'procsub' || !plain(ctx, c.body)) show(c);
+    if (info.nameWord && !own.length) for (const w of ownWords(info, node)) for (const c of innerCommands(w.parts, true)) {
+      // cd "$(dirname "$0")" のように、もう文に書いてあるものは、繰り返さない
+      const said = plain(ctx, c.body) && (ctx.script || !s.text.includes((ctx.detached ? ctx.source : ctx.src).slice(c.body.start, c.body.end).trim()));
+      if (c.type === 'procsub' || !said) show(c);
+    }
     for (const r of node.redirs) if (r.target) for (const c of innerCommands(r.target.parts, true)) if (c.type === 'procsub') show(c);
     return s;
   }
@@ -1415,13 +1463,13 @@
         const info = infoOf(ctx, n);
         const line = n.pipeline ? n.pipeline.cmds.map((x) => (x.type === 'simple' ? { node: x, info: infoOf(ctx, x) } : null)) : [];
         const prev = line[n.pipeIndex - 1] || null;
-        const own = { node: n, info, parent, detached, prev, next: Boolean(line.length > n.pipeIndex + 1 || (parent && parent.next && !n.pipeline)), group: line.filter(Boolean), pipedFrom: prev ? realName(prev.info) : n.pipeline ? null : parent && parent.pipedFrom };
+        const own = { node: n, info, parent, detached, escaped: n.escaped, prev, next: Boolean(line.length > n.pipeIndex + 1 || (parent && parent.next && !n.pipeline)), group: line.filter(Boolean), pipedFrom: prev ? realName(prev.info) : n.pipeline ? null : parent && parent.pipedFrom };
         commands.push(own);
         const nest = (i, p) => {
           for (const x of i.nested) {
             if (x.type === 'command') {
               ctx.infos.set(x.node, x.info);
-              const c = { node: x.node, info: x.info, parent: p, detached, prev: null, next: p.next, group: [], pipedFrom: p.pipedFrom };
+              const c = { node: x.node, info: x.info, parent: p, detached, escaped: p.escaped, prev: null, next: p.next, group: [], pipedFrom: p.pipedFrom };
               commands.push(c);
               nest(x.info, c);
             } else {

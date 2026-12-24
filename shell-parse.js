@@ -105,7 +105,7 @@
       while (i < n) {
         const d = src[i];
         if (d === '\\') i += 2;
-        else if (d === '"') { q = !q; i++; } else if (d === "'" && quotes && !q) { const e = src.indexOf("'", i + 1); i = e < 0 ? n : e + 1; } else if (d === '`') inner.push(readBacktick());
+        else if (d === '"') { q = !q; i++; } else if (d === "'" && quotes && !q) { const e = src.indexOf("'", i + 1); i = e < 0 ? n : e + 1; } else if (d === '`') inner.push(readBacktick(double || q));
         else if (d === '$') { const part = readDollar(double || q); if (part) inner.push(part); else i++; } else if (d === '}' && !q) { i++; return true; } else i++;
       }
       i = Math.min(i, n);
@@ -182,7 +182,8 @@
       return body;
     }
 
-    function readBacktick() {
+    // double は、" の中にあるか
+    function readBacktick(double = false) {
       const start = i;
       let j = i + 1;
       while (j < n && src[j] !== '`') j += src[j] === '\\' ? 2 : 1;
@@ -190,11 +191,43 @@
       const inner = src.slice(start + 1, Math.min(j, n));
       i = closed ? j + 1 : n;
       if (!closed) error('` に対応する ` がありません', start, n, true);
-      // 中に \ があると位置がずれるので、そのときは中を分けて読まない
-      if (inner.includes('\\')) return span({ type: 'command', body: null, raw: inner }, start, i);
-      const sub = parse(inner, base + start + 1);
+      if (!inner.includes('\\')) {
+        const sub = parse(inner, base + start + 1);
+        errors.push(...sub.errors);
+        return span({ type: 'command', body: sub.ast, tick: true }, start, i);
+      }
+      // ` の中では、\` \$ \\（" の中なら \" も）の \ が先に外れる。外してから読み、位置を元に戻す
+      const off = double ? /[`$\\"]/ : /[`$\\]/;
+      let clean = '';
+      const from = [];
+      const to = [];
+      for (let k = 0; k < inner.length; k++) {
+        from.push(k);
+        if (inner[k] === '\\' && k + 1 < inner.length && off.test(inner[k + 1])) k++;
+        clean += inner[k];
+        to.push(k + 1);
+      }
+      from.push(inner.length);
+      const sub = parse(clean, 0);
+      const at = base + start + 1;
+      const seen = new Set();
+      const back = (/** @type {any} */ x) => {
+        if (!x || typeof x !== 'object' || seen.has(x)) return;
+        seen.add(x);
+        if (Array.isArray(x)) { x.forEach(back); return; }
+        for (const k of Object.keys(x)) if (typeof x[k] === 'object') back(x[k]);
+        if (typeof x.valueStart === 'number') x.valueStart = at + from[x.valueStart];
+        if (typeof x.start !== 'number') return;
+        const end = x.end > x.start ? to[x.end - 1] : from[x.end];
+        x.start = at + from[x.start];
+        x.end = at + end;
+        if (x.parts && typeof x.text === 'string') x.text = src.slice(x.start - base, x.end - base);
+        // 書き換えると \ がずれるので、組み立てる欄では変えない
+        if (x.type === 'simple') x.escaped = true;
+      };
+      back([sub.ast, sub.errors]);
       errors.push(...sub.errors);
-      return span({ type: 'command', body: sub.ast }, start, i);
+      return span({ type: 'command', body: sub.ast, tick: true }, start, i);
     }
 
     function readDouble() {
@@ -212,7 +245,7 @@
           i += 2;
         } else if (c === '`') {
           flush();
-          parts.push(readBacktick());
+          parts.push(readBacktick(true));
           from = i;
         } else if (c === '$') {
           const save = i;

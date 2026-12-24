@@ -706,7 +706,7 @@
       * -e | \\n（改行）や \\t（タブ）などの書き方を使えるようにする
       -E | \\n などの書き方をそのまま表示する（はじめからこの動き）
     `,
-    say: (x) => (x.args.length ? `${x.args.length === 1 && ECHO[x.texts[0].text.replace(/"/g, '')] ? `${ECHO[x.texts[0].text.replace(/"/g, '')]}（${x.args[0]}）を` : x.args.length === 1 && x.said(0) ? `${x.said(0)} を` : x.hole && x.args.length === 1 && x.args[0] === x.hole ? `${x.hole}を` : `${x.args.join(' ')} と`}${x.redirected ? '出力' : '表示'}する${x.has('-n') ? '（改行は付けない）' : ''}` : x.passed ? '渡された値を表示する' : '空の行を表示する'),
+    say: (x) => (x.args.length ? `${x.args.length === 1 && ECHO[x.texts[0].text.replace(/"/g, '')] ? `${ECHO[x.texts[0].text.replace(/"/g, '')]}（${x.args[0]}）を` : x.args.length && x.args.length < 4 && x.args.every((_, k) => x.said(k)) ? `${x.args.map((_, k) => x.said(k)).join('と、')} を` : x.hole && x.args.length === 1 && x.args[0] === x.hole ? `${x.hole}を` : `${x.args.join(' ')} と`}${x.redirected ? '出力' : '表示'}する${x.has('-n') ? '（改行は付けない）' : ''}` : x.passed ? '渡された値を表示する' : '空の行を表示する'),
   });
 
   // ---------- 文字コード、変換、ほか ----------

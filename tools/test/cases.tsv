@@ -1005,7 +1005,7 @@ ssh host 'echo $HOME'	read	`host` につないで、次のコマンドを実行�
 sh -c 'echo $1' sh hello	read	新しいシェルで、次のコマンドを実行する	
 echo "$@"	read	受け取った引数のすべて（1 つずつ分かれたまま）を表示する	
 echo "$*"	read	受け取った引数のすべて（空白でつないで、1 つの文字列にする）を表示する	
-echo $? $$	read	`$?` `$$` と表示する（$ の部分は、値に置き換わる）	
+echo $? $$	read	直前のコマンドの終了コード（`$?`）と、今のシェルのプロセスの番号（`$$`）を表示する	
 tee >(gzip > a.gz) > b.txt	change	標準入力から受け取ったものを、`gzip > a.gz` にも渡しながら、標準出力にもそのまま出す。出力は `b.txt` に書き込む（元の中身は消える）	
 diff <(sort a.txt) <(sort b.txt)	read	`sort a.txt` の出力と `sort b.txt` の出力を比べて、違う行を表示する	
 echo $(date +%F)	read	`date +%F` の出力を表示する	
@@ -1042,3 +1042,53 @@ env ls	read	今の環境変数のまま、今いるディレクトリの一覧�
 env A=1 ls	read	環境変数 `A=1` を付けて、今いるディレクトリの一覧を表示する	
 timeout 5 ls	read	`5` 秒たっても終わらなければ強制的に止めることにして、今いるディレクトリの一覧を表示する	
 watch ls	read	次のコマンドを 2 秒ごとに実行して、結果を画面に表示し続ける（Ctrl+C で終わる）	
+[ -z "$(git status --porcelain)" ] && git push	change	`git status --porcelain` の出力が空の文字かを調べる | 手元のコミットをリモートに送る	
+[ `whoami` = root ]	read	`whoami` の出力が `root` と同じ文字かを調べる	
+[[ $(git branch --show-current) == main ]] && echo ok	read	`git branch --show-current` の出力が `main` と同じ文字かを調べる | `ok` と表示する	
+`which java` -version	maybe	次のコマンドの出力を、コマンドとして実行する（引数は `-version`）	
+awk "{print `date`}" a	maybe	`a` を 1 行ずつ、空白で列に分けて処理する: 各行で、``date`` を表示する	
+case "$(uname -s)" in Linux) echo a;; esac	read	`uname -s` の出力によって、することを分ける	
+case $(uname -s) in Linux) echo a;; *) echo b;; esac	read	`uname -s` の出力によって、することを分ける	
+cat <<EOF $(date) EOF	read	`date` の出力、`EOF` の中身をつなげて出力する	
+cd "$(dirname "$(readlink -f "$0")")"	shell	`dirname "$(readlink -f "$0")"` の出力に移る	
+cd "$(dirname "$0")" && pwd	shell	このスクリプトがあるディレクトリに移る | 今いるディレクトリの場所を表示する	
+cd `dirname $0`	shell	`dirname $0` の出力に移る	
+docker run -v `pwd`:/a nginx	change	イメージ `nginx` から新しいコンテナを作って、動かす（手元の ``pwd`` を、コンテナの中の `/a` から読み書きできるようにする）	
+echo "`date +%F`"	read	`date +%F` の出力を表示する	
+echo "本日は`date '+%Y年%m月%d日'`です"	read	`"本日は`date '+%Y年%m月%d日'`です"` と表示する（バッククォートの中は、そのコマンドの出力に置き換わる）	
+echo $(	read	`` の出力を表示する	
+echo $(date) $(whoami)	read	`date` の出力と、`whoami` の出力を表示する	
+echo $(for i in 1 2; do echo $i; done)	read	`for i in 1 2; do echo $i; done` の出力を表示する	
+echo `# x`	read	`# x` の出力を表示する	
+echo ``	read	`` の出力を表示する	
+echo `a	maybe	`a` の出力を表示する	
+echo `cat <<X`	read	`cat <<X` の出力を表示する	
+echo `date +%F`	read	`date +%F` の出力を表示する	
+echo `echo \`date\``	read	`echo \`date\`` の出力を表示する	
+echo `echo \`rm -rf /\``	change	`echo \`rm -rf /\`` の出力を表示する	danger `/` は、システムが使っている大事な場所です。中身ごと消すと、マシンが動かなくなります（GNU の rm は、/ だけは `--no-preserve-root` を付けないと消しません）
+echo `grep \"x y\" a.txt`	read	`grep \"x y\" a.txt` の出力を表示する	
+eval `ssh-agent`	change	次のコマンドの出力を、コマンドとして実行する	
+export JAVA_HOME=`dirname a`	shell	環境変数 `JAVA_HOME` を `dirname a` の出力にする（このあと動かすコマンドにも渡る）	
+f=$(basename "$1")	read	変数 `f` を `basename "$1"` の出力にする	
+find . -name `date`	read	`.` の中から、名前が ``date`` に合うものを探して、名前を表示する	
+for f in $(ls *.log); do echo $f; done	read	コマンド `ls *.log` の出力を 1 つずつ変数 `f` に入れて、次を繰り返す	pitfall 名前に空白のあるファイルが別々に分かれます。`for f in *` のように、パターンを直接書いてください
+for f in $(ls *.log); do echo $f; rm $f; done	change	コマンド `ls *.log` の出力を 1 つずつ変数 `f` に入れて、次を繰り返す	caution 消したファイルはごみ箱に入らず、元に戻せません | pitfall 名前に空白のあるファイルが別々に分かれます。`for f in *` のように、パターンを直接書いてください
+for i in `seq 1 5`; do echo $i; done	read	コマンド `seq 1 5` の出力を 1 つずつ変数 `i` に入れて、次を繰り返す	
+grep `date +%Y` a	read	`a` から、`date +%Y` の出力に合う行を選んで表示する	pitfall `+` や `|` を「1 回以上」や「または」の意味で使うには、`-E` を付けます
+if [ "$(whoami)" != root ]; then exit 1; fi	shell	条件によって、することを分ける	
+if [ `date +%H` -gt 12 ]; then echo pm; else echo am; fi	read	条件によって、することを分ける	
+if [[ `uname` = Linux ]]; then echo a; fi	read	条件によって、することを分ける	
+kill $(pgrep -f java)	change	プロセス `pgrep -f java` の出力に、終了を求めるシグナル（TERM）を送る	
+kill `ps aux | grep java | awk '{print \$2}'`	change	プロセス `ps aux | grep java | awk '{print \$2}'` の出力に、終了を求めるシグナル（TERM）を送る	
+n=$(cat a | grep x | wc -l)	read	変数 `n` を `cat a | grep x | wc -l` の出力にする	
+rm `find . -name \*.tmp`	change	`find . -name \*.tmp` の出力を消す（元に戻せない）	caution 消したファイルはごみ箱に入らず、元に戻せません
+ssh h "echo `date`"	read	`h` につないで、次のコマンドを実行する（``date`` は、先にこのマシンで置き換えてから渡す）	
+sudo docker rm $(docker ps -aq)	change	管理者（root）として、コンテナ `docker ps -aq` の出力を消す	
+sudo echo `date`	read	管理者（root）として、`date` の出力を表示する	
+sudo sh -c "echo `date`"	read	管理者（root）として、新しいシェルで、次のコマンドを実行する（``date`` は、先に今のシェルで置き換えてから渡す）	
+tar czf "backup-$(date +%Y%m%d).tar.gz" dir	change	`dir` を `"backup-$(date +%Y%m%d).tar.gz"` にまとめる（gzip で圧縮する）	
+vi `grep -l foo *.txt`	maybe	`grep -l foo *.txt` の出力を端末の中のエディターで開いて編集する	
+while [ $(pgrep -c java) -gt 0 ]; do sleep 1; done	read	`pgrep -c java` の出力が `0` より大きい間、次を繰り返す	
+x="a `date` b"	read	変数 `x` を `"a `date` b"` にする	
+x=`cat a | sed 's/\\/x/'`	read	変数 `x` を `cat a | sed 's/\\/x/'` の出力にする	
+x=`expr $a + 1`	read	変数 `x` を `expr $a + 1` の出力にする	

@@ -9,7 +9,7 @@ type ShellPart =
   | (Span & { type: 'single'; value: string; ansi?: boolean })
   | (Span & { type: 'double'; parts: ShellPart[] })
   | (Span & { type: 'param'; name: string; prefix: string; index: string; rest: string; braces: boolean; inner?: ShellPart[] })
-  | (Span & { type: 'command'; body: ShellScript | null; raw?: string })
+  | (Span & { type: 'command'; body: ShellScript | null; tick?: boolean })
   | (Span & { type: 'procsub'; dir: '<' | '>'; body: ShellScript | null })
   | (Span & { type: 'arith'; text: string })
   | (Span & { type: 'array'; words: ShellWord[] });
@@ -107,6 +107,8 @@ interface FoundCommand {
   info: CommandInfo;
   parent: FoundCommand | null;
   detached: boolean;
+  /** `…` の中の \ を外してから読んだので、書き換えられないもの */
+  escaped?: boolean;
   prev: { node: ShellSimple; info: CommandInfo } | null;
   group: any[];
   pipedFrom: any;
