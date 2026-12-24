@@ -91,6 +91,8 @@ interface CommandInfo {
   name: string;
   nameWord: ShellWord | null;
   func: boolean;
+  /** 登録したエイリアス。source は、続きの引数も入れて置き換えたもの。count は、置き換えた語の数 */
+  alias?: { name: string; text: string; source: string; count: number };
   spec: CommandSpec | null;
   sub: CommandSpec | null;
   path: CommandSpec[];
@@ -247,7 +249,16 @@ interface Window {
     summary(commands: FoundCommand[], asts: ShellScript[]): EffectResult | null;
     RULES: Record<string, any>;
   };
-  CommandExplain: { explain(src: string, options?: { script?: boolean; funcs?: string[] }): Explained; tidy(s: string): string };
+  AliasApp: { start(options: { onChange: () => void }): void; open(name?: string): void; addAll(list: { name: string; text: string }[]): boolean; get(): Map<string, string> };
+  CommandAliases: {
+    KEY: string;
+    problem(name: string, text: string): string;
+    load(): Map<string, string>;
+    save(map: Map<string, string>): boolean;
+    read(text: string): { name: string; text: string }[];
+    lines(map: Map<string, string>): string;
+  };
+  CommandExplain: { explain(src: string, options?: { script?: boolean; funcs?: string[]; aliases?: Map<string, string> }): Explained; tidy(s: string): string };
   CommandBuilder: Record<string, (...args: any[]) => any>;
   CommandExamples: { name: string; cat: string; cmd: string; [more: string]: any }[];
   ScriptFlow: {

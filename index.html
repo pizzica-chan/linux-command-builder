@@ -1,6 +1,6 @@
 <!doctype html>
 <!-- data-page は app.js の PAGE と同じ数にする。要素の id を足すか消したら、両方を 1 増やす -->
-<html lang="ja" data-page="3">
+<html lang="ja" data-page="4">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -17,6 +17,7 @@
     <div class="head-row">
       <h1>Linuxコマンドビルダー</h1>
       <div class="head-tools">
+        <button type="button" id="aliases-open" aria-haspopup="dialog" title="ll や gs のような短い名前を登録して、説明できるようにします">エイリアスを登録</button>
         <button type="button" id="download-local" title="このツールを 1 つの HTML ファイルとして保存します。保存したファイルをブラウザで開くと、インターネットにつながっていなくても使えます" hidden>ローカル版をダウンロード</button>
       </div>
     </div>
@@ -45,6 +46,7 @@
           <textarea id="command" rows="1" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" aria-label="コマンド" placeholder="ここにコマンドを貼り付けるか、下で組み立てる"></textarea>
         </div>
         <p id="error" class="error" role="alert" hidden></p>
+        <p id="has-alias" class="error soft" hidden>エイリアスを決める行があります。<button type="button" id="keep-alias" class="link-button">このツールに登録する</button></p>
         <p id="looks-script" class="error soft" hidden>シェルスクリプトのようです。<button type="button" id="to-script" class="link-button">流れを図で見る</button></p>
         <div class="tool-buttons">
           <button type="button" id="examples-open" class="examples-open" aria-haspopup="dialog">やりたいことから例を選ぶ</button>
@@ -152,6 +154,37 @@
     <div id="examples-list" class="examples-list"></div>
   </dialog>
 
+  <dialog id="aliases" class="examples aliases" aria-labelledby="aliases-title">
+    <div class="examples-head">
+      <div class="card-head">
+        <h2 id="aliases-title">エイリアスを登録</h2>
+        <div class="head-tools"><button type="button" id="aliases-close" class="head-button">閉じる</button></div>
+      </div>
+      <p class="hint">短い名前を登録すると、「コマンド」のタブで、中身のコマンドに置き換えて説明します。登録したものはこのブラウザの中だけに保存し、どこにも送りません。</p>
+      <form id="aliases-form" class="aliases-form" autocomplete="off">
+        <label class="field"><span class="field-name">名前</span><input type="text" id="alias-name" placeholder="例: ll" spellcheck="false" autocomplete="off" autocapitalize="off"></label>
+        <label class="field"><span class="field-name">中身のコマンド</span><input type="text" id="alias-body" placeholder="例: ls -alF" spellcheck="false" autocomplete="off" autocapitalize="off"></label>
+        <div class="aliases-buttons">
+          <button type="submit" id="alias-save" class="examples-open">登録する</button>
+          <button type="button" id="alias-cancel" hidden>やめる</button>
+        </div>
+      </form>
+      <p id="alias-error" class="error" role="alert" hidden></p>
+    </div>
+    <div class="examples-list">
+      <div class="aliases-title-row">
+        <h3 id="aliases-count">登録したエイリアス</h3>
+        <button type="button" id="aliases-copy" class="link-button" title="別のブラウザに移すときや、~/.bashrc に書くときに使えます" hidden>alias の行にしてコピー</button>
+      </div>
+      <div id="aliases-list"></div>
+      <h3>まとめて登録</h3>
+      <p class="hint">~/.bashrc などから、alias の行をそのまま貼り付けられます。alias のほかの行は読み飛ばします。</p>
+      <textarea id="aliases-paste" class="aliases-paste" rows="4" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" aria-label="alias の行" placeholder="alias ll='ls -alF'&#10;alias gs='git status'"></textarea>
+      <div class="now-tools"><button type="button" id="aliases-paste-add">貼り付けた分を登録する</button></div>
+      <p class="hint aliases-note">シェルスクリプトの中や、sudo、xargs、ssh などのあとでは、ふつうエイリアスは働きません。そのため「スクリプト」のタブでは、登録したものを使いません。</p>
+    </div>
+  </dialog>
+
   <div id="toast-area" class="toast-area" role="status" aria-live="polite"></div>
 
   <script src="shell-parse.js"></script>
@@ -168,6 +201,7 @@
   <script src="commands/ops.js"></script>
   <script src="option-names.js"></script>
   <script src="values.js"></script>
+  <script src="aliases.js"></script>
   <script src="analyze.js"></script>
   <script src="cron.js"></script>
   <script src="danger.js"></script>
@@ -180,6 +214,7 @@
   <script src="dom.js"></script>
   <script src="script-examples.js"></script>
   <script src="script-app.js"></script>
+  <script src="alias-app.js"></script>
   <script src="app.js"></script>
   <script>
     // 新しい版を公開した直後は、前の版のファイルが混ざって届き、途中で止まることがある。

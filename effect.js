@@ -822,6 +822,8 @@ return sedEffect(code);
   function of(cmd) {
     const { info } = cmd;
     if (!info.nameWord || info.func) return null;
+    // 登録したエイリアスは、置き換えた中身のコマンドで決まる
+    if (info.alias) return PASS;
     if (info.prefix) return PASS;
     if (!info.name) return maybe('コマンドの名前が変数で決まる');
     const spec = info.sub || info.spec;

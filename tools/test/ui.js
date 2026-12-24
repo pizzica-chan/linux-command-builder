@@ -22,7 +22,7 @@ if (process.argv[2]) fs.writeFileSync(process.argv[2], html);
 ok('まとめた HTML がほかのファイルを読まない', !/<(?:script|link|img)[^>]+(?:src|href)="(?!data:)/.test(html));
 ok('通信する処理がダウンロードのほかにない', !/\bfetch\(|XMLHttpRequest|WebSocket|sendBeacon|EventSource/.test(html.replace(/<script data-file="local-html.js">[\s\S]*?<\/script>/, '')));
 
-function open(url = 'https://example.test/index.html', store) {
+function open(url = 'https://example.test/index.html', store, saved) {
   const errors = [];
   const vc = new VirtualConsole();
   vc.on('jsdomError', (e) => { if (!/not implemented/i.test(e.message)) errors.push(e.message + (e.detail ? ` ${e.detail.stack || e.detail}` : '')); });
@@ -31,6 +31,7 @@ function open(url = 'https://example.test/index.html', store) {
     beforeParse(w) {
       w.scrollTo = () => {};
       w.Element.prototype.scrollIntoView = () => {};
+      if (saved !== undefined) w.localStorage.setItem('linux-command-builder-aliases', saved);
       if (store !== undefined) w.sessionStorage.setItem('linux-command-builder', store);
     },
   });
@@ -222,6 +223,56 @@ is('読み込み直しても残る', a.cmd(), 'df -h');
 a = open('https://example.test/index.html', '');
 is('空で開くと、組み立てる欄を出す', a.$('board').dataset.view, 'build');
 is('動作中の例外（2）', a.errors, []);
+
+// ---------- エイリアス ----------
+a = open();
+const savedAliases = () => JSON.parse(a.w.localStorage.getItem('linux-command-builder-aliases'));
+const register = (name, text) => { a.$('alias-name').value = name; a.$('alias-body').value = text; a.$('alias-save').click(); };
+a.type('gs -s | wc -l');
+a.caret(1);
+a.press('エイリアスとして登録する');
+ok('登録する画面が開く', a.$('aliases').hasAttribute('open'));
+is('名前が入っている', a.$('alias-name').value, 'gs');
+a.$('alias-save').click();
+ok('中身がないと登録しない', !a.$('alias-error').hidden && a.w.localStorage.getItem('linux-command-builder-aliases') === null);
+register('gs', 'git status');
+is('ローカルストレージに保存する', savedAliases(), [['gs', 'git status']]);
+ok('入力欄のコマンドの説明に使う', /エイリアス gs を git status -s に置き換えて実行する/.test(a.summary()));
+is('印', a.$('effect-badge').textContent, '参照のみ');
+is('色分けの層と入力欄の文字', a.$('command-view').textContent, a.cmd());
+a.caret(1);
+a.press('中身のコマンドに置き換える');
+is('置き換える', a.cmd(), 'git status -s | wc -l');
+ok('置き換えたら、組み立てられる', a.box('-s'));
+a.type('gs x');
+a.press('エイリアスを直す');
+is('直す画面', [a.$('alias-name').value, a.$('alias-body').value], ['gs', 'git status']);
+register('g', 'git status -s');
+is('名前も直せる', savedAliases(), [['g', 'git status -s']]);
+register("alias la='ls -A'", '');
+is('alias の行を名前の欄に貼る', savedAliases(), [['g', 'git status -s'], ['la', 'ls -A']]);
+a.$('aliases-paste').value = "# メモ\nalias la='ls -a'\nalias up='sudo apt update'\nexport A=1";
+a.$('aliases-paste-add').click();
+is('まとめて登録', savedAliases(), [['g', 'git status -s'], ['la', 'ls -a'], ['up', 'sudo apt update']]);
+is('一覧', a.d.querySelectorAll('.alias-item').length, 3);
+a.press('消す', '#aliases-list');
+is('消す', savedAliases().map((x) => x[0]), ['la', 'up']);
+a.press('元に戻す', '#toast-area');
+is('消したのを戻す', savedAliases().map((x) => x[0]), ['g', 'la', 'up']);
+a.type("alias k='kubectl'");
+ok('入力の alias の行を登録できる', !a.$('has-alias').hidden);
+a.$('keep-alias').click();
+is('登録した', savedAliases().pop(), ['k', 'kubectl']);
+ok('登録したら、案内を消す', a.$('has-alias').hidden);
+a.type('');
+a.press('k', '.pick-list');
+is('選ぶ欄にも出る', a.cmd(), 'k');
+is('動作中の例外（エイリアス）', a.errors, []);
+a = open('https://example.test/index.html', 'gs', '[["gs","git status"],["a b","x"],3,["x"]]');
+ok('開き直しても使える', /git status/.test(a.summary()));
+is('壊れたものは読み飛ばす', a.w.AliasApp.get().size, 1);
+a = open('https://example.test/index.html', 'gs', 'こわれている');
+is('読めないときも動く', [a.w.AliasApp.get().size, a.errors], [0, []]);
 
 // ---------- いろいろな入力で止まらないか ----------
 a = open();

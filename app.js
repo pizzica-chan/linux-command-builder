@@ -3,7 +3,7 @@
   'use strict';
 
   // 前の版の index.html と組み合わさったときは動かさない。そのときは index.html の最後の所が読み込み直す
-  const PAGE = '3';
+  const PAGE = '4';
   if (document.documentElement.dataset.page !== PAGE) return;
 
   /** @type {(id: string) => any} */
@@ -176,7 +176,9 @@
   function stepBadge(s) {
     if (s.detached || now.commands.length < 2) return null;
     const c = now.commands.find((x) => !x.detached && x.node.start === s.start && x.node.end === s.end);
-    const r = c && window.CommandEffect.ofCommand(c);
+    // エイリアスは、置き換えた中身のコマンドで決まる
+    const inside = (x) => { for (let p = x; p; p = p.parent) if (p === c) return true; return false; };
+    const r = c && (c.info.alias ? window.CommandEffect.summary(now.commands.filter(inside), []) : window.CommandEffect.ofCommand(c));
     return r ? effectBadge(r.level) : null;
   }
 
@@ -257,16 +259,24 @@
     // 前の知らせの「元に戻す」が残っていると、何を戻すのかが分からなくなる
     for (const b of document.querySelectorAll('.toast button')) b.parentElement.remove();
     const k = current ? now.commands.indexOf(current) : -1;
-    now = explain(inputEl.value);
+    now = explain(inputEl.value, { aliases: window.AliasApp.get() });
     current = now.commands[k] && !now.commands[k].detached ? now.commands[k] : editableCommands()[0] || null;
     hover = null;
     renderView();
     autosize();
     renderError();
     $('looks-script').hidden = !looksScript(inputEl.value);
+    $('has-alias').hidden = !newAliases().length;
     renderMeaning();
     markCurrentRow();
     keep();
+  }
+
+  // 入力の中の alias の行のうち、まだ登録していないもの
+  function newAliases() {
+    if (!/\balias\s/.test(inputEl.value)) return [];
+    const known = window.AliasApp.get();
+    return window.CommandAliases.read(inputEl.value).filter((x) => known.get(x.name) !== x.text && !window.CommandAliases.problem(x.name, x.text));
   }
 
   const editableCommands = () => now.commands.filter((c) => !c.detached && c.info.nameWord);
@@ -391,13 +401,21 @@
     const box = h('div', {});
     const inSudo = B.outermost(cmd).info.name === 'sudo';
     box.append(h('div', { class: 'now-command' },
-      h('p', { class: 'now-name', html: `<code>${esc(info.nameWord.text)}</code> ${spec ? esc(spec.sum) : ''}` }),
+      h('p', { class: 'now-name', html: `<code>${esc(info.nameWord.text)}</code> ${spec ? esc(spec.sum) : info.alias ? `登録したエイリアス。<code>${esc(info.alias.text.trim())}</code> に置き換わる` : ''}` }),
       h('div', { class: 'now-tools' },
         h('button', { type: 'button', text: 'ほかのコマンドに替える', 'data-key': 'replace', onclick: () => openPicker('replace') }),
-        info.name !== 'sudo' || info.nested.length ? h('button', { type: 'button', text: inSudo ? 'sudo を外す' : 'sudo を付ける', 'data-key': 'sudo', onclick: toggleSudo }) : null,
+        !info.alias && (info.name !== 'sudo' || info.nested.length) ? h('button', { type: 'button', text: inSudo ? 'sudo を外す' : 'sudo を付ける', 'data-key': 'sudo', onclick: toggleSudo }) : null,
         h('button', { type: 'button', text: 'このコマンドを消す', 'data-key': 'remove', onclick: () => commit(B.removeCommand(inputEl.value, current, now.asts), { select: 'end' }) }))));
+    if (info.alias) {
+      box.append(h('div', { class: 'now-tools' },
+        h('button', { type: 'button', text: '中身のコマンドに置き換える', 'data-key': 'unalias', onclick: unalias }),
+        h('button', { type: 'button', text: 'エイリアスを直す', 'data-key': 'edit-alias', onclick: () => window.AliasApp.open(info.alias.name) })),
+      h('p', { class: 'hint', text: 'オプションを選んで組み立てるときは、先に中身のコマンドに置き換えてください。' }));
+      return box;
+    }
     if (!spec || spec.style === 'test' || info.func) {
       box.append(h('p', { class: 'hint', text: info.func ? 'この入力の中で作った関数です。引数は上の欄で書き換えてください。' : spec ? 'このコマンドは項目を選んで組み立てられません。上の欄で書き換えてください。' : 'このコマンドはこのツールの辞書にありません。上の欄で書き換えてください。' }));
+      if (!spec && !info.func && !cmd.parent && !info.nameWord.dynamic && !window.CommandAliases.problem(info.nameWord.text, 'ls')) box.append(h('div', { class: 'now-tools' }, h('button', { type: 'button', text: 'エイリアスとして登録する', 'data-key': 'add-alias', onclick: () => window.AliasApp.open(info.nameWord.text) })));
       return box;
     }
     box.append(...subFields(cmd), ...argFields(cmd), ...optionFields(cmd), ...otherItems(cmd));
@@ -405,6 +423,15 @@
       box.append(h('div', { class: 'now-tools' }, h('button', { type: 'button', text: '中で動かすコマンドを選ぶ', 'data-key': 'inner', onclick: () => openPicker('inner') })));
     }
     return box;
+  }
+
+  // エイリアスを、中身のコマンドに書き換える
+  function unalias() {
+    const { info } = current;
+    const last = current.node.words[info.alias.count - 1];
+    const own = info.alias.source.slice(0, info.nested[0].moved.length ? info.nested[0].moved[0].from : undefined).trim();
+    const src = inputEl.value;
+    commit({ text: src.slice(0, info.nameWord.start) + own + src.slice(last.end), at: info.nameWord.start + own.length }, { select: info.nameWord.start });
   }
 
   function toggleSudo() {
@@ -839,6 +866,7 @@
     const { mode } = picker;
     const results = h('div', {});
     const commandButton = (s) => h('button', { type: 'button', class: 'pick', onclick: () => choose(s.name) }, h('code', { text: s.name }), h('span', {}, `${s.sum} `, listEffect(s)));
+    const aliasButton = ([name, text]) => h('button', { type: 'button', class: 'pick', onclick: () => choose(name) }, h('code', { text: name }), h('span', { html: `登録したエイリアス。<code>${esc(text.trim())}</code>` }));
     const fill = () => {
       const q = picker.query.trim();
       let commands;
@@ -854,14 +882,16 @@
       }
       // 例はコマンドをまるごと入れ替えるので、つなぐときには出さない
       if (mode !== 'new') examples = [];
+      const mine = picker.cat && !q ? [] : [...window.AliasApp.get()].filter(([name, text]) => !q || norm(`${name} ${text}`).includes(norm(q)));
       const max = q ? 30 : 300;
       const FEW = 6;
       const rest = examples.length - FEW;
       results.replaceChildren(
         ...section('やりたいこと', examples.slice(0, rest > 1 ? FEW : examples.length).map(exampleButton)),
         ...(rest > 1 ? [h('button', { type: 'button', class: 'link-button', text: `ほかの例も見る（あと ${rest} 件）`, onclick: () => openExamples(picker.query, picker.cat) })] : []),
+        ...section('登録したエイリアス', mine.map(aliasButton)),
         ...section(title, commands.slice(0, max).map(commandButton)));
-      if (!commands.length && !examples.length) results.append(h('p', { class: 'hint', text: '見つかりません。別の言葉で探すか、上の欄にコマンドを直接書いてください。' }));
+      if (!commands.length && !examples.length && !mine.length) results.append(h('p', { class: 'hint', text: '見つかりません。別の言葉で探すか、上の欄にコマンドを直接書いてください。' }));
       for (const b of cats.querySelectorAll('.chip')) b.setAttribute('aria-pressed', String(!q && b.dataset.cat === picker.cat));
     };
     const cats = h('div', { class: 'chips cats', role: 'group', 'aria-label': '分類' }, CATEGORIES.map(([id, name]) => h('button', {
@@ -932,6 +962,8 @@
     $('back-to-script').addEventListener('click', () => { $('back-to-script').hidden = true; showTab('script'); window.scrollTo(0, scriptTop); });
     $('to-script').addEventListener('click', () => { window.ScriptApp.open(inputEl.value); showTab('script'); window.scrollTo(0, 0); });
     window.ScriptApp.start({ openCommand: openFromScript });
+    window.AliasApp.start({ onChange: () => { update(); renderBuild(); } });
+    $('keep-alias').addEventListener('click', () => window.AliasApp.addAll(newAliases()));
   }
   // 「コマンド」の欄に、スクリプトを丸ごと貼り付けたと思われるか
   function looksScript(text) {
@@ -1015,7 +1047,7 @@
     $('copy-link').hidden = framed || !/^https?:$/.test(location.protocol);
     $('copy-link').addEventListener('click', () => {
       if (!inputEl.value.trim()) { toast('コマンドがありません'); return; }
-      copy(shareUrl(), '共有 URL をコピーしました。コマンドがそのまま入っているので、パスワードなどがないか確かめてから送ってください');
+      copy(shareUrl(), now.commands.some((c) => c.info.alias) ? '共有 URL をコピーしました。登録したエイリアスは相手に伝わらないので、中身のコマンドに置き換えてから共有してください' : '共有 URL をコピーしました。コマンドがそのまま入っているので、パスワードなどがないか確かめてから送ってください');
     });
     $('clear').addEventListener('click', () => {
       if (!inputEl.value) return;

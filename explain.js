@@ -602,6 +602,7 @@
       if (from && env.output) return `${C(from.text)} の中身を読む`;
       return out && out.op !== '>>' ? `${C(out.target.text)} の中身を空にする（なければ、空のファイルを作る）` : 'ファイルを開くだけで、何も実行しない';
     }
+    if (info.alias) return `エイリアス ${C(info.alias.name)} を ${C(info.alias.source.trim())} に置き換えて実行する`;
     if (!info.spec) {
       const n = info.nameWord;
       // 名前のあとに書いたもの
@@ -703,6 +704,16 @@
       const n = info.nameWord;
       let text;
       let kind = 'cmd';
+      if (info.alias) {
+        // 続きの引数は、もとの入力の中の場所を示す
+        const n1 = /** @type {any} */ (info.nested[0]);
+        const back = (/** @type {any} */ r) => {
+          const m = n1.moved.find((/** @type {any} */ x) => r.start >= x.from && r.end <= x.from + x.length);
+          return { ...r, ...(m ? { start: r.start - m.from + m.to, end: r.end - m.from + m.to, detached: Boolean(ctx.detached) } : {}), kids: r.kids.map(back) };
+        };
+        rows.push(row(ctx, n.start, n.end, `登録したエイリアス。${C(info.alias.text.trim())} に置き換わる`, { kind, kids: scriptRows({ ...ctx, detached: true, source: n1.source }, n1.ast).map(back) }), ...node.redirs.map((r) => redirRow(ctx, r)));
+        return rows;
+      }
       if (info.func) text = 'この入力の中で作った関数を動かす';
       else if (!info.spec) {
         text = SELF.test(n.text) ? 'このスクリプト自身' : outputOnly(n) ? '中のコマンドの出力を、コマンドとして実行する' : info.prefix ? '入っている値を、次のコマンドの前に付ける（空なら、何も付けない）' : n.dynamic ? `${C(n.text)} に入っているコマンド` : n.value.includes('/') ? 'ファイルをプログラムやスクリプトとして実行する' : 'このコマンドの説明はまだありません。書き間違いか、このツールが知らないコマンドです';
@@ -805,11 +816,46 @@
 
   const LINKS = { ';': '終わったら', '\n': '終わったら', '&&': '成功したら', '||': '失敗したら', '&': '終わるのを待たずに' };
 
+  // 登録したエイリアスを、中身に置き換えて読んだもの。エイリアスでなければ null
+  /** @param {any} ctx @param {ShellSimple} node @returns {CommandInfo | null} */
+  function aliasInfo(ctx, node) {
+    const words = node.words;
+    if (!ctx.aliases || !words.length || ctx.noAlias.has(node)) return null;
+    // 置き換えたあとに同じ名前が出てきても、もう一度は置き換えない（alias ls='ls -F' など）
+    const used = ctx.aliasUsed.get(node) || [];
+    const bodyOf = (/** @type {ShellWord} */ w) => (w && !w.quoted && w.text === w.value && !used.includes(w.value) && !ctx.funcs.has(w.value) ? ctx.aliases.get(w.value) : undefined);
+    const text = bodyOf(words[0]);
+    if (text === undefined) return null;
+    let source = text;
+    let k = 1;
+    // 中身が空白で終わっていると、次の語もエイリアスとして置き換わる（alias sudo='sudo ' など）
+    for (let last = text; /\s$/.test(last) && bodyOf(words[k]) !== undefined; k++) {
+      // ここに入る中身の、はじめの語もエイリアスなら置き換わる
+      const inner = [words[k].value];
+      last = /** @type {string} */ (bodyOf(words[k]));
+      for (let m; (m = /^\s*([^\s$`=|&;()<>"'\\]+)(?=\s|$)/.exec(last)) && ctx.aliases.has(m[1]) && !inner.includes(m[1]) && !used.includes(m[1]); inner.push(m[1])) last = ctx.aliases.get(m[1]) + last.slice(m[0].length);
+      source += last;
+    }
+    // あとに続く引数の、置き換えたあとの位置と、もとの位置
+    const moved = [];
+    for (const w of words.slice(k)) {
+      if (!/\s$/.test(source)) source += ' ';
+      moved.push({ from: source.length, to: w.start, length: w.text.length });
+      source += w.text;
+    }
+    const result = parse(source, 0);
+    root.ShellParse.eachSimple(result.ast, (/** @type {ShellSimple} */ n) => ctx.aliasUsed.set(n, [...used, words[0].value]));
+    const at = { start: words[0].start, end: words[0].end };
+    /** @type {any} */
+    const nested = { type: 'script', ast: result.ast, errors: result.errors, detached: true, ...at, source, note: '', moved };
+    return { node, name: null, nameWord: words[0], func: false, alias: { name: words[0].value, text, source, count: k }, spec: null, path: [], sub: null, items: [{ type: 'name', ...at, word: words[0] }], opts: [], operands: [], nested: [nested], num: null, signal: null, afterDash: null };
+  }
+
   /** @param {any} ctx @param {any} node @returns {CommandInfo} */
   function infoOf(ctx, node) {
     let info = ctx.infos.get(node);
     if (!info) {
-      info = analyze(node, ctx.funcs);
+      info = aliasInfo(ctx, node) || analyze(node, ctx.funcs);
       ctx.infos.set(node, info);
     }
     return info;
@@ -946,6 +992,8 @@
     const assigns = info.nameWord && node.assigns.length && !(info.name === 'read' && node.assigns.every((a) => a.assign.name === 'IFS')) ? `${node.assigns.map((a) => `変数 ${C(a.assign.name)}`).join('と')}を決めたうえで、` : '';
     const s = step(ctx, node, `${assigns}${base}${tail.length ? `。${tail.join('。')}` : ''}`);
     if (info.name === 'exec' && !info.nested.length) s.text = s.text.replace(/。エラーの出力に出す$/, '。出力は、エラーの出力の所に出す');
+    // エイリアスにパイプで渡したものは、中身のはじめのコマンドが受け取る
+    if (info.alias && env.piped) for (const x of info.nested) if (x.type === 'script' && x.ast.items.length) /** @type {any} */ (x.ast.items[0].node).piped = true;
     for (const n of info.nested) {
       // docker run イメージ のあとは、イメージの決めたプログラムに渡す引数のこともある
       if (n.type === 'command' && info.sub && info.sub.name === 'run' && /^(?:docker|podman)$/.test(info.name) && !n.info.spec && !n.info.func && !n.info.nameWord.dynamic && !n.info.nameWord.text.includes('/')) s.kids.push(step(ctx, n.node, `コンテナに ${C(n.node.words.map((w) => w.text).join(' '))} を渡す（コンテナの中のコマンドか、イメージが決めているプログラムの引数）`));
@@ -953,6 +1001,7 @@
       else s.kids.push(...scriptSteps(n.detached ? { ...ctx, detached: true, source: n.source } : ctx, n.ast));
     }
     // x=$(コマンド) では、中のコマンドがすることも見せる
+    if (info.alias) return s;
     const own = !info.nameWord ? node.assigns : /^(?:local|export|readonly|declare|typeset)$/.test(info.name) ? node.words.slice(1) : [];
     const show = (c) => s.kids.push(...(readsFile(c) ? pipelineSteps(ctx, c.body.items[0].node, { output: true }) : scriptSteps(ctx, c.body)).map((x, k) => ({ ...x, text: !k && c.dir === '>' ? x.text.replace(/^標準入力から受け取った/, '受け取った') : x.text, link: k ? x.link : c.type === 'procsub' ? (c.dir === '<' ? '読ませる出力' : '書き込む先') : '中のコマンド' })));
     for (const w of own) for (const c of innerCommands(w.parts)) show(c);
@@ -992,9 +1041,10 @@
   }
 
   // script はスクリプトを丸ごと読むとき。funcs にはほかのスクリプトで作った関数の名前を渡す
-  /** @param {string} src @param {{ script?: boolean, funcs?: string[] }} [options] @returns {Explained} */
-  function explain(src, { script = false, funcs = [] } = {}) {
-    const ctx = { src, infos: new Map(), detached: false, funcs: new Set(funcs) };
+  // aliases は登録したエイリアス。スクリプトの中では働かないので、script と一緒には渡さない
+  /** @param {string} src @param {{ script?: boolean, funcs?: string[], aliases?: Map<string, string> }} [options] @returns {Explained} */
+  function explain(src, { script = false, funcs = [], aliases } = {}) {
+    const ctx = { src, infos: new Map(), detached: false, funcs: new Set(funcs), aliases, noAlias: new Set(), aliasUsed: new Map() };
     const table = script ? null : crontabLines(src);
     const parsed = table || [{ start: 0, ...parse(src) }];
     const errors = parsed.flatMap((x) => x.errors || []);
@@ -1017,7 +1067,11 @@
               const c = { node: x.node, info: x.info, parent: p, detached, prev: null, group: [], pipedFrom: p.pipedFrom };
               commands.push(c);
               nest(x.info, c);
-            } else collect(x.ast, p, detached || x.detached);
+            } else {
+              // bash -c や ssh の中では、エイリアスは働かない
+              if (aliases && !i.alias && !/^(?:eval|trap|alias)$/.test(i.name || '')) root.ShellParse.eachSimple(x.ast, (/** @type {ShellSimple} */ y) => ctx.noAlias.add(y));
+              collect(x.ast, p, detached || x.detached);
+            }
           }
         };
         nest(info, own);
@@ -1038,7 +1092,7 @@
     }
     for (const c of comments) rows.push(row(ctx, c.start, c.end, 'コメント（何も実行しない）', { kind: 'comment' }));
     rows.sort((a, b) => a.start - b.start);
-    const warnings = root.CommandDanger ? root.CommandDanger.check({ src, asts: parsed.map((x) => x.ast).filter(Boolean), cron: table, commands, script, infoOf: (n) => infoOf(ctx, n) }) : [];
+    const warnings = root.CommandDanger ? root.CommandDanger.check({ src, asts: parsed.map((x) => x.ast).filter(Boolean), cron: table, commands, script, aliases, infoOf: (n) => infoOf(ctx, n) }) : [];
     // flow.js がスクリプトの流れの図を作るときに使う
     const tell = {
       steps: (p) => pipelineSteps(ctx, p),

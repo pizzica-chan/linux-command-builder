@@ -17,8 +17,8 @@
   // 文の中のオプション名もコードの書体にする。ハイフンの所で行が分かれるのも防ぐ
   const markOptions = (text) => text.replace(/\u0001[^\u0002]*\u0002|(^|[^\w-])(--?[A-Za-z0-9][\w-]*)/g, (m, before, name) => (name ? before + C(name) : m));
 
-  /** @param {{ asts: ShellScript[], src: string, cron: any, commands: FoundCommand[], infoOf: (node: any) => CommandInfo, script?: boolean }} input @returns {Warning[]} */
-  function check({ asts, src, cron, commands, infoOf, script = false }) {
+  /** @param {{ asts: ShellScript[], src: string, cron: any, commands: FoundCommand[], infoOf: (node: any) => CommandInfo, script?: boolean, aliases?: Map<string, string> }} input @returns {Warning[]} */
+  function check({ asts, src, cron, commands, infoOf, script = false, aliases }) {
     const out = [];
     const add = (level, node, message) => {
       const text = markOptions(message);
@@ -53,6 +53,10 @@
           else add('caution', at, '消したファイルはごみ箱に入らず、元に戻せません');
         }
       }
+
+      // sudo や xargs のあと、bash -c の中などに書いた、登録したエイリアス
+      const word = info.nameWord;
+      if (aliases && word && !(c.parent && c.parent.info.alias) && !info.alias && !info.spec && !info.func && !word.quoted && aliases.has(word.value)) add('pitfall', at, `登録したエイリアス ${C(word.value)} は、ここでは動きません。sudo や xargs のあと、${C('bash -c')} の中などでは置き換わらないので、${C(/** @type {string} */ (aliases.get(word.value)).trim())} と直接書いてください`);
 
       // はじめから付いていることの多い別名。この入力の中で付けたものなら、何も言わない
       if ((name === 'll' || name === 'la') && !info.func && !commands.some((x) => x.info.name === 'alias' && x.info.operands.some((o) => o.word.value.startsWith(`${name}=`)))) add('pitfall', at, `${C(name)} は、${C(name === 'll' ? 'ls -l' : 'ls -A')} などに付けた別名です。使えない環境もあり、${name === 'll' ? `Ubuntu では ${C('ls -alF')} の別名なので、隠しファイルも出ます。` : ''}シェルスクリプトの中や sudo のあとでは動きません`);
