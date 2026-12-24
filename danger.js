@@ -56,6 +56,10 @@
         }
       }
 
+      // ls --all=x のように、値を取らないオプションに値を付けたもの
+      for (const o of info.opts) if (o.extraValue !== undefined) add('pitfall', { start: o.start, end: o.word.end }, `${C(o.name)} は値を取らないオプションです。${C(`=${o.extraValue}`)} を付けると、エラーになることがあります`);
+      if (name === 'ipcrm' && has('-a') && words.length) add('pitfall', words[0], `${C('-a')} のあとの種類は、空白を空けずに ${C(`-a${words[0].value}`)} と書きます。空けると、エラーになります`);
+
       // sudo や xargs のあと、bash -c の中などに書いた、登録したエイリアス
       const word = info.nameWord;
       if (aliases && word && !(c.parent && c.parent.info.alias) && !info.alias && !info.spec && !info.func && !word.quoted && aliases.has(word.value)) add('pitfall', at, `登録したエイリアス ${C(word.value)} は、ここでは動きません。sudo や xargs のあと、${C('bash -c')} の中などでは置き換わらないので、${C(/** @type {string} */ (aliases.get(word.value)).trim())} と直接書いてください`);
@@ -87,7 +91,8 @@
         for (const w of name === 'cp' ? words.slice(-1) : words) if (DEVICE.test(w.value)) add('danger', w, `ディスク ${C(w.text)} に直接書き込みます。中のデータは失われます。lsblk で、相手が正しいか確かめてください`);
       }
       if (name === 'mv' && words.length > 1 && DEVICE.test(words[words.length - 1].value)) add('danger', words[words.length - 1], `ディスクに書き込むのではなく、ディスクを使うための特別なファイル ${C(words[words.length - 1].text)} が、ふつうのファイルに置き換わります`);
-      if (/^mkfs(?:\.|$)|^(?:mkswap|mke2fs|blkdiscard)$/.test(name || '') && !has('-n')) add('danger', at, 'ディスクの中のデータはすべて失われます。lsblk で、相手が正しいか確かめてください');
+      if (name === 'mv' && words.length === 2 && words[1].value === '/dev/null') add('danger', words[1], `捨てるつもりなら rm を使ってください。root で動かすと、${C('/dev/null')} がふつうのファイルに置き換わり、出力を捨てる先として使えなくなります`);
+      if (/^mkfs(?:\.|$)|^(?:mkswap|mke2fs|blkdiscard)$/.test(name || '') && !has('-n') && !(name === 'mkfs.xfs' && has('-N'))) add('danger', at, 'ディスクの中のデータはすべて失われます。lsblk で、相手が正しいか確かめてください');
       if (name === 'hdparm' && has('--security-erase', '--security-erase-enhanced')) add('danger', at, 'ディスクの中のデータはすべて失われます。lsblk で、相手が正しいか確かめてください');
       if (name === 'wipefs' && has('-a') && !has('-n')) add('danger', at, 'ファイルシステムの印が消えて、中のデータを読めなくなります');
       if (name === 'sgdisk' && has('-Z', '-z', '-o')) add('danger', at, 'ディスクの区切りの情報が消えて、中のデータを読めなくなります');
@@ -99,7 +104,7 @@
       if (name === 'xhost' && words.some((w) => w.value === '+')) add('danger', at, 'ネットワークの先からも、画面やキーの入力を見られるようになります');
       if (name === 'virsh' && words[0] && words[0].value === 'destroy') add('caution', at, '電源を抜くのと同じ止め方なので、書きかけのデータが失われることがあります。ふだんは virsh shutdown を使ってください');
       if (name === 'shred') add('danger', at, '中身を上書きするので、元に戻せません');
-      if (name === 'fdisk' && !has('-l') && words.length) add('caution', at, 'パーティションを変えると、中のデータを失うことがあります');
+      if (name === 'fdisk' && !has('-l', '-x', '-s') && words.length) add('caution', at, 'パーティションを変えると、中のデータを失うことがあります');
       if (name === 'truncate') add('caution', at, '縮めた分の中身は元に戻せません');
 
       if ((name === 'chmod' || name === 'chown') && has('-R')) {
@@ -150,7 +155,8 @@
         if (has('-a')) add('caution', at, `パスワードをコマンドに書くと、履歴に残り、同じマシンのほかの人から見えることがあります。環境変数 REDISCLI_AUTH${name === 'valkey-cli' ? '（新しい版では VALKEYCLI_AUTH）' : ''} で渡すほうが安全です`);
       }
       /** @type {[Span, string][]} */
-      const sqls = name === 'mysql' || name === 'psql' ? info.opts.filter((o) => (o.key === '-e' || o.key === '-c') && o.value).map((o) => [o, o.value]) : name === 'sqlite3' ? words.slice(1).map((w) => [w, w.value]) : [];
+      const sqls = name === 'mysql' || name === 'psql' ? info.opts.filter((o) => (o.key === '-e' || o.key === '-c') && o.value).map((o) => [o, o.value]) : name === 'sqlite3' && !has('-readonly') ? words.slice(1).map((w) => [w, w.value]) : [];
+      if (name === 'sqlite3' && has('-readonly') && words[1] && /^\s*(?:insert|update|delete|drop|create|alter|replace)\b/i.test(words[1].value)) add('pitfall', words[1], '読むだけの形（-readonly）で開いているので、書き込む SQL は失敗します');
       const doc = /^(?:mysql|psql|sqlite3|sqlplus)$/.test(name) && !sqls.length && node.redirs.find((r) => /^<<-?$/.test(r.op) && r.body);
       if (doc) sqls.push([doc.body, doc.body.text]);
       for (const [place, sql] of sqls) {
@@ -203,7 +209,7 @@
       if ((name === 'kill' || name === 'pkill' || name === 'killall') && info.signal && /^(?:9|(?:SIG)?KILL)$/i.test(info.signal)) add('caution', at, 'プログラムは後始末をせずに終わります。先に、番号なしの kill（TERM）を試してください');
       if (name === 'kill' && words.some((w) => w.value === '-1')) add('danger', at, '自分が止められるプロセスのすべてに、シグナルを送ります');
       if (/^(?:shutdown|reboot|poweroff|halt)$/.test(name || '') && !has('-c') && !has('-k')) add('caution', at, 'マシンが止まるか、再起動します。使っている人がいないか確かめてください');
-      if (name === 'systemctl' && /^(?:poweroff|reboot)$/.test(sub)) add('caution', at, 'マシンが止まるか、再起動します。使っている人がいないか確かめてください');
+      if (name === 'systemctl' && /^(?:poweroff|reboot|halt)$/.test(sub) && !has('--dry-run')) add('caution', at, 'マシンが止まるか、再起動します。使っている人がいないか確かめてください');
       if (name === 'systemctl' && /^(?:stop|disable|mask)$/.test(sub) && words.some((w) => /^(?:sshd?|network|NetworkManager|systemd-networkd|firewalld)(?:\.service)?$/.test(w.value))) add('danger', at, '離れた所からつないでいると、つながらなくなることがあります');
       if ((name === 'iptables' || name === 'ip6tables') && (has('-F') || has('-P'))) add('danger', at, '離れた所からつないでいると、つながらなくなることがあります');
       if (name === 'rsync' && info.opts.some((o) => /^--delete/.test(o.name)) && !has('-n')) add('caution', at, 'コピー元にないファイルはコピー先から消えます。先に -n を付けて、何が消えるか確かめてください');
@@ -233,6 +239,19 @@
       if (name === 'xargs' && c.prev && c.prev.info.name === 'find' && !has('-0') && !has('-d')) add('pitfall', at, `名前に空白のあるファイルが別々に分かれて渡されます。find に -print0、xargs に -0 を付けてください`);
       if (info.spec && info.spec.plusOperand === true && words[0] && /^%/.test(words[0].value)) add('pitfall', words[0], `形の前に + が要ります。${C(`+${words[0].text}`)} と書いてください`);
 
+      // grep x a | tee a のように、読んでいる途中のファイルに書き込むもの
+      if (name === 'tee' && !has('-a')) for (const w of words) if (!w.dynamic && (c.group || []).some((x) => x !== c && x.node !== node && (x.info.operands.some((o) => o.word.value === w.value) || x.node.redirs.some((q) => q.op === '<' && q.target && q.target.value === w.value)) && !/^(?:echo|printf)$/.test(x.info.name))) add('danger', w, `読み終わる前に ${C(w.text)} の中身が空になることがあります。別の名前に書き出してから、置き換えてください`);
+      // [ a > b ] は、b というファイルを作ってしまう
+      if (name === '[' || name === 'test') for (const r of node.redirs) if (/^[<>]$/.test(r.op) && r.fd === null && (name === '[' ? r.start < node.words[node.words.length - 1].start : node.words.length === 2)) add('pitfall', r, `${C('[ ]')} の中の ${C(r.op)} は、比べる記号ではなく、${r.op === '>' ? 'ファイルへの書き込み' : 'ファイルの読み込み'}になります。数なら ${r.op === '>' ? '-gt' : '-lt'}、文字なら ${C(`\\${r.op}`)} と書いてください`);
+      // [ -n $a ] は、a が空のとき、-n という文字があるかを調べる形になる
+      if (name === '[' || name === 'test') for (let k = 0; k + 1 < node.words.length; k++) if (node.words[k].value === '-n' && /^\$(?:\w+|\{\w+\})$/.test(node.words[k + 1].text)) add('pitfall', node.words[k + 1], `引用符がないので、${C(node.words[k + 1].text)} が空でも「空ではない」になります。${C(`"${node.words[k + 1].text}"`)} と書いてください`);
+
+      // echo a | read x は、| の後ろが別のシェルで動くので、変数に残らない
+      if (name === 'read' && c.prev && words.length) add('pitfall', at, `bash では、| の後ろは別のシェルで動くので、読んだ値はあとの行に残りません。${C(`read ${words.map((w) => w.text).join(' ')} < <(…)`)} と書くか、${C(`… | { read ${words.map((w) => w.text).join(' ')}; … }`)} のように、使う所まで囲んでください`);
+      // PATH に、今までの値を入れ忘れたもの
+      const path = [...node.assigns.map((a) => a.text), ...(name === 'export' ? words.map((w) => w.text) : [])].find((t) => /^PATH=/.test(t));
+      if (path && (!info.nameWord || name === 'export') && !/[$`]|\/bin\b/.test(path) && path.length > 5) add('pitfall', at, `今までの PATH がなくなるので、ls などのコマンドが見つからなくなります。${C(`${path.replace(/"$/, '')}:$PATH`.replace(/^(PATH=)"?(.*)$/, '$1"$2"'))} と書いてください`);
+
       // sudo echo … > /etc/file
       if (name === 'sudo') {
         const r = node.redirs.find((x) => /^>/.test(x.op) && x.target && /^\/(?:etc|usr|var|root|boot|opt|lib|sys|proc)\b/.test(x.target.value));
@@ -244,7 +263,8 @@
 
       // 出力先が、読んでいるファイルと同じ
       for (const r of node.redirs) {
-        if (!/^(?:>|>\||&>)$/.test(r.op) || !r.target) continue;
+        // >&ファイル は、&>ファイル と同じ（番号や - のときは、ファイルではない）
+        if (!r.target || !(/^(?:>|>\||&>)$/.test(r.op) || (r.op === '>&' && r.fd === null && !r.target.dynamic && !/^(?:\d+-?|-)$/.test(r.target.value)))) continue;
         if (DEVICE.test(r.target.value)) add('danger', r, `ディスク ${C(r.target.text)} に直接書き込みます。中のデータは失われます`);
         const same = c.group || [];
         if (r.target.value !== '/dev/null' && !r.target.dynamic && same.some((x) => x.info.operands.some((o) => o.word.value === r.target.value) || x.node.redirs.some((q) => q.op === '<' && q.target && q.target.value === r.target.value)) && !/^(?:echo|printf)$/.test(name)) add('danger', r, `読む前に ${C(r.target.text)} の中身が空になります。別の名前に書き出してから、置き換えてください`);

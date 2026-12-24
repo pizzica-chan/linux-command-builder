@@ -430,9 +430,10 @@
     if (!call.args.length) return null;
     return h('ul', { class: 'passes' }, Flow.passes(call.args, params).map((x) => h('li', { html: rich(`\u0001${x.value}\u0002 ${passText(x)}`) })));
   }
-  /** @param {{ param: any, why: string, split?: boolean }} x */
-  function passText({ param, why, split }) {
+  /** @param {{ param: any, why: string, split?: boolean, after?: string }} x */
+  function passText({ param, why, split, after }) {
     if (split) return `${passText({ param, why, split: false })}（引用符で囲んでいないので、中に空白があると、分かれて後ろにずれる）`;
+    if (after) return `${passText({ param, why })}（前の \u0001${after}\u0002 に引用符がないので、それが空だったり、中に空白があったりすると、ずれる）`;
     if (why) return why === 'unused' ? 'は、中では使われていない' : 'が何番目の引数になるかは、動かすときに決まる';
     if (param.into.length) return `は、中の変数 ${param.into.map((v) => `\u0001${v}\u0002`).join('、')} に入る`;
     return `は、中では \u0001$${param.name}\u0002（${/^\d/.test(param.name) ? `${param.name} 番目の引数` : '受け取った引数の全部'}）になる。使い道: ${Flow.paramUse(param)}`;

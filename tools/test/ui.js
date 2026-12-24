@@ -309,6 +309,20 @@ is('壊れたものは読み飛ばす', a.w.AliasApp.get().size, 1);
 a = open('https://example.test/index.html', 'gs', 'こわれている');
 is('読めないときも動く', [a.w.AliasApp.get().size, a.errors], [0, []]);
 
+// ---------- 値の欄の細かい動き ----------
+a = open();
+a.type('sort < in.txt 2>&1');
+a.press('ファイルに書き込む');
+is('2>&1 のあるときに足した出力先', a.cmd(), 'sort < in.txt > out.txt 2>&1');
+is('足した出力先の欄に移る', a.d.activeElement.value, 'out.txt');
+a = open();
+a.type('find . -name *.log');
+{ const f = [...a.d.querySelectorAll('#build input[type=text]')].find((x) => x.value === '*.log'); a.fill(f, '*.logs'); }
+is('囲んでいない * を、直したときに囲む', a.cmd(), "find . -name '*.logs'");
+a = open();
+a.type('eject -i on');
+{ const s = [...a.d.querySelectorAll('#build select')].find((x) => x.value === 'on'); ok('要る値は、空に戻せない', s && s.options[0].disabled); }
+
 // ---------- いろいろな入力で止まらないか ----------
 a = open();
 const samples = [...a.w.CommandExamples.map((x) => x.cmd), 'for i in 1 2; do echo $i; done > f', 'cat <<EOF\na $x\nEOF', 'if [ -f a ]; then rm a; fi', "sh -c \"echo \\\"a\\\"\"", 'x() { ls; }; x', '(cd a && ls) | wc', '[[ $a == b* ]] && echo y', '((i++))', 'A=1 B=2 env', 'time ls', '! grep x y', 'ls &', 'echo $(ls | wc -l) `pwd`', 'dd if=/dev/zero of=a bs=1M count=1', 'ps aux', 'kill -9 12', 'openssl req -x509 -newkey rsa:2048 -nodes -keyout k -out c'];

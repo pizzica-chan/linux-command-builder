@@ -113,9 +113,9 @@ is('読み込んだ関数の判定', p.level(p.files[0].calls.find((c) => c.name
   is('スクリプトに渡す引数', q.files[0].calls.map((c) => [c.to, ...c.args]), [[1, 'a'], [1, 'prod'], [1, 'x'], [1, 'y']]);
   is('呼んだ先で変更が起きる所', F.changesOf(q.files[0], q).map((c) => plain(c.what.join())), Array(4).fill('呼び出した b.sh の中で、変更が起きる'));
   const P = ['1', '2', '@'].map((name) => ({ name, into: [], uses: [], fallback: '', must: false }));
-  const where = (...args) => F.passes(args, P).map((x) => `${x.value}→${x.param ? x.param.name : x.why}${x.split ? '?' : ''}`).join(' ');
+  const where = (...args) => F.passes(args, P).map((x) => `${x.value}→${x.param ? x.param.name : x.why}${x.split ? '?' : ''}${x.after ? '~' : ''}`).join(' ');
   is('渡した値が何番目になるか', [where('$X', 'b'), where('"$X"', 'b'), where('{a,b}', 'c'), where("'{a,b}'", 'c'), where("'$@'", 'b'), where('"$@"', 'b'), where('*.txt', 'b'), where('"*.txt"', 'b'), where('$((1+2))', 'b')],
-    ['$X→1? b→2', '"$X"→1 b→2', 'a→1 b→2 c→@', "'{a,b}'→1 c→2", "'$@'→1 b→2", '"$@" b→@', '*.txt b→@', '"*.txt"→1 b→2', '$((1+2))→1 b→2']);
+    ['$X→1? b→2~', '"$X"→1 b→2', 'a→1 b→2 c→@', "'{a,b}'→1 c→2", "'$@'→1 b→2", '"$@" b→@', '*.txt b→@', '"*.txt"→1 b→2', '$((1+2))→1 b→2']);
 }
 
 // ---------- 値と入出力 ----------
@@ -228,6 +228,13 @@ is('互いに呼び合っていても止まる', Flow.treeOf(loop).length, 1);
 is('互いに呼び合うときの判定', loop.level({ type: 'script', to: 0 }), null);
 const same = Flow.build([{ name: 'a.sh', text: './x/run.sh\n./y/run.sh' }, { name: 'x/run.sh', text: 'ls' }, { name: 'y/run.sh', text: 'ls' }]);
 is('同じ名前のスクリプトは、場所も見て選ぶ', same.files[0].calls.map((c) => c.to), [1, 2]);
+
+// 行の数に合わせた時間で終わるか（2 乗で遅くなっていたときは、15 秒より長くかかった）
+{
+  const start = Date.now();
+  Flow.build([{ name: 'long.sh', text: 'echo "a $x" > out.txt\n'.repeat(20000) }]);
+  is('2 万行でも 8 秒以内に読める', Date.now() - start < 8000, true);
+}
 
 console.log(`流れ: ${count} 件\n${bad ? `${bad} 件が違う` : 'すべて合っている'}`);
 process.exit(bad ? 1 : 0);

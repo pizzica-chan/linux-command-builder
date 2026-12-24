@@ -110,7 +110,7 @@ Linux のコマンドを画面で組み立て、内容を日本語で説明す�
 | `node tools/test/parse-bash.js` | 構文の誤りの判定と単語の分け方が、本物の bash と同じか（bash が要る） |
 | `node tools/test/builder.js` | 「組み立てる」の欄の書き換えと、引用符の付け方（bash が要る） |
 | `node tools/test/effect.js` | 辞書のすべてのコマンドに、参照のみか変更ありかの判定があるか。例の判定が合っているか |
-| `node tools/test/cases.js` | 要約の文と判定が、読んで確かめた正解（`cases.tsv`）と同じか |
+| `node tools/test/cases.js` | 要約の文、判定、注意の文が、読んで確かめた正解（`cases.tsv`）と同じか |
 | `node tools/test/texts.js` | 辞書のすべてのオプションで、説明の文が崩れないか |
 | `node tools/test/alias.js` | 登録したエイリアスの置き換えが、本物の bash と同じか（bash が要る） |
 | `node tools/test/ui.js` | 画面の操作。ローカル版を組み立てて開くので、ほかのファイルを読まずに動くことも確かめられる（jsdom が要る） |

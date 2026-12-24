@@ -37,7 +37,7 @@
       model.shell = prog.split('/').pop();
       if (notes.length && notes[0].start === 0) notes.shift();
     }
-    const ctx = { model, now, text, notes, noted: new Set(), effects: effectsOf(now), warnings: now.warnings.filter((w) => w.start !== undefined && !w.detached) };
+    const ctx = { model, now, text, notes, noted: new Set(), effects: effectsOf(now), warnings: now.warnings.filter((w) => w.start !== undefined && !w.detached).sort((a, b) => a.start - b.start) };
     const ast = now.asts[0];
     // 先頭のコメントは、次の文との間が空いていれば、スクリプト全体の説明とみなす
     const first = ast && ast.items[0] ? ast.items[0].node.start : text.length;
@@ -180,10 +180,13 @@
     const shifts = params.some((p) => p.shifts);
     const out = [];
     const left = [];
+    let unsure = '';
     args.forEach((value, k) => {
       const param = !loose || k < at ? params.find((p) => p.name === String(k + 1)) : null;
-      // 引用符のない $X は、中に空白があると分かれる
-      if (param) out.push({ value, param, why: '', split: /\$/.test(shape[k].bare) }); else left.push(value);
+      // 引用符のない $X は、中に空白があると分かれ、空だとなくなる。そのあとの引数の番号もずれる
+      const split = /\$/.test(shape[k].bare);
+      if (param) out.push({ value, param, why: '', split, after: split ? '' : unsure }); else left.push(value);
+      if (split && !unsure) unsure = value;
     });
     if (left.length) out.push({ value: left.join(' '), param: rest, why: rest ? '' : loose || shifts ? 'loose' : 'unused' });
     return out;
@@ -257,6 +260,15 @@
       .sort((a, b) => a.start - b.start);
   }
 
+  // 位置の順に並んだ list の中で、start が pos 以上になる最初の番号
+  /** @param {{ start: number }[]} list @param {number} pos @returns {number} */
+  function firstFrom(list, pos) {
+    let lo = 0;
+    let hi = list.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (list[mid].start < pos) lo = mid + 1; else hi = mid; }
+    return lo;
+  }
+
   // start から end までの中の、判定と呼び出しと注意を部品に付ける
   /** @param {any} ctx @param {Partial<FlowBlock>} block @param {number} start @param {number} end @returns {FlowBlock} */
   function describe(ctx, block, start, end) {
@@ -267,8 +279,8 @@
       block.level = higher(block.level, level);
       if (level === 'change') for (const w of what) if (!block.what.includes(w)) block.what.push(w);
     };
-    for (const e of ctx.effects) {
-      if (e.start < start) continue;
+    for (let k = firstFrom(ctx.effects, start); k < ctx.effects.length; k++) {
+      const e = ctx.effects[k];
       if (e.start >= end) break;
       const call = callOf(e.cmd);
       if (call) {
@@ -285,8 +297,8 @@
         }
       } else if (e.effect) add(e.effect.level, e.effect.what);
     }
-    block.warnings = ctx.warnings.filter((w) => w.start >= start && w.start < end);
-    ctx.warnings = ctx.warnings.filter((w) => !block.warnings.includes(w));
+    const from = firstFrom(ctx.warnings, start);
+    block.warnings = ctx.warnings.splice(from, firstFrom(ctx.warnings, end) - from);
     return /** @type {FlowBlock} */ (block);
   }
 
@@ -386,11 +398,13 @@
       if (list !== prev) { prev.memo = []; blocks[blocks.length - 1] = list; }
       list.items.push(block);
       list.end = block.end;
-      list.level = null;
-      list.what = [];
-      for (const x of list.items) { list.level = higher(list.level, x.level); list.what.push(...x.what); }
-      list.calls = list.items.flatMap((x) => x.calls);
-      list.warnings = list.items.flatMap((x) => x.warnings);
+      // 何千行も続くことがあるので、まとめ直さずに、足した分だけを加える
+      for (const x of list === prev ? [block] : list.items) {
+        list.level = higher(list.level, x.level);
+        list.what.push(...x.what);
+        list.calls.push(...x.calls);
+        list.warnings.push(...x.warnings);
+      }
       return;
     }
     blocks.push(block);

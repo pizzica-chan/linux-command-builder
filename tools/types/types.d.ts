@@ -273,7 +273,7 @@ interface Window {
     treeOf(project: FlowProject): FlowTree[];
     changesOf(model: FlowFile, project: FlowProject): { block: FlowBlock; within: string; what: string[] }[];
     lineAt(model: FlowFile, at: number): number;
-    passes(args: string[], params: FlowParam[]): { value: string; param: FlowParam | null; why: string; split?: boolean }[];
+    passes(args: string[], params: FlowParam[]): { value: string; param: FlowParam | null; why: string; split?: boolean; after?: string }[];
     paramUse(p: FlowParam): string;
     paramName(name: string): string;
     resolve(files: { name: string }[], path: string): number;

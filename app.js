@@ -483,7 +483,8 @@
           apply(e.target.value, false, false);
         },
       },
-      h('option', { value: '', text: arg.optional ? '（指定しない）' : '選んでください' }),
+      // 値の要るオプションでは、選んだあとに空へ戻せないようにする（値が '' になってしまう）
+      h('option', { value: '', disabled: Boolean(word) && !arg.optional, text: arg.optional ? '（指定しない）' : '選んでください' }),
       arg.choices.map((c) => h('option', { value: c.value, text: c.desc ? `${c.value}：${c.desc}` : c.value, selected: Boolean(word) && c.value === shown.text })),
       h('option', { value: OWN, text: 'ほかの値を書く' }));
     }
@@ -710,7 +711,13 @@
           h('button', { type: 'button', class: 'icon-button', text: '✕', 'aria-label': 'この出力先をやめる', onclick: () => commit(B.removeRedirect(inputEl.value, again(), again().node.redirs[k])) })))),
       dup >= 0 ? h('div', { class: 'field-row' }, h('span', { style: 'flex: 1', text: '2>&1　エラーも、出力と同じ所に出す' }), h('button', { type: 'button', class: 'icon-button', text: '✕', 'aria-label': 'エラーを同じ所に出すのをやめる', onclick: () => commit(B.removeRedirect(inputEl.value, again(), again().node.redirs[dup])) })) : null));
     }
-    const add = (op, file, text) => h('button', { type: 'button', text, 'data-key': `add ${op}`, onclick: () => { const k = again().node.redirs.length; if (commit(B.addRedirect(inputEl.value, current, op, file)) && file) { const el = [...buildEl.querySelectorAll('[data-key^="redir "]')].find((x) => x.dataset.key === `redir ${k}`) || buildEl.querySelector('[data-key^="redir "]'); if (el) { el.focus(); el.select(); } } } });
+    const add = (op, file, text) => h('button', { type: 'button', text, 'data-key': `add ${op}`, onclick: () => {
+      if (!commit(B.addRedirect(inputEl.value, current, op, file)) || !file) return;
+      // 2>&1 の前に入ることもあるので、足したものを記号で探す
+      const list = again().node.redirs;
+      const el = [...buildEl.querySelectorAll('[data-key^="redir "]')].find((x) => redirName(list[+x.dataset.key.slice(6)]) === op);
+      if (el) { el.focus(); el.select(); }
+    } });
     const link = (op, text) => h('button', { type: 'button', text, 'data-key': `link ${op}`, onclick: () => openPicker(op) });
     box.append(h('div', { class: 'now-tools', style: 'margin-top: 0' },
       has('>') || has('>>') || has('&>') ? null : add('>', 'out.txt', 'ファイルに書き込む（>）'),

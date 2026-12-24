@@ -115,7 +115,9 @@
     if (raw && value) {
       const r = parse(`x ${value}`);
       const line = r.ast && r.ast.items.length === 1 && !r.errors.length ? r.ast.items[0].node.cmds : null;
-      if (line && line.length === 1 && line[0].type === 'simple' && line[0].words.length === 2 && !line[0].redirs.length && fits(value, outerQuotes(src, cmd))) return value;
+      if (line && line.length === 1 && line[0].type === 'simple' && line[0].words.length === 2 && !line[0].redirs.length && fits(value, outerQuotes(src, cmd))
+        // find -name *.log のように、囲まないとシェルが先に広げてしまうものは、直したときに引用符で囲む
+        && !(LITERAL.has(kind) && line[0].words[1].glob && !line[0].words[1].dynamic)) return value;
     }
     return quote(value, kind, outerQuotes(src, cmd));
   }
@@ -196,7 +198,8 @@
       if (short && !next) return short + word;
       if (next) return `${next} ${word}`;
       const long = names.find((n) => n.startsWith('--'));
-      return long ? `${long}=${word}` : `${names[0]} ${word}`;
+      // ip -color=never のように、- 1 つの名前でも = でつなぐもの
+      return long || spec.eqOnly ? `${long || names[names.length - 1]}=${word}` : `${names[0]} ${word}`;
     }
     const name = preferred || names[0];
     return name.startsWith('--') && spec.eq ? `${name}=${word}` : `${name} ${word}`;

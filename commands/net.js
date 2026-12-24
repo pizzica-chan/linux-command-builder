@@ -4,7 +4,8 @@
   const { add } = root.CommandDict;
 
   add('curl', {
-   also: '-f -i',
+   also: '-f -i -Q --etag-compare',
+    modes: '-M',
     cat: 'net',
     sum: 'URL のデータを取ってくる。または、送る',
     args: 'URL:url*',
@@ -60,6 +61,153 @@
       --fail-with-body | HTTP のエラーのとき、中身を出してから、失敗として終わる
       -J --remote-header-name | -O のとき、サーバーが伝えた名前を使う
       -Z --parallel | いくつもの URL を同時に取る
+    --trace =ファイル:path | やり取りの中身を、16 進数も付けてすべて {v} に書き込む（- なら画面）
+    --trace-ascii =ファイル:path | やり取りの中身をすべて、文字だけで {v} に書き込む（- なら画面）
+    --trace-time | -v や --trace の記録に、時刻を付ける
+    --trace-ids | -v や --trace の記録に、通信の番号を付ける
+    --trace-config =種類 | -v などで出す細かい記録を {v} で選ぶ
+    --stderr =ファイル:path | エラーを {v} に書き込む
+    -0 --http1.0 | HTTP 1.0 を使う
+    --http0.9 | とても古い形（HTTP 0.9）の返事も受け取る
+    --http2-prior-knowledge | 確かめずに、はじめから HTTP/2 で送る
+    --http3 | HTTP/3 を使う（使えなければ、ほかの版）
+    --http3-only | HTTP/3 だけを使う
+    -1 --tlsv1 | TLS 1.0 以上を使う
+    --tlsv1.0 | TLS 1.0 以上を使う
+    --tlsv1.1 | TLS 1.1 以上を使う
+    --tlsv1.3 | TLS 1.3 以上を使う
+    --tls-max =版 | TLS の版を {v} までにする
+    -2 --sslv2 | とても古い SSL 2 を使う（今は働かない）
+    -3 --sslv3 | とても古い SSL 3 を使う（今は働かない）
+    --ssl | 使えるなら TLS で送る
+    --ssl-reqd | TLS が使えなければ、失敗にする
+    --ciphers =方式 | TLS の暗号の方式を {v} にする
+    --tls13-ciphers =方式 | TLS 1.3 の暗号の方式を {v} にする
+    --curves =方式 | 鍵の交換の方式を {v} にする
+    --pinnedpubkey =値 | サーバーの公開鍵が {v} と合うときだけつなぐ
+    --capath =場所:path | 信頼する証明書を {v} の中から探す
+    --ca-native | OS が持っている証明書も使う
+    --crlfile =ファイル:path | 取り消された証明書の一覧を {v} から読む
+    --cert-status | 証明書が取り消されていないかも確かめる
+    --cert-type =形 | 自分の証明書の形を {v} にする（PEM、DER、P12）
+    --key-type =形 | 自分の秘密鍵の形を {v} にする
+    --pass =パスワード | 秘密鍵のパスフレーズを {v} にする
+    --pubkey =ファイル:path | SSH で使う公開鍵を {v} にする
+    --hostpubsha256 =値 | SSH の相手の鍵が {v} と合うときだけつなぐ
+    --hostpubmd5 =値 | SSH の相手の鍵が {v} と合うときだけつなぐ
+    --compressed-ssh | SSH の通信を圧縮する
+    --anyauth | 使える認証の方式を、サーバーに合わせて選ぶ
+    --basic | ふつうの認証（Basic）を使う（はじめからこの動き）
+    --digest | Digest 認証を使う
+    --negotiate | Kerberos などの認証を使う
+    --ntlm | NTLM 認証を使う
+    --oauth2-bearer =トークン | OAuth 2.0 のトークン {v} で認証する
+    --aws-sigv4 =設定 | AWS の署名（{v}）を付ける
+    --netrc-file =ファイル:path | ログイン情報を {v} から読む
+    --netrc-optional | ログイン情報を .netrc からも読む
+    --login-options =設定 | ログインの設定 {v} を使う
+    -a --append | 送り先のファイルの後ろに足す（FTP と SFTP）
+    -B --use-ascii | 文字として受け取る（FTP）
+    -l --list-only | 名前だけの一覧を表示する（FTP）
+    -P --ftp-port =アドレス | FTP のデータを、サーバーから {v} につないでもらう
+    -Q --quote =命令 | FTP や SFTP のサーバーに、命令 {v} を送る
+    --ftp-pasv | FTP のデータを、こちらからつなぐ（はじめからこの動き）
+    --ftp-create-dirs | 送り先のディレクトリがなければ作る
+    --ftp-method =方式 | FTP でのディレクトリの移り方を {v} にする
+    -r --range =範囲 | {v}（0-499 など）のバイトだけを取る
+    -R --remote-time | 保存したファイルの日時を、サーバーのものに合わせる
+    -z --time-cond =日時 | {v}（日時かファイル）より新しいときだけ取る
+    --etag-save =ファイル:path | 中身の目印（ETag）を {v} に書き込む
+    --etag-compare =ファイル:path | {v} に書いた目印（ETag）から変わったときだけ取る
+    --output-dir =場所:path | {v} の中に保存する
+    --remote-name-all | すべての URL を、同じ名前のファイルに保存する
+    --no-clobber | もうあるファイルは上書きせず、番号を付けて保存する
+    --remove-on-error | 失敗したら、途中のファイルを消す
+    --create-file-mode =権限 | 送り先に作るファイルの権限を {v} にする
+    --xattr | 元の URL などを、保存したファイルの属性に記録する
+    --max-filesize =大きさ | {v} より大きければ取らない
+    --max-redirs =回数:num | 移動先をたどるのを {v} 回までにする
+    --location-trusted | 移動先の別のサーバーにも、ログイン情報を送る
+    --post301 | 301 で移動するときも、POST のまま送る
+    --post302 | 302 で移動するときも、POST のまま送る
+    --post303 | 303 で移動するときも、POST のまま送る
+    --request-target =文字 | 要求の行の場所を {v} にする
+    --url =URL:url | {v} を取ってくる
+    --url-query =値 | URL の ? のあとに {v} を足す
+    --path-as-is | URL の /../ などを、まとめずにそのまま送る
+    -g --globoff | URL の [ ] や { } を、特別な意味にしない
+    -j --junk-session-cookies | -b で読むとき、その場限りのクッキーを捨てる
+    --no-sessionid | 前の TLS の通信の続きを使わない
+    --no-keepalive | つないだままにする確認を送らない
+    --keepalive-time =秒数:num | つないだままにする確認を {v} 秒ごとに送る
+    --raw | 中身を、分けられた形のまま直さずに出す
+    --tr-encoding | 途中の圧縮を頼む
+    --ignore-content-length | サーバーが知らせた大きさを信じない
+    --expect100-timeout =秒数:num | 送る前の返事を {v} 秒まで待つ
+    --form-string =名前=値 | フォームの値 {v} を、@ などを特別に扱わずに送る
+    --form-escape | フォームの名前の記号を、バックスラッシュで書く
+    --retry-delay =秒数:num | やり直すまで {v} 秒待つ
+    --retry-max-time =秒数:num | やり直しを、全部で {v} 秒までにする
+    --retry-connrefused | つなぐのを断られたときも、やり直す
+    --retry-all-errors | どんな失敗でも、やり直す
+    --fail-early | URL がいくつもあるとき、1 つ失敗したら止める
+    --rate =速さ | 要求を {v}（10/m など）までの速さで送る
+    -y --speed-time =秒数:num | {v} 秒の間、遅いままなら止める（-Y と使う）
+    -Y --speed-limit =速さ:num | 1 秒に {v} バイトより遅いのが続いたら止める
+    --parallel-max =数:num | 同時に {v} 個まで取る（-Z と使う）
+    --parallel-immediate | つなぎ終わるのを待たずに、すぐ並べて取る
+    --interface =口 | ネットワークの口かアドレス {v} から送る
+    --local-port =番号 | 自分の側のポートを {v} にする
+    --connect-to =対応 | {v}（ホスト:ポート:別のホスト:ポート）のとおりに、つなぐ先を替える
+    --unix-socket =場所:path | ネットワークではなく、Unix ドメインソケット {v} につなぐ
+    --abstract-unix-socket =名前 | 名前だけの Unix ドメインソケット {v} につなぐ
+    --dns-servers =アドレス | 名前を調べるのに、DNS サーバー {v} を使う
+    --dns-interface =口 | DNS の問い合わせを {v} から送る
+    --doh-url =URL:url | 名前を、{v} の DNS over HTTPS で調べる
+    --doh-insecure | DNS over HTTPS のサーバーの証明書を確かめない
+    --happy-eyeballs-timeout-ms =ミリ秒:num | IPv6 を {v} ミリ秒待ってから、IPv4 も試す
+    --haproxy-protocol | つなぐときに、HAProxy の見出しを付ける
+    --hsts =ファイル:path | HTTPS だけでつなぐ相手の記録を {v} に書き込む（前の記録があれば、読んで使う）
+    --alt-svc =ファイル:path | 別のつなぎ先の記録を {v} に書き込む（前の記録があれば、読んで使う）
+    --noproxy =ホスト | {v} には、プロキシを使わない
+    -U --proxy-user =ユーザー | プロキシに {v}（名前:パスワード）でログインする
+    -p --proxytunnel | プロキシに、中を通すだけの道を作ってもらう
+    --preproxy =URL:url | HTTP のプロキシの前に、{v} を通る
+    --proxy-header =ヘッダー | プロキシに送るヘッダー {v} を付ける
+    --proxy-insecure | プロキシの証明書を確かめない
+    --proxy-cacert =ファイル:path | プロキシの証明書を確かめるのに {v} を使う
+    --proxy-cert =ファイル:path | プロキシに見せる自分の証明書を {v} にする
+    --proxy-key =ファイル:path | プロキシに見せる証明書の秘密鍵を {v} にする
+    --proxy-basic | プロキシで、ふつうの認証（Basic）を使う
+    --proxy-digest | プロキシで、Digest 認証を使う
+    --proxy-ntlm | プロキシで、NTLM 認証を使う
+    --proxy-negotiate | プロキシで、Kerberos などの認証を使う
+    --proxy-anyauth | プロキシで、使える認証の方式を選ぶ
+    --proxy1.0 =プロキシ | HTTP 1.0 のプロキシ {v} を通る
+    --socks4 =プロキシ | SOCKS4 のプロキシ {v} を通る
+    --socks4a =プロキシ | SOCKS4a のプロキシ {v} を通る（名前もプロキシが調べる）
+    --socks5 =プロキシ | SOCKS5 のプロキシ {v} を通る（名前は手元で調べる）
+    --socks5-hostname =プロキシ | SOCKS5 のプロキシ {v} を通る（名前もプロキシが調べる）
+    --proto =種類 | 使ってよい通信の種類を {v}（=https など）にする
+    --proto-default =種類 | URL に書いていないときの通信の種類を {v} にする
+    --proto-redir =種類 | 移動先で使ってよい通信の種類を {v} にする
+    --mail-from =アドレス | メールの差出人を {v} にする
+    --mail-rcpt =アドレス | メールの宛先を {v} にする
+    --mail-auth =アドレス | メールのもとの送り主を {v} とする
+    --crlf | 送るとき、改行を CR LF に直す
+    --suppress-connect-headers | プロキシの返事のヘッダーを表示しない
+    --no-progress-meter | 進み具合だけを表示しない（エラーは出す）
+    --styled-output | ヘッダーに色を付ける（はじめからこの動き）
+    --tcp-nodelay | 小さなデータもためずに、すぐに送る（はじめからこの動き）
+    --tcp-fastopen | はじめのやり取りを省いて、早く送る
+    --libcurl =ファイル:path | 同じことをする C のプログラムを {v} に書き込む
+    --variable =名前=値 | --expand-… で使う変数 {v} を決める
+    -q --disable | 設定ファイル（.curlrc）を読まない
+    -M --manual | 詳しいマニュアルを表示する
+    --engine =名前 | 暗号の計算に、{v} を使う
+    --delegation =度合い | Kerberos の資格を、サーバーに渡してよいかを {v} にする
+    -t --telnet-option =設定 | telnet の設定 {v} を使う
+    --tftp-blksize =大きさ:num | TFTP で 1 回に {v} バイトずつ送る
     `,
     say: (x) => {
       const url = x.join(x.args) || (x.passed ? '受け取った URL' : 'URL');
@@ -76,7 +224,7 @@
   });
 
   add('wget', {
-   also: '-N -b',
+   also: '-N -b --delete-after',
     cat: 'net',
     sum: 'URL のファイルをダウンロードする',
     args: 'URL:url*',
@@ -114,11 +262,109 @@
       --post-data =データ | {v} を POST で送る
       --show-progress | いつも進み具合を表示する
       --content-disposition | サーバーが伝えた名前で保存する
+    -4 --inet4-only | IPv4 だけを使う
+    -6 --inet6-only | IPv6 だけを使う
+    -a --append-output =ファイル:path | 記録を {v} に書き足す
+    -d --debug | 調べもの用の細かい記録を出す
+    -v --verbose | 詳しく表示する（はじめからこの動き）
+    -e --execute =命令 | 設定ファイルの命令 {v} を実行する（robots=off など）
+    -B --base =URL:url | -i で読んだ相対の場所を、{v} からのものとみなす
+    -F --force-html | -i のファイルを HTML として読む
+    -E --adjust-extension | 中身に合わせて、名前の終わりに .html などを付ける
+    -K --backup-converted | リンクを書き換える前のファイルを .orig で残す
+    -H --span-hosts | ほかのサーバーのページもたどる
+    -L --relative | 相対のリンクだけをたどる
+    -D --domains =ドメイン | ドメイン {v} のものだけをたどる
+    --exclude-domains =ドメイン | ドメイン {v} のものはたどらない
+    -I --include-directories =場所 | サイトの {v} の中だけをたどる
+    -X --exclude-directories =場所 | サイトの {v} の中はたどらない
+    --accept-regex =正規表現:pattern | URL が {v} に合うものだけをたどる
+    --reject-regex =正規表現:pattern | URL が {v} に合うものはたどらない
+    --follow-tags =タグ | HTML のタグ {v} のリンクだけをたどる
+    --ignore-tags =タグ | HTML のタグ {v} のリンクはたどらない
+    --follow-ftp | HTML から FTP のリンクもたどる
+    --ignore-case | パターンで、大文字と小文字を区別しない
+    -nd --no-directories | ディレクトリを作らずに、すべて同じ場所に保存する
+    -x --force-directories | 1 つだけ取るときも、サイトと同じディレクトリを作る
+    -nH --no-host-directories | サーバーの名前のディレクトリを作らない
+    --protocol-directories | http などの種類の名前のディレクトリも作る
+    --cut-dirs =段:num | 保存するとき、先頭のディレクトリを {v} 段除く
+    --default-page =名前 | 名前のないページを {v} として保存する
+    --restrict-file-names =扱い | 名前に使わない文字を {v} で決める（windows、unix など）
+    --trust-server-names | 移動した先の名前で保存する
+    --backups =数:num | 上書きする前のファイルを {v} 個まで残す
+    --unlink | 上書きするのではなく、消してから作り直す
+    --save-headers | ヘッダーも、ファイルの先頭に入れる
+    --start-pos =位置 | {v} バイト目から取る
+    -Q --quota =大きさ | 合わせて {v} を超えたら、次のファイルから取らない
+    --delete-after | 取ったあとで、手元のファイルを消す
+    --connect-timeout =秒数:num | {v} 秒でつながらなければ、あきらめる
+    --read-timeout =秒数:num | {v} 秒データが来なければ、あきらめる
+    --dns-timeout =秒数:num | 名前を調べるのを {v} 秒であきらめる
+    --waitretry =秒数:num | やり直すとき、待つ時間を {v} 秒まで少しずつ延ばす
+    --random-wait | 待つ時間を、-w の前後でばらつかせる
+    --retry-connrefused | つなぐのを断られたときも、やり直す
+    --retry-on-host-error | 名前を調べられなかったときも、やり直す
+    --retry-on-http-error =番号 | HTTP のエラー {v} のときも、やり直す
+    --max-redirect =回数:num | 移動先をたどるのを {v} 回までにする
+    --bind-address =アドレス | 自分の側のアドレスを {v} にする
+    --prefer-family =種類 | IPv4 と IPv6 のどちらを先に試すかを {v} にする
+    --no-dns-cache | 調べた名前を覚えておかない
+    --no-cache | 途中に覚えてあるものを使わず、新しいものを頼む
+    --no-cookies | クッキーを使わない
+    --load-cookies =ファイル:path | クッキーを {v} から読む
+    --save-cookies =ファイル:path | クッキーを {v} に書き込む
+    --keep-session-cookies | その場限りのクッキーも残す
+    --referer =URL:url | 前に見ていたページを {v} として送る
+    --http-user =ユーザー | HTTP のユーザーを {v} にする
+    --http-password =パスワード | HTTP のパスワードを {v} にする
+    --ask-password | パスワードを打ち込むように求める
+    --auth-no-challenge | 聞かれる前に、ログイン情報を送る
+    --proxy-user =ユーザー | プロキシのユーザーを {v} にする
+    --proxy-password =パスワード | プロキシのパスワードを {v} にする
+    --no-proxy | プロキシを使わない
+    --method =方法 | {v}（PUT や DELETE など）で送る
+    --body-data =データ | 中身として {v} を送る
+    --body-file =ファイル:path | 中身として {v} のファイルを送る
+    --post-file =ファイル:path | {v} の中身を POST で送る
+    --compression =方式{auto:使えるもの;gzip:gzip;none:使わない} | 圧縮して送ってもらう方式を「{v}」にする
+    --content-on-error | エラーのときも、中身を保存する
+    --ignore-length | サーバーが知らせた大きさを信じない
+    --no-http-keep-alive | つないだままにしない
+    --no-use-server-timestamps | 保存したファイルの日時を、サーバーのものに合わせない
+    --no-if-modified-since | -N のとき、先に大きさと日時を調べる
+    --ca-certificate =ファイル:path | サーバーの証明書を確かめるのに {v} を使う
+    --ca-directory =場所:path | 信頼する証明書を {v} の中から探す
+    --certificate =ファイル:path | 自分の証明書として {v} を見せる
+    --private-key =ファイル:path | 自分の証明書の秘密鍵を {v} にする
+    --crl-file =ファイル:path | 取り消された証明書の一覧を {v} から読む
+    --ciphers =方式 | TLS の暗号の方式を {v} にする
+    --secure-protocol =版 | TLS の版を {v} にする
+    --https-only | HTTPS のリンクだけをたどる
+    --no-hsts | HTTPS だけでつなぐ相手の記録を使わない
+    --progress =形{bar:横に伸びる線;dot:点} | 進み具合を「{v}」で表示する
+    --report-speed =単位 | 速さを {v} の単位で表示する
+    --config =ファイル:path | 設定を {v} から読む
+    --rejected-log =ファイル:path | 取らなかった URL の記録を {v} に書き込む
+    --no-glob | FTP の名前の * を、特別な意味にしない
+    --no-passive-ftp | FTP のデータを、サーバーからつないでもらう
+    --ftp-user =ユーザー | FTP のユーザーを {v} にする
+    --ftp-password =パスワード | FTP のパスワードを {v} にする
+    --retr-symlinks | FTP のシンボリックリンクの、指す先を取る
+    --no-remove-listing | FTP の一覧のファイル（.listing）を残す
+    --preserve-permissions | FTP の相手のファイルの権限を引き継ぐ
+    --no-iri | 日本語などを含む URL の変換をしない
+    --local-encoding =文字コード | URL などの文字コードを {v} とみなす
+    --remote-encoding =文字コード | サーバーの側の文字コードを {v} とみなす
+    --warc-file =名前 | 取ったものを、保存用の形（WARC）で {v} にも残す
+    --strict-comments | HTML のコメントを、決まりどおりに厳しく読む
+    --xattr | 元の URL などを、保存したファイルの属性に記録する
     `,
     say: (x) => {
       const url = x.args.length ? x.join(x.args) : x.has('-i') ? `${x.val('-i')} に書いた URL` : 'URL';
       if (x.has('--spider')) return `${url} があるかどうかだけを調べる`;
       const to = x.raw('-O') === '-' ? '、標準出力に出す' : x.has('-O') ? `、${x.val('-O')} に保存する` : x.has('-P') ? `、${x.val('-P')} に保存する` : '、今いるディレクトリに保存する';
+      if (x.has('--method') && !/^get$/i.test(x.raw('--method') || '')) return `${url} に ${x.val('--method')} の要求を送って、返事を${to.slice(1)}`;
       return `${url} を${x.has('-r', '-m') ? '、リンクをたどってまとめて' : ''}ダウンロードして${to}`;
     },
   });
@@ -162,6 +408,23 @@
       -E =ファイル:path | 記録を {v} に書き足す
       -a | 手元の鍵を、つないだ先から使えないようにする
       -W =ホスト:ポート | 標準入力と標準出力を、つないだ先から {v} へつなぐ
+    -M | あとからの接続が使い回せる、親の接続にする
+    -O =命令{check:動いているか調べる;forward:転送を加える;cancel:転送をやめる;exit:終わらせる;stop:新しい使い回しを断る} | 使い回している接続に「{v}」の命令を送る
+    -S =場所:path | 使い回す接続の受け口を {v} にする
+    -B =口 | つなぐときに、ネットワークの口 {v} を使う
+    -b =アドレス | つなぐときに、自分の側のアドレスとして {v} を使う
+    -e =文字 | 接続を操作するときの、始まりの文字を ~ の代わりに {v} にする（none なら使わない）
+    -I =ファイル:path | IC カードなどの鍵を、{v} を通して使う
+    -k | Kerberos の資格を、相手に渡さない
+    -K | Kerberos で認証し、資格を相手に渡す
+    -m =方式 | 改ざんを確かめる方式を {v} にする
+    -P =名前 | 設定で使う目印を {v} にする
+    -Q =種類 | 使える方式の一覧を表示する（{v} は cipher、mac、kex、key など）
+    -s | コマンドの代わりに、相手の決まったサービス（sftp など）を使う
+    -w =番号 | 仮想のネットワークの口（tun）{v} をつなぐ
+    -x | 相手の画面（X11）の転送をしない
+    -y | 記録を、システムのログに出す
+    -V | 版を表示する
     `,
     say: (x) => {
       const h = x.arg(0) || '別のマシン';
@@ -182,6 +445,13 @@
       -l =速さ:num | 使う帯域を {v} Kbit/秒までにする
       -3 | 別のマシンどうしのコピーを手元を経由してする
       -O | 新しい SFTP の代わりに、古い SCP の方式を使う
+    -A | 鍵の代理（ssh-agent）を、相手でも使えるようにする
+    -R | 離れたマシンどうしの写しを、送り元から直接送る
+    -T | 相手が送ってくる名前の確認をしない
+    -D =場所:path | 手元の SFTP のプログラム {v} を直接使う
+    -S =プログラム | つなぐのに、ssh の代わりに {v} を使う
+    -s | 新しい方式（SFTP）で写す
+    -X =設定 | SFTP の設定 {v} を使う
     `,
     say: (x) => `${x.join(x.role('コピー元')) || 'ファイル'} を${x.has('-r') ? '、中身ごと' : ''} ${x.role('コピー先')[0] || '指定した場所'} へ、ネットワーク越しにコピーする`,
   });
@@ -267,6 +537,100 @@
       --chown =所有者 | コピー先での所有者を {v} にする
       --rsync-path =コマンド | つないだ先で動かす rsync を {v} にする
       --port =ポート:num | rsync のデーモンの、ポート {v} につなぐ
+    -0 --from0 | --files-from などの一覧を、ヌル文字の区切りで読む
+    -4 --ipv4 | IPv4 だけを使う
+    -6 --ipv6 | IPv6 だけを使う
+    -8 --8-bit-output | 表示できない文字も、そのまま出す
+    -@ --modify-window =秒数:num | 更新した日時の {v} 秒までの違いを、同じとみなす
+    -B --block-size =大きさ | 違いを調べるかたまりを {v} バイトにする
+    -C --cvs-exclude | .git や *.o など、ふつう写さないものを除く
+    -E --executability | 実行できるかの権限だけを引き継ぐ
+    -F | それぞれのディレクトリの .rsync-filter に書いた決まりを使う
+    -I --ignore-times | 日時と大きさが同じでも、すべて調べ直す
+    -J --omit-link-times | シンボリックリンクの日時を引き継がない
+    -K --keep-dirlinks | 写す先で、ディレクトリを指すシンボリックリンクをディレクトリとして扱う
+    -k --copy-dirlinks | ディレクトリを指すシンボリックリンクを、ディレクトリとして写す
+    -M --remote-option =オプション | 相手の側だけに、オプション {v} を渡す
+    -N --crtimes | 作った日時も引き継ぐ
+    -O --omit-dir-times | ディレクトリの日時を引き継がない
+    -T --temp-dir =場所:path | 途中のファイルを {v} に置く
+    -U --atimes | 読んだ日時も引き継ぐ
+    -d --dirs --old-dirs | ディレクトリの中には入らずに、ディレクトリそのものを写す
+    -f --filter =決まり | 写すものと除くものの決まり {v} を加える
+    -m --prune-empty-dirs | 空になるディレクトリを作らない
+    -s --secluded-args --protect-args | 名前の空白や * を、相手のシェルに解釈させない
+    -y --fuzzy | 写す先に同じファイルがないとき、似たファイルを元にして送る量を減らす
+    --append | 写す先のファイルの後ろに、足りない分だけを足す
+    --append-verify | 足りない分を足し、終わったあとで全体を確かめる
+    --partial-dir =場所:path | 途中までのファイルを {v} に置く
+    --inplace | 別の名前で作らずに、写す先のファイルを直接書き換える
+    --files-from =ファイル:path | 写すファイルの一覧を {v} から読む
+    --include-from =ファイル:path | 写すもののパターンを {v} から読む
+    --delete-before | 消すものを、写す前に消す
+    --delete-during --del | 消すものを、写しながら消す
+    --delete-delay | 消すものを写しながら調べて、写したあとで消す
+    --delete-missing-args | 元になくなった引数のファイルを、写す先から消す
+    --ignore-missing-args | 元にない引数のファイルを、エラーにせずに飛ばす
+    --ignore-errors | 読み書きの誤りがあっても、消す処理をする
+    --force | 空でないディレクトリも、ファイルで置き換えるために消す
+    --max-delete =数:num | {v} 個を超えては消さない
+    --max-size =大きさ | {v} より大きいファイルを写さない
+    --min-size =大きさ | {v} より小さいファイルを写さない
+    --compare-dest =場所:path | {v} にある同じファイルは写さない
+    --copy-dest =場所:path | {v} にある同じファイルから写す
+    --copy-unsafe-links | 元の場所の外を指すシンボリックリンクだけ、リンク先を写す
+    --safe-links | 元の場所の外を指すシンボリックリンクを飛ばす
+    --munge-links | シンボリックリンクを、使えない形に変えて安全に写す
+    --devices | デバイスのファイルも写す（管理者だけ）
+    --specials | 名前付きパイプなどの特別なファイルも写す
+    --copy-devices | デバイスを、中身のあるふつうのファイルとして写す
+    --write-devices | デバイスに、ファイルのように書き込む
+    --numeric-ids | 所有者を名前で合わせずに、番号のまま引き継ぐ
+    --usermap =対応 | 所有者を {v} の対応で書き換える
+    --groupmap =対応 | グループを {v} の対応で書き換える
+    --super | 管理者でなくても、所有者などを引き継ごうとする
+    --fake-super | 所有者などを、拡張した属性に記録しておく
+    --list-only | 写さずに、ファイルの一覧を表示する
+    --out-format =形 | 写したものを {v} の形で表示する
+    --log-file =ファイル:path | 記録を {v} に書き込む
+    --log-file-format =形 | 記録の形を {v} にする
+    --no-motd | 相手のサーバーの案内を表示しない
+    --password-file =ファイル:path | rsync のサーバーのパスワードを {v} から読む
+    --timeout =秒数:num | {v} 秒やり取りがなければ、あきらめる
+    --contimeout =秒数:num | {v} 秒でつながらなければ、あきらめる
+    --stop-after =分:num | {v} 分たったら止める
+    --stop-at =日時 | {v} になったら止める
+    --mkpath | 写す先のディレクトリがなければ、途中も含めて作る
+    --delay-updates | 写したものを、最後にまとめて置き換える
+    --sockopts =設定 | 通信の細かい設定を {v} にする
+    --address =アドレス | 自分の側のアドレスとして {v} を使う
+    --daemon | rsync のサーバーとして動かす
+    --config =ファイル:path | サーバーの設定を {v} から読む
+    --no-detach | サーバーを裏に回さずに動かす
+    --checksum-choice --cc =方式 | 中身を比べる方式を {v} にする
+    --compress-choice --zc =方式 | 圧縮の方式を {v} にする（zstd、lz4、zlib など）
+    --compress-level --zl =強さ:num | 圧縮の強さを {v} にする
+    --skip-compress =拡張子 | {v} のファイルは圧縮せずに送る
+    --no-whole-file --no-W | 同じマシンの中でも、違う部分だけを写す
+    --no-inc-recursive --no-i-r | はじめに、すべてのファイルの一覧を作ってから写す
+    --no-implied-dirs | -R のとき、途中のディレクトリの権限などを引き継がない
+    --preallocate | 写す前に、必要な場所を確保する
+    --fsync | ファイルごとに、ディスクに書き終わるまで待つ
+    --open-noatime | 元のファイルの、読んだ日時を変えない
+    --suffix =文字 | -b で残すファイルの名前の終わりを {v} にする
+    --write-batch =ファイル:path | 写しながら、変更の中身を {v} にも書き込む
+    --only-write-batch =ファイル:path | 写す先は変えずに、変更の中身を {v} に書き込む
+    --read-batch =ファイル:path | {v} に書いておいた変更を当てる
+    --iconv =文字コード | 名前の文字コードを {v}（手元,相手）で変える
+    --outbuf =方式 | 出力をためる単位を {v} にする（N、L、B）
+    --stderr =方式 | 知らせの出し方を {v} にする
+    --debug =種類 | 調べもの用に {v} の細かい記録を出す
+    --trust-sender | 送る側の一覧を確かめずに信じる
+    --max-alloc =大きさ | 一度に使うメモリを {v} までにする
+    --protocol =番号:num | 古い相手に合わせて、通信の版を {v} にする
+    --checksum-seed =数:num | 中身を比べる計算の、もとの数を {v} にする
+    --copy-as =ユーザー | 写す処理をユーザー {v} としてする
+    --blocking-io | つなぐプログラムとのやり取りを、待つ方式にする
     `,
     say: (x) => {
       const dry = x.has('-n') ? '（試すだけで、実際にはコピーしない）' : '';
@@ -305,12 +669,13 @@
     cat: 'net',
     sum: 'ネットワークの設定を表示する。または、変える',
     style: 'long',
+    eqOnly: true,
     args: '',
     opts: `
       * -br -brief | 短い形で表示する
       * -4 | IPv4 だけを対象にする
       * -6 | IPv6 だけを対象にする
-      * -c -color | 色を付ける
+      * -c -color [=いつ]{always:いつも;auto:画面に出すときだけ;never:付けない} | 色を付ける
       -s -stats -statistics | 送った量などの統計も表示する
       -d -details | 詳しく表示する
       -o -oneline | 1 つを 1 行で表示する

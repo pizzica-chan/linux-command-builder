@@ -118,10 +118,36 @@
     return out;
   }
 
+  // 時刻の欄に書ける形（数、*、/、範囲、曜日や月の名前、Quartz の ? など）
+  const TIME = /^(?:[*?]|\d+)(?:[-/,\d*]*)$|^(?:sun|mon|tue|wed|thu|fri|sat|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)(?:[-,](?:sun|mon|tue|wed|thu|fri|sat|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec))*$/i;
+  // 秒から書く、6 つの欄の形（Spring や Quartz など）。cron では動かないので、読むとどうなるかだけを返す
+  /** @param {string} line */
+  function sixFields(line) {
+    const m = /^(\s*)((?:\S+\s+){5}\S+)(?:(\s+)(?=\S)|\s*$)/.exec(line);
+    if (!m) return null;
+    const list = m[2].split(/\s+/);
+    if (!/^[\d*]/.test(list[0]) || !list.every((t) => TIME.test(t)) || !/[*?/]/.test(m[2])) return null;
+    const fields = list.slice(1).map((t, k) => parseField(t.replace(/^\?$/, '*').replace(/^0\//, '*/'), FIELDS[k]));
+    const sure = /^\d+$/.test(list[0]) && fields.every(Boolean) && !/\d/.test(list[5]);
+    let at = m[1].length;
+    const spans = list.map((t, k) => {
+      const start = line.indexOf(t, at);
+      at = start + t.length;
+      return { start, end: at, name: k ? FIELDS[k - 1].name : '秒' };
+    });
+    const when = sure ? `${describe(...fields)}${list[0] === '0' ? '' : `（${Number(list[0])} 秒）`}` : '';
+    return {
+      when: '', six: when, bad: `時刻の欄が 6 つあります。cron の時刻は 5 つなので、6 つ目の「${list[5]}」はコマンドとして動かされます。秒から書く形（Spring や Quartz など）は、cron では使えません`,
+      badSpan: { start: spans[0].start, end: at }, start: spans[0].start, end: at, cmdStart: m[3] === undefined ? line.length : m[0].length, fields: null, spans,
+    };
+  }
+
   // cron の行なら { when, start, cmdStart, fields } を返す。そうでなければ null
   function parseLine(line) {
     const sp = /^(\s*)(@[a-z]+)(\s+)(?=\S)/.exec(line);
     if (sp && SPECIAL[sp[2]]) return { when: SPECIAL[sp[2]], start: sp[1].length, end: sp[1].length + sp[2].length, cmdStart: sp[0].length, fields: null, spans: [] };
+    const six = sixFields(line);
+    if (six) return six;
     const m = /^(\s*)(\S+)(\s+)(\S+)(\s+)(\S+)(\s+)(\S+)(\s+)(\S+)(?:(\s+)(?=\S)|\s*$)/.exec(line);
     if (!m || !/^[\d*]/.test(m[2])) return null;
     const texts = [m[2], m[4], m[6], m[8], m[10]];

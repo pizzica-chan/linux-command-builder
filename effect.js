@@ -233,6 +233,10 @@
     ...Object.fromEntries(Object.entries({ start: 'サービスを起動する', stop: 'サービスを止める', restart: 'サービスを起動し直す', 'try-restart': 'サービスを起動し直す', reload: 'サービスに設定を読み直させる', 'reload-or-restart': 'サービスに設定を読み直させるか、起動し直す', enable: 'サービスを自動で起動するようにする', disable: 'サービスを自動で起動しないようにする', mask: 'サービスを起動できないようにする', unmask: 'サービスを起動できるように戻す' })
       .map(([n, what]) => [`systemctl ${n}`, (x) => change(what, x.has('--now') && (n === 'enable' ? 'サービスを今すぐ起動する' : 'サービスを今すぐ止める'))])),
 
+    // --dry-run が効くのは、マシンの状態を変える操作だけ
+    ...Object.fromEntries(Object.entries({ poweroff: 'マシンの電源を切る', reboot: 'マシンを再起動する', halt: 'マシンを止める', suspend: 'マシンをスリープさせる', hibernate: 'マシンを休止させる', 'hybrid-sleep': 'マシンをスリープさせる', rescue: 'マシンの動かし方を切り替える', emergency: 'マシンの動かし方を切り替える', default: 'マシンの動かし方を切り替える' })
+      .map(([n, what]) => [`systemctl ${n}`, (x) => (x.has('--dry-run') ? READ : change(what))])),
+
     'git apply': (x) => (x.has('--check', '--stat', '--numstat', '--summary') && !x.has('--apply') ? READ : change()),
     ...Object.fromEntries(['git log', 'git diff', 'git show', 'git whatchanged', 'git diff-index', 'git diff-tree', 'git diff-files', 'git range-diff', 'git stash show'].map((n) => [n, (x) => toFile(x.has('--output') && writes(x.val('--output'), x.raw('--output')))])),
     'git ls-tree': READ,
@@ -366,7 +370,7 @@
     jar: (x) => (x.has('-t') ? READ : change(x.has('-x') ? '取り出したファイルを作る' : 'JAR を作るか、変える')),
     keytool: (x) => (x.has('-list', '-printcert') ? READ : x.has('-exportcert', '-certreq') ? toFile(x.has('-file') && writes(x.val('-file'), x.raw('-file'))) : change('キーストアの中身を変える')),
     gradle: (x) => (x.has('-v', '-m') ? READ : x.args.length && x.args.every((a) => /^(?:.*:)?(?:tasks|projects|properties|help)$/.test(a)) ? maybe('必要なものを取ってくることがある') : x.args.some((a) => /^(?:.*:)?(?:build|clean|assemble|jar|bootJar|test|check)$/.test(a)) ? change('build の中のファイルを作り直す') : maybe('動かす作業による')),
-    gcc: (x) => (x.has('--version', '-dumpversion', '-dumpfullversion', '-dumpmachine') || (x.has('-E') && !x.has('-o')) ? READ : change('できたファイルを書き込む')),
+    gcc: (x) => (x.has('--version', '-dumpversion', '-dumpfullversion', '-dumpmachine', '-fsyntax-only') || (x.has('-E', '-M', '-MM') && !x.has('-o')) ? READ : change('できたファイルを書き込む')),
     python3: (x) => (x.has('-V') || x.raw('-m') === 'json.tool' && x.args.length < 2 ? READ : /^(?:venv|ensurepip)$/.test(x.raw('-m') || '') ? change('Python の環境を作る') : maybe('プログラムの内容による')),
     perl: (x) => (x.has('-v', '-c') ? READ : x.has('-i') ? change('ファイルを直接書き換える') : maybe('プログラムの内容による')),
     php: (x) => (x.has('-l', '-v', '-i', '-m', '--ini') ? READ : maybe('プログラムの内容による')),
@@ -503,7 +507,7 @@
     cfdisk: (x) => (x.has('-r') ? READ : maybe('書き込む操作をすると、ディスクの区切りが変わる')),
     gdisk: (x) => (x.has('-l') ? READ : maybe('書き込む操作をすると、ディスクの区切りが変わる')),
     sgdisk: (x) => (x.has('-n', '-d', '-t', '-c', '-Z', '-z', '-o', '-l', '-R', '-G', '-N') ? change('ディスクの区切りを変える') : toFile(x.has('-b') && writes(x.val('-b'), x.raw('-b')))),
-    eject: (x) => (x.has('-n') ? READ : change()),
+    eject: (x) => (x.has('-n') ? READ : change(x.has('-t') ? 'トレイを閉じる' : x.has('-i') && '取り出しボタンの設定を変える')),
     genisoimage: (x) => toFile(x.has('-o') && writes(x.val('-o'), x.raw('-o'))),
     pvscan: (x) => (x.has('--cache') ? change('見つけたディスクを記録する') : READ),
     vgscan: (x) => (x.has('--mknodes') ? change('機器のファイルを作る') : READ),
@@ -540,7 +544,7 @@
     flex: (x) => (x.has('-t') ? READ : change('プログラムのファイルを作る')),
     bison: () => change('プログラムのファイルを作る'),
     strip: (x) => change(x.has('-o') ? writes(x.val('-o'), x.raw('-o')) : 'ファイルを直接書き換える'),
-    ltrace: (x) => maybe(x.has('-p') ? '調べている間、相手の動きが遅くなる' : '動かすプログラムによる'),
+    ltrace: (x) => (x.has('-o') ? change(writes(x.val('-o'), x.raw('-o'))) : x.nested ? PASS : READ),
     gdb: () => maybe('動かすプログラムや、打つ命令による'),
     cmake: (x) => change(x.has('--install') ? 'できたものを、使う場所に入れる' : x.has('--build') ? 'プログラムを作る' : 'プログラムを作る手順のファイルを作る'),
     msgfmt: (x) => (NOWHERE.test(x.raw('-o') || '') ? READ : change(writes(x.has('-o') ? x.val('-o') : 'messages.mo', x.raw('-o') || 'messages.mo'))),
@@ -572,7 +576,7 @@
     xz: (x) => packer(x.has('-d') ? '展開したファイルを作る' : '圧縮したファイルを作る')(x),
     unxz: packer('展開したファイルを作る'),
     zstd: (x) => packer(x.has('-d') ? '展開したファイルを作る' : '圧縮したファイルを作る', true)(x),
-    zip: (x) => (x.args[0] === '-' && !x.has('-m') ? READ : change(`${x.args.length ? x.arg(0) : 'zip のファイル'} を${x.has('-d') ? '変える' : '作るか、中身を加える'}`, x.has('-m') && '元のファイルを消す')),
+    zip: (x) => ((x.args[0] === '-' && !x.has('-m')) || (x.has('-T') && x.args.length === 1 && !x.has('-m', '-F', '-FF', '-r')) || x.has('-sf') ? READ : change(`${x.args.length ? x.arg(0) : 'zip のファイル'} を${x.has('-d') ? '変える' : '作るか、中身を加える'}`, x.has('-m') && '元のファイルを消す')),
     unzip: (x) => (x.has('-l', '-t', '-p', '-c', '-z', '-Z') || (x.has('-v') && !x.has('-d')) ? READ : change('取り出したファイルを作る')),
 
     // ---- 文字の加工 ----
@@ -595,7 +599,7 @@ return sedEffect(code);
     },
     sort: (x) => toFile(x.has('-o') && writes(x.val('-o'), x.raw('-o'))),
     uniq: (x) => toFile(x.args.length > 1 && writes(x.arg(1), x.args[1])),
-    shuf: READ,
+    shuf: (x) => toFile(x.has('-o') && writes(x.val('-o'), x.raw('-o'))),
     tee: (x) => toFile(x.args.filter((a) => !NOWHERE.test(a)).length && `${x.words(x.args.filter((a) => !NOWHERE.test(a)))} ${x.has('-a') ? 'に書き足す' : 'に書き込む'}`),
     xargs: (x) => (x.nested ? PASS : READ),
     patch: (x) => (x.has('--dry-run') ? READ : change('ファイルを書き換える')),
@@ -612,7 +616,7 @@ return sedEffect(code);
     watch: PASS,
     time: PASS,
     fuser: (x) => (x.has('-k') ? change('使っているプロセスを終わらせる') : READ),
-    journalctl: (x) => (x.has('--vacuum-size', '--vacuum-time', '--vacuum-files') ? change('古いログを消す') : x.has('--rotate') ? change('ログのファイルを新しいものに切り替える') : x.has('--flush', '--sync', '--relinquish-var', '--smart-relinquish-var') ? change('ログを書き込む場所か、ディスクの中身を変える') : READ),
+    journalctl: (x) => (x.has('--vacuum-size', '--vacuum-time', '--vacuum-files') ? change('古いログを消す') : x.has('--rotate') ? change('ログのファイルを新しいものに切り替える') : x.has('--flush', '--sync', '--relinquish-var', '--smart-relinquish-var') ? change('ログを書き込む場所か、ディスクの中身を変える') : x.has('--setup-keys') ? change('鍵を作る') : x.has('--update-catalog') ? change('メッセージの説明の一覧を作り直す') : toFile(x.has('--cursor-file') && writes(x.val('--cursor-file'), x.raw('--cursor-file')))),
     service: (x) => (x.args[1] === 'status' || x.args[0] === '--status-all' ? READ : x.args.length > 1 ? change(`サービス ${x.arg(0)} を操作する`) : maybe('操作による')),
     crontab: (x) => (x.has('-l') ? READ : change(x.has('-r') ? 'cron の予定をすべて消す' : 'cron の予定を変える')),
     at: (x) => (x.has('-l', '-c') ? READ : change(x.has('-d') ? '予定を消す' : '予定を入れる')),
@@ -623,12 +627,12 @@ return sedEffect(code);
     su: (x) => (x.nested ? PASS : maybe('切り替えたあとの操作による')),
     passwd: (x) => (x.has('-S') ? READ : change('パスワードの設定を変える')),
     chage: (x) => (x.has('-l') ? READ : change()),
-    mount: (x) => (!x.args.length && !x.has('-a', '-L', '-U') ? READ : change('ディスクなどをディレクトリにつなげる')),
+    mount: (x) => (x.has('-f') || (!x.args.length && !x.has('-a', '-L', '-U', '--source', '--target')) ? READ : change('ディスクなどをディレクトリにつなげる')),
     fdisk: (x) => (x.has('-l', '-x') ? READ : maybe('対話でする操作による（w で書き込むと、変わる）')),
     mkfs: () => change('ディスクの中のデータを消して、作り直す'),
     'mkfs.ext4': (x) => (x.has('-n') ? READ : change('ディスクの中のデータを消して、作り直す')),
     'mkfs.ext3': (x) => (x.has('-n') ? READ : change('ディスクの中のデータを消して、作り直す')),
-    'mkfs.xfs': () => change('ディスクの中のデータを消して、作り直す'),
+    'mkfs.xfs': (x) => (x.has('-N') ? READ : change('ディスクの中のデータを消して、作り直す')),
     swapon: (x) => (x.has('-s', '--show') || (!x.args.length && !x.has('-a')) ? READ : change('スワップを使い始める')),
     dd: (x) => toFile(x.has('of') && writes(x.val('of'), x.raw('of'))),
     fsck: (x) => (x.has('-N') ? READ : change('誤りがあれば、ファイルシステムを直す')),
@@ -662,15 +666,17 @@ return sedEffect(code);
       if (body || (m && !/^(?:GET|HEAD|OPTIONS)$/.test(m))) list.push(`サーバーに ${C(m || (x.has('-T') ? 'PUT' : 'POST'))} の要求を送る（相手のデータが変わることがある）`);
       if (x.has('-o')) list.push(writes(x.val('-o'), x.raw('-o')));
       if (x.has('-O')) list.push('取ってきたものをファイルに保存する');
-      if (x.has('-c')) list.push(writes(x.val('-c'), x.raw('-c')));
-      if (x.has('-D')) list.push(writes(x.val('-D'), x.raw('-D')));
+      for (const o of ['-c', '-D', '--trace', '--trace-ascii', '--stderr', '--libcurl', '--etag-save', '--hsts', '--alt-svc']) if (x.has(o) && x.raw(o)) list.push(writes(x.val(o), x.raw(o)));
+      if (x.has('-Q')) list.push('サーバーに命令を送る');
       if (list.some(Boolean)) return change(...list);
       return x.has('-K') ? maybe('設定ファイルの内容による') : READ;
     },
     wget: (x) => {
-      const post = x.has('--post-data') && 'サーバーにデータを送る';
-      if (x.has('--spider') || (x.has('-O') && NOWHERE.test(x.raw('-O')))) return post ? change(post) : READ;
-      return change('取ってきたものをファイルに保存する', post);
+      const m = (x.raw('--method') || '').toUpperCase();
+      const post = (x.has('--post-data', '--post-file', '--body-data', '--body-file') || (m && !/^(?:GET|HEAD|OPTIONS)$/.test(m))) && 'サーバーにデータを送る';
+      const logs = ['-o', '-a', '--save-cookies', '--rejected-log', '--warc-file'].filter((o) => x.has(o) && x.raw(o)).map((o) => writes(x.val(o), x.raw(o))).filter(Boolean);
+      if (x.has('--spider') || (x.has('-O') && NOWHERE.test(x.raw('-O')))) return post || logs.length ? change(post, ...logs) : READ;
+      return change(x.has('--delete-after') ? '取ってきたものをファイルに保存して、あとで消す' : '取ってきたものをファイルに保存する', post, ...logs);
     },
     ssh: (x) => (x.nested ? PASS : x.has('-G', '-N') ? READ : maybe('つないだ先でする操作による')),
     sftp: () => maybe('つないだ先でする操作による'),

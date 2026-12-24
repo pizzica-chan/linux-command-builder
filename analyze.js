@@ -113,6 +113,10 @@
     return at;
   }
 
+  // --rm=false のように、値を取らないオプションに =false などを付けると、付けないのと同じになるコマンド
+  const SWITCH_OFF = { go: /^(?:false|f|0)$/i, mysql: /^(?:false|off|0)$/i };
+  const SWITCHES = { ...Object.fromEntries(['docker', 'docker-compose', 'podman', 'kubectl', 'helm', 'gh', 'crictl', 'minikube'].map((n) => [n, 'go'])), ...Object.fromEntries(['mysql', 'mysqldump', 'mysqladmin', 'mysqlcheck', 'mysqlimport', 'mysqlshow', 'mysqlbinlog', 'mariadb', 'mariadb-dump'].map((n) => [n, 'mysql'])) };
+
   const push = (info, item) => {
     info.items.push(item);
     if (item.type === 'opt') info.opts.push(item);
@@ -180,7 +184,7 @@
       if (!ended && spec.plus && /^\+./.test(v) && !(spec.plusFirst && (info.operands.length || !/^\+[\d$]/.test(w.text)))) {
         ctx.i++;
         if (spec.plusFirst) info.num = w.text;
-        info.items.push({ type: 'plus', start: w.start, end: w.end, word: w, text: spec.plus });
+        info.items.push({ type: 'plus', start: w.start, end: w.end, word: w, text: typeof spec.plus === 'function' ? spec.plus(v.slice(1)) : spec.plus });
         continue;
       }
       if (!ended && spec.plusWords && /^\+./.test(v)) {
@@ -349,11 +353,13 @@
       const f = findOpt(spec, name) || shortened(spec, name);
       if (f) {
         const nameEnd = eq > 0 && plainTo(w, eq) ? w.start + eq : w.end;
-        const o = push(info, makeOpt(f.spec, f.opt, name, w.start, nameEnd, w));
+        const o = makeOpt(f.spec, f.opt, name, w.start, nameEnd, w);
+        const kind = eq > 0 && !f.opt.arg ? SWITCHES[ctx.info.name] : '';
+        if (kind && SWITCH_OFF[kind].test(v.slice(eq + 1))) { o.off = true; info.items.push(o); } else push(info, o);
         if (f.full) o.full = f.full;
         if (eq > 0) {
           if (f.opt.arg) setValue(o, v.slice(eq + 1), plainTo(w, eq) ? w.text.slice(eq + 1) : v.slice(eq + 1), plainTo(w, eq) ? w.start + eq + 1 : w.start, w.end, w, true);
-          else o.extraValue = v.slice(eq + 1);
+          else if (!kind) o.extraValue = v.slice(eq + 1);
         } else if (f.opt.arg && (!f.opt.arg.optional || wantsNext(spec, name, ctx))) takeNext(ctx, o);
         return;
       }

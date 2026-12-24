@@ -251,11 +251,13 @@
     const out = [];
     let i = 0;
     const list = words.slice();
+    // [ ] の中では、\\< や "=" のように引用符などで囲んでも演算子になる
+    const bare = (/** @type {ShellWord} */ w) => !double || !w.quoted;
     while (i < list.length) {
       const w = list[i];
       const v = w.text;
       const next = list[i + 1];
-      const nextIsOp = next && !next.quoted && BINARY[next.value];
+      const nextIsOp = next && bare(next) && BINARY[next.value];
       if (v === '!' || v === '\\(' || v === '(' || v === '\\)' || v === ')') { out.push({ start: w.start, end: w.end, text: v === '!' ? '次の条件が成り立たない' : v.endsWith('(') ? 'まとまりの始まり' : 'まとまりの終わり', sym: v === '!' ? 'not' : v.slice(-1) }); i++; continue; }
       // -a と -o は、条件のはじめに書くと「存在する」「設定が働いている」の意味になる
       const last = out[out.length - 1];
@@ -272,13 +274,21 @@
           i += 3;
           continue;
         }
+        // =~ の右側を丸ごと引用符で囲むと、正規表現ではなく、ただの文字として探す
+        if (double && next.value === '=~' && /^(?:"[^"]*"|'[^']*')$/.test(r.text)) {
+          out.push({ start: w.start, end: r.end, text: `${tested(w)} が、文字 ${C(r.dynamic ? r.text : r.value)} を含む`, hint: '引用符で囲んだので、正規表現としては読まない', words: [w, r] });
+          i += 3;
+          continue;
+        }
+        // 引用符のない $x の中身は、== の右側ではパターンになる
+        const loose = double && /^(?:==?|!=)$/.test(next.value) && r.dynamic && !r.quoted && !r.glob;
         const pat = double && (next.value === '==' || next.value === '=' || next.value === '!=') && r.glob;
         const tail = pat ? (next.value === '!=' ? 'の形ではない' : 'の形である') : b;
-        out.push({ start: w.start, end: r.end, text: strippedTest(w, next.value, r) || `${tested(w)} ${a} ${outputOnly(r) ? tested(r) : C(r.text)} ${tail}`.replace('） が', '）が').replace(/(の出力|の中身) ([がとよ])/g, '$1$2'), words: [w, r] });
+        out.push({ start: w.start, end: r.end, text: strippedTest(w, next.value, r) || `${tested(w)} ${a} ${outputOnly(r) ? tested(r) : C(r.text)} ${tail}`.replace('） が', '）が').replace(/(の出力|の中身) ([がとよ])/g, '$1$2'), hint: loose ? '右側に引用符がないので、中身の * や ? はパターンとして働く' : '', words: [w, r] });
         i += 3;
         continue;
       }
-      if (UNARY[v] && next && !w.quoted) { out.push({ start: w.start, end: next.end, text: `${outputOnly(next) ? tested(next) : `${C(next.text)} `}${UNARY[v]}`, words: [next] }); i += 2; continue; }
+      if (UNARY[v] && next && bare(w)) { out.push({ start: w.start, end: next.end, text: `${outputOnly(next) ? tested(next) : `${C(next.text)} `}${UNARY[v]}`, words: [next] }); i += 2; continue; }
       if (/^-/.test(v) && !w.quoted) return null;
       out.push({ start: w.start, end: w.end, text: `${outputOnly(w) ? tested(w) : `${C(v)} `}が空の文字ではない`, words: [w] });
       i++;
@@ -288,10 +298,10 @@
   function testRows(ctx, words, double) {
     const list = readTest(words, double);
     if (!list) return words.map((w) => row(ctx, w.start, w.end, '条件の一部（この書き方の説明はまだありません）', { kind: 'unknown' }));
-    return list.map((t) => row(ctx, t.start, t.end, t.text, { kind: t.sym ? 'op' : 'arg', kids: (t.words || []).flatMap((w) => wordRows(ctx, w, { split: !double, names: false })) }));
+    return list.map((t) => row(ctx, t.start, t.end, t.hint ? `${t.text}（${t.hint}）` : t.text, { kind: t.sym ? 'op' : 'arg', kids: (t.words || []).flatMap((w) => wordRows(ctx, w, { split: !double, names: false })) }));
   }
   // 「〜でない」の形にする。決まった形で終わっていないときは null
-  const OPPOSITE = [['で始まる', 'で始まらない'], ['で始まらない', 'で始まる'], ['で終わる', 'で終わらない'], ['で終わらない', 'で終わる'], ['より小さい', '以上である'], ['より大きい', '以下である'], ['以上である', 'より小さい'], ['以下である', 'より大きい'], ['ではない', 'である'], ['である', 'ではない'], ['存在する', '存在しない'], ['読める', '読めない'], ['書き込める', '書き込めない'], ['できる', 'できない'], ['に合う', 'に合わない'], ['いる', 'いない'], ['成り立つ', '成り立たない'], ['新しい', '新しくない'], ['古い', '古くない']];
+  const OPPOSITE = [['で始まる', 'で始まらない'], ['で始まらない', 'で始まる'], ['で終わる', 'で終わらない'], ['で終わらない', 'で終わる'], ['より小さい', '以上である'], ['より大きい', '以下である'], ['以上である', 'より小さい'], ['以下である', 'より大きい'], ['ではない', 'である'], ['である', 'ではない'], ['存在する', '存在しない'], ['読める', '読めない'], ['書き込める', '書き込めない'], ['できる', 'できない'], ['に合う', 'に合わない'], ['を含む', 'を含まない'], ['いる', 'いない'], ['成り立つ', '成り立たない'], ['新しい', '新しくない'], ['古い', '古くない']];
   function opposite(text) {
     const hit = OPPOSITE.find(([a]) => text.endsWith(a));
     return hit ? text.slice(0, -hit[0].length) + hit[1] : null;
@@ -460,7 +470,7 @@
     const t = D[o.key] && D[o.key][o.spec.name];
     // hdparm -W のように、値を書かないと今の値を表示するもの
     if (o.spec.name === 'hdparm') return o.opt.desc.replace(/ ?\{v\}.*$/, '表示する');
-    return t || o.opt.desc.replace(/ ?\{v\} ?/, '');
+    return t || o.opt.desc.replace(/（[^（）]*\{v\}[^（）]*）/, '').replace(/ ?\{v\} ?/, '');
   }
 
   const STDIN_DASH = new Set('cat tac nl head tail wc sort uniq shuf cut paste join comm diff sdiff diff3 cmp grep egrep fgrep zgrep zcat bzcat xzcat gzip gunzip bzip2 bunzip2 xz unxz zstd md5sum sha1sum sha224sum sha256sum sha384sum sha512sum b2sum cksum sum base64 base32 basenc od xxd awk gawk mawk nawk sed fold fmt pr expand unexpand tsort ptx less file split csplit tee_ iconv column rev bat rg ag shellcheck'.split(' '));
@@ -826,8 +836,8 @@
           const kids = w && !isScript ? wordRows(ctx, w, { names: it.opt.arg && it.opt.arg.kind !== 'pattern' }) : [];
           // 値がすぐあとに続いていれば、1 行にまとめて見せる
           const near = it.valueSpan && !ctx.detached && it.valueSpan.start >= it.end && it.valueSpan.start - it.end <= 1 && !isScript;
-          const text = it.missing ? `${optText(it)}（値がまだありません）` : optText(it);
-          add({ start: it.start, end: near ? it.valueSpan.end : it.end }, text, { kind: 'opt', note: tidy(v.note || ''), kids });
+          const text = it.missing ? `${optText(it)}（値がまだありません）` : it.off ? `「${optText(it)}」を、しないようにする` : it.extraValue ? `${optText(it)}（値を取らないオプションなので、${C(`=${it.extraValue}`)} は要りません）` : optText(it);
+          add({ start: it.start, end: it.off || it.extraValue ? it.word.end : near ? it.valueSpan.end : it.end }, text, { kind: 'opt', note: tidy(v.note || ''), kids });
           // -ltn のようにまとめて書いたものも 1 つずつ - を付けて見せる
           const last = rows[rows.length - 1];
           if (it.bundle && /^-/.test(it.word.value) && !/^-/.test(last.src)) last.src = `-${last.src}`;
@@ -1103,15 +1113,29 @@
     if (s.name === 'CRON_TZ' || s.name === 'TZ') return `このあとの作業の${s.name === 'TZ' ? '中で使う' : '時刻を決める'}タイムゾーンを ${v} にする`;
     return `このあとの作業に、環境変数 ${C(s.name)} を ${s.value ? v : '空'} にして渡す`;
   }
+  // /etc/crontab や /etc/cron.d の行には、時刻とコマンドの間に、動かすユーザーの名前を書く
+  const CRON_USER = /^(?:root|www-data|nobody|postgres|mysql|mongodb|redis|apache|nginx|httpd|tomcat|jenkins|ubuntu|ec2-user|centos|debian|rocky|vagrant|admin|daemon|logcheck|munin|nagios|zabbix|prometheus|rabbitmq|elasticsearch|gitlab|clamav|amavis|smmsp|ntp|chrony|messagebus|systemd-timesync)$/;
+  /** @param {string} rest @param {boolean} head @returns {string} */
+  function cronUser(rest, head) {
+    const m = /^([a-z_][a-z0-9_-]*\$?)\s+\S/.exec(rest);
+    return m && (CRON_USER.test(m[1]) || (head && !root.CommandDict.get(m[1]))) ? m[1] : '';
+  }
   // crontab の中身を貼ったとき。cron の行が 1 つもなければ null
   function crontabLines(src) {
     if (!root.CronText) return null;
     const out = [];
+    // /etc/crontab のはじめのコメントにある、「dow user command」の見出し
+    const head = /^\s*#.*\buser(?:-name)?\s+command/im.test(src);
     let at = 0;
     for (const line of src.split('\n')) {
       const cron = root.CronText.parseLine(line);
       /** @type {any} */
       const item = { start: at, cron };
+      const user = cron && cronUser(line.slice(cron.cmdStart), head);
+      if (user) {
+        cron.user = { name: user, start: cron.cmdStart, end: cron.cmdStart + user.length };
+        cron.cmdStart += /^\S+\s+/.exec(line.slice(cron.cmdStart))[0].length;
+      }
       if (cron) { if (cron.cmdStart < line.length) Object.assign(item, parse(line.slice(cron.cmdStart), at + cron.cmdStart)); } else if (line.trim()) {
         // cron の表の中に書けるのはほかにコメントと変数だけ
         const set = /^\s*([A-Za-z_]\w*)\s*=\s*(.*?)\s*$/.exec(line);
@@ -1178,7 +1202,7 @@
       }
       if (x.cron && x.cron.bad) {
         const c = x.cron;
-        steps.push(step(ctx, { start: x.start + c.start, end: x.ast ? x.ast.end : x.start + c.end }, '時刻の書き方に誤りがあるので、このままでは動かない。直したときは、次を実行する', x.ast ? scriptSteps(ctx, x.ast) : []));
+        steps.push(step(ctx, { start: x.start + c.start, end: x.ast ? x.ast.end : x.start + c.end }, c.six === undefined ? '時刻の書き方に誤りがあるので、このままでは動かない。直したときは、次を実行する' : `時刻の欄が 6 つあるので、cron では正しく動かない${c.six ? `（秒から書く形として読むと、${c.six}）` : ''}`, x.ast ? scriptSteps(ctx, x.ast) : []));
         rows.push(row(ctx, x.start + c.badSpan.start, x.start + c.badSpan.end, c.bad, { kind: 'unknown' }));
         errors.push({ message: c.bad, start: x.start + c.badSpan.start, end: x.start + c.badSpan.end, incomplete: false });
         if (x.ast) rows.push(...scriptRows(ctx, x.ast));
@@ -1186,8 +1210,9 @@
       }
       if (x.cron) {
         const c = x.cron;
-        steps.push(step(ctx, { start: x.start + c.start, end: x.ast ? x.ast.end : x.start + c.end }, `${c.when}に、${x.ast ? '次を実行する' : '（コマンドがまだありません）'}`.replace(/(ごと|のどちらか|分)に、/, '$1に、'), x.ast ? scriptSteps(ctx, x.ast) : []));
+        steps.push(step(ctx, { start: x.start + c.start, end: x.ast ? x.ast.end : x.start + c.end }, `${c.when}に、${x.ast ? `${c.user ? `ユーザー ${C(c.user.name)} として、` : ''}次を実行する` : '（コマンドがまだありません）'}`.replace(/(ごと|のどちらか|分)に、/, '$1に、'), x.ast ? scriptSteps(ctx, x.ast) : []));
         rows.push(row(ctx, x.start + c.start, x.start + c.end, `${c.when}に動かす（cron の書き方）`, { kind: 'cron', kids: c.spans.map((s) => row(ctx, x.start + s.start, x.start + s.end, s.name, { kind: 'arg' })) }));
+        if (c.user) rows.push(row(ctx, x.start + c.user.start, x.start + c.user.end, `ユーザー ${C(c.user.name)} として動かす（/etc/crontab と /etc/cron.d の書き方。${C('crontab -e')} で開く表には書かない）`, { kind: 'cron' }));
       } else if (x.ast) steps.push(...scriptSteps(ctx, x.ast));
       if (x.ast) rows.push(...scriptRows(ctx, x.ast));
     }

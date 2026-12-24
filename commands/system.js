@@ -69,6 +69,14 @@
       -c | コマンドの引数まで含めた全体を表示する
       -H | スレッドごとに表示する
       -i | 動いていないプロセスを表示しない
+    -O | 並べ替えなどに使える項目の名前を、1 行に 1 つ表示する
+    -w --width [=文字数] | -b のときの幅を {v} 文字にする
+    -e --scale-task-mem =単位{k:KB;m:MB;g:GB;t:TB;p:PB} | プロセスごとのメモリを {v} の単位で表示する
+    -E --scale-summary-mem =単位{k:KB;m:MB;g:GB;t:TB;p:PB;e:EB} | 上のまとめのメモリを {v} の単位で表示する
+    -1 --single-cpu-toggle | 上のまとめの CPU を、1 つずつかまとめて表示するかを切り替える
+    -S --accum-time-toggle | 終わった子のプロセスの時間も合わせるかを切り替える
+    -s --secure-mode | 危険な操作のキーを使えなくする
+    -h -V --version | 版と使い方を表示する
     `,
     say: (x) => {
       const who = x.has('-p') ? `番号が ${x.val('-p')} のプロセスの、` : x.has('-u') ? `ユーザー ${x.val('-u')} のプロセスの、` : '';
@@ -95,6 +103,19 @@
       -P --parent =番号 | 親プロセスの番号が {v} のものだけを対象にする
       -t --terminal =端末 | 端末 {v} のプロセスだけを対象にする
       -d --delimiter =文字 | 番号を {v} で区切って表示する
+    -G --group =グループ | グループ {v} で動いているものを選ぶ
+    -U --uid =ユーザー | 動かした本来のユーザーが {v} のものを選ぶ
+    -g --pgroup =番号 | プロセスグループが {v} のものを選ぶ
+    -s --session =番号 | セッションが {v} のものを選ぶ
+    -r --runstates =状態 | 状態が {v}（D、R、S、Z など）のものを選ぶ
+    -O --older =秒数:num | 始まってから {v} 秒より長くたったものを選ぶ
+    -F --pidfile =ファイル:path | {v} に書いた番号のプロセスを選ぶ
+    -L --logpidfile | -F のファイルがロックされていなければ、エラーにする
+    -A --ignore-ancestors | 自分を動かした親のプロセスを除く
+    -w --lightweight | スレッドも、1 つずつ番号を表示する
+    --ns =番号:num | プロセス {v} と同じ名前空間のものを選ぶ
+    --nslist =種類 | --ns で見る名前空間の種類を {v} にする
+    --cgroup =名前 | cgroup の名前が {v} のものを選ぶ
     `,
     say: (x) => {
       const where = x.has('-f') ? '引数まで含めた全体' : '名前';
@@ -144,6 +165,20 @@
       -c --count | 合ったプロセスの数を表示する
       -P --parent =番号 | 親プロセスの番号が {v} のものだけを対象にする
       -t --terminal =端末 | 端末 {v} のプロセスだけを対象にする
+    -G --group =グループ | グループ {v} で動いているものを選ぶ
+    -U --uid =ユーザー | 動かした本来のユーザーが {v} のものを選ぶ
+    -g --pgroup =番号 | プロセスグループが {v} のものを選ぶ
+    -s --session =番号 | セッションが {v} のものを選ぶ
+    -r --runstates =状態 | 状態が {v}（D、R、S、Z など）のものを選ぶ
+    -O --older =秒数:num | 始まってから {v} 秒より長くたったものを選ぶ
+    -F --pidfile =ファイル:path | {v} に書いた番号のプロセスを選ぶ
+    -L --logpidfile | -F のファイルがロックされていなければ、エラーにする
+    -A --ignore-ancestors | 自分を動かした親のプロセスを除く
+    -q --queue =値:num | シグナルと一緒に、数 {v} を渡す
+    --ns =番号:num | プロセス {v} と同じ名前空間のものを選ぶ
+    --nslist =種類 | --ns で見る名前空間の種類を {v} にする
+    --cgroup =名前 | cgroup の名前が {v} のものを選ぶ
+    -H --require-handler | そのシグナルを自分で受け取るプロセスだけを選ぶ
     `,
     say: (x) => `${x.has('-f') ? '引数まで含めた全体' : '名前'}が ${x.arg(0) || '条件'} に合うプロセスに、${x.signal || '終了を求めるシグナル（TERM）'}を送る`,
   });
@@ -157,6 +192,7 @@
       * -l --list [=シグナル] | シグナルの名前の一覧を表示する
       -n =番号:num | （bash の機能）番号が {v} のシグナルを送る
       -L --table | シグナルの名前と番号の一覧を表示する
+    -q --queue =値:num | シグナルと一緒に、数 {v} を渡す
     `,
     say: (x) => {
       // -1 はすべてのプロセス、-123 は、番号が 123 のグループのプロセスすべて
@@ -251,6 +287,17 @@
       -w --wide | 項目を分けて、幅を広く表示する
       -k --kibi | KiB 単位で表示する（指定しないときと同じ）
       -b --bytes | バイト単位で表示する
+    -l --lohi | メモリの、低い所と高い所の内訳も表示する
+    -L --line | 1 行にまとめて表示する
+    -v --committed | 使う約束をしたメモリの量も表示する
+    --kilo | 1000 バイト単位で表示する
+    --mega | MB（1000 の 2 乗）単位で表示する
+    --giga | GB（1000 の 3 乗）単位で表示する
+    --tera | TB（1000 の 4 乗）単位で表示する
+    --peta | PB（1000 の 5 乗）単位で表示する
+    --tebi | TiB（1024 の 4 乗）単位で表示する
+    --pebi | PiB（1024 の 5 乗）単位で表示する
+    --si | 1024 の代わりに、1000 を区切りにする
     `,
   });
   add('uptime', { say: (x) => (x.has('-p') ? '起動してからの時間を表示する' : x.has('-s') ? '起動した日時を表示する' : null), cat: 'process', sum: '起動してからの時間と、負荷の平均を表示する', args: '', opts: '* -p --pretty | 起動してからの時間だけを読みやすい形で表示する\n* -s --since | 起動した日時を表示する' });
@@ -324,7 +371,7 @@
 
   const UNIT = 'サービス*';
   add('systemctl', {
-   also: '--user',
+   also: '--user --when',
     cat: 'service',
     sum: 'systemd のサービスを操作する',
     args: '',
@@ -351,6 +398,44 @@
       --no-ask-password | パスワードを聞かない
       --root =場所:path | {v} の中の設定ファイルを対象にする
       -s --signal =シグナル:signal | kill で送るシグナルを {v} にする
+    --after | list-dependencies で、それより先に起動するものを表示する
+    --before | list-dependencies で、それよりあとに起動するものを表示する
+    --reverse | list-dependencies で、それを必要としているものを表示する
+    --with-dependencies | status などで、必要としているものも一緒に表示する
+    -r --recursive | コンテナの中のものも表示する
+    --runtime | 次の再起動までの間だけ有効にする
+    --global | すべてのユーザーのサービスを対象にする
+    --fail | ほかの作業とぶつかるときは失敗にする
+    --job-mode =方式 | ほかの作業とぶつかるときの扱いを {v} にする
+    --dry-run | 実際にはせずに、することだけを表示する（電源の操作など）
+    --wait | 終わるまで待つ
+    --show-transaction | 一緒に行う作業も表示する
+    -T | 一緒に行う作業も表示する
+    -P =項目 | show で、項目 {v} の値だけを表示する
+    -o --output =形 | ログを {v} の形で表示する（json、cat、short-iso など）
+    -M --machine =名前 | コンテナ {v} の中を操作する
+    -i | 終了を止めている仕組みを無視する
+    --check-inhibitors =扱い | 終了を止めている仕組みを確かめるかを {v} にする
+    --no-wall | 電源を切る前に、ほかの人に知らせない
+    --message =文 | 電源の操作の理由として {v} を記録する
+    --when =日時 | {v} になってから、電源の操作をする
+    --no-reload | enable などのあとで、設定を読み直さない
+    --no-warn | enable などで、注意を表示しない
+    --kill-whom --kill-who =相手{main:中心のプロセス;control:操作用のプロセス;all:すべて} | kill で、シグナルを送る相手を「{v}」にする
+    --kill-value =値 | kill で、シグナルと一緒に数 {v} を渡す
+    --what =種類 | clean で消すものを {v}（cache、logs など）にする
+    --preset-mode =方式 | preset で変える範囲を {v} にする
+    --firmware-setup | 再起動したあと、BIOS（UEFI）の設定の画面にする
+    --boot-loader-entry =項目 | 次の再起動で、起動の項目 {v} を使う
+    --reboot-argument =値 | 再起動のとき、{v} を渡す
+    --image =ファイル:path | ディスクのイメージ {v} の中の設定を対象にする
+    --drop-in =名前 | edit で、上書きするファイルの名前を {v} にする
+    --timestamp =形 | 日時の表示の形を {v} にする
+    --legend =要るか | 見出しを表示するかを {v}（true か false）にする
+    --marked | 印の付いたサービスだけを、起動し直すか読み直させる
+    --mkdir | bind などで、場所がなければ作る
+    --read-only | bind で、読むだけの形でつなぐ
+    --show-types | list-sockets で、種類も表示する
     `,
     subs: {
       status: { sum: '今の状態と、最近のログを表示する', args: UNIT },
@@ -420,6 +505,7 @@
   });
   add('journalctl', {
     cat: 'service',
+    modes: '--setup-keys --update-catalog --list-catalog --dump-catalog',
     sum: 'systemd が集めたログを表示する',
     args: '条件*',
     shortOptional: ['-b', '-n'],
@@ -458,6 +544,35 @@
       -N --fields | 使われている項目の名前の一覧を表示する
       --list-boots | 起動の記録の一覧を表示する
       --user | 自分のユーザーのサービスのログを表示する
+    -m --merge | ほかのマシンから集めたログも、まとめて表示する
+    -D --directory =場所:path | {v} にあるログのファイルを読む
+    --file =ファイル:path | ログのファイル {v} を読む
+    --root =場所:path | {v} の中のログを読む
+    --image =ファイル:path | ディスクのイメージ {v} の中のログを読む
+    -M --machine =名前 | コンテナ {v} のログを表示する
+    --namespace =名前 | ログの区切り {v} のものを表示する
+    --system | システムのログだけを表示する
+    --user-unit =サービス | 自分のユーザーのサービス {v} のログを表示する
+    --facility =種類 | 種類が {v}（auth、cron など）のログを表示する
+    -c --cursor =位置 | 位置 {v} から表示する
+    --after-cursor =位置 | 位置 {v} の次から表示する
+    --cursor-file =ファイル:path | 前の続きから表示して、終わりの位置を {v} に書き込む
+    --show-cursor | 終わりに、位置も表示する
+    --case-sensitive [=するか] | -g で、大文字と小文字を区別するかを {v} にする
+    --truncate-newline | 1 件ずつ、最初の行だけを表示する
+    --output-fields =項目 | 表示する項目を {v} にする
+    --no-hostname | マシンの名前を表示しない
+    --no-full | 長い行を省略する
+    -l --full | 長い行を省略しない（はじめからこの動き）
+    --no-tail | -f のときも、古いログをすべて表示する
+    --utc | 日時を、協定世界時（UTC）で表示する
+    --force | はじめからやり直すように、確かめずに進める
+    --interval =時間 | 改ざんを確かめる印を作り直す間を {v} にする
+    --setup-keys | 改ざんを確かめるための鍵を作る
+    --verify-key =鍵 | --verify で使う鍵を {v} にする
+    --list-catalog [=番号] | 説明の付いたメッセージの一覧を表示する
+    --dump-catalog [=番号] | メッセージの説明の中身を表示する
+    --update-catalog | メッセージの説明の一覧を作り直す
     `,
     say: (x) => {
       const parts = [];
@@ -559,6 +674,18 @@
       -g --group =グループ | グループ {v} として実行する
       -e --edit | 実行する代わりに、ファイルを編集する（sudoedit と同じ）
       -A --askpass | パスワードを尋ねる別のプログラムを使う
+    -B --bell | パスワードを聞くときに、音を鳴らす
+    -C --close-from =番号:num | {v} 番以上の入出力を、閉じてから動かす
+    -D --chdir =場所:path | {v} に移ってから動かす
+    -R --chroot =場所:path | いちばん上の場所を {v} にしてから動かす
+    -h --host =ホスト | マシン {v} での権限で動かす
+    -N --no-update | パスワードを覚えている時間を延ばさない
+    -P --preserve-groups | 今のグループを引き継ぐ
+    -p --prompt =文 | パスワードを聞くときの文を {v} にする
+    -r --role =役割 | SELinux の役割を {v} にする
+    -t --type =種類 | SELinux の種類を {v} にする
+    -T --command-timeout =時間 | {v} たったら、コマンドを止める
+    -U --other-user =ユーザー | -l で、ユーザー {v} の権限を表示する
     `,
     say: (x) => {
       const who = x.val('-u') ? `ユーザー ${x.val('-u')}` : '管理者（root）';
@@ -583,6 +710,12 @@
       * -c --command =コマンド:script | シェルを開く代わりに、{v} を実行する
       * -s --shell =シェル:path | {v} をシェルに使う
       -m -p --preserve-environment | 今の環境変数を引き継ぐ
+    -f --fast | シェルの設定ファイルを読まない（csh など）
+    -g --group =グループ | グループを {v} にする
+    -G --supp-group =グループ | グループ {v} にも入れる
+    -P --pty | 新しい端末を作って、その中で動かす
+    --session-command =コマンド:script | コマンド {v} を、新しいセッションを作らずに動かす
+    -w --whitelist-environment =変数 | -l でも、環境変数 {v} を引き継ぐ
     `,
     say: (x) => `${x.arg(0) ? `ユーザー ${x.arg(0)}` : 'root'} に切り替え${x.has('-c') ? `て、${x.val('-c')} を実行す` : x.nested ? 'て、次のコマンドを実行す' : ''}る${x.has('-l') ? '（ログインしたときと同じ環境にする）' : ''}`,
   });
@@ -606,6 +739,17 @@
       -p --password =暗号化したもの | 暗号化したパスワードを {v} にする
       -D --defaults | はじめの設定を表示する。または、変える
       -k --skel =場所:path | ホームディレクトリに入れるひな形を {v} にする
+    -b --base-dir =場所:path | ホームディレクトリを {v} の中に作る
+    -f --inactive =日数:num | パスワードの期限が切れて {v} 日たったら、使えなくする
+    -K --key =名前=値 | はじめの設定 {v} を、この 1 回だけ使う
+    -l --no-log-init | ログインの記録に加えない
+    -U --user-group | 同じ名前のグループも作る
+    -o --non-unique | 番号が重なっても作る
+    -F --add-subids-for-system | システム用のユーザーでも、コンテナ用の番号を割り当てる
+    -R --root =場所:path | {v} の中のファイルを対象にする
+    -P --prefix =場所:path | {v} の下のファイルを対象にする
+    -Z --selinux-user =ユーザー | SELinux のユーザーを {v} にする
+    --badname | 名前の決まりを確かめない
     `,
     say: (x) => (x.arg(0) ? `${x.has('-r') ? 'システム用の' : ''}ユーザー ${x.arg(0)} を作る${[x.has('-m') && 'ホームディレクトリも作る', x.has('-G') && `グループ ${x.val('-G')} にも入れる`, x.has('-s') && `ログインしたときのシェルは ${x.val('-s')}`].filter(Boolean).map((t) => `。${t}`).join('')}` : null),
   });
@@ -627,6 +771,17 @@
       -c --comment =説明 | 説明（氏名など）を {v} にする
       -e --expiredate =日付 | {v}（YYYY-MM-DD の形）で使えなくなるようにする
       -r --remove | -G と一緒に使い、書いたグループから外す
+    -f --inactive =日数:num | パスワードの期限が切れて {v} 日たったら、使えなくする
+    -o --non-unique | 番号が重なっても変える（-u と使う）
+    -p --password =値 | 暗号にしたパスワードを {v} にする
+    -v --add-subuids =範囲 | コンテナ用のユーザーの番号 {v} を足す
+    -V --del-subuids =範囲 | コンテナ用のユーザーの番号 {v} を外す
+    -w --add-subgids =範囲 | コンテナ用のグループの番号 {v} を足す
+    -W --del-subgids =範囲 | コンテナ用のグループの番号 {v} を外す
+    -R --root =場所:path | {v} の中のファイルを対象にする
+    -P --prefix =場所:path | {v} の下のファイルを対象にする
+    -Z --selinux-user =ユーザー | SELinux のユーザーを {v} にする
+    -b --badname | 名前の決まりを確かめない
     `,
     say: (x) => {
       const u = x.arg(0) ? `ユーザー ${x.arg(0)}` : 'ユーザー';
@@ -636,19 +791,19 @@
       return null;
     },
   });
-  add('userdel', { cat: 'user', sum: 'ユーザーを消す', args: 'ユーザー', opts: '* -r --remove | ホームディレクトリとメールも消す\n-f --force | ログインしているときなども消す', say: (x) => `ユーザー ${x.arg(0) || ''} を消す${x.has('-r') ? '。ホームディレクトリの中身も消す' : '（ホームディレクトリは残る）'}` });
-  add('groupadd', { cat: 'user', sum: 'グループを作る', args: 'グループ', opts: '* -g --gid =番号:num | グループの番号を {v} にする\n-r --system | システム用のグループにする\n-f --force | もうあるときも、エラーにしない' });
+  add('userdel', { cat: 'user', sum: 'ユーザーを消す', args: 'ユーザー', opts: '* -r --remove | ホームディレクトリとメールも消す\n-f --force | ログインしているときなども消す\n-R --root =場所:path | {v} の中のファイルを対象にする\n-P --prefix =場所:path | {v} の下のファイルを対象にする\n-Z --selinux-user | SELinux のユーザーの対応も消す', say: (x) => `ユーザー ${x.arg(0) || ''} を消す${x.has('-r') ? '。ホームディレクトリの中身も消す' : '（ホームディレクトリは残る）'}` });
+  add('groupadd', { cat: 'user', sum: 'グループを作る', args: 'グループ', opts: '* -g --gid =番号:num | グループの番号を {v} にする\n-r --system | システム用のグループにする\n-f --force | もうあるときも、エラーにしない\n-K --key =名前=値 | はじめの設定 {v} を、この 1 回だけ使う\n-o --non-unique | 番号が重なっても作る\n-p --password =値 | 暗号にしたパスワードを {v} にする\n-U --users =ユーザー | はじめから入れるユーザーを {v} にする\n-R --root =場所:path | {v} の中のファイルを対象にする\n-P --prefix =場所:path | {v} の下のファイルを対象にする' });
   add('groupdel', { cat: 'user', sum: 'グループを消す', args: 'グループ', opts: '' });
-  add('passwd', { say: (x) => { const who = x.args.length ? `ユーザー ${x.arg(0)}` : '自分'; return x.has('-l') ? `${who} が、パスワードでログインできないようにする` : x.has('-u') ? `${who} が、またパスワードでログインできるようにする` : x.has('-e') ? `${who} が、次のログインでパスワードを変えるようにする` : x.has('-d') ? `${who} のパスワードをなくす` : x.has('-S') ? `${who} のパスワードの状態を表示する` : `${who} のパスワードを変える`; }, cat: 'user', sum: 'パスワードを変える（ユーザーを書かないと自分の）', args: 'ユーザー?', opts: '* -l --lock | パスワードでログインできないようにする\n* -u --unlock | -l を取り消す\n* -e --expire | 次のログインで、パスワードを変えさせる\n* -S --status | パスワードの状態を表示する\n-d --delete | パスワードをなくす' });
+  add('passwd', { say: (x) => { const who = x.args.length ? `ユーザー ${x.arg(0)}` : '自分'; return x.has('-l') ? `${who} が、パスワードでログインできないようにする` : x.has('-u') ? `${who} が、またパスワードでログインできるようにする` : x.has('-e') ? `${who} が、次のログインでパスワードを変えるようにする` : x.has('-d') ? `${who} のパスワードをなくす` : x.has('-S') ? `${x.has('-a') ? 'すべてのユーザー' : who} のパスワードの状態を表示する` : x.has('-n', '-x', '-w', '-i') ? `${who} のパスワードの期限の設定を変える（${[['-n', '次に変えられるまで'], ['-x', '使えるのは'], ['-w', '知らせるのは期限の'], ['-i', '期限が切れてから使えなくなるまで']].filter(([o]) => x.has(o)).map(([o, t]) => `${t} ${x.val(o)} 日${o === '-w' ? '前から' : ''}`).join('、')}）` : `${who} のパスワードを変える`; }, cat: 'user', sum: 'パスワードを変える（ユーザーを書かないと自分の）', args: 'ユーザー?', opts: '* -l --lock | パスワードでログインできないようにする\n* -u --unlock | -l を取り消す\n* -e --expire | 次のログインで、パスワードを変えさせる\n* -S --status | パスワードの状態を表示する\n-d --delete | パスワードをなくす\n-a --all | -S と使って、すべてのユーザーを表示する\n-i --inactive =日数:num | パスワードの期限が切れて {v} 日たったら、使えなくする\n-k --keep-tokens | 期限の切れたパスワードだけを変える\n-n --mindays =日数:num | 次に変えられるまでの日数を {v} 日にする\n-x --maxdays =日数:num | パスワードを使える日数を {v} 日にする\n-w --warndays =日数:num | 期限の {v} 日前から知らせる\n-q --quiet | 表示を減らす\n-r --repository =種類 | {v} に登録したパスワードを変える\n-R --root =場所:path | {v} の中のファイルを対象にする' });
   add('chage', { cat: 'user', sum: 'パスワードの期限を変える', args: 'ユーザー', opts: '* -l --list | 今の期限の設定を表示する\n* -M --maxdays =日数:num | パスワードを使える日数を {v} 日までにする\n-m --mindays =日数:num | 次に変えられるまでの日数を {v} 日にする\n-W --warndays =日数:num | 期限の {v} 日前から知らせる\n-E --expiredate =日付 | {v} で、このユーザーを使えなくする\n-d --lastday =日付 | 最後にパスワードを変えた日を {v} にする（0 なら、次のログインで変えさせる）\n-I --inactive =日数:num | パスワードの期限が切れてから {v} 日で使えなくする', say: (x) => (x.has('-l') ? `ユーザー ${x.arg(0) || ''} のパスワードの期限を表示する` : x.arg(0) ? `ユーザー ${x.arg(0)} のパスワードの期限を変える` : null) });
-  add('id', { say: (x) => { const who = x.args.length ? `ユーザー ${x.join(x.args)}` : '自分'; return x.has('-G') ? `${who} が入っているグループの${x.has('-n') ? '名前' : '番号'}をすべて表示する` : x.has('-g') ? `${who} の主なグループの${x.has('-n') ? '名前' : '番号'}を表示する` : x.has('-u') ? `${who} の${x.has('-n') ? '名前' : 'ユーザー番号'}を表示する` : `${who} の、ユーザーとグループの番号と名前を表示する`; }, cat: 'user', sum: 'ユーザーとグループの番号と名前を表示する', args: 'ユーザー*', opts: '* -u --user | ユーザーの番号だけを表示する\n* -g --group | 主なグループの番号だけを表示する\n* -G --groups | 入っているグループの番号をすべて表示する\n* -n --name | 番号の代わりに名前を表示する（-u、-g、-G と一緒に使う）\n-r --real | 実効ではなく実際の番号を表示する' });
+  add('id', { say: (x) => { const who = x.args.length ? `ユーザー ${x.join(x.args)}` : '自分'; return x.has('-G') ? `${who} が入っているグループの${x.has('-n') ? '名前' : '番号'}をすべて表示する` : x.has('-g') ? `${who} の主なグループの${x.has('-n') ? '名前' : '番号'}を表示する` : x.has('-u') ? `${who} の${x.has('-n') ? '名前' : 'ユーザー番号'}を表示する` : `${who} の、ユーザーとグループの番号と名前を表示する`; }, cat: 'user', sum: 'ユーザーとグループの番号と名前を表示する', args: 'ユーザー*', opts: '* -u --user | ユーザーの番号だけを表示する\n* -g --group | 主なグループの番号だけを表示する\n* -G --groups | 入っているグループの番号をすべて表示する\n* -n --name | 番号の代わりに名前を表示する（-u、-g、-G と一緒に使う）\n-r --real | 実効ではなく実際の番号を表示する\n-Z --context | SELinux のラベルだけを表示する\n-z --zero | 値の区切りを、空白の代わりにヌル文字にする\n-a | 何もしない（ほかの版に合わせるために残してある）' });
   add('getenforce', { cat: 'user', sum: 'SELinux（アクセスを厳しく制限する仕組み）が、働いているかを表示する', args: '', opts: '' });
   add('setenforce', { cat: 'user', sum: 'SELinux の制限を次に起動するまで切り替える（1 で制限する、0 で記録だけにする）', args: '状態', opts: '' });
   add('groups', { say: (x) => `${x.args.length ? `ユーザー ${x.join(x.args)}` : '自分'} が入っているグループの名前を表示する`, cat: 'user', sum: '入っているグループの名前を表示する', args: 'ユーザー*', opts: '' });
   add('whoami', { cat: 'user', sum: '今のユーザーの名前を表示する', args: '', opts: '' });
-  add('who', { modes: '-b -r', cat: 'user', sum: '今ログインしている人の一覧を表示する', args: 'ファイル:path*', opts: '* -b --boot | 最後に起動した日時を表示する\n-H --heading | 見出しを付ける\n-a --all | いろいろな情報をすべて表示する\n-r --runlevel | 今のランレベルを表示する\n-q --count | 名前と人数だけを表示する' });
-  add('w', { cat: 'user', sum: 'ログインしている人と、その人が何を動かしているかを表示する', args: 'ユーザー?', opts: '-h --no-header | 見出しを表示しない\n-s --short | 短い形で表示する\n-i --ip-addr | ホスト名の代わりに IP アドレスを表示する' });
-  add('last', { say: (x) => (x.has('-n') || x.num ? `${x.args.length ? `${x.join(x.args)} の、` : ''}ログインとログアウトの記録を、新しい順に ${x.has('-n') ? x.val('-n') : x.num} 行まで表示する` : x.args.length ? `${x.join(x.args)} の、ログインとログアウトの記録を新しい順に表示する` : null), cat: 'user', sum: 'ログインとログアウトの記録を新しい順に表示する', args: 'ユーザーか端末*', num: '{v} 行まで表示する', opts: '* -n --limit =行数:num | {v} 行まで表示する\n-x --system | 電源を切った記録なども表示する\n-F --fulltimes | 日時を省略せずに表示する\n-i --ip | ホスト名の代わりに IP アドレスを表示する\n-a --hostlast | ホスト名を最後の列に表示する\n-f --file =ファイル:path | {v} の記録を読む' });
+  add('who', { modes: '-b -r', cat: 'user', sum: '今ログインしている人の一覧を表示する', args: 'ファイル:path*', opts: '* -b --boot | 最後に起動した日時を表示する\n-H --heading | 見出しを付ける\n-a --all | いろいろな情報をすべて表示する\n-r --runlevel | 今のランレベルを表示する\n-q --count | 名前と人数だけを表示する\n-T -w --mesg --message --writable | 文を送れるかの印（+ か -）も付ける\n-d --dead | 終わったプロセスを表示する\n-l --login | ログインを待っている端末を表示する\n-p --process | init が動かしているプロセスを表示する\n-s --short | 名前、端末、日時だけを表示する（はじめからこの動き）\n-t --time | 時計が最後に変わった日時を表示する\n-u --users | 何もしていない時間とプロセスの番号も表示する\n-m | 今の端末の自分だけを表示する\n--lookup | 名前を DNS で調べて表示する' });
+  add('w', { cat: 'user', sum: 'ログインしている人と、その人が何を動かしているかを表示する', args: 'ユーザー?', opts: '-h --no-header | 見出しを表示しない\n-s --short | 短い形で表示する\n-i --ip-addr | ホスト名の代わりに IP アドレスを表示する\n-f --from | どこからログインしたかの表示を切り替える\n-o --old-style | 1 分より短い待ち時間を、空白で表示する\n-u --no-current | 今のプロセスの時間を数えるとき、ユーザー名を無視する\n-p --pids | プロセスの番号も表示する' });
+  add('last', { say: (x) => (x.has('-n') || x.num ? `${x.args.length ? `${x.join(x.args)} の、` : ''}ログインとログアウトの記録を、新しい順に ${x.has('-n') ? x.val('-n') : x.num} 行まで表示する` : x.args.length ? `${x.join(x.args)} の、ログインとログアウトの記録を新しい順に表示する` : null), cat: 'user', sum: 'ログインとログアウトの記録を新しい順に表示する', args: 'ユーザーか端末*', num: '{v} 行まで表示する', opts: '* -n --limit =行数:num | {v} 行まで表示する\n-x --system | 電源を切った記録なども表示する\n-F --fulltimes | 日時を省略せずに表示する\n-i --ip | ホスト名の代わりに IP アドレスを表示する\n-a --hostlast | ホスト名を最後の列に表示する\n-f --file =ファイル:path | {v} の記録を読む\n-d --dns | IP アドレスを名前に変えて表示する\n-R --nohostname | つないだ相手を表示しない\n-w --fullnames | 名前を省略せずに表示する\n-s --since =日時 | {v} よりあとのものだけを表示する\n-t --until =日時 | {v} より前のものだけを表示する\n-p --present =日時 | {v} にログインしていた人を表示する\n--time-format =形{notime:日時なし;short:短い形;full:秒と年まで;iso:ISO 8601 の形} | 日時を「{v}」で表示する' });
   add('setfacl', { cat: 'user', sum: 'ファイルに、細かい権限（ACL）を付ける', args: 'ファイル:path+', opts: '* -m --modify =権限 | {v}（u:名前:rwx の形）の権限を加えるか、変える\n* -x --remove =権限 | {v} の権限を消す\n* -b --remove-all | 加えた権限をすべて消す\n* -R --recursive | ディレクトリの中身も、すべてたどって変える\n-d --default | 中に新しく作るファイルに受け継がせる権限を対象にする', say: (x) => {
     if (!x.args.length) return null;
     const files = x.join(x.args);
@@ -677,8 +832,26 @@
       -L --label =ラベル | ラベルが {v} のものをつなげる
       -U --uuid =UUID | UUID が {v} のものをつなげる
       -n --no-mtab | /etc/mtab に書かない
+    -R --rbind | ディレクトリを、中につないであるものも含めて、別の場所からも見えるようにする
+    -M --move | つなげてある場所を、別の場所に移す
+    -c --no-canonicalize | 場所の名前を直さずに使う
+    -F --fork | -a のとき、すべてを同時につなげる
+    -f --fake | 実際にはつなげずに、確かめるだけにする
+    -i --internal-only | 種類ごとの手伝いのプログラムを使わない
+    -l --show-labels | 一覧に、ラベルも表示する
+    -m --mkdir [=権限] | つなげる場所がなければ作る（権限は {v}）
+    -N --namespace =番号 | プロセス {v} の名前空間の中でつなげる
+    -O --test-opts =設定 | -a のとき、設定が {v} のものだけを対象にする
+    -s | 知らない設定があっても、エラーにしない
+    -T --fstab =ファイル:path | /etc/fstab の代わりに {v} を使う
+    -w --rw --read-write | 書き込みもできる形でつなげる（はじめからこの動き）
+    --source =機器 | つなげる機器を {v} にする
+    --target =場所:path | つなげる場所を {v} にする
+    --target-prefix =場所:path | つなげる場所の前に {v} を付ける
+    --onlyonce | もうつないであれば、つなげない
+    --options-mode =方式 | /etc/fstab の設定との合わせ方を {v} にする
     `,
-    say: (x) => (/(?:^|,)remount(?:,|$)/.test(x.raw('-o') || '') && x.args.length ? `${x.arg(x.args.length - 1)} を外さずに、設定 ${x.val('-o')} でつなげ直す` : x.has('-a') ? '/etc/fstab に書いてあるものをすべてつなげる' : x.args.length === 2 ? `${x.arg(0)} を ${x.arg(1)} につなげて、使えるようにする` : x.has('-L', '-U') ? `${x.has('-L') ? `名前が ${x.val('-L')} ` : `番号（UUID）が ${x.val('-U')} `}のディスクを${x.args.length ? ` ${x.arg(0)} につなげて、使えるようにする` : '、/etc/fstab の設定に従ってつなげる'}` : x.args.length ? `${x.arg(0)} を、/etc/fstab の設定に従ってつなげる` : '今つなげてあるファイルシステムの一覧を表示する'),
+    say: (x) => (/(?:^|,)remount(?:,|$)/.test(x.raw('-o') || '') && x.args.length ? `${x.arg(x.args.length - 1)} を外さずに、設定 ${x.val('-o')} でつなげ直す` : x.has('-a') ? '/etc/fstab に書いてあるものをすべてつなげる' : x.args.length === 2 ? `${x.arg(0)} を ${x.arg(1)} につなげて、使えるようにする` : x.has('--source', '--target') ? `${x.val('--source') || (x.args.length && x.has('--target') ? x.arg(0) : 'ディスクなど')} を${x.has('--target') || x.args.length ? ` ${x.val('--target') || x.arg(0)} につなげて、使えるようにする` : '、/etc/fstab の設定に従ってつなげる'}` : x.has('-L', '-U') ? `${x.has('-L') ? `名前が ${x.val('-L')} ` : `番号（UUID）が ${x.val('-U')} `}のディスクを${x.args.length ? ` ${x.arg(0)} につなげて、使えるようにする` : '、/etc/fstab の設定に従ってつなげる'}` : x.args.length ? `${x.arg(0)} を、/etc/fstab の設定に従ってつなげる` : '今つなげてあるファイルシステムの一覧を表示する'),
   });
   add('umount', { say: (x) => (x.has('-a') ? 'つなげてあるものを、すべて外す' : x.args.length ? `${x.join(x.args)} につなげたディスクなどを外す${x.has('-l') ? '（使っているものがなくなってから）' : x.has('-f') ? '（応答がなくても無理に）' : ''}` : null), cat: 'disk', sum: 'つなげたディスクなどを外す', args: 'デバイスか場所:path*', opts: '* -l --lazy | 今すぐ見えなくして、使っているものがなくなってから外す\n* -f --force | 応答しない NFS などを無理に外す\n-a --all | つなげてあるものをすべて外す\n-R --recursive | その下につなげてあるものも外す\n-v --verbose | 詳しい情報を表示する' });
   add('lsblk', { say: (x) => `${x.args.length ? `${x.join(x.args)} の` : 'ディスクと'}パーティションの一覧を${x.has('-f') ? '、ファイルシステムの種類や UUID も付けて' : ''}表示する`, cat: 'disk', sum: 'ディスクとパーティションの一覧を表示する', args: 'デバイス:path*', opts: '* -f --fs | ファイルシステムの種類や UUID を表示する\n* -o --output =項目 | 表示する項目を {v} にする\n* -p --paths | 名前を /dev/ から始まる形で表示する\n-a --all | 空のデバイスなども表示する\n-d --nodeps | パーティションを表示しない\n-l --list | 木の形ではなく、一覧の形で表示する\n-n --noheadings | 見出しを表示しない\n-b --bytes | 大きさをバイトで表示する\n-J --json | JSON の形で表示する\n-m --perms | 所有者や権限を表示する\n-P --pairs | 名前="値" の形で表示する' });
@@ -688,7 +861,7 @@
   add('mkfs', { cat: 'disk', sum: 'ディスクにファイルシステムを作る（中のデータは消える）', args: 'デバイス:path 大きさ?', opts: '* -t --type =種類 | ファイルシステムの種類を {v} にする（指定しないと ext2）\n-V --verbose | 詳しい情報を表示する', say: (x) => `${x.arg(0) || 'ディスク'} に${x.val('-t') ? ` ${x.val('-t')} の` : ''}ファイルシステムを作る（中のデータは消える）` });
   add('mkfs.ext4', MKFS('ext4'));
   add('mkfs.ext3', MKFS('ext3'));
-  add('mkfs.xfs', { cat: 'disk', noman: true, sum: 'ディスクに XFS のファイルシステムを作る（中のデータは消える）', args: 'デバイス:path', opts: '' });
+  add('mkfs.xfs', { cat: 'disk', noman: true, sum: 'ディスクに XFS のファイルシステムを作る（中のデータは消える）', args: 'デバイス:path', opts: '* -f | もうファイルシステムがあっても作る\n* -L =ラベル | ラベルを {v} にする\n* -N | 実際には作らずに、作る内容だけを表示する\n-b =大きさ | ブロックの大きさを {v}（size=4096 など）にする\n-d =設定 | データの領域の設定を {v} にする\n-i =設定 | inode の設定を {v} にする\n-l =設定 | 記録の領域の設定を {v} にする\n-m =設定 | 管理の情報の設定を {v} にする\n-n =設定 | ディレクトリの設定を {v} にする\n-r =設定 | リアルタイムの領域の設定を {v} にする\n-s =大きさ | セクターの大きさを {v} にする\n-K | はじめに、ディスクの中身を捨てる処理をしない\n-q | 表示を減らす\n-V | 版を表示する' });
   add('mkswap', { cat: 'disk', sum: 'ディスクやファイルを、スワップ（メモリの代わりに使う場所）として使えるようにする（中のデータは消える）', args: 'デバイス:path', opts: '-L --label =ラベル | ラベルを {v} にする\n-f --force | 無理に作る', say: (x) => (x.args.length ? `${x.arg(0)} を、スワップ（メモリの代わりに使う場所）として使えるようにする（中のデータは消える）` : null) });
   add('swapon', { cat: 'disk', sum: 'スワップ（メモリの代わりに使う場所）を使い始める', args: 'デバイス:path*', opts: '* -s --summary | 使っている量を表示する（古い書き方）\n* --show [=項目] | 今のスワップを表の形で表示する\n-a --all | /etc/fstab に書いてあるものをすべて使い始める', say: (x) => (x.has('-s', '--show') ? '今のスワップ（メモリの代わりに使う場所）を表示する' : x.has('-a') ? '/etc/fstab に書いてあるスワップ（メモリの代わりに使う場所）を、すべて使い始める' : x.args.length ? `${x.join(x.args)} を、スワップ（メモリの代わりに使う場所）として使い始める` : null) });
   add('swapoff', { say: (x) => (x.has('-a') ? '使っているスワップ（メモリの代わりに使う場所）を、すべてやめる' : x.args.length ? `${x.join(x.args)} を、スワップ（メモリの代わりに使う場所）として使うのをやめる` : null), cat: 'disk', sum: 'スワップを使うのをやめる', args: 'デバイス:path*', opts: '* -a --all | 使っているものをすべてやめる' });

@@ -261,14 +261,14 @@
     cat: 'db',
     sum: 'MySQL のサーバーを管理する',
     args: '操作 引数*',
-    shortOptional: ['-p'],
+    shortOptional: ['-p', '-w'],
     opts: `${MYSQL_CONNECT}
       * -i --sleep =秒数:num | {v} 秒ごとに繰り返す
       -c --count =回数:num | {v} 回だけ繰り返す（-i と一緒に使う）
       -r --relative | -i のとき、前の回との差を表示する
       -f --force | 確認せずに進める
       -s --silent | つながらないとき、メッセージを出さずに終わる
-      -w --wait | つながらないとき、やめずに待ってやり直す
+      -w --wait [=回数:num] | つながらないとき、やめずに待ってやり直す（{v} 回まで）
       -v --verbose | 詳しい情報を表示する
       -V --version | 版を表示する`,
     say: (x) => (MYSQLADMIN[x.rawArg(0)] ? `${at(x)}MySQL の${MYSQLADMIN[x.rawArg(0)]}${x.args.length > 1 ? `（${x.join(x.args.slice(1))}）` : ''}` : null),
