@@ -49,8 +49,8 @@
     for (const s of subs) {
       const cls = subClass(s.depth);
       paint(s.start, s.end, cls);
-      paint(s.start, s.start + s.open, `${cls} mark`);
-      paint(s.end - s.close, s.end, `${cls} mark`);
+      paint(s.start, s.start + s.open, `${cls} edge`);
+      paint(s.end - s.close, s.end, `${cls} edge`);
     }
     return out;
   }

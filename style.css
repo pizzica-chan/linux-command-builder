@@ -235,9 +235,9 @@ button:disabled { opacity: 0.45; cursor: default; }
 /* コマンド置換の範囲。始まりと終わりの記号は、濃い色で囲む */
 .sub1 { background: var(--sub1-bg); }
 .sub2 { background: var(--sub2-bg); }
-.sub1.mark { background: var(--sub1); color: var(--surface); }
-.sub2.mark { background: var(--sub2); color: var(--surface); }
-.in-sub1, .in-sub2 { border-left: 3px solid var(--sub1); border-radius: 0 6px 6px 0; background: var(--sub1-bg); }
+.sub1.edge { background: var(--sub1); color: var(--surface); }
+.sub2.edge { background: var(--sub2); color: var(--surface); }
+.in-sub1, .in-sub2 { margin: 4px 0; border-left: 3px solid var(--sub1); border-radius: 0 6px 6px 0; background: var(--sub1-bg); }
 .in-sub2 { border-left-color: var(--sub2); background: var(--sub2-bg); }
 /* 組み立てる欄で選んでいるコマンド。文字の位置を変えないように、影で線を引く */
 .editor-view .sel { box-shadow: 0 2px 0 var(--accent); }
