@@ -78,7 +78,6 @@
     { cat: 'process', name: 'プロセスが動かしているスレッドの数を見る', cmd: 'ps -o nlwp= -p 1842' },
     { cat: 'process', name: 'スレッドの数が多いプロセスを探す', cmd: 'ps -eo nlwp,pid,cmd --sort=-nlwp | head' },
     { cat: 'process', name: 'スレッドごとの CPU の使用率を 1 秒ごとに見る', cmd: 'pidstat -t -p 1842 1' },
-    { cat: 'process', name: 'Java のスレッドが今どこを実行しているかをファイルに残す（スレッドダンプ）', cmd: 'jstack 1842 > threads.txt' },
     { cat: 'process', name: 'スレッドの番号を 16 進数に変える（スレッドダンプの nid と見比べる）', cmd: "printf '%x\\n' 1850" },
     { cat: 'process', name: 'ユーザーのプロセスだけを見る', cmd: 'ps -u www-data -o pid,etime,cmd' },
     { cat: 'process', name: 'プロセスを起動したときの環境変数を見る', cmd: "sudo cat /proc/1842/environ | tr '\\0' '\\n'" },
