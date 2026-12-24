@@ -388,6 +388,8 @@ code {
   overflow-wrap: anywhere;
 }
 .summary code { background: var(--surface); }
+.summary code.sub1 { background: var(--sub1-bg); }
+.summary code.sub2 { background: var(--sub2-bg); }
 
 /* ---------- 組み立てる ---------- */
 
