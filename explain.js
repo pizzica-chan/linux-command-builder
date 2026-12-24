@@ -1308,11 +1308,14 @@
     const read = (w) => info.nested.some((n) => n.type === 'script' && !n.detached && n.ast.items.length && n.ast.items[0].node.start >= w.start && n.ast.items[0].node.start < w.end);
     return node.words.filter((w) => !read(w) && ((w !== info.nameWord || outputOnly(w)) && (!inner || w.end <= inner.node.start || w.start >= inner.node.end)));
   }
-  // $( ) や <( ) の中のコマンドがすることの一覧
+  // $( ) や <( ) の中のコマンドがすることの一覧。2 つ以上あっても見分けられるように、「`date` は」のように書く
   /** @param {any} ctx @param {any} c */
   function subSteps(ctx, c) {
+    const whole = (ctx.detached ? ctx.source : ctx.src).slice(c.start, c.end);
+    const line = whole.split('\n')[0];
+    const name = line === whole && line.length <= 40 ? line : `${line.slice(0, 30)}…`;
     return (readsFile(c) ? pipelineSteps(ctx, c.body.items[0].node, { output: true }) : scriptSteps(ctx, c.body))
-      .map((/** @type {any} */ x, /** @type {number} */ k) => ({ ...x, text: !k && c.dir === '>' ? x.text.replace(/^標準入力から受け取った/, '受け取った') : x.text, link: k ? x.link : c.type === 'procsub' ? `${c.dir}( ) の中` : tickOf(c) }));
+      .map((/** @type {any} */ x, /** @type {number} */ k) => ({ ...x, text: !k && c.dir === '>' ? x.text.replace(/^標準入力から受け取った/, '受け取った') : x.text, link: k ? x.link : `${C(name)} は` }));
   }
   // 値に置き換わる部分が、`コマンド` だけか
   /** @param {{ word: ShellWord }[]} list */
@@ -1320,8 +1323,6 @@
     const parts = list.flatMap((o) => o.word.parts.flatMap((p) => (p.type === 'double' ? p.parts : [p]))).filter((p) => /^(?:param|command|arith)$/.test(p.type));
     return parts.length > 0 && parts.every((p) => p.type === 'command' && p.tick);
   }
-  // `コマンド` と $(コマンド) のどちらで書いたか
-  const tickOf = (/** @type {any} */ c) => (c.tick ? '` ` の中' : '$( ) の中');
   // ssh host "echo $HOME" と '…' のように、引用符で、$ の部分をどこで値に置き換えるかが変わるもの
   /** @param {CommandInfo} info @param {any} nested @returns {string} */
   function expandNote(info, nested) {

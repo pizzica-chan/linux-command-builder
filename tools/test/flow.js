@@ -120,7 +120,7 @@ is('読み込んだ関数の判定', p.level(p.files[0].calls.find((c) => c.name
 
 // ---------- 値と入出力 ----------
 /** 1 つ目の文と、その中の文をつなげる */
-const said = (text) => { const go = (l) => l.flatMap((s) => [(s.link ? `[${s.link}] ` : '') + plain(s.text), ...go(s.kids)]); const b = model(text).files[0].blocks[0]; return go((b.kind === 'list' ? b.items[0] : b).steps || []); };
+const said = (text) => { const go = (l) => l.flatMap((s) => [(s.link ? `[${plain(s.link)}] ` : '') + plain(s.text), ...go(s.kids)]); const b = model(text).files[0].blocks[0]; return go((b.kind === 'list' ? b.items[0] : b).steps || []); };
 const one = (text, ...want) => is(text, said(text), want);
 // ---------- 引数の使われ方 ----------
 {
@@ -138,7 +138,7 @@ const one = (text, ...want) => is(text, said(text), want);
 }
 is('$* が何かを、はじめの 1 回だけ書く', globalThis.ScriptFlow.build([{ name: 'a', text: 'f() { echo "$*" a; ls; echo "$*" a; }' }]).files[0].funcs[0].blocks.map((b) => plain(b.steps[0].text)), ['"$*" a と表示する（$* は受け取った引数の全部）', '今いるディレクトリの一覧を表示する', '"$*" a と表示する']);
 
-one('kill $(lsof -t -i:8080)', 'プロセス lsof -t -i:8080 の出力に、終了を求めるシグナル（TERM）を送る', '[$( ) の中] ポート 8080 を使っているプロセスの番号だけを表示する');
+one('kill $(lsof -t -i:8080)', 'プロセス lsof -t -i:8080 の出力に、終了を求めるシグナル（TERM）を送る', '[$(lsof -t -i:8080) は] ポート 8080 を使っているプロセスの番号だけを表示する');
 one('apt install -y nginx', 'パッケージ nginx を入れる（もう入っていれば新しくする）');
 one('apt remove --purge nginx', 'パッケージ nginx を、設定ファイルも含めて消す');
 one('docker stop web db', 'コンテナ web、db を止める');
@@ -176,7 +176,7 @@ one('systemctl kill nginx', 'サービス nginx のプロセスにシグナル�
 one('gh run watch 5', 'ワークフロー 5 が終わるまで、様子を表示し続ける');
 one("awk 'NR>1 && $1 !~ /tmpfs/ {print $5}' f", "f を 1 行ずつ、空白で列に分けて処理する: 1 行目よりあとの行のうち、1 列目が tmpfs に合わない行で、5 列目を表示する");
 one("awk 'NR==FNR{a[$1];next} !($1 in a)' a b", "a、b を 1 行ずつ、空白で列に分けて処理する: 1 つ目のファイルの行で、a に、1 列目を覚える。次に、次の行に進む。1 列目が、a に覚えた値の中にない行で、行全体を表示する");
-one("sed -n \"/$(date +%F)/,\\$p\" a.log", "a.log の、$(date +%F) に合う行から最後の行までを表示する", "[$( ) の中] 今の日時を +%F の形（例: 2026-01-31）で表示する");
+one("sed -n \"/$(date +%F)/,\\$p\" a.log", "a.log の、$(date +%F) に合う行から最後の行までを表示する", "[$(date +%F) は] 今の日時を +%F の形（例: 2026-01-31）で表示する");
 one("exec 3>&1", "このシェルの、入力や出力の行き先を変える。番号 3 を、今の標準出力と同じ所につなぐ");
 one("iptables -A INPUT -p tcp --dport 22 -s 10.0.0.0/8 -j ACCEPT", "このマシンに入る通信のうち、10.0.0.0/8 からの、ポート 22 へのものを通す（ルールを最後に加える）");
 one("valkey-cli get a", "Valkey で、キー a の値を表示する");
@@ -198,11 +198,11 @@ one("git revert -n a", "コミット a の変更を打ち消す（コミット�
 one("mount -o remount,rw /", "/ を外さずに、設定 remount,rw でつなげ直す");
 one("chown -R app: /data", "/data の所有者を app に、グループを app がログインしたときのグループに、中身もすべてたどって変える");
 one("alias ll='ls -la'", "ls -la に、ll という別名を付ける");
-one('cp a "b_$(date +%F)"', 'a を "b_$(date +%F)" へコピーする', '[$( ) の中] 今の日時を +%F の形（例: 2026-01-31）で表示する');
-one('diff <(sort a) b', 'sort a の出力と b を比べて、違う行を表示する', '[<( ) の中] a の行を並べ替える');
-one('mapfile -t a < <(ls)', '受け取ったものを 1 行ずつ読んで、配列 a に入れる', '[<( ) の中] 今いるディレクトリの一覧を表示する');
-one('exec > >(tee -a x) 2>&1', 'このシェルの、入力や出力の行き先を変える。出力は >(tee -a x) に渡す。エラーも同じ所に出す', '[>( ) の中] 受け取ったものを、x に書き足しながら、標準出力にもそのまま出す');
-one('bash -c "$(curl -s x)"', '新しいシェルで、次のコマンドを実行する（$(curl -s x) は、先に今のシェルで置き換えてから渡す）', '次のコマンドの出力を、コマンドとして実行する', '[$( ) の中] x の中身を取ってくる');
+one('cp a "b_$(date +%F)"', 'a を "b_$(date +%F)" へコピーする', '[$(date +%F) は] 今の日時を +%F の形（例: 2026-01-31）で表示する');
+one('diff <(sort a) b', 'sort a の出力と b を比べて、違う行を表示する', '[<(sort a) は] a の行を並べ替える');
+one('mapfile -t a < <(ls)', '受け取ったものを 1 行ずつ読んで、配列 a に入れる', '[<(ls) は] 今いるディレクトリの一覧を表示する');
+one('exec > >(tee -a x) 2>&1', 'このシェルの、入力や出力の行き先を変える。出力は >(tee -a x) に渡す。エラーも同じ所に出す', '[>(tee -a x) は] 受け取ったものを、x に書き足しながら、標準出力にもそのまま出す');
+one('bash -c "$(curl -s x)"', '新しいシェルで、次のコマンドを実行する（$(curl -s x) は、先に今のシェルで置き換えてから渡す）', '次のコマンドの出力を、コマンドとして実行する', '[$(curl -s x) は] x の中身を取ってくる');
 one('exec "$0" "$@"', '今のシェルを次のコマンドに置き換える（終わっても、元のシェルには戻らない）', 'このスクリプト自身を、もう一度はじめから動かす（引数は "$@"。$@ は受け取った引数の全部）');
 one('$DRY_RUN git push origin main', '$DRY_RUN の値を前に付けて（空なら、そのまま）、手元の main を origin に送る');
 one('$PIP install x', '$PIP に入っているコマンドを実行する（引数は install、x）');
@@ -210,7 +210,7 @@ one('export -f f', '関数 f を、このあと動かす bash にも渡す');
 one(': "${A:=x}" "${B:?no}"', '変数 A に値がなければ、x にする。変数 B に値がなければ、エラー no を出してスクリプトを終える');
 one('A=${1:-app.jar}', '変数 A を、1 番目の引数（なければ app.jar）にする');
 one('A=${f##*/}', '変数 A を、変数 f の値から、最後の / までを除いたもの（ファイル名の部分）にする');
-one('A=$(< f)', '変数 A を f の中身にする', '[$( ) の中] f の中身を読む');
+one('A=$(< f)', '変数 A を f の中身にする', '[$(< f) は] f の中身を読む');
 one('coproc BC { bc; }', '裏で動かし、その出力を BC[0] から、入力を BC[1] へ、このシェルとやり取りできるようにする。次をまとめて実行する', '入力に書いた式を計算して、結果を表示する（小数や大きな数も使える）');
 one('echo 1 >&"${BC[1]}"', '1 と表示する。出力は "${BC[1]}" の番号の所に出す');
 one('cat <<E\n$A\nE', '下に書いた文を、中の変数などを値に置き換えて出力する');

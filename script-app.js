@@ -234,7 +234,7 @@
   function stepsEl(steps) {
     if (steps.length === 1 && !steps[0].kids.length && !steps[0].link) return h('span', { html: rich(steps[0].text) });
     return h('ol', { class: `steps${steps.length === 1 ? ' single' : ''}` }, steps.map((s) => h('li', {},
-      h('span', { class: 'step-text', html: `${s.link ? `<span class="step-link">${esc(s.link)}</span>` : ''}${rich(s.text)}` }),
+      h('span', { class: 'step-text', html: `${s.link ? `<span class="step-link">${rich(s.link)}</span>` : ''}${rich(s.text)}` }),
       s.kids.length ? stepsEl(s.kids) : null)));
   }
 

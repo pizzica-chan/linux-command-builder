@@ -16,17 +16,18 @@ function is(name, got, want) {
 }
 const plain = (s) => (s || '').replace(/[\u0001\u0002]/g, '`');
 const flat = (list, key) => list.flatMap((x) => [key(x), ...flat(x.kids || [], key)]);
-const steps = (src) => flat(explain(src).steps, (s) => (s.link ? `[${s.link}] ` : '') + plain(s.text));
+const steps = (src) => flat(explain(src).steps, (s) => (s.link ? `[${plain(s.link)}] ` : '') + plain(s.text));
 const rows = (src) => flat(explain(src).rows, (r) => `${src.slice(r.start, r.end)} → ${plain(r.text)}${r.note ? ` ※${plain(r.note)}` : ''}`);
 const NOTE = '※ここは、このコマンドの出力に置き換わる（コマンド置換）';
 
 // 要約の下に、中のコマンドがすることを出す
-is('echo `date`', steps('echo `date`'), ['`date` の出力を表示する', '[` ` の中] 今の日時を表示する']);
-is('echo $(date)', steps('echo $(date)'), ['`date` の出力を表示する', '[$( ) の中] 今の日時を表示する']);
-is('入れ子の `', steps('echo `basename \\`pwd\\``'), ['`basename \\`pwd\\`` の出力を表示する', '[` ` の中] `pwd` の出力から、ファイル名の部分だけを取り出す', '[` ` の中] 今いるディレクトリの場所を表示する']);
-is('for の値', steps('for f in $(ls); do rm $f; done').slice(1), ['[$( ) の中] 今いるディレクトリの一覧を表示する', '[繰り返すこと] `$f` を消す（元に戻せない）']);
-is('if の条件', steps('if [ "$(whoami)" != root ]; then exit 1; fi').slice(2), ['[$( ) の中] 今のユーザーの名前を表示する', '[すること] スクリプトを終える（失敗を表す `1` を返す）']);
-is('case の値', steps('case $(uname -s) in Linux) ls;; esac').slice(0, 2), ['`uname -s` の出力によって、することを分ける', '[$( ) の中] カーネルの名前を表示する']);
+is('echo `date`', steps('echo `date`'), ['`date` の出力を表示する', '[``date`` は] 今の日時を表示する']);
+is('echo $(date)', steps('echo $(date)'), ['`date` の出力を表示する', '[`$(date)` は] 今の日時を表示する']);
+is('入れ子の `', steps('echo `basename \\`pwd\\``'), ['`basename \\`pwd\\`` の出力を表示する', '[``basename \\`pwd\\``` は] `pwd` の出力から、ファイル名の部分だけを取り出す', '[`\\`pwd\\`` は] 今いるディレクトリの場所を表示する']);
+is('for の値', steps('for f in $(ls); do rm $f; done').slice(1), ['[`$(ls)` は] 今いるディレクトリの一覧を表示する', '[繰り返すこと] `$f` を消す（元に戻せない）']);
+is('if の条件', steps('if [ "$(whoami)" != root ]; then exit 1; fi').slice(2), ['[`$(whoami)` は] 今のユーザーの名前を表示する', '[すること] スクリプトを終える（失敗を表す `1` を返す）']);
+is('case の値', steps('case $(uname -s) in Linux) ls;; esac').slice(0, 2), ['`uname -s` の出力によって、することを分ける', '[`$(uname -s)` は] カーネルの名前を表示する']);
+is('長いものは途中まで', steps('x=$(find /var/log/app -name "*.log" -mtime +7 -print)')[1].split('] ')[0], '[`$(find /var/log/app -name "*.l…` は');
 is('もう文にしてあるもの', steps('cd "$(dirname "$0")"'), ['このスクリプトがあるディレクトリに移る']);
 
 // 詳細の行では、同じ所の説明を 1 行にまとめる

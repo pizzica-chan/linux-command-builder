@@ -138,7 +138,7 @@
 
   function stepList(steps) {
     return h('ol', { class: `steps${steps.length === 1 ? ' single' : ''}` }, steps.map((s) => {
-      const text = h('span', { class: 'step-text', html: `${s.link ? `<span class="step-link">${esc(s.link)}</span>` : ''}${rich(s.text)}` });
+      const text = h('span', { class: 'step-text', html: `${s.link ? `<span class="step-link">${rich(s.link)}</span>` : ''}${rich(s.text)}` });
       const badge = stepBadge(s);
       if (badge) text.append(' ', badge);
       if (!s.detached && s.start !== undefined) linked(text, s.start, s.end);
