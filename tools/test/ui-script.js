@@ -77,6 +77,14 @@ ok('戻るボタンが出る', !a.$('back-to-script').hidden);
 a.$('back-to-script').click();
 ok('図に戻る', !a.$('tab-script').hidden && a.$('back-to-script').hidden);
 
+a.type('rm a\\;\n rm b &\nls');
+a.all('#script-flow .detail')[0].click();
+is('\\; の ; は残す', a.$('command').value, 'rm a\\;');
+a.$('back-to-script').click();
+a.all('#script-flow .detail')[1].click();
+is('裏で動かす & は残す', a.$('command').value, 'rm b &');
+a.$('back-to-script').click();
+
 // ---------- 関数 ----------
 a.type('# x\nhello() {\n  echo hi\n}\nhello\nnone() { ls; }\n');
 ok('関数の欄', a.all('#script-funcs .func').length === 2);

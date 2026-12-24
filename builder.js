@@ -19,7 +19,10 @@
   const GLOBBED = new Set(['path', 'remote']);
 
   function literal(value, not) {
+    // 外側の引用符と同じ文字は、中に書けない
+    if (not.includes('"') && value.includes('"')) return null;
     if (!not.includes("'") && !value.includes("'")) return `'${value}'`;
+    if (not.includes("'") && value.includes("'")) return null;
     if (!not.includes('"') && !/[$`"\\!]/.test(value)) return `"${value}"`;
     if (!not.includes("'")) return `'${value.replace(/'/g, "'\\''")}'`;
     return null;
@@ -34,10 +37,22 @@
 
   // value をコマンドの 1 つの語にする。not は外側の引用符と同じなので使えない引用符
   function quote(value, kind = 'text', not = '') {
+    const word = quoted(value, kind, not);
+    return word === null || fits(word, not) ? word : null;
+  }
+  // 引用符の中に書いたコマンドの一部として、そのまま入れられるか
+  function fits(word, not) {
+    if ([...not].some((q) => word.includes(q) && !(q === '"' && !/"/.test(word)))) return false;
+    // " の中では、' で囲んだ $ や ` も、外側のシェルが置き換える。\ も、$ などの前では消える
+    return !not.includes('"') || !(word.match(/'[^']*'/g) || []).some((s) => /\$[\w{(@*#?!$-]|`|\\[$`"\\\n]/.test(s));
+  }
+  function quoted(value, kind, not) {
     if (value === '') return not.includes("'") ? '""' : "''";
     if (/[\n\r]/.test(value)) return literal(value, not);
     if (value === '{}') return value;
     if (isQuotedWord(value) && !not.includes(value[0])) return value;
+    // "$HOME"/*.log のように、変数だけを引用符で囲んで書いたもの
+    if (GLOBBED.has(kind) && /^"\$[^"]*"[^\s"'$`\\]*$/.test(value)) return value;
     if (LITERAL.has(kind)) return SAFE.test(value) ? value : literal(value, not);
     // ~/ は、引用符で囲むとホームにならない
     const home = /^~(?:[\w.-]*)(?=\/|$)/.exec(value);
@@ -48,6 +63,12 @@
     if (/[$`]/.test(rest)) {
       // 変数を使うときは、値に空白があっても 1 つの語のままになるように " で囲む
       if (not.includes('"')) return /[\s'"]/.test(rest) ? null : head + rest;
+      // $HOME/*.log のように、変数と * だけのときは、* を引用符の外に出す
+      if (GLOBBED.has(kind) && /[*?]/.test(rest) && /^(?:[^$`*?[\]{}'"\\]|\$\w+|\$\{\w+\}|[*?])+$/.test(rest)) {
+        const cutAt = head ? 1 : 0;
+        const parts = rest.slice(cutAt).split(/([*?]+)/).map((p, k) => (!p || k % 2 ? p : /\$/.test(p) ? p.replace(/^(.*\$(?:\w+|\{\w+\}))(.*)$/, (_, a, b) => (SAFE.test(b) || !b ? `"${a}"${b}` : `"${a}${b}"`)) : SAFE.test(p) ? p : literal(p, not)));
+        if (!parts.includes(null)) return head + rest.slice(0, cutAt) + parts.join('');
+      }
       const body = head ? rest.replace(/^\//, '') : rest;
       return `${head}${head ? '/' : ''}"${body.replace(/(\\|")/g, '\\$1')}"`;
     }
@@ -94,7 +115,7 @@
     if (raw && value) {
       const r = parse(`x ${value}`);
       const line = r.ast && r.ast.items.length === 1 && !r.errors.length ? r.ast.items[0].node.cmds : null;
-      if (line && line.length === 1 && line[0].type === 'simple' && line[0].words.length === 2 && !line[0].redirs.length) return value;
+      if (line && line.length === 1 && line[0].type === 'simple' && line[0].words.length === 2 && !line[0].redirs.length && fits(value, outerQuotes(src, cmd))) return value;
     }
     return quote(value, kind, outerQuotes(src, cmd));
   }
@@ -185,6 +206,26 @@
   const FIND_ACTION = /^-(?:delete|exec|execdir|ok|okdir|print|print0|printf|fprint|fprint0|fprintf|ls|fls|quit)$/;
   const FIND_GLOBAL = /^-(?:maxdepth|mindepth|depth|xdev|mount|daystart|noleaf|regextype)$/;
 
+  // find の条件に -o や , があるとき、全体を ( ) で囲んでから加える。そのまま加えると、いちばん後ろの条件だけに付く
+  function findGroup(cmd, spec, opt, text) {
+    const { info } = cmd;
+    if (spec.style !== 'find' || spec.preOpts.includes(opt.names[0]) || FIND_GLOBAL.test(opt.names[0])) return null;
+    let depth = 0;
+    let split = false;
+    /** @type {any[]} */
+    const list = info.items.filter((i) => (i.type === 'opt' && !spec.preOpts.includes(i.name) && !FIND_GLOBAL.test(i.name)) || i.type === 'findsym');
+    for (const i of list) {
+      const v = i.word.value;
+      if (i.type === 'findsym') { if (v === '(') depth++; else if (v === ')') depth--; else if (v === ',' && !depth) split = true; } else if (!depth && (v === '-o' || v === '-or')) split = true;
+    }
+    if (!split) return null;
+    const start = list[0].start;
+    const end = Math.max(...list.map((i) => (i.type === 'opt' ? endOf(info, i) : i.end)));
+    return FIND_ACTION.test(opt.names[0])
+      ? [{ start, end: start, text: '\\( ' }, { start: end, end, text: ` \\) ${text}` }]
+      : [{ start, end: start, text: `${text} \\( ` }, { start: end, end, text: ' \\)' }];
+  }
+
   function placeFor(src, cmd, spec, opt) {
     const { info } = cmd;
     const items = info.items;
@@ -259,6 +300,8 @@
     if (value !== null && word === null) return null;
     let text = optionText(spec, opt, word);
     if (opt.arg && opt.arg.kind === 'cmd') text = `${opt.names[0]} ${value} {} \\;`;
+    const group = findGroup(cmd, spec, opt, text);
+    if (group) return apply(src, group);
     const at = placeFor(src, cmd, spec, opt);
     return apply(src, [{ start: at, end: at, text: ` ${text}` }]);
   }
@@ -391,7 +434,13 @@
     if (!editable(cmd)) return null;
     const c = outermost(cmd);
     // sudo や xargs の中のコマンドを消すとき
-    if (c !== cmd) return apply(src, [cut(src, cmd.node.start, cmd.node.end)]);
+    if (c !== cmd) {
+      // find -exec sudo rm {} \; や xargs sudo rm の rm だけを消すと、見つけたファイルをコマンドとして動かしてしまうので、sudo から消す
+      let part = cmd;
+      for (let p = cmd; p !== c; p = p.parent) if (/^(?:find|xargs|fd|fdfind|parallel)$/.test(p.parent.info.name)) part = p;
+      const owner = part.parent.info.opts.find((o) => o.opt.arg && o.opt.arg.kind === 'cmd' && o.word.end <= part.node.start && part.node.start < endOf(part.parent.info, o));
+      return apply(src, [owner ? cut(src, owner.word.start, endOf(part.parent.info, owner)) : cut(src, part.node.start, part.node.end)]);
+    }
     const line = c.node.pipeline;
     const k = c.node.pipeIndex;
     if (line.cmds.length > 1) {
@@ -405,11 +454,16 @@
       }
       for (const [key, v] of Object.entries(n)) {
         if (key === 'pipeline' || key === 'words') continue;
-        for (const x of Array.isArray(v) ? v : [v]) { const f = x && typeof x === 'object' && find(x.type || !x.node ? x : x.node); if (f) return f; }
+        for (const x of Array.isArray(v) ? v : [v]) { const f = x && typeof x === 'object' && find(x.type || !x.node ? x : x.node); if (f) return f.cond === undefined ? { ...f, cond: key === 'cond' } : f; }
       }
       return null;
     };
     const f = asts.map(find).find(Boolean);
+    // if や while の条件を消すと、いつも成り立つことになってしまうので、書き換えない
+    if (f && f.items.length < 2 && f.cond) return null;
+    // if や関数などの中がコマンド 1 つだけのときは、空にすると構文の誤りになるので、何もしない : を残す
+    if (f && f.items.length < 2 && !asts.some((a) => a.items === f.items)) return apply(src, [{ start: line.start, end: line.end, text: ':' }]);
+    if (f && f.items.length < 2 && f.items[0].op) return apply(src, [{ start: line.start, end: f.items[0].op.end, text: '' }]);
     if (!f || f.items.length < 2) return apply(src, [{ start: line.start, end: line.end, text: '' }]);
     if (f.i) return apply(src, [{ start: f.items[f.i - 1].node.end, end: line.end, text: '' }]);
     return apply(src, [{ start: line.start, end: f.items[1].node.start, text: '' }]);
@@ -420,14 +474,17 @@
     if (!editable(cmd)) return null;
     const c = outermost(cmd);
     // 2>&1 は出力先を決めたあとに書かないと、エラーが前の出力先に出る
-    const word = file === null ? '' : ` ${quote(file, 'path', outerQuotes(src, c))}`;
+    // 出力先の * は、広げずに名前の文字にする
+    const name = file === null ? '' : quote(file, 'text', outerQuotes(src, c));
+    if (name === null) return null;
+    const word = name && ` ${name}`;
     const dup = c.node.redirs.find((r) => r.fd === 2 && r.op === '>&');
     const at = dup && file !== null && !/^2/.test(op) ? src.slice(0, dup.start).replace(/[ \t]+$/, '').length : c.node.end;
     return apply(src, [{ start: at, end: at, text: ` ${op}${word}` }]);
   }
   function setRedirect(src, cmd, redir, file) {
     if (!editable(cmd) || !redir.target || file === '') return null;
-    return apply(src, [{ start: redir.target.start, end: redir.target.end, text: quote(file, 'path', outerQuotes(src, cmd)) }]);
+    return apply(src, [{ start: redir.target.start, end: redir.target.end, text: quote(file, 'text', outerQuotes(src, cmd)) }]);
   }
   function removeRedirect(src, cmd, redir) {
     return editable(cmd) ? apply(src, [cut(src, redir.start, redir.end)]) : null;

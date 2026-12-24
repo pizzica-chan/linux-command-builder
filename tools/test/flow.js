@@ -103,6 +103,21 @@ const p = model('. ./lib/c.sh\nhi\n./x.sh a &\nbash "$D/y.sh"\n/usr/bin/env ls',
 is('呼ぶ相手', p.links.map((l) => [l.mode, l.missing || p.files[l.to].name]), [['source', 'c.sh'], ['run', 'x.sh'], ['run', 'y.sh']]);
 is('読み込んだ関数の判定', p.level(p.files[0].calls.find((c) => c.name === 'hi')), 'change');
 
+{
+  const F = globalThis.ScriptFlow;
+  const levels = (text, ...more) => { const p = model(text, ...more); return p.files[0].calls.map((c) => p.level(c)); };
+  is('作り直した関数は、呼ぶ所より前の定義で判定する', levels('f() { ls; }\nf\nf() { rm x; }\nf'), ['read', 'change']);
+  is('関数の中からの呼び出しは、いちばんあとの定義で判定する', levels('f() { ls; }\ng() { f; }\nf() { rm x; }\ng'), ['change', 'change']);
+  is('if で分けて作った関数は、どちらの定義も見る', levels('if x; then\n f() { rm a; }\nelse\n f() { ls; }\nfi\nf'), ['change']);
+  const q = model('./b.sh a\nFOO=1 ./b.sh prod\nbash -s x < b.sh\ncat b.sh | bash -s y\nls', { name: 'b.sh', text: 'rm "$1"\n' });
+  is('スクリプトに渡す引数', q.files[0].calls.map((c) => [c.to, ...c.args]), [[1, 'a'], [1, 'prod'], [1, 'x'], [1, 'y']]);
+  is('呼んだ先で変更が起きる所', F.changesOf(q.files[0], q).map((c) => plain(c.what.join())), Array(4).fill('呼び出した b.sh の中で、変更が起きる'));
+  const P = ['1', '2', '@'].map((name) => ({ name, into: [], uses: [], fallback: '', must: false }));
+  const where = (...args) => F.passes(args, P).map((x) => `${x.value}→${x.param ? x.param.name : x.why}${x.split ? '?' : ''}`).join(' ');
+  is('渡した値が何番目になるか', [where('$X', 'b'), where('"$X"', 'b'), where('{a,b}', 'c'), where("'{a,b}'", 'c'), where("'$@'", 'b'), where('"$@"', 'b'), where('*.txt', 'b'), where('"*.txt"', 'b'), where('$((1+2))', 'b')],
+    ['$X→1? b→2', '"$X"→1 b→2', 'a→1 b→2 c→@', "'{a,b}'→1 c→2", "'$@'→1 b→2", '"$@" b→@', '*.txt b→@', '"*.txt"→1 b→2', '$((1+2))→1 b→2']);
+}
+
 // ---------- 値と入出力 ----------
 /** 1 つ目の文と、その中の文をつなげる */
 const said = (text) => { const go = (l) => l.flatMap((s) => [(s.link ? `[${s.link}] ` : '') + plain(s.text), ...go(s.kids)]); const b = model(text).files[0].blocks[0]; return go((b.kind === 'list' ? b.items[0] : b).steps || []); };

@@ -161,7 +161,10 @@
   }
 
   function keep() {
-    try { sessionStorage.setItem(STORE, JSON.stringify({ active, files: files.map(({ name, text, named, crlf }) => ({ name, text, named, crlf })) })); } catch (_) { /* 保存できなくても、使い続けられる */ }
+    try { sessionStorage.setItem(STORE, JSON.stringify({ active, files: files.map(({ name, text, named, crlf }) => ({ name, text, named, crlf })) })); } catch (_) {
+      // 大きすぎて残せないとき。前に残した古いものが、開き直したときに出てこないように消す
+      try { sessionStorage.removeItem(STORE); } catch (_e) { /* 保存できなくても、使い続けられる */ }
+    }
   }
   function kept() {
     try {
@@ -200,7 +203,12 @@
   // 「コマンド」のタブで開くときの文字
   /** @param {FlowFile} model @param {FlowBlock} block */
   function sourceOf(model, block) {
-    return model.text.slice(block.start, block.end).replace(/[;&\s]+$/, (m) => (block.back && /&/.test(m) ? ' &' : ''));
+    const src = model.text.slice(block.start, block.end);
+    const tail = /[;&\s]*$/.exec(src)[0];
+    const body = src.slice(0, src.length - tail.length);
+    // echo a\; の ; は区切りではないので残す
+    const own = /(?:^|[^\\])(?:\\\\)*\\$/.test(body) ? tail[0] || '' : '';
+    return body + own + (block.back ? ' &' : '');
   }
   const detailButton = (model, block) => h('button', { type: 'button', class: 'link-button detail', text: 'くわしく', title: '「コマンド」のタブで、くわしい説明を見る', onclick: () => openCommand(sourceOf(model, block)) });
 
@@ -387,7 +395,7 @@
   /** @param {FlowFile} model */
   function renderSummary(model) {
     const level = project.level({ type: 'script', to: model.index });
-    const changes = Flow.changesOf(model);
+    const changes = Flow.changesOf(model, project);
     const alerts = [];
     const from = (blocks, within) => Flow.eachBlock(blocks, (b) => { if (b.kind !== 'list') for (const w of b.warnings || []) alerts.push({ w, b, within }); });
     from(model.blocks, '');
@@ -422,7 +430,9 @@
     if (!call.args.length) return null;
     return h('ul', { class: 'passes' }, Flow.passes(call.args, params).map((x) => h('li', { html: rich(`\u0001${x.value}\u0002 ${passText(x)}`) })));
   }
-  function passText({ param, why }) {
+  /** @param {{ param: any, why: string, split?: boolean }} x */
+  function passText({ param, why, split }) {
+    if (split) return `${passText({ param, why, split: false })}（引用符で囲んでいないので、中に空白があると、分かれて後ろにずれる）`;
     if (why) return why === 'unused' ? 'は、中では使われていない' : 'が何番目の引数になるかは、動かすときに決まる';
     if (param.into.length) return `は、中の変数 ${param.into.map((v) => `\u0001${v}\u0002`).join('、')} に入る`;
     return `は、中では \u0001$${param.name}\u0002（${/^\d/.test(param.name) ? `${param.name} 番目の引数` : '受け取った引数の全部'}）になる。使い道: ${Flow.paramUse(param)}`;

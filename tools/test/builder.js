@@ -141,6 +141,27 @@ const CASES = [
   ['git log', 'git', add('--pretty', 'oneline'), 'git log --pretty=oneline'],
   ['make', 'make', add('-j', '4'), 'make -j4'],
   ['ps aux', 'ps', add('--forest'), 'ps aux --forest'],
+  // 消したあとも、正しいコマンドのままにする
+  ['if a; then ls; fi', 'ls', (c, e) => B.removeCommand(e.src, c, e.asts), 'if a; then :; fi'],
+  ['f() { ls; }', 'ls', (c, e) => B.removeCommand(e.src, c, e.asts), 'f() { :; }'],
+  ['while ls; do a; done', 'ls', (c, e) => B.removeCommand(e.src, c, e.asts), null],
+  ['ls &', 'ls', (c, e) => B.removeCommand(e.src, c, e.asts), ''],
+  ['find . -exec rm {} \\; -print', 'rm', (c, e) => B.removeCommand(e.src, c, e.asts), 'find . -print'],
+  ['ls | xargs sudo rm', 'rm', (c, e) => B.removeCommand(e.src, c, e.asts), 'ls | xargs'],
+  // 外側の引用符を壊さない
+  [`sh -c "bash -c 'ls a'"`, 'ls', arg(0, 'b c'), null],
+  [`sh -c "ls a"`, 'ls', arg(0, 'b"c'), null],
+  [`sh -c "ls a"`, 'ls', arg(0, "b'c"), `sh -c "ls 'b'\\''c'"`],
+  [`sh -c "grep a b"`, 'grep', arg(0, '$x|y'), null],
+  // パスの中の変数と *
+  ['ls a', 'ls', arg(0, '$HOME/*.log'), 'ls "$HOME"/*.log'],
+  ['ls a', 'ls', arg(0, '"$HOME"/*.log'), 'ls "$HOME"/*.log'],
+  ['ls a', 'ls', arg(0, '${D}/a b/*.txt'), 'ls "${D}/a b/"*.txt'],
+  ['ls', 'ls', (c, e) => B.addRedirect(e.src, c, '>', '*.log'), "ls > '*.log'"],
+  // -o があるときは、全体に付くように囲む
+  ['find . -name a -o -print', 'find', add('-type', 'f'), 'find . -type f \\( -name a -o -print \\)'],
+  ['find . -name a -o -name b', 'find', add('-delete'), 'find . \\( -name a -o -name b \\) -delete'],
+  ['find . \\( -name a -o -name b \\)', 'find', add('-type', 'f'), 'find . \\( -name a -o -name b \\) -type f'],
 ];
 for (const [src, name, f, want] of CASES) {
   const got = act(src, name, f);

@@ -330,6 +330,7 @@
   const custom = new Set();
   const moreOpen = new Map();
   let lastSpec = null;
+  let lastPlace = -1;
 
   // 描き直す前に選んでいた入力欄を描き直したあとも選んだままにする
   function renderBuild() {
@@ -339,7 +340,9 @@
     const key = a && buildEl.contains(a) ? a.dataset.key : null;
     const range = key && a.matches('input[type="text"], input[type="search"]') ? [a.selectionStart, a.selectionEnd] : null;
     const spec = current && B.specOf(current.info);
-    if (spec !== lastSpec) { waiting.clear(); extra.clear(); custom.clear(); lastSpec = spec; }
+    // 同じ名前のコマンドが 2 つあるときに、もう片方へ持ち越さない
+    const place = current ? now.commands.indexOf(current) : -1;
+    if (spec !== lastSpec || place !== lastPlace) { waiting.clear(); extra.clear(); custom.clear(); lastSpec = spec; lastPlace = place; }
     const list = editableCommands();
     buildEl.replaceChildren(...(picker || !list.length ? [pickerPanel(list)] : [chainPanel(list), commandPanel(current), linkPanel(current)]).filter(Boolean));
     if (key) focusKey(key, range);
@@ -626,7 +629,7 @@
     let text = inputEl.value;
     let at = inputEl.selectionStart;
     const k = now.commands.indexOf(current);
-    for (let guard = 0; guard < 50; guard++) {
+    for (;;) {
       const c = explain(text).commands[k];
       const items = c ? c.info.opts.filter((o) => o.opt === opt) : [];
       if (!items.length) break;
@@ -703,7 +706,7 @@
       box.append(h('div', { class: 'fields', style: 'margin-bottom: 8px' }, files.map(({ r, k }) => h('div', { class: 'field' },
         h('span', { class: 'field-name', text: `${redirName(r)}　${REDIR[redirName(r)]}` }),
         h('span', { class: 'field-row' },
-          valueInput({ key: `redir ${k}`, label: REDIR[redirName(r)], arg: { name: 'ファイル', kind: 'path' }, word: r.target, apply: (v) => { if (v) commit(B.setRedirect(inputEl.value, again(), again().node.redirs[k], v), { typing: true }); } }),
+          valueInput({ key: `redir ${k}`, label: REDIR[redirName(r)], arg: { name: 'ファイル', kind: 'text' }, word: r.target, apply: (v) => { if (v) commit(B.setRedirect(inputEl.value, again(), again().node.redirs[k], v), { typing: true }); } }),
           h('button', { type: 'button', class: 'icon-button', text: '✕', 'aria-label': 'この出力先をやめる', onclick: () => commit(B.removeRedirect(inputEl.value, again(), again().node.redirs[k])) })))),
       dup >= 0 ? h('div', { class: 'field-row' }, h('span', { style: 'flex: 1', text: '2>&1　エラーも、出力と同じ所に出す' }), h('button', { type: 'button', class: 'icon-button', text: '✕', 'aria-label': 'エラーを同じ所に出すのをやめる', onclick: () => commit(B.removeRedirect(inputEl.value, again(), again().node.redirs[dup])) })) : null));
     }
@@ -906,13 +909,32 @@
     return box;
   }
 
+  // 行の先頭の $ を外す。ヒアドキュメントの中身は、書いてあるままにする
+  /** @param {string} text */
+  function dropPrompts(text) {
+    /** @type {{ end: string, tab: boolean }[]} */
+    const docs = [];
+    return text.split('\n').map((l) => {
+      if (docs.length) {
+        if ((docs[0].tab ? l.replace(/^\t+/, '') : l) === docs[0].end) docs.shift();
+        return l;
+      }
+      const line = l.replace(/^\s*\$ /, '');
+      for (const m of line.matchAll(/(?:^|[^<])<<(-?)\s*(["'\\]?)([\w.-]+)/g)) docs.push({ end: m[3], tab: m[1] === '-' });
+      return line;
+    }).join('\n');
+  }
+
   // ---------- 共有 URL と、書きかけの保存 ----------
 
   // コマンドにはパスワードなどが入ることがあるので、アドレス欄には自動で入れず、「共有」を押したときだけ URL にする。
   // 読み込み直しても消えないように、このタブを閉じるまでの間だけ、ブラウザの中に残す
   const STORE = 'linux-command-builder';
   function keep() {
-    try { sessionStorage.setItem(STORE, inputEl.value); } catch (_) { /* 保存できないブラウザでも、使い続けられる */ }
+    try { sessionStorage.setItem(STORE, inputEl.value); } catch (_) {
+      // 大きすぎて残せないとき。前に残した古いものが、開き直したときに出てこないように消す
+      try { sessionStorage.removeItem(STORE); } catch (_e) { /* 保存できないブラウザでも、使い続けられる */ }
+    }
     if (location.hash) try { history.replaceState(null, '', location.href.split('#')[0]); } catch (_) { /* 上と同じ */ }
   }
   function kept() {
@@ -984,7 +1006,7 @@
     inputEl.addEventListener('paste', (e) => {
       const raw = e.clipboardData ? e.clipboardData.getData('text/plain') : '';
       const text = raw.replace(/\r\n?/g, '\n').replace(/\n+$/, '');
-      const plain = /^\s*\$ /.test(text) ? text.split('\n').map((l) => l.replace(/^\s*\$ /, '')).join('\n') : text;
+      const plain = /^\s*\$ /.test(text) ? dropPrompts(text) : text;
       if (plain === raw) return;
       e.preventDefault();
       inputEl.setRangeText(plain, inputEl.selectionStart, inputEl.selectionEnd, 'end');

@@ -148,19 +148,42 @@
     return `${out.join('、')}${tail}`;
   }
   const paramName = (name) => (/^\d/.test(name) ? `${name} 番目` : name === '#' ? '引数の数' : '全部');
+  // 引用符の外にある文字（bare）と、' ' の中だけを除いた文字（all）。$(( )) は 1 つの数になるので、どちらからも除く
+  /** @param {string} a */
+  function outsideQuotes(a) {
+    let bare = '';
+    let all = '';
+    for (const m of a.matchAll(/\$?"((?:[^"\\]|\\[^])*)"|\$?'(?:[^'\\]|\\[^])*'|\\[^]|\$\(\([^]*?\)\)|[^]/g)) {
+      if (m[1] !== undefined) all += m[1].replace(/\\[^]/g, '');
+      else if (m[0].length === 1) { bare += m[0]; all += m[0]; }
+    }
+    return { bare, all };
+  }
+  // {a,b} や {1..3} を、シェルと同じように分ける。入れ子になったものなどは、そのまま返す
+  /** @param {string} a @returns {string[]} */
+  function braces(a) {
+    const m = /^([^{}'"$\\]*)\{([^{}'"$\\]+)\}([^{}'"$\\]*)$/.exec(a);
+    if (!m) return [a];
+    const range = /^(\d{1,4})\.\.(\d{1,4})$/.exec(m[2]);
+    const list = m[2].includes(',') ? m[2].split(',') : range && Math.abs(+range[1] - +range[2]) < 10 && !/^0\d|\.\.0\d/.test(m[2]) ? Array.from({ length: Math.abs(+range[1] - +range[2]) + 1 }, (_, k) => String(+range[1] + (+range[1] < +range[2] ? k : -k))) : null;
+    return list ? list.map((x) => m[1] + x + m[3]) : [a];
+  }
   // 呼ぶときに渡した値が、呼ばれた側のどの引数に入るか。param がないときの why は、unused（使っていない）と loose（動かすまで決まらない）
-  /** @param {string[]} args @param {FlowParam[]} params @returns {{ value: string, param: FlowParam | null, why: string }[]} */
-  function passes(args, params) {
+  /** @param {string[]} words @param {FlowParam[]} params @returns {{ value: string, param: FlowParam | null, why: string, split?: boolean }[]} */
+  function passes(words, params) {
+    const args = words.flatMap(braces);
+    const shape = args.map(outsideQuotes);
     const rest = params.find((p) => p.name === '@' || p.name === '*') || null;
-    // "$@" や引用符のない $X のように、いくつに分かれるか分からないもの。それからあとは、何番目かを決められない
-    const at = args.findIndex((a) => /\$(?:[@*]|\{[@*]|\{\w+\[[@*]\])/.test(a) || !/^["']/.test(a) && /[*?`]|\$\(/.test(a));
+    // "$@" や *.txt のように、いくつに分かれるか分からないもの。それからあとは、何番目かを決められない
+    const at = shape.findIndex((s) => /\$(?:[@*]|\{[@*]|\{\w+\[[@*]\])/.test(s.all) || /[*?`{]|\$\(/.test(s.bare.replace(/\$\{[^}]*\}/g, '')));
     const loose = at >= 0;
     const shifts = params.some((p) => p.shifts);
     const out = [];
     const left = [];
     args.forEach((value, k) => {
       const param = !loose || k < at ? params.find((p) => p.name === String(k + 1)) : null;
-      if (param) out.push({ value, param, why: '' }); else left.push(value);
+      // 引用符のない $X は、中に空白があると分かれる
+      if (param) out.push({ value, param, why: '', split: /\$/.test(shape[k].bare) }); else left.push(value);
     });
     if (left.length) out.push({ value: left.join(' '), param: rest, why: rest ? '' : loose || shifts ? 'loose' : 'unused' });
     return out;
@@ -289,12 +312,17 @@
     if ((info.name === 'source' || info.name === '.') && ops.length) return /^(?:\/dev|<\()/.test(ops[0].text) ? null : script(ops[0], 'source', ops.slice(1));
     if (SHELLS.has(info.name)) {
       if (ops.length && !info.opts.some((o) => o.key === '-c' || o.key === '-s')) return script(ops[0], 'run', ops.slice(1));
+      if (info.opts.some((o) => o.key === '-c')) return null;
+      // bash -s 引数 < a.sh や、cat a.sh | bash のように、中身を標準入力で渡すもの
       const file = (node.redirs || []).find((r) => r.op === '<' && r.target);
-      return file && !ops.length ? script(file.target, 'run', []) : null;
+      if (file) return script(file.target, 'run', ops);
+      const from = node.pipeline && node.pipeIndex > 0 ? node.pipeline.cmds[node.pipeIndex - 1] : null;
+      const cat = from && from.type === 'simple' && from.words.length === 2 && from.words[0].value === 'cat' ? from.words[1] : null;
+      return cat && !cat.dynamic && SCRIPT_NAME.test(cat.value) ? script(cat, 'run', ops) : null;
     }
     if (info.spec || !info.nameWord.text) return null;
     const name = text(info.nameWord);
-    if (SCRIPT_NAME.test(name) || (name.includes('/') && !/^\/(?:usr|bin|sbin|opt)\//.test(name) && !/\.(?:py|rb|pl|js|jar|php)$/.test(name))) return script(info.nameWord, 'run', info.items.filter((i) => i.type !== 'name' && i.word).map((i) => i.word));
+    if (SCRIPT_NAME.test(name) || (name.includes('/') && !/^\/(?:usr|bin|sbin|opt)\//.test(name) && !/\.(?:py|rb|pl|js|jar|php)$/.test(name))) return script(info.nameWord, 'run', info.items.filter((i) => i.type !== 'name' && i.word && i.start > info.nameWord.start).map((i) => i.word));
     return null;
   }
 
@@ -673,6 +701,7 @@
       m.index = k;
       m.near = models.map((_, j) => j).filter((j) => j !== k && top(j) === top(k));
       for (const c of m.calls) {
+        c.from = k;
         if (c.type === 'script') c.to = resolve(files, c.path);
         else c.to = [k, ...m.near].find((j) => models[j].funcs.some((f) => f.name === c.name));
       }
@@ -684,24 +713,37 @@
     return project;
   }
 
-  // 関数の定義。同じ名前が複数あれば、あとに書いたもの
+  // 関数の定義。同じ名前が複数あれば、呼ぶ所より前で、いちばんあとに書いたもの。ほかの関数の中や、ほかのスクリプトから呼ぶときは、いつ動くか分からないので、いちばんあとに書いたもの
   /** @param {FlowProject} project @param {Partial<ScriptCall>} call */
   function funcOf(project, call) {
     const m = project.files[call.to];
     if (!m) return null;
     const list = m.funcs.filter((f) => f.name === call.name);
-    return list[list.length - 1] || null;
+    const before = call.from === call.to && !call.within ? list.filter((f) => f.start < call.start) : [];
+    return before[before.length - 1] || list[list.length - 1] || null;
+  }
+  // 呼んだときに動くかもしれない定義のすべて。if の中などで分けて作った関数は、どれが動くか決められない
+  /** @param {FlowProject} project @param {Partial<ScriptCall>} call */
+  function funcsOf(project, call) {
+    const last = funcOf(project, call);
+    if (!last) return [];
+    const m = project.files[call.to];
+    const always = new Set(m.now.asts.flatMap((a) => a.items).filter((x, k, all) => x.node.cmds.length === 1 && !(k && all[k - 1].op && /^(?:&&|\|\|)$/.test(all[k - 1].op.text))).map((x) => x.node.cmds[0].start));
+    const list = m.funcs.filter((f) => f.name === call.name && f.start <= last.start).sort((a, b) => a.start - b.start);
+    let from = 0;
+    list.forEach((f, k) => { if (always.has(f.start)) from = k; });
+    return list.slice(from);
   }
 
   // 呼び出した先で変更が起きるか
   /** @param {FlowProject} project @param {Partial<ScriptCall>} call @param {Set<string>} seen @returns {EffectLevel | null} */
   function callLevel(project, call, seen) {
-    const key = `${call.type} ${call.to} ${call.name || ''}`;
+    const own = call.type === 'func' ? funcsOf(project, call) : [];
+    const key = `${call.type} ${call.to} ${call.name || ''} ${own.length ? own[own.length - 1].start : ''}`;
     if (seen.has(key)) return null;
     seen.add(key);
     if (call.type === 'script') return call.to >= 0 ? blocksLevel(project, project.files[call.to].blocks, seen) : 'maybe';
-    const f = funcOf(project, call);
-    return f ? blocksLevel(project, f.blocks, seen) : 'maybe';
+    return own.length ? own.reduce((/** @type {any} */ level, f) => higher(level, blocksLevel(project, f.blocks, seen)), null) : 'maybe';
   }
   /** @param {FlowProject} project @param {FlowBlock[]} blocks @param {Set<string>} seen */
   function blocksLevel(project, blocks, seen) {
@@ -762,11 +804,18 @@
     return roots;
   }
 
-  // 変更が起きる所の一覧
-  /** @param {FlowFile} model */
-  function changesOf(model) {
+  // 変更が起きる所の一覧。ほかのスクリプトを呼んだ先で起きるものは、呼ぶ所を入れる（同じスクリプトの関数の中は、その場所がそのまま入る）
+  /** @param {FlowFile} model @param {FlowProject} project */
+  function changesOf(model, project) {
     const out = [];
-    const go = (blocks, within) => eachBlock(blocks, (b) => { if (b.level === 'change' && b.kind !== 'list' && b.what.length) out.push({ block: b, within, what: b.what }); });
+    const go = (blocks, within) => eachBlock(blocks, (b) => { 
+      if (b.kind === 'list') return;
+      const what = b.level === 'change' ? [...b.what] : [];
+      for (const c of b.calls || []) {
+        if (c.to >= 0 && c.to !== model.index && project.level(c) === 'change') what.push(c.type === 'func' ? `${C(project.files[c.to].name)} の関数 ${C(c.name)} の中で、変更が起きる` : `呼び出した ${C(project.files[c.to].name)} の中で、変更が起きる`);
+      }
+      if (what.length) out.push({ block: b, within, what: [...new Set(what)] });
+    });
     go(model.blocks, '');
     for (const f of model.funcs) go(f.blocks, f.name);
     return out.sort((a, b) => a.block.start - b.block.start);

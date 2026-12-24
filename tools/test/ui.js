@@ -251,6 +251,40 @@ register('g', 'git status -s');
 is('名前も直せる', savedAliases(), [['g', 'git status -s']]);
 register("alias la='ls -A'", '');
 is('alias の行を名前の欄に貼る', savedAliases(), [['g', 'git status -s'], ['la', 'ls -A']]);
+{
+  // 同じオプションがいくつあっても、チェックを外せばすべて消える
+  const b = open();
+  b.type(`grep ${'-e a '.repeat(60)}f`);
+  b.openMore();
+  b.check('-e');
+  is('60 個あるオプションをまとめて消す', b.cmd(), 'grep f');
+  // 値を待っている欄は、同じ名前の別のコマンドに持ち越さない
+  b.type('head a; head b');
+  b.caret(2);
+  b.check('-n');
+  ok('値を入れる欄が開く', b.key('opt head -n 0') || b.box('-n').querySelector('input[type=text]'));
+  b.caret(12);
+  is('もう片方のコマンドでは開いていない', Boolean(b.box('-n').querySelector('input[type=text]')), false);
+  // 貼り付けたときの $
+  const paste = (text) => { const t = b.$('command'); b.type(''); const e = new b.w.Event('paste', { bubbles: true, cancelable: true }); Object.assign(e, { clipboardData: { getData: () => text } }); t.dispatchEvent(e); return b.cmd(); };
+  is('行の先頭の $ を外す。ヒアドキュメントの中身はそのまま', paste('$ cat <<EOF > a\n$ ls\nEOF\n$ pwd\n'), 'cat <<EOF > a\n$ ls\nEOF\npwd');
+  // 大きすぎて残せないときに、前のものを残さない
+  b.type('ls first');
+  const proto = Object.getPrototypeOf(b.w.sessionStorage);
+  const real = proto.setItem;
+  proto.setItem = () => { throw new Error('QuotaExceededError'); };
+  b.type('ls second');
+  await new Promise((r) => setTimeout(r, 400));
+  proto.setItem = real;
+  is('残せなかったときは、古いものも消す', b.w.sessionStorage.getItem('linux-command-builder'), null);
+  is('誤りなし（まとめて消すほか）', b.errors, []);
+}
+// タグの書き方が変わっても、ローカル版にまとめられる
+{
+  const odd = html0.replace(/<script src="([^"]+)"><\/script>/g, '<script defer data-x=1 src="./$1?v=2"></script>').replace('<link rel="stylesheet" href="style.css">', "<link href='style.css' rel='stylesheet' />").replace('</body>', '<script defer src="https://static.example.com/beacon.js"></script></body>');
+  is('まとめるファイル', LocalHtml.filesIn(odd), LocalHtml.filesIn(html0));
+  is('まとめた結果', LocalHtml.build(odd, Object.fromEntries(LocalHtml.filesIn(html0).map((f) => [f, read(f)]))).replace(/\s+/g, ' ').replace(' </body>', '</body>'), html.replace(/\s+/g, ' ').replace(' </body>', '</body>'));
+}
 a.$('aliases-paste').value = "# メモ\nalias la='ls -a'\nalias up='sudo apt update'\nexport A=1";
 a.$('aliases-paste-add').click();
 is('まとめて登録', savedAliases(), [['g', 'git status -s'], ['la', 'ls -a'], ['up', 'sudo apt update']]);

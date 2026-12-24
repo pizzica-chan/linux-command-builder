@@ -10,15 +10,23 @@
   const ICON = 'favicon.svg';
 
   // index.html の中で、ほかのファイルを読み込むタグ
-  const TAGS = /[ \t]*<(?:script src="([^"]+)"><\/script>|link rel="(icon|apple-touch-icon|stylesheet)" href="(?!data:)([^"]+)"[^>]*>)(?:\r?\n)?/g;
-  const nameOf = (url) => url.replace(/^\.\//, '');
+  const TAGS = /[ \t]*<(?:script\b([^>]*)>\s*<\/script>|link\b([^>]*)>)(?:\r?\n)?/g;
+  // タグの属性の値。属性の順番や、defer などが付いているかは、配る所で変わることがある
+  const attr = (text, name) => { const m = new RegExp(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'>]+))`, 'i').exec(text); return m ? m[1] || m[2] || m[3] || '' : ''; };
+  // このアプリのファイルを読み込むタグなら、種類と名前。ほかのサイトのもの（配る所が足した計測など）は outside
+  function tagOf(script, link) {
+    const url = script === undefined ? attr(link, 'href') : attr(script, 'src');
+    const rel = script === undefined ? attr(link, 'rel') : '';
+    if (!url || url.startsWith('data:') || (script === undefined && !/^(?:icon|apple-touch-icon|stylesheet)$/.test(rel))) return null;
+    return { rel, name: url.replace(/^\.\//, '').replace(/\?.*$/, ''), outside: /^(?:[a-z]+:)?\/\//i.test(url) || url.startsWith('/cdn-cgi/') };
+  }
 
   // まとめるために読むファイルの名前
   function filesIn(html) {
     const files = [];
-    for (const [, script, rel, href] of html.matchAll(TAGS)) {
-      const name = nameOf(script || href);
-      if (script || rel === 'stylesheet' || name === ICON) files.push(name);
+    for (const [, script, link] of html.matchAll(TAGS)) {
+      const t = tagOf(script, link);
+      if (t && !t.outside && (!t.rel || t.rel === 'stylesheet' || t.name === ICON)) files.push(t.name);
     }
     return files;
   }
@@ -34,8 +42,11 @@
   function build(html, files) {
     const inline = (name) => `  <script data-file="${name}">\n${checked(name, files[name], /<\/script|<!-{2}/i)}\n<\/script>\n`;
     // 置き換えは関数で渡す。文字列で渡すと、中身にある $& などが特別な意味になり、壊れる
-    return html.replace(TAGS, (tag, script, rel, href) => {
-      const name = nameOf(script || href);
+    return html.replace(TAGS, (tag, script, link) => {
+      const t = tagOf(script, link);
+      if (!t) return tag;
+      if (t.outside) return '';
+      const { rel, name } = t;
       if (rel === 'stylesheet') return `  <style>\n${checked(name, files[name], /<\/style/i)}\n  </style>\n`;
       if (rel) return name === ICON ? `  <link rel="icon" href="data:image/svg+xml,${encodeURIComponent(files[name])}" type="image/svg+xml">\n` : '';
       return inline(name);

@@ -155,6 +155,8 @@ interface ScriptCall extends Span {
   back?: boolean;
   args: string[];
   to?: number;
+  /** 呼ぶ側のスクリプトの番号 */
+  from?: number;
   within?: string;
 }
 interface FlowBranch { label?: string; text?: string; other?: boolean; test?: FlowBlock[]; blocks: FlowBlock[]; fall?: string }
@@ -267,9 +269,9 @@ interface Window {
     funcOf(project: FlowProject, call: ScriptCall): FlowFunc | null;
     eachBlock(blocks: FlowBlock[], fn: (block: FlowBlock) => void): void;
     treeOf(project: FlowProject): FlowTree[];
-    changesOf(model: FlowFile): { block: FlowBlock; within: string; what: string[] }[];
+    changesOf(model: FlowFile, project: FlowProject): { block: FlowBlock; within: string; what: string[] }[];
     lineAt(model: FlowFile, at: number): number;
-    passes(args: string[], params: FlowParam[]): { value: string; param: FlowParam | null; why: string }[];
+    passes(args: string[], params: FlowParam[]): { value: string; param: FlowParam | null; why: string; split?: boolean }[];
     paramUse(p: FlowParam): string;
     paramName(name: string): string;
     resolve(files: { name: string }[], path: string): number;
