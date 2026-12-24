@@ -89,7 +89,7 @@
   add('la', { ...LS, man: 'ls', sum: '隠しファイルも含めて、ファイルとディレクトリの一覧を表示する（ls -A に付けた別名）', say: (x) => LS.say({ ...x, has: (/** @type {string[]} */ ...k) => k.includes('-A') || x.has(...k) }) });
 
   add('cp', {
-   also: '-n -u -p',
+   also: '-i -n -u -p',
     cat: 'file',
     sum: 'ファイルやディレクトリをコピーする',
     args: (x) => (x.has('-t') ? 'コピー元:path+' : 'コピー元:path+ コピー先:path'),
@@ -207,7 +207,6 @@
   });
 
   add('ln', {
-   also: '-f',
     cat: 'file',
     sum: 'ファイルを指すリンクを作る',
     args: (x) => (x.has('-t') ? 'リンク先:path+' : 'リンク先:path 作るリンク:path?'),
@@ -227,7 +226,7 @@
     -P --physical | 元がシンボリックリンクでも、リンクそのものへのハードリンクを作る
     -d -F --directory | 管理者のとき、ディレクトリへのハードリンクを試す（ふつうは失敗する）
     `,
-    say: (x) => { const many = !x.has('-t') && x.args.length > 2; const to = x.has('-t') ? x.join(x.args) : many ? x.join(x.args.slice(0, -1)) : x.role('リンク先')[0]; return `${to || 'ファイル'} を指す${x.has('-s') ? 'シンボリックリンク' : 'ハードリンク（同じ中身を指す別の名前）'}を${x.has('-t') ? ` ${x.val('-t')} の中に` : many ? ` ${x.arg(x.args.length - 1)} の中に` : x.role('作るリンク')[0] ? `${x.role('作るリンク')[0]} に` : '今いるディレクトリに同じ名前で'}作る`; },
+    say: (x) => { const many = !x.has('-t') && x.args.length > 2; const to = x.has('-t') ? x.join(x.args) : many ? x.join(x.args.slice(0, -1)) : x.role('リンク先')[0]; return `${to || 'ファイル'} を指す${x.has('-s') ? 'シンボリックリンク' : 'ハードリンク（同じ中身を指す別の名前）'}を${x.has('-t') ? ` ${x.val('-t')} の中に` : many ? ` ${x.arg(x.args.length - 1)} の中に` : x.role('作るリンク')[0] ? `${x.role('作るリンク')[0]} に` : '今いるディレクトリに同じ名前で'}作る${x.has('-f') ? `（${!many && !x.has('-t') && x.role('作るリンク')[0] ? `${x.role('作るリンク')[0]} ` : '同じ名前のファイル'}がもうあれば、${x.has('-n', '-T') ? 'ディレクトリを指すリンクのときも、' : ''}消してから作る）` : ''}`; },
   });
 
   add('touch', {
@@ -330,7 +329,7 @@
       const t = w && !w.dynamic && x.mode(w.value);
       const deep = x.has('-R') ? '、中身もすべてたどって' : '';
       const what = x.join(x.role('対象')) || 'ファイル';
-      if (w && /^[ugoa]*\+x$/.test(w.value)) return `${what} を${deep ? `${deep}、` : ''}${/^(?:a|ugo)?\+/.test(w.value) ? '誰でも' : w.value[0] === 'u' ? '所有者が' : ''}実行できるようにする`.replace('を、中身', 'の中身').replace('たどって、', 'たどって');
+      if (w && /^[ugoa]*\+x$/.test(w.value)) return `${what} を${deep ? `${deep}、` : ''}${/^(?:a|ugo)?\+/.test(w.value) ? '、所有者も、グループも、そのほかの人も、' : w.value[0] === 'u' ? '所有者が' : ''}実行できるようにする`.replace('を、中身', 'の中身').replace('たどって、', 'たどって');
       return `${what} の権限を${deep} ${x.role('権限')[0] || `${x.val('--reference')} と同じ`} に変える${t ? `（${t}）` : ''}`;
     },
   });
@@ -682,6 +681,7 @@
   // ---------- 圧縮と展開 ----------
 
   add('tar', {
+    also: '--exclude',
     cat: 'archive',
     style: 'tar',
     sum: 'いくつものファイルを 1 つのファイル（アーカイブ）にまとめる。または、取り出す',
@@ -963,7 +963,7 @@
   add('unxz', { cat: 'archive', sum: 'xz（.xz）で圧縮したファイルを元に戻す', args: 'ファイル:path*', man: 'xz', opts: '* -k --keep | 圧縮したファイルを残す\n-f --force | 同じ名前のファイルがあっても、上書きする\n-c --stdout | 結果を標準出力に出す\n-v --verbose | 進み具合などを表示する', say: zipSay('.xz', 'xz', true) });
 
   add('zip', {
-   also: '-j',
+   also: '-j -e',
     cat: 'archive',
     // zip は -sf のように、2 文字の名前のオプションがある
     longNames: true,
@@ -1039,6 +1039,7 @@
     say: (x) => (x.has('-T') && x.args.length === 1 && !x.has('-m', '-r') ? `${x.role('zipファイル')[0]} が壊れていないかを調べる` : x.has('-sf') ? `${x.join(x.role('まとめるもの')) || 'ファイル'} のうち、zip に入るものを表示する（実際には作らない）` : x.has('-d') ? `${x.role('zipファイル')[0]} の中から ${x.join(x.role('まとめるもの'))} を消す` : `${x.join(x.role('まとめるもの')) || 'ファイル'} を${x.has('-r') ? '、中身ごと' : ''} ${x.role('zipファイル')[0] || 'zip'} にまとめて圧縮する${x.has('-i') ? `（${x.join(x.vals('-i'))} に合うものだけ${x.has('-x') ? `。${x.join(x.vals('-x'))} に合うものは除く` : ''}）` : x.has('-x') ? `（${x.join(x.vals('-x'))} に合うものは除く）` : ''}`),
   });
   add('unzip', {
+    also: '-O',
     cat: 'archive',
     sum: 'zip（.zip）の中身を取り出す',
     args: 'zipファイル:path 取り出すもの:path*',

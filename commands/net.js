@@ -217,8 +217,13 @@
       const head = !x.has('-D') ? '' : x.raw('-D') === '-' ? '。受け取ったヘッダーは、標準出力に出す' : x.raw('-D') === '/dev/null' ? '' : `。受け取ったヘッダーは ${x.val('-D')} に書き込む`;
       const none = x.raw('-o') === '/dev/null';
       const to = none ? '捨てる' : x.val('-o') ? `${x.val('-o')} に保存する` : x.has('-O') ? 'URL と同じ名前のファイルに保存する' : '';
+      // 送るもの。1 つだけで長くなければ、中身も書く
+      const body = ['-d', '--data-raw', '--data-binary', '--data-urlencode', '--json', '-F', '-T'].flatMap((k) => x.opts(k).map((/** @type {any} */ o) => ({ k, v: String(o.value.value) })));
+      const b0 = body.length === 1 && body[0].v.length <= 60 ? body[0] : null;
+      const all = body.map((b) => b.v).join('&');
+      const sent = !b0 ? (body.length > 1 && all.length <= 60 && body.every((b) => /^(?:-d|--data-raw)$/.test(b.k) && b.v[0] !== '@') ? `データ ${x.code(all)} ` : 'データ') : b0.k === '-T' ? `ファイル ${x.code(b0.v)} ` : b0.k !== '-F' && b0.k !== '--data-raw' && /^@./.test(b0.v) ? (b0.v === '@-' ? '標準入力から受け取ったデータ' : `ファイル ${x.code(b0.v.slice(1))} の中身`) : `データ ${x.code(b0.v)} `;
       if (x.has('-I')) return `${url} のヘッダーだけを取ってくる`;
-      if (send && !x.has('-G')) return `${url} にデータを送る${m ? `（${m}）` : ''}${to ? `。応答は ${to}` : ''}${head}${show}`;
+      if (send && !x.has('-G')) return `${url} に${sent}を送る${m ? `（${m}）` : ''}${to ? `。応答は ${to}` : ''}${head}${show}`;
       return `${url} ${m && x.raw('-X') !== 'GET' ? `に ${m} の要求を送る` : 'の中身を取ってくる'}${to ? `。結果は ${to}` : ''}${head}${show}`.replace(/は 捨てる/, 'は捨てる');
     },
   });

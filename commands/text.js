@@ -197,7 +197,7 @@
     return '';
   };
   const GREP = {
-    also: '-w -m --include --exclude --exclude-dir',
+    also: '-w -m',
     cat: 'text',
     sum: 'パターンに合う行を探して表示する',
     args: (x) => (x.has('-e', '-f') ? '調べるファイル:path*' : 'パターン:pattern 調べるファイル:path*'),
@@ -253,15 +253,20 @@
     say: (x) => {
       const pat = x.has('-e') ? x.vals('-e').join(' か ') : x.has('-f') ? `${x.val('-f')} に書いたパターン` : x.role('パターン')[0] || 'パターン';
       const files = x.role('調べるファイル');
-      const from = files.length ? `${x.join(files)}${x.has('-r', '-R') ? ' の中のすべてのファイル' : ''} から` : x.has('-r', '-R') ? '今いるディレクトリの中のすべてのファイルから' : `${x.input}受け取ったものから`;
-      const cond = `${pat} ${x.has('-F') ? (x.has('-x') ? 'と同じ' : 'という文字がある') : x.has('-x') ? 'に全体が合う' : 'に合う'}`;
+      const but = [...x.vals('--exclude'), ...x.vals('--exclude-dir')];
+      const only = `${x.has('--include') ? `、名前が ${x.vals('--include').join(' か ')} に合うファイル` : 'すべてのファイル'}${but.length ? `（${x.join(but)} を除く）` : ''}`;
+      const from = files.length ? `${x.join(files)}${x.has('-r', '-R') ? ` の中の${only}` : ''} から` : x.has('-r', '-R') ? `今いるディレクトリの中の${only}から` : `${x.input}受け取ったものから`;
+      // 記号のない文字だけのパターンは「含む」、正規表現は「合う」と書く
+      const plain = x.has('-F') || !x.has('-f') && !x.has('-P') && (x.has('-e') ? x.opts('-e').map((/** @type {any} */ o) => o.value) : [x.word('パターン')]).every((/** @type {any} */ v) => v && !v.dynamic && /^[^\\^$.*+?()[\]{}|]+$/.test(v.value));
+      const has = plain && !x.has('-x');
+      const cond = `${pat} ${x.has('-x') ? (x.has('-F') ? 'と同じ' : 'に全体が合う') : has ? 'を含む' : 'に合う'}`;
       const cs = x.has('-i') ? '（大文字と小文字は区別しない）' : '';
       const w = x.has('-e', '-f', '-F', '-P', '-w', '-x') || x.rawArg(0) === undefined || x.texts[0].dynamic ? '' : x.rawArg(0);
       const easy = grepLines(w, x.has('-E') || x.name === 'egrep', x.code);
-      const line = `${easy || `${cond}行`}${x.has('-v') ? '以外' : ''}${cs}`;
+      const line = easy ? `${easy}${x.has('-v') ? '以外' : ''}${cs}` : `${x.has('-v') ? cond.replace(/を含む$/, 'を含まない').replace(/合う$/, '合わない').replace(/と同じ$/, 'と同じではない') : cond}行${cs}`;
       if (x.has('-q')) return `${from}、${line}があるかだけを調べる（何も表示しない）`;
-      if (x.has('-l')) return `${from}、${line}があるファイルを探し、名前を表示する`;
-      if (x.has('-L')) return `${from}、${line}がないファイルを探し、名前を表示する`;
+      if (x.has('-l')) return `${from}、${line}があるファイルを探して、そのファイルの名前を表示する`;
+      if (x.has('-L')) return `${from}、${line}がないファイルを探して、そのファイルの名前を表示する`;
       if (x.has('-c')) return `${from}、${line}を数えて表示する`;
       if (x.has('-o')) return `${from}、${pat} ${x.has('-F') ? 'と同じ' : 'に合う'}部分${cs}だけを取り出す`;
       const around = x.val('-C') ? `前後 ${x.val('-C')} 行も` : [x.val('-B') && `前の ${x.val('-B')} 行も`, x.val('-A') && `あとの ${x.val('-A')} 行も`].filter(Boolean).join('、');
@@ -297,6 +302,9 @@
       const prog = x.has('-e') ? x.opts('-e').map((o) => x.sed(o.value) || `${x.code(o.text)} の編集をする`).join('。続けて、') : x.has('-f') ? `${x.val('-f')} に書いた編集をする` : x.sed(x.word('編集の内容'));
       const files = x.role('ファイル');
       const from = files.length ? x.join(files) : `${x.input}受け取ったもの`;
+      // -n と p だけなら、選んだ行を表示するだけ
+      if (x.has('-n') && !x.has('-i', '-f') && prog && prog.split('。続けて、').every((/** @type {string} */ t) => /^[^。]*を表示する$/.test(t))) return `${from} の、${prog.replace(/を表示する。続けて、/g, 'と、')}`;
+      if (!x.has('-i')) return `${from} の各行を編集して出力する${files.length ? '（元のファイルは変えない）' : ''}${prog ? `: ${prog}` : ''}`;
       return `${from} の各行を編集する${prog ? `: ${prog}` : ''}${x.has('-i') ? `。結果でファイルを直接書き換える${x.val('-i') ? `（元のファイルは名前の終わりに ${x.val('-i')} を付けて残す）` : ''}` : ''}`;
     },
   });
@@ -488,8 +496,8 @@
       const into = x.args.filter((_, i) => /^>\(/.test(x.rawArg(i) || ''));
       const files = x.args.filter((a) => !into.includes(a));
       if (!x.args.length) return `${x.input}受け取ったものを、そのまま出力する`;
-      const how = [files.length ? `${x.join(files)} に${x.has('-a') ? '書き足し' : `書き込み${into.length ? '（中身は置き換わる）' : ''}`}` : '', into.length ? `${''}${x.join(into.map((w) => x.code(w.replace(/[\u0001\u0002]/g, '').replace(/^>\(\s*|\s*\)$/g, ''))))} にも渡し` : ''].filter(Boolean).join('、');
-      return `${x.input}受け取ったものを、${how}ながら${files.length && !into.length && !x.has('-a') ? '（中身は置き換わる）' : ''}、標準出力にもそのまま出す`;
+      const how = [files.length ? `${x.join(files)} に${x.has('-a') ? '書き足し' : `書き込み${into.length ? '（元の中身は消える）' : ''}`}` : '', into.length ? `${''}${x.join(into.map((w) => x.code(w.replace(/[\u0001\u0002]/g, '').replace(/^>\(\s*|\s*\)$/g, ''))))} にも渡し` : ''].filter(Boolean).join('、');
+      return `${x.input}受け取ったものを、${how}ながら${files.length && !into.length && !x.has('-a') ? '（元の中身は消える）' : ''}、標準出力にもそのまま出す`;
     },
   });
   add('xargs', {

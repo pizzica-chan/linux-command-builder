@@ -37,14 +37,14 @@
 
   /** @type {[number, string][]} */
   const BITS = [[4, '読み'], [2, '書き'], [1, '実行']];
-  const bits = (d) => (d === 0 ? 'なし' : BITS.filter(([b]) => d & b).map(([, t]) => t).join('と'));
+  const bits = (d) => (d === 0 ? '何もできない' : BITS.filter(([b]) => d & b).map(([, t]) => t).join('と'));
   function octalMode(v) {
     const m = /^=?([0-7])?([0-7])([0-7])([0-7])$/.exec(v);
     if (!m) return null;
     const [u, g, o] = [m[2], m[3], m[4]].map(Number);
     const same = g === o;
-    const list = same ? [`所有者は${bits(u)}`, `ほかの人は${bits(g)}`] : [`所有者は${bits(u)}`, `グループは${bits(g)}`, `そのほかの人は${bits(o)}`];
-    if (u === g && g === o) list.splice(0, list.length, `誰でも${u === 0 ? '何もできない' : bits(u)}`);
+    const list = same ? [`所有者は${bits(u)}`, `グループとそのほかの人は${bits(g)}`] : [`所有者は${bits(u)}`, `グループは${bits(g)}`, `そのほかの人は${bits(o)}`];
+    if (u === g && g === o) list.splice(0, list.length, `所有者も、グループも、そのほかの人も、${bits(u)}${u ? 'ができる' : ''}`);
     const sp = Number(m[1] || 0);
     const extra = [sp & 4 && 'setuid（所有者として実行される）', sp & 2 && 'setgid（グループとして実行される。ディレクトリでは、中に作るものが同じグループになる）', sp & 1 && 'スティッキービット（ディレクトリの中のものを持ち主しか消せない）'].filter(Boolean);
     return list.join('、') + (extra.length ? `。${extra.join('、')}も付ける` : '');
@@ -86,7 +86,25 @@
 
   const UNIT = { c: 'バイト', w: '2 バイト', b: '512 バイト', k: 'KiB', M: 'MiB', G: 'GiB', '': '512 バイト' };
 
+  // systemd の設定のうち、名前だけでは分かりにくいもの
+  /** @type {Record<string, (v: string) => string>} */
+  const SDPROP = {
+    MemoryMax: (v) => `使えるメモリを ${v} までにする。超えると、強制的に終わらせる`,
+    MemoryHigh: (v) => `メモリを ${v} より多く使うと、動きを遅くして減らさせる`,
+    CPUQuota: (v) => `使える CPU の時間を ${v} までにする（100% で CPU 1 つ分）`,
+    CPUWeight: (v) => `CPU を取り合うときの割合を ${v} にする（はじめは 100）`,
+    IOWeight: (v) => `ディスクを取り合うときの割合を ${v} にする（はじめは 100）`,
+    TasksMax: (v) => `作れるプロセスとスレッドの数を、合わせて ${v} までにする`,
+    RuntimeMaxSec: (v) => `${v} の時間がたったら終わらせる`,
+    WorkingDirectory: (v) => `ディレクトリ ${v} で動かす`,
+    User: (v) => `ユーザー ${v} として動かす`,
+    Restart: (v) => `終わったときに、自動で起動し直すかを ${v} にする`,
+  };
   const KINDS = {
+    sdprop(v) {
+      const m = /^(\w+)=([\w.%/:+-]+)$/.exec(v);
+      return m && Object.prototype.hasOwnProperty.call(SDPROP, m[1]) ? { text: C(v), note: SDPROP[m[1]](m[2]) } : null;
+    },
     mode(v) {
       const t = octalMode(v) || symbolicMode(v);
       return t ? { text: C(v), note: t } : null;
@@ -107,7 +125,7 @@
         return name ? { text: `${C(name[2])} 日${name[1] === '+' ? 'より前' : name[1] === '-' ? '以内' : '前'}のもの` } : null;
       }
       const d = Number(m[2]);
-      if (m[1] === '+') return { text: `${d + 1} 日以上前のもの` };
+      if (m[1] === '+') return { text: `${d + 1} 日以上前のもの`, note: `24 時間を 1 日と数え、端数を切り捨ててから比べます。そのため、+${d} は「${d} 日より前」ではなく、${d + 1} 日（${(d + 1) * 24} 時間）以上前のものです` };
       if (m[1] === '-') return { text: d === 0 ? '今より先のもの' : `${d} 日以内のもの` };
       return { text: d === 0 ? '24 時間以内のもの' : `${d} 日以上、${d + 1} 日より短い前のもの` };
     },
@@ -198,13 +216,14 @@
     },
     ports(v) {
       const m = /^(?:([\d.]+):)?(\d+):(\d+)(?:\/(tcp|udp))?$/.exec(v);
-      return m ? { text: `手元のポート ${m[2]} への接続をコンテナのポート ${m[3]} につなぐ${m[1] ? `（手元のアドレス ${C(m[1])} だけ）` : ''}` } : { text: `ポートを公開する（${C(v)}）` };
+      return m ? { text: `手元のポート ${m[2]} への接続を、コンテナのポート ${m[3]} につなぐ${m[1] ? `（手元のアドレス ${C(m[1])} だけ）` : ''}` } : { text: `ポートを公開する（${C(v)}）` };
     },
     volume(v) {
       const m = /^([^:]+):([^:]+)(?::([a-zA-Z,]+))?$/.exec(v);
       if (!m) return { text: `ボリュームをつなげる（${C(v)}）` };
       const src = /^[/.~$]/.test(m[1]) ? `手元の ${C(m[1])}` : `ボリューム ${C(m[1])}`;
-      return { text: `${src} をコンテナの中の ${C(m[2])} として使えるようにする${m[3] && m[3].split(',').includes('ro') ? '（読むだけ）' : ''}` };
+      const ro = Boolean(m[3] && m[3].split(',').includes('ro'));
+      return { text: `${src} を、コンテナの中の ${C(m[2])} から${ro ? '読めるようにする（書き込みはできない）' : '読み書きできるようにする'}`, note: 'コピーではなく、同じものを共有します' };
     },
     sed(v) { const t = explainSed(v); return { text: C(v), note: t || '' }; },
     awk(v) { const t = explainAwk(v); return { text: C(v), note: t || '' }; },

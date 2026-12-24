@@ -324,7 +324,7 @@
       explain: { sum: '設定ファイルに書ける項目の説明を表示する', args: '種類や項目', opts: '--recursive | 下の項目もすべて表示する' },
       events: { sum: '起きたこと（イベント）の一覧を表示する', args: '', opts: `${K_ALL}\n--types =種類 | 種類が {v} のものだけを表示する（Warning など）\n-w --watch | 新しく起きたことを表示し続ける\n--for =対象 | {v} についてのものだけを表示する` },
       set: { sum: '設定の一部を変える', args: '', subs: {
-        image: { sum: '使うイメージを変える', args: '対象 コンテナ=イメージ+', opts: `* --all | その種類のものをすべて変える\n${K_DRY}`, say: (x) => (x.args.length > 1 ? `${x.arg(0)} の使うイメージを ${x.join(x.args.slice(1))} に変える（入れ替えが始まる）` : null) },
+        image: { sum: '使うイメージを変える', args: '対象 コンテナ=イメージ+', opts: `* --all | その種類のものをすべて変える\n${K_DRY}`, say: (x) => (x.args.length > 1 ? `${x.arg(0)} の${x.args.slice(1).map((/** @type {string} */ _, /** @type {number} */ n) => { const m = /^([^=]+)=(.+)$/.exec(x.rawArg(n + 1) || ''); return m ? `${m[1] === '*' ? 'すべてのコンテナ' : `コンテナ ${x.code(m[1])}`} のイメージを ${x.code(m[2])}` : `イメージを ${x.arg(n + 1)}`; }).join(' に、')} に変える（変えると、すぐに Pod の入れ替えが始まる）` : null) },
         env: { modes: '--list', sum: '環境変数を変える', args: '対象 名前=値*', opts: `--from =元 | {v} の中身をすべて環境変数にする\n--list | 今の環境変数を表示する\n${K_DRY}` },
         resources: { sum: '使える CPU やメモリの量を変える', args: '対象', opts: `--limits =量 | 上限を {v} にする\n--requests =量 | 確保する量を {v} にする\n${K_DRY}` },
       } },
@@ -414,7 +414,7 @@
   const AWS_S3 = '* --dryrun | 実際にはせずに、することだけを表示する\n* --exclude =パターン:pattern | {v} に合うものを除く\n* --include =パターン:pattern | 除いたもののうち、{v} に合うものは含める\n--acl =ルール | 見える範囲を {v} にする（public-read で、だれでも読める）\n--storage-class =種類 | 保存の種類を {v} にする\n--sse =方式 | {v} で暗号にして保存する\n--content-type =種類 | 中身の種類を {v} とする\n--cache-control =ルール | キャッシュのルールを {v} にする\n--quiet | 表示しない\n--only-show-errors | エラーだけを表示する\n--no-progress | 進み具合を表示しない\n--no-follow-symlinks | シンボリックリンクの先をたどらない';
   const ec2 = (x, verb) => (x.has('--instance-ids') ? `仮想のマシン ${x.join([x.val('--instance-ids'), ...x.args])} を${verb}` : null);
   const s3Where = (x, i) => x.rawArg(i) === '-' ? (i ? '標準出力' : '標準入力') : `${/^s3:/.test(x.rawArg(i) || '') ? 'S3 の ' : ''}${x.arg(i)}`;
-  add('aws', { also: '--dryrun --exclude --include --profile --region', cat: 'dev', noman: true, globalAnywhere: true, sum: 'Amazon Web Services（AWS）のサーバーやファイルなどを、調べたり、作ったり、変えたりする', args: '', opts: AWS_G, subs: {
+  add('aws', { also: '--dryrun --exclude --include --profile --region --query', cat: 'dev', noman: true, globalAnywhere: true, sum: 'Amazon Web Services（AWS）のサーバーやファイルなどを、調べたり、作ったり、変えたりする', args: '', opts: AWS_G, subs: {
     configure: { sum: 'つなぐための設定（キーや地域）を決める', args: '', subs: { list: '今の設定を表示する', 'list-profiles': '設定の名前の一覧を表示する', sso: 'SSO でログインするための設定を決める' } },
     sso: { sum: 'SSO でのログインを扱う', args: '', subs: { login: 'ブラウザで SSO にログインする', logout: 'SSO からログアウトする' } },
     s3: { sum: 'S3（ファイルの置き場所）を扱う', args: '', subs: {
@@ -462,7 +462,7 @@
 
   add('terraform tofu', { also: '-target -var-file -chdir', cat: 'dev', noman: true, style: 'long', sum: '設定のファイルのとおりに、クラウドなどの環境を作る', args: '', opts: '* -chdir =場所:path | {v} に移ってから動かす', subs: {
     init: { sum: '使う部品（プロバイダーなど）を取ってきて、使えるようにする', style: 'long', args: '', opts: '* -upgrade | 部品をルールの中でいちばん新しい版にする\n* -reconfigure | 前の記録の置き場所の設定を使わずに、設定し直す\n-migrate-state | 記録を新しい置き場所に移す\n* -backend-config =設定 | 記録の置き場所の設定に {v} を加える\n-input =値{true:聞く;false:聞かない} | 足りない値を聞くかを決める\n-no-color | 色を付けない' },
-    plan: { sum: '何が変わるかを表示する（実際には変えない）', style: 'long', args: '', opts: `* -out =ファイル:path | することを {v} に保存する（apply に渡せる）\n* -destroy | すべて消すときに何が起きるかを表示する\n-detailed-exitcode | 変わるものがあれば、終了コードを 2 にする\n-generate-config-out =ファイル:path | 取り込むものの設定を {v} に作る\n${TF_VAR}` },
+    plan: { sum: '何が変わるかを表示する（実際には変えない）', style: 'long', args: '', opts: `* -out =ファイル:path | 変える内容（プラン）を {v} に保存する（apply に渡せる）\n* -destroy | すべて消すときに何が起きるかを表示する\n-detailed-exitcode | 変わるものがあれば、終了コードを 2 にする\n-generate-config-out =ファイル:path | 取り込むものの設定を {v} に作る\n${TF_VAR}` },
     apply: { sum: '設定のファイルのとおりに、環境を変える', style: 'long', args: '保存した計画:path?', opts: `* -auto-approve | 確かめずに進める\n-destroy | すべて消す\n${TF_VAR}`, say: (x) => (x.has('-destroy') ? '作ったものをすべて消す' : x.args.length ? `${x.arg(0)} に保存した計画のとおりに、確かめずに環境を変える` : `設定のファイルのとおりに、${x.has('-auto-approve') ? '確かめずに' : '確かめてから'}環境を変える`) },
     destroy: { sum: '作ったものをすべて消す', style: 'long', args: '', opts: `* -auto-approve | 確かめずに進める\n${TF_VAR}` },
     fmt: { sum: '設定のファイルの字下げなどをそろえる（ファイルを直接書き換える）', style: 'long', args: '場所:path*', opts: '* -recursive | 中のディレクトリもすべて対象にする\n* -check | 変えずに、そろっているかだけを調べる\n* -diff | 違いを表示する' },
@@ -480,7 +480,7 @@
   const HELM_DO = `${HELM_V}\n* --create-namespace | 名前空間がなければ作る\n* --wait | 動き出すまで待つ\n--wait-for-jobs | 1 回だけの作業（Job）が終わるまで待つ\n* --atomic | 失敗したら、元に戻す\n* --timeout =時間 | {v} まで待つ\n* --dry-run [=方法] | 実際には変えずに試す\n--description =文 | 説明の文を {v} にする\n-o --output =形式 | {v} の形式で表示する`;
   add('helm', { also: '-n --kube-context --dry-run -f --set', cat: 'dev', noman: true, globalAnywhere: true, sum: 'Kubernetes に、アプリをまとめて入れる', args: '', opts: HELM_G, subs: {
     install: { sum: 'アプリを入れる', given: ['アプリを {1} の名前で入れる', 'チャート {2} のアプリを、{1} の名前で入れる'], args: '名前 チャート:path?', opts: `${HELM_DO}\n-g --generate-name | 名前を自動で決める` },
-    upgrade: { sum: '入れたアプリを新しくする', args: '名前 チャート:path', opts: `* -i --install | まだ入れていなければ、入れる\n--reuse-values | 前の値を引き継ぐ\n--reset-values | 値をはじめの設定に戻す\n--force | 作り直して置き換える\n--cleanup-on-fail | 失敗したら、作ったものを消す\n--history-max =数:num | 記録を {v} 回分まで残す\n${HELM_DO}`, say: (x) => (x.args.length === 2 ? `アプリ ${x.arg(0)} をチャート ${x.arg(1)} の内容に新しくする${x.has('-i') ? '（まだなければ入れる）' : ''}` : null) },
+    upgrade: { sum: '入れたアプリを新しくする', args: '名前 チャート:path', opts: `* -i --install | まだ入れていなければ、入れる\n--reuse-values | 前の値を引き継ぐ\n--reset-values | 値をはじめの設定に戻す\n--force | 作り直して置き換える\n--cleanup-on-fail | 失敗したら、作ったものを消す\n--history-max =数:num | 記録を {v} 回分まで残す\n${HELM_DO}`, say: (x) => (x.args.length === 2 ? `${x.has('-i') ? `アプリ ${x.arg(0)} がまだなければ入れ、もうあれば新しくする` : `アプリ ${x.arg(0)} を新しくする`}（チャート（入れるものをまとめたもの） ${x.arg(1)} を使う）` : null) },
     uninstall: { sum: '入れたアプリを消す', given: ['入れたアプリ {*} を消す'], args: '名前+', opts: '--keep-history | 記録は残す\n--wait | 消え終わるまで待つ\n--dry-run | 実際には変えずに試す' },
     rollback: { sum: 'アプリを前の状態に戻す', given: ['アプリ {1} を 1 つ前の状態に戻す', 'アプリ {1} を、{2} 回目の状態に戻す'], args: '名前 回?', opts: '--wait | 動き出すまで待つ\n--timeout =時間 | {v} まで待つ\n--dry-run | 実際には変えずに試す' },
     'list ls': { sum: '入れたアプリの一覧を表示する', args: '', opts: '* -A --all-namespaces | すべての名前空間を対象にする\n-a --all | 途中や失敗のものも表示する\n-o --output =形式 | {v} の形式で表示する\n-q --short | 名前だけを表示する' },
@@ -530,15 +530,15 @@
       close: { sum: '課題を閉じる', args: '番号', opts: `-c --comment =文 | コメント {v} を付けて閉じる\n${GH_R}` },
       comment: { sum: '課題にコメントを付ける', args: '番号', opts: `-b --body =文 | 本文を {v} にする\n-F --body-file =ファイル:path | 本文を {v} から読む\n${GH_R}` },
     } },
-    run: { sum: '自動の処理（GitHub Actions）の実行を扱う', args: '', subs: {
-      list: { sum: '自動の処理の実行の一覧を表示する', args: '', opts: `* -L --limit =件数:num | {v} 件まで表示する\n* -w --workflow =名前 | {v} の処理だけを表示する\n* -b --branch =ブランチ | ブランチ {v} のものだけを表示する\n-s --status =状態 | 状態が {v} のものだけを表示する\n${GH_OUT}\n${GH_R}` },
-      view: { sum: '自動の処理の結果を表示する', args: '番号?', opts: `* --log | ログをすべて表示する\n* --log-failed | 失敗した所のログだけを表示する\n-j --job =番号 | 作業 {v} だけを表示する\n--exit-status | 失敗していたら、このコマンドも失敗にする\n${GH_WEB}\n${GH_OUT}\n${GH_R}`, say: (x) => `自動の処理${x.args.length ? ` ${x.arg(0)} ` : ''}の${x.has('--log-failed') ? '、失敗した所のログ' : x.has('--log') ? 'ログ' : '結果'}を表示する` },
-      watch: { sum: '自動の処理が終わるまで、様子を表示し続ける', args: '番号?', opts: `--exit-status | 失敗したら、このコマンドも失敗にする\n-i --interval =秒数:num | {v} 秒ごとに調べる\n${GH_R}` },
-      rerun: { sum: '自動の処理をもう 1 回動かす', args: '番号?', opts: `* --failed | 失敗した作業だけを動かす\n${GH_R}` },
-      cancel: { sum: '自動の処理を途中で止める', args: '番号?', opts: GH_R },
-      download: { sum: '自動の処理で作ったファイルを取ってくる', args: '番号?', opts: `-n --name =名前 | {v} だけを取ってくる\n-D --dir =場所:path | {v} に置く\n${GH_R}` },
+    run: { sum: 'ワークフロー（GitHub Actions のワークフロー）の実行を扱う', args: '', subs: {
+      list: { sum: 'ワークフローの実行の一覧を表示する', args: '', opts: `* -L --limit =件数:num | {v} 件まで表示する\n* -w --workflow =名前 | {v} の処理だけを表示する\n* -b --branch =ブランチ | ブランチ {v} のものだけを表示する\n-s --status =状態 | 状態が {v} のものだけを表示する\n${GH_OUT}\n${GH_R}` },
+      view: { sum: 'ワークフローの結果を表示する', args: '番号?', opts: `* --log | ログをすべて表示する\n* --log-failed | 失敗した所のログだけを表示する\n-j --job =番号 | 作業 {v} だけを表示する\n--exit-status | 失敗していたら、このコマンドも失敗にする\n${GH_WEB}\n${GH_OUT}\n${GH_R}`, say: (x) => `ワークフロー${x.args.length ? ` ${x.arg(0)} ` : ''}の${x.has('--log-failed') ? '、失敗した所のログ' : x.has('--log') ? 'ログ' : '結果'}を表示する` },
+      watch: { sum: 'ワークフローが終わるまで、様子を表示し続ける', args: '番号?', opts: `--exit-status | 失敗したら、このコマンドも失敗にする\n-i --interval =秒数:num | {v} 秒ごとに調べる\n${GH_R}` },
+      rerun: { sum: 'ワークフローをもう 1 回動かす', args: '番号?', opts: `* --failed | 失敗した作業だけを動かす\n${GH_R}` },
+      cancel: { sum: 'ワークフローを途中で止める', args: '番号?', opts: GH_R },
+      download: { sum: 'ワークフローで作ったファイルを取ってくる', args: '番号?', opts: `-n --name =名前 | {v} だけを取ってくる\n-D --dir =場所:path | {v} に置く\n${GH_R}` },
     } },
-    workflow: { sum: '自動の処理の設定を扱う', args: '', subs: { list: { sum: '設定の一覧を表示する', args: '', opts: GH_R }, run: { sum: '自動の処理を手動で始める', args: '名前?', opts: `-r --ref =ブランチ | ブランチ {v} で動かす\n-f --raw-field =名前=値 | 値 {v} を渡す\n${GH_R}` } } },
+    workflow: { sum: 'ワークフローの設定を扱う', args: '', subs: { list: { sum: '設定の一覧を表示する', args: '', opts: GH_R }, run: { sum: 'ワークフローを手動で始める', args: '名前?', opts: `-r --ref =ブランチ | ブランチ {v} で動かす\n-f --raw-field =名前=値 | 値 {v} を渡す\n${GH_R}` } } },
     release: { sum: '配る版（リリース）を扱う', args: '', subs: {
       create: { sum: '配る版を作る', given: ['配る版を、{1} のタグで作る'], args: 'タグ? ファイル:path*', opts: `* -t --title =題 | 題を {v} にする\n* -n --notes =文 | 説明を {v} にする\n* --generate-notes | 説明を自動で作る\n-F --notes-file =ファイル:path | 説明を {v} から読む\n-d --draft | 下書きとして作る\n-p --prerelease | 試しの版とする\n--target =ブランチ | {v} から作る\n${GH_R}` },
       list: { sum: '配る版の一覧を表示する', args: '', opts: GH_R },

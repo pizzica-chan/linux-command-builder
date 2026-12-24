@@ -88,7 +88,7 @@
   });
 
   add('mysqldump', {
-    also: '-T -F --delete-source-logs --xml -d -t --single-transaction',
+    also: '-T -F --delete-source-logs --xml --single-transaction',
     modes: '--print-defaults',
     cat: 'db',
     sum: 'MySQL のデータを、元に戻すための SQL として書き出す',
@@ -240,7 +240,7 @@
     'config rewrite': '今の設定を、設定ファイルに書き込む',
     'config resetstat': '数えた回数などを 0 に戻す',
     'client list': 'つないでいる相手の一覧を表示する',
-    'slowlog get': '時間のかかった命令の記録を表示する',
+    'slowlog get': '時間のかかった命令の記録を、新しい順に表示する',
     'slowlog len': '時間のかかった命令の記録の数を表示する',
     'slowlog reset': '時間のかかった命令の記録を消す',
     'memory usage': 'キー {1} が使っているメモリの量を表示する',
@@ -268,6 +268,8 @@
       const nx = opt.includes('NX') ? '（まだキーがないときだけ）' : opt.includes('XX') ? '（もうキーがあるときだけ）' : '';
       return `キー ${rest[0]} に ${rest[1]} を入れ${ex || 'る'}${nx}`;
     }
+    if (key === 'info' && rest.length) return `サーバーの情報のうち、${x.join(rest)} の部分を表示する`;
+    if (key === 'slowlog get' && rest.length === 1) return `時間のかかった命令の記録を、新しい順に ${rest[0]} 件まで表示する`;
     const said = text.replace(/\{(.)\}/g, (/** @type {string} */ _, /** @type {string} */ k) => (k === '*' ? x.join(rest) : k === '+' ? x.join(rest.slice(1)) : rest[+k - 1]));
     return !known && rest.length > need ? `${said}（付けた指定は ${x.join(rest.slice(need))}）` : said;
   };
@@ -478,7 +480,7 @@
   });
   add('createdb', { cat: 'db', sum: 'PostgreSQL のデータベースを作る', given: ['PostgreSQL にデータベース {1} を作る'], args: 'データベース? 説明?', opts: `${PG_CONNECT}\n* -O --owner =ユーザー | 持ち主を {v} にする\n* -E --encoding =文字コード | 文字コードを {v} にする\n* -T --template =データベース | {v} を元にして作る\n-l --locale =ロケール | 言語と地域の設定を {v} にする\n-e --echo | サーバーに送る文も表示する\n-V --version | 版を表示する` });
   add('dropdb', { cat: 'db', sum: 'PostgreSQL のデータベースを中のデータごと消す', given: ['PostgreSQL のデータベース {1} を中のデータごと消す'], args: 'データベース', opts: `${PG_CONNECT}\n* --if-exists | なくてもエラーにしない\n* -i --interactive | 消す前に確認する\n* -f --force | 使っている人のつながりを切って消す\n-e --echo | サーバーに送る文も表示する\n-V --version | 版を表示する` });
-  add('pg_isready', { cat: 'db', sum: 'PostgreSQL が接続を受け付けているかを調べる', args: '', opts: '* -h --host =ホスト | サーバー {v} を調べる\n* -p --port =ポート:num | ポート {v} を調べる\n-d --dbname =データベース | データベース {v} を指定する\n-U --username =ユーザー | ユーザー {v} を指定する\n-t --timeout =秒数:num | {v} 秒まで待つ（指定しないと 3 秒）\n-q --quiet | 結果を表示せず、終了コードだけで返す\n-V --version | 版を表示する' });
+  add('pg_isready', { say: (x) => `${x.has('-h') ? `サーバー ${x.val('-h')} の` : ''}${x.has('-p') ? `ポート ${x.val('-p')} の` : ''} PostgreSQL が、接続を受け付けているかを調べる`.trim(), cat: 'db', sum: 'PostgreSQL が接続を受け付けているかを調べる', args: '', opts: '* -h --host =ホスト | サーバー {v} を調べる\n* -p --port =ポート:num | ポート {v} を調べる\n-d --dbname =データベース | データベース {v} を指定する\n-U --username =ユーザー | ユーザー {v} を指定する\n-t --timeout =秒数:num | {v} 秒まで待つ（指定しないと 3 秒）\n-q --quiet | 結果を表示せず、終了コードだけで返す\n-V --version | 版を表示する' });
 
   // ---------- SQLite ----------
 
@@ -515,6 +517,8 @@
     say: (x) => {
       const file = x.arg(0) ? `SQLite のファイル ${x.arg(0)}` : 'SQLite の、メモリの上だけの一時的なデータベース';
       const dot = LITE_DOT.find(([re]) => re.test(x.rawArg(1) || ''));
+      const save = /^\.backup\s+(?:main\s+)?(\S+)$/.exec(x.rawArg(1) || '');
+      if (save) return `${file} のバックアップを、${x.code(save[1].replace(/^['"]|['"]$/g, ''))} に書き出す`;
       if (dot) return `${file} の${dot[1]}`;
       if (x.args.length > 1) return `${file} で ${x.join(x.args.slice(1))} を実行する`;
       if (x.stdin) return `${x.input}受け取った SQL を ${file} で実行する`;

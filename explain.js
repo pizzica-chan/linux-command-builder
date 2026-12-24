@@ -420,7 +420,7 @@
       if (r.op === '>&' && /^[12]$/.test(r.target.value)) now[fd] = now[r.target.value];
       else if (/&/.test(r.op)) { now[1] = r; now[2] = r; } else now[fd] = r;
     }
-    const where = (/** @type {any} */ x) => (x === 'out' ? '、画面などの元の行き先に出す' : x === 'err' ? '標準エラー出力に出す' : x.target.value === '/dev/null' ? '捨てる' : `${C(x.target.text)} に${/>>/.test(x.op) ? '書き足す' : '書き込む（中身は置き換わる）'}`);
+    const where = (/** @type {any} */ x) => (x === 'out' ? '、画面などの元の行き先に出す' : x === 'err' ? '標準エラー出力に出す' : x.target.value === '/dev/null' ? '捨てる' : `${C(x.target.text)} に${/>>/.test(x.op) ? '書き足す' : '書き込む（元の中身は消える）'}`);
     const left = list.filter((r) => !(r.op === '>&' && /^[12]$/.test(r.target.value)) && now[1] !== r && now[2] !== r && r.target.value !== '/dev/null');
     const out = left.map((r) => `${C(r.target.text)} は${/>>/.test(r.op) ? '、なければ作られるだけになる' : '空になるだけで、何も書き込まれない'}`);
     if (now[1] === now[2]) out.push(`出力とエラーは${typeof now[1] === 'string' ? '、どちらも' : ''}${where(now[1])}`);
@@ -463,7 +463,7 @@
       if (sent(r) && fd <= 2) { if (fd === 1) toFile = r; out.push(`${r.op[0] === '&' ? '出力とエラーは' : fd === 1 ? '出力は' : 'エラーは'} ${t} に渡す`); continue; }
       if (r.op === '&>' || r.op === '&>>' || (r.op === '>&' && !/^[\d-]+$/.test(r.target.value))) out.push(nul ? '出力とエラーは捨てる' : `出力とエラーは ${t} に${r.op === '&>>' ? '書き足す' : '書き込む'}`);
       else if (/^>/.test(r.op) && r.op !== '>&') {
-        if (fd === 1) { toFile = r; out.push(nul ? '出力は捨てる' : `出力は ${t} に${r.op === '>>' ? '書き足す' : '書き込む（中身は置き換わる）'}`); } else if (fd === 2) out.push(nul ? 'エラーは表示しない' : `エラーは ${t} に${r.op === '>>' ? '書き足す' : '書き込む'}`);
+        if (fd === 1) { toFile = r; out.push(nul ? '出力は捨てる' : `出力は ${t} に${r.op === '>>' ? '書き足す' : '書き込む（元の中身は消える）'}`); } else if (fd === 2) out.push(nul ? 'エラーは表示しない' : `エラーは ${t} に${r.op === '>>' ? '書き足す' : '書き込む'}`);
       }
     }
     // echo … >&2 のように、ほかの出し先に向けたもの
@@ -472,7 +472,7 @@
     if (errToOut) {
       const order = node.redirs.findIndex((r) => r.op === '>&' && r.fd === 2);
       const f = toFile ? node.redirs.indexOf(toFile) : -1;
-      out.push(f >= 0 && f < order ? 'エラーも同じ所に出す' : f > order ? 'エラーは、ファイルではなく、画面などの元の行き先に出す' : 'エラーも出力と一緒にする');
+      out.push(f >= 0 && f < order ? (/^(?:>\(|\/dev\/)/.test(toFile && toFile.target ? toFile.target.text : '') ? 'エラーも同じ所に出す' : 'エラーも同じファイルに書き込む') : f > order ? 'エラーは、ファイルではなく、画面などの元の行き先に出す' : 'エラーも出力と一緒にする');
     }
     return out.concat(closed);
   }
@@ -611,6 +611,8 @@
       nested: info.nested.length > 0,
       sub: info.sub,
       num: info.num,
+      // 値の説明（辞書の値の種類ごと）。変数を含むときは空
+      kind: (/** @type {string} */ k, /** @type {any} */ v) => { const r = v.dynamic ? null : V.explainValue(k, v.value); return (r && r.note) || ''; },
       signalText,
       numUnit: info.numUnit || '行',
       signal: info.signalWord ? `${C(info.signalWord.text.slice(1))} のシグナル` : info.signal ? signalText(info.signal) : find(['--signal']).length && find(['--signal'])[0].value ? signalText(find(['--signal'])[0].value) : '',
@@ -707,7 +709,7 @@
   function withArg(sum, role, arg) {
     if (sum.startsWith(role) && /^[をのにがからでへ]/.test(sum.slice(role.length))) return `${role} ${arg} ${sum.slice(role.length)}`;
     if (role === 'サービス') return /^(?:コンテナ|イメージ)/.test(sum) ? `サービス ${arg} の${sum}` : /^(?:使っている|止めた|止まっている)/.test(sum) ? `サービス ${arg} の、${sum}` : '';
-    const noun = /^(?:名前|今の名前|番号|変数)$/.test(role) ? /^(?:自動の処理|(?:作る|使う)環境|つなぐ先|(?!自動の処理)[ァ-ヶー一-龠]+)(?=[をのにが])/.exec(sum) : /^(?:デバイス|機器)$/.test(role) ? /^(?:ディスク|ファイルシステム)(?=[をのに])/.exec(sum) : null;
+    const noun = /^(?:名前|今の名前|番号|変数)$/.test(role) ? /^(?:ワークフロー|(?:作る|使う)環境|つなぐ先|(?!ワークフロー)[ァ-ヶー一-龠]+)(?=[をのにが])/.exec(sum) : /^(?:デバイス|機器)$/.test(role) ? /^(?:ディスク|ファイルシステム)(?=[をのに])/.exec(sum) : null;
     if (!noun) return '';
     const rest = sum.slice(noun[0].length);
     return rest === 'を切り替える' ? `${noun[0]}を ${arg} に切り替える` : `${noun[0]} ${arg} ${rest}`;
@@ -730,7 +732,8 @@
     const level = root.CommandEffect.of({ info, node, prev: null });
     if (level && level.level === 'change') return '';
     if (INSTEAD.test(hit.opt.desc) && !TRIAL.test(hit.opt.desc)) return `${optText(hit)}${info.operands.length ? `（対象は ${join(info.operands.map((o) => shown(o.word)))}）` : ''}`;
-    return `${main}とどうなるかを、実際にはせずに調べる`;
+    // 先に「実際にはせずに」と書く。文が 2 つ以上のときは、どこまでが試すことかが分かるように並べる
+    return /。/.test(main) ? `実際にはせずに、次のことをするとどうなるかを調べる: ${main}` : `実際にはせずに、${main}とどうなるかを調べる`;
   }
   // 要約の文に、オプションで変わることを書き足す。辞書の also に並べたもの（say のないコマンドと、say が文を作らなかったときは、よく使うもの）だけ
   /** @param {CommandInfo} info @param {ShellSimple} node @param {any} env */
@@ -749,11 +752,11 @@
     const seen = new Set();
     // 結果を書き込むファイル。書き込むことは、よく使うものでなくても書き足す
     const wrote = info.opts.filter((o) => o.opt && o.opt.arg && o.value && !/^(?:-|\/dev\/(?:null|stdout|stderr|tty))$/.test(o.value) && !main.includes(o) && /\{v\} に(?:も)?書(?:き込む|き足す|き出す|く)/.test(o.opt.desc) && !['に', 'を作る'].some((t) => text.includes(`${valueInfo(o).text} ${t}`)));
-    const fits = info.opts.filter((o) => o.opt && !main.includes(o) && !seen.has(o.key) && seen.add(o.key) && (keys.includes(o.key) || auto && !MINOR.test(o.opt.desc) && use.optList.includes(o.opt)));
+    const fits = info.opts.filter((o) => o.opt && !main.includes(o) && !seen.has(`${o.key} ${o.value || ''}`) && seen.add(`${o.key} ${o.value || ''}`) && (keys.includes(o.key) || auto && !MINOR.test(o.opt.desc) && use.optList.includes(o.opt)));
     const known = fits.filter((o) => keys.includes(o.key) || o.opt.common);
     // よく使うものがひとつもないときは、ほかのオプションを 2 つまで書く
     const more = (known.length || main.length ? known : fits.slice(0, 2))
-      .filter((o) => !wrote.includes(o) && (!o.opt.arg || o.opt.arg.optional || o.value !== null && !text.includes(valueInfo(o).text))).slice(0, 4).concat(wrote).map((o) => optText(o).replace(/（[^（）]*）$/, '')).filter((t) => t && !/^\u0001[^\u0002]*\u0002$/.test(t));
+      .filter((o) => !wrote.includes(o) && (!o.opt.arg || o.opt.arg.optional || o.value !== null && !text.includes(valueInfo(o).text))).slice(0, 4).concat(wrote).map((o) => optText(o).replace(/（[^（）]*）$/, '').replace(/^（[^（）]*）/, '')).filter((t) => t && !/^\u0001[^\u0002]*\u0002$/.test(t));
     if (!more.length) return text;
     return /）$/.test(text) ? `${text.slice(0, -1)}。${more.join('。')}）` : `${text}（${more.join('。')}）`;
   }
@@ -876,7 +879,8 @@
     // 「種類が普通のファイルのもの」は、いちばん後ろの名詞にする
     const kind = all.map((c) => (/^種類が ?(普通のファイル|ディレクトリ|シンボリックリンク)（/.exec(c) || [])[1]);
     const k = kind.findIndex(Boolean);
-    const noun = k < 0 ? 'もの' : kind[k];
+    // ディレクトリやリンクと並べないので、要約では「普通の」を付けない
+    const noun = k < 0 ? 'もの' : kind[k].replace('普通の', '');
     // -type を書いたときは、-empty がどちらを指すかが決まる
     const isEmpty = (/** @type {string} */ c) => noun !== 'もの' && c === '空のファイルか、空のディレクトリ';
     const rest = all.filter((_, n) => n !== k);

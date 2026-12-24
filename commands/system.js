@@ -53,7 +53,9 @@
       const sort = !x.has('--sort') ? '' : LONG ? `、動いている時間の${by[1] === '-' ? '長い' : '短い'}順に` : by && SORT[by[2]] ? `、${SORT[by[2]]}の${by[1] === '-' ? '大きい' : '小さい'}順に` : `、${x.val('--sort')} の順に`;
       const who = x.has('-p') ? `番号が ${x.val('-p')} のプロセスの情報` : x.has('-u') ? `ユーザー ${x.val('-u')} のプロセスの一覧` : x.has('-C') ? `名前が ${x.val('-C')} のプロセスの一覧` : x.has('--ppid') ? `番号が ${x.val('--ppid')} のプロセスから作られたプロセスの一覧` : `動いている${all ? 'すべての' : ''}プロセスの一覧`;
       const thread = x.has('-L', '-T') ? '、スレッドごとに' : '';
-      const how = x.has('u') ? '、CPU やメモリの使用率付きで' : x.has('-f', '-F') ? '、詳しい情報付きで' : x.has('-o') ? `、${x.val('-o')} の項目で` : '';
+      const COL = { pid: '番号（PID）', ppid: '親の番号（PPID）', pgid: 'プロセスグループの番号', sid: 'セッションの番号', user: 'ユーザー', uid: 'ユーザーの番号', group: 'グループ', '%cpu': 'CPU の使用率', pcpu: 'CPU の使用率', '%mem': 'メモリの使用率', pmem: 'メモリの使用率', rss: '使っているメモリの量', vsz: '仮想メモリの量', etime: '動いている時間', etimes: '動いている秒数', time: '使った CPU の時間', lstart: '始めた日時', start: '始めた時刻', stat: '状態', state: '状態', s: '状態', tty: '端末', tt: '端末', ni: 'nice 値', nice: 'nice 値', pri: '優先度', nlwp: 'スレッドの数', lwp: 'スレッドの番号', tid: 'スレッドの番号', psr: '動いている CPU の番号', cmd: 'コマンド', args: 'コマンド', command: 'コマンド', comm: 'コマンドの名前', wchan: '待っているカーネルの処理' };
+      const cols = x.vals('-o').length ? x.opts('-o').flatMap((/** @type {any} */ o) => (o.value.dynamic ? [''] : String(o.value.value).split(/[\s,]+/).map((c) => COL[c.replace(/(?::\d+)?=.*$|:\d+$/, '').toLowerCase()] || ''))) : [];
+      const how = x.has('u') ? '、CPU やメモリの使用率付きで' : x.has('-f', '-F') ? '、詳しい情報付きで' : x.has('-o') ? (cols.length && cols.every(Boolean) ? `、${cols.join('、')}の項目で` : `、${x.val('-o')} の項目で`) : '';
       return `${who}を${thread}${how}${sort}表示する`;
     },
   });
@@ -92,9 +94,9 @@
     sum: '名前などの条件に合うプロセスの番号を表示する',
     args: 'パターン:pattern?',
     opts: `
-      * -f --full | 名前だけでなく、引数まで含めた全体を調べる
+      * -f --full | 名前だけでなく、コマンドライン（引数も含む）の全体を調べる
       * -l --list-name | プロセスの名前も表示する
-      * -a --list-full | 引数まで含めた全体も表示する
+      * -a --list-full | 番号に加えて、コマンドライン（引数も含む）も表示する
       * -u --euid =ユーザー | ユーザー {v} のプロセスだけを対象にする
       -c --count | 合ったプロセスの数を表示する
       -n --newest | いちばん新しいものだけを選ぶ
@@ -120,12 +122,13 @@
     --cgroup =名前 | cgroup の名前が {v} のものを選ぶ
     `,
     say: (x) => {
-      const where = x.has('-f') ? '引数まで含めた全体' : '名前';
+      const where = x.has('-f') ? 'コマンドライン（引数も含む）' : '名前';
+      const hit = /^[\w ./-]+$/.test(x.rawArg(0) || '') && !/\./.test(x.rawArg(0) || '') && !x.has('-x');
       const user = x.has('-u') ? `ユーザー ${x.val('-u')} の` : '';
-      const who = x.args.length ? `${user ? `${user}、` : ''}${where}が ${x.arg(0)} に合${x.has('-v') ? 'わない' : 'う'}プロセス` : user ? `${user}プロセス` : '';
+      const who = x.args.length ? `${user ? `${user}、` : ''}${hit ? `${where}に ${x.arg(0)} を含${x.has('-v') ? 'まない' : 'む'}` : `${where}が ${x.arg(0)} に合${x.has('-v') ? 'わない' : 'う'}`}プロセス` : user ? `${user}プロセス` : '';
       if (!who) return null;
       const one = x.has('-n') ? 'のうち、いちばん新しいもの' : x.has('-o') ? 'のうち、いちばん古いもの' : '';
-      return `${who}${one}の${x.has('-c') ? '数' : x.has('-a') ? '番号と、引数まで含めた全体' : x.has('-l') ? '番号と名前' : '番号'}を表示する`;
+      return `${who}${one}の${x.has('-c') ? '数' : x.has('-a') ? '番号とコマンドライン' : x.has('-l') ? '番号と名前' : '番号'}を表示する`;
     },
   });
   add('pstree', {
@@ -156,7 +159,7 @@
     args: 'パターン:pattern?',
     signal: true,
     opts: `
-      * -f --full | 名前だけでなく、引数まで含めた全体を調べる
+      * -f --full | 名前だけでなく、コマンドライン（引数も含む）の全体を調べる
       * -u --euid =ユーザー | ユーザー {v} のプロセスだけを対象にする
       * -x --exact | 名前全体が合うものだけを選ぶ
       --signal =シグナル:signal | {v} のシグナルを送る
@@ -182,7 +185,7 @@
     --cgroup =名前 | cgroup の名前が {v} のものを選ぶ
     -H --require-handler | そのシグナルを自分で受け取るプロセスだけを選ぶ
     `,
-    say: (x) => `${x.has('-f') ? '引数まで含めた全体' : '名前'}が ${x.arg(0) || '条件'} に合うプロセスに、${x.signal || '終了を求めるシグナル（TERM）'}を送る`,
+    say: (x) => `${x.has('-f') ? 'コマンドライン（引数も含む）' : '名前'}${/^[\w /-]+$/.test(x.rawArg(0) || '') && !x.has('-x') ? `に ${x.arg(0)} を含む` : `が ${x.arg(0) || '条件'} に合う`}プロセスに、${x.signal || '終了を求めるシグナル（TERM）'}を送る`,
   });
   add('kill', {
     cat: 'process',
@@ -587,17 +590,26 @@
     say: (x) => {
       const parts = [];
       const boot = x.raw('-b');
+      const PRI = [['emerg', 'システムが使えない'], ['alert', 'すぐに対応が要る'], ['crit', '重大な問題'], ['err', 'エラー'], ['warning', '警告'], ['notice', '知らせ'], ['info', '情報'], ['debug', 'デバッグ']];
+      const level = (PRI.find(([k], n) => k === x.raw('-p') || String(n) === x.raw('-p')) || [])[1];
+      // today や "1 hour ago" は、日本語にする
+      const when = (/** @type {string} */ k) => {
+        const v = x.raw(k);
+        const ago = /^(\d+) ?(s|sec|seconds?|m|min|minutes?|h|hours?|d|days?|w|weeks?) ago$/.exec(v) || /^-(\d+) ?(s|sec|seconds?|m|min|minutes?|h|hours?|d|days?|w|weeks?)$/.exec(v);
+        const said = { today: '今日の 0 時', yesterday: '昨日の 0 時', now: '今' }[v] || ago && `${ago[1]} ${{ s: '秒', m: '分', h: '時間', d: '日', w: '週間' }[ago[2][0]]}前`;
+        return said ? `${said}（${x.code(v)}）` : x.val(k);
+      };
       if (x.has('-b')) parts.push(/^-\d+$/.test(boot) ? `${boot.slice(1)} つ前に起動してから、次に止まるまでの` : boot && boot !== '0' ? `起動 ${x.val('-b')} のときの` : '今回起動してからの');
       if (x.has('-u')) parts.push(`サービス ${x.val('-u')} の`);
       if (x.has('-k')) parts.push('カーネルの');
-      if (x.has('-p')) parts.push(`重要度が ${x.code(x.raw('-p') || '')} 以上の`);
-      if (x.has('-S')) parts.push(`${x.val('-S')} から${x.has('-U') ? '' : 'あと'}の`);
-      if (x.has('-U')) parts.push(`${x.val('-U')} までの`);
+      if (x.has('-p')) parts.push(level ? `重要度が ${x.code(x.raw('-p'))}（${level}）${/^(?:0|emerg)$/.test(x.raw('-p')) ? '' : 'か、それより重い'}` : `重要度が ${x.code(x.raw('-p') || '')} の`);
+      if (x.has('-S')) parts.push(`${when('-S')} から${x.has('-U') ? '' : 'あと'}の`);
+      if (x.has('-U')) parts.push(`${when('-U')} までの`);
       if (x.has('--disk-usage')) return 'ログが使っているディスクの量を表示する';
       if (x.has('--vacuum-size', '--vacuum-time', '--vacuum-files')) return `${x.has('--rotate') ? '今のログのファイルを閉じて新しいものに切り替えてから、' : ''}古いログを消す（${[x.val('--vacuum-time') && `${x.val('--vacuum-time')} より古いもの`, x.val('--vacuum-size') && `${x.val('--vacuum-size')} より小さくなるまで`, x.val('--vacuum-files') && `ファイルが ${x.val('--vacuum-files')} 個になるまで`].filter(Boolean).join('、')}）`;
       for (const [k, text] of [['--rotate', '今のログのファイルを閉じて、新しいファイルに切り替える'], ['--flush', 'メモリの上（/run）にためているログを、ディスク（/var）に移す'], ['--sync', 'まだ書いていないログを、ディスクに書き終える'], ['--relinquish-var', 'これからのログを、ディスク（/var）ではなくメモリの上（/run）に書くようにする'], ['--smart-relinquish-var', '/var が別のファイルシステムなら、これからのログをメモリの上（/run）に書くようにする'], ['--header', 'ログのファイルの情報を表示する'], ['--verify', 'ログのファイルが壊れていないかを調べる'], ['-N', 'ログで使われている項目の名前の一覧を表示する']]) if (x.has(k)) return text;
       if (x.has('-F')) return `ログの項目 ${x.val('-F')} に入っている値の一覧を表示する`;
-      return `systemd が集めた${x.has('-b') ? '、' : ''}${parts.join('、')}ログを${x.has('-n') && x.raw('-n') ? `、最後の ${x.raw('-n')} 行だけ` : ''}${x.has('-r') ? '新しい順に' : ''}表示する${x.has('-f') ? '。そのあとも、新しく出たログを表示し続ける（Ctrl+C で終わる）' : ''}`;
+      return `systemd が集めたログ${parts.length ? `のうち、${parts.join('、')}もの` : ''}を${x.has('-n') && x.raw('-n') ? `、最後の ${x.raw('-n')} 行だけ` : ''}${x.has('-r') ? '新しい順に' : ''}表示する${x.has('-f') ? '。そのあとも、新しく出たログを表示し続ける（Ctrl+C で終わる）' : ''}`;
     },
   });
   add('service', { cat: 'service', sum: 'サービスを、起動、停止、再起動したり、状態を調べたりする（systemd より前からある書き方）', args: 'サービス 操作 その他*', opts: '* --status-all | すべてのサービスの状態を表示する', say: (x) => ({ start: `サービス ${x.arg(0)} を起動する`, stop: `サービス ${x.arg(0)} を停止する`, restart: `サービス ${x.arg(0)} を起動し直す`, status: `サービス ${x.arg(0)} の今の状態を表示する`, reload: `サービス ${x.arg(0)} に設定を読み直させる` }[x.rawArg(1)] || null) });
@@ -954,7 +966,7 @@
     --error-on =種類 | {v} の問題があれば、失敗にする（any など）
   `;
   const APT_SUBS = {
-    update: 'パッケージの一覧を新しいものにする（パッケージそのものは新しくしない）',
+    update: '入れられるパッケージの一覧を、最新のものに取り直す（入っているパッケージは新しくしない）',
     upgrade: '入っているパッケージを、すべて新しくする（今あるパッケージは消さない）',
     install: { sum: 'パッケージを入れる（もう入っていれば新しくする）', args: PKG },
     remove: { sum: 'パッケージを消す（設定ファイルは残す）', args: PKG, say: (x) => (x.has('--purge') ? `${x.args.length ? `パッケージ ${x.join(x.args)} ` : 'パッケージ'}を、設定ファイルも含めて消す` : null) },
