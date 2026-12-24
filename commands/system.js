@@ -377,7 +377,7 @@
   add('fg', { cat: 'process', builtin: true, sum: 'ジョブ（裏で動いているコマンドや、止めているコマンド）を、手前（端末で操作できる状態）で動かす', args: 'ジョブ?', given: ['ジョブ {1} を、手前（端末で操作できる状態）で動かす'], opts: '' });
   add('bg', { cat: 'process', builtin: true, sum: '止めているジョブ（コマンド）を、裏で動かし続ける', given: ['止めているジョブ {*} を、裏で動かし続ける'], args: 'ジョブ*', opts: '' });
   add('disown', { cat: 'process', builtin: true, sum: 'ジョブ（裏で動いているコマンド）をシェルの管理から外す（シェルを終えても終わらないようにする）', args: 'ジョブ*', opts: '* -h | 管理から外さず、シェルが終わるときに SIGHUP を送らないようにする\n-a | すべてに対して行う\n-r | 動いているものだけに絞る' });
-  add('wait', { cat: 'process', builtin: true, sum: 'ジョブ（裏で動いているコマンド）が終わるまで待つ', args: 'ジョブか番号*', opts: '-n | どれか 1 つが終わるまで待つ', say: (x) => (x.has('-n') ? `${x.args.length ? `${x.join(x.args)} のうち、` : '裏で動いているもののうち、'}どれか 1 つが終わるまで待つ` : x.args.length ? `${x.args.length === 1 && x.texts[0].text.replace(/"/g, '') === '$!' ? '最後に裏で動かしたもの' : `裏で動いている ${x.join(x.args)} `}が終わるまで待つ` : '裏で動いているものがすべて終わるまで待つ') });
+  add('wait', { cat: 'process', builtin: true, sum: 'ジョブ（裏で動いているコマンド）が終わるまで待つ', args: 'ジョブか番号*', opts: '-n | どれか 1 つが終わるまで待つ', say: (x) => (x.has('-n') ? `${x.args.length ? `${x.join(x.args)} のうち、` : '裏で動いているジョブのうち、'}どれか 1 つが終わるまで待つ` : x.args.length ? `${x.args.length === 1 && x.texts[0].text.replace(/"/g, '') === '$!' ? '最後に裏で動かしたコマンド' : `裏で動いているジョブ ${x.join(x.args)} `}が終わるまで待つ` : '裏で動いているジョブ（コマンド）が、すべて終わるまで待つ') });
   add('sleep', { cat: 'process', sum: '決まった時間だけ待つ', args: '時間:duration+', opts: '', say: (x) => `${x.args.map((_, k) => DURATION(x, x.rawArg(k), x.arg(k))).join('と ')}待つ` });
 
   // ---------- サービスと予定 ----------
@@ -630,7 +630,7 @@
   });
   add('reboot', { cat: 'service', sum: 'マシンを再起動する', args: '', opts: '-f --force | サービスを順に止めずに、すぐに再起動する\n-p --poweroff | 再起動ではなく、電源を切る\n--halt | 再起動ではなく、マシンを止める' });
   add('poweroff', { cat: 'service', sum: 'マシンの電源を切る', args: '', opts: '-f --force | サービスを順に止めずに、すぐに電源を切る\n--reboot | 電源を切る代わりに、再起動する\n--halt | 電源は切らずに、マシンを止める' });
-  add('halt', { cat: 'service', sum: 'OS を止める（電源は切らず、入ったままにする）', args: '', opts: '-f --force | サービスを順に止めずに、すぐに止める\n-p --poweroff | 電源も切る\n--reboot | 再起動する' });
+  add('halt', { say: (x) => (x.has('-p') ? 'OS を止めて、マシンの電源も切る' : x.has('--reboot') ? 'マシンを再起動する' : null), cat: 'service', sum: 'OS を止める（電源は切らず、入ったままにする）', args: '', opts: '-f --force | サービスを順に止めずに、すぐに止める\n-p --poweroff | 電源も切る\n--reboot | 再起動する' });
   add('crontab', {
     cat: 'service',
     sum: '決まった日時に動かすコマンドの予定（cron）を登録する',
