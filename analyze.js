@@ -212,6 +212,15 @@
         if (style === 'ps' && readPsWord(ctx, spec, w)) continue;
         const before = info.opts.length;
         readOption(ctx, spec, w, style);
+        // zip の -x '*.log' '*.tmp' のように、次のオプションか @ まで、値をいくつでも並べるもの
+        const many = info.opts.length > before && info.opts[info.opts.length - 1];
+        if (many && many.opt.arg && many.opt.arg.kind === 'patterns' && many.value !== null && !many.missing && info.operands.length) {
+          while (ctx.i < words.length && !/^(?:-.|@$)/.test(words[ctx.i].value)) {
+            const w2 = words[ctx.i++];
+            setValue(push(info, makeOpt(spec, many.opt, many.key, w2.start, w2.end, w2)), w2.value, w2.text, w2.start, w2.end, w2, false);
+          }
+          if (words[ctx.i] && words[ctx.i].value === '@') addOperand(ctx, words[ctx.i++], { fixedRole: '並べたものの終わり' });
+        }
         // jq の --arg 名前 値 のように、値を 2 つ取るもの
         if (spec.pairAfter && words[ctx.i] && info.opts.slice(before).some((o) => spec.pairAfter.includes(o.key) && o.value !== null)) addOperand(ctx, words[ctx.i++], { fixedRole: '変数に入れる値' });
         // java -jar a.jar のあとのように、ここから先はすべて引数になるもの
@@ -363,6 +372,8 @@
       }
     }
 
+    // kill -9 -1 のように、シグナルを決めたあとの -1 は、相手（1 なら、すべてのプロセス）
+    if (spec.name === 'kill' && /^-\d+$/.test(v) && (info.signal || info.signalWord || info.opts.some((o) => /^-(?:s|-signal|n)$/.test(o.key)))) { addOperand(ctx, w); return; }
     // -9 や -20 のような数
     if (/^-\d+$/.test(v) && !spec.optMap.has(v.slice(0, 2))) {
       if (spec.num) {
@@ -494,6 +505,11 @@
           info.items.push({ type: 'execend', start: end.start, end: end.end, word: end, batch: o.batch });
         } else o.noEnd = true;
       } else takeNext(ctx, o);
+      // -fprintf は、ファイルのあとに形も書く
+      if (v === '-fprintf') {
+        const form = words[ctx.i];
+        if (form) { ctx.i++; o.form = form; o.end = form.end; } else o.missing = true;
+      }
     }
   }
 

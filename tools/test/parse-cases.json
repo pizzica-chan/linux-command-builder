@@ -156,7 +156,15 @@
 "for do in a; do :; done",
 "echo done",
 "find . \\( -name a -o -name b \\)",
-"find . ! -name a"
+"find . ! -name a",
+"[[ -o pipefail ]]",
+"[[ a < b && ! ( -f x || $y =~ ^a(b|c)$ ) ]]",
+"[[ \"-f\" == x ]]",
+"for ((;;)) { :; }",
+"for x in a b; { :; }",
+"f() [[ a ]]",
+"f() if a; then b; fi",
+"coproc ls"
 ],
 "invalid": [
 "ls |",
@@ -215,7 +223,19 @@
 "a || || b",
 "echo a)b",
 "((1",
-"echo <(ls"
+"echo <(ls",
+"[[ x == ]]",
+"[[ $x == a && ]]",
+"[[ a b ]]",
+"[[ -f ]]",
+"[[ a b c ]]",
+"[[ ( a ]]",
+"[[ a ) ]]",
+"for ((a;b)); do :; done",
+"for ((a;b;c;d)); do :; done",
+"f() echo hi",
+"function f ls",
+"coproc"
 ],
 "words": [
 "a b  c",

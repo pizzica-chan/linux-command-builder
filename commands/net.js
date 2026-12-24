@@ -27,6 +27,7 @@
       -A --user-agent =名前 | 自分のソフトの名前を {v} と伝える
       -b --cookie =クッキー | クッキー {v} を送る（= がなければ、ファイルから読む）
       -c --cookie-jar =ファイル:path | 受け取ったクッキーを {v} に書き込む
+      -D --dump-header =ファイル:path | 受け取ったヘッダーを {v} に書き込む
       -e --referer =URL | 前に見ていたページを {v} と伝える
       -x --proxy =プロキシ | プロキシ {v} を通す
       -m --max-time =秒数:num | 全体で {v} 秒を過ぎたらやめる
@@ -65,11 +66,12 @@
       const m = x.val('-X');
       const send = x.has('-d', '--data-raw', '--data-binary', '--data-urlencode', '--json', '-F', '-T');
       const show = /^%\{http_code\}(?:\\n)?$/.test(x.raw('-w')) ? '。HTTP の状態コード（200 など）を表示する' : x.val('-w') ? `。終わったあとに ${x.val('-w')} の形で情報を表示する` : '';
+      const head = !x.has('-D') ? '' : x.raw('-D') === '-' ? '。受け取ったヘッダーは、標準出力に出す' : x.raw('-D') === '/dev/null' ? '' : `。受け取ったヘッダーは ${x.val('-D')} に書き込む`;
       const none = x.raw('-o') === '/dev/null';
       const to = none ? '捨てる' : x.val('-o') ? `${x.val('-o')} に保存する` : x.has('-O') ? 'URL と同じ名前のファイルに保存する' : '';
       if (x.has('-I')) return `${url} のヘッダーだけを取ってくる`;
-      if (send && !x.has('-G')) return `${url} にデータを送る${m ? `（${m}）` : ''}${to ? `。応答は ${to}` : ''}${show}`;
-      return `${url} ${m && x.raw('-X') !== 'GET' ? `に ${m} の要求を送る` : 'の中身を取ってくる'}${to ? `。結果は ${to}` : ''}${show}`.replace(/は 捨てる/, 'は捨てる');
+      if (send && !x.has('-G')) return `${url} にデータを送る${m ? `（${m}）` : ''}${to ? `。応答は ${to}` : ''}${head}${show}`;
+      return `${url} ${m && x.raw('-X') !== 'GET' ? `に ${m} の要求を送る` : 'の中身を取ってくる'}${to ? `。結果は ${to}` : ''}${head}${show}`.replace(/は 捨てる/, 'は捨てる');
     },
   });
 

@@ -57,11 +57,33 @@
   const SQL_SKIP = [/'(?:[^']|'')*'|"(?:[^"]|"")*"/g, /\/\*[\s\S]*?\*\/|--[^\n]*/g];
   // 変数などが入っているときは、変更があると分かるものだけを決める
   const sure = (e, loose) => (loose && e.level !== 'change' ? maybe('実行する SQL による') : e);
-  function sqlEffect(sql, mysql) {
-    // 文字列とコメントの中の ; や語を文の区切りや命令と間違えない
+  // SQL を文ごとに分ける。文字列とコメントの中の ; や語を文の区切りや命令と間違えないように、先に取り除く
+  /** @param {string} sql @param {boolean} [mysql] @returns {string[]} */
+  function sqlParts(sql, mysql) {
     const [text, comment] = mysql ? MYSQL_SKIP : SQL_SKIP;
-    const plain = sql.replace(text, "''").replace(comment, ' ');
-    const list = plain.split(/;|\\G|\\g/).map((s) => s.trim().replace(/^\(+\s*/, '')).filter(Boolean);
+    return sql.replace(text, "''").replace(comment, ' ').split(/;|\\G|\\g/).map((s) => withMain(s.trim().replace(/^\(+\s*/, ''))).filter(Boolean);
+  }
+  // WITH … で始まる文は、先に作る一時的な表を除いて、することの所から返す。一時的な表の中でデータを変えるもの（PostgreSQL）は、その文を返す
+  /** @param {string} s */
+  function withMain(s) {
+    if (!/^with\b/i.test(s)) return s;
+    const inner = /\bas\s+(?:not\s+)?(?:materialized\s+)?\(\s*((?:insert|update|delete|merge)\b[^]*)/i.exec(s);
+    if (inner) return inner[1];
+    let flat = s;
+    for (let last = ''; last !== flat;) { last = flat; flat = flat.replace(/\([^()]*\)/g, ''); }
+    const verb = /\b(?:select|insert|update|delete|merge|replace|values|table)\b/i.exec(flat);
+    if (!verb) return s;
+    // 括弧の外で最初に出てくる語と同じ所を、元の文から探す
+    let depth = 0;
+    for (let k = 0; k < s.length; k++) {
+      if (s[k] === '(') depth++;
+      else if (s[k] === ')') depth--;
+      else if (!depth && /\W/.test(s[k - 1] || ' ') && s.slice(k, k + verb[0].length) === verb[0]) return s.slice(k);
+    }
+    return s;
+  }
+  function sqlEffect(sql, mysql) {
+    const list = sqlParts(sql, mysql);
     if (!list.length) return maybe('SQL の内容による');
     // EXPLAIN ANALYZE は調べるために実際に実行する。SELECT … INTO は、MySQL のほかでは新しい表を作る
     const run = (s) => (/^explain\b[^]*?\banaly[sz]e\b/i.test(s) ? s.replace(/^explain\s*(?:\([^)]*\)|(?:(?:analy[sz]e|verbose)\s+)+|\w+\s*=\s*\w+\s+)*\s*/i, '') : s);
@@ -205,7 +227,7 @@
       docker container run, docker container stop, docker container rm, docker container prune, docker image rm, docker image build, docker image prune, docker volume create, docker volume rm, docker volume prune,
       docker network create, docker network rm, docker network connect, docker network disconnect, docker network prune, docker system prune,
       docker compose up, docker compose down, docker compose build, docker compose stop, docker compose start, docker compose restart, docker compose pull`),
-    ...Object.fromEntries(['git add', 'git push', 'git rm', 'git mv', 'git clean'].map((n) => [n, (x) => (x.has('-n') ? READ : change())])),
+    ...Object.fromEntries(['git add', 'git rm', 'git mv', 'git clean'].map((n) => [n, (x) => (x.has('-n') ? READ : change())])),
 
     // 説明の文だけでは、何を止めるのかなどが分からないもの
     ...Object.fromEntries(Object.entries({ start: 'サービスを起動する', stop: 'サービスを止める', restart: 'サービスを起動し直す', 'try-restart': 'サービスを起動し直す', reload: 'サービスに設定を読み直させる', 'reload-or-restart': 'サービスに設定を読み直させるか、起動し直す', enable: 'サービスを自動で起動するようにする', disable: 'サービスを自動で起動しないようにする', mask: 'サービスを起動できないようにする', unmask: 'サービスを起動できるように戻す' })
@@ -222,6 +244,7 @@
     'git merge-file': (x) => (x.has('-p') ? READ : change('1 つ目のファイルを書き換える')),
     'git interpret-trailers': (x) => (x.has('--in-place') ? change('ファイルを書き換える') : READ),
     'git rerere': (x) => (/^(?:status|diff|remaining)$/.test(x.args[0] || '') ? READ : change('直し方の記録を変える')),
+    'git push': (x) => { const gone = x.has('-d') || x.args.slice(1).some((a) => /^\+?:./.test(a)); return x.has('-n') ? READ : change((!gone || (!x.has('-d') && x.args.slice(1).some((a) => !/^\+?:./.test(a)))) && '手元のコミットをリモートに送る', gone && 'リモートのブランチを消す'); },
     'git lfs': (x) => (/^(?:ls-files|status|env|version|)$/.test(x.args[0] || '') || x.args[0] === 'track' && x.args.length === 1 ? READ : /^(?:install|uninstall|track|untrack|pull|fetch|push|prune|checkout|lock|unlock|migrate)$/.test(x.args[0]) ? change('Git LFS の設定かファイルを変える') : maybe('操作による')),
     'git reset': (x) => {
       const file = x.dash || x.args.length > 1 || /^(?:HEAD|@)?$/.test(x.args[0] || '') || /^\.{1,2}(?:\/|$)|[*]|\/$/.test(x.args[0]);
@@ -294,7 +317,7 @@
     growpart: (x) => (x.has('-N') ? READ : change()),
     pigz: packer('圧縮したファイルを作る'),
     lz4: (x) => (x.has('-t', '-c') || !x.args.length ? READ : change('ファイルを作る', x.has('--rm') && '元のファイルを消す')),
-    unrar: (x) => (/^[xe]$/.test(x.args[0] || '') ? change('展開したファイルを作る') : /^[lt]/.test(x.args[0] || '') ? READ : maybe('操作による')),
+    unrar: (x) => (/^[xe]$/.test(x.args[0] || '') ? change('展開したファイルを作る') : /^[lvtpi]/.test(x.args[0] || '') ? READ : maybe('操作による')),
     ar: (x) => (/^-?[a-z]*[tp]/i.test(x.args[0] || '') ? READ : x.args.length ? change('ファイルを作るか、書き換える') : maybe('操作による')),
     'dpkg-deb': (x) => (x.has('-b') ? change('.deb のファイルを作る') : x.has('-x', '-X', '-e', '-R') ? change('ファイルを取り出す') : READ),
 
@@ -307,7 +330,7 @@
     xmllint: (x) => toFile(x.has('--output') && writes(x.val('--output'), x.raw('--output'))),
     parallel: (x) => (x.has('--dry-run') ? READ : x.nested ? PASS : maybe('動かすコマンドによる')),
     sdiff: (x) => toFile(x.has('-o') && writes(x.val('-o'), x.raw('-o'))),
-    fd: (x) => (x.has('-x') ? (x.nested ? PASS : maybe('動かすコマンドによる')) : READ),
+    fd: (x) => (x.has('-x', '-X') ? (x.nested ? PASS : maybe('動かすコマンドによる')) : READ),
     '7z': (x) => (/^[lt]$/.test(x.args[0] || '') || !x.args.length ? READ : /^[xe]$/.test(x.args[0]) ? change('展開したファイルを作る') : change('アーカイブを作るか、中身を変える')),
     cpio: (x) => (x.has('-t') || (x.has('-o') && !x.has('-F')) ? READ : change('ファイルを作る')),
     mail: (x) => (x.args.length ? change('メールを送る') : maybe('開いたあとの操作による')),
@@ -529,7 +552,7 @@
     tree: (x) => toFile(x.has('-o') && writes(x.val('-o'), x.raw('-o'))),
     mktemp: (x) => (x.has('-u') ? READ : change(x.has('-d') ? 'ほかと重ならない名前の、一時ディレクトリを作る' : '')),
     // -exec の中のコマンドはそれぞれで調べる
-    find: (x) => (x.has('-delete') ? change('見つけたものを消す') : toFile(['-fprint', '-fprint0', '-fls'].map((k) => x.has(k) && writes(x.val(k), x.raw(k))).filter(Boolean).join('。'))),
+    find: (x) => (x.has('-delete') ? change('見つけたものを消す') : toFile(['-fprint', '-fprint0', '-fprintf', '-fls'].map((k) => x.has(k) && writes(x.val(k), x.raw(k))).filter(Boolean).join('。'))),
     tar: (x) => {
       if (x.has('-t', '-d')) return READ;
       if (x.has('-x')) return x.has('-O') ? READ : change(`取り出したファイルを${x.has('-C') ? ` ${x.val('-C')} の中に` : ''}作る（同じ名前があれば置き換える）`);
@@ -545,7 +568,7 @@
     unxz: packer('展開したファイルを作る'),
     zstd: (x) => packer(x.has('-d') ? '展開したファイルを作る' : '圧縮したファイルを作る', true)(x),
     zip: (x) => (x.args[0] === '-' && !x.has('-m') ? READ : change(`${x.args.length ? x.arg(0) : 'zip のファイル'} を${x.has('-d') ? '変える' : '作るか、中身を加える'}`, x.has('-m') && '元のファイルを消す')),
-    unzip: (x) => (x.has('-l', '-t', '-p') || (x.has('-v') && !x.has('-d')) ? READ : change('取り出したファイルを作る')),
+    unzip: (x) => (x.has('-l', '-t', '-p', '-c', '-z', '-Z') || (x.has('-v') && !x.has('-d')) ? READ : change('取り出したファイルを作る')),
 
     // ---- 文字の加工 ----
     sed: (x) => {
@@ -558,6 +581,7 @@
 return sedEffect(code);
     },
     awk: (x) => {
+      if (x.has('-i') && x.raw('-i') === 'inplace') return change('ファイルを書き換える');
       const code = x.word('プログラム') || '';
       // 文字列と正規表現の中は見ない。比べる > と書き込む > を見分けるため、print のあとだけを調べる
       if (x.has('-f') || x.loose('プログラム')) return maybe('プログラムの内容による');
@@ -583,7 +607,7 @@ return sedEffect(code);
     watch: PASS,
     time: PASS,
     fuser: (x) => (x.has('-k') ? change('使っているプロセスを終わらせる') : READ),
-    journalctl: (x) => (x.has('--vacuum-size', '--vacuum-time') ? change('古いログを消す') : READ),
+    journalctl: (x) => (x.has('--vacuum-size', '--vacuum-time', '--vacuum-files') ? change('古いログを消す') : x.has('--rotate') ? change('ログのファイルを新しいものに切り替える') : x.has('--flush', '--sync', '--relinquish-var', '--smart-relinquish-var') ? change('ログを書き込む場所か、ディスクの中身を変える') : READ),
     service: (x) => (x.args[1] === 'status' || x.args[0] === '--status-all' ? READ : x.args.length > 1 ? change(`サービス ${x.arg(0)} を操作する`) : maybe('操作による')),
     crontab: (x) => (x.has('-l') ? READ : change(x.has('-r') ? 'cron の予定をすべて消す' : 'cron の予定を変える')),
     at: (x) => (x.has('-l') ? READ : change(x.has('-d') ? '予定を消す' : '予定を入れる')),
@@ -603,7 +627,7 @@ return sedEffect(code);
     swapon: (x) => (x.has('-s', '--show') || (!x.args.length && !x.has('-a')) ? READ : change('スワップを使い始める')),
     dd: (x) => toFile(x.has('of') && writes(x.val('of'), x.raw('of'))),
     fsck: (x) => (x.has('-N') ? READ : change('誤りがあれば、ファイルシステムを直す')),
-    parted: (x) => (x.has('-l') || (x.args.length && ['print', 'p', 'help'].includes(x.args[x.args.length - 1]) && !x.args.some((a) => /^(?:rm|mk|resize|set|name|toggle|move|rescue|disk_set)/.test(a))) ? READ : maybe('操作による')),
+    parted: (x) => { const op = x.args.slice(1).find((a) => /^(?:rm|mk|resize|set|name|toggle|type|disk_)/.test(a)); return op ? change('パーティションの情報を変える') : x.has('-l') || (x.args.length > 1 && x.args.slice(1).some((a) => /^(?:p|print|help|align-check|version)$/.test(a))) ? READ : maybe('操作による'); },
     wipefs: (x) => (x.has('-n') || !x.has('-a', '-o') ? READ : change('ファイルシステムなどの印を消す')),
 
     // ---- パッケージ ----
@@ -634,6 +658,7 @@ return sedEffect(code);
       if (x.has('-o')) list.push(writes(x.val('-o'), x.raw('-o')));
       if (x.has('-O')) list.push('取ってきたものをファイルに保存する');
       if (x.has('-c')) list.push(writes(x.val('-c'), x.raw('-c')));
+      if (x.has('-D')) list.push(writes(x.val('-D'), x.raw('-D')));
       if (list.some(Boolean)) return change(...list);
       return x.has('-K') ? maybe('設定ファイルの内容による') : READ;
     },
@@ -931,5 +956,5 @@ return sedEffect(code);
     return { level, what: what[level] || [], also: level === 'change' ? what.maybe : [] };
   }
 
-  root.CommandEffect = { of, ofCommand, side, redirs: redirEffect, summary, RULES };
+  root.CommandEffect = { sqlParts, of, ofCommand, side, redirs: redirEffect, summary, RULES };
 })(typeof window !== 'undefined' ? window : globalThis);

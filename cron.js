@@ -17,7 +17,9 @@
   ];
   const SPECIAL = { '@reboot': 'マシンが起動したとき', '@yearly': '毎年 1 月 1 日の 0:00', '@annually': '毎年 1 月 1 日の 0:00', '@monthly': '毎月 1 日の 0:00', '@weekly': '毎週日曜日の 0:00', '@daily': '毎日 0:00', '@midnight': '毎日 0:00', '@hourly': '毎時 0 分' };
 
-  function parseField(text, f) {
+  /** @param {string} text @param {any} f @param {{ why?: string }} [note] */
+  function parseField(text, f, note = {}) {
+    const bad = (/** @type {string} */ why) => { note.why = why; return null; };
     const num = (s) => {
       if (/^\d+$/.test(s)) return Number(s);
       const k = f.names ? f.names.indexOf(s.toLowerCase()) : -1;
@@ -26,15 +28,20 @@
     const parts = [];
     for (const p of text.split(',')) {
       const m = /^(\*|[A-Za-z]+|\d+)(?:-([A-Za-z]+|\d+))?(?:\/(\d+))?$/.exec(p);
-      if (!m || (m[1] === '*' && m[2])) return null;
+      if (!m || (m[1] === '*' && m[2])) return bad(`${f.name}の「${p}」は、cron で使える書き方ではありません`);
       const all = m[1] === '*';
       const from = all ? f.min : num(m[1]);
       const to = all ? f.max : m[2] !== undefined ? num(m[2]) : from;
       const stepBy = m[3] ? Number(m[3]) : 1;
       // 5/10 のような、範囲のない / は、cron の種類によって扱いが違うので読まない
-      if (m[3] && !all && m[2] === undefined) return null;
-      if ([from, to].some((x) => Number.isNaN(x) || x < f.min || x > f.max) || from > to || stepBy < 1) return null;
-      parts.push({ all, from, to, step: stepBy });
+      if (m[3] && !all && m[2] === undefined) return bad(`${f.name}の「${p}」のように、範囲を書かずに / を使う書き方は、cron の種類によって扱いが違います。${m[1]}-${f.max}/${m[3]} のように書いてください`);
+      if ([from, to].some((x) => Number.isNaN(x))) return bad(`${f.name}の「${p}」は、cron で使える書き方ではありません`);
+      if ([from, to].some((x) => x < f.min || x > f.max)) return bad(`${f.name}は ${f.min} から ${f.max} までの数で書きます（「${p}」は使えません）`);
+      if (from > to) return bad(`${f.name}の「${p}」は、範囲の始まりが終わりより大きくなっています`);
+      if (stepBy < 1) return bad(`${f.name}の「${p}」の / のあとには、1 以上の数を書きます`);
+      // */45 は 0 と 45 のことで、45 分ごとではない。当てはまる数が 2 つまでなら、その数で説明する
+      if (all && stepBy > 1 && from + stepBy * 2 > to) for (let v = from; v <= Math.min(to, f.name === '曜日' ? 6 : to); v += stepBy) parts.push({ all: false, from: v, to: v, step: 1 });
+      else parts.push({ all, from, to, step: stepBy });
     }
     const values = new Set();
     for (const p of parts) for (let v = p.from; v <= p.to; v += p.step) values.add(f.name === '曜日' && v === 7 ? 0 : v);
@@ -93,7 +100,7 @@
     const d = new Date(from.getTime());
     d.setSeconds(0, 0);
     d.setMinutes(d.getMinutes() + 1);
-    for (let guard = 0; guard < 4000 && out.length < count; guard++) {
+    for (let guard = 0; guard < 20000 && out.length < count; guard++) {
       const domOk = dom.values.includes(d.getDate());
       const dowOk = dow.values.includes(d.getDay());
       // 日と曜日の両方を決めたときは、どちらかに合えば動く
@@ -118,8 +125,12 @@
     const m = /^(\s*)(\S+)(\s+)(\S+)(\s+)(\S+)(\s+)(\S+)(\s+)(\S+)(?:(\s+)(?=\S)|\s*$)/.exec(line);
     if (!m || !/^[\d*]/.test(m[2])) return null;
     const texts = [m[2], m[4], m[6], m[8], m[10]];
-    const fields = texts.map((t, k) => parseField(t, FIELDS[k]));
-    if (!fields.every(Boolean)) return null;
+    /** @type {{ why?: string }[]} */
+    const notes = texts.map(() => ({}));
+    const fields = texts.map((t, k) => parseField(t, FIELDS[k], notes[k]));
+    const wrong = fields.findIndex((x) => !x);
+    // 5 つとも cron で使う文字だけなら、書き間違えた cron の行とみなす
+    if (wrong >= 0 && !(m[11] !== undefined && texts.every((t) => /^(?:[\d*][\d*\/,-]*|[\d,-]*(?:[A-Za-z]{3}[\d,-]*)+)$/.test(t)))) return null;
     let at = m[1].length;
     const spans = texts.map((t, k) => {
       const s = { start: at, end: at + t.length, name: FIELDS[k].name };
@@ -127,6 +138,7 @@
       return s;
     });
     const hasCmd = m[11] !== undefined;
+    if (wrong >= 0) return { when: '', bad: notes[wrong].why, badSpan: spans[wrong], start: m[1].length, end: spans[4].end, cmdStart: m[0].length, fields: null, spans };
     return { when: describe(...fields), start: m[1].length, end: spans[4].end, cmdStart: hasCmd ? m[0].length : line.length, fields, spans };
   }
 

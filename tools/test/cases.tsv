@@ -198,3 +198,116 @@ e2fsck -n /dev/sda1	read	直さずに、誤りがないかを調べる（対象�
 mount.nfs -f a:/ /b	read	`a:/` を `/b` につなげるとどうなるかを、実際にはせずに調べる
 dc -e '2 3 !<a p'	read	数を先に書く順番（逆ポーランド記法）で計算する（式 `2 3 !<a p` を計算する）
 runuser www	maybe	ユーザー `www` として、シェルを開く
+60 9 * * * cmd	maybe	時刻の書き方に誤りがあるので、このままでは動かない。直したときは、次を実行する
+[[ -o pipefail ]]	-	`pipefail` というシェルの設定が働いているかを調べる
+[ -a file ]	read	`file` が存在するかを調べる
+[[ -a file && ! -o noclobber ]]	-	`file` が存在する、かつ、`noclobber` というシェルの設定が働いていないかを調べる
+[ -o a ]	read	`a` というシェルの設定が働いているかを調べる
+kill -9 -1	change	自分がシグナルを送れるすべてのプロセスに、KILL シグナル（強制的に終わらせる。相手は後始末ができない）を送る
+kill -- -1	change	自分がシグナルを送れるすべてのプロセスに、終了を求めるシグナル（TERM）を送る
+kill -s KILL -1	change	自分がシグナルを送れるすべてのプロセスに、KILL シグナル（強制的に終わらせる。相手は後始末ができない）を送る
+git push origin :feature	change	`origin` のブランチ `feature` を消す
+git push origin +main	change	手元の `main` を `origin` に送る（+ を付けたものは、リモートの履歴を手元のもので置き換える）
+cp image.iso /dev/sda	change	`image.iso` を `/dev/sda` へコピーする
+tee /dev/sda	change	標準入力から受け取ったものを、`/dev/sda` に書き込みながら（中身は置き換わる）、そのまま次にも渡す
+dd if=a of=/dev/loop0	change	`a` から読んで、`/dev/loop0` にそのまま書き込む
+cat a > /dev/sda	change	`a` の中身を出力する。出力は `/dev/sda` に書き込む（中身は置き換わる）
+mv a /dev/sda	change	`a` を `/dev/sda` へ移動する（移動先が今ないなら、その名前に変える）
+mysql -e 'UPDATE users SET name="where"'	change	MySQL で `UPDATE users SET name="where"` を実行する
+mysql -e 'WITH a AS (select 1) DELETE FROM t'	change	MySQL で `WITH a AS (select 1) DELETE FROM t` を実行する
+psql -c 'WITH a AS (select 1) SELECT * from a'	read	PostgreSQL で `WITH a AS (select 1) SELECT * from a` を実行する
+psql -c 'WITH a AS (delete from t returning *) SELECT * from a'	change	PostgreSQL で `WITH a AS (delete from t returning *) SELECT * from a` を実行する
+find . -fprintf x '%p\n'	change	`.` の中から、すべてのものを探して、`'%p\n'` の形で `x` に書き込む
+find . -fls x	change	`.` の中から、すべてのものを探して、詳しい情報を `x` に書き込む
+fd -X rm	change	今いるディレクトリの中から、ファイルやディレクトリを探す。見つけたものをまとめて渡して、次のコマンドを実行する
+curl -D h.txt http://a	change	`http://a` の中身を取ってくる。受け取ったヘッダーは `h.txt` に書き込む
+awk -i inplace '{print}' f	change	`f` を 1 行ずつ、空白で列に分けて処理する（結果で、元のファイルを書き換える）: 各行で、行全体を表示する
+journalctl --rotate	change	今のログのファイルを閉じて、新しいファイルに切り替える
+journalctl --vacuum-size=1G	change	古いログを消す（`1G` より小さくなるまで）
+parted /dev/sda mklabel gpt	change	ディスク `/dev/sda` の、新しいパーティションの表を作る（今あるパーティションは使えなくなる）
+parted /dev/sda print	read	ディスク `/dev/sda` の、パーティションの一覧を表示する
+read -N 5 chars	shell	入力をちょうど `5` 文字読んで、変数 `chars` に入れる
+read -n 1 a	shell	入力を 1 行、または `1` 文字まで読んで、変数 `a` に入れる
+read -d '' a	shell	入力をヌル文字（なければ最後）まで読んで、変数 `a` に入れる
+read -t 5 a	shell	入力を 1 行読んで、変数 `a` に入れる。`5` 秒待っても入力がなければ、失敗とする
+cat -	read	標準入力の中身を出力する
+cat a - b	read	`a`、標準入力、`b` の中身をつなげて出力する
+grep pattern -	read	標準入力から、`pattern` に合う行を選んで表示する
+grep --max-c 5 pattern file	read	`file` から、`pattern` に合う行を選んで表示する
+declare -n ref=var	shell	変数 `ref` を、変数 `var` の別名にする
+declare -l x=A	shell	変数 `x` を `A` にする（入れた値は小文字になる）
+declare -u x	shell	変数 `x` を作る（入れた値は大文字になる）
+declare -i n=1	shell	整数の変数 `n` を `1` にする
+declare -r a=1	shell	あとから変えられない変数 `a` を `1` にする
+declare -x a=1	shell	環境変数 `a` を `1` にする
+declare -A m	shell	名前で引く配列 `m` を作る
+export -n A	shell	変数 `A` を、このあと動かすコマンドには渡さないようにする
+readonly -f f	shell	関数 `f` を、あとから変えられないようにする
+readonly -a A	shell	配列 `A` を、あとから変えられないようにする
+cmd > out 2> out	change	`cmd` を実行する（このコマンドの説明はまだありません）。出力は `out` に書き込む（中身は置き換わる）。エラーは `out` に書き込む
+ls 2>&1 1>&2	read	今いるディレクトリの一覧を表示する。出力とエラーは、どちらも画面などの、元の出力の所に出す
+while ! ping -c1 h; do sleep 1; done	read	条件のコマンドが失敗する間、繰り返す
+until ping -c1 h; do sleep 1; done	read	条件のコマンドが成功するまで、繰り返す
+0 9 * * 1 /a.sh\n60 9 * * * ls\nMAILTO = a@b\nPATH=/bin:/usr/bin\n# x\n30 2 * * * b	maybe	毎週月曜 9:00 に、次を実行する | 時刻の書き方に誤りがあるので、このままでは動かない。直したときは、次を実行する | このあとの作業が何かを出力したら、`a@b` にメールで送る | このあとの作業で、コマンドを探す場所を `/bin:/usr/bin` にする | 毎日 2:30 に、次を実行する
+MAILTO=""\n0 0 29 2 * a	maybe	このあとの作業が何かを出力しても、メールで送らない | 毎年 2 月 29 日 0:00 に、次を実行する
+*/100 * * * * a	maybe	毎時 0 分に、次を実行する
+*/45 * * * * a	maybe	毎時 0 分と 45 分に、次を実行する
+0 */13 * * * a	maybe	毎日 0:00 と 13:00 に、次を実行する
+0 0 */16 * * a	maybe	毎月 1 日と 17 日 0:00 に、次を実行する
+0 0 * * */4 a	maybe	毎週日曜と木曜 0:00 に、次を実行する
+0 0 * */7 * a	maybe	1 月と 8 月の毎日 0:00 に、次を実行する
+*/7 * * * * a	maybe	7 分ごとに、次を実行する
+0 25 * * * a	maybe	時刻の書き方に誤りがあるので、このままでは動かない。直したときは、次を実行する
+0 9 * * mon-fri a	maybe	平日（月曜から金曜）の 9:00 に、次を実行する
+0 9 * * fri-mon a	maybe	時刻の書き方に誤りがあるので、このままでは動かない。直したときは、次を実行する
+5/10 * * * * a	maybe	時刻の書き方に誤りがあるので、このままでは動かない。直したときは、次を実行する
+0 9 * * foo a	maybe	時刻の書き方に誤りがあるので、このままでは動かない。直したときは、次を実行する
+CRON_TZ=Asia/Tokyo\n0 9 * * * a	maybe	このあとの作業の時刻を決めるタイムゾーンを `Asia/Tokyo` にする | 毎日 9:00 に、次を実行する
+echo hi >f1 >f2	change	`hi` と出力する。`f1` は空になるだけで、何も書き込まれない。出力は `f2` に書き込む（中身は置き換わる）
+cmd > f 2>&1 > g	change	`cmd` を実行する（このコマンドの説明はまだありません）。出力は `g` に書き込む（中身は置き換わる）。エラーは `f` に書き込む（中身は置き換わる）
+git push origin :a b	change	`origin` のブランチ `a` を消す。手元の `b` を `origin` に送る
+git push -d origin a	change	`origin` のブランチ `a` を消す
+kill -9 -123 456	change	プロセス `456` と、グループ `123` のすべてのプロセスに、KILL シグナル（強制的に終わらせる。相手は後始末ができない）を送る
+fd -e jpg -X convert a b	maybe	今いるディレクトリの中から、拡張子が `jpg` のファイルやディレクトリを探す。見つけたものをまとめて渡して、次のコマンドを実行する
+export -n A=1	shell	変数 `A` を `1` にする。このあと動かすコマンドには渡さないようにする
+readonly A	shell	変数 `A` を、あとから変えられないようにする
+declare -irx N=3	shell	整数の変数 `N` を `3` にする（あとから変えられない。このあと動かすコマンドにも渡る）
+read -n 10 -d , a	shell	入力を `,` が来るか、`10` 文字まで読んで、変数 `a` に入れる
+parted -s /dev/sda mklabel gpt mkpart primary ext4 1MiB 100%	change	ディスク `/dev/sda` の、新しいパーティションの表を作る（今あるパーティションは使えなくなる）。次に、パーティションを作る
+journalctl --rotate --vacuum-time=2d	change	今のログのファイルを閉じて新しいものに切り替えてから、古いログを消す（`2d` より古いもの）
+sort - b	read	標準入力、`b` の行を並べ替える
+mysql -e 'SELECT * FROM a FOR UPDATE'	read	MySQL で `SELECT * FROM a FOR UPDATE` を実行する
+systemd-cgls -u a b	read	サービス `a`、`b` で動いているプロセスを、木の形で表示する
+zipinfo a.zip	read	`a.zip` の中身の一覧を、詳しく表示する
+zipinfo -x b a.zip	read	`a.zip` の中身の一覧を、詳しく表示する（`b` を除く）
+zipinfo -h a.zip	read	`a.zip` の中身の、見出し（大きさと数）だけ表示する
+zipinfo -t a.zip	read	`a.zip` の中身の、合計だけ表示する
+zipinfo -1 a.zip	read	`a.zip` の中身の一覧を、名前だけ 1 行に 1 つずつ表示する
+ipcrm shm 123	change	番号が `123` の共有メモリを消す
+ipcrm -m 123	change	プロセスどうしが共有しているメモリなどを消す（番号が `123` の共有メモリを消す）
+cmake --build build -j 4	change	`build` で、プログラムを作る（同時に `4` 個まで動かす）
+cmake --build build --target x	change	`build` で、`x` を作る
+nm -Cgnu a	read	`a` の中の、関数や変数の名前の一覧を表示する（外から使える名前だけを表示する。ほかから借りている名前だけを表示する）
+objdump -dmain a	read	`a` の中身を、詳しく表示する（命令（アセンブリ）に直して表示する）
+objdump --disassemble=main a	read	`a` の中身を、詳しく表示する（命令（アセンブリ）に直して表示する）
+faillog -m 0	change	ユーザーがログインに何回失敗しても、使えなくしない
+lsmem --summary=never	read	マシンに付いているメモリの範囲と、使える状態かを表示する（合計は表示しない）
+tabs -0	read	端末のタブの位置をすべて消す
+pr -t a	read	`a` を、見出しやページの余白を付けずに表示する
+pr +2:5 a	read	`a` の `2` ページ目から `5` ページ目までを、見出しとページの区切りを付けて表示する
+slabtop -o	read	カーネル（OS の中心）が使っているメモリの内訳を、1 回だけ表示する
+systemd-inhibit --list	read	マシンが止まったり眠ったりしないように、今止めているものの一覧を表示する
+mountpoint -x /dev/sda	read	ディスクの機器 `/dev/sda` の番号（種類の番号と、その中での番号）を表示する
+unzip -Z1 a.zip	read	`a.zip` の中身の一覧を、名前だけ表示する（取り出さない）
+unzip -p a.zip x	read	`a.zip` の中身のうち `x` を、ファイルに書かずに標準出力に出す
+unzip -v a.zip	read	`a.zip` の中身の一覧を、詳しく表示する（取り出さない）
+unzip -c a.zip	read	`a.zip` の中身を、ファイルに書かずに標準出力に出す（ファイルごとに名前も出す）
+unrar v a.rar	read	`a.rar` の中身の一覧を、縮んだ大きさなども付けて表示する
+unrar lb a.rar	read	`a.rar` の中身の名前だけを表示する
+zip -r a.zip . -x '*.log' '*.tmp' -q	change	`.` を、中身ごと `a.zip` にまとめて圧縮する（`*.log`、`*.tmp` に合うものは除く）
+zip -r a.zip -x '*.c' @ dir	change	`dir` を、中身ごと `a.zip` にまとめて圧縮する（`*.c` に合うものは除く）
+unzip a.zip -x a b -d c	change	`a.zip` の中身を `c` に取り出す。`a`、`b` に合うものは除く
+lsmem --summary	read	マシンに付いているメモリの大きさの合計を表示する
+pr -t -2 a	read	`a` を 2 段に並べて、見出しやページの余白を付けずに表示する
+ipcrm -a	change	自分が消せる共有メモリ、メッセージキュー、セマフォを、すべて消す
+mountpoint -d /	read	`/` に、ディスクなどがつなげてあるかを調べる。つなげてあれば、そのディスクの番号を表示する

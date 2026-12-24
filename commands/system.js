@@ -158,7 +158,14 @@
       -n =番号:num | （bash の機能）番号が {v} のシグナルを送る
       -L --table | シグナルの名前と番号の一覧を表示する
     `,
-    say: (x) => (x.has('-l', '-L') ? 'シグナルの名前を表示する' : x.raw('-n') && x.raw('-n') !== '0' ? `プロセス ${x.join(x.args)} に、${x.signalText(x.raw('-n'))}を送る` : x.raw('-n') === '0' || /何も送らず/.test(x.signal || '') ? `プロセス ${x.join(x.args)} が動いているかを確かめる（シグナルは送らない）` : `プロセス ${x.join(x.args)} に、${x.signal || '終了を求めるシグナル（TERM）'}を送る`),
+    say: (x) => {
+      // -1 はすべてのプロセス、-123 は、番号が 123 のグループのプロセスすべて
+      const raw = x.args.map((_, k) => x.rawArg(k));
+      const groups = x.args.filter((_, k) => /^-\d+$/.test(raw[k]) && raw[k] !== '-1').map((a) => a.replace('-', ''));
+      const ones = x.args.filter((_, k) => !/^-\d+$/.test(raw[k]));
+      const to = raw.includes('-1') ? '自分がシグナルを送れるすべてのプロセス' : [ones.length || !groups.length ? `プロセス ${x.join(ones)}` : '', groups.length ? `グループ ${x.join(groups)} のすべてのプロセス` : ''].filter(Boolean).join(' と、');
+      return x.has('-l', '-L') ? 'シグナルの名前を表示する' : x.raw('-n') && x.raw('-n') !== '0' ? `${to} に、${x.signalText(x.raw('-n'))}を送る` : x.raw('-n') === '0' || /何も送らず/.test(x.signal || '') ? `${to} が動いているかを確かめる（シグナルは送らない）` : `${to} に、${x.signal || '終了を求めるシグナル（TERM）'}を送る`;
+    },
   });
   add('killall', {
    also: '-w',
@@ -439,6 +446,16 @@
       --disk-usage | ログが使っているディスクの量を表示する
       --vacuum-size =大きさ | 古いログを消して、{v} より小さくする
       --vacuum-time =期間 | {v} より古いログを消す
+      --vacuum-files =数:num | 古いログのファイルを消して、{v} 個までにする
+      --rotate | 今のログのファイルを閉じて、新しいファイルに切り替える
+      --flush | メモリの上（/run）にためているログを、ディスク（/var）に移す
+      --sync | まだ書いていないログを、ディスクに書き終える
+      --relinquish-var | これからのログを、ディスク（/var）ではなくメモリの上（/run）に書く
+      --smart-relinquish-var | /var が別のファイルシステムのときだけ、--relinquish-var と同じことをする
+      --header | ログの中身ではなく、ログのファイルの情報を表示する
+      --verify | ログのファイルが壊れていないかを調べる
+      -F --field =項目 | 項目 {v} に入っている値の一覧を表示する
+      -N --fields | 使われている項目の名前の一覧を表示する
       --list-boots | 起動の記録の一覧を表示する
       --user | 自分のユーザーのサービスのログを表示する
     `,
@@ -452,7 +469,9 @@
       if (x.has('-S')) parts.push(`${x.val('-S')} から${x.has('-U') ? '' : 'あと'}の`);
       if (x.has('-U')) parts.push(`${x.val('-U')} までの`);
       if (x.has('--disk-usage')) return 'ログが使っているディスクの量を表示する';
-      if (x.has('--vacuum-size', '--vacuum-time')) return `古いログを消す（${x.val('--vacuum-size') ? `${x.val('--vacuum-size')} より小さくなるまで` : `${x.val('--vacuum-time')} より古いもの`}）`;
+      if (x.has('--vacuum-size', '--vacuum-time', '--vacuum-files')) return `${x.has('--rotate') ? '今のログのファイルを閉じて新しいものに切り替えてから、' : ''}古いログを消す（${[x.val('--vacuum-time') && `${x.val('--vacuum-time')} より古いもの`, x.val('--vacuum-size') && `${x.val('--vacuum-size')} より小さくなるまで`, x.val('--vacuum-files') && `ファイルが ${x.val('--vacuum-files')} 個になるまで`].filter(Boolean).join('、')}）`;
+      for (const [k, text] of [['--rotate', '今のログのファイルを閉じて、新しいファイルに切り替える'], ['--flush', 'メモリの上（/run）にためているログを、ディスク（/var）に移す'], ['--sync', 'まだ書いていないログを、ディスクに書き終える'], ['--relinquish-var', 'これからのログを、ディスク（/var）ではなくメモリの上（/run）に書くようにする'], ['--smart-relinquish-var', '/var が別のファイルシステムなら、これからのログをメモリの上（/run）に書くようにする'], ['--header', 'ログのファイルの情報を表示する'], ['--verify', 'ログのファイルが壊れていないかを調べる'], ['-N', 'ログで使われている項目の名前の一覧を表示する']]) if (x.has(k)) return text;
+      if (x.has('-F')) return `ログの項目 ${x.val('-F')} に入っている値の一覧を表示する`;
       return `systemd が集めた${x.has('-b') ? '、' : ''}${parts.join('、')}ログを${x.has('-n') && x.raw('-n') ? `、最後の ${x.raw('-n')} 行だけ` : ''}${x.has('-r') ? '新しい順に' : ''}表示する${x.has('-f') ? '。そのあとも、新しく出たログを表示し続ける（Ctrl+C で終わる）' : ''}`;
     },
   });
@@ -695,7 +714,8 @@
   });
   add('fsck', { cat: 'disk', sum: 'ファイルシステムを調べて直す（つなげたまま使わない）', args: 'デバイス:path*', opts: '* -A | /etc/fstab に書いてあるものをすべて調べる\n* -N | 調べずに、何をするかだけを表示する\n-t =種類 | 種類が {v} のものを調べる\n-y | 質問にすべて「はい」と答える（多くのファイルシステムの検査で使える）' });
   add('sync', { cat: 'disk', sum: 'メモリにためてある書き込みをディスクに書き終える', args: 'ファイル:path*', opts: '-d --data | 中身だけを書き終える\n-f --file-system | そのファイルがあるファイルシステム全体を書き終える' });
-  add('parted', { modes: '-l', cat: 'disk', sum: 'ディスクのパーティションを変える', args: 'デバイス:path? 操作*', opts: '* -l --list | パーティションの一覧を表示する\n* -s --script | 質問をしない' });
+  const PARTED = { mklabel: '新しいパーティションの表を作る（今あるパーティションは使えなくなる）', mktable: '新しいパーティションの表を作る（今あるパーティションは使えなくなる）', mkpart: 'パーティションを作る', rm: 'パーティションを消す', resizepart: 'パーティションの終わりの位置を変える（中のファイルシステムの大きさは変わらない）', name: 'パーティションに名前を付ける', set: 'パーティションの印を変える', toggle: 'パーティションの印を切り替える', type: 'パーティションの種類を変える', disk_set: 'ディスクの印を変える', disk_toggle: 'ディスクの印を切り替える', print: 'パーティションの一覧を表示する', p: 'パーティションの一覧を表示する', 'align-check': 'パーティションの位置が、速く読み書きできる所にそろっているかを調べる', rescue: '消えたパーティションを探す', unit: '大きさを表示する単位を決める', help: '使い方を表示する', version: 'バージョンを表示する' };
+  add('parted', { modes: '-l', cat: 'disk', sum: 'ディスクのパーティションを変える', args: 'デバイス:path? 操作*', opts: '* -l --list | パーティションの一覧を表示する\n* -s --script | 質問をしない', say: (x) => { if (x.has('-l')) return 'ディスクごとに、パーティションの一覧を表示する'; const ops = x.args.slice(1).map((_, k) => x.rawArg(k + 1)).filter((a) => a && Object.prototype.hasOwnProperty.call(PARTED, a)).map((a) => PARTED[a]); return ops.length ? `ディスク ${x.arg(0)} の、${[...new Set(ops)].join('。次に、')}` : x.args.length ? `ディスク ${x.arg(0)} のパーティションを、対話しながら変える` : null; } });
   add('wipefs', { say: (x) => (x.has('-a') && !x.has('-n') && x.args.length ? `ディスク ${x.join(x.args)} に残っている、ファイルシステムなどの印をすべて消す` : x.has('-a') && x.args.length ? `ディスク ${x.join(x.args)} の、ファイルシステムなどの印を消したときに何が起きるかを試す（実際には消さない）` : null), cat: 'disk', sum: 'ディスクに残っている、ファイルシステムなどの印を表示する。または、消す', args: 'デバイス:path+', opts: '* -a --all | 見つけた印をすべて消す\n* -n --no-act | 書き込まずに、試すだけにする\n-f --force | 使っているディスクでも進める\n-t --types =種類 | 種類が {v} のものだけを対象にする\n-o --offset =位置 | {v} の位置にある印だけを消す\n-b --backup | 消す前に、印の写しをホームディレクトリに残す\n-q --quiet | 消したあとの表示を出さない\n-J --json | JSON で表示する\n-i --noheadings | 見出しを付けない\n-p --parsable | プログラムで扱いやすい形で表示する\n-O --output =項目 | {v} の項目を表示する\n--lock [=方式] | 作業の間、ほかのプログラムが使えないようにする' });
 
   // ---------- ソフトウェアの導入 ----------

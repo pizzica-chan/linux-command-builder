@@ -10,7 +10,7 @@
 
   const { C } = root.CommandValues;
   const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh']);
-  const DEVICE = /^\/dev\/(?:sd|hd|vd|xvd|nvme|mmcblk|disk|md|mapper\/|dm-)/;
+  const DEVICE = /^\/dev\/(?:sd|hd|vd|xvd|nvme|mmcblk|disk|md|mapper\/|dm-|loop\d|nbd\d|zd\d|dasd|pmem|bcache)/;
   const SYSTEM = /^\/(?:\*|(?:bin|boot|dev|etc|home|lib|lib64|opt|proc|root|run|sbin|srv|sys|usr|var)(?:\/\*?)?)?$/;
   const HOME = /^(?:~|\$HOME|\$\{HOME\}|"\$HOME"|"\$\{HOME\}")\/?\*?$/;
 
@@ -83,6 +83,10 @@
         const of = info.opts.find((o) => o.key === 'of');
         if (of && DEVICE.test(of.value)) add('danger', of, `ディスク ${C(of.valueText)} に直接書き込みます。中のデータはすべて失われます。lsblk で、相手が正しいか確かめてください`);
       }
+      if ((name === 'cp' && words.length > 1) || name === 'tee') {
+        for (const w of name === 'cp' ? words.slice(-1) : words) if (DEVICE.test(w.value)) add('danger', w, `ディスク ${C(w.text)} に直接書き込みます。中のデータは失われます。lsblk で、相手が正しいか確かめてください`);
+      }
+      if (name === 'mv' && words.length > 1 && DEVICE.test(words[words.length - 1].value)) add('danger', words[words.length - 1], `ディスクに書き込むのではなく、ディスクを使うための特別なファイル ${C(words[words.length - 1].text)} が、ふつうのファイルに置き換わります`);
       if (/^mkfs(?:\.|$)|^(?:mkswap|mke2fs|blkdiscard)$/.test(name || '') && !has('-n')) add('danger', at, 'ディスクの中のデータはすべて失われます。lsblk で、相手が正しいか確かめてください');
       if (name === 'hdparm' && has('--security-erase', '--security-erase-enhanced')) add('danger', at, 'ディスクの中のデータはすべて失われます。lsblk で、相手が正しいか確かめてください');
       if (name === 'wipefs' && has('-a') && !has('-n')) add('danger', at, 'ファイルシステムの印が消えて、中のデータを読めなくなります');
@@ -111,7 +115,9 @@
         const h = (k) => has(k);
         if (sub === 'reset' && h('--hard')) add('danger', at, '作業中の変更（コミットしていないもの）は消えて、元に戻せません');
         if (sub === 'clean' && (h('-f') || h('-i')) && !h('-n')) add('danger', at, '管理していないファイルを消します。元に戻せません。先に -n を付けて、消えるものを確かめてください');
-        if (sub === 'push' && h('-f')) add('danger', at, 'リモートの履歴を置き換えます。ほかの人のコミットが消えることがあります。--force-with-lease のほうが安全です');
+        const refs = sub === 'push' ? words.slice(1).filter((w) => !w.dynamic) : [];
+        if (sub === 'push' && !h('-n') && (h('-d') || refs.some((w) => /^\+?:./.test(w.value)))) add('caution', at, 'リモートのブランチが消えます。ほかの人が使っていないか確かめてください');
+        if (sub === 'push' && (h('-f') || refs.some((w) => /^\+[^:]/.test(w.value)))) add('danger', at, 'リモートの履歴を置き換えます。ほかの人のコミットが消えることがあります。--force-with-lease のほうが安全です');
         if (sub === 'push' && h('--mirror')) add('danger', at, '手元にないブランチやタグはリモートから消えます');
         if (sub === 'branch' && h('-D')) add('caution', at, '合流していないコミットがあっても、ブランチを消します');
         if (sub === 'restore' && (!h('-S') || h('-W')) && !h('-p')) add('caution', at, '作業中の変更を捨てます。元に戻せません');
@@ -148,9 +154,11 @@
       const doc = /^(?:mysql|psql|sqlite3|sqlplus)$/.test(name) && !sqls.length && node.redirs.find((r) => /^<<-?$/.test(r.op) && r.body);
       if (doc) sqls.push([doc.body, doc.body.text]);
       for (const [place, sql] of sqls) {
-        const m = /\b(drop\s+(?:database|schema|table)|truncate)\b/i.exec(sql);
-        if (m) add('danger', place, `${C(m[1].replace(/\s+/g, ' ').toUpperCase())} で消したデータは元に戻せません`);
-        else if (/\b(?:delete\s+from|update)\b/i.test(sql) && !/\bwhere\b|\blimit\b/i.test(sql)) add('danger', place, 'WHERE がないので、テーブルのすべての行が対象になります');
+        for (const part of root.CommandEffect.sqlParts(sql, name === 'mysql')) {
+          const m = /^(drop\s+(?:database|schema|table)|truncate)\b/i.exec(part);
+          if (m) add('danger', place, `${C(m[1].replace(/\s+/g, ' ').toUpperCase())} で消したデータは元に戻せません`);
+          else if (/^(?:delete|update)\b/i.test(part) && !/\bwhere\b|\blimit\b/i.test(part)) add('danger', place, 'WHERE がないので、テーブルのすべての行が対象になります');
+        }
       }
       if (name === 'mongosh') {
         for (const o of info.opts.filter((q) => q.key === '--eval' && q.value)) {
@@ -241,6 +249,10 @@
         const same = c.group || [];
         if (r.target.value !== '/dev/null' && !r.target.dynamic && same.some((x) => x.info.operands.some((o) => o.word.value === r.target.value) || x.node.redirs.some((q) => q.op === '<' && q.target && q.target.value === r.target.value)) && !/^(?:echo|printf)$/.test(name)) add('danger', r, `読む前に ${C(r.target.text)} の中身が空になります。別の名前に書き出してから、置き換えてください`);
       }
+      // > out 2> out のように、同じファイルを 2 回開くもの
+      const outs = node.redirs.filter((r) => (r.op === '>' || r.op === '>|') && r.target && !/^\/dev\//.test(r.target.value));
+      const twice = outs.find((r) => r.fd === 2 && outs.some((q) => q !== r && (q.fd === null || q.fd === 1) && q.target.text === r.target.text));
+      if (twice) add('pitfall', twice, `出力とエラーが、同じファイルを別々に開くので、書いたものが重なって消えることがあります。${C(`> ${twice.target.text} 2>&1`)} と書いてください`);
       // 2>&1 の順番
       const both = node.redirs.findIndex((r) => r.op === '>&' && r.fd === 2 && r.target && r.target.value === '1');
       const file = node.redirs.findIndex((r) => /^>>?$/.test(r.op) && (r.fd === null || r.fd === 1));

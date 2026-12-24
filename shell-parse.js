@@ -528,6 +528,8 @@
           node.expr = src.slice(i + 2, end < 0 ? n : end);
           if (end < 0) error('(( に対応する )) がありません', i, n, true);
           i = end < 0 ? n : end + 2;
+          const marks = node.expr.replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, '').split(';').length - 1;
+          if (end >= 0 && marks !== 2) error('for (( )) の中には、始めにすること、続ける条件、1 回ごとにすることを ; で区切って 3 つ書きます', start, i);
         } else {
           const w = isMeta(src[i]) ? null : readWord();
           if (!w || !/^[A-Za-z_]\w*$/.test(w.value)) error(`${kw} のあとには変数の名前を書きます`, start, w ? w.end - base : i, i >= n);
@@ -548,6 +550,11 @@
         skipBlank();
         if (src[i] === ';') i++;
         skipNewlines();
+        // do と done の代わりに { } で囲む書き方もある
+        if (peekReserved() === '{') {
+          node.body = parseCompound('{').body;
+          return readRedirs(span(node, start, i));
+        }
         expect('do', start, kw);
         node.body = parseBody(['done'], start, kw);
         expect('done', start, kw);
@@ -588,10 +595,11 @@
       if (kw === '[[') {
         const words = [];
         let regex = false;
+        let closed = false;
         for (;;) {
           skipNewlines();
           if (i >= n) { error('[[ に対応する ]] がありません', start, n, true); break; }
-          if (/^\]\](?=$|[\s;&|()<>])/.test(src.slice(i, i + 3))) { i += 2; break; }
+          if (/^\]\](?=$|[\s;&|()<>])/.test(src.slice(i, i + 3))) { i += 2; closed = true; break; }
           const m = /^(?:&&|\|\||[()<>])/.exec(src.slice(i, i + 2));
           if (m && !regex) {
             const s = i;
@@ -603,8 +611,9 @@
           const w = readWord(regex ? { regex: true } : null);
           if (i === before) { error(`[[ ]] の中に「${src[i]}」は書けません`, i, i + 1); i++; continue; }
           words.push(w);
-          regex = w.text === '=~';
+          regex = w.text === '=~' && words.length > 1 && !words[words.length - 2].symbol;
         }
+        if (closed) checkTest(words, start, i);
         return readRedirs(span({ type: 'cond', words }, start, i));
       }
       if (kw === 'function') {
@@ -617,9 +626,45 @@
       return null;
     }
 
+    // [[ ]] の中の条件の並びを確かめる。bash と同じで、値が足りないときや、余るときは誤りにする
+    function checkTest(words, start, end) {
+      let k = 0;
+      const sym = (w, s) => w && w.symbol && w.text === s;
+      const fail = (message, w) => { const at = w || words[words.length - 1]; error(message, at ? at.start - base : start, at ? at.end - base : end); return false; };
+      const value = (w) => w && !w.symbol;
+      const one = () => {
+        while (words[k] && words[k].text === '!') k++;
+        const w = words[k];
+        if (!w || !value(w)) {
+          if (!sym(w, '(')) return fail(w ? `${w.text} の前に、条件がありません` : '[[ ]] の中に、条件がありません', w);
+          k++;
+          if (!any()) return false;
+          if (!sym(words[k], ')')) return fail('[[ ]] の中の ( に対応する ) がありません', words[k]);
+          k++;
+          return true;
+        }
+        const next = words[k + 1];
+        if (/^-[abcdefghknoprstuvwxzGLNORS]$/.test(w.text)) {
+          if (!next || !value(next)) return fail(`${w.text} のあとに、調べるものがありません`, w);
+          k += 2;
+          return true;
+        }
+        k++;
+        if (!next || (next.symbol && !/^[<>]$/.test(next.text))) { if (sym(next, '(')) return fail('条件と条件の間には && か || を書きます', next); return true; }
+        if (!/^(?:=|==|!=|=~|<|>|-(?:eq|ne|lt|le|gt|ge|nt|ot|ef))$/.test(next.text)) return fail(`「${next.text}」は、比べる書き方ではありません（文字は = や !=、数は -eq や -lt で比べます）`, next);
+        if (!words[k + 1] || !value(words[k + 1])) return fail(`${next.text} のあとに、比べる値がありません`, next);
+        k += 2;
+        return true;
+      };
+      const both = () => { if (!one()) return false; while (sym(words[k], '&&')) { k++; if (!one()) return false; } return true; };
+      const any = () => { if (!both()) return false; while (sym(words[k], '||')) { k++; if (!both()) return false; } return true; };
+      if (any() && k < words.length) fail('条件と条件の間には && か || を書きます', words[k]);
+    }
+
     function finishFunction(name, start) {
       skipNewlines();
       const body = i < n ? parseCommand() : null;
+      if (body && (body.type === 'simple' || body.type === 'func')) error('関数の中身は { } で囲みます', start, i);
       if (!body) error('関数の中身がありません', start, i, true);
       return span({ type: 'func', name, body, redirs: [] }, start, i);
     }
@@ -740,6 +785,7 @@
         span(node, start, last);
         return node;
       }
+      if (!node.cmds.length && node.coproc) error('coproc のあとに、コマンドがありません', start, i, i >= n);
       if (!node.cmds.length && !node.marks.length) return null;
       return span(node, start, Math.max(start, i));
     }
