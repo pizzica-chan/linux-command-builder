@@ -23,6 +23,11 @@
   --tok-redir: #b4480b;
   --tok-var: #9a6700;
   --tok-comment: #6b7280;
+  /* コマンド置換の範囲。入れ子は、2 つの色をかわるがわる使う */
+  --sub1: #0f766e;
+  --sub1-bg: #d3f0ea;
+  --sub2: #a21caf;
+  --sub2-bg: #f7dcfa;
   --mono: ui-monospace, "Cascadia Code", Consolas, "BIZ UDGothic", monospace;
 }
 
@@ -51,6 +56,10 @@
     --tok-redir: #ffa657;
     --tok-var: #e3c060;
     --tok-comment: #a3acba;
+    --sub1: #5eead4;
+    --sub1-bg: #153f3b;
+    --sub2: #f0abfc;
+    --sub2-bg: #4a1d50;
   }
 }
 
@@ -223,6 +232,13 @@ button:disabled { opacity: 0.45; cursor: default; }
 .tok-var { color: var(--tok-var); }
 .tok-comment { color: var(--tok-comment); }
 .editor-view .hl { background: var(--hover); border-radius: 3px; }
+/* コマンド置換の範囲。始まりと終わりの記号は、濃い色で囲む */
+.sub1 { background: var(--sub1-bg); }
+.sub2 { background: var(--sub2-bg); }
+.sub1.mark { background: var(--sub1); color: var(--surface); }
+.sub2.mark { background: var(--sub2); color: var(--surface); }
+.in-sub1, .in-sub2 { border-left: 3px solid var(--sub1); border-radius: 0 6px 6px 0; background: var(--sub1-bg); }
+.in-sub2 { border-left-color: var(--sub2); background: var(--sub2-bg); }
 /* 組み立てる欄で選んでいるコマンド。文字の位置を変えないように、影で線を引く */
 .editor-view .sel { box-shadow: 0 2px 0 var(--accent); }
 .editor-view .err {

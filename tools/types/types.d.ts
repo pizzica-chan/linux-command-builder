@@ -120,8 +120,10 @@ type EffectLevel = 'read' | 'shell' | 'maybe' | 'change';
 interface EffectResult { level: EffectLevel; what: string[]; also?: string[] }
 type WarningLevel = 'danger' | 'caution' | 'pitfall';
 interface Warning { level: WarningLevel; text: string; start?: number; end?: number; detached?: boolean; fix?: string }
-interface Step extends Span { text: string; link: string; kids: Step[]; detached: boolean }
-interface Row extends Span { src: string; text: string; note: string; kind: string; kids: Row[]; detached: boolean }
+/** コマンド置換の範囲。open と close は、始まりと終わりの記号の文字数（閉じていなければ close は 0） */
+interface SubRange extends Span { depth: number; open: number; close: number }
+interface Step extends Span { text: string; link: string; kids: Step[]; detached: boolean; sub?: number }
+interface Row extends Span { src: string; text: string; note: string; kind: string; kids: Row[]; detached: boolean; sub?: number }
 
 interface Explained {
   src: string;
@@ -134,6 +136,7 @@ interface Explained {
   rows: Row[];
   commands: FoundCommand[];
   warnings: Warning[];
+  subs: SubRange[];
   tell: {
     steps(p: Partial<ShellPipeline>): Step[];
     node(node: any, env?: { piped?: boolean }): string;
@@ -301,6 +304,10 @@ interface Window {
     effectBadge(level: EffectLevel): HTMLElement;
     tokenKinds(now: Explained, n: number): string[];
     badMarks(errors: { start: number, end: number, incomplete?: boolean }[], n: number): boolean[];
+    setSubs(view: string, list: { src: string; subs: SubRange[] }[]): void;
+    subClass(depth: number): string;
+    subMarks(subs: SubRange[], n: number): string[];
+    markSubs(text: string): string;
   };
   ScriptApp: { start(options: { openCommand: (text: string) => void }): void; shown(): void; open(text: string): void };
 }

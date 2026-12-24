@@ -346,6 +346,16 @@ for (const s of samples) {
 for (const n of a.w.CommandDict.COMMANDS.keys()) { a.type(n); a.openMore(); }
 is('いろいろな入力での例外', a.errors.slice(0, 3), []);
 
+// コマンド置換の範囲に色を付け、始まりと終わりの記号に印を付ける
+const colored = (el, cls) => [...el.querySelectorAll(cls)].map((x) => x.textContent);
+a.type('tar czf b`date`.gz `basename \\`pwd\\``');
+is('入力欄の、範囲の始まりと終わり', colored(a.$('command-view'), '.mark'), ['`', '`', '`', '\\`', '\\`', '`']);
+is('説明の、範囲の始まりと終わり', colored(a.d.querySelector('.summary .in-sub1 .step-link'), '.sub1'), ['`', 'date', '`']);
+is('くわしくの枠', [...a.d.querySelectorAll('.tree .in-sub1 > .row .src')].map((x) => x.textContent), ['`date`', '`basename \\`pwd\\``']);
+is('入れ子の枠', [...a.d.querySelectorAll('.tree .in-sub2 > .row .src')].map((x) => x.textContent), ['\\`pwd\\`']);
+a.type("awk '{print $(NF)}' a");
+is('置換でない $( )', colored(a.d.body, '.mark'), []);
+
 console.log(`画面: ${count} 件`);
 console.log(bad ? `${bad} 件が違う` : 'すべて合っている');
 process.exit(bad ? 1 : 0);

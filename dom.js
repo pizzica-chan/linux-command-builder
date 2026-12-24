@@ -8,7 +8,95 @@
   const esc = (s) => s.replace(/[&<>"]/g, (c) => ESC[c]);
   // 説明の文ではコードの部分を \u0001 と \u0002 で囲んである
   // 短いコードは、-print0 のハイフンのあとなどで行が分かれないようにする
-  const rich = (s) => esc(s).replace(/\u0001([^\u0002]*)(?:\u0002|$)/g, (m, code) => `<code${code.length < 24 ? ' class="short"' : ''}>${code}</code>`);
+  const rich = (s) => s.split('\u0001').map((x, k) => {
+    if (!k) return esc(x);
+    const [code, after = ''] = x.split('\u0002');
+    // `date` の出力、のように記号を外して書いた中身にも、同じ色を付ける
+    const depth = after.startsWith(' の出力') ? known.inner.get(code) : 0;
+    const cls = [code.length < 24 && 'short', depth && subClass(depth)].filter(Boolean).join(' ');
+    return `<code${cls ? ` class="${cls}"` : ''}>${markSubs(code)}</code>${esc(after)}`;
+  }).join('');
+
+  // ---------- コマンド置換の範囲 ----------
+
+  // 今見ているコマンドやスクリプトに書いてある、コマンド置換の文字列と、入れ子の深さ
+  /** @type {{ whole: Map<string, number>, inner: Map<string, number> }} */
+  const known = { whole: new Map(), inner: new Map() };
+  // 画面（コマンドとスクリプト）ごとに覚えておく
+  /** @type {Record<string, { src: string, subs: SubRange[] }[]>} */
+  const perView = {};
+  /** @param {string} view @param {{ src: string, subs: SubRange[] }[]} list */
+  function setSubs(view, list) {
+    perView[view] = list;
+    known.whole.clear();
+    known.inner.clear();
+    for (const { src, subs } of Object.values(perView).flat()) {
+      for (const s of subs) {
+        const text = src.slice(s.start, s.end);
+        if (!known.whole.has(text)) known.whole.set(text, s.depth);
+        const inner = text.slice(s.open, text.length - s.close).trim();
+        if (!known.inner.has(inner)) known.inner.set(inner, s.depth);
+      }
+    }
+  }
+  // 入れ子は、2 つの色をかわるがわる使う
+  const subClass = (depth) => `sub${depth % 2 ? 1 : 2}`;
+  // 1 文字ごとに、範囲の色と、始まりと終わりの記号の印を付ける
+  /** @param {SubRange[]} subs @param {number} n @returns {string[]} */
+  function subMarks(subs, n) {
+    const out = new Array(n).fill('');
+    const paint = (s, e, cls) => { for (let i = Math.max(0, s); i < e && i < n; i++) out[i] = cls; };
+    for (const s of subs) {
+      const cls = subClass(s.depth);
+      paint(s.start, s.end, cls);
+      paint(s.start, s.start + s.open, `${cls} mark`);
+      paint(s.end - s.close, s.end, `${cls} mark`);
+    }
+    return out;
+  }
+  // 説明の中に書いたコードから、コマンド置換を探す。始まりの記号ごとに、終わりの記号までの文字列を、知っているものと比べる
+  /** @param {string} text @param {number} from @param {number} to @param {SubRange[]} out */
+  function findSubs(text, from, to, out) {
+    const re = /\\*`|[$<>]\(/g;
+    re.lastIndex = from;
+    let m;
+    while ((m = re.exec(text)) && m.index < to) {
+      const open = m[0];
+      const close = open.endsWith('(') ? ')' : open;
+      let end = -1;
+      for (let at = text.indexOf(close, re.lastIndex), k = 0; at >= 0 && at + close.length <= to && k < 50; at = text.indexOf(close, at + 1), k++) {
+        if (known.whole.has(text.slice(m.index, at + close.length))) { end = at + close.length; break; }
+      }
+      if (end < 0) continue;
+      out.push({ start: m.index, end, depth: known.whole.get(text.slice(m.index, end)), open: open.length, close: close.length });
+      findSubs(text, m.index + open.length, end - close.length, out);
+      re.lastIndex = end;
+    }
+    return out;
+  }
+  // コードを、コマンド置換の範囲に色を付けた HTML にする
+  /** @param {string} text */
+  function markSubs(text) {
+    if (!known.whole.size || !/`|[$<>]\(/.test(text)) return esc(text);
+    // 長いので「…」で終わらせたもの
+    if (text.endsWith('…')) {
+      const head = text.slice(0, -1);
+      for (const [whole, depth] of known.whole) if (whole.startsWith(head)) return paintSubs(text, subMarks([{ start: 0, end: text.length, depth, open: /^(?:\\*`|..)/.exec(text)[0].length, close: 0 }], text.length));
+    }
+    return paintSubs(text, subMarks(findSubs(text, 0, text.length, []), text.length));
+  }
+  /** @param {string} text @param {string[]} marks */
+  function paintSubs(text, marks) {
+    let html = '';
+    for (let i = 0; i < text.length;) {
+      let j = i + 1;
+      while (j < text.length && marks[j] === marks[i]) j++;
+      const t = esc(text.slice(i, j));
+      html += marks[i] ? `<span class="${marks[i]}">${t}</span>` : t;
+      i = j;
+    }
+    return html;
+  }
 
   function h(tag, props, ...kids) {
     const el = document.createElement(tag);
@@ -97,7 +185,7 @@
       else if (r.kind === 'redir') paint(r.start, r.end, 'redir');
       else if (r.kind === 'comment') paint(r.start, r.end, 'comment');
       else if (r.kind === 'cron') paint(r.start, r.end, 'val');
-      else if (r.kind === 'expand') paint(r.start, r.end, 'var');
+      else if (r.kind === 'expand' && !r.sub) paint(r.start, r.end, 'var');
     });
     return kind;
   }
@@ -110,5 +198,5 @@
     return bad;
   }
 
-  window.Dom = { esc, rich, h, touch, toast, copy, EFFECTS, LEVELS, effectBadge, tokenKinds, badMarks };
+  window.Dom = { esc, rich, h, touch, toast, copy, EFFECTS, LEVELS, effectBadge, tokenKinds, badMarks, setSubs, subClass, subMarks, markSubs };
 })();

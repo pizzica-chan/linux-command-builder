@@ -18,7 +18,7 @@ const plain = (s) => (s || '').replace(/[\u0001\u0002]/g, '`');
 const flat = (list, key) => list.flatMap((x) => [key(x), ...flat(x.kids || [], key)]);
 const steps = (src) => flat(explain(src).steps, (s) => (s.link ? `[${plain(s.link)}] ` : '') + plain(s.text));
 const rows = (src) => flat(explain(src).rows, (r) => `${src.slice(r.start, r.end)} → ${plain(r.text)}${r.note ? ` ※${plain(r.note)}` : ''}`);
-const NOTE = '※ここは、このコマンドの出力に置き換わる（コマンド置換）';
+const NOTE = '※``` から ``` までが、このコマンドの出力に置き換わる（コマンド置換）';
 
 // 要約の下に、中のコマンドがすることを出す
 is('echo `date`', steps('echo `date`'), ['`date` の出力を表示する', '[``date`` は] 今の日時を表示する']);
@@ -49,8 +49,17 @@ is('図の関数の呼び出し', under('for f in $(names); do rm $f; done; name
 is('まとめた行', rows('echo `date +%F`').slice(1, 3), [`\`date +%F\` → 文字: 今の日時を \`+%F\` の形（例: 2026-01-31）で表示する ${NOTE}`, 'date → 今の日時を表示する']);
 is('同じ説明の行は出さない', rows('echo $(date)').length, 2);
 is('文字の途中', rows('x="a `date` b"')[1], `\`date\` → 今の日時を表示する ${NOTE}`);
-is('長いものは、置き換わることだけ', rows('echo $(ls; ls; ls; ls)')[1], '$(ls; ls; ls; ls) → 文字: 中のコマンドの出力に置き換わる（コマンド置換）');
+is('長いものは、置き換わることだけ', rows('echo $(ls; ls; ls; ls)')[1], '$(ls; ls; ls; ls) → 文字: `$(` から `)` までが、中のコマンドの出力に置き換わる（コマンド置換）');
 is('\\ のある ` の位置', rows('echo `echo \\`date\\``').slice(1).map((x) => x.split(' → ')[0]), ['`echo \\`date\\``', 'echo', '\\`date\\`']);
+
+// 画面で色を付ける範囲。深さと、始まりと終わりの記号の文字数
+const ranges = (src) => explain(src).subs.map((s) => [src.slice(s.start, s.end), s.depth, s.open, s.close]);
+is('範囲', ranges('cp `ls` b$(date)c'), [['`ls`', 1, 1, 1], ['$(date)', 1, 2, 1]]);
+is('入れ子の範囲', ranges('echo `basename \\`pwd\\``'), [['`basename \\`pwd\\``', 1, 1, 1], ['\\`pwd\\`', 2, 2, 2]]);
+is('<( ) の中の範囲', ranges('diff <(ls $(pwd)) a'), [['<(ls $(pwd))', 1, 2, 1], ['$(pwd)', 2, 2, 1]]);
+is("sh -c '…' の中の範囲", ranges("sh -c 'echo `date`'"), [['`date`', 1, 1, 1]]);
+is('閉じていない範囲', ranges('echo $(ls'), [['$(ls', 1, 2, 0]]);
+is('計算は範囲にしない', ranges('echo $((1+2))'), []);
 
 // ` の中の \ を外して読んだものは、同じことを $( ) で書いたものと、同じ文になる
 const same = [

@@ -84,13 +84,48 @@
     return `${target}を ${C(r)} で変えたもの（この書き方の説明はまだありません）`;
   }
 
+  // コマンド置換の、始まりと終わりの記号。閉じていないときは、終わりを '' にする
+  /** @param {string} text @returns {[string, string]} */
+  function subEnds(text) {
+    const open = (/^(?:\\*`|[$<>]\()/.exec(text) || [''])[0];
+    const close = open.endsWith('(') ? ')' : open;
+    return [open, text.length > open.length && text.endsWith(close) ? close : ''];
+  }
+  // $( ) などの範囲の一覧。画面で、どこからどこまでかを色で示すのに使う。depth は入れ子の深さ
+  /** @param {string} src @param {any[]} trees @returns {SubRange[]} */
+  function subRanges(src, trees) {
+    /** @type {Map<string, SubRange>} */
+    const found = new Map();
+    const seen = new Set();
+    const go = (/** @type {any} */ x) => {
+      if (!x || typeof x !== 'object' || seen.has(x)) return;
+      seen.add(x);
+      if ((x.type === 'command' || x.type === 'procsub') && x.end > x.start) {
+        const [open, close] = subEnds(src.slice(x.start, x.end));
+        if (open) found.set(`${x.start}-${x.end}`, { start: x.start, end: x.end, depth: 1, open: open.length, close: close.length });
+      }
+      for (const v of Array.isArray(x) ? x : Object.values(x)) if (typeof v === 'object') go(v);
+    };
+    go(trees);
+    const list = [...found.values()].sort((a, b) => a.start - b.start || b.end - a.end);
+    const outer = [];
+    for (const s of list) {
+      while (outer.length && outer[outer.length - 1].end <= s.start) outer.pop();
+      s.depth = outer.push(s);
+    }
+    return list;
+  }
+
   // $(コマンド) の説明。中のコマンドがすることを先に書く。深い入れ子と、長いものでは、置き換わることだけを書く
-  /** @param {any} ctx @param {ShellScript} body @returns {[string, string]} */
-  function subText(ctx, body) {
+  /** @param {any} ctx @param {any} p @returns {[string, string]} */
+  function subText(ctx, p) {
+    const { body } = p;
+    const [open, close] = subEnds((ctx.detached ? ctx.source : ctx.src).slice(p.start, p.end));
+    const range = `${C(open)} から ${C(close || (open === '$(' ? ')' : open))} までが、`;
     const short = body.items.length && body.items.length < 4 && (ctx.subs || 0) < 2 && body.items.every((x) => x.node.cmds.every((c) => c.type === 'simple'));
     const steps = short ? readsFile({ body }) ? pipelineSteps(ctx, body.items[0].node, { output: true }) : scriptSteps(ctx, body) : [];
-    if (!steps.length || steps.length > 4) return ['中のコマンドの出力に置き換わる（コマンド置換）', ''];
-    return [steps.map((s, k) => `${k && /^(?:成功|失敗|ここまで)/.test(s.link) ? `${s.link}、` : ''}${s.text}`).join('。'), 'ここは、このコマンドの出力に置き換わる（コマンド置換）'];
+    if (!steps.length || steps.length > 4) return [`${range}中のコマンドの出力に置き換わる（コマンド置換）`, ''];
+    return [steps.map((s, k) => `${k && /^(?:成功|失敗|ここまで)/.test(s.link) ? `${s.link}、` : ''}${s.text}`).join('。'), `${range}このコマンドの出力に置き換わる（コマンド置換）`];
   }
   // 単語の全体が $(コマンド) のときは、同じ所の説明が 2 行にならないように、1 行にまとめる
   /** @param {any} r */
@@ -99,6 +134,7 @@
     if (!k || r.note || !(r.kind === 'arg') || k.start - r.start > 1 || r.end - k.end > 1) return r;
     r.text = `${r.text}: ${k.text}`;
     r.note = k.note;
+    r.sub = k.sub;
     r.kids = k.kids;
     return r;
   }
@@ -115,10 +151,10 @@
         add(p, varText(p, quoted), !quoted && !/^[?$!#@*]$/.test(p.name) && p.prefix !== '#' && opt.split !== false ? { note: opt.quoteNote === false ? '' : `" で囲んでいないので、値に空白があると別々の引数に分かれます`, ...kids } : kids);
       } else if (p.type === 'command') {
         if (p.body) {
-          const [text, note] = subText(ctx, p.body);
+          const [text, note] = subText(ctx, p);
           const kids = scriptRows({ ...ctx, subs: (ctx.subs || 0) + 1 }, p.body);
           // date だけのように、中の行が同じ説明になるときは、出さない
-          add(p, text, { note, sub: true, kids: kids.length === 1 && !kids[0].kids.length && kids[0].text === tidy(text) ? [] : kids });
+          add(p, text, { note, sub: (ctx.subs || 0) + 1, kids: kids.length === 1 && !kids[0].kids.length && kids[0].text === tidy(text) ? [] : kids });
         }
       } else if (p.type === 'arith') add(p, `${C(p.text.trim())} を計算した結果に置き換わる`);
       else if (p.type === 'procsub') add(p, p.dir === '<' ? '中のコマンドの出力を、ファイルの代わりに読ませる（プロセス置換）' : 'ここに書き込んだデータを、中のコマンドの入力に渡す（プロセス置換）', { kids: p.body ? scriptRows(ctx, p.body) : [] });
@@ -1326,7 +1362,7 @@
     const name = line === whole && line.length <= 40 ? line : `${line.slice(0, 30)}…`;
     const inner = { ...ctx, subs: (ctx.subs || 0) + 1 };
     return (readsFile(c) ? pipelineSteps(inner, c.body.items[0].node, { output: true }) : scriptSteps(inner, c.body))
-      .map((/** @type {any} */ x, /** @type {number} */ k) => ({ ...x, text: !k && c.dir === '>' ? x.text.replace(/^標準入力から受け取った/, '受け取った') : x.text, link: k ? x.link : `${C(name)} は` }));
+      .map((/** @type {any} */ x, /** @type {number} */ k) => ({ ...x, text: !k && c.dir === '>' ? x.text.replace(/^標準入力から受け取った/, '受け取った') : x.text, sub: inner.subs, link: k ? x.link : `${C(name)} は` }));
   }
   // 値に置き換わる部分が、`コマンド` だけか
   /** @param {{ word: ShellWord }[]} list */
@@ -1525,6 +1561,9 @@
     for (const c of comments) rows.push(row(ctx, c.start, c.end, 'コメント（何も実行しない）', { kind: 'comment' }));
     rows.sort((a, b) => a.start - b.start);
     const warnings = root.CommandDanger ? root.CommandDanger.check({ src, asts: parsed.map((x) => x.ast).filter(Boolean), cron: table, commands, script, aliases, infoOf: (n) => infoOf(ctx, n) }) : [];
+    const asts = parsed.map((x) => x.ast).filter(Boolean);
+    // sh -c '…' の中のコマンド置換も入れる
+    const subs = /`|[$<>]\(/.test(src) ? subRanges(src, [...asts, ...commands.flatMap((c) => (c.detached ? [] : c.info.nested.filter((n) => n.type === 'script' && !n.detached).map((n) => n.ast)))]) : [];
     // flow.js がスクリプトの流れの図を作るときに使う
     const tell = {
       steps: (p) => pipelineSteps(ctx, p),
@@ -1538,7 +1577,7 @@
       redirs: (node) => redirSummary(node),
       opposite,
     };
-    return { tell, src, asts: parsed.map((x) => x.ast).filter(Boolean), cron: table ? table.filter((x) => x.cron).map((x) => x.cron) : null, errors, comments, keywords, steps, rows, commands, warnings };
+    return { tell, src, asts, cron: table ? table.filter((x) => x.cron).map((x) => x.cron) : null, errors, comments, keywords, steps, rows, commands, warnings, subs };
   }
 
   root.CommandExplain = { explain, tidy, TOO_DEEP };

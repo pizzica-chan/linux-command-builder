@@ -12,7 +12,7 @@
   const { COMMANDS, CATEGORIES } = window.CommandDict;
   const B = window.CommandBuilder;
   const EXAMPLES = window.CommandExamples;
-  const { esc, rich, h, touch, toast, copy, EFFECTS, LEVELS, effectBadge, tokenKinds, badMarks } = window.Dom;
+  const { esc, rich, h, touch, toast, copy, EFFECTS, LEVELS, effectBadge, tokenKinds, badMarks, setSubs, subClass, subMarks, markSubs } = window.Dom;
 
   const inputEl = $('command');
   const viewEl = $('command-view');
@@ -78,9 +78,11 @@
     const n = src.length;
     const kind = tokenKinds(now, n);
     const bad = badMarks(now.errors, n);
+    const sub = subMarks(now.subs, n);
     const name = current && current.info.nameWord && now.commands.length > 1 ? current.info.nameWord : null;
     const keyAt = (i) => [
       kind[i] && `tok-${kind[i]}`,
+      sub[i],
       hover && i >= hover[0] && i < hover[1] && 'hl',
       name && i >= name.start && i < name.end && 'sel',
       bad[i] && 'err',
@@ -142,17 +144,17 @@
       const badge = stepBadge(s);
       if (badge) text.append(' ', badge);
       if (!s.detached && s.start !== undefined) linked(text, s.start, s.end);
-      return h('li', {}, text, s.kids.length ? stepList(s.kids) : null);
+      return h('li', { class: s.sub ? `in-${subClass(s.sub)}` : null }, text, s.kids.length ? stepList(s.kids) : null);
     }));
   }
 
   function rowList(rows) {
     return h('ul', {}, rows.map((r) => {
       const row = h('div', { class: `row${r.kind === 'unknown' ? ' unknown' : ''}` },
-        h('span', { class: 'src', text: r.src }),
+        h('span', { class: 'src', html: markSubs(r.src) }),
         h('span', { class: 'desc', html: `${rich(r.text)}${r.note ? `<span class="note">${rich(r.note)}</span>` : ''}` }));
       if (!r.detached) linked(row, r.start, r.end);
-      return h('li', { class: `kind-${r.kind}` }, row, r.kids.length ? rowList(r.kids) : null);
+      return h('li', { class: `kind-${r.kind}${r.sub ? ` in-${subClass(r.sub)}` : ''}` }, row, r.kids.length ? rowList(r.kids) : null);
     }));
   }
 
@@ -275,6 +277,7 @@
     for (const b of document.querySelectorAll('.toast button')) b.parentElement.remove();
     const k = current ? now.commands.indexOf(current) : -1;
     now = read(inputEl.value);
+    setSubs('command', [now]);
     current = now.commands[k] && !now.commands[k].detached && !now.commands[k].escaped ? now.commands[k] : editableCommands()[0] || null;
     hover = null;
     renderView();

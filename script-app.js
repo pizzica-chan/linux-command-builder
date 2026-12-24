@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const { esc, rich, h, touch, toast, copy, LEVELS, effectBadge, tokenKinds, badMarks } = window.Dom;
+  const { esc, rich, h, touch, toast, copy, LEVELS, effectBadge, tokenKinds, badMarks, setSubs, subClass, subMarks, markSubs } = window.Dom;
   const Flow = window.ScriptFlow;
   const EXAMPLES = window.ScriptExamples;
   /** @type {(id: string) => any} */
@@ -54,6 +54,7 @@
     const { text } = file;
     const kind = model ? tokenKinds(model.now, text.length) : null;
     const marks = badMarks(model ? model.now.errors : [], text.length);
+    const subs = subMarks(model ? model.now.subs : [], text.length);
     let at = 0;
     const out = [];
     for (const line of text.split('\n')) {
@@ -62,9 +63,9 @@
         const key = kind ? kind[i] : '';
         const bad = marks[i];
         let j = i + 1;
-        while (j < at + line.length && (kind ? kind[j] : '') === key && marks[j] === bad) j++;
+        while (j < at + line.length && (kind ? kind[j] : '') === key && marks[j] === bad && subs[j] === subs[i]) j++;
         const t = esc(text.slice(i, j));
-        const cls = `${key ? `tok-${key}` : ''}${bad ? ' err' : ''}`.trim();
+        const cls = [key && `tok-${key}`, subs[i], bad && 'err'].filter(Boolean).join(' ');
         html += cls ? `<span class="${cls}">${t}</span>` : t;
         i = j;
       }
@@ -159,6 +160,7 @@
       project = Flow.build(files.map((f) => ({ name: f.name, text: '' })));
       for (const m of project.files) m.now.errors.push({ message: 'このツールの不具合で、図を出せませんでした。書き方を少し変えると、出せることがあります', start: 0, end: 0, incomplete: false });
     }
+    setSubs('script', project.files.map((m) => m.now));
     chosen = null;
     renderFiles();
     files.forEach((f, k) => paint(f, project.files[k]));
@@ -233,7 +235,7 @@
   /** @param {Step[]} steps */
   function stepsEl(steps) {
     if (steps.length === 1 && !steps[0].kids.length && !steps[0].link) return h('span', { html: rich(steps[0].text) });
-    return h('ol', { class: `steps${steps.length === 1 ? ' single' : ''}` }, steps.map((s) => h('li', {},
+    return h('ol', { class: `steps${steps.length === 1 ? ' single' : ''}` }, steps.map((s) => h('li', { class: s.sub ? `in-${subClass(s.sub)}` : null },
       h('span', { class: 'step-text', html: `${s.link ? `<span class="step-link">${rich(s.link)}</span>` : ''}${rich(s.text)}` }),
       s.kids.length ? stepsEl(s.kids) : null)));
   }
@@ -301,7 +303,7 @@
           memo,
           h('div', { class: 'say' }, stepsEl(b.steps), badgeOf(b), b.jump ? h('span', { class: 'tag end', text: ENDS[b.jump] }) : null, backTag),
           side,
-          h('div', { class: 'code-row' }, h('code', { class: 'code', text: short === src ? src : `${short}\n…` }), detailButton(model, b)),
+          h('div', { class: 'code-row' }, h('code', { class: 'code', html: `${markSubs(short)}${short === src ? '' : '\n…'}` }), detailButton(model, b)),
           alertEls(b), calls);
         return h('div', { class: 'node' }, link(box, model, b));
       }
