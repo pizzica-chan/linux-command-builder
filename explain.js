@@ -1583,6 +1583,7 @@
       test: (node) => testOf(ctx, node),
       info: (node) => infoOf(ctx, node),
       redirs: (node) => redirSummary(node),
+      param: (p) => varText(p, true),
       opposite,
     };
     return { tell, src, asts, cron: table ? table.filter((x) => x.cron).map((x) => x.cron) : null, errors, comments, keywords, steps, rows, commands, warnings, subs };

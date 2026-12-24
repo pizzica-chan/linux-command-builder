@@ -31,6 +31,16 @@ function open(url = 'https://example.test/index.html', store, saved) {
     beforeParse(w) {
       w.scrollTo = () => {};
       w.Element.prototype.scrollIntoView = () => {};
+      // 文字の位置。1 文字を 10×20 とし、入力欄やコードごとに、左上から 1 列に並んでいるとみなす
+      const top = (el) => (el.classList.contains('ln') ? [...el.parentElement.children].indexOf(el) * 20 : 0);
+      w.Range.prototype.getClientRects = function () {
+        const el = this.startContainer.parentElement.closest('.ln, .editor-view, code, .src');
+        const walk = w.document.createTreeWalker(el, 4);
+        let at = 0;
+        while (walk.nextNode() && walk.currentNode !== this.startContainer) at += walk.currentNode.length;
+        const left = (at + this.startOffset) * 10;
+        return [{ left, right: left + (this.endOffset - this.startOffset) * 10, top: top(el), bottom: top(el) + 20 }];
+      };
       if (saved !== undefined) w.localStorage.setItem('linux-command-builder-aliases', saved);
       if (store !== undefined) w.sessionStorage.setItem('linux-command-builder', store);
     },
@@ -401,6 +411,43 @@ is('置換でない $( )', colored(a.d.body, '.edge'), []);
   is('ボタンでも出せる', [x.cmd(), x.d.activeElement === t], ['ls --color', true]);
   is('IME の変換中', (() => { x.type('gre'); return [tab({ isComposing: true }), x.cmd()]; })(), [false, 'gre']);
   is('補完で起きたエラー', x.errors, []);
+}
+
+// ---------- マウスを乗せた所の種類 ----------
+{
+  const x = open();
+  const tip = () => { const t = x.d.querySelector('.kind-tip'); return t && !t.hidden ? [t.firstChild.textContent, t.lastChild.hidden ? '' : t.lastChild.textContent] : null; };
+  const send = (el, type, at, init = {}) => { const e = new x.w.MouseEvent(type, { bubbles: true, clientX: at * 10 + 5, clientY: 5 }); Object.assign(e, { pointerType: 'mouse' }, init); el.dispatchEvent(e); };
+  const frame = () => new Promise((r) => { x.w.requestAnimationFrame(() => setTimeout(r, 0)); });
+  const over = async (el, at, init) => { send(el, 'pointermove', at, init); await frame(); return tip(); };
+  const t = x.$('command');
+  x.type('for h in web1; do ssh "$h" ls -l; done');
+  is('コマンド', await over(t, 19), ['コマンド', '別のマシンに安全につないで、操作する']);
+  is('枠は、その語の幅', x.d.querySelector('.kind-marks i').getAttribute('style'), 'left:179px;top:-1px;width:32px;height:22px');
+  is('変数', await over(t, 24), ['変数', '変数 h の値']);
+  is('文字列', await over(t, 10), ['文字列', '変数 h に、1 つずつ入れる値']);
+  is('オプション', (await over(t, 31))[0], 'オプション');
+  is('空白では消える', await over(t, 3), null);
+  await over(t, 19);
+  t.dispatchEvent(new x.w.KeyboardEvent('keydown', { key: 'a', bubbles: true }));
+  is('打つと消える', tip(), null);
+  is('文字を選んでいる間は出さない', await over(t, 19, { pointerType: 'mouse' }) && (Object.defineProperty(x.w.MouseEvent.prototype, 'buttons', { value: 1, configurable: true }), await over(t, 24)), null);
+  delete x.w.MouseEvent.prototype.buttons;
+  const code = [...x.d.querySelectorAll('#summary code')];
+  is('説明の中の web1', await over(code.find((c) => c.textContent === 'web1'), 0), ['文字列', '変数 h に、1 つずつ入れる値']);
+  is('説明の中の h', (await over(code.find((c) => c.textContent === 'h'), 0))[0], '変数');
+  const src = [...x.d.querySelectorAll('#tree .src')].find((c) => c.textContent === '"$h"');
+  is('「くわしく」のコード', await over(src, 1), ['変数', '変数 h の値']);
+  send(x.$('tab-command'), 'pointerleave', 0);
+  is('外に出ると消える', tip(), null);
+  // 指
+  send(t, 'pointerdown', 19, { pointerType: 'touch' }); send(t, 'pointermove', 19, { pointerType: 'touch' }); await frame();
+  is('指で触れただけでは出さない', tip(), null);
+  send(t, 'click', 19);
+  is('指で押すと出る', tip()[0], 'コマンド');
+  send(x.d.body, 'pointerdown', 0, { pointerType: 'touch' });
+  is('ほかを押すと消える', tip(), null);
+  is('種類の表示で起きたエラー', x.errors, []);
 }
 
 console.log(`画面: ${count} 件`);

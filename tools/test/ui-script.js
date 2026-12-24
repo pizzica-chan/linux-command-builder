@@ -23,6 +23,17 @@ function open(store = {}) {
     url: 'https://example.test/', runScripts: 'dangerously', pretendToBeVisual: true, virtualConsole: vc,
     beforeParse(w) {
       w.scrollTo = () => {};
+      // 文字の位置。1 文字を 10×20 とし、入力欄やコードごとに、左上から 1 列に並んでいるとみなす
+      const top = (el) => (el.classList.contains('ln') ? [...el.parentElement.children].indexOf(el) * 20 : 0);
+      w.Range.prototype.getClientRects = function () {
+        const el = this.startContainer.parentElement.closest('.ln, .editor-view, code, .src');
+        const walk = w.document.createTreeWalker(el, 4);
+        let at = 0;
+        while (walk.nextNode() && walk.currentNode !== this.startContainer) at += walk.currentNode.length;
+        const left = (at + this.startOffset) * 10;
+        return [{ left, right: left + (this.endOffset - this.startOffset) * 10, top: top(el), bottom: top(el) + 20 }];
+      };
+      w.Element.prototype.getBoundingClientRect = function () { return this.classList.contains('ln') ? { top: top(this), bottom: top(this) + 20, left: 0, right: 900 } : { top: 0, bottom: 900, left: 0, right: 900 }; };
       w.performance.now = () => 0; // 図は、読むのが遅いと手が止まってから描く。ここではいつもすぐに描かせる
       w.Element.prototype.scrollIntoView = function () { w.lastSeen = this; };
       for (const [k, v] of Object.entries(store)) w.sessionStorage.setItem(k, v);
@@ -165,6 +176,28 @@ for (const t of ['if', 'if true; then', 'case $x in', 'case $x in a)', 'for', 'w
   a.type(t);
   is(`「${t}」で止まらない`, a.errors.splice(0), []);
 }
+// ---------- マウスを乗せた所の種類 ----------
+{
+  const x = open();
+  x.tab('script');
+  x.type('#!/bin/bash\nH=web1\n\nfor h in web1 web2; do\n  scp "$H" "$h":/tmp/\ndone\n');
+  const tip = () => { const t = x.d.querySelector('.kind-tip'); return t && !t.hidden ? [t.firstChild.textContent, t.lastChild.textContent] : null; };
+  const press = (el, at, line = 0) => {
+    for (const type of ['pointerdown', 'click']) el.dispatchEvent(Object.assign(new x.w.MouseEvent(type, { bubbles: true, clientX: at * 10 + 5, clientY: line * 20 + 5 }), { pointerType: 'touch' }));
+    return tip();
+  };
+  is('1 行目', press(x.area(), 3), ['コメント', 'このスクリプトを動かすシェルを決める行']);
+  is('変数の名前', press(x.area(), 0, 1), ['変数', '変数 H に値を入れる']);
+  is('変数の値', press(x.area(), 3, 1), ['文字列', '変数 H に入れる値']);
+  is('for の値', press(x.area(), 15, 3), ['文字列', '変数 h に、1 つずつ入れる値']);
+  is('空の行', press(x.area(), 0, 2), null);
+  const code = x.all('#script-flow .code').find((c) => /^scp/.test(c.textContent));
+  is('図のコードのコマンド', press(code, 0), ['コマンド', x.w.CommandDict.get('scp').sum]);
+  is('図のコードの変数', press(code, 5), ['変数', '変数 H の値']);
+  is('図の説明の中のコード', press(x.all('.loop-head code').find((c) => c.textContent === 'web2'), 0), ['文字列', '変数 h に、1 つずつ入れる値']);
+  is('種類の表示で起きたエラー', x.errors, []);
+}
+
 is('エラーが出ていない', [...a.errors, ...c.errors], []);
 console.log(`スクリプトの画面: ${count} 件\n${bad ? `${bad} 件が違う` : 'すべて合っている'}`);
 process.exit(bad ? 1 : 0);

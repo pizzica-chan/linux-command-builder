@@ -1,0 +1,68 @@
+/* ある位置にあるものの種類（kinds.js）を確かめる。使い方: node tools/test/kinds.js */
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const { root } = require('./load.js');
+const { explain } = globalThis.CommandExplain;
+const { kindAt, kindOf } = globalThis.CommandKinds;
+let bad = 0;
+let count = 0;
+const is = (what, got, want) => { count++; if (JSON.stringify(got) !== JSON.stringify(want)) { bad++; console.log(`違う: ${what}\n   結果 ${JSON.stringify(got)}\n   正解 ${JSON.stringify(want)}`); } };
+
+// [ ] で囲んだ 1 文字の位置にあるものの種類を調べ、「種類:その範囲」と比べる
+const at = (/** @type {string} */ marked, /** @type {any} */ options) => {
+  const i = marked.indexOf('«');
+  const src = marked.replace('«', '');
+  const k = kindAt(explain(src, options), i);
+  return k ? `${k.label}:${src.slice(k.start, k.end)}` : null;
+};
+const LIST = [
+  // コマンドとオプション
+  ['«ls -l a', 'コマンド:ls'], ['ls «-l a', 'オプション:-l'], ['ls -l «a', '引数:a'], ['ls« -l', null],
+  ['sudo «ls', 'コマンド:ls'], ['git «commit -m x', 'サブコマンド:commit'], ['git commit -m «x', 'オプションの値:x'], ['git commit -m «"a b"', '文字列:"a b"'],
+  ['git gc «--prune=now', 'オプション:--prune='], ['git gc --prune=«now', 'オプションの値:now'], ['tar -x«zf a', 'オプション:z'],
+  ['find . -exec «gzip {} \\;', 'コマンド:gzip'], ['find . -exec gzip {} «\\;', '記号:\\;'],
+  // 文字列と変数
+  ["echo '«$x'", "文字列:'$x'"], ['echo "a «$x"', '変数:$x'], ['echo "«a $x"', '文字列:"a $x"'], ['echo «${x:-1}', '変数:${x:-1}'], ['echo \\«$x', '引数:\\$x'],
+  ['«X=1 ls', '変数:X='], ['X=«1 ls', '文字列:1'], ['X="«$Y"', '変数:$Y'], ['export «A=1', '変数:A='], ['export «A', '変数:A'], ['read -r «line', '変数:line'], ['unset -f «g', '引数:g'],
+  ['a=(1 «"$b")', '文字列:"$b"'], ['a=(1 "«$b")', '変数:$b'], ['a=«(1 2)', '配列:(1 2)'],
+  // 置換と計算
+  ['echo «$(date)', 'コマンド置換:$(date)'], ['echo $(«date)', 'コマンド:date'], ['echo `«date`', 'コマンド:date'], ['echo «$((1 + 2))', '計算式:$((1 + 2))'], ['diff «<(ls) b', 'プロセス置換:<(ls)'],
+  ['ls «*.txt', 'パターン:*.txt'], ["ls «'*.txt'", "文字列:'*.txt'"],
+  // 記号、リダイレクト、コメント
+  ['a «| b', '記号:|'], ['a &«& b', '記号:&&'], ['a «> b', 'リダイレクト:> b'], ['a > «b', 'ファイル名:b'], ['a «2>&1', 'リダイレクト:2>&1'], ['cat <<< «abc', '文字列:abc'], ['ls «# x', 'コメント:# x'],
+  // 構文
+  ['«for i in a; do b; done', 'シェルの構文:for'], ['for «i in a; do b; done', '変数:i'], ['for i in «a; do b; done', '文字列:a'], ['for i in a; «do b; done', 'シェルの構文:do'],
+  ['case $x in «a|b) c ;; esac', 'パターン:a'], ['case $x in a«|b) c ;; esac', '記号:|'], ['case $x in a) c «;; esac', '記号:;;'], ['case $x in a) c ;«; esac', '記号:;;'],
+  ['if [ «-f a ]; then b; fi', '条件の記号:-f'], ['if [ -f «a ]; then b; fi', '文字列:a'], ['[[ $x «== a* ]]', '条件の記号:=='], ['[[ $x == «a* ]]', '文字列:a*'], ['«f() { a; }', '関数:f'], ['f() { a; }; «f', '関数:f'],
+  // 中身もコマンドのもの
+  ["bash -c '«ls -l'", 'コマンド:ls'], ["bash -c 'ls« -l'", "文字列:'ls -l'"], ["ssh h '«df'", 'コマンド:df'], ["awk '«{print $1}' a", "文字列:'{print $1}'"],
+  ['0 «9 * * 1-5 /a.sh', '動かす日時:9'], ['0 9 * * 1-5 «/a.sh', 'コマンド:/a.sh'],
+  // ヒアドキュメント
+  ['cat <<E\na «$x\nE', '変数:$x'], ["cat <<'E'\na «$x\nE", '文字列:a $x\n'], ['bash <<E\n«ls\nE', 'コマンド:ls'],
+  // 書きかけ
+  ['echo "«a', '文字列:"a'], ['echo $(«ls', 'コマンド:ls'], ['«', null],
+];
+for (const [src, want] of LIST) is(src, at(src), want);
+is('登録したエイリアス', at('«gs -s', { aliases: new Map([['gs', 'git status']]) }), 'エイリアス:gs');
+
+// 説明の文に出てくる短いコード
+const of = (/** @type {string} */ src, /** @type {string} */ code) => { const k = kindOf([explain(src)], code); return k && k.label; };
+is('変数は $ なしでも分かる', of('for h in web1; do echo $h; done', 'h'), '変数');
+is('文字列は引用符なしでも分かる', of('echo "a b"', 'a b'), '文字列');
+is('2 つの種類で使っていれば決めない', of('ls=1; ls', 'ls'), null);
+is('入力にないもの', of('ls', 'x'), null);
+
+// どの位置でも止まらず、範囲がその位置を含む。語の上なら、何かの種類が決まる
+const srcs = fs.readFileSync(path.join(root, 'tools/test/cases.tsv'), 'utf8').split('\n').map((l) => l.split('\t')[0]).filter(Boolean);
+for (const src of [...srcs, ...globalThis.CommandExamples.map((e) => e.cmd)]) {
+  const now = explain(src);
+  let wrong = '';
+  for (let i = 0; i < src.length && !wrong; i++) {
+    const k = kindAt(now, i);
+    if (k ? i < k.start || i >= k.end || !k.label : !now.errors.length && /[\w$'"-]/.test(src[i])) wrong = `${i} 文字目`;
+  }
+  is(src, wrong, '');
+}
+console.log(`種類: ${count} 件\n${bad ? `${bad} 件が違う` : 'すべて合っている'}`);
+process.exit(bad ? 1 : 0);

@@ -1,6 +1,6 @@
 <!doctype html>
 <!-- data-page は app.js の PAGE と同じ数にする。要素の id を足すか消したら、両方を 1 増やす -->
-<html lang="ja" data-page="5">
+<html lang="ja" data-page="6">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -90,7 +90,7 @@
             <p class="hint">この端末の時刻で計算しています。サーバーのタイムゾーンが違うと、動く時刻も変わります。</p>
           </div>
           <h3>くわしく</h3>
-          <p class="hint">項目<span class="by-mouse">にマウスを乗せる</span><span class="by-touch">を押す</span>と、上のコマンドの対応する部分に色が付きます。</p>
+          <p class="hint">項目<span class="by-mouse">にマウスを乗せる</span><span class="by-touch">を押す</span>と、上のコマンドの対応する部分に色が付きます。上のコマンドの文字<span class="by-mouse">にマウスを乗せる</span><span class="by-touch">を押す</span>と、コマンド、変数、文字列などの種類が出ます。</p>
           <div id="tree" class="tree"></div>
         </div>
       </section>
@@ -134,7 +134,7 @@
         <section id="script-summary" class="panel card script-summary"></section>
         <section class="panel card" aria-labelledby="flow-title">
           <h2 id="flow-title">流れ</h2>
-          <p class="hint">箱を<span class="by-mouse">クリックする</span><span class="by-touch">押す</span>と、スクリプトの中の場所に色が付きます。</p>
+          <p class="hint">箱を<span class="by-mouse">クリックする</span><span class="by-touch">押す</span>と、スクリプトの中の場所に色が付きます。スクリプトの文字<span class="by-mouse">にマウスを乗せる</span><span class="by-touch">を押す</span>と、コマンド、変数、文字列などの種類が出ます。</p>
           <div id="script-flow" class="script-flow"></div>
           <div id="script-funcs" class="script-funcs"></div>
         </section>
@@ -213,9 +213,11 @@
   <script src="flow.js"></script>
   <script src="builder.js"></script>
   <script src="complete.js"></script>
+  <script src="kinds.js"></script>
   <script src="examples.js"></script>
   <script src="local-html.js"></script>
   <script src="dom.js"></script>
+  <script src="kind-app.js"></script>
   <script src="script-examples.js"></script>
   <script src="script-app.js"></script>
   <script src="alias-app.js"></script>

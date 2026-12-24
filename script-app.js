@@ -23,6 +23,8 @@
   let blockEls = new Map(); // 部品と、図の中の要素
   let funcEls = new Map(); // 関数と、下に並べた欄
   let chosen = null; // 図で選んでいる部品
+  /** @type {WeakMap<Element, { el: Element, base: number, now: Explained }>} */
+  const codeSpots = new WeakMap(); // 図に書き写したコードと、スクリプトの中の位置
 
   // ---------- 入力欄 ----------
 
@@ -299,11 +301,13 @@
         const calls = b.calls.map((c) => callEl(c, trail)).filter(Boolean);
         const src = model.text.slice(b.start, b.end).trim();
         const short = src.split('\n').slice(0, 3).join('\n');
+        const code = h('code', { class: 'code', html: `${markSubs(short)}${short === src ? '' : '\n…'}` });
+        codeSpots.set(code, { el: code, base: model.text.indexOf(src, b.start), now: model.now });
         const box = h('div', { class: `box${levelOf(b) === 'change' ? ' change' : ''}${b.jump ? ' ends' : ''}` },
           memo,
           h('div', { class: 'say' }, stepsEl(b.steps), badgeOf(b), b.jump ? h('span', { class: 'tag end', text: ENDS[b.jump] }) : null, backTag),
           side,
-          h('div', { class: 'code-row' }, h('code', { class: 'code', html: `${markSubs(short)}${short === src ? '' : '\n…'}` }), detailButton(model, b)),
+          h('div', { class: 'code-row' }, code, detailButton(model, b)),
           alertEls(b), calls);
         return h('div', { class: 'node' }, link(box, model, b));
       }
@@ -534,7 +538,22 @@
     if (before.some((f) => f.text.trim())) toast(`例「${e.name}」に替えました`, () => { files = before; active = at; changed(true); });
   }
 
+  // マウスを乗せた所の種類。説明の文の中の短いコードは、同じ文字を、見ているスクリプト、ほかのスクリプトの順に探して調べる
+  /** @param {Element} t */
+  function kindSpot(t) {
+    const file = files[active];
+    const model = project.files[active];
+    if (!model) return null;
+    if (t === file.input) return model.now.src === file.text ? { el: file.view, base: 0, now: model.now } : null;
+    const code = $('script-result').contains(t) ? t.closest('code') : null;
+    if (!code) return null;
+    if (codeSpots.has(code)) return codeSpots.get(code);
+    const kind = window.CommandKinds.kindOf([model.now], code.textContent) || window.CommandKinds.kindOf(project.files.map((m) => m.now), code.textContent);
+    return kind ? { el: code, kind } : null;
+  }
+
   function setup() {
+    window.KindApp.watch($('tab-script'), kindSpot);
     $('script-name').addEventListener('input', (e) => {
       const v = e.target.value.trim();
       if (!v) return;

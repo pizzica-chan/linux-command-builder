@@ -3,7 +3,7 @@
   'use strict';
 
   // 前の版の index.html と組み合わさったときは動かさない。そのときは index.html の最後の所が読み込み直す
-  const PAGE = '5';
+  const PAGE = '6';
   if (document.documentElement.dataset.page !== PAGE) return;
 
   /** @type {(id: string) => any} */
@@ -1132,7 +1132,26 @@
     renderBuild();
   }
 
+  // マウスを乗せた所の種類。説明の文の中の短いコードは、同じ文字を入力の中から探して調べる
+  /** @param {Element} t */
+  function kindSpot(t) {
+    if (t === inputEl) return now.src === inputEl.value ? { el: viewEl, base: 0, now } : null;
+    if (!$('meaning-body').contains(t)) return null;
+    const src = t.closest('.src');
+    if (src) {
+      const { start, end } = /** @type {HTMLElement} */ (src.closest('.row')).dataset;
+      if (start === undefined) return null;
+      if (now.src.slice(Number(start), Number(end)) === src.textContent) return { el: src, base: Number(start), now };
+      const kind = window.CommandKinds.kindAt(now, Number(start));
+      return kind && { el: src, kind };
+    }
+    const code = t.closest('code');
+    const kind = code && window.CommandKinds.kindOf([now], code.textContent);
+    return kind ? { el: code, kind } : null;
+  }
+
   setupInput();
+  window.KindApp.watch($('tab-command'), kindSpot);
   window.CompleteApp.start({ input: inputEl, button: $('complete-open') });
   setupTools();
   setupTabs();

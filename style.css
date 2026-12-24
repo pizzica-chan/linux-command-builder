@@ -256,6 +256,24 @@ button:disabled { opacity: 0.45; cursor: default; }
 .tok-var { color: var(--tok-var); }
 .tok-comment { color: var(--tok-comment); }
 .editor-view .hl { background: var(--hover); border-radius: 3px; }
+/* マウスを乗せた所の、種類と説明 */
+.tok-sub1 { color: var(--sub1); }
+.kind-tip {
+  position: fixed;
+  z-index: 20;
+  max-width: min(360px, calc(100vw - 16px));
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
+  font-size: 0.85rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+.kind-tip b + span { margin-left: 8px; }
+.kind-marks i { position: fixed; z-index: 19; border: 1.5px solid var(--accent); border-radius: 3px; pointer-events: none; }
 /* コマンド置換の範囲。始まりと終わりの記号は、濃い色で囲む */
 .sub1 { background: var(--sub1-bg); }
 .sub2 { background: var(--sub2-bg); }

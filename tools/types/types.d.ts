@@ -148,11 +148,15 @@ interface Explained {
     test(node: ShellCommand): string | null;
     info(node: ShellCommand): CommandInfo;
     redirs(node: ShellCommand): string[];
+    param(p: { name: string; prefix: string; index: string; rest: string }): string;
     opposite(text: string): string | null;
   };
 }
 
 // ---------- flow.js の部品 ----------
+
+/** ある位置にあるものの種類。color は、style.css の tok- のあとに付く名前 */
+interface Kind extends Span { label: string; color: string; text: string }
 
 interface ScriptCall extends Span {
   /** case の値と同じ名前の関数を動かすもの */
@@ -276,6 +280,12 @@ interface Window {
   };
   CommandExplain: { explain(src: string, options?: { script?: boolean; funcs?: [string, number | null][]; aliases?: Map<string, string> }): Explained; tidy(s: string): string };
   CommandComplete: { complete(src: string, at: number, opts?: { aliases?: Map<string, string> }): { start: number; prefix: string; items: { text: string; show: string; desc: string; tail: string }[]; common: string; note: string } };
+  CommandKinds: {
+    kindAt(now: Explained, at: number): Kind | null;
+    kindOf(list: Explained[], code: string): Kind | null;
+    KINDS: Record<string, [string, string, string]>;
+  };
+  KindApp: { watch(root: HTMLElement, spotOf: (target: Element) => { el: Element; base?: number; now?: Explained; kind?: Kind } | null): void; hide(): void };
   CompleteApp: { start(options: { input: HTMLTextAreaElement; button: HTMLElement }): void };
   CommandBuilder: Record<string, (...args: any[]) => any>;
   CommandExamples: { name: string; cat: string; cmd: string; [more: string]: any }[];
