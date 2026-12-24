@@ -776,7 +776,7 @@
   function withArg(sum, role, arg) {
     if (sum.startsWith(role) && /^[をのにがからでへ]/.test(sum.slice(role.length))) return `${role} ${arg} ${sum.slice(role.length)}`;
     if (role === 'サービス') return /^(?:コンテナ|イメージ)/.test(sum) ? `サービス ${arg} の${sum}` : /^(?:使っている|止めた|止まっている)/.test(sum) ? `サービス ${arg} の、${sum}` : '';
-    const noun = /^(?:名前|今の名前|番号|変数)$/.test(role) ? /^(?:ワークフロー|(?:作る|使う)環境|つなぐ先|(?!ワークフロー)[ァ-ヶー一-龠]+)(?=[をのにが])/.exec(sum) : /^(?:デバイス|機器)$/.test(role) ? /^(?:ディスク|ファイルシステム)(?=[をのに])/.exec(sum) : null;
+    const noun = /^(?:名前|今の名前|変数)$|番号$/.test(role) ? /^(?:ワークフロー|(?:作る|使う)環境|つなぐ先|(?!ワークフロー)[ァ-ヶー一-龠]+)(?=[をのにが])/.exec(sum) : /^(?:デバイス|機器)$/.test(role) ? /^(?:ディスク|ファイルシステム)(?=[をのに])/.exec(sum) : null;
     if (!noun) return '';
     const rest = sum.slice(noun[0].length);
     return rest === 'を切り替える' ? `${noun[0]}を ${arg} に切り替える` : `${noun[0]} ${arg} ${rest}`;

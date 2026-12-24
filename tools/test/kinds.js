@@ -46,6 +46,8 @@ const LIST = [
 for (const [src, want] of LIST) is(src, at(src), want);
 is('登録したエイリアス', at('«gs -s', { aliases: new Map([['gs', 'git status']]) }), 'エイリアス:gs');
 
+is('何の大きさなのかも書く', (() => { const k = kindAt(explain('traceroute example.com 60'), 24); return k && k.text; })(), 'パケットの大きさ（バイト）');
+
 // 説明の文に出てくる短いコード
 const of = (/** @type {string} */ src, /** @type {string} */ code) => { const k = kindOf([explain(src)], code); return k && k.label; };
 is('変数は $ なしでも分かる', of('for h in web1; do echo $h; done', 'h'), '変数');

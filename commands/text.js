@@ -623,7 +623,7 @@
       --additional-suffix =文字 | 名前の最後に {v} も付ける
     `,
   });
-  add('factor', { cat: 'text', sum: '数を素因数分解する', args: '数*', opts: '-h --exponents | 同じ数の掛け算を、2^3 のような形で表示する', say: (x) => (x.args.length ? `${x.join(x.args)} を素因数分解して表示する` : null) });
+  add('factor', { cat: 'text', sum: '数を素因数分解する', args: '素因数分解する数*', opts: '-h --exponents | 同じ数の掛け算を、2^3 のような形で表示する', say: (x) => (x.args.length ? `${x.join(x.args)} を素因数分解して表示する` : null) });
   add('seq', { cat: 'text', sum: '続いた数を、1 行に 1 つずつ表示する', args: '数:num+', numericArgs: true, opts: '* -w --equal-width | 先頭に 0 を付けて、桁をそろえる\n* -s --separator =区切り | 改行の代わりに {v} で区切る\n-f --format =形式 | {v} の形式で表示する', say: (x) => { const a = x.args; return a.length === 3 ? `${a[0]} から ${a[2]} まで、${a[1]} ずつ変えて数を表示する` : a.length === 2 ? `${a[0]} から ${a[1]} までの数を表示する` : `1 から ${a[0] || '指定した数'} までの数を表示する`; } });
   add('rev', { say: (x) => `${x.args.length ? x.join(x.args) : `${x.input}受け取ったもの`} の、各行の文字を逆の順にする`, cat: 'text', sum: '各行の文字を逆の順にする', args: 'ファイル:path*', opts: '' });
   add('shuf', { say: (x) => { const from = x.has('-e') ? x.join(x.args) : x.has('-i') ? `${x.val('-i')} の数` : x.args.length ? `${x.arg(0)} の行` : `${x.input}受け取ったものの行`; return x.has('-n') ? `${from}から、${x.val('-n')} 個をでたらめに選んで表示する` : `${from}を、でたらめな順に並べ替えて表示する`; }, cat: 'text', sum: '行をばらばらに並べ替える', args: 'ファイル:path?', opts: '* -n --head-count =行数:num | {v} 行まで表示する\n-e --echo | 引数そのものを 1 行ずつの入力として扱う\n-i --input-range =範囲 | {v}（1-100 の形式）の数を入力として扱う\n-r --repeat | 同じ行が何度出てもよい\n-o --output =ファイル:path | 結果を {v} に書き込む\n-z --zero-terminated | 改行の代わりに、ヌル文字を行の区切りとする\n--random-source =ファイル:path | でたらめな値を {v} から読む' });

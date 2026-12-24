@@ -670,7 +670,7 @@
     `,
     say: (x) => `${x.arg(0) || '相手のマシン'} に届くかと、返事が来るまでの時間を${x.has('-c') ? `、${x.val('-c')} 回送って` : ''}調べる${x.has('-c', '-w') ? '' : '（Ctrl+C で終わる）'}`,
   });
-  add('traceroute', { say: (x) => (x.args.length ? `${x.arg(0)} までに通る機器を${x.has('-T') ? `、TCP の${x.has('-p') ? `ポート ${x.val('-p')} に送って` : 'データを送って'}` : x.has('-I') ? '、ICMP のデータを送って' : ''}順に表示する${x.has('-n') ? '（名前に変えず、アドレスのまま）' : ''}` : null), cat: 'net', sum: '相手のマシンまでに通る機器を順に表示する', args: '相手:host 大きさ?', man: 'traceroute.db traceroute', opts: '* -n | アドレスを名前に変えない（速くなる）\n* -m =数:num | {v} 台先まで調べる\n-I --icmp | ICMP を使う\n-T --tcp | TCP を使う\n-p =ポート:num | ポート {v} を使う\n-w =秒数 | 返事を {v} 秒まで待つ\n-q =回数:num | 1 台ごとに {v} 回送る' });
+  add('traceroute', { say: (x) => (x.args.length ? `${x.arg(0)} までに通る機器を${x.has('-T') ? `、TCP の${x.has('-p') ? `ポート ${x.val('-p')} に送って` : 'データを送って'}` : x.has('-I') ? '、ICMP のデータを送って' : ''}順に表示する${x.has('-n') ? '（名前に変えず、アドレスのまま）' : ''}` : null), cat: 'net', sum: '相手のマシンまでに通る機器を順に表示する', args: '相手:host パケットの大きさ（バイト）?', man: 'traceroute.db traceroute', opts: '* -n | アドレスを名前に変えない（速くなる）\n* -m =数:num | {v} 台先まで調べる\n-I --icmp | ICMP を使う\n-T --tcp | TCP を使う\n-p =ポート:num | ポート {v} を使う\n-w =秒数 | 返事を {v} 秒まで待つ\n-q =回数:num | 1 台ごとに {v} 回送る' });
   add('tracepath', { cat: 'net', sum: '相手のマシンまでに通る機器を順に表示する（管理者でなくても使える）', args: '相手:host', opts: '* -n | アドレスを名前に変えない\n-m =数:num | {v} 台先まで調べる\n-b | 名前とアドレスの両方を表示する' });
 
   add('ip', {
