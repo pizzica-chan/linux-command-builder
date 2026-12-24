@@ -198,5 +198,58 @@
     return bad;
   }
 
-  window.Dom = { esc, rich, h, touch, toast, copy, EFFECTS, LEVELS, effectBadge, tokenKinds, badMarks, setSubs, subClass, subMarks, markSubs };
+  // 1 文字ごとの印 keyAt に合わせて、色を付けた HTML にする
+  /** @param {string} src @param {(i: number) => string} keyAt */
+  function paintText(src, keyAt) {
+    let html = '';
+    for (let i = 0; i < src.length;) {
+      const key = keyAt(i);
+      let j = i + 1;
+      while (j < src.length && keyAt(j) === key) j++;
+      const text = esc(src.slice(i, j));
+      html += key ? `<span class="${key}">${text}</span>` : text;
+      i = j;
+    }
+    // 最後が改行のとき、textarea と高さをそろえる
+    return html + (src.endsWith('\n') ? ' ' : '');
+  }
+
+  // ---------- 説明の一覧 ----------
+
+  // link は、項目と入力欄の対応する範囲をつなぐ関数。badge は、項目に付ける印を作る関数
+  /** @typedef {(el: any, start: number, end: number) => any} Link */
+
+  // 「ひとことで」
+  /** @param {Step[]} steps @param {Link} link @param {(s: Step) => HTMLElement | null} [badge] @returns {HTMLElement} */
+  function stepList(steps, link, badge = () => null) {
+    return h('ol', { class: `steps${steps.length === 1 ? ' single' : ''}` }, steps.map((s) => {
+      const text = h('span', { class: 'step-text', html: `${s.link ? `<span class="step-link">${rich(s.link)}</span>` : ''}${rich(s.text)}` });
+      const mark = badge(s);
+      if (mark) text.append(' ', mark);
+      if (!s.detached && s.start !== undefined) link(text, s.start, s.end);
+      return h('li', { class: s.sub ? `in-${subClass(s.sub)}` : null }, text, s.kids.length ? stepList(s.kids, link, badge) : null);
+    }));
+  }
+  // 「くわしく」
+  /** @param {Row[]} rows @param {Link} link @returns {HTMLElement} */
+  function rowList(rows, link) {
+    return h('ul', {}, rows.map((r) => {
+      const row = h('div', { class: `row${r.kind === 'unknown' ? ' unknown' : ''}` },
+        h('span', { class: 'src', html: markSubs(r.src) }),
+        h('span', { class: 'desc', html: `${rich(r.text)}${r.note ? `<span class="note">${rich(r.note)}</span>` : ''}` }));
+      if (!r.detached) link(row, r.start, r.end);
+      return h('li', { class: `kind-${r.kind}${r.sub ? ` in-${subClass(r.sub)}` : ''}` }, row, r.kids.length ? rowList(r.kids, link) : null);
+    }));
+  }
+  // 注意の一覧。extra は、注意の下に付けるボタンなどを作る関数
+  /** @param {Warning[]} warnings @param {Link} link @param {(w: Warning) => HTMLElement | null} [extra] @returns {HTMLElement[]} */
+  function alertEls(warnings, link, extra = () => null) {
+    return warnings.map((w) => {
+      const el = h('div', { class: `alert ${w.level}` }, h('span', { class: 'alert-label', text: LEVELS[w.level] }), h('div', { html: rich(w.text) }, extra(w)));
+      if (w.start !== undefined && !w.detached) link(el, w.start, w.end);
+      return el;
+    });
+  }
+
+  window.Dom = { paintText, stepList, rowList, alertEls, esc, rich, h, touch, toast, copy, EFFECTS, LEVELS, effectBadge, tokenKinds, badMarks, setSubs, subClass, subMarks, markSubs };
 })();

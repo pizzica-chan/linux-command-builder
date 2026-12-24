@@ -1459,9 +1459,9 @@
     const m = /^([a-z_][a-z0-9_-]*\$?)\s+\S/.exec(rest);
     return m && (CRON_USER.test(m[1]) || (head && !root.CommandDict.get(m[1]))) ? m[1] : '';
   }
-  // crontab の中身を貼ったとき。cron の行が 1 つもなければ null
-  function crontabLines(src) {
-    if (!root.CronText) return null;
+  // crontab の中身を 1 行ずつ読む。all が偽なら、cron の行が 1 つもないときと、ほかの行が混ざっているときに null を返す
+  /** @param {string} src @param {boolean} [all] @returns {any[] | null} */
+  function crontabLines(src, all = false) {
     const out = [];
     // /etc/crontab のはじめのコメントにある、「dow user command」の見出し
     const head = /^\s*#.*\buser(?:-name)?\s+command/im.test(src);
@@ -1475,24 +1475,30 @@
         cron.user = { name: user, start: cron.cmdStart, end: cron.cmdStart + user.length };
         cron.cmdStart += /^\S+\s+/.exec(line.slice(cron.cmdStart))[0].length;
       }
+      if (cron) cron.text = line.trim();
       if (cron) { if (cron.cmdStart < line.length) Object.assign(item, parse(line.slice(cron.cmdStart), at + cron.cmdStart)); } else if (line.trim()) {
         // cron の表の中に書けるのはほかにコメントと変数だけ
         const set = /^\s*([A-Za-z_]\w*)\s*=\s*(.*?)\s*$/.exec(line);
-        if (!set && !/^\s*#/.test(line)) return null;
+        if (!set && !/^\s*#/.test(line) && !all) return null;
         // cron の変数の行は、= の前後に空白を書ける。シェルのように $ などは置き換わらない
         if (set) item.set = { name: set[1], value: set[2].replace(/^(["'])(.*)\1$/, '$2'), start: at + line.search(/\S/), end: at + line.trimEnd().length };
-        else Object.assign(item, parse(line, at));
+        else if (/^\s*#/.test(line)) Object.assign(item, parse(line, at));
+        else item.errors = [{ message: `${C(line.trim())} は、cron の行として読めません。先頭に、分、時、日、月、曜日の 5 つを空白で区切って書きます`, start: at + line.search(/\S/), end: at + line.trimEnd().length, incomplete: false }];
       }
       out.push(item);
       at += line.length + 1;
     }
     // 間違いのある行だけなら、時刻のほかの部分（コマンドがあるか）でも cron の行らしいかを見てある
-    return out.some((x) => x.cron) ? out : null;
+    return all || out.some((x) => x.cron) ? out : null;
   }
 
-  // script はスクリプトを丸ごと読むとき。funcs にはほかのスクリプトで作った関数の名前を渡す
+  // cron の設定に書く行だけの文字列か。シェルに打つコマンドではないので、画面では別のタブに分ける
+  /** @param {string} src */
+  const looksCron = (src) => /^\s*[\d*@]/m.test(src) && Boolean(crontabLines(src));
+
+  // cron は cron の設定に書く行を読むとき。script はスクリプトを丸ごと読むとき。funcs にはほかのスクリプトで作った関数の名前を渡す
   // aliases は登録したエイリアス。スクリプトの中では働かないので、script と一緒には渡さない
-  /** @param {string} src @param {{ script?: boolean, funcs?: [string, number | null][], aliases?: Map<string, string> }} [options] @returns {Explained} */
+  /** @param {string} src @param {{ cron?: boolean, script?: boolean, funcs?: [string, number | null][], aliases?: Map<string, string> }} [options] @returns {Explained} */
   function explain(src, options = {}) {
     try {
       return explainAll(src, options);
@@ -1503,10 +1509,10 @@
     }
   }
   const TOO_DEEP = '入れ子が深すぎるので、読めませんでした。いくつかに分けて入れてください';
-  /** @param {string} src @param {{ script?: boolean, funcs?: [string, number | null][], aliases?: Map<string, string> }} options @returns {Explained} */
-  function explainAll(src, { script = false, funcs = [], aliases } = {}) {
+  /** @param {string} src @param {{ cron?: boolean, script?: boolean, funcs?: [string, number | null][], aliases?: Map<string, string> }} options @returns {Explained} */
+  function explainAll(src, { cron = false, script = false, funcs = [], aliases } = {}) {
     const ctx = { src, script, infos: new Map(), detached: false, funcs: new Map(funcs), aliases, noAlias: new Set(), aliasUsed: new Map() };
-    const table = script ? null : crontabLines(src);
+    const table = cron ? crontabLines(src, true) : null;
     const parsed = table || [{ start: 0, ...parse(src) }];
     const errors = parsed.flatMap((x) => x.errors || []);
     const comments = parsed.flatMap((x) => x.comments || []);
@@ -1589,5 +1595,5 @@
     return { tell, src, asts, cron: table ? table.filter((x) => x.cron).map((x) => x.cron) : null, errors, comments, keywords, steps, rows, commands, warnings, subs };
   }
 
-  root.CommandExplain = { explain, tidy, TOO_DEEP };
+  root.CommandExplain = { explain, looksCron, tidy, TOO_DEEP };
 })(typeof window !== 'undefined' ? window : globalThis);

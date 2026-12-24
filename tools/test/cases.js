@@ -8,13 +8,15 @@
 const fs = require('fs');
 const path = require('path');
 require('./load.js');
-const { explain } = globalThis.CommandExplain;
+const { explain, looksCron } = globalThis.CommandExplain;
 const { summary } = globalThis.CommandEffect;
 const FILE = path.join(__dirname, 'cases.tsv');
 
 /** @param {string} src */
 function result(src) {
-  const e = explain(src.replace(/\\n/g, '\n'));
+  const text = src.replace(/\\n/g, '\n');
+  // cron の行は、「cron」のタブと同じように読む
+  const e = explain(text, { cron: looksCron(text) });
   const g = summary(e.commands, e.asts);
   const line = (list) => list.join(' | ').replace(/[\u0001\u0002]/g, '`').replace(/\n/g, '\\n');
   return [g ? g.level : '-', line(e.steps.map((s) => s.text)), line(e.warnings.map((w) => `${w.level} ${w.text}`))];

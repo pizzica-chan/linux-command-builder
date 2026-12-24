@@ -95,7 +95,8 @@
 
     { cat: 'service', name: 'サービスの状態を見る', cmd: 'systemctl status nginx' },
     { cat: 'service', name: 'サービスの今日のログを見る', cmd: 'journalctl -u nginx --since today --no-pager' },
-    { cat: 'service', name: '平日の朝 9 時に動かす（cron）', cmd: '0 9 * * 1-5 /opt/app/bin/report.sh >> /var/log/report.log 2>&1' },
+    { cat: 'service', name: '決めた日時に自動で動かすものを登録する（cron の設定を開く）', cmd: 'crontab -e' },
+    { cat: 'service', name: '決めた日時に自動で動かすものの一覧を見る（cron）', cmd: 'crontab -l' },
     { cat: 'service', name: '起動に失敗したサービスの一覧を見る', cmd: 'systemctl --failed' },
     { cat: 'service', name: 'サービスのログを、新しく出た分から見続ける', cmd: 'journalctl -u nginx -f' },
     { cat: 'service', name: '今日の、エラー以上のログだけを見る', cmd: 'journalctl -p err --since today' },

@@ -493,6 +493,11 @@
   function renderError(model) {
     const el = $('script-error');
     const list = model ? model.now.errors : [];
+    if (model && window.CommandExplain.looksCron(model.text)) {
+      el.hidden = false;
+      el.textContent = 'これは cron の設定に書く行で、スクリプトではありません。「cron」のタブに貼り付けると、いつ動くかを説明します';
+      return;
+    }
     const e = list.find((x) => !x.incomplete) || list[0];
     el.hidden = !e;
     if (e) el.innerHTML = `${e.start === undefined ? '' : `${Flow.lineAt(model, e.start)} 行目: `}${rich(e.message)}`;

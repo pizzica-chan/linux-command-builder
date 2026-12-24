@@ -1,6 +1,6 @@
 <!doctype html>
 <!-- data-page は app.js の PAGE と同じ数にする。要素の id を足すか消したら、両方を 1 増やす -->
-<html lang="ja" data-page="7">
+<html lang="ja" data-page="8">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -26,6 +26,7 @@
     <div class="tabs mode-switch" role="radiogroup" aria-label="使う画面">
       <label><input type="radio" name="tab" value="command" autocomplete="off" checked><span>コマンド</span></label>
       <label><input type="radio" name="tab" value="script" autocomplete="off"><span>スクリプト</span></label>
+      <label><input type="radio" name="tab" value="cron" autocomplete="off"><span>cron</span></label>
     </div>
   </header>
 
@@ -80,16 +81,15 @@
         <div id="meaning-empty" class="empty" hidden>
           <p>上の欄にコマンドを貼り付けると、ここに説明が出ます。</p>
         </div>
+        <div id="meaning-cron" class="empty" hidden>
+          <p>cron は、決めた日時にコマンドを自動で動かすしくみです。上の行は、<code>crontab -e</code> で開く画面に書いて使います。</p>
+          <button type="button" id="to-cron" class="examples-open">「cron」のタブで、いつ動くかを見る</button>
+        </div>
         <div id="meaning-body">
           <div id="effect" class="effect" hidden></div>
           <div id="alerts"></div>
           <h3>ひとことで</h3>
           <div id="summary" class="summary"></div>
-          <div id="cron-box" hidden>
-            <h3>次に動く日時</h3>
-            <ul id="cron-next" class="cron-next"></ul>
-            <p class="hint">この端末の時刻で計算しています。サーバーのタイムゾーンが違うと、動く時刻も変わります。</p>
-          </div>
           <h3>くわしく</h3>
           <p class="hint">項目<span class="by-mouse">にマウスを乗せる</span><span class="by-touch">を押す</span>と、上のコマンドの対応する部分に色が付きます。<span class="kind-hint">上のコマンドの文字<span class="by-mouse">にマウスを乗せる</span><span class="by-touch">を押す</span>と、コマンド、変数、文字列などの種類が出ます。</span></p>
           <div id="tree" class="tree"></div>
@@ -141,6 +141,43 @@
         </section>
       </div>
     </div>
+  </main>
+
+  <main id="tab-cron" class="main cron-main" hidden>
+    <section class="panel card" aria-labelledby="cron-title">
+      <div class="card-head">
+        <h2 id="cron-title">cron の行</h2>
+        <div class="head-tools">
+          <button type="button" id="cron-copy" class="head-button">コピー</button>
+          <button type="button" id="cron-clear" class="head-button">消去</button>
+        </div>
+      </div>
+      <p class="hint">cron は、決めた日時にコマンドを自動で動かすしくみです。ここに書くのは、シェルに打つコマンドではなく、<code>crontab -e</code> で開く画面や <code>/etc/crontab</code> に書く行です。</p>
+      <div class="editor">
+        <div id="cron-view" class="editor-view" aria-hidden="true"></div>
+        <textarea id="cron-lines" rows="3" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" aria-label="cron の行" placeholder="分 時 日 月 曜日 コマンド"></textarea>
+      </div>
+      <p id="cron-error" class="error" role="alert" hidden></p>
+      <div class="cron-examples"><span class="hint">例</span><div id="cron-examples" class="chips"></div></div>
+    </section>
+    <section class="panel card" aria-labelledby="cron-meaning-title">
+      <h2 id="cron-meaning-title">意味</h2>
+      <div id="cron-empty" class="empty">
+        <p>上の欄に cron の行を貼り付けると、いつ、何が動くかがここに出ます。</p>
+      </div>
+      <div id="cron-body" hidden>
+        <div id="cron-alerts"></div>
+        <h3>ひとことで</h3>
+        <div id="cron-summary" class="summary"></div>
+        <div id="cron-box" hidden>
+          <h3>次に動く日時</h3>
+          <ul id="cron-next" class="cron-next"></ul>
+          <p class="hint">この端末の時刻で計算しています。サーバーのタイムゾーンが違うと、動く時刻も変わります。</p>
+        </div>
+        <h3>くわしく</h3>
+        <div id="cron-tree" class="tree"></div>
+      </div>
+    </section>
   </main>
 
   <dialog id="examples" class="examples" aria-labelledby="examples-title">
@@ -223,6 +260,7 @@
   <script src="script-app.js"></script>
   <script src="alias-app.js"></script>
   <script src="complete-app.js"></script>
+  <script src="cron-app.js"></script>
   <script src="app.js"></script>
   <script>
     // 新しい版を公開した直後は、前の版のファイルが混ざって届き、途中で止まることがある。

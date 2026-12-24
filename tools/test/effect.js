@@ -9,7 +9,7 @@ require('./load.js');
 const { COMMANDS } = globalThis.CommandDict;
 const { RULES, summary } = globalThis.CommandEffect;
 const { specPath } = globalThis.CommandAnalyze;
-const { explain } = globalThis.CommandExplain;
+const { explain, looksCron } = globalThis.CommandExplain;
 let bad = 0;
 const seen = new Set();
 const go = (s) => {
@@ -53,7 +53,7 @@ for (const [want, text] of Object.entries(CASES)) {
   for (const raw of text.split(/ \| |\n/)) {
     const src = raw.trim().replace(/ @ /g, ' | ');
     if (!src || (src === 'xargs' && want === 'maybe')) continue;
-    const e = explain(src);
+    const e = explain(src, { cron: looksCron(src) });
     const got = summary(e.commands, e.asts);
     count++;
     if (!got || got.level !== want) { bad++; console.log(`違う: ${src}  → ${got && got.level}（正しくは ${want}）`, got && got.what); }

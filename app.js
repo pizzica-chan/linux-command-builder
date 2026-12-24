@@ -3,16 +3,16 @@
   'use strict';
 
   // 前の版の index.html と組み合わさったときは動かさない。そのときは index.html の最後の所が読み込み直す
-  const PAGE = '7';
+  const PAGE = '8';
   if (document.documentElement.dataset.page !== PAGE) return;
 
   /** @type {(id: string) => any} */
   const $ = (id) => document.getElementById(id);
-  const { explain } = window.CommandExplain;
+  const { explain, looksCron } = window.CommandExplain;
   const { COMMANDS, CATEGORIES, descOf } = window.CommandDict;
   const B = window.CommandBuilder;
   const EXAMPLES = window.CommandExamples;
-  const { esc, rich, h, touch, toast, copy, EFFECTS, LEVELS, effectBadge, tokenKinds, badMarks, setSubs, subClass, subMarks, markSubs } = window.Dom;
+  const { esc, rich, h, touch, toast, copy, EFFECTS, effectBadge, tokenKinds, badMarks, setSubs, subMarks, paintText, stepList, rowList, alertEls } = window.Dom;
 
   const inputEl = $('command');
   const viewEl = $('command-view');
@@ -23,6 +23,7 @@
   const radios = (name) => document.querySelectorAll(`input[name="${name}"]`);
 
   let now = explain(''); // 今のコマンドを解析したもの
+  let cronLine = false; // 入力が、シェルに打つコマンドではなく、cron の設定に書く行のとき
   let current = null; // 組み立てる欄で選んでいるコマンド（now.commands の 1 つ）
   let picker = null; // コマンドを選ぶ欄を開いているとき { mode, query, cat }
   let hover = null; // 説明の項目に対応する範囲
@@ -87,17 +88,7 @@
       name && i >= name.start && i < name.end && 'sel',
       bad[i] && 'err',
     ].filter(Boolean).join(' ');
-    let html = '';
-    for (let i = 0; i < n;) {
-      const key = keyAt(i);
-      let j = i + 1;
-      while (j < n && keyAt(j) === key) j++;
-      const text = esc(src.slice(i, j));
-      html += key ? `<span class="${key}">${text}</span>` : text;
-      i = j;
-    }
-    // 最後が改行のとき、textarea と高さをそろえる
-    viewEl.innerHTML = html + (src.endsWith('\n') ? ' ' : '');
+    viewEl.innerHTML = paintText(src, keyAt);
   }
 
   function setHover(range) {
@@ -138,26 +129,6 @@
     return el;
   }
 
-  function stepList(steps) {
-    return h('ol', { class: `steps${steps.length === 1 ? ' single' : ''}` }, steps.map((s) => {
-      const text = h('span', { class: 'step-text', html: `${s.link ? `<span class="step-link">${rich(s.link)}</span>` : ''}${rich(s.text)}` });
-      const badge = stepBadge(s);
-      if (badge) text.append(' ', badge);
-      if (!s.detached && s.start !== undefined) linked(text, s.start, s.end);
-      return h('li', { class: s.sub ? `in-${subClass(s.sub)}` : null }, text, s.kids.length ? stepList(s.kids) : null);
-    }));
-  }
-
-  function rowList(rows) {
-    return h('ul', {}, rows.map((r) => {
-      const row = h('div', { class: `row${r.kind === 'unknown' ? ' unknown' : ''}` },
-        h('span', { class: 'src', html: markSubs(r.src) }),
-        h('span', { class: 'desc', html: `${rich(r.text)}${r.note ? `<span class="note">${rich(r.note)}</span>` : ''}` }));
-      if (!r.detached) linked(row, r.start, r.end);
-      return h('li', { class: `kind-${r.kind}${r.sub ? ` in-${subClass(r.sub)}` : ''}` }, row, r.kids.length ? rowList(r.kids) : null);
-    }));
-  }
-
   // ---- 参照のみか、変更ありか ----
 
   function renderEffect() {
@@ -190,22 +161,15 @@
     // 出ている印だけ、意味を書く
     const MEANS = { danger: '「危険」は、消えたものを戻せないなど、取り返しがつかない操作です', caution: '「注意」は、影響を確かめてから動かしてほしい操作です', pitfall: '「書き方」は、思ったとおりに動かないかもしれない書き方です' };
     const means = Object.entries(MEANS).filter(([k]) => now.warnings.some((w) => w.level === k)).map(([, t]) => t);
-    for (const w of now.warnings) {
-      const body = h('div', { html: rich(w.text) });
-      if (w.fix === 'wide') {
-        body.append(h('div', {}, h('button', {
-          type: 'button',
-          text: '半角に直す',
-          onclick: () => { commit({ text: window.CommandDanger.fixWide(inputEl.value) }); toast('全角の記号と空白を半角に直しました'); },
-        })));
-      }
-      const el = h('div', { class: `alert ${w.level}` }, h('span', { class: 'alert-label', text: LEVELS[w.level] }), body);
-      if (w.start !== undefined && !w.detached) {
-        el.addEventListener('mouseenter', () => { if (!touch) setHover([w.start, w.end]); });
-        el.addEventListener('mouseleave', () => { if (!touch) setHover(null); });
-      }
-      box.append(el);
-    }
+    const fix = (/** @type {Warning} */ w) => (w.fix === 'wide' ? h('div', {}, h('button', {
+      type: 'button',
+      text: '半角に直す',
+      onclick: () => { commit({ text: window.CommandDanger.fixWide(inputEl.value) }); toast('全角の記号と空白を半角に直しました'); },
+    })) : null);
+    box.append(...alertEls(now.warnings, (el, start, end) => {
+      el.addEventListener('mouseenter', () => { if (!touch) setHover([start, end]); });
+      el.addEventListener('mouseleave', () => { if (!touch) setHover(null); });
+    }, fix));
     if (means.length) box.append(h('p', { class: 'hint', text: `${means.join('。')}。` }));
     const badge = $('alert-badge');
     const danger = now.warnings.filter((w) => w.level === 'danger').length;
@@ -214,26 +178,15 @@
     badge.textContent = danger ? `危険な操作 ${danger} 件` : `注意 ${now.warnings.length} 件`;
   }
 
-  const DAYS = '日月火水木金土';
-  const dateText = (d) => `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}（${DAYS[d.getDay()]}）${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
-
-  function renderCron() {
-    const list = (now.cron || []).filter((c) => c.fields);
-    $('cron-box').hidden = list.length !== 1;
-    if (list.length !== 1) return;
-    const runs = window.CronText.nextRuns(list[0].fields, new Date(), 5);
-    $('cron-next').replaceChildren(...(runs.length ? runs.map((d) => h('li', { text: dateText(d) })) : [h('li', { text: '10 年先までに、動く日がありません。日と月の組み合わせを確かめてください' })]));
-  }
-
   function renderMeaning() {
     const empty = !inputEl.value.trim();
     $('meaning-empty').hidden = !empty;
-    $('meaning-body').hidden = empty;
+    $('meaning-cron').hidden = !cronLine;
+    $('meaning-body').hidden = empty || cronLine;
     renderEffect();
     renderAlerts();
-    renderCron();
-    $('summary').replaceChildren(stepList(now.steps));
-    $('tree').replaceChildren(rowList(now.rows));
+    $('summary').replaceChildren(stepList(now.steps, linked, stepBadge));
+    $('tree').replaceChildren(rowList(now.rows, linked));
   }
 
   function renderError() {
@@ -264,6 +217,7 @@
   /** @param {string} text */
   function read(text) {
     try {
+      if (cronLine) return { ...explain(''), src: text, errors: [{ message: 'これは cron の設定に書く行で、コマンドではありません。シェルに打っても動きません', start: 0, end: text.length, incomplete: false }] };
       return explain(text, { aliases: window.AliasApp.get() });
     } catch (e) {
       console.error(e);
@@ -276,6 +230,7 @@
     // 前の知らせの「元に戻す」が残っていると、何を戻すのかが分からなくなる
     for (const b of document.querySelectorAll('.toast button')) b.parentElement.remove();
     const k = current ? now.commands.indexOf(current) : -1;
+    cronLine = looksCron(inputEl.value);
     now = read(inputEl.value);
     setSubs('command', [now]);
     current = now.commands[k] && !now.commands[k].detached && !now.commands[k].escaped ? now.commands[k] : editableCommands()[0] || null;
@@ -979,10 +934,12 @@
   function showTab(tab) {
     $('tab-command').hidden = tab !== 'command';
     $('tab-script').hidden = tab !== 'script';
+    $('tab-cron').hidden = tab !== 'cron';
     document.body.classList.toggle('wide', tab === 'script');
     for (const r of radios('tab')) r.checked = r.value === tab;
     try { sessionStorage.setItem(TAB, tab); } catch (_) { /* 覚えられなくても困らない */ }
     if (tab === 'script') window.ScriptApp.shown();
+    else if (tab === 'cron') window.CronApp.shown();
     else { autosize(); fitDock(); }
   }
   let scriptTop = 0; // 「スクリプト」のタブで見ていた高さ
@@ -999,6 +956,8 @@
     for (const r of radios('tab')) r.addEventListener('change', () => { $('back-to-script').hidden = true; showTab(r.value); });
     $('back-to-script').addEventListener('click', () => { $('back-to-script').hidden = true; showTab('script'); window.scrollTo(0, scriptTop); });
     $('to-script').addEventListener('click', () => { window.ScriptApp.open(inputEl.value); showTab('script'); window.scrollTo(0, 0); });
+    $('to-cron').addEventListener('click', () => { window.CronApp.open(inputEl.value); showTab('cron'); window.scrollTo(0, 0); });
+    window.CronApp.start();
     window.ScriptApp.start({ openCommand: openFromScript });
     window.AliasApp.start({ onChange: () => { update(); renderBuild(); } });
     $('keep-alias').addEventListener('click', () => window.AliasApp.addAll(newAliases()));
@@ -1035,7 +994,7 @@
       if (e.inputType === 'historyRedo') { e.preventDefault(); travel(1); }
     });
     document.addEventListener('keydown', (e) => {
-      // 「スクリプト」のタブでは、ブラウザの「元に戻す」のままにする
+      // ほかのタブでは、ブラウザの「元に戻す」のままにする
       if (!(e.ctrlKey || e.metaKey) || e.altKey || e.isComposing || $('tab-command').hidden) return;
       const t = /** @type {any} */ (e.target);
       // 組み立てる欄の入力欄ではその欄の中の文字を戻す、ブラウザの動きのままにする
@@ -1164,6 +1123,6 @@
   setupDownload();
   let tab = null;
   try { tab = sessionStorage.getItem(TAB); } catch (_) { /* 既定のタブを開く */ }
-  showTab(first === null && tab === 'script' ? 'script' : 'command');
+  showTab(first === null && (tab === 'script' || tab === 'cron') ? tab : 'command');
   document.documentElement.dataset.ready = '1';
 })();

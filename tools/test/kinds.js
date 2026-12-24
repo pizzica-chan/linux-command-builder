@@ -37,13 +37,13 @@ const LIST = [
   ['if [ «-f a ]; then b; fi', '条件の記号:-f'], ['if [ -f «a ]; then b; fi', '文字列:a'], ['[[ $x «== a* ]]', '条件の記号:=='], ['[[ $x == «a* ]]', '文字列:a*'], ['«f() { a; }', '関数:f'], ['f() { a; }; «f', '関数:f'],
   // 中身もコマンドのもの
   ["bash -c '«ls -l'", 'コマンド:ls'], ["bash -c 'ls« -l'", "文字列:'ls -l'"], ["ssh h '«df'", 'コマンド:df'], ["awk '«{print $1}' a", "文字列:'{print $1}'"],
-  ['0 «9 * * 1-5 /a.sh', '動かす日時:9'], ['0 9 * * 1-5 «/a.sh', 'コマンド:/a.sh'],
+  ['0 «9 * * 1-5 /a.sh', '動かす日時:9', { cron: true }], ['0 9 * * 1-5 «/a.sh', 'コマンド:/a.sh', { cron: true }],
   // ヒアドキュメント
   ['cat <<E\na «$x\nE', '変数:$x'], ["cat <<'E'\na «$x\nE", '文字列:a $x\n'], ['bash <<E\n«ls\nE', 'コマンド:ls'],
   // 書きかけ
   ['echo "«a', '文字列:"a'], ['echo $(«ls', 'コマンド:ls'], ['«', null],
 ];
-for (const [src, want] of LIST) is(src, at(src), want);
+for (const [src, want, options] of LIST) is(src, at(src, options), want);
 is('登録したエイリアス', at('«gs -s', { aliases: new Map([['gs', 'git status']]) }), 'エイリアス:gs');
 
 is('何の大きさなのかも書く', (() => { const k = kindAt(explain('traceroute example.com 60'), 24); return k && k.text; })(), 'パケットの大きさ（バイト）');

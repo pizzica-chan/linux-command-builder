@@ -11,7 +11,7 @@ const code = (s) => s.replace(/\u0001/g, '`').replace(/\u0002/g, '`');
 const steps = (l, d) => l.forEach((s, i) => { console.log(`${'  '.repeat(d)}${i + 1}. ${s.link ? `[${code(s.link)}] ` : ''}${code(s.text)}`); steps(s.kids, d + 1); });
 const tree = (l, d) => l.forEach((r) => { console.log(`${'  '.repeat(d)}  ${r.kind.padEnd(5)} ${JSON.stringify(r.src)}  ${code(r.text)}${r.note ? `  ※${code(r.note)}` : ''}`); tree(r.kids, d + 1); });
 for (const src of list) {
-  const e = globalThis.CommandExplain.explain(src);
+  const e = globalThis.CommandExplain.explain(src, { cron: globalThis.CommandExplain.looksCron(src) });
   console.log(`\n$ ${src}`);
   steps(e.steps, 1);
   if (rows) tree(e.rows, 1);

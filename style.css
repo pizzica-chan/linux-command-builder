@@ -392,6 +392,12 @@ textarea:focus, input:focus, select:focus, button:focus-visible, summary:focus-v
 .alert.danger .alert-label { color: var(--error); }
 .alert button { margin-top: 4px; font-size: 0.85rem; }
 
+.cron-main { display: grid; gap: 16px; }
+.cron-main[hidden] { display: none; }
+.cron-main textarea { min-height: 5.2em; }
+.cron-examples { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.cron-examples .hint { margin: 0; }
+#meaning-cron p { margin: 0 0 10px; }
 .cron-next { margin: 0 0 4px; padding-left: 1.4em; font-size: 0.92rem; }
 
 .tree ul { list-style: none; margin: 0; padding: 0 0 0 14px; border-left: 1px solid var(--border); }

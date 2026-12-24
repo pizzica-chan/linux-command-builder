@@ -278,7 +278,8 @@ interface Window {
     read(text: string): { name: string; text: string }[];
     lines(map: Map<string, string>): string;
   };
-  CommandExplain: { explain(src: string, options?: { script?: boolean; funcs?: [string, number | null][]; aliases?: Map<string, string> }): Explained; tidy(s: string): string };
+  CronApp: { start(): void; open(text: string): void; shown(): void };
+  CommandExplain: { looksCron(src: string): boolean; explain(src: string, options?: { cron?: boolean; script?: boolean; funcs?: [string, number | null][]; aliases?: Map<string, string> }): Explained; tidy(s: string): string };
   CommandComplete: { complete(src: string, at: number, opts?: { aliases?: Map<string, string> }): { start: number; prefix: string; items: { text: string; show: string; desc: string; tail: string }[]; common: string; note: string } };
   CommandKinds: {
     kindAt(now: Explained, at: number): Kind | null;
@@ -307,6 +308,10 @@ interface Window {
   ScriptExamples: { name: string; files: { name: string; text: string }[] }[];
   LocalHtml: { FILE_NAME: string; filesIn(html: string): string[]; build(html: string, files: Record<string, string>): string; download(): Promise<void>; available(): boolean };
   Dom: {
+    paintText(src: string, keyAt: (i: number) => string): string;
+    stepList(steps: Step[], link: (el: any, start: number, end: number) => any, badge?: (s: Step) => HTMLElement | null): HTMLElement;
+    rowList(rows: Row[], link: (el: any, start: number, end: number) => any): HTMLElement;
+    alertEls(warnings: Warning[], link: (el: any, start: number, end: number) => any, extra?: (w: Warning) => HTMLElement | null): HTMLElement[];
     esc(s: string): string;
     rich(s: string): string;
     h(tag: string, props?: Record<string, any> | null, ...kids: Child[]): any;
