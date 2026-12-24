@@ -263,7 +263,6 @@ button:disabled { opacity: 0.45; cursor: default; }
   position: absolute;
   z-index: 1;
   width: max-content;
-  max-width: min(360px, calc(100vw - 16px));
   padding: 5px 10px;
   border: 1px solid var(--border);
   border-radius: 6px;

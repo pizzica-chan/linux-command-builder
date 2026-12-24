@@ -128,15 +128,18 @@
     // 中でスクロールする欄から、はみ出している分は出さない
     const pane = shown.el.closest('.script-editors');
     const area = pane ? pane.getBoundingClientRect() : { top: 0, bottom: Infinity, left: 0, right: document.documentElement.clientWidth };
-    const seen = pane ? boxes.filter(((b) => b.bottom > area.top + 2 && b.top < area.bottom - 2)) : boxes;
+    const seen = pane ? boxes.filter((b) => b.bottom > area.top + 2 && b.top < area.bottom - 2) : boxes;
     if (!seen.length) { hide(); return; }
     // 位置は、どれも入れ物からの差で決める。画面がずれても、差は変わらない
     const from = layer.getBoundingClientRect();
     marks.replaceChildren(...(seen.length > MAX_MARKS ? [] : seen.map((b) => h('i', { style: `left:${b.left - from.left - 1}px;top:${b.top - from.top - 1}px;width:${b.right - b.left + 2}px;height:${b.bottom - b.top + 2}px` }))));
     const first = seen[0];
+    // 説明の幅は、欄からはみ出さないようにする
+    const right = pane ? area.left + pane.clientWidth : area.right;
+    tip.style.maxWidth = `${Math.max(120, Math.min(360, right - area.left - 16))}px`;
     const { offsetWidth: w, offsetHeight: tall } = tip;
     const top = first.top - tall - 7;
-    tip.style.left = `${Math.max(area.left + 8, Math.min(first.left, area.right - w - 8)) - from.left}px`;
+    tip.style.left = `${Math.max(area.left + 8, Math.min(first.left, right - w - 8)) - from.left}px`;
     tip.style.top = `${(top >= area.top + 4 ? top : seen[seen.length - 1].bottom + 7) - from.top}px`;
   }
 
