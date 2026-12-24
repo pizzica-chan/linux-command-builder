@@ -35,18 +35,6 @@
 
   const join = (list, max = 4) => (list.length > max ? `${list.slice(0, max).join('、')} など ${list.length} 個` : list.join('、'));
 
-  // !! や !grep のように、端末で打つと、前に打ったコマンドに置き換わるもの
-  /** @param {string} t @returns {string} */
-  function historyText(t) {
-    const m = /^!(?:(!)|(-?)(\d+)|([A-Za-z][\w-]*))$/.exec(t);
-    if (!m) return '';
-    if (m[1]) return '1 つ前に打ったコマンド';
-    if (m[3]) return m[2] ? `${m[3]} 個前に打ったコマンド` : `履歴の ${m[3]} 番のコマンド`;
-    return `${C(m[4])} で始まるコマンドのうち、最後に打ったもの`;
-  }
-  /** @type {Record<string, string>} */
-  const HISTORY = { '!$': '1 つ前に打ったコマンドの、最後の引数', '!^': '1 つ前に打ったコマンドの、最初の引数', '!*': '1 つ前に打ったコマンドの、すべての引数', '!!': '1 つ前に打ったコマンドの全体' };
-
   // ---------- 変数など、単語の中の特別な書き方 ----------
 
   const VARS = {
@@ -110,7 +98,9 @@
       else if (p.type === 'array') for (const x of p.words) rows.push(...wordRows(ctx, x, opt));
     };
     w.parts.forEach((p) => visit(p, false));
-    if (!ctx.script && HISTORY[w.text]) add(w, `端末で打つと、${HISTORY[w.text]}に置き換わる`);
+    const past = !ctx.script && opt.names !== false && V.explainHistory(w.text);
+    // !name は、置き換えるつもりのないただの文字のことが多いので、引数では出さない
+    if (past && !past.named) add(w, `端末で打つと、${past.text}に置き換わる${past.rest ? `（後ろの ${C(past.rest)} は、そのまま付く）` : ''}`);
     if (opt.names !== false) {
       if (w.glob) rows.push(row(ctx, w.start, w.end, `シェルが、合うファイルの名前に広げてから渡す${globText(w)}`, { kind: 'expand' }));
       if (w.brace) rows.push(row(ctx, w.start, w.end, braceText(w), { kind: 'expand' }));
@@ -214,6 +204,8 @@
     if (m) return `変数 ${C(m[1] || m[4])} を 1 ${(m[2] || m[3]) === '++' ? '増やす' : '減らす'}`;
     if ((m = /^([A-Za-z_]\w*)\s*([-+])=\s*([^=,].*)$/.exec(t)) && !m[3].includes(',')) return `変数 ${C(m[1])} ${m[2] === '+' ? `に ${C(m[3])} を足す` : `から ${C(m[3])} を引く`}`;
     if ((m = /^([A-Za-z_]\w*)\s*=\s*([^=,].*)$/.exec(t)) && !m[2].includes(',')) return `変数 ${C(m[1])} を ${C(m[2])} の計算の結果にする`;
+    // 代入のない比較
+    if (/[<>]|[!=]=|&&|\|\|/.test(t.replace(/<<|>>/g, '')) && !/(?:^|[^<>!=])=(?!=)|\+\+|--|<<=|>>=/.test(t)) return `${C(t)} が成り立つかを調べる`;
     return '';
   }
   // for で順に使うものの 1 つ
@@ -738,8 +730,8 @@
       if (outputOnly(n)) return `次のコマンドの出力を、コマンドとして実行する${pass}`;
       if (SELF.test(n.text)) return `このスクリプト自身を、もう一度はじめから動かす${pass}`;
       if (n.dynamic && !/[^{$(\s]\//.test(n.text)) return `${C(n.text)} に入っているコマンドを実行する${pass}`;
-      const again = historyText(n.text);
-      if (again) return `${again}を、もう一度実行する${pass}`;
+      const past = V.explainHistory(n.text);
+      if (past) return `${past.text}を${past.print ? '、実行せずに表示する' : past.whole ? '、もう一度実行する' : 'コマンドとして実行する'}${past.rest ? `（後ろに ${C(past.rest)} を付ける）` : ''}${pass}`;
       if (n.text.includes('/')) return `ファイル ${C(n.text)} をプログラムやスクリプトとして実行する${pass}`;
       return `${C(n.text)} を実行する（このコマンドの説明はまだありません）`;
     }
@@ -866,7 +858,8 @@
     }
     const plain = any && !any.some((l) => l.some((x) => (x.any ? x.any.some(findActs) : /^-(?:prune|quit)$/.test(x.it.key)))) && (any.length === 1 || !any.some(findActs));
     if (plain && any) conds.push(...(any.length > 1 ? [findAny(any)] : any[0].filter((x) => x.any || !FIND_ACT.test(x.it.key)).map(findCond)));
-    const act = acts.length ? join([...new Set(acts)].map((a) => a)) : '名前を表示する';
+    const done = [...new Set(acts)];
+    const act = !done.length ? '名前を表示する' : done.map((a, i) => (i < done.length - 1 ? a.replace(/（[^）]*）$/, '').replace(/する$/, 'して').replace(/書き込む$/, '書き込んで').replace(/消す$/, '消して') : a)).join('、');
     if (!plain) return `${where} の中${depth}から、${without}書いてある条件に合うものを探して、${act}`;
     return `${where} の中${depth}から、${without}${findAll(conds)}を探して、${act}${quit ? '（1 つ見つけたら終わる）' : ''}`;
   }
@@ -903,6 +896,8 @@
       const name = row(ctx, n.start, n.end, text, { kind, kids: [...(n.dynamic ? wordRows(ctx, n, { split: false }) : []), ...kids] });
       rows.push(name);
       name.kids.push(...node.redirs.map((r) => redirRow(ctx, r)));
+      // [ a > b ] や ls > f a のように、途中に書いた > も書いた順に並べる
+      if (node.redirs.length) name.kids.sort((x, y) => x.start - y.start);
     } else rows.push(...node.redirs.map((r) => redirRow(ctx, r)));
     return rows;
   }
@@ -952,6 +947,7 @@
           let note = '';
           let text = role ? role.name : '引数';
           if (it.reason) text = '引数';
+          else if (info.spec && info.spec.each && !it.word.dynamic) text = info.spec.each(it.word.value, C) || text;
           if (it.note) text = it.note;
           if (role && role.kind === 'script') break;
           if (it.word.value === '-' && role && role.kind === 'path' && !/書く/.test(role.name) && STDIN_DASH.has(info.name)) note = 'ファイルの代わりに、標準入力（前のコマンドの出力など）から読む';

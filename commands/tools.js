@@ -261,7 +261,19 @@
   const K_DRY = '--dry-run [=方法]{client:手元だけ;server:サーバー} | 変えずに試す（client は手元だけ、server はサーバーで確かめる）';
   const K_TARGET = '種類 名前*';
   // pod/app-1 か、pod app-1 app-2 の形で書いた対象
-  const kObj = (x) => (x.args.length > 1 && !/\//.test(x.rawArg(0) || '') ? `${x.arg(0)} の ${x.join(x.args.slice(1))}` : x.join(x.args));
+  /** @type {Record<string, string>} */
+  const KINDS = { po: 'Pod', pod: 'Pod', svc: 'サービス', service: 'サービス', deploy: 'Deployment', deployment: 'Deployment', ns: '名前空間', namespace: '名前空間', no: 'ノード', node: 'ノード', cm: 'ConfigMap', configmap: 'ConfigMap', secret: 'Secret', ing: 'Ingress', ingress: 'Ingress', sts: 'StatefulSet', statefulset: 'StatefulSet', ds: 'DaemonSet', daemonset: 'DaemonSet', rs: 'ReplicaSet', replicaset: 'ReplicaSet', job: 'ジョブ', cj: 'CronJob', cronjob: 'CronJob', pvc: 'PersistentVolumeClaim', persistentvolumeclaim: 'PersistentVolumeClaim', pv: 'PersistentVolume', persistentvolume: 'PersistentVolume', sa: 'サービスアカウント', serviceaccount: 'サービスアカウント', ev: 'イベント', event: 'イベント', hpa: 'HorizontalPodAutoscaler', crd: 'CustomResourceDefinition' };
+  /** @param {string} t */
+  const kKind = (t) => KINDS[t.toLowerCase()] || KINDS[t.toLowerCase().replace(/(?:es|s)$/, '')] || KINDS[t.toLowerCase().replace(/s$/, '')] || '';
+  const kObj = (x) => {
+    const raw = x.rawArg(0) || '';
+    if (raw === 'all') return `主なもの（${x.code('all')}。Pod やサービスなど）`;
+    const slash = x.args.map((/** @type {string} */ _, /** @type {number} */ i) => /^([a-z]+)\/([^/$]+)$/i.exec(x.rawArg(i) || ''));
+    if (slash.length && slash.every((/** @type {any} */ m) => m && kKind(m[1]))) return slash.map((/** @type {any} */ m) => `${kKind(m[1])} ${x.code(m[2])}`).join('、');
+    const kinds = raw.split(',').map(kKind);
+    const kind = !/\//.test(raw) && kinds.every(Boolean) ? kinds.join('、') : '';
+    return x.args.length > 1 && !/\//.test(raw) ? `${kind || `${x.arg(0)} の`} ${x.join(x.args.slice(1))}` : kind || x.join(x.args);
+  };
   const kTry = (x) => (x.has('--dry-run') && x.raw('--dry-run') !== 'none' ? '（試すだけで、実際には変えない）' : '');
   add('kubectl', { also: '-n --context',
     cat: 'dev',
@@ -281,7 +293,7 @@
       --insecure-skip-tls-verify | サーバーの証明書を確かめない（偽のサーバーでも気づけない）
     `,
     subs: {
-      get: { sum: 'Pod やサービスなどの一覧を表示する', args: K_TARGET, opts: `${K_OUT}\n${K_ALL}\n${K_LABEL}\n* -w --watch | 変化があるたびに、表示し続ける\n* --sort-by =項目 | 項目 {v} の順に並べる\n--show-labels | ラベルも表示する\n--field-selector =条件 | 項目が {v} に合うものだけを表示する\n--no-headers | 見出しを表示しない\n--ignore-not-found | なくてもエラーにしない\n-L --label-columns =ラベル | ラベル {v} の値も列に出す\n${K_FILE}`, say: (x) => (x.args.length ? `Kubernetes の${x.has('-l') ? `、ラベルが ${x.val('-l')} の` : ''} ${kObj(x)} ${/^(?:jsonpath|go-template|custom-columns)/.test(x.raw('-o') || '') ? `から、${x.val('-o')} で決めた項目を取り出して` : 'を'}${x.has('-A') ? 'すべての名前空間から' : ''}${/^(?:jsonpath|go-template|custom-columns)/.test(x.raw('-o') || '') ? '表示する' : x.args.length > 1 ? `${/^(?:yaml|json)$/.test(x.raw('-o') || '') ? ` ${x.raw('-o').toUpperCase()} で` : ''}表示する` : '一覧で表示する'}${x.has('-w') ? '（変化があるたびに、表示し続ける）' : ''}` : null) },
+      get: { sum: 'Pod やサービスなどの一覧を表示する', args: K_TARGET, opts: `${K_OUT}\n${K_ALL}\n${K_LABEL}\n* -w --watch | 変化があるたびに、表示し続ける\n* --sort-by =項目 | 項目 {v} の順に並べる\n--show-labels | ラベルも表示する\n--field-selector =条件 | 項目が {v} に合うものだけを表示する\n--no-headers | 見出しを表示しない\n--ignore-not-found | なくてもエラーにしない\n-L --label-columns =ラベル | ラベル {v} の値も列に出す\n${K_FILE}`, say: (x) => (x.args.length ? `Kubernetes の${x.has('-l') ? `、ラベルが ${x.val('-l')} の` : ''} ${kObj(x)} ${/^(?:jsonpath|go-template|custom-columns)/.test(x.raw('-o') || '') ? `から、${x.val('-o')} で決めた項目を取り出して` : 'を'}${x.has('-A') ? 'すべての名前空間から' : ''}${/^(?:jsonpath|go-template|custom-columns)/.test(x.raw('-o') || '') ? '表示する' : x.args.length > 1 || /\//.test(x.rawArg(0) || '') ? `${/^(?:yaml|json)$/.test(x.raw('-o') || '') ? ` ${x.raw('-o').toUpperCase()} で` : ''}表示する` : '一覧で表示する'}${x.has('-w') ? '（変化があるたびに、表示し続ける）' : ''}` : null) },
       describe: { sum: 'Pod などの詳しい状態と、起きたこと（イベント）を表示する', args: K_TARGET, opts: `${K_ALL}\n${K_LABEL}\n${K_FILE}`, say: (x) => (x.args.length ? `Kubernetes の ${kObj(x)} の詳しい状態と、起きたこと（イベント）を表示する` : null) },
       logs: { sum: 'コンテナが出力したログを表示する', args: 'Pod コンテナ?', opts: `* -f --follow | 新しく出たログをそのまま表示し続ける\n* --tail =行数:num | 最後の {v} 行だけを表示する\n* -c --container =コンテナ | コンテナ {v} のログを表示する\n* -p --previous | 1 つ前に動いていたコンテナ（落ちる前など）のログを表示する\n* --since =時間:duration | {v} 前からのログだけを表示する\n--since-time =日時 | {v} よりあとのログだけを表示する\n--timestamps | 日時も表示する\n--all-containers | すべてのコンテナのログを表示する\n--prefix | 行の始まりに Pod とコンテナの名前を付ける\n${K_LABEL}`, say: (x) => {
         const who = x.args.length ? `${/\//.test(x.rawArg(0)) ? '' : 'Pod '}${x.arg(0)} の` : x.has('-l') ? `ラベルが ${x.val('-l')} の Pod の` : '';
@@ -384,7 +396,7 @@
     const src = x.args.length ? x.join(x.args) : '受け取ったもの';
     return x.has('-p', '-n') ? `${src} の行ごとに Perl の ${code} を動かして${x.has('-i') ? '、ファイルを直接書き換える' : x.has('-p') ? '、結果を表示する' : ''}`.replace(/して$/, 'す') : `Perl で ${code} を動かす`;
   } });
-  add('php', { modes: '-i -m --ini -l', cat: 'dev', noman: true, style: 'posix', sum: 'PHP のプログラムを動かす', args: 'スクリプト:path? 渡す引数*', opts: '* -r =コード:code | {v} を動かす\n* -l | 動かさずに、書き方の誤りだけを調べる\n* -v --version | 版を表示する\n* -i | PHP の設定をすべて表示する\n* -m | 入っている機能の一覧を表示する\n-S =場所 | 確認用の Web サーバーを {v} で動かす\n-t =場所:path | -S のとき、公開する場所を {v} にする\n-d =名前=値 | 設定 {v} を一時的に変える\n--ini | 読んでいる設定ファイルの場所を表示する' });
+  add('php', { modes: '-i -m --ini -l -a -w -s --rf --rc --re --ri', say: (x) => (x.has('-f') ? `PHP のプログラム ${x.val('-f')} を動かす` : x.has('-R') ? `入力の 1 行ごとに、PHP の ${x.val('-R')} を動かす` : x.has('-w') && x.args.length ? `${x.arg(0)} から、コメントと余計な空白を除いて表示する` : x.has('-s') && x.args.length ? `${x.arg(0)} を、色を付けた HTML にして表示する` : null), cat: 'dev', noman: true, style: 'posix', sum: 'PHP のプログラムを動かす', args: 'スクリプト:path? 渡す引数*', opts: '* -r =コード:code | {v} を動かす\n* -l | 動かさずに、書き方の誤りだけを調べる\n* -v --version | 版を表示する\n* -i | PHP の設定をすべて表示する\n* -m | 入っている機能の一覧を表示する\n-S =場所 | 確認用の Web サーバーを {v} で動かす\n-t =場所:path | -S のとき、公開する場所を {v} にする\n-d =名前=値 | 設定 {v} を一時的に変える\n--ini | 読んでいる設定ファイルの場所を表示する\n-a --interactive | 打ったものをその場で動かす画面を開く\n-b --bindpath =場所 | FastCGI として {v} で受け付ける（php-cgi だけ）\n-c --php-ini =場所:path | 設定ファイル php.ini を {v} から読む\n-n --no-php-ini | 設定ファイル php.ini を読まない\n-e | 動きを調べる道具のための情報を付ける\n-f --file =ファイル:path | {v} を動かす\n-H --hide-args | スクリプトの名前と引数を ps などから見えなくする\n-B --process-begin =コード:script | 入力を読む前に {v} を動かす\n-R --process-code =コード:script | 入力の 1 行ごとに {v} を動かす\n-F --process-file =ファイル:path | 入力の 1 行ごとに {v} を動かす\n-E --process-end =コード:script | 入力を読み終えたあとに {v} を動かす\n-s --syntax-highlight | 色を付けたコードを HTML で表示する\n-w --strip | コメントと余計な空白を除いたコードを表示する\n-z --zend-extension =ファイル:path | Zend の拡張 {v} を読み込む\n--rf --rfunction =関数 | 関数 {v} の情報を表示する\n--rc --rclass =クラス | クラス {v} の情報を表示する\n--re --rextension =拡張 | 拡張 {v} の情報を表示する\n--ri --rextinfo =拡張 | 拡張 {v} の設定を表示する' });
   add('yarn', { cat: 'dev', noman: true, sum: 'Node.js のパッケージを管理する（npm と同じ役目）', args: 'スクリプト? 引数*', say: (x) => ({ add: `パッケージ ${x.join(x.args.slice(1))} を入れる`, remove: `パッケージ ${x.join(x.args.slice(1))} を消す`, install: 'package.json に書いてあるパッケージをすべて入れる', run: `package.json のスクリプト ${x.arg(1)} を動かす` })[x.rawArg(0) || 'install'] || `package.json のスクリプト ${x.arg(0)} を動かす`, opts: '* -D --dev | 開発のときだけ使うものとして入れる\n--frozen-lockfile | yarn.lock を変えずに入れる\n-v --version | 版を表示する' });
   add('ldd', { cat: 'dev', sum: 'プログラムが使う共有ライブラリの一覧と場所を表示する', args: 'プログラム:path+', opts: '-v --verbose | 詳しい情報を表示する\n-r --function-relocs | 足りないものがないかも調べる\n-u --unused | 使っていないものを表示する' });
 

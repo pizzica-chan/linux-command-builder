@@ -1050,7 +1050,7 @@
     --remove-architecture =種類 | {v} 用のパッケージを使わないようにする
     --force-help | --force-… に書けるものの一覧を表示する
     --robot | ほかのプログラムが読みやすい形で表示する
-    --status-fd =番号:num | 進み具合を、番号 {v} の所に出す
+    --status-fd =番号:num | 進み具合を番号 {v} の所に出す
     --verify-format =形 | -V の結果を {v} の形で表示する
     --yet-to-unpack | 入れる印があるのに、まだ入れていないものの一覧を表示する
     -A --record-avail | .deb のファイルを、入れられるパッケージの記録に加える

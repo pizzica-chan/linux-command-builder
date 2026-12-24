@@ -497,5 +497,45 @@
     return f ? f(raw, opt || {}) : null;
   }
 
-  root.CommandValues = { C, uncode, explainValue, signalName, explainSed, explainAwk, octalMode, symbolicMode };
+  // ---------- 履歴を使い回す書き方（!!、!$、!grep、^a^b など） ----------
+
+  const PICK = { h: 'から最後の / よりあとを除いたもの', t: 'の最後の / よりあとの部分', r: 'から拡張子を除いたもの', e: 'の拡張子', q: 'を引用符で囲んだもの', x: 'を単語ごとに引用符で囲んだもの' };
+  /**
+   * 端末で打つと、前に打ったコマンドに置き換わるもの。違うときは null
+   * whole はコマンドの全体を使い回すとき、print は :p で表示だけするとき、rest は後ろに付いた文字
+   * @param {string} text @returns {{ text: string, whole: boolean, print: boolean, named: boolean, rest: string } | null}
+   */
+  function explainHistory(text) {
+    const swap = /^\^([^^]+)\^([^^]*)(?:\^(.*))?$/.exec(text);
+    if (swap) return { text: `1 つ前に打ったコマンドの中の ${C(swap[1])} を${swap[2] ? ` ${C(swap[2])} に置き換えた` : '消した'}もの`, whole: true, print: false, named: false, rest: swap[3] || '' };
+    const m = /^!(?:(!)|(-?)(\d+)|\?([^?]+)(?:\?|$)|([A-Za-z][^\s:;|&]*)|(#)|(?=[$^*:]))/.exec(text);
+    if (!m) return null;
+    let out = m[3] ? (m[2] ? `${m[3]} 個前に打ったコマンド` : `履歴の ${m[3]} 番のコマンド`)
+      : m[4] ? `${C(m[4])} を含むコマンドのうち、最後に打ったもの`
+      : m[5] ? `${C(m[5])} で始まるコマンドのうち、最後に打ったもの`
+      : m[6] ? '今の行の、ここまでに打ったもの' : '1 つ前に打ったコマンド';
+    let rest = text.slice(m[0].length);
+    const part = /^(?::?([$^*])|:(\d+)(?:(-)(\d+|\$)?|(\*))?)/.exec(rest);
+    if (part) {
+      rest = rest.slice(part[0].length);
+      const nth = (/** @type {string} */ n) => (n === '0' ? 'コマンドの名前' : `${n} 番目の引数`);
+      out += `の${part[1] ? { $: '最後の引数', '^': '最初の引数', '*': 'すべての引数' }[part[1]]
+        : part[5] || part[4] === '$' ? `${nth(part[2])}から最後まで`
+        : part[4] ? `${nth(part[2])}から ${part[4]} 番目まで`
+        : part[3] ? `${nth(part[2])}から、最後の 1 つ前まで` : nth(part[2])}`;
+    }
+    let print = false;
+    for (;;) {
+      const s = /^:(g?)s([^\w\s])(.*?)\2(.*?)(?:\2|$)/.exec(rest);
+      const k = s ? null : /^:([htreqxp])/.exec(rest);
+      if (s) out += `の中の${s[1] ? 'すべての' : '最初の'} ${C(s[3])} を${s[4] ? ` ${C(s[4])} に置き換えた` : '消した'}もの`;
+      else if (k && k[1] === 'p') print = true;
+      else if (k) out += PICK[/** @type {keyof typeof PICK} */ (k[1])];
+      else break;
+      rest = rest.slice((s || k)[0].length);
+    }
+    return { text: out, whole: !part, print, named: Boolean(m[5] || m[4]) && !part, rest };
+  }
+
+  root.CommandValues = { C, explainHistory, uncode, explainValue, signalName, explainSed, explainAwk, octalMode, symbolicMode };
 })(typeof window !== 'undefined' ? window : globalThis);

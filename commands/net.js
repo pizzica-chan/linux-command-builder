@@ -910,8 +910,8 @@
   add('hostname', { cat: 'net', sum: 'このマシンの名前を表示する。または、変える', args: '新しい名前?', opts: '* -I --all-ip-addresses | このマシンの IP アドレスをすべて表示する\n* -f --fqdn --long | ドメインまで含めた名前を表示する\n-s --short | 最初の . までの短い名前を表示する\n-d --domain | ドメインの名前を表示する\n-i --ip-address | ホスト名に当たる IP アドレスを表示する', say: (x) => (x.arg(0) ? `このマシンの名前を ${x.arg(0)} に変える` : x.has('-I') ? 'このマシンの IP アドレスをすべて表示する' : 'このマシンの名前を表示する') });
   add('hostnamectl', { say: (x) => (x.rawArg(0) === 'set-hostname' || x.rawArg(0) === 'hostname' ? (x.args.length > 1 ? `このマシンの名前を ${x.arg(1)} に変える` : 'このマシンの名前を表示する') : !x.args.length || x.rawArg(0) === 'status' ? 'このマシンの名前や OS などの情報を表示する' : null), cat: 'net', sum: 'このマシンの名前などを表示する。または、変える', args: '操作? 名前?', opts: '--static | 固定の名前を対象にする\n--pretty | 表示用の名前（空白や記号も使える）を対象にする\n--transient | 一時的な名前を対象にする' });
   add('ufw', { cat: 'net', noman: true, sum: 'ファイアウォール（通信を通すか止めるかの設定）を操作する', args: '操作 その他*', opts: '--dry-run | 実際には変えずに、変わる所を表示する\n--force | 確かめずに進める', say: (x) => ({ status: 'ファイアウォールの設定を表示する', enable: 'ファイアウォールを働かせる', disable: 'ファイアウォールを止める', reload: 'ファイアウォールの設定を読み直す', allow: `${x.args.slice(1).join(' ')} の通信を通す`, deny: `${x.args.slice(1).join(' ')} の通信を止める`, reject: `${x.args.slice(1).join(' ')} の通信を断る（相手に知らせる）`, limit: `${x.args.slice(1).join(' ')} の通信を通す。ただし、短い間に何度もつないでくる相手は止める`, delete: `ルール ${x.args.slice(1).join(' ')} を消す`, reset: 'ルールをすべて消して、ファイアウォールを止める（入れたばかりの状態に戻す）', default: `ルールに当てはまらないとき、${{ incoming: '外から入る', outgoing: '外へ出る', routed: 'このマシンを通り抜ける' }[x.rawArg(2)] || '外から入る'}通信を、${{ allow: '通す', deny: '止める', reject: '断る（相手に知らせる）' }[x.rawArg(1)] || `${x.arg(1)} にする`}` }[x.rawArg(0)] || null) });
-  add('firewall-cmd', { modes: '--list-all --add-port --add-service --remove-port --remove-service --reload --state --list-ports --list-services --get-active-zones --get-default-zone --add-rich-rule --add-source',
-   also: '--permanent --zone',
+  add('firewall-cmd', { modes: '--list-all --add-port --add-service --remove-port --remove-service --reload --state --list-ports --list-services --get-active-zones --get-default-zone --add-rich-rule --add-source --complete-reload --runtime-to-permanent --check-config --reset-to-defaults --set-default-zone --get-zones --get-services --get-zone-of-interface --get-zone-of-source --list-all-zones --list-interfaces --list-sources --list-rich-rules --list-forward-ports --list-protocols --list-source-ports --list-icmp-blocks --info-zone --info-service --new-zone --delete-zone --new-service --delete-service --add-interface --change-interface --remove-interface --query-interface --change-source --remove-source --query-source --query-port --query-service --remove-rich-rule --query-rich-rule --add-forward-port --remove-forward-port --query-forward-port --add-masquerade --remove-masquerade --query-masquerade --add-protocol --remove-protocol --add-icmp-block --remove-icmp-block --get-icmptypes --get-log-denied --set-log-denied --panic-on --panic-off --query-panic',
+   also: '--permanent --zone --service --timeout',
     cat: 'net',
     sum: 'RHEL などのファイアウォール（通信を通すか止めるかの設定）を操作する',
     args: '',
@@ -932,6 +932,58 @@
       --add-rich-rule =決まり | 細かい決まり {v} を加える
       --add-source =アドレス | {v} からの通信をこのゾーンで扱う
       --timeout =時間 | 加えた設定を {v} で取り消す
+    -q --quiet | 結果の知らせを表示しない
+    --complete-reload | はじめから読み直す（今のつながりは切れることがある）
+    --runtime-to-permanent | 今の動きの設定を、再起動しても残る設定として保存する
+    --check-config | 残る設定に誤りがないかを調べる
+    --reset-to-defaults | 設定を導入した直後の状態に戻す
+    --set-default-zone =ゾーン | 既定のゾーンを {v} にする
+    --get-zones | ゾーンの一覧を表示する
+    --get-services | 名前で指定できるサービスの一覧を表示する
+    --get-zone-of-interface =機器 | ネットワークの機器 {v} が入っているゾーンを表示する
+    --get-zone-of-source =送り元 | 送り元 {v} が入っているゾーンを表示する
+    --list-all-zones | すべてのゾーンの設定を表示する
+    --list-interfaces | ゾーンに入っているネットワークの機器を表示する
+    --list-sources | ゾーンに入っている送り元を表示する
+    --list-rich-rules | 細かい規則を表示する
+    --list-forward-ports | ほかの所へ送るポートを表示する
+    --list-protocols | 通すプロトコルを表示する
+    --list-source-ports | 通す、送り元のポートを表示する
+    --list-icmp-blocks | 通さない ICMP の種類を表示する
+    --info-zone =ゾーン | ゾーン {v} の設定を表示する
+    --info-service =サービス | サービス {v} が使うポートなどを表示する
+    --new-zone =ゾーン | ゾーン {v} を作る
+    --delete-zone =ゾーン | ゾーン {v} を消す
+    --new-service =サービス | サービス {v} を作る
+    --delete-service =サービス | サービス {v} を消す
+    --service =サービス | サービス {v} の設定を対象にする
+    --add-interface =機器 | ネットワークの機器 {v} をゾーンに入れる
+    --change-interface =機器 | ネットワークの機器 {v} の入るゾーンを変える
+    --remove-interface =機器 | ネットワークの機器 {v} をゾーンから外す
+    --query-interface =機器 | ネットワークの機器 {v} がゾーンに入っているかを調べる
+    --change-source =送り元 | 送り元 {v} の入るゾーンを変える
+    --remove-source =送り元 | 送り元 {v} をゾーンから外す
+    --query-source =送り元 | 送り元 {v} がゾーンに入っているかを調べる
+    --query-port =ポート/種類 | {v} の通信を通すかを調べる
+    --query-service =サービス | {v} の通信を通すかを調べる
+    --remove-rich-rule =規則 | 細かい規則 {v} を消す
+    --query-rich-rule =規則 | 細かい規則 {v} があるかを調べる
+    --add-forward-port =規則 | {v} のとおりに、ほかのポートやマシンへ送る
+    --remove-forward-port =規則 | {v} の、ほかのポートやマシンへ送る設定を消す
+    --query-forward-port =規則 | {v} の、ほかのポートやマシンへ送る設定があるかを調べる
+    --add-masquerade | 中のマシンの通信をこのマシンのアドレスに変えて外へ出す
+    --remove-masquerade | 中のマシンの通信のアドレスを変えるのをやめる
+    --query-masquerade | 中のマシンの通信のアドレスを変えているかを調べる
+    --add-protocol =プロトコル | プロトコル {v} を通す
+    --remove-protocol =プロトコル | プロトコル {v} を通さなくする
+    --add-icmp-block =種類 | ICMP の {v} を通さなくする
+    --remove-icmp-block =種類 | ICMP の {v} を通すようにする
+    --get-icmptypes | ICMP の種類の一覧を表示する
+    --get-log-denied | 断った通信を記録するかの設定を表示する
+    --set-log-denied =種類{all:すべて;unicast:相手が 1 台のもの;broadcast:全体に送るもの;multicast:グループに送るもの;off:記録しない} | 断った通信のうち、記録するものを {v} にする
+    --panic-on | すべての通信を止める
+    --panic-off | すべての通信を止めるのをやめる
+    --query-panic | すべての通信を止めているかを調べる
     `,
   });
   const IPT = `

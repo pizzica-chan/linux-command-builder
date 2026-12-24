@@ -13,7 +13,7 @@
 (function (root) {
   'use strict';
 
-  const { C } = root.CommandValues;
+  const { C, explainHistory } = root.CommandValues;
   const { specPath } = root.CommandAnalyze;
 
   /** @typedef {(...what: string[]) => EffectResult} Result */
@@ -343,7 +343,7 @@
     sdiff: (x) => toFile(x.has('-o') && writes(x.val('-o'), x.raw('-o'))),
     fd: (x) => (x.has('-x', '-X') ? (x.nested ? PASS : maybe('動かすコマンドによる')) : READ),
     '7z': (x) => (/^[lt]$/.test(x.args[0] || '') || !x.args.length ? READ : /^[xe]$/.test(x.args[0]) ? change('展開したファイルを作る') : change('アーカイブを作るか、中身を変える')),
-    cpio: (x) => (x.has('-t') || (x.has('-o') && !x.has('-F')) ? READ : change('ファイルを作る')),
+    cpio: (x) => (x.has('-t') || (x.has('-i') && x.has('--only-verify-crc', '--to-stdout')) || (x.has('-o') && !x.has('-F', '-O')) ? READ : change(x.has('-o') ? 'アーカイブのファイルを作るか、書き足す' : 'ファイルを作る')),
     mail: (x) => (x.args.length ? change('メールを送る') : maybe('開いたあとの操作による')),
     ftp: () => maybe('つないだあとの操作による'),
     sshfs: () => change('手元のディレクトリに、離れたマシンの場所をつなげる'),
@@ -360,8 +360,13 @@
     screen: (x) => (x.has('-ls') ? READ : maybe('開いた画面でする操作による')),
     gpg: (x) => {
       if (x.has('-o')) return toFile(writes(x.val('-o'), x.raw('-o')));
-      if (x.has('--import', '--gen-key')) return change('鍵を保存する');
-      return x.has('-d', '--verify', '-k', '-K', '--export', '--dearmor') ? READ : x.has('-c', '-e', '-s', '-b') ? change('結果のファイルを作る') : maybe('ファイルの内容による');
+      if (x.has('--import', '--gen-key', '--generate-key', '--full-gen-key', '--quick-generate-key', '--recv-keys', '--fetch-keys')) return change('鍵を保存する');
+      if (x.has('--delete-keys', '--delete-secret-keys', '--delete-secret-and-public-key')) return change('鍵を消す');
+      if (x.has('--edit-key', '--sign-key', '--lsign-key', '--change-passphrase', '--refresh-keys')) return change('鍵を変える');
+      if (x.has('--import-ownertrust', '--update-trustdb', '--check-trustdb')) return change('信用の度合いの記録を変える');
+      if (x.has('--send-keys')) return change('鍵のサーバーに公開鍵を送る');
+      if (x.has('--search-keys')) return maybe('見つけた鍵を選ぶと、取り込む');
+      return x.has('-d', '--verify', '-k', '-K', '--export', '--dearmor', '--fingerprint', '--show-keys', '--check-signatures', '--list-packets', '--export-secret-keys', '--export-secret-subkeys', '--export-ssh-key', '--export-ownertrust', '--print-md', '--card-status', '--generate-revocation') ? READ : x.has('--clear-sign', '--enarmor', '--store') ? change('結果のファイルを作る') : x.has('-c', '-e', '-s', '-b') ? change('結果のファイルを作る') : maybe('ファイルの内容による');
     },
     mysqlbinlog: (x) => toFile(x.has('-r') && writes(x.val('-r'), x.raw('-r'))),
     mysqlcheck: (x) => (x.has('-a', '-o', '-r') ? change('テーブルや統計を作り直す') : READ),
@@ -375,7 +380,7 @@
     gcc: (x) => (x.has('--version', '-dumpversion', '-dumpfullversion', '-dumpmachine', '-fsyntax-only') || (x.has('-E', '-M', '-MM') && !x.has('-o')) ? READ : change('できたファイルを書き込む')),
     python3: (x) => (x.has('-V') || x.raw('-m') === 'json.tool' && x.args.length < 2 ? READ : /^(?:venv|ensurepip)$/.test(x.raw('-m') || '') ? change('Python の環境を作る') : maybe('プログラムの内容による')),
     perl: (x) => (x.has('-v', '-c') ? READ : x.has('-i') ? change('ファイルを直接書き換える') : maybe('プログラムの内容による')),
-    php: (x) => (x.has('-l', '-v', '-i', '-m', '--ini') ? READ : maybe('プログラムの内容による')),
+    php: (x) => (x.has('-l', '-v', '-i', '-m', '--ini', '-w', '-s', '--rf', '--rc', '--re', '--ri') ? READ : maybe('プログラムの内容による')),
     yarn: (x) => (x.has('-v') || /^(?:list|why|info|outdated|audit)$/.test(x.args[0] || '') ? READ : /^(?:|install|add|remove|upgrade|init)$/.test(x.args[0] || '') ? change('パッケージを入れ替える') : maybe('スクリプトの内容による')),
     sshd: (x) => (x.has('-t', '-T', '-G', '-V') ? READ : change('SSH のサーバーを動かす')),
     nginx: (x) => (x.has('-t', '-T', '-v', '-V') ? READ : change(x.has('-s') ? 'nginx の動きを変える' : 'nginx を動かす')),
@@ -387,13 +392,16 @@
     logrotate: (x) => (x.has('-d') ? READ : change('ログのファイルを切り替える')),
     chkconfig: (x) => (x.has('--list') || (x.args.length < 2 && !x.has('--add', '--del')) ? READ : change('サービスを自動で起動する設定を変える')),
     arp: (x) => (x.has('-d', '-s') ? change('対応の一覧を変える') : READ),
-    nmap: (x) => toFile(x.has('-oN') && writes(x.val('-oN'), x.raw('-oN'))),
+    nmap: (x) => {
+      const key = ['-oN', '-oX', '-oG', '-oA', '--resume'].find((k) => x.has(k));
+      return x.has('--script-updatedb') ? change('確認用のスクリプトの一覧を書き直す') : key === '-oA' ? change(`名前が ${x.val(key)} で始まるファイルに書き込む`) : key === '--resume' ? change('結果のファイルに書き足す') : toFile(key && writes(x.val(key), x.raw(key)));
+    },
     ethtool: (x) => (x.has('-s') ? change('ネットワークの口の設定を変える') : READ),
     'nmcli general': (x) => (x.args.length > 1 || x.args[0] === 'logging' && x.args.length > 1 ? change('ネットワークの設定を変える') : READ),
     'nmcli networking': (x) => (/^(?:on|off)$/.test(x.args[0] || '') ? change('ネットワークを入れるか切る') : READ),
     'nmcli radio': (x) => (/^(?:on|off)$/.test(x.args[x.args.length - 1] || '') ? change('無線を入れるか切る') : READ),
     'nmcli device wifi': (x) => (/^(?:|list|show)$/.test(x.args[0] || '') ? READ : change('無線の接続を変える')),
-    iperf3: READ,
+    iperf3: (x) => (x.has('-s') && x.has('-F') ? change(`${x.val('-F')} に書き込む`) : READ),
     ...Object.fromEntries(['domain', 'default-route', 'llmnr', 'mdns', 'dnssec', 'dnsovertls'].map((n) => [`resolvectl ${n}`, (x) => (x.args.length > 1 ? change('DNS の設定を変える') : READ)])),
     'resolvectl dns': (x) => (x.args.length > 1 ? change('DNS サーバーの設定を変える') : READ),
     socat: () => maybe('つなぐ相手による'),
@@ -602,7 +610,8 @@ return sedEffect(code);
     sort: (x) => toFile(x.has('-o') && writes(x.val('-o'), x.raw('-o'))),
     uniq: (x) => toFile(x.args.length > 1 && writes(x.arg(1), x.args[1])),
     shuf: (x) => toFile(x.has('-o') && writes(x.val('-o'), x.raw('-o'))),
-    tee: (x) => toFile(x.args.filter((a) => !NOWHERE.test(a)).length && `${x.words(x.args.filter((a) => !NOWHERE.test(a)))} ${x.has('-a') ? 'に書き足す' : 'に書き込む'}`),
+    // >(コマンド) に渡すときは、中のコマンドで決まる
+    tee: (x) => toFile(x.args.filter((a) => !NOWHERE.test(a) && !/^>\(/.test(a)).length && `${x.words(x.args.filter((a) => !NOWHERE.test(a) && !/^>\(/.test(a)))} ${x.has('-a') ? 'に書き足す' : 'に書き込む'}`),
     xargs: (x) => (x.nested ? PASS : READ),
     shutdown: (x) => (x.has('-k') ? change('ログインしている人に、文を送る') : change(x.has('-c') ? '予定していた電源オフや再起動を取り消す' : x.has('-r') ? 'マシンを再起動する' : x.has('-H') ? 'マシンを止める' : 'マシンの電源を切る')),
     touch: (x) => change(x.has('-t', '-d', '-r') ? 'ファイルの日時を変える' : 'ファイルの日時を今にする'),
@@ -700,7 +709,7 @@ return sedEffect(code);
     hostname: (x) => (x.args.length ? change('マシンの名前を変える') : READ),
     hostnamectl: (x) => (/^(?:status|)$/.test(x.args[0] || '') || (x.args[0] === 'hostname' && x.args.length === 1) ? READ : change('マシンの名前などを変える')),
     ufw: (x) => (x.has('--dry-run') || /^(?:status|show|version)$/.test(x.args[0] || '') || (x.args[0] === 'app' && /^(?:list|info)$/.test(x.args[1] || '')) ? READ : x.args.length ? change('ファイアウォールの設定を変える') : maybe('操作による')),
-    'firewall-cmd': (x) => (x.names.some((n) => /^--(?:add|remove|reload|complete-reload|set|new|delete|change|runtime-to-permanent|panic)/.test(n)) ? change('ファイアウォールの設定を変える') : x.names.some((n) => /^--(?:list|get|state|query|info)/.test(n)) ? READ : maybe('操作による')),
+    'firewall-cmd': (x) => (x.names.some((n) => /^--(?:add|remove|reload|complete-reload|reset|set|new|delete|change|load|runtime-to-permanent|panic|lockdown-o)/.test(n)) ? change('ファイアウォールの設定を変える') : x.names.some((n) => /^--(?:list|get|state|query|info|path|check-config)/.test(n)) ? READ : maybe('操作による')),
     ...Object.fromEntries(['iptables', 'ip6tables'].map((n) => [n, (x) => (x.has('-L', '-S') && !x.has('-Z') ? READ : x.has('-A', '-I', '-D', '-F', '-P', '-N', '-X', '-Z') ? change('ファイアウォールの設定を変える') : maybe('操作による'))])),
 
     // ---- 開発 ----
@@ -945,7 +954,8 @@ return sedEffect(code);
     if (info.prefix) return PASS;
     if (!info.name) return maybe('コマンドの名前が変数で決まる');
     const spec = info.sub || info.spec;
-    if (!spec && /^!(?:!|-?\d|[\w?])/.test(info.nameWord.text)) return maybe('前に打ったコマンドによる');
+    const past = !spec && explainHistory(info.nameWord.text);
+    if (past) return past.print ? READ : maybe('前に打ったコマンドによる');
     if (!spec) return maybe(`${C(info.nameWord.text)} は辞書にないので、分からない`);
     const aws = awsVerb(info);
     if (aws) return aws;
@@ -956,6 +966,11 @@ return sedEffect(code);
     let r = typeof rule === 'function' ? rule(helper(cmd)) : rule;
     if (r === undefined) r = maybe('分からない');
     if (r && r.level === 'change' && !r.what.length) r = change(sumOf(spec));
+    // 表示するだけのコマンドでも、結果や記録を書き込むファイルを指定するオプションがある
+    if (r && r.level === 'read') {
+      const out = info.opts.find((o) => o.opt.arg && o.value && !NOWHERE.test(o.value) && /\{v\} ?に書き(?:込む|足す)/.test((o.opt.desc || '').replace(/（[^）]*）/g, '')));
+      if (out) r = change(`${C(out.value)} に${/に書き足す/.test(out.opt.desc) ? '書き足す' : '書き込む'}`);
+    }
     // 説明のないオプションが、書き込む動きをすることがある
     const opts = info.items.find((i) => i.type === 'optvar');
     if (opts && r !== null && ORDER[r.level] < ORDER.maybe) return maybe(`${C(opts.word.text)} に入っているオプションによる`);

@@ -235,6 +235,8 @@
       if (name === 'systemctl' && /^(?:stop|disable|mask)$/.test(sub) && words.some((w) => /^(?:sshd?|network|NetworkManager|systemd-networkd|firewalld)(?:\.service)?$/.test(w.value))) add('danger', at, '離れた所からつないでいると、つながらなくなることがあります');
       if ((name === 'iptables' || name === 'ip6tables') && (has('-F') || has('-P'))) add('danger', at, '離れた所からつないでいると、つながらなくなることがあります');
       if (name === 'rsync' && info.opts.some((o) => /^--delete/.test(o.name)) && !has('-n')) add('caution', at, 'コピー元にないファイルはコピー先から消えます。先に -n を付けて、何が消えるか確かめてください');
+      if (name === 'gpg' && has('--delete-secret-keys', '--delete-secret-and-public-key')) add('danger', at, '秘密鍵を消すと、その鍵で暗号化したものを元に戻せなくなります。先に --export-secret-keys で控えを取ってください');
+      if (name === 'firewall-cmd' && has('--panic-on', '--complete-reload', '--reset-to-defaults')) add('danger', at, '離れた所からつないでいると、つながらなくなることがあります');
       if (name === 'rclone' && !has('-n')) {
         if (verb === 'sync') add('danger', at, 'コピー元にないファイルはコピー先から消えます。先に --dry-run を付けて、何が消えるか確かめてください');
         if (verb === 'purge' || verb === 'delete') add('danger', at, '中のファイルがすべて消えます。先に --dry-run を付けて、何が消えるか確かめてください');
@@ -245,7 +247,7 @@
       if (name === 'zip' && has('-m')) add('caution', at, 'まとめたあとで、元のファイルを消します');
       if (name === 'curl' && has('-k')) add('caution', at, 'サーバーの証明書を確かめないので、相手が偽物でも気づけません');
       if (name === 'wget' && has('--no-check-certificate')) add('caution', at, 'サーバーの証明書を確かめないので、相手が偽物でも気づけません');
-      if ((name === 'curl' && info.opts.some((o) => o.key === '-u' && /:./.test(o.value || ''))) || (name === 'wget' && has('--password')) || (name === 'docker' && sub === 'login' && has('-p')) || ((name === 'zip' || name === 'unzip') && has('-P')) || (/^(?:mysql|mongo)/.test(name || '') && info.opts.some((o) => (o.key === '-p' || o.key === '-u') && o.name !== '-u' && o.name !== '--username' && o.value))) add('caution', at, 'パスワードをコマンドに書くと、履歴に残り、同じマシンのほかの人から見えることがあります');
+      if ((name === 'curl' && info.opts.some((o) => o.key === '-u' && /:./.test(o.value || ''))) || (name === 'gpg' && has('--passphrase')) || (name === 'wget' && has('--password')) || (name === 'docker' && sub === 'login' && has('-p')) || ((name === 'zip' || name === 'unzip') && has('-P')) || (/^(?:mysql|mongo)/.test(name || '') && info.opts.some((o) => (o.key === '-p' || o.key === '-u') && o.name !== '-u' && o.name !== '--username' && o.value))) add('caution', at, 'パスワードをコマンドに書くと、履歴に残り、同じマシンのほかの人から見えることがあります');
       if (name === 'sed' && info.opts.some((o) => o.key === '-i' && !o.value) && !viaXargs) add('caution', at, `ファイルを直接書き換えます。${C('-i.bak')} と書くと、元のファイルを残せます`);
       if (name === 'dnf' || name === 'yum' || name === 'apt' || name === 'apt-get') {
         if (/^(?:purge|autoremove|remove)$/.test(sub)) add('caution', at, '一緒に消えるパッケージの一覧を確かめてから進めてください');
@@ -342,6 +344,40 @@
     walkFor(asts, (f) => {
       for (const w of f.words || []) for (const p of w.parts) if (p.type === 'command' && p.body) root.ShellParse.eachSimple(p.body, (s) => { const i = infoOf(s); if (i.name === 'ls') add('pitfall', w, `名前に空白のあるファイルが別々に分かれます。${C('for f in *')} のように、パターンを直接書いてください`); });
     });
+
+    // mysqldump … | gzip > a || die のように、パイプの途中の失敗に気づけないもの
+    if (!commands.some((c) => (c.info.name === 'set' || c.info.name === 'bash') && c.node.words.some((w) => w.value === 'pipefail'))) {
+      const tested = (/** @type {any} */ n) => {
+        if (!n || n.type !== 'pipeline' || n.cmds.length < 2 || n.cmds.some((/** @type {any} */ c) => c.type !== 'simple')) return;
+        const [head, next] = [infoOf(n.cmds[0]), infoOf(n.cmds[n.cmds.length - 1])];
+        if (/^(?:mysqldump|mariadb-dump|pg_dump|pg_dumpall|mongodump|tar|curl|wget|aws)$/.test(head.name || '') && /^(?:gzip|pigz|bzip2|xz|zstd|lz4|openssl|gpg|tee|split|pv|tar|psql|mysql|ssh)$/.test(next.name || '')) add('pitfall', n, `${C(head.name)} が失敗しても、パイプの最後の ${C(next.name)} が成功すれば、成功したことになります。bash なら、先に ${C('set -o pipefail')} と書いてください`);
+      };
+      const lists = (/** @type {any} */ n) => (n.items || []).forEach((/** @type {any} */ it, /** @type {number} */ i) => {
+        const next = n.items[i + 1];
+        // 次の行で $? を調べるときも
+        if ((it.op && /^(?:\|\||&&)$/.test(it.op.text)) || (next && /^(?:(?:if|elif)\s+)?(?:\[\[?|test|\(\()\s+(?:!\s*)?"?\$\{?\?/.test(src.slice(next.node.start, next.node.start + 40)))) tested(it.node);
+      });
+      walk(asts, 'script', lists);
+      walk(asts, 'if', (n) => { for (const c of n.clauses) for (const it of (c.cond && c.cond.items) || []) tested(it.node); });
+    }
+
+    // cat a | while read x; do n=1; done; echo $n の n は、| の後ろの別のシェルの中で変わるだけなので、あとの行に残らない
+    if (!commands.some((c) => c.info.name === 'shopt' && c.node.words.some((w) => w.value === 'lastpipe')) && !/^#!.*\b(?:zsh|ksh)\b/.test(src)) {
+      walk(asts, 'script', (n) => (n.items || []).forEach((/** @type {any} */ it, /** @type {number} */ i) => {
+        const loop = it.node && it.node.type === 'pipeline' && it.node.cmds.slice(1).find((/** @type {any} */ c) => c.type === 'loop');
+        const rest = loop && n.items[i + 1] ? src.slice(n.items[i + 1].node.start, n.items[n.items.length - 1].node.end) : '';
+        if (!rest) return;
+        /** @type {Set<string>} */
+        const names = new Set();
+        root.ShellParse.eachSimple(loop.body, (s) => { if (!s.words.length) for (const a of s.assigns) names.add(a.assign.name); });
+        walk(loop.body, 'arithcmd', (a) => { const m = /^\s*(?:(?:\+\+|--)\s*)?([A-Za-z_]\w*)\s*(?:\+\+|--|[-+*/%]?=(?!=))?/.exec(a.text); if (m && /\+\+|--|[^<>=!]=(?!=)/.test(a.text)) names.add(m[1]); });
+        for (const name of names) {
+          const use = new RegExp(`\\$(?:${name}\\b|\\{[#!]?${name}\\b)`).exec(rest);
+          const set = new RegExp(`(?:^|[\\s;(])(?:${name}\\+?=|(?:read|for)\\s[^;\\n]*\\b${name}\\b)`).exec(rest);
+          if (use && !(set && set.index < use.index)) { add('pitfall', loop, `bash では、| の後ろは別のシェルで動くので、この中で変えた ${C(name)} は、あとの行に残りません。${C('while …; do …; done < <(コマンド)')} の形にすると残ります`); break; }
+        }
+      }));
+    }
 
     // crontab の % は改行になる
     if (cron) {

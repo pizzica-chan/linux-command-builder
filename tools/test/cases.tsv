@@ -529,7 +529,7 @@ prlimit -p 1 --nofile=10:20	change	番号が `1` のプロセスが使える量�
 prlimit --nofile	read	プロセスが使える量の上限（開けるファイルの数など）を表示する（開けるファイルの数の上限）	
 ipcrm -ashm	change	自分が消せる共有メモリを、すべて消す	
 docker run --rm=false x	change	イメージ `x` から新しいコンテナを作って、動かす	
-kubectl get pods --watch=false	read	Kubernetes の `pods` を一覧で表示する	
+kubectl get pods --watch=false	read	Kubernetes の Pod を一覧で表示する	
 docker ps --all=false	read	動いているコンテナの一覧を表示する	
 curl --hsts h https://e.com	change	`https://e.com` の中身を取ってくる（HTTPS だけでつなぐ相手の記録を `h` に書き込む）	
 curl -Q 'DELE x' ftp://h/	change	`ftp://h/` の中身を取ってくる（FTP や SFTP のサーバーに、命令 `DELE x` を送る）	
@@ -612,7 +612,7 @@ rsync -a a b	change	`a` を `b` に、違う所だけコピーする
 scp a b	change	`a` を `b` へ、ネットワーク越しにコピーする	
 ssh h	maybe	`h` につないで、操作できるようにする	
 wget -O a http://e.com -r	change	`http://e.com` を、リンクをたどってまとめてダウンロードして、`a` に保存する	
-kubectl delete ns prod	change	Kubernetes の `ns` の `prod` を消す	danger 名前空間の中のものがすべて消えて、元に戻せません
+kubectl delete ns prod	change	Kubernetes の名前空間 `prod` を消す	danger 名前空間の中のものがすべて消えて、元に戻せません
 terraform destroy	change	作ったものをすべて消す	danger 作ったものがすべて消えます。先に `terraform plan -destroy` で、何が消えるか確かめてください
 userdel -r bob	change	ユーザー `bob` を消す。ホームディレクトリの中身も消す	danger ホームディレクトリの中身も消えて、元に戻せません
 mv a /dev/null	change	`a` を `/dev/null` へ移動する（移動先が今ないなら、その名前に変える）	danger 捨てるつもりなら rm を使ってください。root で動かすと、`/dev/null` がふつうのファイルに置き換わり、出力を捨てる先として使えなくなります
@@ -836,3 +836,166 @@ aria2c http://h/a	change	`http://h/a` を取ってくる
 mosh u@h	maybe	切れにくい形で、`u@h` にログインする	
 tldr tar	read	コマンド `tar` の使い方を例だけの短い説明で表示する	
 jo a=1	read	名前=値の並びから、JSON を作って表示する（対象は `a=1`）	
+ls !$	read	`!$` の一覧を表示する	
+vi !$/a	maybe	`!$/a` を端末の中のエディターで開いて編集する	
+^foo^bar	maybe	1 つ前に打ったコマンドの中の `foo` を `bar` に置き換えたものを、もう一度実行する	
+^foo^bar^	maybe	1 つ前に打ったコマンドの中の `foo` を `bar` に置き換えたものを、もう一度実行する	
+!!:s/a/b/	maybe	1 つ前に打ったコマンドの中の最初の `a` を `b` に置き換えたものを、もう一度実行する	
+!!:gs/a/b/	maybe	1 つ前に打ったコマンドの中のすべての `a` を `b` に置き換えたものを、もう一度実行する	
+!!:p	read	1 つ前に打ったコマンドを、実行せずに表示する	
+!?foo?	maybe	`foo` を含むコマンドのうち、最後に打ったものを、もう一度実行する	
+!$	maybe	1 つ前に打ったコマンドの最後の引数をコマンドとして実行する	
+cat !$:h	read	`!$:h` の中身を出力する	
+!-2:p	read	2 個前に打ったコマンドを、実行せずに表示する	
+cp !:1 !:2-3	change	`!:1` を `!:2-3` へコピーする	
+echo !#:1	read	`!#:1` と表示する	
+!grep:p	read	`grep` で始まるコマンドのうち、最後に打ったものを、実行せずに表示する	
+!vi:$	maybe	`vi` で始まるコマンドのうち、最後に打ったものの最後の引数をコマンドとして実行する	
+vim !vi:$	maybe	`!vi:$` を端末の中のエディターで開いて編集する	
+cd !$:h	shell	`!$:h` に移る	
+grep -v !foo a	read	`a` から、`!foo` に合う行以外を選んで表示する	
+rm !(a|b)	change	`!(a|b)` を消す（元に戻せない）	caution 消したファイルはごみ箱に入らず、元に戻せません
+ls > f a	change	`a` の一覧を表示する。出力は `f` に書き込む（中身は置き換わる）	
+[ "$a" > $b ]	change	`"$a"` が空の文字ではないかを調べる。出力は `$b` に書き込む（中身は置き換わる）	pitfall `[ ]` の中の `>` は、比べる記号ではなく、ファイルへの書き込みになります。数なら `-gt`、文字なら `\>` と書いてください
+!! | grep a	maybe	1 つ前に打ったコマンドを、もう一度実行する | 受け取ったものから、`a` に合う行を選んで表示する	
+rg --type-list	read	使えるファイルの種類の一覧を表示する	
+rg -L foo	read	今いるディレクトリの中のファイルから、`foo` に合う行を探して表示する	
+rg --files-without-match foo	read	今いるディレクトリの中のファイルから、`foo` に合う行がないファイルの名前を表示する	
+rg --count-matches foo src	read	`src` から、`foo` に合う所の数を表示する	
+rg --json foo	read	今いるディレクトリの中のファイルから、`foo` に合う行を探して JSON で表示する	
+rg -q foo a	read	`a` に、`foo` に合う行があるかを調べる（何も表示しない）	
+rg -uuu foo	read	今いるディレクトリの中のファイルから、`foo` に合う行を探して表示する	
+rg --sort path foo	read	今いるディレクトリの中のファイルから、`foo` に合う行を探して表示する（名前の順（`path`）に並べる）	
+rg -f pats a	read	`a` から、`pats` に書いたパターンに合う行を探して表示する	
+rg --pre gunzip foo	read	今いるディレクトリの中のファイルから、`foo` に合う行を探して表示する	
+rg --debug foo	read	今いるディレクトリの中のファイルから、`foo` に合う行を探して表示する	
+fd -u foo	read	今いるディレクトリの中から、名前が `foo` に合うファイルやディレクトリを探す	
+fd -1 foo	read	今いるディレクトリの中から、名前が `foo` に合うファイルやディレクトリを探す	
+fd --changed-within 1d	read	今いるディレクトリの中から、`1d` よりあとに更新したファイルやディレクトリを探す	
+fd -S +10M	read	今いるディレクトリの中から、大きさが `+10M` のファイルやディレクトリを探す	
+fd -o root	read	今いるディレクトリの中から、所有者が `root` のファイルやディレクトリを探す	
+pv -n a	read	パイプを流れるデータの量と速さを表示する（対象は `a`）	
+pv -X a	read	パイプを流れるデータの量と速さを表示する（対象は `a`。受け取ったものを次に渡さずに捨てる）	
+pv -d 1234	read	パイプを流れるデータの量と速さを表示する	
+pv -R 123 -L 1m	read	パイプを流れるデータの量と速さを表示する（速さを 1 秒に `1m` までにする）	
+pv -P pid a	change	パイプを流れるデータの量と速さを表示する（対象は `a`。自分のプロセスの番号を `pid` に書き込む）	
+pv -S -s 1m /dev/zero	read	パイプを流れるデータの量と速さを表示する（対象は `/dev/zero`。全体の大きさを `1m` として、残りの割合を出す）	
+mtr -j a	read	`a` までの経路と、途中の遅れや失われた割合を調べ続ける（q で終わる）	
+iperf3 -s -D	read	相手を待つ側として動かす	caution 許可をもらった相手だけに使ってください
+iperf3 -c a --logfile l	change	`a` につないで測る（結果を `l` に書き込む）	caution 許可をもらった相手だけに使ってください
+iperf3 -c a -F f	read	`a` につないで測る	caution 許可をもらった相手だけに使ってください
+iperf3 -c a --bidir -t 5	read	`a` につないで測る（`5` 秒測る）	caution 許可をもらった相手だけに使ってください
+php -a	maybe	打ったものをその場で動かす画面を開く	
+php -w a.php	read	コメントと余計な空白を除いたコードを表示する（対象は `a.php`）	
+php -s a.php	read	色を付けたコードを HTML で表示する（対象は `a.php`）	
+php --rf strlen	read	関数 `strlen` の情報を表示する	
+php --ri curl	read	拡張 `curl` の設定を表示する	
+php -f a.php	maybe	PHP のプログラム `a.php` を動かす	
+php -n -r 'echo 1;'	maybe	PHP のプログラムを動かす（`echo 1;` を動かす）	
+php -R 'echo $argn;'	maybe	入力の 1 行ごとに、PHP の `echo $argn;` を動かす	
+cpio -it -F a	read	アーカイブ `a` の中身の一覧を表示する	
+cpio -i --only-verify-crc -I a	read	アーカイブ `a` が壊れていないかだけを調べる	
+cpio -i --to-stdout f < a	read	`a` から受け取ったアーカイブの中のファイルの中身を、そのまま出力する	
+cpio -o -O a	change	受け取った名前のファイルを 1 つのアーカイブにまとめて `a` に書き込む	
+cpio -oA -F a	change	受け取った名前のファイルを 1 つのアーカイブにまとめて `a` に加える	
+git rev-parse --is-bare-repository	read	作業するファイルのないリポジトリ（bare）かを true か false で表示する	
+git rev-parse --show-cdup	read	リポジトリのいちばん上まで戻る道（../ など）を表示する	
+git rev-parse --branches	read	ブランチを表示する	
+git rev-parse --sq-quote a b	read	引数をシェルでそのまま使えるように引用符で囲んで表示する（対象は `a`、`b`）	
+git rev-parse --absolute-git-dir	read	.git の場所を / から書いた形で表示する	
+git rev-parse --all	read	すべてのブランチやタグを表示する	
+openssl s_client -connect a:443 -tls1_1	read	`a:443` に TLS でつないで、証明書などを調べる	
+openssl s_client -connect a:443 -msgfile m -msg	change	`a:443` に TLS でつないで、証明書などを調べる（-msg や -trace の結果を `m` に書き込む）	
+openssl s_client -connect a:443 -sess_out s	change	`a:443` に TLS でつないで、証明書などを調べる（つながりの情報を `s` に書き込む）	
+openssl s_client -connect a:443 -verify_hostname a -verify_return_error	read	`a:443` に TLS でつないで、証明書などを調べる	
+openssl s_client -host a -port 443	read	TLS（https など）でサーバーにつないで、証明書などを調べる（`a` につなぐ。`443` 番につなぐ）	
+openssl s_client -unix /s	read	TLS（https など）でサーバーにつないで、証明書などを調べる（ソケットファイル `/s` につなぐ）	
+firewall-cmd --panic-on	change	すべての通信を止める	danger 離れた所からつないでいると、つながらなくなることがあります
+firewall-cmd --panic-off	change	すべての通信を止めるのをやめる	
+firewall-cmd --query-port=80/tcp	read	`80/tcp` の通信を通すかを調べる	
+firewall-cmd --list-all-zones	read	すべてのゾーンの設定を表示する	
+firewall-cmd --runtime-to-permanent	change	今の動きの設定を、再起動しても残る設定として保存する	
+firewall-cmd --check-config	read	残る設定に誤りがないかを調べる	
+firewall-cmd --reset-to-defaults	change	設定を導入した直後の状態に戻す	danger 離れた所からつないでいると、つながらなくなることがあります
+firewall-cmd --set-default-zone=public	change	既定のゾーンを `public` にする	
+firewall-cmd --get-services	read	名前で指定できるサービスの一覧を表示する	
+firewall-cmd --info-service=http	read	サービス `http` が使うポートなどを表示する	
+firewall-cmd --permanent --new-zone=a	change	ゾーン `a` を作る（再起動しても残る設定を変える）	
+firewall-cmd --zone=public --add-masquerade	change	中のマシンの通信をこのマシンのアドレスに変えて外へ出す（ゾーン `public` を対象にする）	
+firewall-cmd --add-forward-port=port=80:proto=tcp:toport=8080	change	`port=80:proto=tcp:toport=8080` のとおりに、ほかのポートやマシンへ送る	
+firewall-cmd --change-interface=eth0 --zone=public	change	ネットワークの機器 `eth0` の入るゾーンを変える（ゾーン `public` を対象にする）	
+firewall-cmd --set-log-denied=all	change	断った通信のうち、記録するものをすべて（`all`）にする	
+firewall-cmd --add-icmp-block=echo-request	change	ICMP の `echo-request` を通さなくする	
+certbot certonly --manual --preferred-challenges dns -d a	change	証明書だけを取る（サーバーの設定は変えない。`a` の証明書にする）	
+certbot certonly --staging -d a	change	証明書だけを取る（サーバーの設定は変えない。`a` の証明書にする）	
+certbot renew --pre-hook 'systemctl stop nginx' --post-hook 'systemctl start nginx'	change	期限の近い証明書を取り直す（証明書を取る前に `systemctl stop nginx` を実行する。証明書を取ったあとに `systemctl start nginx` を実行する）	
+nmap -sL 10.0.0.0/24	read	`10.0.0.0/24` に含まれる相手の一覧だけを表示する（相手には何も送らない）	caution 許可をもらった相手だけに使ってください
+nmap -iL hosts	read	相手のマシンで開いているポートを調べる（許可のある相手だけに使う。相手の一覧を `hosts` から読む）	caution 許可をもらった相手だけに使ってください
+nmap --iflist	read	このマシンのネットワークの機器と経路を表示する	caution 許可をもらった相手だけに使ってください
+nmap --script vuln a	read	`a` の開いているポートを調べる。確認用のスクリプト `vuln` も動かす（許可のある相手だけに使う）	caution 許可をもらった相手だけに使ってください
+nmap --script-updatedb	change	確認用のスクリプトの一覧を新しくする	caution 許可をもらった相手だけに使ってください
+nmap -oA scan a	change	`a` の開いているポートを調べる（許可のある相手だけに使う。結果を 3 つの形で、`scan` で始まる名前のファイルに書き込む）	caution 許可をもらった相手だけに使ってください
+nmap -oG - a	read	`a` の開いているポートを調べる（許可のある相手だけに使う。結果を grep で探しやすい形で `-` に書き込む）	caution 許可をもらった相手だけに使ってください
+nmap --top-ports 100 a	read	`a` の開いているポートを調べる（許可のある相手だけに使う）	caution 許可をもらった相手だけに使ってください
+nmap -sC -sV a	read	`a` の開いているポートを調べる（動いているソフトの種類と版も）。よく使う確認用のスクリプトも動かす（許可のある相手だけに使う）	caution 許可をもらった相手だけに使ってください
+nmap --resume scan.log	change	途中で止まったものを、結果のファイル `scan.log` から続ける	caution 許可をもらった相手だけに使ってください
+make CC=gcc	maybe	Makefile に書いた手順で、プログラムなどを作る（変数 `CC=gcc` を渡す）	
+gpg --clearsign a.txt	change	文章を読める形のまま、署名を付ける（対象は `a.txt`）	
+gpg --clearsign -o b a.txt	change	文章を読める形のまま、署名を付ける（対象は `a.txt`。結果を `b` に書き込む）	
+gpg --fingerprint	read	鍵の一覧を、指紋（鍵を見分ける値）と一緒に表示する	
+gpg --show-keys a.asc	read	ファイルの中の鍵を取り込まずに表示する（対象は `a.asc`）	
+gpg --recv-keys ABCD	change	鍵のサーバーから、公開鍵を取り込む（対象は `ABCD`）	
+gpg --keyserver hkps://keys.openpgp.org --recv-keys ABCD	change	鍵のサーバーから、公開鍵を取り込む（対象は `ABCD`）	
+gpg --delete-secret-keys a	change	秘密鍵を消す（対象は `a`）	danger 秘密鍵を消すと、その鍵で暗号化したものを元に戻せなくなります。先に `--export-secret-keys` で控えを取ってください
+gpg --edit-key a	change	鍵の期限や信用の度合いを画面で変える（対象は `a`）	
+gpg --export-secret-keys -a a	read	秘密鍵を取り出す（対象は `a`）	
+gpg --export-secret-keys -a -o k.asc a	change	秘密鍵を取り出す（対象は `a`。結果を `k.asc` に書き込む）	
+gpg --send-keys A	change	鍵のサーバーに、公開鍵を送る（対象は `A`）	
+gpg --search-keys a	maybe	鍵のサーバーで鍵を探す（対象は `a`）	
+gpg --batch --yes --passphrase-file p --pinentry-mode loopback -c a	change	`a` をパスワードで暗号化する	
+gpg --list-packets a.gpg	read	中のまとまりの並びを表示する（対象は `a.gpg`）	
+gpg --no-default-keyring --keyring ./k.gpg --import a	change	鍵を取り込む（対象は `a`）	
+gpg --quick-gen-key a@b	change	質問を減らして、鍵を作る（対象は `a@b`）	
+gpg --print-md SHA256 a	read	ハッシュ値を `SHA256` で計算して表示する（対象は `a`）	
+gpg --gen-revoke a	read	鍵を使えなくするための証明書を作る（対象は `a`）	
+gpg -s a	change	署名する（対象は `a`）	
+gpg --export a	read	公開鍵を取り出す（対象は `a`）	
+gpg --verify a.sig a	read	署名を確かめる（対象は `a.sig`、`a`）	
+git rev-parse --short HEAD	read	`HEAD` の短いコミットの番号を表示する	
+git rev-parse --abbrev-ref HEAD	read	今のブランチの名前を表示する	
+gpg --passphrase x -c a	change	`a` をパスワードで暗号化する	caution パスワードをコマンドに書くと、履歴に残り、同じマシンのほかの人から見えることがあります
+mysqldump a | gzip > b || die	change	データベース `a` を、SQL として書き出す | 前のコマンドの出力を gzip で圧縮して、標準出力に出す。出力は `b` に書き込む（中身は置き換わる） | `die` を実行する（このコマンドの説明はまだありません）	pitfall `mysqldump` が失敗しても、パイプの最後の `gzip` が成功すれば、成功したことになります。bash なら、先に `set -o pipefail` と書いてください
+mysqldump a | gzip > b	change	データベース `a` を、SQL として書き出す | 前のコマンドの出力を gzip で圧縮して、標準出力に出す。出力は `b` に書き込む（中身は置き換わる）	
+set -o pipefail; mysqldump a | gzip > b || die	change	パイプのどれかが失敗したら、全体を失敗とみなすようにする | データベース `a` を、SQL として書き出す | 前のコマンドの出力を gzip で圧縮して、標準出力に出す。出力は `b` に書き込む（中身は置き換わる） | `die` を実行する（このコマンドの説明はまだありません）	
+if pg_dump a | gzip > b; then echo ok; fi	change	条件によって、することを分ける	pitfall `pg_dump` が失敗しても、パイプの最後の `gzip` が成功すれば、成功したことになります。bash なら、先に `set -o pipefail` と書いてください
+tar cf - a | ssh h 'cat > b' && rm -rf a	change	`a` を 1 つにまとめて、標準出力に出す（圧縮はしない） | `h` につないで、次のコマンドを実行する | `a` を、ディレクトリなら中身ごと、確認せずに消す（元に戻せない）	danger ディレクトリを中身ごと消します。ごみ箱には入らず、元に戻せません。先に ls で、消えるものを確かめてください | pitfall `tar` が失敗しても、パイプの最後の `ssh` が成功すれば、成功したことになります。bash なら、先に `set -o pipefail` と書いてください
+f() { pg_dump a | gzip > b || return 1; }	change	関数 `f` を作る（名前を打つと、次が動く）	pitfall `pg_dump` が失敗しても、パイプの最後の `gzip` が成功すれば、成功したことになります。bash なら、先に `set -o pipefail` と書いてください
+curl a | grep b || die	maybe	`a` の中身を取ってくる | 受け取ったものから、`b` に合う行を選んで表示する | `die` を実行する（このコマンドの説明はまだありません）	
+if ! mysqldump a | gzip > b; then exit 1; fi	change	条件によって、することを分ける	pitfall `mysqldump` が失敗しても、パイプの最後の `gzip` が成功すれば、成功したことになります。bash なら、先に `set -o pipefail` と書いてください
+kubectl get ns a	read	Kubernetes の名前空間 `a` を表示する	
+kubectl get pods	read	Kubernetes の Pod を一覧で表示する	
+kubectl get pod/a	read	Kubernetes の Pod `a` を表示する	
+kubectl describe svc a	read	Kubernetes のサービス `a` の詳しい状態と、起きたこと（イベント）を表示する	
+kubectl get all	read	Kubernetes の主なもの（`all`。Pod やサービスなど）を一覧で表示する	
+kubectl rollout status deploy/app	read	Deployment `app` の入れ替えの進み具合を終わるまで表示する	
+(( a > b ))	-	`a > b` が成り立つかを調べる	
+local a=1 b c	shell	関数の中だけで使う変数 `a` を `1` にする。`b`、`c` も作る	
+export A=1 B	shell	環境変数 `A` を `1` にする。`B` も同じようにする（このあと動かすコマンドにも渡る）	
+date +%s	read	今の日時を `+%s` の形（1970 年からの秒数）で表示する	
+find . -name a -print -delete	change	`.` の中から、名前が `a` に合うものを探して、名前を表示して、消す（元に戻せない）	danger 見つけたものを消します。元に戻せません。先に `-delete` を外して、対象を確かめてください
+cat a | while read x; do n=$((n+1)); done; echo $n	shell	`a` の中身を出力する | 受け取ったものを 1 行ずつ変数 `x` に入れて、次を繰り返す | `$n` と表示する	pitfall bash では、| の後ろは別のシェルで動くので、この中で変えた `n` は、あとの行に残りません。`while …; do …; done < <(コマンド)` の形にすると残ります
+cat a | while read x; do n=$((n+1)); done | mail b; echo $n	change	`a` の中身を出力する | 受け取ったものを 1 行ずつ変数 `x` に入れて、次を繰り返す | 受け取った文を `b` にメールで送る | `$n` と表示する	pitfall bash では、| の後ろは別のシェルで動くので、この中で変えた `n` は、あとの行に残りません。`while …; do …; done < <(コマンド)` の形にすると残ります
+n=0; cat a | while read x; do ((n++)); done; echo "$n"	shell	変数 `n` を `0` にする | `a` の中身を出力する | 受け取ったものを 1 行ずつ変数 `x` に入れて、次を繰り返す | `"$n"` と表示する	pitfall bash では、| の後ろは別のシェルで動くので、この中で変えた `n` は、あとの行に残りません。`while …; do …; done < <(コマンド)` の形にすると残ります
+cat a | while read x; do if true; then n=1; fi; done\necho $n	shell	`a` の中身を出力する | 受け取ったものを 1 行ずつ変数 `x` に入れて、次を繰り返す | `$n` と表示する	pitfall bash では、| の後ろは別のシェルで動くので、この中で変えた `n` は、あとの行に残りません。`while …; do …; done < <(コマンド)` の形にすると残ります
+while read x; do n=1; done < a; echo $n	shell	`a` を 1 行ずつ変数 `x` に入れて、次を繰り返す | `$n` と表示する	
+cat a | read x; echo $x	shell	`a` の中身を出力する | 受け取ったものから 1 行読んで、変数 `x` に入れる | `$x` と表示する	pitfall bash では、| の後ろは別のシェルで動くので、読んだ値はあとの行に残りません。`read x < <(…)` と書くか、`… | { read x; … }` のように、使う所まで囲んでください
+cat a | while read x; do echo $x; done	shell	`a` の中身を出力する | 受け取ったものを 1 行ずつ変数 `x` に入れて、次を繰り返す	
+cat a | while read x; do n=1; echo $n; done	shell	`a` の中身を出力する | 受け取ったものを 1 行ずつ変数 `x` に入れて、次を繰り返す	
+cat a | while read x; do arr+=("$x"); done; echo "${#arr[@]}"	shell	`a` の中身を出力する | 受け取ったものを 1 行ずつ変数 `x` に入れて、次を繰り返す | `"${#arr[@]}"` と表示する	pitfall bash では、| の後ろは別のシェルで動くので、この中で変えた `arr` は、あとの行に残りません。`while …; do …; done < <(コマンド)` の形にすると残ります
+shopt -s lastpipe; cat a | while read x; do n=1; done; echo $n	shell	bash の設定 `lastpipe` を働かせるようにする | `a` の中身を出力する | 受け取ったものを 1 行ずつ変数 `x` に入れて、次を繰り返す | `$n` と表示する	
+cat a | tee >(wc -l) >(gzip > b.gz) | sort	change	`a` の中身を出力する | 受け取ったものを、2 つの `>(…)` の中のコマンドにも渡しながら、そのまま次にも渡す | 受け取ったものの行を並べ替える	
+cat a | tee >(wc -l) b	change	`a` の中身を出力する | 受け取ったものを、`b` に書き込み（中身は置き換わる）、`>(…)` の中のコマンドにも渡しながら、そのまま次にも渡す	
+cat a | tee >(rm x)	change	`a` の中身を出力する | 受け取ったものを、`>(…)` の中のコマンドにも渡しながら、そのまま次にも渡す	caution 消したファイルはごみ箱に入らず、元に戻せません
+ls | tee	read	今いるディレクトリの一覧を表示する | 受け取ったものを、そのまま出力する	
+ls | tee a	change	今いるディレクトリの一覧を表示する | 受け取ったものを、`a` に書き込みながら（中身は置き換わる）、そのまま次にも渡す	
+tar cf - a | tee a.tar | gzip > b	change	`a` を 1 つにまとめて、標準出力に出す（圧縮はしない） | 受け取ったものを、`a.tar` に書き込みながら（中身は置き換わる）、そのまま次にも渡す | 前のコマンドの出力を gzip で圧縮して、標準出力に出す。出力は `b` に書き込む（中身は置き換わる）	
