@@ -248,3 +248,16 @@
 正しくなかった指摘：`zstd -c --rm` で元のファイルが消える（標準出力に出すときは `--rm` が働かない）。`nm -Cgnu` の分け方（今のままで正しい）。
 
 直していないもの：`! grep a f | cat` から `grep` を消すと `! cat` になること。`!` は `grep` ではなくパイプ全体の結果を逆にする印なので、残すのが正しい。
+
+## 18 回目（オプションで変わる動きと、git のオプション）
+
+調べ方：すべてのコマンドにオプションを 1 つずつ付け、「参照のみ」と「変更あり」の判定が変わるのに要約が変わらないものを書き出した（815 通り）。git は、手元の `git コマンド -h` に出るオプションと辞書を比べた。
+
+直した所：
+
+- `at -l`、`fdisk -x`、`dmesg -C`、`iconv -l`、`sfdisk -l`、`ssh-keygen -F`、`postmap -q`、`cfdisk -r`、`mktemp -u` など約 60 の形で、要約がオプションのないときと同じだった（「予定を入れる」のまま、など）
+- `sort -o`、`nmap -oN`、`uniq 元 先`、`xxd 元 先` のように結果をファイルに書き込むとき、要約に書き込む先が出ていなかった
+- `git branch --merged main`、`git branch --contains`、`git tag --contains` を、ブランチやタグを作るものとしていた。`git branch -u` の要約は「一覧を表示する」だった
+- `git config --get-regexp`、`git config list`、`git config --unset-all`、`git commit --dry-run`、`git apply --numstat` の判定が逆だった
+- git のオプション約 600 個に説明を付けた。変更の中身の見せ方や履歴のたどり方のオプションは、`diff`、`log`、`show`、`rev-list` などで同じものを使う
+- オプションで判定が入れ替わるのに要約が同じものがないかを、`tools/test/effect.js` で確かめるようにした

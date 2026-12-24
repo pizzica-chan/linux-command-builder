@@ -243,6 +243,8 @@
       if (x.has('--scan')) return `${where} の、${x.has('--pattern') ? `${x.val('--pattern')} に合う` : ''}キーの一覧を表示する`;
       if (x.has('--bigkeys')) return `${where} で、要素の数が多いキーを探す`;
       if (x.has('--memkeys')) return `${where} で、メモリを多く使っているキーを探す`;
+      if (x.has('--hotkeys')) return `${where} で、よく使われているキーを探す`;
+      if (x.has('--rdb')) return `${where} のデータを、${x.val('--rdb')} に書き込む`;
       if (x.has('--stat')) return `${where} のメモリの使用量などを表示し続ける`;
       if (x.has('--latency', '--latency-history')) return `${where} から返事が来るまでの時間を測り続ける`;
       const said = redisSay(x);
@@ -437,7 +439,7 @@
       if (dot) return `${file} の${dot[1]}`;
       if (x.args.length > 1) return `${file} で ${x.join(x.args.slice(1))} を実行する`;
       if (x.stdin) return `${x.input}受け取った SQL を ${file} で実行する`;
-      return `${file} を開く（なければ作る）`;
+      return x.has('-readonly') ? `${file} を、読むだけの形で開く` : `${file} を開く（なければ作る）`;
     },
   });
 

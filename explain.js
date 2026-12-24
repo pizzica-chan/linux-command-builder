@@ -443,6 +443,13 @@
     const desc = o.opt.desc;
     if (!desc.includes('{v}')) return desc;
     const v = valueInfo(o);
+    // 「（書かないと、今のコミット）」と書いてあれば、値を省いたときに、その言葉を当てはめる
+    const rest = /（書かないと、([^（）]+)）$/.exec(desc);
+    if (rest) {
+      const body = desc.slice(0, rest.index);
+      if (o.value !== null) return body.replace('{v}', v.text);
+      return /^すべての/.test(rest[1]) ? body.replace(/\{v\} に合う[^を]+/, rest[1]) : body.replace(/ ?\{v\} ?/, rest[1]);
+    }
     if (o.value !== null) return desc.replace('{v}', v.text);
     // 値を省いたとき、または書きかけのとき
     if (o.opt.arg && o.opt.arg.optional) return noValueText(o);
@@ -604,7 +611,7 @@
   // 図の文に書き足すほどではない、表示の細かい違いなどのオプション
   const MINOR = /詳し|減らす|色|進み具合|版を表示|「はい」|1 画面ずつ|使い方|名前に(?:変え|直さ)|はじめからこの動き|案内|パスワード|見やす|読みやす|確認|質問|待つ印|長い(?:行|文字)を省略/;
   // 「実際にはせずに、することだけを表示する」のような、試すだけにするオプションの説明
-  const TRIAL = /^(?:実際には|変えずに(?:試す|、すること)|変えずに、変わる|書き込まずに、試す|証明書を残さずに試す|データを入れずに、試す|取り込まずに、試す|取り出さずに、対象|作らずに、|つなげたことにするだけ|ファイルを変えずに、当てはめ)/;
+  const TRIAL = /^(?:実際には|変えずに(?:試す|、すること)|変えずに、変わる|書き込まずに、試す|証明書を残さずに試す|データを入れずに、試す|取り込まずに、試す|取り出さずに、対象|作らずに、|調べずに、何をするか|入れずに、すること|まとめずに、結果|つなげたことにするだけ|ファイルを変えずに、当てはめ)/;
   // 「変えずに、一覧を表示する」のように、代わりにすることを書いた説明
   const INSTEAD = /^(?:変えずに|直さずに|編集せずに|移らずに|時計を(?:変え|直さ)ずに|動かさずに、書き方|実行せずに、(?:書き方|一覧|実行するもの))/;
   // 試すだけのときは、「…するとどうなるかを、実際にはせずに調べる」の文にする。もう、そう書いてあるときは空にする
@@ -635,11 +642,13 @@
     const auto = !info.said && use.also === undefined;
     const main = modeOpts(info);
     const seen = new Set();
+    // 結果を書き込むファイル。書き込むことは、よく使うものでなくても書き足す
+    const wrote = info.opts.filter((o) => o.opt && o.opt.arg && o.value && o.value !== '-' && !main.includes(o) && /\{v\} に(?:も)?書(?:き込む|き足す|き出す|く)/.test(o.opt.desc) && !['に', 'を作る'].some((t) => text.includes(`${valueInfo(o).text} ${t}`)));
     const fits = info.opts.filter((o) => o.opt && !main.includes(o) && !seen.has(o.key) && seen.add(o.key) && (keys.includes(o.key) || auto && !MINOR.test(o.opt.desc) && use.optList.includes(o.opt)));
     const known = fits.filter((o) => keys.includes(o.key) || o.opt.common);
     // よく使うものがひとつもないときは、ほかのオプションを 2 つまで書く
     const more = (known.length || main.length ? known : fits.slice(0, 2))
-      .filter((o) => !o.opt.arg || o.opt.arg.optional || o.value !== null && !text.includes(valueInfo(o).text)).slice(0, 4).map((o) => optText(o).replace(/（[^（）]*）$/, '')).filter((t) => t && !/^\u0001[^\u0002]*\u0002$/.test(t));
+      .filter((o) => !wrote.includes(o) && (!o.opt.arg || o.opt.arg.optional || o.value !== null && !text.includes(valueInfo(o).text))).slice(0, 4).concat(wrote).map((o) => optText(o).replace(/（[^（）]*）$/, '')).filter((t) => t && !/^\u0001[^\u0002]*\u0002$/.test(t));
     if (!more.length) return text;
     return /）$/.test(text) ? `${text.slice(0, -1)}。${more.join('。')}）` : `${text}（${more.join('。')}）`;
   }
@@ -680,7 +689,7 @@
     if (info.spec.style === 'find') return findSentence(info);
     const x = sayHelper(info, node, env);
     if (x.has('--help') || info.items.some((i) => i.type === 'unknown' && i.name === '--help')) return `${C(info.nameWord.text)} の使い方を表示する`;
-    if (info.items.some((i) => i.type === 'unknown' && i.name === '--version') || (info.opts.length === 1 && !info.operands.length && !info.sub && info.opts[0].opt.names.includes('--version') && /^版を表示する$/.test(info.opts[0].opt.desc))) return `${C(info.nameWord.text)} の版を表示する`;
+    if (info.items.some((i) => i.type === 'unknown' && i.name === '--version') || (!info.sub && info.opts.some((o) => o.opt && /^版を表示する$/.test(o.opt.desc)))) return `${C(info.nameWord.text)} の版を表示する`;
     const use = info.sub || info.spec;
     const modes = modeOpts(info);
     if (modes.length) return `${modes.map((o) => optText(o).replace(/（[^（）]*）$/, '')).join('。')}${x.args.length ? `（対象は ${join(x.args)}）` : ''}`;

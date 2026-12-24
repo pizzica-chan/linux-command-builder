@@ -392,6 +392,7 @@
     `,
     say: (x) => {
       const dir = x.val('-p') || x.val('--tmpdir');
+      if (x.has('-u')) return `ほかと重ならない名前を${dir ? ` ${dir} の中で` : ''}決めて表示する（ファイルは作らない）`;
       return `ほかと重ならない名前の、一時${x.has('-d') ? 'ディレクトリ' : 'ファイル'}を${dir ? ` ${dir} の中に` : ''}作り、その名前を表示する${x.args.length ? `（${x.arg(0)} の X の所がでたらめな文字になる）` : ''}`;
     },
   });
@@ -645,6 +646,9 @@
       if (x.has('-c')) return `${dir ? `${dir} に移ってから、` : ''}${x.join(x.args) || 'ファイル'} を ${x.raw('-f') === '-' || !x.has('-f') ? '1 つにまとめて、標準出力に出す' : `${f} にまとめる`}${zip ? `（${zip}圧縮する）` : '（圧縮はしない）'}`;
       if (x.has('-x')) return `${f} の中身${x.args.length ? `のうち ${x.join(x.args)}` : ''} を${dir || '今いるディレクトリ'} に${x.has('--strip-components') ? `、名前の先頭のディレクトリを ${x.val('--strip-components')} 段除いて` : ''}取り出す（同じ名前のファイルは${x.has('-k', '--skip-old-files') ? '上書きしない' : x.has('--keep-newer-files') ? '、古いものだけ置き換える' : '置き換える'}）`;
       if (x.has('-t')) return `${f} の中身の一覧を表示する（取り出さない）`;
+      if (x.has('-d')) return `${f} の中身と、今あるファイルの違いを調べる（取り出さない）`;
+      if (x.has('--delete')) return `${f} から、${x.join(x.args) || '指定したもの'} を消す`;
+      if (x.has('-A')) return `${f} の最後に、アーカイブ ${x.join(x.args) || 'の中身'} をつなげる`;
       if (x.has('-r', '-u')) return `${f} の最後に、${x.join(x.args) || 'ファイル'} を加える`;
       return null;
     },

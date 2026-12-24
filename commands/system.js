@@ -514,7 +514,7 @@
       return x.args.length ? `${x.arg(0)} の中身を${who} cron の予定にする（今の予定は置き換わる）` : null;
     },
   });
-  add('at', { say: (x) => (x.args.length && !x.has('-l', '-d') ? `${x.code(x.texts.map((w) => w.value).join(' '))} に 1 回だけ、コマンドを動かす予定を入れる${x.has('-f') ? `（動かすものは ${x.val('-f')} から読む）` : ''}` : null), cat: 'service', sum: '決まった日時に 1 回だけ、コマンドを動かす予定を入れる', args: '日時+', opts: '* -f =ファイル:path | 動かすコマンドを {v} から読む\n* -l | 予定の一覧を表示する\n-d | 予定を消す\n-m | 終わったらメールで知らせる\n-t =日時 | {v}（[[CC]YY]MMDDhhmm[.ss] の形）に動かす' });
+  add('at', { modes: '-l -d -c', say: (x) => (x.args.length ? `${x.code(x.texts.map((w) => w.value).join(' '))} に 1 回だけ、コマンドを動かす予定を入れる${x.has('-f') ? `（動かすものは ${x.val('-f')} から読む）` : ''}` : null), cat: 'service', sum: '決まった日時に 1 回だけ、コマンドを動かす予定を入れる', args: '日時+', opts: '* -f =ファイル:path | 動かすコマンドを {v} から読む\n* -l | 予定の一覧を表示する\n-d -r | 予定を消す\n-c | 予定に入れたコマンドの中身を表示する\n-q =列 | 予定を入れる列（a から z、A から Z。後ろの列ほど、ほかの処理を優先する）を {v} にする\n-m | 終わったらメールで知らせる\n-t =日時 | {v}（[[CC]YY]MMDDhhmm[.ss] の形）に動かす' });
   add('dmesg', {
    also: '-w -l',
     cat: 'service',
@@ -530,6 +530,7 @@
       -k --kernel | カーネルのメッセージだけを表示する
       -x --decode | 種類と重要度を、読める形で付ける
     `,
+    say: (x) => (x.has('-C') ? 'カーネルのメッセージを消す' : x.has('-c') ? 'カーネルのメッセージを表示してから消す' : null),
   });
 
   // ---------- ユーザーと権限 ----------
@@ -677,12 +678,12 @@
       -U --uuid =UUID | UUID が {v} のものをつなげる
       -n --no-mtab | /etc/mtab に書かない
     `,
-    say: (x) => (/(?:^|,)remount(?:,|$)/.test(x.raw('-o') || '') && x.args.length ? `${x.arg(x.args.length - 1)} を外さずに、設定 ${x.val('-o')} でつなげ直す` : x.has('-a') ? '/etc/fstab に書いてあるものをすべてつなげる' : x.args.length === 2 ? `${x.arg(0)} を ${x.arg(1)} につなげて、使えるようにする` : x.args.length ? `${x.arg(0)} を、/etc/fstab の設定に従ってつなげる` : '今つなげてあるファイルシステムの一覧を表示する'),
+    say: (x) => (/(?:^|,)remount(?:,|$)/.test(x.raw('-o') || '') && x.args.length ? `${x.arg(x.args.length - 1)} を外さずに、設定 ${x.val('-o')} でつなげ直す` : x.has('-a') ? '/etc/fstab に書いてあるものをすべてつなげる' : x.args.length === 2 ? `${x.arg(0)} を ${x.arg(1)} につなげて、使えるようにする` : x.has('-L', '-U') ? `${x.has('-L') ? `名前が ${x.val('-L')} ` : `番号（UUID）が ${x.val('-U')} `}のディスクを${x.args.length ? ` ${x.arg(0)} につなげて、使えるようにする` : '、/etc/fstab の設定に従ってつなげる'}` : x.args.length ? `${x.arg(0)} を、/etc/fstab の設定に従ってつなげる` : '今つなげてあるファイルシステムの一覧を表示する'),
   });
   add('umount', { say: (x) => (x.has('-a') ? 'つなげてあるものを、すべて外す' : x.args.length ? `${x.join(x.args)} につなげたディスクなどを外す${x.has('-l') ? '（使っているものがなくなってから）' : x.has('-f') ? '（応答がなくても無理に）' : ''}` : null), cat: 'disk', sum: 'つなげたディスクなどを外す', args: 'デバイスか場所:path*', opts: '* -l --lazy | 今すぐ見えなくして、使っているものがなくなってから外す\n* -f --force | 応答しない NFS などを無理に外す\n-a --all | つなげてあるものをすべて外す\n-R --recursive | その下につなげてあるものも外す\n-v --verbose | 詳しい情報を表示する' });
   add('lsblk', { say: (x) => `${x.args.length ? `${x.join(x.args)} の` : 'ディスクと'}パーティションの一覧を${x.has('-f') ? '、ファイルシステムの種類や UUID も付けて' : ''}表示する`, cat: 'disk', sum: 'ディスクとパーティションの一覧を表示する', args: 'デバイス:path*', opts: '* -f --fs | ファイルシステムの種類や UUID を表示する\n* -o --output =項目 | 表示する項目を {v} にする\n* -p --paths | 名前を /dev/ から始まる形で表示する\n-a --all | 空のデバイスなども表示する\n-d --nodeps | パーティションを表示しない\n-l --list | 木の形ではなく、一覧の形で表示する\n-n --noheadings | 見出しを表示しない\n-b --bytes | 大きさをバイトで表示する\n-J --json | JSON の形で表示する\n-m --perms | 所有者や権限を表示する\n-P --pairs | 名前="値" の形で表示する' });
   add('blkid', { cat: 'disk', sum: 'ディスクの UUID やファイルシステムの種類を表示する', args: 'デバイス:path*', opts: '* -s --match-tag =項目 | 項目 {v} だけを表示する\n* -o --output =形{full:すべて;value:値だけ;device:デバイスの名前だけ;list:表の形;export:名前=値の形} | {v} の形で表示する\n-U --uuid =UUID | UUID が {v} のデバイスを探す\n-L --label =ラベル | ラベルが {v} のデバイスを探す' });
-  add('fdisk', { cat: 'disk', sum: 'ディスクのパーティションを対話しながら変える', args: 'デバイス:path*', opts: '* -l --list | 変えずに、パーティションの一覧を表示する\n-u --units [=単位] | {v} の単位で表示する\n-x --list-details | -l より詳しく表示する', say: (x) => (x.has('-l') ? `${x.join(x.args) || 'すべてのディスク'} のパーティションの一覧を表示する（変えない）` : null) });
+  add('fdisk', { cat: 'disk', sum: 'ディスクのパーティションを対話しながら変える', args: 'デバイス:path*', opts: '* -l --list | 変えずに、パーティションの一覧を表示する\n-u --units [=単位] | {v} の単位で表示する\n-x --list-details | -l より詳しく表示する', say: (x) => (x.has('-l', '-x') ? `${x.join(x.args) || 'すべてのディスク'} のパーティションの一覧を${x.has('-x') ? '詳しく' : ''}表示する（変えない）` : null) });
   const MKFS = (type) => ({ cat: 'disk', sum: `ディスクに ${type} のファイルシステムを作る（中のデータは消える）`, args: 'デバイス:path 大きさ?', opts: '* -L =ラベル | ラベルを {v} にする\n* -F | 対象がディスクではないときなども、無理に作る\n-m =割合:num | 管理者のために残しておく割合を {v} % にする\n-n | 作らずに、何をするかだけを表示する\n-q | 表示を減らす' , man: 'mke2fs' });
   add('mkfs', { cat: 'disk', sum: 'ディスクにファイルシステムを作る（中のデータは消える）', args: 'デバイス:path 大きさ?', opts: '* -t --type =種類 | ファイルシステムの種類を {v} にする（指定しないと ext2）\n-V --verbose | 詳しい情報を表示する', say: (x) => `${x.arg(0) || 'ディスク'} に${x.val('-t') ? ` ${x.val('-t')} の` : ''}ファイルシステムを作る（中のデータは消える）` });
   add('mkfs.ext4', MKFS('ext4'));
@@ -885,6 +886,9 @@
     say: (x) => {
       const p = x.join(x.args) || 'パッケージ';
       if (x.has('-q')) return x.has('-a') ? '入っているパッケージの一覧を表示する' : x.has('-f') ? `${p} を含むパッケージを調べる` : x.has('-l') ? `${p} に含まれるファイルの一覧を表示する` : x.has('-i') ? `${p} の詳しい情報を表示する` : `${p} が入っているかと、その版を調べる`;
+      for (const [k, t] of [['-F', 'を、もう入っているときだけ新しくする'], ['-V', 'が入れたファイルが、入れたときから変わっていないかを調べる'], ['-K', 'の署名と、壊れていないかを確かめる'], ['--import', 'を、パッケージの署名を確かめるための鍵として取り込む']]) if (x.has(k)) return x.has('-V') && x.has('-a') ? `入っているすべてのパッケージ${t}` : `${p} ${t}`;
+      if (x.has('-E')) return `マクロ ${x.val('-E')} を展開した結果を表示する`;
+      if (x.has('--showrc')) return 'rpm の設定を表示する';
       if (x.has('-e')) return `${p} を消す`;
       if (x.has('-U')) return `${p} を新しくする（なければ入れる）`;
       if (x.has('-i')) return `${p} を入れる`;

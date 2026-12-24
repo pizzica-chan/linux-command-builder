@@ -2,6 +2,7 @@
  * 「参照のみ」か「変更あり」かの判定を確かめる。使い方: node tools/test/effect.js
  * 1. 辞書のすべてのコマンドとサブコマンドが、effect.js の RULES にあるか
  * 2. 決まったコマンドの判定を、書いてある答えと比べる
+ * 3. オプションで判定が入れ替わるとき、要約の文も変わるか
  */
 'use strict';
 require('./load.js');
@@ -22,7 +23,7 @@ const paths = new Set([...seen].map(specPath));
 for (const k of Object.keys(RULES)) if (!paths.has(k) && !/^apt(?:-get)? /.test(k)) { bad++; console.log(`辞書にないものの判定がある: ${k}`); }
 
 const CASES = {
-  read: `hwclock | mesg | ldconfig -p | xfs_repair -n /dev/a | exportfs | sgdisk -p /dev/a | tc qdisc show | bridge link | virsh list --all | zypper se a | pacman -Qi a | certbot renew --dry-run | strip --help | fc -l | chronyc sources | ntpdate -q a | smbclient -L a | semanage port -l | auditctl -l | prlimit -p 1 | xhost | unshare -n ls | base32 a | uuencode a b | lpstat -t | pax -f a.tar | flock -n /tmp/a ls | aws s3 ls | aws s3 cp s3://a/b - | aws s3 sync a s3://b --dryrun | aws ec2 describe-instances | terraform plan | terraform fmt -check | helm list -A | helm upgrade a b --dry-run | gh pr list | gh api repos/a/b | kubectl drain a --dry-run=client | e2fsck -n /dev/a | sfdisk -l | run-parts --test /a | ar t a.a | dpkg-deb -c a.deb | lz4 -t a.lz4 | iostat 1 | mtr -r a | ipcs | chage -l a | apt-mark showhold | lvs | tune2fs -l /dev/sda1 | mount | parted -l | wipefs /dev/sda | update-alternatives --list java | psql -l | psql -c '\\dt' | psql -d a -c '\\d users' | psql -c 'select 1' | psql -c 'explain analyze select 1' | psql --csv -c "select 'x''; delete from t'" | pg_dump a | pg_restore -l a.dump | pg_restore a.dump | pg_dumpall -g | pg_isready
+  read: `git branch --merged main | git branch --contains abc | git branch --no-merged | git tag --contains abc | git tag -v v1 | git config --get-regexp a | git config list | git config get a.b | git commit --dry-run | git pull --dry-run | git apply --numstat a | git diff --quiet | at -l | rpm -V a | tar -df a.tar | hwclock | mesg | ldconfig -p | xfs_repair -n /dev/a | exportfs | sgdisk -p /dev/a | tc qdisc show | bridge link | virsh list --all | zypper se a | pacman -Qi a | certbot renew --dry-run | strip --help | fc -l | chronyc sources | ntpdate -q a | smbclient -L a | semanage port -l | auditctl -l | prlimit -p 1 | xhost | unshare -n ls | base32 a | uuencode a b | lpstat -t | pax -f a.tar | flock -n /tmp/a ls | aws s3 ls | aws s3 cp s3://a/b - | aws s3 sync a s3://b --dryrun | aws ec2 describe-instances | terraform plan | terraform fmt -check | helm list -A | helm upgrade a b --dry-run | gh pr list | gh api repos/a/b | kubectl drain a --dry-run=client | e2fsck -n /dev/a | sfdisk -l | run-parts --test /a | ar t a.a | dpkg-deb -c a.deb | lz4 -t a.lz4 | iostat 1 | mtr -r a | ipcs | chage -l a | apt-mark showhold | lvs | tune2fs -l /dev/sda1 | mount | parted -l | wipefs /dev/sda | update-alternatives --list java | psql -l | psql -c '\\dt' | psql -d a -c '\\d users' | psql -c 'select 1' | psql -c 'explain analyze select 1' | psql --csv -c "select 'x''; delete from t'" | pg_dump a | pg_restore -l a.dump | pg_restore a.dump | pg_dumpall -g | pg_isready
     sqlite3 a.db .tables | sqlite3 a.db 'select * from t' | sqlite3 a.db .dump | sqlite3 a.db 'pragma table_info(t)' | sqlite3 -readonly a.db | sqlplus -V | mongosh --eval 'db.a.find().limit(5)' | mongosh --eval 'show dbs' | mongosh --eval 'db.a.countDocuments({x:"drop("})' | mongodump --archive | mongorestore --dryRun
     mysqladmin ping | mysqladmin -u a -p status | valkey-cli GET a | valkey-cli --scan --count 10 | valkey-cli SLOWLOG GET 10 | jps -l | jstack 1 | jstat -gcutil 1 1000 | jmap -histo 1 | jcmd | jcmd 1 Thread.print | jcmd 1 GC.heap_info | jinfo -flag MaxHeapSize 1
     svn log -l 5 | svn diff -c 1 | svn info | svn merge --dry-run ^/trunk | kubectl get pods -A | kubectl logs -f a | kubectl exec a -- ls | kubectl apply -f a.yml --dry-run=client | kubectl delete pod a --dry-run=server | kubectl config view | kubectl config current-context | kubectl rollout status deploy/a
@@ -35,7 +36,7 @@ const CASES = {
     mysql -e 'select 1' db | mysql -e "SHOW TABLES; SELECT ';drop table x'" db | mysqldump db | redis-cli GET a | redis-cli --scan | redis-cli CONFIG GET maxmemory | redis-cli SORT a | redis-cli MEMORY USAGE a | java -version | kill -0 12 | kill -l | sudo ls /root | sudo -l
     find . -name x -exec grep -l y {} + | find . -print0 @ xargs -0 wc -l | bash -n a.sh | sh -c 'ls -l' | env | crontab -l @ grep x | openssl x509 -in a -noout -text | make -n | timeout 5 ping a | command -v ls | unzip -l a.zip | xxd a | uniq a | docker exec web ls | rm --help | dd if=a bs=1 count=1 | xz -l a.xz | git push -n`,
   shell: 'mesg n | bind -f ~/.inputrc | set +x | set -- a | hash -r | shopt -s extglob | cd /tmp | export A=1 | set -e | umask 022 | cd x && ls | history -c',
-  change: `hdparm -S 120 /dev/a | hdparm -W 0 /dev/a | hdparm --security-erase p /dev/a | wipefs -o 0x438 /dev/a | xrandr --auto | hwclock -w | wall a | ldconfig | xfs_repair /dev/a | exportfs -ra | sgdisk -n 1:0:0 /dev/a | tc qdisc add dev a root netem | virsh start a | zypper in a | pacman -Syu | strip a | chronyc makestep | semanage port -a -t a -p tcp 80 | prlimit -p 1 --nofile=10 | xhost +a | unshare -n rm a | lpr a | pax -rf a.tar | mknod a p | unlink a | adduser a | init 0 | mke2fs /dev/a | grub-mkconfig -o a | cmake --build a | aws s3 rm s3://a/b | aws s3 cp a s3://b/ | terraform plan -out=p | terraform apply p | terraform fmt | helm upgrade a b | gh pr merge 1 | gh api repos/a/b/issues -f title=x | gh api -X DELETE a | kubectl set image a b=c | flock /tmp/a rm b | sponge a | e2fsck /dev/a | badblocks -w /dev/a | ar rcs a.a b.o | pigz a | systemd-run rm a | start-stop-daemon -K -n a | apt-mark hold a | chage -M 9 a | setfacl -b a | lvextend -L +1G /dev/v/a | renice 5 1 | mkswap /s | swapoff -a | fallocate -l 1G a | update-alternatives --set java /a | wipefs -a /dev/sda | psql -c 'drop table t' | psql -c 'select 1' -c 'delete from t' | psql -c 'explain analyze delete from t' | psql -c 'explain (analyze, verbose) update t set a=1' | psql -c 'select * into b from a' | psql -c "select 'a\\'; delete from t --'" | psql -o a.txt -c 'select 1' | psql -c "\\copy t from 'a.csv'" | psql -c "\\copy t to 'a.csv'" | psql -c 'vacuum' | pg_dump -f a a | pg_restore -d a a.dump | dropdb a
+  change: `git branch -c a b | git branch --unset-upstream | git branch -dr origin/a | git tag -s v1 | git config --add a.b c | git config set a.b c | git config --unset-all a.b | git diff --output=a.txt | git symbolic-ref -d A | hdparm -S 120 /dev/a | hdparm -W 0 /dev/a | hdparm --security-erase p /dev/a | wipefs -o 0x438 /dev/a | xrandr --auto | hwclock -w | wall a | ldconfig | xfs_repair /dev/a | exportfs -ra | sgdisk -n 1:0:0 /dev/a | tc qdisc add dev a root netem | virsh start a | zypper in a | pacman -Syu | strip a | chronyc makestep | semanage port -a -t a -p tcp 80 | prlimit -p 1 --nofile=10 | xhost +a | unshare -n rm a | lpr a | pax -rf a.tar | mknod a p | unlink a | adduser a | init 0 | mke2fs /dev/a | grub-mkconfig -o a | cmake --build a | aws s3 rm s3://a/b | aws s3 cp a s3://b/ | terraform plan -out=p | terraform apply p | terraform fmt | helm upgrade a b | gh pr merge 1 | gh api repos/a/b/issues -f title=x | gh api -X DELETE a | kubectl set image a b=c | flock /tmp/a rm b | sponge a | e2fsck /dev/a | badblocks -w /dev/a | ar rcs a.a b.o | pigz a | systemd-run rm a | start-stop-daemon -K -n a | apt-mark hold a | chage -M 9 a | setfacl -b a | lvextend -L +1G /dev/v/a | renice 5 1 | mkswap /s | swapoff -a | fallocate -l 1G a | update-alternatives --set java /a | wipefs -a /dev/sda | psql -c 'drop table t' | psql -c 'select 1' -c 'delete from t' | psql -c 'explain analyze delete from t' | psql -c 'explain (analyze, verbose) update t set a=1' | psql -c 'select * into b from a' | psql -c "select 'a\\'; delete from t --'" | psql -o a.txt -c 'select 1' | psql -c "\\copy t from 'a.csv'" | psql -c "\\copy t to 'a.csv'" | psql -c 'vacuum' | pg_dump -f a a | pg_restore -d a a.dump | dropdb a
     sqlite3 a.db 'delete from t' | sqlite3 a.db '.backup b.db' | mongosh --eval 'db.a.drop()' | mongosh --eval 'db.a.aggregate([{"$out":"b"}])' | mongodump | mongodump --archive=a.gz | mongorestore --drop | mysqladmin drop a | valkey-cli DEL a | valkey-cli FLUSHALL
     jmap -dump:format=b,file=a.hprof 1 | jcmd 1 GC.heap_dump a.hprof | jinfo -flag +HeapDumpOnOutOfMemoryError 1 | svn update | svn revert a | svn commit -m x | kubectl apply -f a.yml | kubectl delete pod a | kubectl exec a -- rm x | kubectl scale deploy/a --replicas=3 | kubectl rollout restart deploy/a | kubectl config use-context a
     npm install | npm ci | npm audit fix | mvn clean package | mvn deploy | route add default gw 10.0.0.1 | setenforce 0 | docker update -m 1g a | docker context use a | docker compose run app ls | fuser -k 80/tcp
@@ -58,6 +59,37 @@ for (const [want, text] of Object.entries(CASES)) {
     if (!got || got.level !== want) { bad++; console.log(`違う: ${src}  → ${got && got.level}（正しくは ${want}）`, got && got.what); }
   }
 }
+// オプションを付けて「参照のみ」と「変更あり」が入れ替わるなら、要約の文も変わっていないといけない
+let flips = 0;
+{
+  const KIND = { path: 'p.txt', num: '5', host: 'h', port: '80', url: 'http://h', cmd: 'ls', script: 'ls', perm: '644', owner: 'u', signal: 'TERM' };
+  const sample = (a, n) => (a.choices && a.choices.length ? a.choices[0].value : a.kind === 'path' ? `p${n}.txt` : KIND[a.kind] || `v${n}`);
+  // 必ず一緒に書くものがそろっていない、書きかけの形
+  const HALF = /^(?:dd |git branch -f |git tag -[amfF] |exportfs -o )/;
+  const run = (src) => { const e = explain(src); const g = summary(e.commands, e.asts); return e.steps.length && g ? { text: e.steps[0].text, level: g.level } : null; };
+  const seen = new Set();
+  const walk = (spec, name) => {
+    if (seen.has(spec)) return;
+    seen.add(spec);
+    if (spec.subMap) for (const [n, sub] of spec.subMap) walk(sub, `${name} ${n}`);
+    const roles = Array.isArray(spec.roles) ? spec.roles : [];
+    const args = roles.filter((r) => !r.optional || r.many).map((r, k) => sample(r, k + 1)).join(' ');
+    for (const a of new Set(['', args])) {
+      const base = run(`${name} ${a}`);
+      if (!base || base.level === 'maybe') continue;
+      for (const o of spec.optList || []) {
+        const n = o.names[0];
+        const src = `${name} ${!o.arg || o.arg.optional ? n : n.startsWith('--') ? `${n}=${sample(o.arg, 9)}` : `${n} ${sample(o.arg, 9)}`} ${a}`;
+        const got = run(src);
+        if (!got || got.level === 'maybe' || got.level === base.level) continue;
+        flips++;
+        if (got.text === base.text && !HALF.test(src)) { bad++; console.log(`違う: 判定が ${base.level} から ${got.level} に変わるのに、要約が同じ: ${src}`); }
+      }
+    }
+  };
+  for (const [n, spec] of COMMANDS) walk(spec, n);
+}
+console.log(`オプションで判定が変わるもの: ${flips} 通り`);
 console.log(`判定: コマンド ${paths.size} 種類、例 ${count} 件`);
 console.log(bad ? `${bad} 件が違う` : 'すべて合っている');
 process.exit(bad ? 1 : 0);

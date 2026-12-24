@@ -331,9 +331,10 @@
     say: (x) => {
       const r = x.role('読むファイル')[0];
       const from = r ? `${r} の` : `${x.input}受け取ったものの`;
-      if (x.has('-d')) return `${from}中で、2 回以上続いた行だけを表示する${x.has('-c') ? '（回数付き）' : ''}`;
-      if (x.has('-u')) return `${from}中で、続かなかった行だけを表示する`;
-      return `${from}続いている同じ行を 1 つにまとめる${x.has('-c') ? '。行の前に回数を付ける' : ''}`;
+      const to = x.args.length > 1 ? `${x.arg(1)} に書き込む` : '表示する';
+      if (x.has('-d', '-D')) return `${from}中で、2 回以上続いた行だけを${to}${x.has('-c') ? '（回数付き）' : ''}`;
+      if (x.has('-u')) return `${from}中で、続かなかった行だけを${to}`;
+      return `${from}続いている同じ行を 1 つにまとめ${x.args.length > 1 ? `て、${to}` : 'る'}${x.has('-c') ? '。行の前に回数を付ける' : ''}`;
     },
   });
   add('cut', {
@@ -516,7 +517,7 @@
   add('shuf', { say: (x) => { const from = x.has('-e') ? x.join(x.args) : x.has('-i') ? `${x.val('-i')} の数` : x.args.length ? `${x.arg(0)} の行` : `${x.input}受け取ったものの行`; return x.has('-n') ? `${from}から、${x.val('-n')} 個をでたらめに選んで表示する` : `${from}を、でたらめな順に並べ替えて表示する`; }, cat: 'text', sum: '行をばらばらに並べ替える', args: 'ファイル:path?', opts: '* -n --head-count =行数:num | {v} 行まで表示する\n-e --echo | 引数そのものを 1 行ずつの入力として扱う\n-i --input-range =範囲 | {v}（1-100 の形）の数を入力として扱う\n-r --repeat | 同じ行が何度出てもよい' });
   add('fold', { say: (x) => `${x.args.length ? x.join(x.args) : `${x.input}受け取ったもの`} の長い行を、${x.has('-w') ? x.val('-w') : 80} 桁で折り返す${x.has('-s') ? '（空白の所で）' : ''}`, cat: 'text', sum: '長い行を、決まった幅で折り返す', args: 'ファイル:path*', opts: '* -w --width =幅:num | {v} 桁で折り返す（指定しないと 80）\n* -s --spaces | 空白の所で折り返す\n-b --bytes | 桁ではなくバイトで数える' });
   add('od', { say: (x) => `${x.args.length ? x.join(x.args) : `${x.input}受け取ったもの`} の中身を、${x.has('-c') ? '1 バイトずつ文字で' : x.has('-t') ? `${{ x1: '1 バイトずつ 16 進数', x2: '2 バイトずつ 16 進数', c: '1 バイトずつ文字', o1: '1 バイトずつ 8 進数', d1: '1 バイトずつ 10 進数', u1: '1 バイトずつ、符号のない 10 進数' }[x.raw('-t')] || `${x.val('-t')} の形`}で` : x.has('-x') ? '2 バイトずつ 16 進数で' : x.has('-b') ? '1 バイトずつ 8 進数で' : x.has('-d') ? '2 バイトずつ 10 進数で' : x.has('-a') ? '1 バイトずつ、文字の名前で' : x.has('-f', '-i', '-l', '-s') ? '数として' : '2 バイトずつ 8 進数で'}${x.has('-N') ? `、はじめの ${x.val('-N')} バイトだけ` : ''}表示する`, cat: 'view', sum: 'ファイルの中身を 8 進数などで表示する', args: 'ファイル:path*', opts: '* -t --format =形 | {v} の形で表示する（x1 は 1 バイトずつの 16 進数、c は文字）\n* -A --address-radix =基数{d:10 進数;o:8 進数;x:16 進数;n:表示しない} | 位置の表示を {v} にする\n-c | 文字で表示する（目に見えない文字は \\n のように書く）\n-x | 2 バイトずつ 16 進数で表示する（-t x2 と同じ）\n-b | 1 バイトずつ 8 進数で表示する（-t o1 と同じ）\n-d | 2 バイトずつ、符号のない 10 進数で表示する（-t u2 と同じ）\n-o | 2 バイトずつ 8 進数で表示する（-t o2 と同じ）\n-s | 2 バイトずつ、符号のある 10 進数で表示する（-t d2 と同じ）\n-a | 1 バイトずつ、文字の名前（nl、sp など）で表示する（-t a と同じ）\n-i | 整数として表示する\n-l | 大きい整数として表示する\n-f | 小数として表示する\n-w --width [=バイト数:num] | 1 行に {v} バイトずつ表示する\n--endian =順{big:大きい桁から;little:小さい桁から} | バイトの並ぶ順を {v} にする\n-N --read-bytes =量:num | {v} バイトまで読む\n-j --skip-bytes =量:num | 最初の {v} バイトを飛ばす\n-v --output-duplicates | 同じ行が続いても省かない' });
-  add('xxd', { say: (x) => (x.has('-r') ? null : `${x.args.length ? x.arg(0) : `${x.input}受け取ったもの`} を 16 進数で表示する`), cat: 'view', sum: 'ファイルの中身を 16 進数で表示する', args: 'ファイル:path? 書くファイル:path?', longNames: true, opts: '* -r | 16 進数の表示から、元のファイルに戻す\n* -p -ps -plain | 位置や文字を付けず、16 進数だけを続けて表示する\n* -l -len =量 | {v} バイトまで表示する\n-s =位置 | {v} バイト目から表示する\n-c -cols =数:num | 1 行に {v} バイトずつ表示する\n-g =数:num | {v} バイトごとに空白で区切る\n-u | 16 進数の英字を大文字にする\n-i | C 言語の配列の形で表示する\n-b | 16 進数の代わりに 2 進数で表示する' });
+  add('xxd', { say: (x) => `${x.args.length ? x.arg(0) : `${x.input}受け取ったもの`} を ${x.has('-r') ? '16 進数の表示から元のデータに戻して、' : `${x.has('-b') ? 2 : 16} 進数`}${x.args.length > 1 ? `${x.has('-r') ? '' : 'の表示に変えて、'}${x.arg(1)} に書き込む` : x.has('-r') ? '出力する' : 'で表示する'}`, cat: 'view', sum: 'ファイルの中身を 16 進数で表示する', args: 'ファイル:path? 書くファイル:path?', longNames: true, opts: '* -r | 16 進数の表示から、元のファイルに戻す\n* -p -ps -plain | 位置や文字を付けず、16 進数だけを続けて表示する\n* -l -len =量 | {v} バイトまで表示する\n-s =位置 | {v} バイト目から表示する\n-c -cols =数:num | 1 行に {v} バイトずつ表示する\n-g =数:num | {v} バイトごとに空白で区切る\n-u | 16 進数の英字を大文字にする\n-i | C 言語の配列の形で表示する\n-b | 16 進数の代わりに 2 進数で表示する' });
   add('base64', {
     cat: 'text',
     sum: 'データを Base64 の文字に変える',
@@ -596,7 +597,7 @@
 
   // ---------- 文字コード、変換、ほか ----------
 
-  add('iconv', { cat: 'text', sum: '文字コードを変える', args: 'ファイル:path*', opts: '* -f --from-code =文字コード | 元の文字コードを {v} とする\n* -t --to-code =文字コード | {v} に変える（あとに //TRANSLIT と書くと、ない文字を近い文字にする）\n* -o --output =ファイル:path | 結果を {v} に書き込む\n-l --list | 使える文字コードの一覧を表示する\n-c | 変えられない文字を捨てる', say: (x) => (x.has('-f', '-t') ? `${x.args.length ? x.join(x.args) : '受け取ったもの'} の文字コードを${x.has('-f') ? ` ${x.val('-f')} から` : ''}${x.has('-t') ? ` ${x.val('-t')} に` : ''}変えて、${x.has('-o') ? `${x.val('-o')} に書き込む` : '出力する'}` : null) });
+  add('iconv', { modes: '-l', cat: 'text', sum: '文字コードを変える', args: 'ファイル:path*', opts: '* -f --from-code =文字コード | 元の文字コードを {v} とする\n* -t --to-code =文字コード | {v} に変える（あとに //TRANSLIT と書くと、ない文字を近い文字にする）\n* -o --output =ファイル:path | 結果を {v} に書き込む\n-l --list | 使える文字コードの一覧を表示する\n-c | 変えられない文字を捨てる', say: (x) => (x.has('-f', '-t') ? `${x.args.length ? x.join(x.args) : '受け取ったもの'} の文字コードを${x.has('-f') ? ` ${x.val('-f')} から` : ''}${x.has('-t') ? ` ${x.val('-t')} に` : ''}変えて、${x.has('-o') ? `${x.val('-o')} に書き込む` : '出力する'}` : null) });
   add('nkf', { cat: 'text', noman: true, longNames: true, sum: '日本語の文字コードと改行を変える', args: 'ファイル:path*', opts: '* -w --utf8 | UTF-8 に変える\n* -s --sjis | シフト JIS に変える\n* -e --euc | EUC-JP に変える\n* -j --jis | JIS に変える\n* -g --guess | 変えずに、文字コードを調べて表示する\n* -Lu | 改行を Linux の形（LF）にする\n* -Lw | 改行を Windows の形（CRLF）にする\n* --overwrite | 結果で元のファイルを書き換える\n-W | 元を UTF-8 とみなす\n-S | 元をシフト JIS とみなす\n-E | 元を EUC-JP とみなす\n-x | 半角のカタカナを全角に変えない\n--in-place | 結果で元のファイルを書き換える（日時も変わる）', say: (x) => {
     const to = x.has('-w') ? 'UTF-8' : x.has('-s') ? 'シフト JIS' : x.has('-e') ? 'EUC-JP' : x.has('-j') ? 'JIS' : '';
     const nl = x.has('-Lu') ? 'Linux の改行' : x.has('-Lw') ? 'Windows の改行' : '';

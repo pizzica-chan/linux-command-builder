@@ -384,7 +384,7 @@ od -An -tx1 a	read	`a` の中身を、1 バイトずつ 16 進数で表示する
 ls -i a	read	`a` の一覧を、inode の番号も付けて表示する
 ls -v	read	今いるディレクトリの一覧を、名前の中の数を、数の大きさで比べた順に表示する
 localedef -i ja_JP -f UTF-8 ja_JP.UTF-8	change	ロケール `ja_JP.UTF-8` を作る（決まりを書いたファイル `ja_JP` を使う。文字コードを `UTF-8` にする）
-localedef --list-archive	read	言語と地域の設定（ロケール）を作る（作ってあるロケールの一覧を表示する）
+localedef --list-archive	read	作ってあるロケールの一覧を表示する
 losetup -j a.img	read	`a.img` をディスクのように使っている機器を表示する
 losetup -O NAME	read	ディスクのように使っているファイルの一覧を表示する
 losetup -d /dev/loop0	change	`/dev/loop0` を切り離す
@@ -393,8 +393,8 @@ lsattr	read	今いるディレクトリの中のものの、ファイルの特�
 nice	read	今の優先度を表示する
 ps -wx	read	動いているプロセスの一覧を表示する
 rm -d a	change	`a` を消す（元に戻せない）
-rpm -E %fedora	read	RHEL や Fedora などの、パッケージのファイル（.rpm）を直接扱う（マクロ `%fedora` を展開した結果を表示する）
-rpm --macros a -E %a	read	RHEL や Fedora などの、パッケージのファイル（.rpm）を直接扱う（マクロの設定を `a` から読む。マクロ `%a` を展開した結果を表示する）
+rpm -E %fedora	read	マクロ `%fedora` を展開した結果を表示する
+rpm --macros a -E %a	read	マクロ `%a` を展開した結果を表示する
 rpm -q --qf '%{VERSION}' bash	read	`bash` が入っているかと、その版を調べる
 uname	read	OS の名前や版などを表示する
 uname -r	read	カーネルの版を表示する
@@ -443,3 +443,56 @@ sort -dr a	read	`a` の行を、空白、英字、数字だけを見て、逆の
 iptables -t nat -F	change	送り先や送り元を書き換える決まり（nat の表）を、すべて消す
 trap - INT	shell	Ctrl+C で止められたときの動きを元に戻す
 ls -lai	read	今いるディレクトリの一覧を、inode の番号も付けて、隠しファイルも含めて、権限や大きさなどの詳しい情報付きで表示する
+tar -df a.tar	read	`a.tar` の中身と、今あるファイルの違いを調べる（取り出さない）
+tar --delete -f a.tar b.txt	change	`a.tar` から、`b.txt` を消す
+mktemp -u	read	ほかと重ならない名前を決めて表示する（ファイルは作らない）
+xxd -r a.hex a.bin	change	`a.hex` を 16 進数の表示から元のデータに戻して、`a.bin` に書き込む
+xxd a.bin a.hex	change	`a.bin` を 16 進数の表示に変えて、`a.hex` に書き込む
+uniq -d a.txt b.txt	change	`a.txt` の中で、2 回以上続いた行だけを `b.txt` に書き込む
+iconv -l	read	使える文字コードの一覧を表示する
+dmesg -C	change	カーネルのメッセージを消す
+dmesg -c	change	カーネルのメッセージを表示してから消す
+at -l	read	予定の一覧を表示する
+at -c 3	read	予定に入れたコマンドの中身を表示する（対象は `3`）
+fdisk -x /dev/sda	read	`/dev/sda` のパーティションの一覧を詳しく表示する（変えない）
+rpm -V bash	read	`bash` が入れたファイルが、入れたときから変わっていないかを調べる
+rpm -K a.rpm	read	`a.rpm` の署名と、壊れていないかを確かめる
+sqlite3 -readonly a.db	read	SQLite のファイル `a.db` を、読むだけの形で開く
+ssh-keygen -F github.com	read	known_hosts に記録した、`github.com` の鍵を探して表示する
+ss -K dst 10.0.0.5	change	ネットワークの接続のうち、`dst 10.0.0.5` に合うものを無理に切る
+apachectl -M	read	読み込んでいるモジュールの一覧を表示する
+setcap -v cap_net_raw+ep /usr/bin/ping	read	`/usr/bin/ping` に付けた特別な権限が、`cap_net_raw+ep` と合っているかを調べる
+ethtool -s eth0	change	速さなどの設定を変える（対象は `eth0`）
+resize2fs -P /dev/sda1	read	いちばん小さくできる大きさを調べるだけにする（対象は `/dev/sda1`）
+sfdisk -d /dev/sda	read	今の区切りを、あとで戻せる形で表示する（対象は `/dev/sda`）
+sgdisk -n 1:0:0 -t 1:8300 /dev/sda	change	区切り `1:0:0` を作る。区切りの種類を `1:8300` にする（対象は `/dev/sda`）
+cfdisk -r /dev/sda	read	`/dev/sda` の区切り（パーティション）を、画面の一覧で見る（変えない）
+postmap -q a hash:/etc/postfix/virtual	read	`a` を探して、値を表示する（対象は `hash:/etc/postfix/virtual`）
+sort -o a.txt a.txt	change	`a.txt` の行を並べ替える（結果を `a.txt` に書き込む）
+nmap -oN out.txt 192.168.0.1	change	`192.168.0.1` の開いているポートを調べる（許可のある相手だけに使う。結果を `out.txt` にも書き込む）
+mount -L data /mnt	change	名前が `data` のディスクを `/mnt` につなげて、使えるようにする
+git branch --merged main	read	ブランチの一覧を表示する（もう `main` に合流したものだけを表示する）
+git branch --no-merged	read	ブランチの一覧を表示する（まだ今のブランチに合流していないものだけを表示する）
+git branch --contains	read	ブランチの一覧を表示する（今のコミットを含むものだけを表示する）
+git branch -u origin/main	change	今のブランチの、送ったり取ったりする相手を `origin/main` にする
+git branch -f release HEAD~2	change	ブランチ `release` を、`HEAD~2` の位置に付け替える（なければ作る）
+git branch -dr origin/old	change	リモートのブランチの、手元の記録 `origin/old` を消す（リモートのブランチは残る）
+git tag --contains abc	read	タグの一覧を表示する（`abc` を含むものだけを表示する）
+git tag -s v1 -m x	change	今のコミットに、タグ `v1` を付ける（電子署名の付いたタグにする）
+git config --get-regexp '^user'	read	設定のうち、名前が `^user` に合うものと、その値を表示する
+git config set user.name x	change	設定 `user.name` を `x` にする
+git commit --dry-run	read	入れておいた変更を、1 つの記録（コミット）にするとどうなるかを、実際にはせずに調べる
+git status -uno	read	変更したファイルと、次のコミットに入るものを表示する（まだ管理していないファイルの表示を「表示しない（`no`）」にする）
+git status -u	read	変更したファイルと、次のコミットに入るものを表示する（まだ管理していないファイルの表示を「すべて 1 つずつ表示する」にする）
+git diff --no-index a b	read	`a` と `b` の違いを表示する（Git で管理していないファイルも比べられる）
+git diff --quiet	read	まだ入れていない変更があるかだけを、終了コードで返す（何も表示しない）
+git show --name-status HEAD	read	`HEAD` の説明と、変えたファイルを表示する
+git show -s	read	今のコミットの説明を表示する（変更の中身は表示しない）
+git log --all --oneline --graph	read	コミットの履歴を、枝分かれの線も付けて表示する（すべてのブランチを対象にする）
+git log --branches='rel*' --no-merges	read	コミットの履歴を表示する（`rel*` に合うブランチを対象にする。合流のコミットを除く）
+git grep -e foo -e bar -- src	read	Git で管理しているファイル（`src`）の中から、`foo`、`bar` のどれかに合う行を表示する
+git rebase -x 'make test' main	change	今のブランチのコミットを `main` の後ろに付け直す（コミットを 1 つ付け直すたびに、`make test` を動かす）
+git apply --numstat a.patch	read	パッチ `a.patch` で増える行数と減る行数を表示する（ファイルは変えない）
+date 122409302026	change	マシンの日時を `122409302026`（月日時分と年）に変える
+nmcli networking off	change	ネットワーク全体を止める（離れた所から使っていると、つながらなくなる）
+ruby -v	read	Ruby の版を表示する
