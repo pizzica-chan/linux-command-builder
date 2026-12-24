@@ -23,11 +23,12 @@
   --tok-redir: #b4480b;
   --tok-var: #9a6700;
   --tok-comment: #6b7280;
-  /* コマンド置換の範囲。入れ子は、2 つの色をかわるがわる使う */
-  --sub1: #0f766e;
-  --sub1-bg: #ddf5f0;
-  --sub2: #a21caf;
-  --sub2-bg: #fae6fc;
+  /* コマンド置換の範囲。緑は「参照のみ」、黄は「変更あり」、赤は「危険」、青は選んだものに使っているので、どれとも違う赤紫にする。
+     入れ子は、濃さの違う 2 つをかわるがわる使う */
+  --sub1: #a21caf;
+  --sub1-bg: #fbeafd;
+  --sub2: #5b0f68;
+  --sub2-bg: #f4d6f8;
   --mono: ui-monospace, "Cascadia Code", Consolas, "BIZ UDGothic", monospace;
 }
 
@@ -56,10 +57,10 @@
     --tok-redir: #ffa657;
     --tok-var: #e3c060;
     --tok-comment: #a3acba;
-    --sub1: #5eead4;
-    --sub1-bg: #153f3b;
-    --sub2: #f0abfc;
-    --sub2-bg: #4a1d50;
+    --sub1: #e08af0;
+    --sub1-bg: #3d1a43;
+    --sub2: #fbe3ff;
+    --sub2-bg: #5c2664;
   }
 }
 

@@ -39,7 +39,7 @@
       }
     }
   }
-  // 入れ子は、2 つの色をかわるがわる使う
+  // 入れ子は、濃さの違う 2 つの色をかわるがわる使う
   const subClass = (depth) => `sub${depth % 2 ? 1 : 2}`;
   // 1 文字ごとに、範囲の色と、始まりと終わりの記号の印を付ける
   /** @param {SubRange[]} subs @param {number} n @returns {string[]} */
