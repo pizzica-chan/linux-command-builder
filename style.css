@@ -464,7 +464,7 @@ details.more > summary { cursor: pointer; font-size: 0.92rem; color: var(--accen
 .examples-list h3 { margin: 14px 8px 0; }
 .examples .pick.example code { overflow-wrap: anywhere; }
 @media (max-width: 820px) {
-  .examples { width: 100vw; height: 100vh; height: 100dvh; border: 0; border-radius: 0; }
+  .examples { width: 100%; height: 100vh; height: 100dvh; border: 0; border-radius: 0; }
   .examples-head { padding: 10px 12px 8px; }
   /* 分類が多いので、狭い画面では 1 行にして横に動かす */
   .examples .cats { flex-wrap: nowrap; overflow-x: auto; margin-right: -12px; padding: 0 12px 2px 0; scrollbar-width: none; }
@@ -490,8 +490,9 @@ details.more > summary { cursor: pointer; font-size: 0.92rem; color: var(--accen
 .aliases-paste { width: 100%; padding: 8px 10px; font-family: var(--mono); font-size: 0.9rem; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 6px; resize: vertical; }
 .aliases-note { margin-top: 20px; }
 @media (max-width: 820px) {
-  .aliases { width: 100vw; height: 100vh; height: 100dvh; }
+  .aliases { width: 100%; height: 100vh; height: 100dvh; }
   .aliases-form { grid-template-columns: minmax(0, 1fr); }
+  .aliases .examples-list { padding: 0 12px 20px; }
   .aliases-paste { font-size: 16px; }
 }
 

@@ -256,6 +256,7 @@ a.$('aliases-paste-add').click();
 is('まとめて登録', savedAliases(), [['g', 'git status -s'], ['la', 'ls -a'], ['up', 'sudo apt update']]);
 is('一覧', a.d.querySelectorAll('.alias-item').length, 3);
 a.press('消す', '#aliases-list');
+ok('知らせを、開いている画面の中に出す', a.$('aliases').contains(a.$('toast-area')));
 is('消す', savedAliases().map((x) => x[0]), ['la', 'up']);
 a.press('元に戻す', '#toast-area');
 is('消したのを戻す', savedAliases().map((x) => x[0]), ['g', 'la', 'up']);

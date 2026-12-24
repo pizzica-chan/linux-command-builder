@@ -117,6 +117,8 @@
     const el = $('aliases');
     if (el.close) el.close(); else el.removeAttribute('open');
   }
+  // 閉じたあとも、「元に戻す」を押せるようにする
+  $('aliases').addEventListener('close', () => { const area = $('toast-area'); if ($('aliases').contains(area)) document.body.append(area); });
 
   function start({ onChange }) {
     changed = onChange;

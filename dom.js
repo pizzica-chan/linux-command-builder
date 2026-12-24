@@ -33,7 +33,11 @@
   function toast(msg, undo) {
     clearTimeout(toastTimer);
     const t = h('div', { class: 'toast' }, h('span', { text: msg }), undo ? h('button', { type: 'button', text: '元に戻す', onclick: () => { t.remove(); undo(); } }) : null);
-    document.getElementById('toast-area').replaceChildren(t);
+    const area = document.getElementById('toast-area');
+    // 開いている画面（dialog）の外にあるものは、後ろに隠れて押せないので、知らせをその中に移す
+    const dialog = document.querySelector('dialog[open]');
+    if (area.parentElement !== (dialog || document.body)) (dialog || document.body).append(area);
+    area.replaceChildren(t);
     toastTimer = setTimeout(() => t.remove(), undo || msg.length > 30 ? 6000 : 2000);
   }
 
