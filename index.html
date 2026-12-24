@@ -179,10 +179,10 @@
       </div>
       <div id="aliases-list"></div>
       <h3>まとめて登録</h3>
-      <p class="hint">~/.bashrc などから、alias の行をそのまま貼り付けられます。alias のほかの行は読み飛ばします。</p>
+      <p class="hint">~/.bashrc などの中身を、そのまま貼り付けられます。「alias」で始まる行だけを登録し、それ以外の行は無視します。</p>
       <textarea id="aliases-paste" class="aliases-paste" rows="4" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" aria-label="alias の行" placeholder="alias ll='ls -alF'&#10;alias gs='git status'"></textarea>
       <div class="now-tools"><button type="button" id="aliases-paste-add">貼り付けた分を登録する</button></div>
-      <p class="hint aliases-note">シェルスクリプトの中や、sudo、xargs、ssh などのあとでは、ふつうエイリアスは働きません。そのため「スクリプト」のタブでは、登録したものを使いません。</p>
+      <p class="hint aliases-note">エイリアスは、ふつう、端末で直接打ったコマンドにしか使えません。シェルスクリプトの中に書いた名前や、「sudo ll」のように sudo、xargs、ssh の後ろに書いた名前は、中身のコマンドに置き換わりません。このツールも同じ扱いにしているので、「スクリプト」のタブでは、登録したエイリアスを使いません。</p>
     </div>
   </dialog>
 
