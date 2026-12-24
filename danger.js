@@ -17,8 +17,8 @@
   // 文の中のオプション名もコードの書体にする。ハイフンの所で行が分かれるのも防ぐ
   const markOptions = (text) => text.replace(/\u0001[^\u0002]*\u0002|(^|[^\w-])(--?[A-Za-z0-9][\w-]*)/g, (m, before, name) => (name ? before + C(name) : m));
 
-  /** @param {{ asts: ShellScript[], src: string, cron: any, commands: FoundCommand[], infoOf: (node: any) => CommandInfo, script?: boolean, aliases?: Map<string, string> }} input @returns {Warning[]} */
-  function check({ asts, src, cron, commands, infoOf, script = false, aliases }) {
+  /** @param {{ asts: ShellScript[], src: string, cron: any, commands: FoundCommand[], infoOf: (node: any) => CommandInfo, script?: boolean, zsh?: boolean, aliases?: Map<string, string> }} input @returns {Warning[]} */
+  function check({ asts, src, cron, commands, infoOf, script = false, aliases, zsh = false }) {
     const out = [];
     /** @type {Set<string>} */
     const seen = new Set();
@@ -78,8 +78,8 @@
         }
       }
 
-      // time は bash の機能なので、-o などは使えない
-      if (node.pipeline && node.pipeline.timed && !node.pipeIndex && info.nameWord && /^-[a-zA-Z-]/.test(info.nameWord.value)) add('pitfall', info.nameWord, `time は bash の機能なので、${C(info.nameWord.text)} はオプションではなく、コマンドの名前として読まれます。${C('/usr/bin/time')} と書くと、${C('-o')} や ${C('-v')} などが使えます`);
+      // time はシェルの機能なので、-o などは使えない
+      if (node.pipeline && node.pipeline.timed && !node.pipeIndex && info.nameWord && /^-[a-zA-Z-]/.test(info.nameWord.value)) add('pitfall', info.nameWord, `time はシェルの機能なので、${C(info.nameWord.text)} はオプションではなく、コマンドの名前として読まれます。${C('/usr/bin/time')} と書くと、${C('-o')} や ${C('-v')} などが使えます`);
       if (name === 'less' && has('-o', '-O') && info.operands.length) add('pitfall', node, `${C('-o')} はパイプで受け取ったときだけ働きます。ファイルを見るときは、何も書き込まれません`);
 
       // ls --all=x のように、値を取らないオプションに値を付けたもの
@@ -285,6 +285,9 @@
       if (name === 'xargs' && c.prev && c.prev.info.name === 'find' && !has('-0') && !has('-d')) add('pitfall', node, `名前に空白のあるファイルが別々に分かれて渡されます。find に -print0、xargs に -0 を付けてください`);
       if (info.spec && info.spec.plusOperand === true && words[0] && /^%/.test(words[0].value)) add('pitfall', words[0], `書式の前に + が要ります。${C(`+${words[0].text}`)} と書いてください`);
 
+      // zsh だけのコマンドを、bash で動かそうとしているもの。zsh で動いているかを調べて分けているなら、そのままでよい
+      if (!zsh && info.spec && info.spec.zsh && !info.func && !/\bZSH_VERSION\b/.test(src) && !new RegExp(`(?:type|command -v|hash) ${name}\\b`).test(src)) add('pitfall', node, `${C(name)} は zsh のコマンドで、bash にはありません`);
+
       // grep x a | tee a のように、読んでいる途中のファイルに書き込むもの
       if (name === 'tee' && !has('-a')) for (const w of words) if (!w.dynamic && (c.group || []).some((x) => x !== c && x.node !== node && (x.info.operands.some((o) => o.word.value === w.value) || x.node.redirs.some((q) => q.op === '<' && q.target && q.target.value === w.value)) && !/^(?:echo|printf)$/.test(x.info.name))) add('danger', w, `読み終わる前に ${C(w.text)} の中身が空になることがあります。別の名前に書き出してから、置き換えてください`);
       // [ a > b ] は、b というファイルを作ってしまう
@@ -297,7 +300,7 @@
       if (name === '[' || name === 'test') for (let k = 0; k + 1 < node.words.length; k++) if (node.words[k].value === '-n' && /^\$(?:\w+|\{\w+\})$/.test(node.words[k + 1].text)) add('pitfall', node.words[k + 1], `引用符がないので、${C(node.words[k + 1].text)} が空でも「空ではない」になります。${C(`"${node.words[k + 1].text}"`)} と書いてください`);
 
       // echo a | read x は、| の後ろが別のシェルで動くので、変数に残らない
-      if (name === 'read' && c.prev && words.length) add('pitfall', node, `bash では、| の後ろは別のシェルで動くので、読んだ値はあとの行に残りません。${C(`read ${words.map((w) => w.text).join(' ')} < <(…)`)} と書くか、${C(`… | { read ${words.map((w) => w.text).join(' ')}; … }`)} のように、使う所まで囲んでください`);
+      if (name === 'read' && c.prev && words.length && !zsh) add('pitfall', node, `bash では、| の後ろは別のシェルで動くので、読んだ値はあとの行に残りません。${C(`read ${words.map((w) => w.text).join(' ')} < <(…)`)} と書くか、${C(`… | { read ${words.map((w) => w.text).join(' ')}; … }`)} のように、使う所まで囲んでください`);
       // PATH に、今までの値を入れ忘れたもの
       const path = [...node.assigns.map((a) => a.text), ...(name === 'export' ? words.map((w) => w.text) : [])].find((t) => /^PATH=/.test(t));
       if (path && (!info.nameWord || name === 'export') && !/[$`]|\/bin\b/.test(path) && path.length > 5) add('pitfall', node, `今までの PATH がなくなるので、ls などのコマンドが見つからなくなります。${C(`${path.replace(/"$/, '')}:$PATH`.replace(/^(PATH=)"?(.*)$/, '$1"$2"'))} と書いてください`);
@@ -368,7 +371,7 @@
       const tested = (/** @type {any} */ n) => {
         if (!n || n.type !== 'pipeline' || n.cmds.length < 2 || n.cmds.some((/** @type {any} */ c) => c.type !== 'simple')) return;
         const [head, next] = [infoOf(n.cmds[0]), infoOf(n.cmds[n.cmds.length - 1])];
-        if (/^(?:mysqldump|mariadb-dump|pg_dump|pg_dumpall|mongodump|tar|curl|wget|aws)$/.test(head.name || '') && /^(?:gzip|pigz|bzip2|xz|zstd|lz4|openssl|gpg|tee|split|pv|tar|psql|mysql|ssh)$/.test(next.name || '')) add('pitfall', n, `${C(head.name)} が失敗しても、パイプの最後の ${C(next.name)} が成功すれば、成功したことになります。bash なら、先に ${C('set -o pipefail')} と書いてください`);
+        if (/^(?:mysqldump|mariadb-dump|pg_dump|pg_dumpall|mongodump|tar|curl|wget|aws)$/.test(head.name || '') && /^(?:gzip|pigz|bzip2|xz|zstd|lz4|openssl|gpg|tee|split|pv|tar|psql|mysql|ssh)$/.test(next.name || '')) add('pitfall', n, `${C(head.name)} が失敗しても、パイプの最後の ${C(next.name)} が成功すれば、成功したことになります。${zsh ? `先に ${C('setopt pipe_fail')}` : `bash なら、先に ${C('set -o pipefail')}`} と書いてください`);
       };
       const lists = (/** @type {any} */ n) => (n.items || []).forEach((/** @type {any} */ it, /** @type {number} */ i) => {
         const next = n.items[i + 1];
@@ -380,7 +383,7 @@
     }
 
     // cat a | while read x; do n=1; done; echo $n の n は、| の後ろの別のシェルの中で変わるだけなので、あとの行に残らない
-    if (!commands.some((c) => c.info.name === 'shopt' && c.node.words.some((w) => w.value === 'lastpipe')) && !/^#!.*\b(?:zsh|ksh)\b/.test(src)) {
+    if (!commands.some((c) => c.info.name === 'shopt' && c.node.words.some((w) => w.value === 'lastpipe')) && !zsh && !/^#!.*\bksh\b/.test(src)) {
       walk(asts, 'script', (n) => (n.items || []).forEach((/** @type {any} */ it, /** @type {number} */ i) => {
         const loop = it.node && it.node.type === 'pipeline' && it.node.cmds.slice(1).find((/** @type {any} */ c) => c.type === 'loop');
         const rest = loop && n.items[i + 1] ? src.slice(n.items[i + 1].node.start, n.items[n.items.length - 1].node.end) : '';
@@ -395,6 +398,18 @@
           if (use && !(set && set.index < use.index)) { add('pitfall', loop, `bash では、| の後ろは別のシェルで動くので、この中で変えた ${C(name)} は、あとの行に残りません。${C('while …; do …; done < <(コマンド)')} の形式にすると残ります`); break; }
         }
       }));
+    }
+
+    // bash では $a[1] は、$a（配列の 1 つ目）のあとに [1] が付いた文字になる
+    if (!zsh) {
+      /** @type {Set<string>} */
+      const arrays = new Set();
+      for (const a of asts) root.ShellParse.eachSimple(a, (s) => { for (const w of [...s.assigns, ...s.words]) if (w.assign ? w.parts.some((p) => p.type === 'array') : false) arrays.add(w.assign.name); });
+      for (const c of commands) for (const w of c.node.words) for (const p of w.parts.flatMap((/** @type {any} */ q) => (q.type === 'double' ? q.parts : [q]))) {
+        if (p.type !== 'param' || !arrays.has(p.name) || src[p.end - 1] === '}' || src[p.end] !== '[') continue;
+        const at = /^\[(?:\d+|[@*]|\$?\w+)\]/.exec(src.slice(p.end, p.end + 40));
+        if (at) add('pitfall', w, `bash では、配列の要素は ${C(`\${${p.name}${at[0]}}`)} と書きます。今の書き方だと、配列の 1 つ目の値のあとに、${C(at[0])} がそのまま付きます（zsh で動かすなら、今のままで合っています）`);
+      }
     }
 
     // crontab の % は改行になる

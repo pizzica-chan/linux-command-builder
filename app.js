@@ -3,13 +3,13 @@
   'use strict';
 
   // 前の版の index.html と組み合わさったときは動かさない。そのときは index.html の最後の所が読み込み直す
-  const PAGE = '8';
+  const PAGE = '9';
   if (document.documentElement.dataset.page !== PAGE) return;
 
   /** @type {(id: string) => any} */
   const $ = (id) => document.getElementById(id);
   const { explain, looksCron } = window.CommandExplain;
-  const { COMMANDS, CATEGORIES, descOf } = window.CommandDict;
+  const { COMMANDS, CATEGORIES, descOf, sumOf } = window.CommandDict;
   const B = window.CommandBuilder;
   const EXAMPLES = window.CommandExamples;
   const { esc, rich, h, touch, toast, copy, EFFECTS, effectBadge, tokenKinds, badMarks, setSubs, subMarks, paintText, stepList, rowList, alertEls } = window.Dom;
@@ -185,6 +185,7 @@
     $('meaning-body').hidden = empty || cronLine;
     renderEffect();
     renderAlerts();
+    $('zsh-note').hidden = !(now.zsh && now.zshOnly);
     $('summary').replaceChildren(stepList(now.steps, linked, stepBadge));
     $('tree').replaceChildren(rowList(now.rows, linked));
   }
@@ -366,7 +367,7 @@
     const box = h('div', {});
     const inSudo = B.outermost(cmd).info.name === 'sudo';
     box.append(h('div', { class: 'now-command' },
-      h('p', { class: 'now-name', html: `<code>${esc(info.nameWord.text)}</code> ${spec ? esc(spec.sum) : info.alias ? `登録したエイリアス。<code>${esc(info.alias.text.trim())}</code> に置き換わる` : ''}` }),
+      h('p', { class: 'now-name', html: `<code>${esc(info.nameWord.text)}</code> ${spec ? esc(sumOf(spec)) : info.alias ? `登録したエイリアス。<code>${esc(info.alias.text.trim())}</code> に置き換わる` : ''}` }),
       h('div', { class: 'now-tools' },
         h('button', { type: 'button', text: 'ほかのコマンドに替える', 'data-key': 'replace', onclick: () => openPicker('replace') }),
         // cd や関数は、シェルの中だけのものなので、sudo では動かせない
@@ -839,7 +840,7 @@
     if (picker.mode !== 'new' && !list.length) picker.mode = 'new';
     const { mode } = picker;
     const results = h('div', {});
-    const commandButton = (s) => h('button', { type: 'button', class: 'pick', onclick: () => choose(s.name) }, h('code', { text: s.name }), h('span', {}, `${s.sum} `, listEffect(s)));
+    const commandButton = (s) => h('button', { type: 'button', class: 'pick', onclick: () => choose(s.name) }, h('code', { text: s.name }), h('span', {}, `${sumOf(s)} `, listEffect(s)));
     const aliasButton = ([name, text]) => h('button', { type: 'button', class: 'pick', onclick: () => choose(name) }, h('code', { text: name }), h('span', { html: `登録したエイリアス。<code>${esc(text.trim())}</code>` }));
     const fill = () => {
       const q = picker.query.trim();

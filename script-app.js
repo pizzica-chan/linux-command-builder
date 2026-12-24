@@ -46,7 +46,7 @@
   // はじめのほうのコメントに名前が書いてあれば、それをスクリプトの名前にする
   function guessName(file) {
     if (file.named) return;
-    const m = /^#.*?(?:^|[\s:/])([\w.-]+\.(?:sh|bash))\b/m.exec(file.text.split('\n').slice(0, 8).filter((l) => /^#[^!]/.test(l)).join('\n'));
+    const m = /^#.*?(?:^|[\s:/])([\w.-]+\.(?:sh|bash|zsh))\b/m.exec(file.text.split('\n').slice(0, 8).filter((l) => /^#[^!]/.test(l)).join('\n'));
     if (m && !files.some((f) => f !== file && f.name === m[1])) file.name = m[1];
   }
 
@@ -320,7 +320,7 @@
         ? h('div', { class: 'when' }, h('span', { class: `pill ${when}`, text: when === 'ok' ? '成功したとき' : '失敗したとき' }), blockEl(block, model, trail))
         : blockEl(block, model, trail))), side, backTag);
       case 'pipe': return h('div', { class: 'node chain' }, memo, b.parts.map((x, k) => (k ? h('div', { class: 'when' }, h('span', { class: 'pill', text: '出力を渡す' }), blockEl(x, model, trail)) : blockEl(x, model, trail))), side, backTag);
-      case 'group': return h('div', { class: 'node' }, link(h('div', { class: 'area' }, memo, h('p', { class: 'area-head', text: b.sub ? '別のシェルで動かす（中で場所や変数を変えても、外には影響しない）' : 'まとめて実行する' }), flowEl(b.body, model, trail), io, side, backTag), model, b));
+      case 'group': return h('div', { class: 'node' }, link(h('div', { class: 'area' }, memo, h('p', { class: 'area-head', html: rich(b.text || (b.sub ? '別のシェルで動かす（中で場所や変数を変えても、外には影響しない）' : 'まとめて実行する')) }), flowEl(b.body, model, trail), io, side, backTag), model, b));
       case 'loop': return h('div', { class: 'node' }, link(h('div', { class: 'area loop' }, memo,
         h('div', { class: 'loop-head' }, h('span', { class: 'mark', 'aria-hidden': 'true', text: '↻' }), h('span', { html: rich(b.text) })),
         b.from && b.from.length ? h('ul', { class: 'passes' }, b.from.map((x) => h('li', { html: rich(x) }))) : null,
@@ -426,7 +426,7 @@
       model.vars.outside.length && ['この中で決めていない変数', `${model.vars.outside.map((v) => `\u0001$${v.name}\u0002`).join('、')}（動かす前に決めておくか、環境変数で渡す）`],
     ].filter(Boolean);
     $('script-summary').replaceChildren(...[
-      h('div', { class: 'card-head' }, h('h2', { text: model.name }), level ? effectBadge(level) : null, model.shell ? h('span', { class: 'hint', text: `${model.shell} で動かす` }) : null),
+      h('div', { class: 'card-head' }, h('h2', { text: model.name }), level ? effectBadge(level) : null, model.shell ? h('span', { class: 'hint', text: /^#!/.test(model.text) ? `${model.shell} で動かす` : 'zsh の書き方として読みました' }) : null),
       model.header.length ? memoEl(model.header) : null,
       files[model.index].crlf ? h('div', { class: 'alert caution' }, h('span', { class: 'alert-label', text: '注意' }), h('div', { html: rich('改行が Windows の形（CRLF）のファイルでした。このままだと Linux で動かないことが多いので、\u0001dos2unix\u0002 などで直してください') })) : null,
       paramsEl(model.params),

@@ -1003,7 +1003,9 @@ return sedEffect(code);
     if (info.unknownSub) return maybe(`${C(info.unknownSub.text)} はこのアプリの辞書にないので、判定できない。${C(`${info.nameWord.text} --help`)} などで確かめる必要がある`);
     // 使い方や版を表示するだけのとき
     if (info.items.some((i) => i.type === 'unknown' && /^--(?:help|version)$/.test(i.name))) return READ;
-    const rule = RULES[specPath(spec)];
+    // zsh だけでオプションの違うコマンドは、そちらの決め方を使う
+    const own = spec.does && root.CommandDict.ZSH.get(spec.name) === spec;
+    const rule = own ? fromDoes(spec) : RULES[specPath(spec)];
     let r = typeof rule === 'function' ? rule(helper(cmd)) : rule;
     if (r === undefined) r = maybe('このコマンドは、まだ判定できない');
     if (r && r.level === 'change' && !r.what.length) r = change(whatOf(cmd, spec));

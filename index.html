@@ -1,6 +1,6 @@
 <!doctype html>
 <!-- data-page は app.js の PAGE と同じ数にする。要素の id を足すか消したら、両方を 1 増やす -->
-<html lang="ja" data-page="8">
+<html lang="ja" data-page="9">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -86,6 +86,7 @@
           <button type="button" id="to-cron" class="examples-open">「cron」のタブで、いつ動くかを見る</button>
         </div>
         <div id="meaning-body">
+          <p id="zsh-note" class="hint" hidden>zsh の書き方として読みました。bash ではエラーになるか、違う動きになります。</p>
           <div id="effect" class="effect" hidden></div>
           <div id="alerts"></div>
           <h3>ひとことで</h3>
@@ -217,7 +218,7 @@
       </div>
       <div id="aliases-list"></div>
       <h3>まとめて登録</h3>
-      <p class="hint">~/.bashrc などの中身を、そのまま貼り付けられます。「alias」で始まる行だけを登録し、それ以外の行は無視します。</p>
+      <p class="hint">~/.bashrc や ~/.zshrc の中身を、そのまま貼り付けられます。「alias」で始まる行だけを登録し、それ以外の行は無視します。</p>
       <textarea id="aliases-paste" class="aliases-paste" rows="4" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" aria-label="alias の行" placeholder="alias ll='ls -alF'&#10;alias gs='git status'"></textarea>
       <div class="now-tools"><button type="button" id="aliases-paste-add">貼り付けた分を登録する</button></div>
       <p class="hint aliases-note">エイリアスは、ふつう、端末で直接打ったコマンドにしか使えません。シェルスクリプトの中に書いた名前や、「sudo ll」のように sudo、xargs、ssh の後ろに書いた名前は、中身のコマンドに置き換わりません。このツールも同じ扱いにしているので、「スクリプト」のタブでは、登録したエイリアスを使いません。</p>
@@ -240,8 +241,10 @@
   <script src="commands/ops.js"></script>
   <script src="commands/subs.js"></script>
   <script src="commands/apps.js"></script>
+  <script src="commands/zsh.js"></script>
   <script src="option-names.js"></script>
   <script src="values.js"></script>
+  <script src="zsh.js"></script>
   <script src="aliases.js"></script>
   <script src="analyze.js"></script>
   <script src="cron.js"></script>

@@ -231,5 +231,9 @@
 
     { cat: 'shell', name: 'シェルに組み込まれたコマンドの使い方を見る', cmd: 'help read' },
     { cat: 'shell', name: '前に実行したコマンドの一覧を見る', cmd: 'history 20' },
+    { cat: 'shell', name: 'zsh で、いちばん新しいファイルを見る', cmd: 'less *(.om[1])' },
+    { cat: 'shell', name: 'zsh で、中のディレクトリも含めて、空のファイルを探す', cmd: 'print -rl -- **/*(.L0)' },
+    { cat: 'shell', name: 'zsh で、ファイルの拡張子をまとめて変える（試すだけ）', cmd: "autoload -Uz zmv && zmv -n '(*).jpeg' '$1.jpg'" },
+    { cat: 'shell', name: 'zsh で、ディレクトリの名前だけを打って移れるようにする', cmd: 'setopt auto_cd' },
   ];
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -217,6 +217,11 @@ a.type("echo 'abc");
 ok('書きかけの誤り', !a.$('error').hidden && a.$('error').classList.contains('soft'));
 a.type('ls | | wc');
 ok('誤り', !a.$('error').hidden && !a.$('error').classList.contains('soft'));
+// zsh の書き方として読んだときだけ、そのことを出す
+a.type('echo ${(U)x}');
+ok('zsh として読んだことを出す', !a.$('zsh-note').hidden && /すべて大文字/.test(a.$('summary').textContent) && a.$('error').hidden);
+a.type('echo ${x^^}');
+ok('bash の書き方なら、何も出さない', a.$('zsh-note').hidden);
 // cron の行は、シェルに打つコマンドではないので、「コマンド」のタブでは説明しない
 a.type('0 9 * * 1-5 /opt/a.sh');
 ok('cron の行はコマンドではないと出す', !a.$('error').hidden && /コマンドではありません/.test(a.$('error').textContent));

@@ -53,6 +53,8 @@
     const { ast } = root.ShellParse.parse(text.replace(/\r\n?/g, '\n'));
     root.ShellParse.eachSimple(ast, (/** @type {ShellSimple} */ n) => {
       if (!n.words.length || n.words[0].value !== 'alias') return;
+      // zsh の alias -g（行のどこでも使う）と -s（拡張子に付ける）は、コマンドの名前の代わりではないので読まない
+      if (n.words.some((w) => /^-[a-zA-Z]*[gs]/.test(w.text))) return;
       for (const w of n.words.slice(1)) {
         const at = w.value.indexOf('=');
         if (at > 0) out.push({ name: w.value.slice(0, at), text: bodyOf(w) });

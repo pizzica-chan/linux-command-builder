@@ -12,7 +12,7 @@
   'use strict';
 
   const { explain } = root.CommandExplain;
-  const { COMMANDS, descOf } = root.CommandDict;
+  const { COMMANDS, descOf, sumOf } = root.CommandDict;
   const { specPath } = root.CommandAnalyze;
   const { SIGNALS } = root.CommandValues;
 
@@ -99,7 +99,7 @@
     '~/': '自分のホームディレクトリ',
     '~/.bash_history': '打ったコマンドの履歴',
     '~/.bash_profile': 'ログインしたときに読み込む設定',
-    '~/.bashrc': 'シェルを開いたときに読み込む設定',
+    '~/.bashrc': 'シェルを開いたときに読み込む設定', '~/.zshrc': 'zsh を開いたときに読み込む設定',
     '~/.profile': 'ログインしたときに読み込む設定',
     '~/.ssh/': 'SSH の鍵と設定',
     '~/.ssh/authorized_keys': 'この鍵を持つ人のログインを許す、公開鍵の一覧',
@@ -155,7 +155,7 @@
     const list = [];
     const own = new Set();
     for (const [name, body] of aliases) if (name.startsWith(prefix)) { own.add(name); list.push(item(name, `登録したエイリアス（${body}）`)); }
-    for (const [name, spec] of COMMANDS) if (name.startsWith(prefix) && !own.has(name)) list.push(item(name, spec.sum));
+    for (const [name, spec] of COMMANDS) if (name.startsWith(prefix) && !own.has(name)) list.push(item(name, sumOf(spec)));
     return list.sort((a, b) => (a.text < b.text ? -1 : 1));
   }
 

@@ -22,7 +22,7 @@ function bashAccepts(src) {
 }
 
 for (const src of [...cases.valid, ...cases.invalid]) {
-  const ours = parse(src).errors;
+  const ours = parse(src, 0, false).errors;
   const bash = bashAccepts(src);
   if (cases.valid.includes(src) !== bash) ng('事例', src, `bash の判定は${bash ? '正しい' : '誤り'}`);
   if ((ours.length === 0) !== bash) ng('誤りの判定', src, `bash: ${bash ? '正しい' : '誤り'}、ツール: ${ours.map((e) => e.message).join(' / ') || '正しい'}`);
@@ -30,7 +30,7 @@ for (const src of [...cases.valid, ...cases.invalid]) {
 
 // 引数を区切って出すだけの関数を呼ぶ。words には、展開で値が変わる書き方と、ほかのコマンドを動かす書き方を入れない
 for (const src of cases.words) {
-  const { ast, errors } = parse(`f ${src}`);
+  const { ast, errors } = parse(`f ${src}`, 0, false);
   const words = ast.items[0].node.cmds[0].words.slice(1);
   if (errors.length || ast.items.length !== 1 || words.some((w) => w.dynamic || w.glob || w.brace || w.tilde)) {
     ng('事例', src, '展開のない 1 つのコマンドだけを書く');

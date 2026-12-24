@@ -37,9 +37,11 @@
       return Object.assign(model, { text: file.text, lines: lineStarts(file.text) });
     }
   }
+  // zsh が読む、決まった名前のファイル
+  const ZSH_NAME = /\.zsh$|(?:^|[/.])(?:zshrc|zshenv|zprofile|zlogin|zlogout)$/;
   function readText(file, funcs) {
     const { text } = file;
-    const now = explain(text, { script: true, funcs });
+    const now = explain(text, { script: true, funcs, zsh: !/^#!/.test(text) && ZSH_NAME.test(file.name) ? true : undefined });
     const model = { name: file.name, text, now, blocks: [], funcs: [], calls: [], header: [], shell: '', lines: lineStarts(text) };
     const notes = joinComments(text, now.comments);
     const m = /^#!\s*(\S+)(?:\s+(\S+))?/.exec(text);
@@ -47,7 +49,7 @@
       const prog = /\/env$/.test(m[1]) && m[2] ? m[2] : m[1];
       model.shell = prog.split('/').pop();
       if (notes.length && notes[0].start === 0) notes.shift();
-    }
+    } else if (now.zsh) model.shell = 'zsh';
     const ctx = { model, now, text, notes, noted: new Set(), effects: effectsOf(now), warnings: now.warnings.filter((w) => w.start !== undefined && !w.detached).sort((a, b) => a.start - b.start) };
     const ast = now.asts[0];
     // 先頭のコメントは、次の文との間が空いていれば、スクリプト全体の説明とみなす
@@ -81,14 +83,14 @@
     const go = (n) => {
       if (!n || typeof n !== 'object') return;
       if (Array.isArray(n)) { n.forEach(go); return; }
-      if (n.type === 'for' && n.name) add(n.name.value, n.start);
+      if (n.type === 'for') for (const w of n.names || (n.name ? [n.name] : [])) add(w.value, n.start);
       if (n.assign) add(n.assign.name, n.start);
       for (const k of Object.keys(n)) if (!SKIP.has(k)) go(n[k]);
     };
     go(ctx.now.asts[0]);
     for (const { info, node } of ctx.now.commands) {
-      if (/^(?:local|declare|typeset|readonly|export)$/.test(info.name)) { for (const o of info.operands) if (/^[A-Za-z_]\w*\+?=/.test(o.word.value)) add(o.word.value.replace(/\+?=[^]*$/, ''), node.start); }
-      else if (/^(?:read|mapfile|readarray)$/.test(info.name)) { for (const o of info.operands) add(o.word.value, node.start); for (const o of info.opts) if (o.key === '-a' && o.value) add(o.value, node.start); }
+      if (/^(?:local|declare|typeset|readonly|export|integer|float|private)$/.test(info.name)) { for (const o of info.operands) if (/^[A-Za-z_]\w*\+?=/.test(o.word.value)) add(o.word.value.replace(/\+?=[^]*$/, ''), node.start); }
+      else if (/^(?:read|mapfile|readarray)$/.test(info.name)) { for (const o of info.operands) add(o.word.value.replace(/\?[^]*$/, ''), node.start); for (const o of info.opts) if (o.key === '-a' && o.value) add(o.value, node.start); }
     }
     ctx.setAt = at;
     return at;
@@ -98,6 +100,9 @@
     const words = node.words || [];
     const name = node.name ? C(node.name.text) : '';
     if (words.length > 1 && !node.select && words.every((w) => !w.dynamic && !w.glob && !/[{}]/.test(w.text))) {
+      // for a b in 1 2 3 4 のように、2 つ以上の変数に順に入れるもの（zsh）
+      const names = node.names || [];
+      if (names.length > 1) return [`1 回目は、${names.map((/** @type {ShellWord} */ w, /** @type {number} */ k) => `${C(w.text)} が ${words[k] ? C(words[k].text) : '空'}`).join('、')} になる`.replace(/(空) になる/, '$1になる')];
       const turn = (k) => `${k + 1} 回目は ${C(words[k].text)}`;
       return [`${name} の中身は、${words.length > 3 ? `${turn(0)}、${turn(1)}、…、最後は ${C(words[words.length - 1].text)}` : words.map((_, k) => turn(k)).join('、')} になる`];
     }
@@ -167,8 +172,8 @@
           if (name === 'shift') shifts = true;
           if (name === 'getopts' && info.operands.length < 3) { const at = get('@'); if (!at.uses.length) at.uses.push('オプションとして読む'); }
           // local a=$1 のように、引数の形で書いた代入
-          const declares = /^(?:local|export|readonly|declare|typeset)$/.test(name);
-          const how = /^(?:echo|printf)$/.test(name) ? '表示する文に入れる' : /^(?:\[|test)$/.test(name) ? '条件を調べるのに使う' : info.func ? `関数 ${C(name)} に渡す` : name === 'set' ? '引数を決め直すのに使う' : /^(?:return|exit)$/.test(name) ? '終了コードにする' : info.nameWord ? `${C(text(info.nameWord))} に渡す` : '';
+          const declares = /^(?:local|export|readonly|declare|typeset|integer|float|private)$/.test(name);
+          const how = /^(?:echo|printf|print)$/.test(name) ? '表示する文に入れる' : /^(?:\[|test)$/.test(name) ? '条件を調べるのに使う' : info.func ? `関数 ${C(name)} に渡す` : name === 'set' ? '引数を決め直すのに使う' : /^(?:return|exit)$/.test(name) ? '終了コードにする' : info.nameWord ? `${C(text(info.nameWord))} に渡す` : '';
           for (const w of n.words) {
             const m = declares && /^([A-Za-z_]\w*)\+?=/.exec(w.text);
             if (m) assign({ ...w, assign: { name: m[1], valueStart: w.start + m[0].length } });
@@ -572,7 +577,7 @@
     if (JUMPS[info.name] && !(info.name === 'exec' && !info.nested.length)) block.jump = JUMPS[info.name];
     if (c.redirs.length || block.warnings.length) return block;
     if (!info.nameWord || /^(?:local|export|readonly|declare|typeset|set|shopt|shift|unset)$/.test(info.name)) block.plain = 'var';
-    else if (/^(?:echo|printf)$/.test(info.name)) block.plain = 'say';
+    else if (/^(?:echo|printf|print)$/.test(info.name)) block.plain = 'say';
     return block;
   }
 
@@ -699,11 +704,19 @@
         f.calls = ctx.model.calls.slice(before);
         for (const c of f.calls) if (!c.within) c.within = f.name;
         ctx.model.funcs.push(f);
+        // a b() { … } のように、同じ中身の関数を 2 つ以上作るもの（zsh）
+        const others = (node.names || []).map((w) => w.value).filter((n) => n !== f.name);
+        for (const name of others) ctx.model.funcs.push({ ...f, name });
         // 自分を呼び続ける関数の注意は、関数の始まりに付いている
         const { warnings } = describe(ctx, {}, node.start, node.body ? node.body.start : node.end);
-        return { kind: 'def', func: f, names: [f.name], level: null, what: [], calls: [], warnings };
+        return { kind: 'def', func: f, names: [f.name, ...others], level: null, what: [], calls: [], warnings };
       }
-      case 'subshell': case 'group':
+      case 'group': if (node.always) {
+        const part = (/** @type {ShellScript} */ body, text) => ({ ...files({ kind: 'group', sub: false, text, body: inner(body, body.end) }), start: body.start, end: body.end, memo: [] });
+        return files({ kind: 'group', sub: false, text: '前半が失敗しても、途中で終わっても、後半は必ず実行する', body: [part(node.body, 'はじめに実行する'), part(node.always, '最後に必ず実行する')] });
+      } else if (node.anon) return files({ kind: 'group', sub: false, text: `名前のない関数として、すぐに実行する${node.args.length ? `（${node.args.map((/** @type {ShellWord} */ w) => C(w.text)).join('、')} を引数として渡す）` : ''}`, body: inner(node.body, node.end) });
+      // falls through
+      case 'subshell':
         return files({ kind: 'group', sub: node.type === 'subshell', body: inner(node.body, node.end) });
       default:
         return describe(ctx, { kind: 'do', start: node.start, end: node.end, steps: ctx.now.tell.steps({ cmds: [node], pipes: [], timed: p.timed, negated: p.negated }) }, node.start, node.end);
@@ -732,7 +745,7 @@
       if (n.type === 'param') {
         if (/^(?:[1-9]\d*|[@*#])$/.test(n.name)) { if (!inFunc) args.add(n.name); } else if (/^[A-Za-z_]\w*$/.test(n.name) && !used.has(n.name)) used.set(n.name, { start: n.start, fallback: /^:?[-=]/.test(n.rest || '') });
       }
-      if (n.type === 'for' && n.name) set.add(n.name.value);
+      if (n.type === 'for') for (const w of n.names || (n.name ? [n.name] : [])) set.add(w.value);
       if (n.assign) set.add(n.assign.name);
       for (const k of Object.keys(n)) if (!SKIP.has(k)) go(n[k], inFunc);
     };
@@ -742,13 +755,13 @@
     for (const m of now.src.matchAll(/\(\(\s*([^)]*)/g)) for (const v of m[1].matchAll(/([A-Za-z_]\w*)\s*(?:[-+*/%]?=(?!=)|\+\+|--)/g)) set.add(v[1]);
     for (const { info } of now.commands) {
       const ops = info.operands.map((o) => o.word.value);
-      if (/^(?:read|local|declare|typeset|readonly|export|mapfile|readarray|unset)$/.test(info.name)) {
-        for (const v of ops) if (info.name !== 'export' || v.includes('=')) set.add(v.replace(/[+[=].*$/, ''));
+      if (/^(?:read|local|declare|typeset|readonly|export|mapfile|readarray|unset|integer|float|private|vared)$/.test(info.name)) {
+        for (const v of ops) if (info.name !== 'export' || v.includes('=')) set.add(v.replace(/[+[=?].*$/, ''));
         for (const o of info.opts) if (o.key === '-a' && o.value) set.add(o.value);
       } else if (info.name === 'getopts' && ops[1]) set.add(ops[1]);
       else if (info.name === 'printf') for (const o of info.opts) if (o.key === '-v' && o.value) set.add(o.value);
     }
-    const outside = [...used].filter(([k]) => !set.has(k) && !KNOWN.has(k)).map(([name, v]) => ({ name, ...v }));
+    const outside = [...used].filter(([k]) => !set.has(k) && !KNOWN.has(k) && !(now.zsh && Object.prototype.hasOwnProperty.call(root.ZshText.VARS, k))).map(([name, v]) => ({ name, ...v }));
     return { args: [...args].sort(), outside, set };
   }
   const SKIP = new Set(['pipeline', 'pipeIndex', 'start', 'end', 'assign']);

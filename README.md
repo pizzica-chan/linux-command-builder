@@ -17,6 +17,7 @@ Linux のコマンドを画面で組み立て、内容を日本語で説明す�
 ### 機能
 
 - 「コマンド」の欄：コマンドを貼り付けるか、直接書きます。部品の種類ごとに色を分け、書き方に誤りがあれば知らせます。手順書などから写したときの行頭の `$` は外します
+- bash と zsh の書き方：ふつうは bash として読みます。`${(U)x}`、`*(.om[1])`、`setopt` のように zsh だけの書き方があるか、1 行目に `#!/bin/zsh` とあれば、zsh として読み、そのことを知らせます
 - Tab キーでの補完：端末と同じように、書きかけのコマンド、サブコマンド、オプション、その値、変数の続きを補います。候補が 2 つ以上あるときは、日本語の説明を付けた一覧を出します（Tab か ↑↓ で選んで Enter）。スマートフォンでは「候補」のボタンを使います。マシンの中のファイルの名前は見えないので、`/etc/hosts` のようによくある場所だけを出します
 - 種類の表示：入力欄や図のコードにマウスを乗せると、そこがコマンド、オプション、変数、文字列などのどれなのかを、意味と一緒に出します。スマートフォンでは、文字を押すと出ます。画面の上の「文字の種類を表示」で、出すかどうかを切り替えられます
 - 「意味」の欄：コマンドがすることを順に並べた要約（ひとことで）と、オプションや引数ごとの説明（くわしく）を出します。項目にマウスを乗せるか押すと、上のコマンドの対応する部分に色が付きます
@@ -44,7 +45,7 @@ Linux のコマンドを画面で組み立て、内容を日本語で説明す�
 
 ## 対応しているコマンド
 
-911 のコマンドと、1141 のサブコマンド（`git commit`、`docker run`、`kubectl get` など）です。coreutils、bash の組み込みコマンド、POSIX にあって今の Linux で使うもの、資格試験（LPIC と LinuC のレベル 1）の範囲のコマンドは、今の Linux で使わないものを除いて入っています。
+958 のコマンドと、1141 のサブコマンド（`git commit`、`docker run`、`kubectl get` など）です。coreutils、bash と zsh の組み込みコマンド、POSIX にあって今の Linux で使うもの、資格試験（LPIC と LinuC のレベル 1）の範囲のコマンドは、今の Linux で使わないものを除いて入っています。
 
 | 分類 | コマンド |
 |---|---|
@@ -61,7 +62,7 @@ Linux のコマンドを画面で組み立て、内容を日本語で説明す�
 | ソフトウェアの導入 | apt apt-get dpkg dnf yum rpm apk snap pip zypper pacman aptitude dpkg-reconfigure ldconfig conda gem など |
 | データベース | mysql mysqldump mysqladmin mysqlbinlog psql pg_dump pg_restore sqlite3 sqlplus expdp impdp lsnrctl mongosh mongodump mongorestore redis-cli valkey-cli など |
 | 開発 | git svn docker podman docker-compose kubectl java javac jar keytool jstack jcmd jmap jstat mvn gradle npm npx node python3 perl php gcc openssl gpg make cmake gdb nm strace go cargo terraform ansible-playbook aws など |
-| シェルの機能 | echo printf cd export source set alias history env test read bash date bc man help tmux など。パイプ、リダイレクト、変数、`if`、`for`、`while`、関数などの構文も読めます |
+| シェルの機能 | echo printf cd export source set alias history env test read bash date bc man help tmux など。zsh だけのものは setopt autoload bindkey zstyle print whence zmv など。パイプ、リダイレクト、変数、`if`、`for`、`while`、関数などの構文も読めます |
 
 辞書にないコマンドとオプションは「説明はまだありません」のように出し、意味を推測しません。
 
@@ -84,7 +85,7 @@ Linux のコマンドを画面で組み立て、内容を日本語で説明す�
 
 - オプションの名前と、値を取るかどうかは、Ubuntu 24.04 のマニュアル（`man`）と照らし合わせています（`tools/man-check/`）。マニュアルにあって辞書にないオプションは、名前だけを `option-names.js` に入れ、「説明はまだありません」と出すのに使います。説明の文はすべて自作で、マニュアルの文は入れていません
 - macOS や BSD、Alpine Linux（BusyBox）では、同じ名前のオプションでも意味が違うことがあります
-- 構文の読み取りは、本物の bash の判定と照らし合わせています（`tools/test/parse-bash.js`）
+- 構文の読み取りは、本物の bash と zsh の判定と照らし合わせています（`tools/test/parse-bash.js`、`tools/test/parse-zsh.js`）。csh、fish、PowerShell の書き方は読めません
 
 ## ファイル
 
@@ -96,12 +97,13 @@ Linux のコマンドを画面で組み立て、内容を日本語で説明す�
 | `flow.js` | スクリプトを読んで、流れの図のもとになる木と、スクリプトどうしのつながりを作る |
 | `script-examples.js` | スクリプトの例 |
 | `dom.js` | どのタブでも使う、HTML を作る関数、知らせ、コピー、色分け |
-| `shell-parse.js` | コマンドを bash の文法で読んで木にする |
+| `shell-parse.js` | コマンドを bash か zsh の文法で読んで木にする。どちらで読むかも、ここで決める |
 | `commands/` | コマンドの辞書。書き方は `commands/base.js` の冒頭 |
 | `option-names.js` | マニュアルにあるオプションの名前の一覧（`tools/man-check/check.py --write` で作る） |
 | `aliases.js`、`alias-app.js` | 登録したエイリアスの読み書きと、登録する画面。説明での置き換えは `explain.js` がする |
 | `analyze.js` | どの語がオプションで、どれがその値かを、辞書と照らし合わせて決める |
 | `values.js` | オプションの値（権限の数字、日時の形、`sed` の編集の内容など）の意味を日本語にする |
+| `zsh.js` | zsh だけの書き方（変数の `${(U)x}`、ファイルの条件 `*(.om[1])`、`setopt` の設定）の説明 |
 | `explain.js` | 日本語の説明を作る |
 | `cron.js`、`cron-app.js` | cron の行を読む。後者が「cron」のタブを出す |
 | `danger.js` | 元に戻せない操作と、間違えやすい書き方を見つける |
@@ -118,6 +120,7 @@ Linux のコマンドを画面で組み立て、内容を日本語で説明す�
 | 道具 | 確かめること |
 |---|---|
 | `node tools/test/parse-bash.js` | 構文の誤りの判定と単語の分け方が、本物の bash と同じか（bash が要る） |
+| `node tools/test/parse-zsh.js` | zsh として読んだときの誤りの判定が、本物の zsh と同じか。bash と zsh を見分けられるか（zsh がなければ、書いてある判定と比べる） |
 | `node tools/test/builder.js` | 「組み立てる」の欄の書き換えと、引用符の付け方（bash が要る） |
 | `node tools/test/effect.js` | 辞書のすべてのコマンドに、参照のみか変更ありかの判定があるか。例の判定が合っているか |
 | `node tools/test/cases.js` | 要約の文、判定、注意の文が、読んで確かめた正解（`cases.tsv`）と同じか |

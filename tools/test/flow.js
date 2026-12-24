@@ -273,6 +273,18 @@ is('互いに呼び合うときの判定', loop.level({ type: 'script', to: 0 })
 const same = Flow.build([{ name: 'a.sh', text: './x/run.sh\n./y/run.sh' }, { name: 'x/run.sh', text: 'ls' }, { name: 'y/run.sh', text: 'ls' }]);
 is('同じ名前のスクリプトは、場所も見て選ぶ', same.files[0].calls.map((c) => c.to), [1, 2]);
 
+// ---------- zsh ----------
+flow('{ make } always { rm a }', ['{{?Makefile に書いた手順で、プログラムなどを作る}; {!a を消す（元に戻せない）}}']);
+flow('() { ls } x', ['{今いるディレクトリの一覧を表示する}']);
+flow('repeat 3 ls', ['3 回、繰り返す{今いるディレクトリの一覧を表示する}']);
+flow('for a b in 1 2 3 4; do ls; done', ['1、2、3、4 を 2 つずつ取り出し、変数 a、b に順に入れて、繰り返す{今いるディレクトリの一覧を表示する}']);
+flow('if (( $+commands[git] )) { ls }', ['コマンド git があるか はい{今いるディレクトリの一覧を表示する} いいえ{}']);
+flow('start stop() { ls }', ['関数 start,stop']);
+{
+  const shell = (/** @type {string} */ name, /** @type {string} */ text) => { const m = Flow.build([{ name, text }]).files[0]; return [m.shell, Boolean(m.now.zsh)]; };
+  is('名前か中身から、zsh かどうかを決める', [shell('.zshrc', 'ls'), shell('a.zsh', 'ls'), shell('a.sh', 'ls'), shell('a.sh', 'setopt auto_cd'), shell('a.zsh', '#!/bin/bash\nls'), shell('a.sh', '#!/bin/zsh\nls')], [['zsh', true], ['zsh', true], ['', false], ['zsh', true], ['bash', false], ['zsh', true]]);
+}
+
 // 行の数に合わせた時間で終わるか（2 乗で遅くなっていたときは、15 秒より長くかかった）
 {
   const start = Date.now();

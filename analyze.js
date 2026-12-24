@@ -12,7 +12,7 @@
 (function (root) {
   'use strict';
 
-  const { COMMANDS } = root.CommandDict;
+  const { COMMANDS, ZSH } = root.CommandDict;
   const { parse } = root.ShellParse;
 
   const wordsOf = (node) => node.words;
@@ -94,7 +94,9 @@
     info.nameWord = words[0];
     info.name = commandName(words[0]);
     info.func = Boolean(funcs && info.name && funcs.has(info.name));
-    info.spec = (!info.func && info.name && COMMANDS.get(info.name)) || null;
+    info.spec = (!info.func && info.name && (root.ShellParse.isZsh() && ZSH.get(info.name) || COMMANDS.get(info.name))) || null;
+    // noglob のあとの * や ? は、ファイル名に広げられない
+    if (info.name === 'noglob' && info.spec) for (const w of node.words.slice(node.words.indexOf(info.nameWord) + 1)) { w.glob = false; w.quals = undefined; }
     info.items.push({ type: 'name', start: words[0].start, end: words[0].end, word: words[0] });
     const ctx = { info, words, i: 1, funcs };
     if (!info.spec && words[1] && PREFIX_VAR.test(words[0].text) && !words[1].dynamic && COMMANDS.has(commandName(words[1]))) {
@@ -581,7 +583,15 @@
   }
 
   // 引用符で囲んだ 1 つの語の中身をコマンドとして読む
-  function nestScript(ctx, word, extra) {
+  // zsh -c なら zsh、bash -c や sh -c なら bash の書き方で読む。ssh の先などは、中身から決める
+  /** @param {CommandInfo} info @param {() => any} fn */
+  function inShell(info, fn) {
+    const zsh = info.name === 'zsh' ? true : /^(?:sh|bash|dash|ksh)$/.test(info.name || '') ? false : /^(?:ssh|su)$/.test(info.name || '') ? null : undefined;
+    return zsh === undefined ? fn() : root.ShellParse.within(zsh, fn);
+  }
+  /** @param {any} ctx @param {ShellWord} word @param {any} [extra] */
+  function nestScript(ctx, word, extra) { return inShell(ctx.info, () => readNested(ctx, word, extra)); }
+  function readNested(ctx, word, extra) {
     const p = word.parts.length === 1 ? word.parts[0] : null;
     let result;
     let detached = false;
@@ -610,7 +620,7 @@
     let i = info;
     while (i.nested.length === 1 && i.nested[0].type === 'command') i = i.nested[0].info;
     if (!runsInput(i)) return;
-    const result = parse(doc.body.text, doc.body.start);
+    const result = inShell(i, () => parse(doc.body.text, doc.body.start));
     const nested = { type: 'script', ast: result.ast, errors: result.errors, detached: false, start: doc.body.start, end: doc.body.end, source: null, note: i.name === 'ssh' ? 'つないだ先のマシンで実行する' : '' };
     i.nested.push(nested);
     i.items.push({ type: 'nest', start: nested.start, end: nested.end, nested });

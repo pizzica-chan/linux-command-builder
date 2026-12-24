@@ -199,5 +199,9 @@ for (const t of ['if', 'if true; then', 'case $x in', 'case $x in a)', 'for', 'w
 }
 
 is('エラーが出ていない', [...a.errors, ...c.errors], []);
+a.type('setopt auto_cd\n{ make } always { rm -f a }\n');
+ok('zsh の書き方として読んだことを出す', /zsh の書き方として読みました/.test(a.$('script-summary').textContent));
+ok('always の図', /最後に必ず実行する/.test(a.flow()));
+
 console.log(`スクリプトの画面: ${count} 件\n${bad ? `${bad} 件が違う` : 'すべて合っている'}`);
 process.exit(bad ? 1 : 0);

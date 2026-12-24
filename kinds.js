@@ -25,6 +25,7 @@
     var: ['変数', 'var', 'assign arg opt'],
     subst: ['コマンド置換', 'sub1', 'expand arg'],
     procsub: ['プロセス置換', 'sub1', 'expand'],
+    num: ['数', 'val', 'arg'],
     arith: ['計算式', 'var', 'expand compound'],
     op: ['記号', 'op', 'op'],
     key: ['シェルの構文', 'op', 'compound'],
@@ -159,19 +160,23 @@
       if (!node) return;
       switch (node.type) {
         case 'simple': simple(node); return;
-        case 'subshell': case 'group': script(node.body); break;
+        case 'subshell': case 'group':
+          script(node.body);
+          if (node.type === 'group') { script(node.always || null); for (const w of node.args || []) word(w, 'arg', '名前のない関数に渡す引数'); }
+          break;
         case 'if': for (const c of node.clauses) { script(c.cond); script(c.body); } script(node.otherwise); break;
         case 'loop': script(node.cond); script(node.body); break;
         case 'for': {
           const name = node.name ? node.name.text : '';
-          if (node.name) put(node.name.start, node.name.end, 'var', '繰り返すたびに、値が 1 つずつ入る変数');
-          for (const w of node.words || []) word(w, 'str', node.select ? '番号を付けて並べる値' : `変数 ${C(name)} に、1 つずつ入れる値`);
+          for (const w of node.names || (node.name ? [node.name] : [])) put(w.start, w.end, 'var', '繰り返すたびに、値が 1 つずつ入る変数');
+          for (const w of node.words || []) word(w, 'str', node.select ? '番号を付けて並べる値' : node.names ? '変数に、順に入れる値' : `変数 ${C(name)} に、1 つずつ入れる値`);
           script(node.body);
           break;
         }
         case 'cfor': {
           const open = src.indexOf('((', node.start);
-          if (open >= 0) put(open, open + node.expr.length + 4, 'arith');
+          if (node.repeat) word(node.repeat, 'num', '繰り返す回数');
+          else if (open >= 0) put(open, open + node.expr.length + 4, 'arith');
           script(node.body);
           break;
         }
@@ -180,7 +185,7 @@
           for (const x of node.items) { for (const w of x.patterns) word(w, 'glob', `${node.word ? C(node.word.text) : '値'} と比べる形`); script(x.body); }
           break;
         case 'func':
-          if (node.name) put(node.name.start, node.name.end, 'func');
+          for (const w of node.names || (node.name ? [node.name] : [])) put(w.start, w.end, 'func');
           command(node.body);
           break;
         case 'cond':
@@ -203,7 +208,7 @@
     /** @param {CommandInfo} info */
     function items(info) {
       const n = /** @type {ShellWord} */ (info.nameWord);
-      word(n, info.alias ? 'alias' : info.func ? 'func' : 'cmd', info.spec && !info.alias && !hasRow(n, /^cmd$/) ? info.spec.sum : '');
+      word(n, info.alias ? 'alias' : info.func ? 'func' : 'cmd', info.spec && !info.alias && !hasRow(n, /^cmd$/) ? root.CommandDict.sumOf(info.spec) : '');
       const isTest = info.name === '[' || info.name === 'test';
       if (isTest) {
         const list = info.items.filter((x) => x.type === 'testword').map((x) => x.word);

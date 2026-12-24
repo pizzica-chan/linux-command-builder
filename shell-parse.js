@@ -1,5 +1,5 @@
 /*
- * コマンドの文字列を bash の文法で分けて木にする。
+ * コマンドの文字列を bash か zsh の文法で分けて木にする。
  * 入力の途中でも画面を動かせるように、誤りがあっても止まらず、読めた所までの木と誤りの一覧を返す。
  *
  * 木の部品（どれも start と end に、入力の中の位置を持つ）
@@ -16,9 +16,53 @@
   const CLOSERS = new Set(['then', 'else', 'elif', 'fi', 'do', 'done', 'esac', '}']);
   const ASSIGN = /^[A-Za-z_][A-Za-z0-9_]*(?:\[[^\]]*\])?\+?=/;
   const MAX_DEPTH = 60;
+  // zsh では、番号や、[ ] の中に空白のある名前にも代入できる
+  const ZSH_ASSIGN = /^(?:[A-Za-z_][A-Za-z0-9_]*|\d+)(?:\[(?:[^[\]]|\[[^\]]*\])*\])?\+?=/;
+  // bash にはなく、zsh だけにあるコマンド
+  const ZSH_COMMANDS = new Set('setopt unsetopt autoload bindkey zstyle zmodload compinit bashcompinit compdef zle vared whence emulate add-zsh-hook zcompile zparseopts zformat zmv zcp zln zargs promptinit vcs_info print noglob nocorrect rehash unfunction sched where functions unhash disable limit unlimit integer float chdir ttyctl zselect strftime getln pushln add-zle-hook-widget compaudit prompt private bye ztie zcalc zsh-defer zinit zplug antigen antidote'.split(' '));
 
-  function parse(src, base = 0) {
+  // bash にもあるコマンドで、zsh だけのオプション（alias -g、typeset -U、read -q など）を書いているか
+  const ZSH_OPTIONS = /^(?:alias[ \t]+-[gs]\b|(?:typeset|local|export|declare)[ \t]+-[A-Za-z]*[UTZLRE]|cd[ \t]+[-+]\d+[ \t]*(?:$|[;&|\n])|history[ \t]+-\d|read[ \t]+(?:-[a-zA-Z]*(?:A|q|k\d*)\b|(?:-\w+[ \t]+)*["']\w*\?)|hash[ \t]+-d[ \t]+\w+=|print[ \t]+-[lPrnz])/;
+
+  // *(.om[1]) のように、ファイルの条件を書いているとみなす語。bash では *( ) が「くり返し」になるので、迷わない形だけにする
+  const ZSH_FILES = /\*\([\^,.\/@=*%rwxNDns-]*(?:[.\/@=ND]|[oO][nLmac]|[mac][Mwhms]?[-+]?\d+|L[kmp]?[-+]?\d+|\[-?\d+(?:,-?\d+)?\]|:[htre])+\)$/;
+
+  // zsh の文法で読むか。null なら、中身から決める
+  /** @type {boolean | null} */
+  let dialect = null;
+  // fn の中で読むものは、すべて同じ文法で読む
+  /** @template T @param {boolean} zsh @param {() => T} fn @returns {T} */
+  function within(zsh, fn) {
+    const before = dialect;
+    dialect = zsh;
+    try { return fn(); } finally { dialect = before; }
+  }
+  // 1 行目から、何の文法で書いたものかを調べる。分からなければ null
+  /** @param {string} src @returns {boolean | null} */
+  function declared(src) {
+    const first = /^[^\n]*/.exec(src)[0];
+    if (/^#(?:compdef|autoload)\b/.test(first)) return true;
+    const m = /^#!.*?\b(zsh|bash|sh|dash|ksh)\b/.exec(first);
+    return m ? m[1] === 'zsh' : null;
+  }
+
+  // zsh を決めないで呼ぶと、まず bash として読む。zsh だけの書き方があって、zsh なら読めるときは、zsh として読む
+  /** @param {string} src @param {number} [base] @param {boolean | null} [zsh] @returns {ShellParsed} */
+  function parse(src, base = 0, zsh = dialect) {
+    const fixed = zsh === null || zsh === undefined ? declared(src) : zsh;
+    if (fixed !== null) return read(src, base, fixed);
+    const bash = read(src, base, false);
+    if (!bash.zshOnly && !bash.errors.length) return bash;
+    // zsh で動いているかを調べて分けているものは、どちらでも動くように書いてあるので、bash として読む
+    if (!bash.errors.length && /\bZSH_VERSION\b/.test(src)) return bash;
+    const other = read(src, base, true);
+    return bash.zshOnly || (other.zshOnly && !other.errors.length) ? other : bash;
+  }
+
+  function read(src, base, zsh) {
     let i = 0;
+    // zsh だけの書き方があったか
+    let zshOnly = false;
     let depth = 0;
     const n = src.length;
     const errors = [];
@@ -100,7 +144,7 @@
     // ${ のあとから、対応する } の次まで進む。中にある $( ) などは inner に入れる。} がなければ false
     // " の中では、' はただの文字になる。ただし、形で切り取る書き方（# や % や /）では、そこでも引用符になる
     function skipBraces(double, inner) {
-      const quotes = !double || /^!?(?:[A-Za-z_]\w*|\d+|[@*#?$!-])(?:\[[^\]]*\])?[#%/^,]/.test(src.slice(i, i + 200));
+      const quotes = !double || !zsh && /^!?(?:[A-Za-z_]\w*|\d+|[@*#?$!-])(?:\[[^\]]*\])?[#%/^,]/.test(src.slice(i, i + 200));
       let q = false;
       while (i < n) {
         const d = src[i];
@@ -135,9 +179,22 @@
         const closed = skipBraces(double, inner);
         if (!closed) error('${ に対応する } がありません', start, i, true);
         const text = src.slice(start + 2, closed ? i - 1 : i);
+        if (/^(?:\(|[=~^+](?=[\w$^=~({@*])|[#^=~]*\$[{(]|[#^=~]*"\$)/.test(text) || zshTail(text)) zshOnly = true;
+        if (zsh) return span(zshParam(text, start + 2, inner), start, i);
         const m = /^([#!]?)([A-Za-z_][A-Za-z0-9_]*|\d+|[@*#?$!-])(\[[^\]]*\])?([\s\S]*)$/.exec(text);
         return span({ type: 'param', name: m ? m[2] : text, prefix: m ? m[1] : '', index: m && m[3] ? m[3] : '', rest: m ? m[4] : '', braces: true, inner }, start, i);
       }
+      // $[1+2] は、$((1+2)) の古い書き方
+      if (c === '[') {
+        const len = indexLength(src.slice(i + 1));
+        if (!len) return null;
+        i += 1 + len;
+        return span({ type: 'arith', text: src.slice(start + 2, i - 1) }, start, i);
+      }
+      if (zsh) return readZshDollar();
+      if (c === '+' && /[A-Za-z_]/.test(src[i + 2] || '')) zshOnly = true;
+      // $#a は、bash では $# と a。$0:h と $path[1] は、bash ではただの文字が続くだけなので、ふつうは書かない
+      if (!double && /^\$(?:#[A-Za-z_]|0:[AaPht](?::[hter])*(?![\w:])|(?:path|fpath|argv|commands|functions)\[)/.test(src.slice(i, i + 40))) zshOnly = true;
       const m = /^\$([A-Za-z_][A-Za-z0-9_]*|[0-9@*#?$!-])/.exec(src.slice(i, i + 200));
       if (!m) return null;
       let name = m[1];
@@ -148,6 +205,72 @@
       }
       i += 1 + name.length;
       return span({ type: 'param', name, prefix: '', index: '', rest: '', braces: false }, start, i);
+    }
+
+    // ${file:t} や ${a[2,-1]} のように、後ろの部分が zsh だけの書き方か。${s:i} の i のように、同じ名前の変数があるときは bash とみなす
+    /** @param {string} text */
+    function zshTail(text) {
+      const m = /^#?\w+(\[[^\]]*\])?((?::[AaPQhtrelu]\d?)*)$/.exec(text);
+      if (!m) return /^\w+:(?:[|*]\w|#)/.test(text);
+      if (m[1] && /^\[(?:-?\d+,-?\d+|\([a-zA-Z]+\).*)\]$/.test(m[1])) return true;
+      const letters = m[2].replace(/[:\d]/g, '');
+      return Boolean(letters) && ![...letters].some((c) => new RegExp(`(?:^|[^\\w$])${c}(?:=|\\+\\+|--|[-+]=)|(?:for|read|local|declare)\\s+(?:-\\w+\\s+)*${c}\\b`).test(src));
+    }
+    // [ から、対応する ] の次までの長さ。なければ 0
+    /** @param {string} text */
+    function indexLength(text) {
+      let level = 0;
+      for (let j = 0; j < text.length; j++) {
+        if (text[j] === '\\') j++;
+        else if (text[j] === '[') level++;
+        else if (text[j] === ']' && --level === 0) return j + 1;
+        else if (text[j] === '\n') return 0;
+      }
+      return 0;
+    }
+    // zsh の ${ } の中身。flags は ( ) の中の指定、marks は名前の前の記号、nested は名前の代わりに書いた ${ } や $( )
+    /** @param {string} text @param {number} at0 @param {any[]} inner @returns {any} */
+    function zshParam(text, at0, inner) {
+      const f = /^\(((?:[^()\\]|\\.|\([^()]*\))*)\)/.exec(text);
+      let k = f ? f[0].length : 0;
+      let marks = '';
+      while (/[=~^+#]/.test(text[k] || '') && /[\w$"{:@*#?!^=~+([-]/.test(text[k + 1] || '') && !(text[k] === '#' && /^#[:-]/.test(text.slice(k)))) marks += text[k++];
+      const rest = text.slice(k);
+      const q = rest[0] === '"' ? 1 : 0;
+      const nested = rest[q] === '$' ? inner.find((x) => x.start === base + at0 + k + q) || null : null;
+      let name = '';
+      if (nested) k = nested.end - base - at0 + (q && text[nested.end - base - at0] === '"' ? 1 : 0);
+      else if (q) { const e = text.indexOf('"', k + 1); name = text.slice(k, e < 0 ? text.length : e + 1); k += name.length; } else {
+        const m = /^(?:[A-Za-z_]\w*|\d+|[@*#?$!-])/.exec(rest);
+        name = m ? m[0] : '';
+        k += name.length;
+      }
+      let index = '';
+      while (text[k] === '[') { const len = indexLength(text.slice(k)); if (!len) break; index += text.slice(k, k + len); k += len; }
+      return { type: 'param', name, prefix: marks.includes('#') ? '#' : '', index, rest: text.slice(k), braces: true, inner, z: { flags: f ? f[1] : '', marks: marks.replace('#', ''), nested } };
+    }
+    // zsh の、{ } のない $ の書き方。$x[1] や $x:t のように、後ろまで変数の書き方になる
+    function readZshDollar() {
+      const start = i;
+      const m = /^\$([=~^+#]*)([A-Za-z_]\w*|\d+|[@*#?$!-])/.exec(src.slice(i, i + 300));
+      if (!m) return null;
+      // $# だけなら、引数の数
+      const alone = /^#+$/.test(m[1] + m[2]) || (m[1].endsWith('#') && /^[@*#?$!-]$/.test(m[2]) && !/^[@*]$/.test(m[2]));
+      const marks = alone ? '' : m[1];
+      const name = alone ? '#' : m[2];
+      i += alone ? 2 : m[0].length;
+      let index = '';
+      while (src[i] === '[') {
+        const len = indexLength(src.slice(i, i + 500));
+        if (!len) break;
+        index += src.slice(i, i + len);
+        i += len;
+      }
+      const mods = /^(?::(?:g?s([/,|#%@])(?:(?!\1)[^\s"]|\\.)*\1(?:(?!\1)[^\s"]|\\.)*\1?|[aAcehlpPqQrtux]\d*(?![\w])))+/.exec(src.slice(i, i + 200));
+      const rest = mods ? mods[0] : '';
+      i += rest.length;
+      if (/[=~^+]/.test(marks)) zshOnly = true;
+      return span({ type: 'param', name, prefix: marks.includes('#') ? '#' : '', index, rest, braces: false, inner: [], z: { flags: '', marks: marks.replace('#', ''), nested: null } }, start, i);
     }
 
     // (( の中から、対応する )) の位置を探す。なければ -1
@@ -192,7 +315,7 @@
       i = closed ? j + 1 : n;
       if (!closed) error('` に対応する ` がありません', start, n, true);
       if (!inner.includes('\\')) {
-        const sub = parse(inner, base + start + 1);
+        const sub = read(inner, base + start + 1, zsh);
         errors.push(...sub.errors);
         return span({ type: 'command', body: sub.ast, tick: true }, start, i);
       }
@@ -208,7 +331,7 @@
         to.push(k + 1);
       }
       from.push(inner.length);
-      const sub = parse(clean, 0);
+      const sub = read(clean, 0, zsh);
       const at = base + start + 1;
       const seen = new Set();
       const back = (/** @type {any} */ x) => {
@@ -294,13 +417,23 @@
       return span({ type: 'single', value, ansi: true }, start, i);
     }
 
-    // 単語を 1 つ読む。inCond は [[ ]] の中か（正規表現の | や ( を単語の一部として読む）
-    function readWord(inCond) {
+    // ここから単語を始められないか
+    function stopsWord() {
+      const c = src[i];
+      if (!isMeta(c)) return false;
+      if ((c === '<' || c === '>') && src[i + 1] === '(') return false;
+      return !(zsh && (c === '(' ? src[i + 1] !== ')' : c === '<' && ZSH_RANGE.test(src.slice(i, i + 40))));
+    }
+
+    // 単語を 1 つ読む。inCond は [[ ]] の中か（正規表現の | や ( を単語の一部として読む）。
+    // upTo までは、空白があっても単語の一部とする（zsh の h[a b]=1）
+    function readWord(inCond, upTo = 0) {
       const start = i;
       const parts = [];
       let text = '';
       let from = i;
       let level = 0;
+      let braces = 0;
       const flush = (end) => { if (text) parts.push(span({ type: 'text', value: text }, from, end)); text = ''; };
       while (i < n) {
         const c = src[i];
@@ -311,7 +444,8 @@
           i++;
           continue;
         }
-        if ((c === '<' || c === '>') && src[i + 1] === '(') {
+        if ((c === '<' || c === '>' || (zsh && c === '=' && i === start)) && src[i + 1] === '(') {
+          if (c === '=') zshOnly = true;
           flush(i);
           const s = i;
           i += 2;
@@ -321,7 +455,7 @@
           continue;
         }
         // extglob の !(…) や *(…)
-        if (c === '(' && i > start && '?*+@!'.includes(src[i - 1]) && text) {
+        if (!zsh && c === '(' && i > start && '?*+@!'.includes(src[i - 1]) && text) {
           const close = matchParen(i);
           if (close > 0) {
             text += src.slice(i, close + 1);
@@ -330,11 +464,26 @@
           }
         }
         // 配列の代入 a=(1 2 3)
-        if (c === '(' && !parts.length && ASSIGN.test(text) && text.endsWith('=')) {
+        if (c === '(' && !level && src[i - 1] === '=' && (zsh ? ZSH_ASSIGN.test(src.slice(start, i)) : !parts.length && ASSIGN.test(text) && text.endsWith('='))) {
           flush(i);
           parts.push(readArray());
           from = i;
           break;
+        }
+        if (zsh) {
+          // zsh の *(.) や (a|b) は、( ) の中の空白や | も単語の一部になる
+          if (c === '(' && (level || src[i + 1] !== ')')) {
+            if (!level && closeParen(i) < 0) { error('( に対応する ) がありません', i, n, true); i = n; break; }
+            level++; text += c; i++;
+            continue;
+          }
+          if (level && isMeta(c) && c !== '\n') { if (c === ')') level--; text += c; i++; continue; }
+          if (i < upTo && (c === ' ' || c === '\t')) { text += c; i++; continue; }
+          const range = c === '<' && ZSH_RANGE.exec(src.slice(i, i + 40));
+          if (range) { text += range[0]; i += range[0].length; zshOnly = true; continue; }
+          // 対応する { のない } は、{ } の終わりになる
+          if (c === '{') braces++;
+          if (c === '}' && braces-- === 0) break;
         }
         if (isMeta(c)) break;
         if (c === '\\') {
@@ -406,6 +555,19 @@
       return -1;
     }
 
+    // zsh の単語の中の ( に対応する )。引用符の中は数えない。なければ -1
+    function closeParen(from) {
+      let level = 0;
+      for (let j = from; j < n; j++) {
+        const c = src[j];
+        if (c === '\\') j++;
+        else if (c === "'") { const e = src.indexOf("'", j + 1); if (e < 0) return -1; j = e; } else if (c === '"') { for (j++; j < n && src[j] !== '"'; j++) if (src[j] === '\\') j++; } else if (c === '(') level++;
+        else if (c === ')' && --level === 0) return j;
+        else if (c === '\n') return -1;
+      }
+      return -1;
+    }
+
     function readArray() {
       const start = i;
       i++;
@@ -414,8 +576,10 @@
         skipNewlines();
         if (i >= n) { error('配列の ( に対応する ) がありません', start, n, true); break; }
         if (src[i] === ')') { i++; break; }
-        if (isMeta(src[i])) { error(`配列の中に「${src[i]}」は書けません`, i, i + 1); i++; continue; }
+        if (stopsWord()) { error(`配列の中に「${src[i]}」は書けません`, i, i + 1); i++; continue; }
+        const before = i;
         words.push(readWord());
+        if (i === before) { error(`配列の中に「${src[i]}」は書けません`, i, i + 1); i++; }
       }
       return span({ type: 'array', words }, start, i);
     }
@@ -444,26 +608,40 @@
       // 引用符の外にあって、シェルがファイル名などに広げる書き方
       word.glob = /[*?]|\[[^\]]+\]/.test(plain);
       word.brace = /\{[^{}\s]*(?:,|\.\.)[^{}\s]*\}/.test(plain);
+      if (zsh) zshWord(word, plain);
       word.tilde = /^~(?:$|\/|[A-Za-z_][\w-]*(?:$|\/)|[+-](?:$|\/))/.test(plain);
       return span(word, start, end);
     }
 
+    // zsh のファイル名の書き方。quals は最後の ( ) に書いた、ファイルの種類などの条件
+    function zshWord(word, plain) {
+      const q = /\((?!#)([^()|]*)\)$/.exec(plain);
+      const wild = /[*?]|\[[^\]]+\]|<\d*-\d*>|\([^)]*\|/;
+      if (q && ZSH_QUALS.test(q[1]) && (wild.test(plain.slice(0, q.index)) || /^#q|N/.test(q[1]) || /[/~\0]$/.test(plain.slice(0, q.index)))) word.quals = q[1].replace(/^#q/, '');
+      if (word.quals !== undefined || /<\d*-\d*>|\([^)]*\||\*\*\*\/|\(#/.test(plain)) zshOnly = true;
+      word.glob = word.quals !== undefined || wild.test(plain);
+      if (/^=[A-Za-z_][\w.-]*$/.test(plain)) word.equals = plain.slice(1);
+    }
+
     // ---------- リダイレクト ----------
 
-    const REDIR = /^(?:(\d+)|\{([A-Za-z_]\w*)\})?(&>>|&>|<<<|<<-|<<|<&|<>|>>|>&|>\||<|>)/;
+    // echo a >! b.txt の >! は、bash では「!」という名前のファイルへの書き込みになる
+    const FORCED = /^(?:\d*>>?|&>>?)![ \t]+[^\s;&|<>()#]/;
+    const REDIR = zsh ? /^(?:(\d+)|\{([A-Za-z_]\w*)\})?(&>>[|!]?|&>[|!]?|<<<|<<-|<<|<&|<>|>>&?[|!]?|>&[|!]?|>[|!]|<|>)/ : /^(?:(\d+)|\{([A-Za-z_]\w*)\})?(&>>|&>|<<<|<<-|<<|<&|<>|>>|>&|>\||<|>)/;
     function tryRedirect() {
       const m = REDIR.exec(src.slice(i, i + 40));
-      if (!m) return null;
+      if (!zsh && FORCED.test(src.slice(i, i + 40))) zshOnly = true;
+      if (!m || (zsh && ZSH_RANGE.test(src.slice(i, i + 40)))) return null;
       const opStart = i + m[0].length - m[3].length;
       // <( と >( はプロセス置換。リダイレクトの記号として読まない
       if ((m[3] === '<' || m[3] === '>') && src[opStart + 1] === '(') return null;
       if ((m[1] !== undefined || m[2]) && m[3][0] === '&') return null;
       const start = i;
       i += m[0].length;
-      const redir = { type: 'redir', op: m[3], fd: m[1] === undefined ? null : Number(m[1]), fdVar: m[2] || null, target: null };
+      const redir = { type: 'redir', op: zsh ? ZSH_REDIR[m[3]] || m[3] : m[3], fd: m[1] === undefined ? null : Number(m[1]), fdVar: m[2] || null, target: null };
       const opEnd = i;
       skipBlank();
-      if (isMeta(src[i]) && !((src[i] === '<' || src[i] === '>') && src[i + 1] === '(')) {
+      if (stopsWord()) {
         error(`${m[0]} のあとに、${m[3].startsWith('<<') && m[3] !== '<<<' ? '終わりの印' : 'ファイル名など'}がありません`, start, opEnd, i >= n);
         i = opEnd;
         return span(redir, start, opEnd);
@@ -478,8 +656,9 @@
 
     // 次の単語が、引用符のない予約語なら、その語を返す
     function peekReserved() {
+      if (zsh && (src[i] === '{' || src[i] === '}')) return src[i];
       const m = /^(?:[a-z]+|\[\[|[{}!])(?=$|[\s;&|()<>])/.exec(src.slice(i, i + 12));
-      return m && RESERVED.has(m[0]) ? m[0] : null;
+      return m && (RESERVED.has(m[0]) || (zsh && ZSH_RESERVED.has(m[0]))) ? m[0] : null;
     }
 
     function readRedirs(node) {
@@ -506,7 +685,29 @@
     function parseBody(stops, start, name) {
       const count = errors.length;
       const body = parseScript(stops);
-      if (!body.items.length && errors.length === count) error(`${name} の中に、コマンドがありません`, start, Math.min(start + name.length, n), i >= n);
+      if (!zsh && !body.items.length && errors.length === count) error(`${name} の中に、コマンドがありません`, start, Math.min(start + name.length, n), i >= n);
+      return body;
+    }
+
+    // zsh の if や while の条件。すぐ後ろに { } やコマンドを書けるので、文の区切りがなければ、そこで終わる
+    function parseTest(stop, start, name) {
+      if (!zsh) return parseBody([stop], start, name);
+      return parseScript([stop], 'test');
+    }
+    // zsh の、do と done の代わりの短い書き方。{ } か、1 つの文
+    function parseShort() {
+      zshOnly = true;
+      skipBlank();
+      if (src[i] === '{') return parseCompound('{').body;
+      return parseScript(['}', ')', ';;'], 'one');
+    }
+    // 繰り返しの中身。do と done で囲む
+    function parseLoop(start, kw) {
+      skipNewlines();
+      if (zsh && peekReserved() !== 'do' && !atEnd([])) return parseShort();
+      expect('do', start, kw);
+      const body = parseBody(['done'], start, kw);
+      expect('done', start, kw);
       return body;
     }
 
@@ -517,12 +718,41 @@
       if (kw === '{') {
         const body = parseBody(['}'], start, '{');
         expect('}', start, '{');
-        return readRedirs(span({ type: 'group', body }, start, i));
+        const node = span({ type: 'group', body }, start, i);
+        if (zsh && /^[ \t]*always(?=[\s{])/.test(src.slice(i, i + 80))) {
+          skipBlank();
+          mark(i, 'always');
+          i += 6;
+          skipNewlines();
+          zshOnly = true;
+          if (src[i] === '{') node.always = parseCompound('{').body;
+          else error('always のあとに { がありません', i - 6, i, i >= n);
+          span(node, start, i);
+        }
+        return readRedirs(node);
       }
       if (kw === 'if') {
         const clauses = [];
         let otherwise = null;
-        const cond = parseBody(['then'], start, 'if');
+        const cond = parseTest('then', start, 'if');
+        skipNewlines();
+        // if [[ … ]] { … } elif … { … } else { … } や、if [[ … ]] コマンド
+        if (zsh && peekReserved() !== 'then' && !atEnd([]) && cond.items.length) {
+          const braced = src[i] === '{';
+          clauses.push({ cond, body: parseShort() });
+          for (let last = i; braced; last = i) {
+            skipBlank();
+            const next = peekReserved();
+            if (next !== 'elif' && next !== 'else') { i = last; break; }
+            mark(i, next);
+            i += 4;
+            if (next === 'else') { skipNewlines(); otherwise = parseShort(); break; }
+            const c = parseTest('then', start, 'elif');
+            skipNewlines();
+            clauses.push({ cond: c, body: parseShort() });
+          }
+          return readRedirs(span({ type: 'if', clauses, otherwise }, start, i));
+        }
         expect('then', start, 'if');
         clauses.push({ cond, body: parseBody(['elif', 'else', 'fi'], start, 'if') });
         for (;;) {
@@ -546,13 +776,21 @@
         return readRedirs(span({ type: 'if', clauses, otherwise }, start, i));
       }
       if (kw === 'while' || kw === 'until') {
-        const cond = parseBody(['do'], start, kw);
-        expect('do', start, kw);
-        const body = parseBody(['done'], start, kw);
-        expect('done', start, kw);
+        const cond = parseTest('do', start, kw);
+        const body = parseLoop(start, kw);
         return readRedirs(span({ type: 'loop', kind: kw, cond, body }, start, i));
       }
-      if (kw === 'for' || kw === 'select') {
+      if (kw === 'repeat') {
+        zshOnly = true;
+        skipBlank();
+        const count = stopsWord() ? null : readWord();
+        if (!count) error('repeat のあとには、繰り返す回数を書きます', start, i, i >= n);
+        skipBlank();
+        if (src[i] === ';') i++;
+        const body = parseLoop(start, kw);
+        return readRedirs(span({ type: 'cfor', expr: count ? count.text : '', repeat: count, body }, start, i));
+      }
+      if (kw === 'for' || kw === 'select' || kw === 'foreach') {
         skipBlank();
         const node = { type: 'for', select: kw === 'select' };
         if (at('((')) {
@@ -565,18 +803,30 @@
           if (end >= 0 && marks !== 2) error('for (( )) の中には、始めにすること、続ける条件、1 回ごとにすることを ; で区切って 3 つ書きます', start, i);
         } else {
           const w = isMeta(src[i]) ? null : readWord();
-          if (!w || !/^[A-Za-z_]\w*$/.test(w.value)) error(`${kw} のあとには変数の名前を書きます`, start, w ? w.end - base : i, i >= n);
+          if (!w || !(zsh ? /^\w+$/ : /^[A-Za-z_]\w*$/).test(w.value)) error(`${kw} のあとには変数の名前を書きます`, start, w ? w.end - base : i, i >= n);
           node.name = w;
+          // zsh では、変数を 2 つ以上並べて、値を組にして取り出せる
+          for (skipBlank(); zsh && !isMeta(src[i]) && src[i] !== '{' && peekReserved() !== 'in' && peekReserved() !== 'do'; skipBlank()) {
+            const more = readWord();
+            if (!/^\w+$/.test(more.value)) { error(`${kw} のあとには変数の名前を書きます`, more.start - base, more.end - base); break; }
+            (node.names = node.names || [w]).push(more);
+            zshOnly = true;
+          }
           skipNewlines();
           node.words = null;
+          // for x (a b c) のように、値を ( ) に並べる書き方
+          if (zsh && src[i] === '(') { node.words = readArray().words; zshOnly = true; }
           if (peekReserved() === 'in') {
             mark(i, 'in');
             i += 2;
             node.words = [];
             for (;;) {
               skipBlank();
-              if (isMeta(src[i]) && !((src[i] === '<' || src[i] === '>') && src[i + 1] === '(')) break;
-              node.words.push(readWord());
+              if (stopsWord()) break;
+              const before = i;
+              const x = readWord();
+              if (i === before) break;
+              node.words.push(x);
             }
           }
         }
@@ -588,41 +838,58 @@
           node.body = parseCompound('{').body;
           return readRedirs(span(node, start, i));
         }
-        expect('do', start, kw);
-        node.body = parseBody(['done'], start, kw);
-        expect('done', start, kw);
+        if (kw === 'foreach' && peekReserved() !== 'do') {
+          zshOnly = true;
+          node.body = parseScript(['end']);
+          expect('end', start, kw);
+          return readRedirs(span(node, start, i));
+        }
+        node.body = parseLoop(start, kw);
         return readRedirs(span(node, start, i));
       }
       if (kw === 'case') {
         skipBlank();
-        const word = isMeta(src[i]) ? null : readWord();
+        const word = stopsWord() ? null : readWord();
         if (!word) error('case のあとに、調べる値がありません', start, i, i >= n);
-        expect('in', start, 'case');
+        // zsh では、in と esac の代わりに { } で囲める
+        skipNewlines();
+        if (zsh && src[i] === ';') { i++; skipNewlines(); }
+        const last = zsh && src[i] === '{' ? '}' : 'esac';
+        if (last === '}') { i++; zshOnly = true; } else expect('in', start, 'case');
         const items = [];
         for (;;) {
           skipNewlines();
-          if (i >= n || peekReserved() === 'esac') break;
+          if (i >= n || peekReserved() === last) break;
           const s = i;
-          if (src[i] === '(') i++;
+          // zsh の (a|b)c) の ( は、パターンの一部
+          const whole = zsh && src[i] === '(' ? closeParen(i) : -1;
+          const wrapped = src[i] === '(' && (whole < 0 || /\s/.test(src[whole + 1] || ' '));
+          if (wrapped) i++;
           const patterns = [];
           for (;;) {
             skipBlank();
-            if (isMeta(src[i])) break;
-            patterns.push(readWord());
+            // zsh では、| の前後を空にすると、空の文字に合う
+            if (zsh && src[i] === '|') { i++; continue; }
+            if (stopsWord()) break;
+            const before = i;
+            const w = readWord(null, wrapped ? whole : 0);
+            if (i === before) break;
+            patterns.push(w);
             skipBlank();
             if (src[i] !== '|') break;
             i++;
           }
           if (src[i] !== ')') { error('case のパターンのあとに ) がありません', s, Math.max(i, s + 1), i >= n); break; }
           i++;
-          const body = parseScript(['esac', ';;']);
+          const body = parseScript([last, ';;']);
           skipBlank();
-          const m = /^(?:;;&|;;|;&)/.exec(src.slice(i, i + 3));
-          items.push(span({ patterns, body, end_: m ? m[0] : '' }, s, i));
+          const m = (zsh ? /^(?:;;|;&|;\|)/ : /^(?:;;&|;;|;&)/).exec(src.slice(i, i + 3));
+          if (m && m[0] === ';|') zshOnly = true;
+          items.push(span({ patterns, body, end_: m ? (m[0] === ';|' ? ';;&' : m[0]) : '', ...(m && m[0] === ';|' ? { mark: ';|' } : {}) }, s, i));
           if (!m) break;
           i += m[0].length;
         }
-        expect('esac', start, 'case');
+        expect(last, start, 'case');
         return readRedirs(span({ type: 'case', word, items }, start, i));
       }
       if (kw === '[[') {
@@ -634,7 +901,10 @@
           if (i >= n) { error('[[ に対応する ]] がありません', start, n, true); break; }
           if (/^\]\](?=$|[\s;&|()<>])/.test(src.slice(i, i + 3))) { i += 2; closed = true; break; }
           const m = /^(?:&&|\|\||[()<>])/.exec(src.slice(i, i + 2));
-          if (m && !regex) {
+          // zsh では、比べる相手に (a|b)* のような形を書ける
+          const prev = words[words.length - 1];
+          const shape = zsh && prev && !prev.symbol && (m && m[0] === '(' ? /^(?:=|==|!=|-[a-zA-Z]+)$/.test(prev.text) : ZSH_RANGE.test(src.slice(i, i + 40)));
+          if (m && !regex && !shape) {
             const s = i;
             i += m[0].length;
             words.push(span({ type: 'word', parts: [], value: m[0], text: m[0], dynamic: false, quoted: false, symbol: true }, s, i));
@@ -646,15 +916,18 @@
           words.push(w);
           regex = w.text === '=~' && words.length > 1 && !words[words.length - 2].symbol;
         }
-        if (closed) checkTest(words, start, i);
+        // zsh の補完の関数では、-prefix のような条件を足せる
+        if (closed && !(zsh && words.some((w) => /^-[a-z]{3,}/.test(w.text)))) checkTest(words, start, i);
         return readRedirs(span({ type: 'cond', words }, start, i));
       }
       if (kw === 'function') {
         skipBlank();
+        if (zsh && src[i] === '{') return readAnonymous(start);
         const name = isMeta(src[i]) ? null : readWord();
-        skipBlank();
-        if (at('()')) i += 2;
-        return finishFunction(name, start);
+        const names = [name];
+        for (skipBlank(); zsh && !isMeta(src[i]) && src[i] !== '{' && /^[^\n{]*(?:\{|\(\))/.test(src.slice(i, i + 300)); skipBlank()) names.push(readWord());
+        if (/^\([ \t]*\)/.test(src.slice(i, i + 20))) i = src.indexOf(')', i) + 1;
+        return finishFunction(name, start, names);
       }
       return null;
     }
@@ -694,12 +967,30 @@
       if (any() && k < words.length) fail('条件と条件の間には && か || を書きます', words[k]);
     }
 
-    function finishFunction(name, start) {
+    function finishFunction(name, start, names = [name]) {
       skipNewlines();
       const body = i < n ? parseCommand() : null;
-      if (body && (body.type === 'simple' || body.type === 'func')) error('関数の中身は { } で囲みます', start, i);
+      if (body && (body.type === 'simple' || body.type === 'func')) { if (zsh) zshOnly = true; else error('関数の中身は { } で囲みます', start, i); }
       if (!body) error('関数の中身がありません', start, i, true);
-      return span({ type: 'func', name, body, redirs: [] }, start, i);
+      const node = span({ type: 'func', name, body, redirs: [] }, start, i);
+      if (names.length > 1) { node.names = names; zshOnly = true; }
+      return node;
+    }
+
+    // zsh の、名前のない関数。その場で 1 度だけ動く。後ろに書いた語は、引数として渡る
+    function readAnonymous(start) {
+      zshOnly = true;
+      skipNewlines();
+      const body = src[i] === '{' ? parseCompound('{').body : parseScript(['}', ')', ';;'], 'one');
+      const args = [];
+      for (skipBlank(); !stopsWord(); skipBlank()) {
+        const before = i;
+        const w = readWord();
+        if (i === before) break;
+        args.push(w);
+      }
+      const last = args.length ? args[args.length - 1].end - base : body.end - base;
+      return readRedirs(span({ type: 'group', body, anon: true, args }, start, Math.max(last, start)));
     }
 
     function parseCommand() {
@@ -711,7 +1002,8 @@
       }
       try {
         const kw = peekReserved();
-        if (CLOSERS.has(kw)) return null;
+        if (CLOSERS.has(kw) || (zsh && kw === 'end')) return null;
+        if (zsh && at('()')) { const start = i; i += 2; return readAnonymous(start); }
         if (kw && kw !== 'in' && kw !== '!' && kw !== 'time' && kw !== 'coproc') return parseCompound(kw);
         if (at('((')) {
           const end = findArithEnd(i + 2);
@@ -719,6 +1011,7 @@
             const start = i;
             const text = src.slice(i + 2, end);
             i = end + 2;
+            if (/\$\+[A-Za-z_]|\$\{(?:\+|\()/.test(text)) zshOnly = true;
             return readRedirs(span({ type: 'arithcmd', text }, start, i));
           }
         }
@@ -727,7 +1020,7 @@
           i++;
           const count = errors.length;
           const body = readNested(')', start, '( に対応する ) がありません');
-          if (!body.items.length && errors.length === count) error('( ) の中に、コマンドがありません', start, i);
+          if (!zsh && !body.items.length && errors.length === count) error('( ) の中に、コマンドがありません', start, i);
           return readRedirs(span({ type: 'subshell', body }, start, i));
         }
         return parseSimple();
@@ -735,6 +1028,10 @@
         depth--;
       }
     }
+
+    // 同じ名前の関数を、この中で作っているか
+    /** @param {string} name */
+    const defines = (name) => new RegExp(`(?:^|[\\s;&|({])(?:function[ \\t]+${name}\\b|${name}[ \\t]*\\([ \\t]*\\))`).test(src);
 
     function parseSimple() {
       const start = i;
@@ -744,25 +1041,28 @@
         skipBlank();
         const r = tryRedirect();
         if (r) { node.redirs.push(r); end = i; continue; }
-        if (isMeta(src[i]) && !((src[i] === '<' || src[i] === '>') && src[i + 1] === '(')) break;
+        if (stopsWord()) break;
         const before = i;
-        const w = readWord();
+        const key = zsh && !node.words.length && /^[A-Za-z_]\w*\[[^\]\n]*\]\+?=/.exec(src.slice(i, i + 300));
+        const w = readWord(null, key ? i + key[0].length : 0);
         if (i === before) break;
         end = i;
-        if (!node.words.length && ASSIGN.test(w.text)) {
-          const m = ASSIGN.exec(w.text);
+        const m = !node.words.length && (zsh ? ZSH_ASSIGN : ASSIGN).exec(w.text);
+        if (m) {
           w.assign = { name: m[0].replace(/(\[.*)?\+?=$/, ''), append: m[0].endsWith('+='), valueStart: w.start + m[0].length };
           node.assigns.push(w);
           continue;
         }
         node.words.push(w);
+        if (!zsh && ZSH_FILES.test(w.text)) zshOnly = true;
         // 関数の定義 name() { … }
-        if (node.words.length === 1 && !node.assigns.length && !node.redirs.length) {
+        if (node.words.length === 1 && !zsh && ((ZSH_COMMANDS.has(w.text) && !defines(w.text)) || ZSH_OPTIONS.test(src.slice(w.start - base, w.start - base + 60)) || (w.text === 'repeat' && /^[ \t]+["$\d]/.test(src.slice(i, i + 20))))) zshOnly = true;
+        if ((node.words.length === 1 || (zsh && (at(' ()') || at('()')))) && !node.assigns.length && !node.redirs.length) {
           const save = i;
           skipBlank();
           if (/^\(\s*\)/.test(src.slice(i))) {
             i += /^\(\s*\)/.exec(src.slice(i))[0].length;
-            return finishFunction(w, start);
+            return finishFunction(node.words[0], start, node.words);
           }
           i = save;
         }
@@ -827,12 +1127,14 @@
     function atEnd(stops) {
       if (i >= n) return true;
       if (stops.includes(')') && src[i] === ')') return true;
-      if (stops.includes(';;') && /^(?:;;|;&)/.test(src.slice(i, i + 2))) return true;
+      if (stops.includes(';;') && (zsh ? /^;[;&|]/ : /^(?:;;|;&)/).test(src.slice(i, i + 2))) return true;
       const kw = peekReserved();
       return Boolean(kw && stops.includes(kw));
     }
 
-    function parseScript(stops) {
+    // mode は zsh の短い書き方で使う。test は区切りの記号がない所で、one は && と || のほかの区切りの前で、読むのをやめる
+    /** @param {string[]} stops @param {'' | 'test' | 'one'} [mode] */
+    function parseScript(stops, mode = '') {
       const items = [];
       skipNewlines();
       const start = i;
@@ -847,6 +1149,8 @@
           const kw = peekReserved();
           const text = m ? m[0] : kw || src[i];
           if (text === '\n') { readNewline(); continue; }
+          if (mode === 'one') break;
+          if (zsh && text === ';') { i++; skipNewlines(); continue; }
           error(CLOSERS.has(text) || text === ')' ? `「${text}」に対応する始まりがありません` : `「${text}」の前に、コマンドがありません`, i, i + text.length);
           i += text.length;
           skipNewlines();
@@ -855,11 +1159,16 @@
         end = node.end - base;
         const item = { node, op: null };
         items.push(item);
-        const m = /^(?:&&|\|\||;(?![;&])|&|\n)/.exec(src.slice(i, i + 2));
+        const m = (zsh ? /^(?:&&|\|\||;(?![;&|])|&[|!]|&|\n)/ : /^(?:&&|\|\||;(?![;&])|&|\n)/).exec(src.slice(i, i + 2));
+        if (mode === 'one' && !(m && /^(?:&&|\|\|)$/.test(m[0]))) break;
         if (m) {
           const s = i;
           if (m[0] === '\n') readNewline(); else i += m[0].length;
-          item.op = span({ type: 'op', text: m[0] }, s, s + m[0].length);
+          // &| と &! は、裏で動かして、シェルを閉じても動き続けるようにする
+          const free = /^&[|!]$/.test(m[0]);
+          if (!zsh && m[0] === '&' && /^&![ \t]*(?:$|[\n;)}])/.test(src.slice(s, s + 20))) zshOnly = true;
+          if (free) zshOnly = true;
+          item.op = span({ type: 'op', text: free ? '&' : m[0], ...(free ? { free } : {}) }, s, s + m[0].length);
           if (m[0] !== '\n') end = i;
           skipNewlines();
           if ((m[0] === '&&' || m[0] === '||') && atEnd(stops)) {
@@ -869,6 +1178,7 @@
           // 区切りの記号がないのに、次の文が始まっている
           const c = src[i];
           if (c === '\n') { readNewline(); skipNewlines(); continue; }
+          if (mode === 'test') break;
           const kw = peekReserved();
           const text = kw || c;
           error(text === ')' || CLOSERS.has(text) ? `「${text}」に対応する始まりがありません` : `ここに「${text}」は書けません`, i, i + text.length);
@@ -885,8 +1195,14 @@
     for (const doc of pendingHeredocs) {
       error(`ヒアドキュメントの中身と、終わりの行「${doc.target.value}」がありません`, doc.start - base, doc.end - base, true);
     }
-    return { ast, errors, comments, keywords };
+    return { ast, errors, comments, keywords, zsh, zshOnly };
   }
+
+  // zsh の <1-10>（数の範囲）、予約語、強制的に書き込むリダイレクト、ファイル名の条件
+  const ZSH_RANGE = /^<\d*-\d*>/;
+  const ZSH_RESERVED = new Set(['foreach', 'end', 'repeat']);
+  const ZSH_REDIR = { '>!': '>|', '>>|': '>>', '>>!': '>>', '>&|': '>&', '>&!': '>&', '&>|': '&>', '&>!': '&>', '>>&': '&>>', '>>&|': '&>>', '>>&!': '&>>', '&>>|': '&>>', '&>>!': '&>>' };
+  const ZSH_QUALS = /^(?:#q)?(?:[-^,/@=p*%rwxARWXsStFUGMTNDn.]|[bc](?!\w)|%[bc]|[oO](?:[nLlamcdN]|e:[^:]*:|\+\w+)|[amc][smhdwM]?[-+]?\d+|L[kmgtpKMGTP]?[-+]?\d+|l[-+]?\d+|d\d+|[ug](?:\d+|:[^:]*:)|f[-+=]?\d+|f:[^:]*:|e:[^:]*:|e'[^']*'|\+\w+|Y\d+|P:[^:]*:|\[-?\d+(?:,-?\d+)?\]|:[a-zA-Z]+(?:\/[^/]*\/[^/]*\/)?)+$/;
 
   // ---------- 木をたどる ----------
 
@@ -909,7 +1225,7 @@
         node.assigns.forEach(word);
         node.words.forEach(word);
         break;
-      case 'subshell': case 'group': go(node.body); break;
+      case 'subshell': case 'group': go(node.body); go(node.always); (node.args || []).forEach(word); break;
       case 'func': go(node.body); break;
       case 'if':
         for (const c of node.clauses) { go(c.cond); go(c.body); }
@@ -917,7 +1233,7 @@
         break;
       case 'loop': go(node.cond); go(node.body); break;
       case 'for': (node.words || []).forEach(word); go(node.body); break;
-      case 'cfor': go(node.body); break;
+      case 'cfor': word(node.repeat); go(node.body); break;
       case 'case': word(node.word); node.items.forEach((x) => go(x.body)); break;
       case 'cond': node.words.forEach(word); break;
       default:
@@ -930,8 +1246,8 @@
     if (!node || typeof node !== 'object') return;
     if (Array.isArray(node)) { node.forEach((x) => eachFunction(x, fn)); return; }
     if (node.type === 'func') fn(node);
-    for (const k of ['items', 'node', 'cmds', 'body', 'clauses', 'cond', 'otherwise']) eachFunction(node[k], fn);
+    for (const k of ['items', 'node', 'cmds', 'body', 'clauses', 'cond', 'otherwise', 'always']) eachFunction(node[k], fn);
   }
 
-  root.ShellParse = { parse, eachSimple, eachFunction };
+  root.ShellParse = { parse, within, isZsh: () => dialect === true, eachSimple, eachFunction };
 })(typeof window !== 'undefined' ? window : globalThis);

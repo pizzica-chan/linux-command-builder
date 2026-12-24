@@ -147,6 +147,16 @@
     }
   }
 
+  // zsh の書き方として読むときだけ使う、同じ名前のコマンド。オプションなどが bash と違うもの
+  const ZSH = new Map();
+  /** @param {string} names @param {Record<string, any>} def */
+  function addZsh(names, def) {
+    const list = names.split(' ');
+    const spec = build(list[0], def);
+    spec.aliases = list.slice(1);
+    for (const n of list) ZSH.set(n, spec);
+  }
+
   // 説明が値だけの文になっているオプションの、値を入れる前の説明
   const BARE = {
     ports: 'ホストのポートをコンテナのポートにつなぐ（ホスト:コンテナ）',
@@ -161,5 +171,9 @@
     return opt.desc.replace(/ ?\{v\} ?/g, () => `〈${name}〉`);
   }
 
-  root.CommandDict = { COMMANDS, CATEGORIES, descOf, add, addSubs, parseArgs, get: (name) => COMMANDS.get(name) || null };
+  // 一覧や補完に出す説明。zsh だけのコマンドには、そのことを書き足す
+  /** @param {CommandSpec} spec */
+  const sumOf = (spec) => (spec.zsh && !/zsh/.test(spec.sum) ? `${spec.sum}（zsh だけ）` : spec.sum);
+
+  root.CommandDict = { COMMANDS, CATEGORIES, descOf, sumOf, add, addSubs, addZsh, parseArgs, ZSH, get: (name) => COMMANDS.get(name) || null };
 })(typeof window !== 'undefined' ? window : globalThis);

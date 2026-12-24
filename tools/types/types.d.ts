@@ -8,9 +8,9 @@ type ShellPart =
   | (Span & { type: 'text' | 'escape'; value: string })
   | (Span & { type: 'single'; value: string; ansi?: boolean })
   | (Span & { type: 'double'; parts: ShellPart[] })
-  | (Span & { type: 'param'; name: string; prefix: string; index: string; rest: string; braces: boolean; inner?: ShellPart[] })
+  | (Span & { type: 'param'; name: string; prefix: string; index: string; rest: string; braces: boolean; inner?: ShellPart[]; z?: { flags: string; marks: string; nested: any } | null })
   | (Span & { type: 'command'; body: ShellScript | null; tick?: boolean })
-  | (Span & { type: 'procsub'; dir: '<' | '>'; body: ShellScript | null })
+  | (Span & { type: 'procsub'; dir: '<' | '>' | '='; body: ShellScript | null })
   | (Span & { type: 'arith'; text: string })
   | (Span & { type: 'array'; words: ShellWord[] });
 
@@ -25,6 +25,10 @@ interface ShellWord extends Span {
   brace?: boolean;
   tilde?: boolean;
   symbol?: boolean;
+  /** zsh の *(.) の ( ) の中 */
+  quals?: string;
+  /** zsh の =ls の、コマンドの名前 */
+  equals?: string;
   assign?: { name: string; append: boolean; valueStart: number };
 }
 interface ShellRedir extends Span {
@@ -38,7 +42,7 @@ interface ShellRedir extends Span {
 }
 interface ShellScript extends Span {
   type: 'script';
-  items: { node: ShellPipeline; op: (Span & { text: string }) | null }[];
+  items: { node: ShellPipeline; op: (Span & { text: string; free?: boolean }) | null }[];
 }
 interface ShellPipeline extends Span {
   type: 'pipeline';
@@ -54,16 +58,20 @@ interface InPipe { pipeline?: ShellPipeline; pipeIndex?: number; redirs?: ShellR
 type ShellSimple = Span & InPipe & { type: 'simple'; assigns: ShellWord[]; words: ShellWord[]; redirs: ShellRedir[] };
 type ShellCommand =
   | ShellSimple
-  | (Span & InPipe & { type: 'subshell' | 'group'; body: ShellScript })
+  | (Span & InPipe & { type: 'subshell'; body: ShellScript })
+  | (Span & InPipe & { type: 'group'; body: ShellScript; always?: ShellScript; anon?: boolean; args?: ShellWord[] })
   | (Span & InPipe & { type: 'if'; clauses: { cond: ShellScript; body: ShellScript }[]; otherwise: ShellScript | null })
   | (Span & InPipe & { type: 'loop'; kind: 'while' | 'until'; cond: ShellScript; body: ShellScript })
-  | (Span & InPipe & { type: 'for'; select: boolean; name: ShellWord | null; words: ShellWord[] | null; body: ShellScript })
-  | (Span & InPipe & { type: 'cfor'; expr: string; body: ShellScript })
-  | (Span & InPipe & { type: 'case'; word: ShellWord | null; items: (Span & { patterns: ShellWord[]; body: ShellScript; end_: string })[] })
-  | (Span & InPipe & { type: 'func'; name: ShellWord | null; body: ShellCommand | null })
+  | (Span & InPipe & { type: 'for'; select: boolean; name: ShellWord | null; names?: ShellWord[]; words: ShellWord[] | null; body: ShellScript })
+  | (Span & InPipe & { type: 'cfor'; expr: string; repeat?: ShellWord; body: ShellScript })
+  | (Span & InPipe & { type: 'case'; word: ShellWord | null; items: (Span & { patterns: ShellWord[]; body: ShellScript; end_: string; mark?: string })[] })
+  | (Span & InPipe & { type: 'func'; name: ShellWord | null; names?: ShellWord[]; body: ShellCommand | null })
   | (Span & InPipe & { type: 'cond'; words: ShellWord[] })
   | (Span & InPipe & { type: 'arithcmd'; text: string });
 
+/** zsh は zsh として読んだか、zshOnly は bash では使えない書き方があったか */
+interface ShellParsed { ast: ShellScript; errors: ShellError[]; comments: (Span & { text: string })[]; keywords: Span[]; zsh: boolean; zshOnly: boolean }
+interface ExplainOptions { cron?: boolean; script?: boolean; funcs?: [string, number | null][]; aliases?: Map<string, string>; zsh?: boolean }
 interface ShellError extends Span { message: string; incomplete?: boolean }
 
 // ---------- 辞書（commands/base.js） ----------
@@ -127,6 +135,8 @@ interface Row extends Span { src: string; text: string; note: string; kind: stri
 
 interface Explained {
   src: string;
+  zsh: boolean;
+  zshOnly: boolean;
   asts: ShellScript[];
   cron: any[] | null;
   errors: ShellError[];
@@ -231,7 +241,9 @@ type Child = Node | string | null | undefined | false | Child[];
 
 interface Window {
   ShellParse: {
-    parse(src: string, base?: number): { ast: ShellScript; errors: ShellError[]; comments: (Span & { text: string })[]; keywords: Span[] };
+    parse(src: string, base?: number, zsh?: boolean | null): ShellParsed;
+    isZsh(): boolean;
+    within<T>(zsh: boolean | null, fn: () => T): T;
     eachSimple(node: any, fn: (node: ShellSimple) => void): void;
     eachFunction(node: any, fn: (node: any) => void): void;
   };
@@ -239,6 +251,9 @@ interface Window {
     COMMANDS: Map<string, CommandSpec>;
     CATEGORIES: [string, string][]; descOf(opt: any): string;
     add(names: string, def: Record<string, any>): any;
+    addZsh(names: string, def: Record<string, any>): void;
+    ZSH: Map<string, CommandSpec>;
+    sumOf(spec: CommandSpec): string;
     parseArgs(text: string): ArgSpec[];
     get(name: string): CommandSpec | null;
   };
@@ -252,6 +267,14 @@ interface Window {
     explainAwk(code: string): string | null;
     octalMode(v: string): string | null;
     symbolicMode(v: string): string | null;
+  };
+  ZshText: {
+    VARS: Record<string, string>;
+    OPTIONS: Record<string, string>;
+    param(p: any, plain: (p: any, quoted?: boolean) => string): string;
+    quals(text: string): string;
+    globNotes(word: ShellWord): string[];
+    option(name: string, on?: boolean): string;
   };
   CommandAnalyze: {
     analyze(node: ShellSimple, funcs?: Map<string, number | null>): CommandInfo;
@@ -279,7 +302,7 @@ interface Window {
     lines(map: Map<string, string>): string;
   };
   CronApp: { start(): void; open(text: string): void; shown(): void };
-  CommandExplain: { looksCron(src: string): boolean; explain(src: string, options?: { cron?: boolean; script?: boolean; funcs?: [string, number | null][]; aliases?: Map<string, string> }): Explained; tidy(s: string): string };
+  CommandExplain: { looksCron(src: string): boolean; explain(src: string, options?: ExplainOptions): Explained; tidy(s: string): string };
   CommandComplete: { complete(src: string, at: number, opts?: { aliases?: Map<string, string> }): { start: number; prefix: string; items: { text: string; show: string; desc: string; tail: string }[]; common: string; note: string } };
   CommandKinds: {
     kindAt(now: Explained, at: number): Kind | null;

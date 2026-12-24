@@ -696,7 +696,7 @@ ls | less -o out	change	今いるディレクトリの一覧を表示する | �
 smartctl -s on /dev/sda	change	健康を調べる仕組み（SMART）を使う（対象は `/dev/sda`）	
 smartctl -a /dev/sda	read	健康の状態をすべて表示する（対象は `/dev/sda`）	
 dmesg -n 1	change	`1` より大事なメッセージだけを、つないだ画面（コンソール）に出すようにする	
-time -o t.txt ls	maybe	かかった時間を計りながら、`-o` を実行する（引数は `t.txt`、`ls`。このコマンドの説明はまだありません）	pitfall time は bash の機能なので、`-o` はオプションではなく、コマンドの名前として読まれます。`/usr/bin/time` と書くと、`-o` や `-v` などが使えます
+time -o t.txt ls	maybe	かかった時間を計りながら、`-o` を実行する（引数は `t.txt`、`ls`。このコマンドの説明はまだありません）	pitfall time はシェルの機能なので、`-o` はオプションではなく、コマンドの名前として読まれます。`/usr/bin/time` と書くと、`-o` や `-v` などが使えます
 nohup ls | cat	read	端末を閉じても止まらないようにして、今いるディレクトリの一覧を表示する | ファイルの一覧を、そのまま出力する	
 ls >> out 2> out	change	今いるディレクトリの一覧を表示する。出力は `out` に書き足す。エラーは `out` に書き込む	pitfall 出力とエラーが、同じファイルを別々に開くので、書いたものが重なって消えることがあります。`>> out 2>&1` と書いてください
 badblocks -n /dev/sdb	change	ディスク `/dev/sdb` の壊れた場所を探す（中身を残したまま、書き込みも試す）	
@@ -1186,3 +1186,153 @@ watch "ls"	read	2 秒ごとに、今いるディレクトリの一覧を表示�
 watch -n 1 'ls | wc -l'	read	`1` 秒ごとに、次のコマンドを実行する（結果を画面に表示し続ける。Ctrl+C で終わる）	
 watch -n 5 "df -h | grep a"	read	`5` 秒ごとに、次のコマンドを実行する（結果を画面に表示し続ける。Ctrl+C で終わる）	
 watch df -h	read	2 秒ごとに、ファイルシステムごとの使用量と空き容量を表示する（結果を画面に表示し続ける。Ctrl+C で終わる）	
+echo ${(U)x} ${(L)x} ${(C)x}	read	変数 `x` の値（すべて大文字にしたもの）と、変数 `x` の値（すべて小文字にしたもの）と、変数 `x` の値（単語の最初の文字を大文字にしたもの）を表示する	
+echo ${(j:,:)arr}	read	変数 `arr` の値（`,` でつないだもの）を表示する	
+print -l ${(s.:.)PATH}	read	コマンドを探す場所の一覧（変数 `PATH`）（`:` で区切って分けたもの）を、1 行に 1 つずつ表示する	
+echo ${(f)"$(ls)"}	read	中のコマンドの出力（1 行ずつに分けたもの）を表示する	
+echo ${(o)arr} ${(On)arr} ${(u)arr} ${(Oa)arr}	read	`${(o)arr}` `${(On)arr}` `${(u)arr}` `${(Oa)arr}` と表示する（$ の部分は、値に置き換わる）	
+echo ${(k)h} ${(v)h} ${(kv)h}	read	名前で引く配列 `h` の名前の一覧と、名前で引く配列 `h` の値の一覧と、名前で引く配列 `h` の、名前と値を表示する	
+echo ${file:t} ${file:h} ${file:r} ${file:e} ${file:t:r} ${file:A:h}	read	`${file:t}` `${file:h}` `${file:r}` `${file:e}` `${file:t:r}` `${file:A:h}` と表示する（$ の部分は、値に置き換わる）	
+echo ${arr[1]} ${arr[-1]} ${arr[2,-1]} ${arr[2,4]} ${arr[(r)a*]} ${arr[(i)b]} ${arr[(I)b]}	read	`${arr[1]}` `${arr[-1]}` `${arr[2,-1]}` `${arr[2,4]}` `${arr[(r)a*]}` `${arr[(i)b]}` `${arr[(I)b]}` と表示する（$ の部分は、値に置き換わる）	
+echo ${#arr} $#arr $#x	read	`arr` の要素の数（文字列なら、文字数）と、`arr` の要素の数（文字列なら、文字数）と、`x` の要素の数（文字列なら、文字数）を表示する	
+(( $+commands[git] )) && echo yes	read	コマンド `git` があるかを調べる | `yes` と表示する	
+if (( ! $+functions[foo] )); then echo no; fi	read	条件によって、することを分ける	
+echo ${arr:#a*} ${(M)arr:#a*} ${a:|b} ${a:*b} ${a:^b}	read	`${arr:#a*}` `${(M)arr:#a*}` `${a:|b}` `${a:*b}` `${a:^b}` と表示する（$ の部分は、値に置き換わる）	
+echo ${${file:t}%.txt} ${${(s:/:)PWD}[-1]}	read	変数 `file` の値（ファイル名の部分だけにして、終わりの `.txt` を除いたもの）と、今いるディレクトリ（変数 `PWD`）（`/` で区切って分けたもの）の最後の要素（文字列なら、最後の文字）を表示する	
+echo ${(P)name} ${(q)x} ${(qq)x} ${(Q)x} ${(e)x} ${(%)x} ${(t)x} ${(l:5::0:)n} ${(r:10:)n}	read	`${(P)name}` `${(q)x}` `${(qq)x}` `${(Q)x}` `${(e)x}` `${(%)x}` `${(t)x}` `${(l:5::0:)n}` `${(r:10:)n}` と表示する（$ の部分は、値に置き換わる）	
+echo ${x:s/a/b/} ${x:gs/a/b/} ${x//a/b} ${x:-y} ${(U)x:-y} ${(U)x%.txt}	read	`${x:s/a/b/}` `${x:gs/a/b/}` `${x//a/b}` `${x:-y}` `${(U)x:-y}` `${(U)x%.txt}` と表示する（$ の部分は、値に置き換わる）	
+echo ${0:A:h} $0:h $path[1] $argv[2] $argv	read	`${0:A:h}` `$0:h` `$path[1]` `$argv[2]` `$argv` と表示する（$ の部分は、値に置き換わる）	
+echo ${=x} ${~x} ${^arr}.txt $=x $~x $^arr.txt	read	`${=x}` `${~x}` `${^arr}.txt` `$=x` `$~x` `$^arr.txt` と表示する（$ の部分は、値に置き換わる）	
+echo ${(%):-%n@%m} ${:-abc} ${(j: :)${(o)arr}}	read	文字列 `%n@%m`（プロンプトの書き方（%n など）を置き換えたもの）と、文字列 `abc` と、変数 `arr` の値（小さい順に並べ替えて、空白でつないだもの）を表示する	
+ls *(.) *(/) *(@) **/*(.om[1]) *(.Lm+10) *(mh-1) *(^/) *.log(.mw+4) *(N) *(D) *(.x) *(oL) *(Om[1,3]) *(u:root:) **/*.txt(.:t) *(.,@) *(/^F)	read	`*(.)` に合うファイル、`*(/)` に合うファイル、`*(@)` に合うファイル、`**/*(.om[1])` に合うファイルなど 17 個の一覧を表示する	
+ls (a|b)*.txt file<1-10>.txt ^*.txt *.(jpg|png) (#i)readme* ***/x	read	`(a|b)*.txt` に合うファイル、`file<1-10>.txt` に合うファイル、`^*.txt` に合うファイル、`*.(jpg|png)` に合うファイルなど 6 個の一覧を表示する	
+which =ls; diff =(ls a) =(ls b)	read	`=ls` を打ったときに、何が動くかを表示する | `=(ls a)` と `=(ls b)` を比べて、違う行を表示する	
+repeat 3 echo hi; repeat $n { echo a }	read	3 回、次を繰り返す | `$n` 回、次を繰り返す	
+for k v in ${(kv)h}; do echo $k $v; done	read	名前で引く配列 `h` の、名前と値を 2 つずつ取り出し、変数 `k`、`v` に順に入れて、次を繰り返す	
+for x in *.txt; { echo $x }	read	`*.txt` に合うファイルを 1 つずつ変数 `x` に入れて、次を繰り返す	
+() { local a=1; echo $1 } x y	shell	次を、名前のない関数として、ここですぐに 1 回だけ動かす（中で local にした変数は、外に残らない）	
+{ cmd } always { rm -f tmp }	change	次を実行する。前半が失敗しても、途中で終わっても、後半は必ず実行する	caution 消したファイルはごみ箱に入らず、元に戻せません
+long &! ; long2 &|	maybe	裏で動かす（終わるのを待たずに、先へ進む）: `long` を実行する（このコマンドの説明はまだありません） | 裏で動かす（終わるのを待たずに、先へ進む）: `long2` を実行する（このコマンドの説明はまだありません）	
+echo a > b > c; echo a >! b; cat < a < b	change	`a` と出力する。出力は `b`、`c` の両方に書き込む（元の中身は消える） | `a` と出力する。出力は `b` に書き込む（元の中身は消える） | `a` から受け取ったものを、そのまま出力する	
+function a b { echo x }	read	関数 `a`、`b` を作る（名前を打つと、次が動く）	
+if [[ -n $x ]] { echo a } else { echo b }	read	条件によって、することを分ける	
+case $x { a) echo 1 ;; b) echo 2 ;| *) echo 3 ;; }	read	変数 `x` の値によって、することを分ける	
+while true { sleep 1 }	read	止めるまで、次を繰り返す	
+typeset -A h; h=(a 1 b 2); echo $h[a]	shell	名前で引く配列 `h` を作る | 配列 `h` を `(a 1 b 2)` にする | `$h[a]` と表示する（$ の部分は、値に置き換わる）	pitfall bash では、配列の要素は `${h[a]}` と書きます。今の書き方だと、配列の 1 つ目の値のあとに、`[a]` がそのまま付きます（zsh で動かすなら、今のままで合っています）
+echo $(( 2 ** 3 )) $[1+2]	read	`2 ** 3` の計算の結果と、`1+2` の計算の結果を表示する	
+echo a | read x; echo $x; echo ${(U)x}	shell	`a` と表示する | その文字列から 1 行読んで、変数 `x` に入れる | 変数 `x` の値を表示する | 変数 `x` の値（すべて大文字にしたもの）を表示する	
+setopt auto_cd extended_glob	shell	zsh の設定 `auto_cd`、`extended_glob` を有効にする	
+setopt no_beep	shell	zsh の設定 `no_beep` を有効にする（間違えたときに、音を鳴らすのをやめる）	
+unsetopt beep	shell	zsh の設定 `beep` を無効にする（間違えたときに、音を鳴らすのをやめる）	
+unsetopt nomatch	shell	zsh の設定 `nomatch` を無効にする（合うファイルがないとき、エラーにするのをやめる）	
+setopt	read	今の zsh の設定のうち、はじめの状態から変えてあるものを表示する	
+setopt HIST_IGNORE_DUPS SHARE_HISTORY	shell	zsh の設定 `HIST_IGNORE_DUPS`、`SHARE_HISTORY` を有効にする	
+emulate -L zsh	shell	今の関数の中だけ、シェルの設定を zsh のはじめの状態にする	
+emulate sh -c 'source /etc/profile'	maybe	設定を `sh` に合わせて、`source /etc/profile` だけを実行する	
+autoload -Uz compinit && compinit	change	関数 `compinit` を、はじめて使うときにファイルから読み込むようにする（変数 `$fpath` の場所から探す） | zsh の補完（Tab キーで続きを補う機能）を使えるようにする	
+compinit -d ~/.cache/zcompdump	change	zsh の補完（Tab キーで続きを補う機能）を使えるようにする（調べた結果は `~/.cache/zcompdump` に残す）	
+zmodload zsh/datetime	shell	zsh の部品 `zsh/datetime` を読み込んで、機能を足す	
+zmodload -F zsh/stat b:zstat	shell	zsh の部品 `zsh/stat` を読み込み、機能 `b:zstat` を使えるようにする	
+zstyle ':completion:*' menu select	shell	補完の設定 `menu` を `select` にする（候補を順に選べるようにするか）	
+zstyle ':completion:*' matcher-list 'm:{a-z}={A-Z}'	shell	補完の設定 `matcher-list` を `m:{a-z}={A-Z}` にする（候補の合わせ方。大文字と小文字を区別しない、など）	
+zstyle -s ':prompt' color c	shell	場面 `:prompt` の設定 `color` の値を、変数 `c` に入れる	
+compdef _git g	shell	コマンド `g` の引数を、関数 `_git` で補完するようにする	
+compdef g=git	shell	コマンド `g` の引数を、`git` と同じように補完する	
+bindkey -e	shell	emacs の操作で行を編集する	
+bindkey '^R' history-incremental-search-backward	shell	Ctrl+R キーを押したら、打った文字で、履歴を新しいほうから探すようにする（`history-incremental-search-backward`）	
+bindkey "^[[A" up-line-or-search	shell	↑ キーを押したら、上の行に移るか、最初の語が同じ履歴を探すようにする（`up-line-or-search`）	
+bindkey -s '^o' 'ls\n'	shell	Ctrl+O キーを押したら、`ls\n` と打ったことにする	
+bindkey '^X^E' edit-command-line	shell	Ctrl+X のあとに Ctrl+E キーを押したら、入力中の行を、エディターで編集するようにする（`edit-command-line`）	
+bindkey -M vicmd 'k' up-line-or-history	shell	`k` キーを押したら、上の行か、1 つ前の履歴に移るようにする（`up-line-or-history`）	
+zle -N my-widget	shell	関数 `my-widget` を、行を編集する操作（ウィジェット）として登録する	
+zle -N name func	shell	関数 `func` を、行を編集する操作（ウィジェット）`name` として登録する	
+zle reset-prompt	shell	プロンプトを描き直す	
+print -P '%F{red}error%f'	read	`%F{red}error%f` を、プロンプトの書き方を置き換えて表示する	
+print -l $path	read	コマンドを探す場所の一覧（変数 `path`）を、1 行に 1 つずつ表示する	
+print -rl -- **/*.txt(.)	read	`**/*.txt(.)` に合うファイルを、1 行に 1 つずつ表示する	
+print -u2 "error"	read	`error` と標準エラー出力に出す	
+print hello	read	`hello` と表示する	
+print -z "git push"	shell	`git push` を、次の入力の行に入れる	
+whence -p git	read	`git` を打ったときに、何が動くかを調べる（エイリアスや関数があっても、ファイルの場所を探す）	
+where python	read	`python` という名前のコマンド、エイリアス、関数を、すべて表示する	
+which -a python	read	コマンド `python` の実行ファイルがある場所を表示する（見つかった場所をすべて表示する）	
+alias -g G='| grep'	shell	`G` と書くと、行のどこでも `| grep` に置き換わるようにする	
+alias -s md=code	shell	`.md` で終わるファイルの名前だけを打ったら、`code` で開くようにする	
+alias ll='ls -l'	shell	`ls -l` に、`ll` という別名を付ける	
+typeset -U path PATH	shell	変数 `path`、`PATH` を、重複を除く配列にする	
+typeset -gA opts	shell	名前で引く配列 `opts` を作る	
+local -a files	shell	関数の中だけで使う配列 `files` を作る	
+export -U PATH	shell	変数 `PATH` を、重複を除く配列にする	
+integer i=0	shell	整数の変数 `i` を `0` にする	
+float x=1.5	shell	小数の変数 `x` を `1.5` にする	
+read -q "REPLY?続けますか? [y/N] "	shell	`続けますか? [y/N] ` と表示し、y か n の 1 文字を読む（y なら成功、ほかは失敗）。結果は変数 `REPLY` に入れる	
+read -k 1 "key?何か押してください"	shell	`何か押してください` と表示し、Enter を待たずに 1 文字読んで、変数 `key` に入れる	
+read "name?名前: "	shell	`名前: ` と表示し、1 行読んで、変数 `name` に入れる	
+read -s "pw?パスワード: "	shell	`パスワード: ` と表示し、打った文字を画面に出さずに 1 行読んで、変数 `pw` に入れる	
+read -rA parts < file.txt	shell	`file.txt` から 1 行読んで、配列 `parts` に入れる	
+hash -d proj=~/work/project	shell	ディレクトリ `~/work/project` を、`~proj` という名前で使えるようにする	
+hash -r	shell	覚えているコマンドの場所を、すべて忘れる	
+noglob curl http://example.com/?a=1	read	引数の * や ? を、ファイル名に広げずにそのまま渡して、`http://example.com/?a=1` の中身を取ってくる	
+nocorrect mv a b	change	打ち間違いを直すか聞かずに、`a` を `b` へ移動する（移動先が今ないなら、その名前に変える）	
+rehash	shell	覚えているコマンドの場所を忘れて、探し直す（新しく入れたコマンドを使えるようにする）	
+unhash -a ll	shell	エイリアス `ll` を消す	
+disable -a ls	shell	エイリアス `ls` を使えないようにする	
+zmv '(*).txt' '$1.md'	change	名前が `(*).txt` に合うファイルを、まとめて `$1.md` の形の名前に変える（`$1` は、( ) の 1 つ目に合った部分）	
+zmv -n '(*).jpeg' '$1.jpg'	read	実際にはせずに、名前が `(*).jpeg` に合うファイルを、まとめて `$1.jpg` の形の名前に変えるときの動きを表示する	
+zmv -W '*.txt' '*.md'	change	名前が `*.txt` に合うファイルを、まとめて `*.md` の形の名前に変える	
+zcp '(*).txt' 'bak/$1.txt'	change	名前が `(*).txt` に合うファイルを、まとめて `bak/$1.txt` の形の名前でコピーする（`$1` は、( ) の 1 つ目に合った部分）	
+add-zsh-hook precmd vcs_info	shell	プロンプトを出す前に、関数 `vcs_info` が自動で動くようにする	
+add-zsh-hook -d chpwd ls_after	shell	ディレクトリを移ったときに動く関数から、`ls_after` を外す	
+history -10	read	これまでに打ったコマンドの最後の 10 件を表示する	
+cd -2	shell	覚えてある場所の、後ろから 2 番目（0 から数える）に移る	
+sched +00:30 echo "休憩"	maybe	30 分後に、`echo 休憩` を実行する（このシェルを開いている間だけ）	
+zcompile ~/.zshrc	change	`~/.zshrc` を、速く読み込める形にして `~/.zshrc.zwc` に書き込む	
+strftime '%Y-%m-%d' $EPOCHSECONDS	read	1970 年からの秒数 `$EPOCHSECONDS` を、`%Y-%m-%d` の形の日時で表示する	
+zparseopts -D -E -- h=help v=verbose	shell	渡されたオプションを読んで、配列に入れる（読んだものは、引数の一覧から取り除く）	
+functions myfunc	read	関数 `myfunc` の中身を表示する	
+limit coredumpsize 0	shell	`coredumpsize` の上限を `0` にする	
+vared -p 'Name: ' -c name	shell	変数 `name` の値を、画面で編集する（左に `Name: ` と表示する。変数がなければ作る）	
+ttyctl -f	shell	端末の設定を、ほかのコマンドに変えられないようにする	
+prompt adam1	shell	プロンプトの見た目を、テーマ `adam1` にする	
+chdir /tmp	shell	`/tmp` に移る	
+bye	shell	シェルを終わらせる（exit と同じ）	
+zselect -t 50	read	0.5 秒待つ	
+private x=1	shell	この関数だけで使う変数 `x` を `1` にする（呼んだ関数からも見えない）	
+autoload -Uz compinit && compinit -d ~/.cache/x	change	関数 `compinit` を、はじめて使うときにファイルから読み込むようにする（変数 `$fpath` の場所から探す） | zsh の補完（Tab キーで続きを補う機能）を使えるようにする（調べた結果は `~/.cache/x` に残す）	
+autoload -Uz add-zsh-hook vcs_info	shell	関数 `add-zsh-hook`、`vcs_info` を、はじめて使うときにファイルから読み込むようにする（変数 `$fpath` の場所から探す）	
+read -k1 key	shell	Enter を待たずに 1 文字読んで、変数 `key` に入れる	
+read -sk key	shell	打った文字を画面に出さずに、Enter を待たずに 1 文字読んで、変数 `key` に入れる	
+read -t 5 x	shell	入力を 1 行読んで、変数 `x` に入れる。`5` 秒待っても入力がなければ、失敗とする	
+typeset -a files	shell	配列 `files` を作る	
+local -A m	shell	関数の中だけで使う、名前で引く配列 `m` を作る	
+typeset -r X=1	shell	あとから変えられない変数 `X` を `1` にする	
+typeset -U path	shell	変数 `path` を、重複を除く配列にする	
+typeset -T LD_LIBRARY_PATH ld_library_path	shell	変数 `LD_LIBRARY_PATH` と配列 `ld_library_path` を、同じ中身としてつなげる	
+export FOO=bar	shell	環境変数 `FOO` を `bar` にする（このあと動かすコマンドにも渡る）	
+history -d 5	shell	`5` 番を消す	
+hash -d w=~/work	shell	ディレクトリ `~/work` を、`~w` という名前で使えるようにする	
+echo ${(U)x}	read	変数 `x` の値（すべて大文字にしたもの）を表示する	
+for f in ${(f)"$(ls)"}; do echo $f; done	read	中のコマンドの出力（1 行ずつに分けたもの）を 1 つずつ変数 `f` に入れて、次を繰り返す	
+(( $+commands[git] )) && echo ok	read	コマンド `git` があるかを調べる | `ok` と表示する	
+[[ -n ${commands[git]} ]]	-	`${commands[git]}` が空の文字ではないかを調べる	
+(( ${+commands[docker]} ))	-	コマンド `docker` があるかを調べる	
+ls > a.txt > b.txt	change	今いるディレクトリの一覧を表示する。`a.txt` は空になるだけで、何も書き込まれない。出力は `b.txt` に書き込む（元の中身は消える）	
+echo hi >! a.txt	change	`hi` と出力する。出力は `a.txt` に書き込む（元の中身は消える）	
+x=${1:-a}; echo ${x:u}	read	変数 `x` を、1 番目の引数（なければ `a`）にする | 変数 `x` の値（大文字にしたもの）を表示する	
+ls > a.txt >> b.txt	change	今いるディレクトリの一覧を表示する。`a.txt` は空になるだけで、何も書き込まれない。出力は `b.txt` に書き足す	
+print hi > a.txt > b.txt	change	`hi` と表示する。出力は `a.txt`、`b.txt` の両方に書き込む（元の中身は消える）	
+print hi > a.txt | cat	change	`hi` と表示する。出力は `a.txt` に書き込む（元の中身は消える） | その文字列を、そのまま出力する	
+echo $path[1] $#path	read	配列 `path` の 1 番目の要素（文字列なら、1 文字目）と、コマンドを探す場所の一覧（変数 `path`）の要素の数（文字列なら、文字数）を表示する	
+case ${x:l} in a) ;; esac	-	変数 `x` の値（小文字にしたもの）によって、することを分ける	
+local -i n=3	shell	関数の中だけで使う整数の変数 `n` を `3` にする	
+a=(x y); echo $a[1] "$a[2]" ${a[1]}	read	配列 `a` を `(x y)` にする | `$a[1]` `"$a[2]"` `${a[1]}` と表示する（$ の部分は、値に置き換わる）	pitfall bash では、配列の要素は `${a[1]}` と書きます。今の書き方だと、配列の 1 つ目の値のあとに、`[1]` がそのまま付きます（zsh で動かすなら、今のままで合っています） | pitfall bash では、配列の要素は `${a[2]}` と書きます。今の書き方だと、配列の 1 つ目の値のあとに、`[2]` がそのまま付きます（zsh で動かすなら、今のままで合っています）
+a=(x y); echo "$a[@]"	read	配列 `a` を `(x y)` にする | `"$a[@]"` と表示する（$ の部分は、値に置き換わる）	pitfall bash では、配列の要素は `${a[@]}` と書きます。今の書き方だと、配列の 1 つ目の値のあとに、`[@]` がそのまま付きます（zsh で動かすなら、今のままで合っています）
+mysqldump db | gzip > a.gz && print ok	change	データベース `db` を、SQL として書き出す | 前のコマンドの出力を gzip で圧縮して、標準出力に出す。出力は `a.gz` に書き込む（元の中身は消える） | `ok` と表示する	pitfall `mysqldump` が失敗しても、パイプの最後の `gzip` が成功すれば、成功したことになります。先に `setopt pipe_fail` と書いてください
+wow!; echo a >b!	change	`wow!` を実行する（このコマンドの説明はまだありません） | `a` と出力する。出力は `b!` に書き込む（元の中身は消える）	
+grep '' a	read	`a` から、`''` に合う行を選んで表示する	
+alias a=''	shell	`a` を、何もしない別名にする	
+print a b	read	`a` `b` と表示する	
+print -r -- '' b	read	`''` `b` と表示する	
+a b() { ls }	read	関数 `a`、`b` を作る（名前を打つと、次が動く）	
+cd ~/src && print -P '%~'	shell	`~/src` に移る | `%~` を、プロンプトの書き方を置き換えて表示する	
+echo ${${x%.*}##*/}	read	変数 `x` の値（終わりの `.*` に合う最も短い部分を除いて、最後の / までを除いたもの）を表示する	
