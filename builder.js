@@ -48,7 +48,8 @@
   }
   function quoted(value, kind, not) {
     if (value === '') return not.includes("'") ? '""' : "''";
-    if (/[\n\r]/.test(value)) return literal(value, not);
+    // 改行があっても、$ の扱いは 1 行のときと同じにする
+    if (/[\n\r]/.test(value) && (LITERAL.has(kind) || !/[$`]/.test(value))) return literal(value, not);
     if (value === '{}') return value;
     if (isQuotedWord(value) && !not.includes(value[0])) return value;
     // "$HOME"/*.log のように、変数だけを引用符で囲んで書いたもの
@@ -70,7 +71,14 @@
         if (!parts.includes(null)) return head + rest.slice(0, cutAt) + parts.join('');
       }
       const body = head ? rest.replace(/^\//, '') : rest;
-      return `${head}${head ? '/' : ''}"${body.replace(/(\\|")/g, '\\$1')}"`;
+      // $( ) の中の " は、外側の " とは別のものなので、そのまま書ける
+      if (/\$\(|`/.test(body)) {
+        const r = parse(`x "${body}"`);
+        const node = !r.errors.length && r.ast.items.length === 1 ? r.ast.items[0].node.cmds[0] : null;
+        if (node && node.type === 'simple' && node.words.length === 2 && node.words[1].parts.length === 1) return `${head}${head ? '/' : ''}"${body}"`;
+      }
+      // " の中の ! は、端末で打つと、前に打ったコマンドに置き換わる
+      return `${head}${head ? '/' : ''}"${body.replace(/(\\|")/g, '\\$1').replace(/!+(?![\s=(]|$)/g, (m) => `"'${m}'"`)}"`;
     }
     if (GLOBBED.has(kind) && /[*?[{]/.test(rest)) {
       // * などは引用符の外に出し、空白のある所だけを囲む
@@ -505,11 +513,28 @@
     return apply(src, [{ start: at, end: at, text: 'sudo ' }]);
   }
 
+  // if や while の条件（then や do の前）の中にあるコマンドか
+  /** @param {ShellScript[]} asts @param {FoundCommand} cmd @returns {boolean} */
+  function inCondition(asts, cmd) {
+    const { start, end } = cmd.node;
+    let inside = false;
+    const go = (/** @type {any} */ n) => {
+      if (inside || !n || typeof n !== 'object') return;
+      if (Array.isArray(n)) { n.forEach(go); return; }
+      if (typeof n.start === 'number' && (n.end < start || n.start > end)) return;
+      const conds = n.type === 'if' ? n.clauses.map((/** @type {any} */ c) => c.cond) : n.type === 'loop' && n.kind !== 'for' ? [n.cond] : [];
+      if (conds.some((/** @type {any} */ c) => c && c.start <= start && end <= c.end)) { inside = true; return; }
+      for (const k of Object.keys(n)) if (k !== 'pipeline') go(n[k]);
+    };
+    go(asts);
+    return inside;
+  }
+
   root.CommandBuilder = {
     quote, shownValue, operandsOf, specOf, outermost,
     needsValue, addOption, removeOption, setOptionValue, removeItem,
     setOperand, addOperand, removeOperand,
     setName, setSub, addInner, append, removeCommand,
-    addRedirect, setRedirect, removeRedirect, toggleSudo,
+    addRedirect, setRedirect, removeRedirect, toggleSudo, inCondition,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

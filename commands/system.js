@@ -5,12 +5,14 @@
   // 5m のような時間を「5 分」にする。変数のときは、書いたまま見せる
   const DURATION = (x, raw, shown) => {
     const m = /^(\d+(?:\.\d+)?)([smhd]?)$/.exec(raw || '');
+    if (raw === 'infinity') return '止められるまで、ずっと';
     return m ? `${x.code(m[1])} ${{ s: '秒', m: '分', h: '時間', d: '日' }[m[2] || 's']}` : `${shown}（単位がなければ秒）`;
   };
 
   // ---------- プロセスとメモリ ----------
 
   add('ps', {
+    also: '--forest',
     cat: 'process',
     style: 'ps',
     sum: '動いているプロセスの一覧を表示する',
@@ -222,7 +224,7 @@
     `,
     say: (x) => `名前が ${x.join(x.args) || '指定したもの'} のプロセスのすべてに、${x.signal || '終了を求めるシグナル（TERM）'}を送る`,
   });
-  add('nohup', { cat: 'process', sum: 'ログアウトしても終わらないようにして、コマンドを実行する', style: 'posix', nest: 0, args: '実行するコマンド:cmd', opts: '', say: () => 'ログアウトしても終わらないようにして、次のコマンドを実行する（出力先が端末なら、nohup.out に書き足す）' });
+  add('nohup', { cat: 'process', sum: 'ログアウトしても終わらないようにして、コマンドを実行する', style: 'posix', nest: 0, args: '実行するコマンド:cmd', opts: '', say: (x) => `ログアウトしても終わらないようにして、次のコマンドを実行する${x.redirected || x.next ? '' : '（出力先が端末なら、nohup.out に書き足す）'}` });
   add('nice', { say: (x) => { const n = x.raw('-n'); return !x.nested ? (x.has('-n') ? null : '今の優先度を表示する') : n === '' || /^\+?\d+$/.test(n) ? `優先度を ${n.replace('+', '') || 10} だけ下げて（ほかのプロセスに譲って）、コマンドを実行する` : /^-\d+$/.test(n) ? `優先度を ${n.slice(1)} だけ上げて、コマンドを実行する（管理者の権限が要る）` : null; }, cat: 'process', sum: '優先度を変えて、コマンドを実行する', style: 'posix', nest: 0, args: '実行するコマンド:cmd', opts: '* -n --adjustment =値:num | 優先度の値に {v} を足す（指定しないと 10。大きいほど、ほかのプロセスに譲る）' });
   add('ionice', { cat: 'process', sum: 'ディスクの読み書きの優先度を変えて、コマンドを実行する', style: 'posix', nest: 0, args: '実行するコマンド:cmd', opts: '* -c --class =種類{0:指定なし;1:最優先;2:できるだけ;3:ほかが使っていないときだけ} | 優先度の種類を {v} にする\n* -n --classdata =値:num | 種類の中での優先度を {v} にする（0 から 7。小さいほど優先）\n-p --pid =番号 | コマンドを実行する代わりに、動いているプロセス {v} の優先度を変える', say: (x) => (x.has('-p') ? `動いているプロセス ${x.val('-p')} の、ディスクの読み書きの優先度を${x.has('-c', '-n') ? '変える' : '表示する'}` : !x.nested && !x.has('-c', '-n', '-t') ? '今のシェルの、ディスクの読み書きの優先度を表示する' : null) });
   add('gosu su-exec', { cat: 'user', noman: true, sum: 'ユーザーを変えて、コマンドを実行する（コンテナの中でよく使う）', style: 'posix', nest: 1, args: 'ユーザー 実行するコマンド:cmd', opts: '', say: (x) => (x.args.length ? `ユーザー ${x.arg(0)} として、次のコマンドを実行する` : null) });
@@ -266,11 +268,19 @@
   add('time', {
     cat: 'process',
     sum: 'コマンドを実行して、かかった時間を表示する',
+    say: (x) => (x.has('-o') ? `コマンドを実行して、かかった時間を ${x.val('-o')} に${x.has('-a') ? '書き足す' : '書き込む'}` : null),
     style: 'posix',
     nest: 0,
     args: '実行するコマンド:cmd',
     noman: true,
-    opts: '* -p | POSIX の決まった形で表示する',
+    opts: `
+      * -p --portability | POSIX の決まった形で表示する
+      * -v --verbose | 使ったメモリの量なども、詳しく表示する（/usr/bin/time だけ）
+      * -f --format =形 | {v} の形で表示する（/usr/bin/time だけ）
+      * -o --output =ファイル:path | かかった時間を {v} に書き込む（/usr/bin/time だけ）
+      -a --append | -o のファイルに書き足す（/usr/bin/time だけ）
+      -q --quiet | コマンドが失敗しても、そのことを表示しない（/usr/bin/time だけ）
+    `,
   });
   add('free', {
    also: '-s',
@@ -361,8 +371,8 @@
     return x.has('-k') ? `${who}に、${x.signal || '強制的に終わらせるシグナル（KILL）'}を送る` : `${who}の番号${x.has('-v') ? '、ユーザー、コマンドの名前' : ''}を表示する`;
   } });
   add('jobs', { cat: 'process', builtin: true, sum: 'このシェルから動かした、裏で動いているものと止めているものの一覧を表示する', args: '', opts: '* -l | プロセスの番号も表示する\n-p | プロセスの番号だけを表示する\n-r | 動いているものだけを表示する\n-s | 止めているものだけを表示する' });
-  add('fg', { cat: 'process', builtin: true, sum: '裏で動いているものや止めているものを、手前（端末で操作できる状態）で動かす', args: 'ジョブ?', opts: '' });
-  add('bg', { cat: 'process', builtin: true, sum: '止めているものを裏で動かし続ける', args: 'ジョブ*', opts: '' });
+  add('fg', { cat: 'process', builtin: true, sum: '裏で動いているものや止めているものを、手前（端末で操作できる状態）で動かす', args: 'ジョブ?', given: ['ジョブ {1} を、手前（端末で操作できる状態）で動かす'], opts: '' });
+  add('bg', { cat: 'process', builtin: true, sum: '止めているものを裏で動かし続ける', given: ['止めているジョブ {*} を、裏で動かし続ける'], args: 'ジョブ*', opts: '' });
   add('disown', { cat: 'process', builtin: true, sum: '裏で動いているものをシェルの管理から外す（シェルを終えても終わらないようにする）', args: 'ジョブ*', opts: '* -h | 管理から外さず、シェルが終わるときに SIGHUP を送らないようにする\n-a | すべてを対象にする\n-r | 動いているものだけを対象にする' });
   add('wait', { cat: 'process', builtin: true, sum: '裏で動いているものが終わるまで待つ', args: 'ジョブか番号*', opts: '-n | どれか 1 つが終わるまで待つ', say: (x) => (x.has('-n') ? `${x.args.length ? `${x.join(x.args)} のうち、` : '裏で動いているもののうち、'}どれか 1 つが終わるまで待つ` : x.args.length ? `${x.args.length === 1 && x.texts[0].text.replace(/"/g, '') === '$!' ? '最後に裏で動かしたもの' : `裏で動いている ${x.join(x.args)} `}が終わるまで待つ` : '裏で動いているものがすべて終わるまで待つ') });
   add('sleep', { cat: 'process', sum: '決まった時間だけ待つ', args: '時間:duration+', opts: '', say: (x) => `${x.args.map((_, k) => DURATION(x, x.rawArg(k), x.arg(k))).join('と ')}待つ` });
@@ -604,7 +614,7 @@
       -k | 電源は切らずに、知らせる文だけを送る
       --no-wall | ログインしている人に知らせる文を送らない
     `,
-    say: (x) => (x.has('-c') ? '予定していた電源オフや再起動を取り消す' : x.has('-k') ? 'ログインしている人に知らせる文だけを送る（電源は切らない）' : `マシン${x.has('-r') ? 'を再起動する' : x.has('-H') ? 'を止める' : 'の電源を切る'}（${x.rawArg(0) === 'now' ? '今すぐ' : x.arg(0) ? `時刻は ${x.arg(0)}` : '1 分後'}）`),
+    say: (x) => (x.has('-c') ? '予定していた電源オフや再起動を取り消す' : x.has('-k') ? 'ログインしている人に知らせる文だけを送る（電源は切らない）' : `マシン${x.has('-r') ? 'を再起動する' : x.has('-H') ? 'を止める' : 'の電源を切る'}（${x.rawArg(0) === 'now' ? '今すぐ' : x.arg(0) ? (/^\+\d+$/.test(x.rawArg(0)) ? `${x.rawArg(0).slice(1)} 分後` : `時刻は ${x.arg(0)}`) : '1 分後'}）`),
   });
   add('reboot', { cat: 'service', sum: 'マシンを再起動する', args: '', opts: '-f --force | サービスを順に止めずに、すぐに再起動する\n-p --poweroff | 再起動ではなく、電源を切る\n--halt | 再起動ではなく、マシンを止める' });
   add('poweroff', { cat: 'service', sum: 'マシンの電源を切る', args: '', opts: '-f --force | サービスを順に止めずに、すぐに電源を切る\n--reboot | 電源を切る代わりに、再起動する\n--halt | 電源は切らずに、マシンを止める' });
@@ -640,12 +650,16 @@
       * -w --follow | 新しく出たメッセージをそのまま表示し続ける
       * -H --human | 色や見やすい日時を付けて、1 画面ずつ表示する
       * -l --level =重要度 | 重要度が {v} のものだけを表示する
+      -n --console-level =重要度 | {v} より大事なメッセージだけを、つないだ画面（コンソール）に出すようにする
+      -D --console-off | 画面（コンソール）に、メッセージを出さないようにする
+      -E --console-on | 画面（コンソール）に、メッセージを出すようにする
+      -W --follow-new | これから出るメッセージだけを表示し続ける
       -C --clear | メッセージを消す
       -c --read-clear | 表示したあとで、メッセージを消す
       -k --kernel | カーネルのメッセージだけを表示する
       -x --decode | 種類と重要度を、読める形で付ける
     `,
-    say: (x) => (x.has('-C') ? 'カーネルのメッセージを消す' : x.has('-c') ? 'カーネルのメッセージを表示してから消す' : null),
+    say: (x) => (x.has('-C') ? 'カーネルのメッセージを消す' : x.has('-c') ? 'カーネルのメッセージを表示してから消す' : x.has('-n') ? `${x.val('-n')} より大事なメッセージだけを、つないだ画面（コンソール）に出すようにする` : x.has('-D') ? 'カーネルのメッセージを画面（コンソール）に出さないようにする' : x.has('-E') ? 'カーネルのメッセージを画面（コンソール）に出すようにする' : null),
   });
 
   // ---------- ユーザーと権限 ----------
@@ -803,7 +817,7 @@
   add('whoami', { cat: 'user', sum: '今のユーザーの名前を表示する', args: '', opts: '' });
   add('who', { modes: '-b -r', cat: 'user', sum: '今ログインしている人の一覧を表示する', args: 'ファイル:path*', opts: '* -b --boot | 最後に起動した日時を表示する\n-H --heading | 見出しを付ける\n-a --all | いろいろな情報をすべて表示する\n-r --runlevel | 今のランレベルを表示する\n-q --count | 名前と人数だけを表示する\n-T -w --mesg --message --writable | 文を送れるかの印（+ か -）も付ける\n-d --dead | 終わったプロセスを表示する\n-l --login | ログインを待っている端末を表示する\n-p --process | init が動かしているプロセスを表示する\n-s --short | 名前、端末、日時だけを表示する（はじめからこの動き）\n-t --time | 時計が最後に変わった日時を表示する\n-u --users | 何もしていない時間とプロセスの番号も表示する\n-m | 今の端末の自分だけを表示する\n--lookup | 名前を DNS で調べて表示する' });
   add('w', { cat: 'user', sum: 'ログインしている人と、その人が何を動かしているかを表示する', args: 'ユーザー?', opts: '-h --no-header | 見出しを表示しない\n-s --short | 短い形で表示する\n-i --ip-addr | ホスト名の代わりに IP アドレスを表示する\n-f --from | どこからログインしたかの表示を切り替える\n-o --old-style | 1 分より短い待ち時間を、空白で表示する\n-u --no-current | 今のプロセスの時間を数えるとき、ユーザー名を無視する\n-p --pids | プロセスの番号も表示する' });
-  add('last', { say: (x) => (x.has('-n') || x.num ? `${x.args.length ? `${x.join(x.args)} の、` : ''}ログインとログアウトの記録を、新しい順に ${x.has('-n') ? x.val('-n') : x.num} 行まで表示する` : x.args.length ? `${x.join(x.args)} の、ログインとログアウトの記録を新しい順に表示する` : null), cat: 'user', sum: 'ログインとログアウトの記録を新しい順に表示する', args: 'ユーザーか端末*', num: '{v} 行まで表示する', opts: '* -n --limit =行数:num | {v} 行まで表示する\n-x --system | 電源を切った記録なども表示する\n-F --fulltimes | 日時を省略せずに表示する\n-i --ip | ホスト名の代わりに IP アドレスを表示する\n-a --hostlast | ホスト名を最後の列に表示する\n-f --file =ファイル:path | {v} の記録を読む\n-d --dns | IP アドレスを名前に変えて表示する\n-R --nohostname | つないだ相手を表示しない\n-w --fullnames | 名前を省略せずに表示する\n-s --since =日時 | {v} よりあとのものだけを表示する\n-t --until =日時 | {v} より前のものだけを表示する\n-p --present =日時 | {v} にログインしていた人を表示する\n--time-format =形{notime:日時なし;short:短い形;full:秒と年まで;iso:ISO 8601 の形} | 日時を「{v}」で表示する' });
+  add('last', { say: (x) => (x.args.length === 1 && x.rawArg(0) === 'reboot' ? `マシンを起動した記録を、新しい順に${x.has('-n') ? ` ${x.val('-n')} 行まで` : ''}表示する` : x.has('-n') || x.num ? `${x.args.length ? `${x.join(x.args)} の、` : ''}ログインとログアウトの記録を、新しい順に ${x.has('-n') ? x.val('-n') : x.num} 行まで表示する` : x.args.length ? `${x.join(x.args)} の、ログインとログアウトの記録を新しい順に表示する` : null), cat: 'user', sum: 'ログインとログアウトの記録を新しい順に表示する', args: 'ユーザーか端末*', num: '{v} 行まで表示する', opts: '* -n --limit =行数:num | {v} 行まで表示する\n-x --system | 電源を切った記録なども表示する\n-F --fulltimes | 日時を省略せずに表示する\n-i --ip | ホスト名の代わりに IP アドレスを表示する\n-a --hostlast | ホスト名を最後の列に表示する\n-f --file =ファイル:path | {v} の記録を読む\n-d --dns | IP アドレスを名前に変えて表示する\n-R --nohostname | つないだ相手を表示しない\n-w --fullnames | 名前を省略せずに表示する\n-s --since =日時 | {v} よりあとのものだけを表示する\n-t --until =日時 | {v} より前のものだけを表示する\n-p --present =日時 | {v} にログインしていた人を表示する\n--time-format =形{notime:日時なし;short:短い形;full:秒と年まで;iso:ISO 8601 の形} | 日時を「{v}」で表示する' });
   add('setfacl', { cat: 'user', sum: 'ファイルに、細かい権限（ACL）を付ける', args: 'ファイル:path+', opts: '* -m --modify =権限 | {v}（u:名前:rwx の形）の権限を加えるか、変える\n* -x --remove =権限 | {v} の権限を消す\n* -b --remove-all | 加えた権限をすべて消す\n* -R --recursive | ディレクトリの中身も、すべてたどって変える\n-d --default | 中に新しく作るファイルに受け継がせる権限を対象にする', say: (x) => {
     if (!x.args.length) return null;
     const files = x.join(x.args);

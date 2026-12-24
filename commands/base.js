@@ -24,6 +24,11 @@
  * shortEq  -f=形 のように、短いオプションの値を = でつなげても書ける（dpkg）
  * nestAfter  そのオプションのあとがすべて別のコマンドになる（fd -x）
  * subs   サブコマンド。中身はコマンドと同じ形
+ * does   参照のみか、変更が起きるかの判定（effect.js が使う）。read、change、change:起きること、maybe:分からない理由、
+ *        shell（今のシェルだけが変わる）、inner（中のコマンドで決まる）、same:docker start（ほかのコマンドと同じ）。
+ *        オプションや引数で変わるときは、x を受け取って、上のどれかを返す関数を書く
+ *
+ * もうあるコマンドにサブコマンドを足すときは、addSubs('docker', { … }) と書く
  */
 (function (root) {
   'use strict';
@@ -103,13 +108,30 @@
     spec.subMap = null;
     if (def.subs) {
       spec.subMap = new Map();
-      for (const [key, d] of Object.entries(def.subs)) {
-        const names = key.split(' ');
-        const sub = build(names[0], typeof d === 'string' ? { sum: d } : d, spec);
-        for (const n of names) spec.subMap.set(n, sub);
-      }
+      putSubs(spec, def.subs);
     }
     return spec;
+  }
+
+  /** @param {any} spec @param {Record<string, any>} subs */
+  function putSubs(spec, subs) {
+    for (const [key, d] of Object.entries(subs)) {
+      const names = key.split(' ');
+      const sub = build(names[0], typeof d === 'string' ? { sum: d } : d, spec);
+      for (const n of names) {
+        if (spec.subMap.has(n)) throw new Error(`${spec.name} の ${n} が 2 つあります`);
+        spec.subMap.set(n, sub);
+      }
+    }
+  }
+
+  // もうあるコマンドに、サブコマンドを足す。path は「docker image」のように書く
+  /** @param {string} path @param {Record<string, any>} subs */
+  function addSubs(path, subs) {
+    const [name, ...rest] = path.split(' ');
+    let spec = COMMANDS.get(name);
+    for (const n of rest) spec = spec.subMap.get(n);
+    putSubs(spec, subs);
   }
 
   // names は空白で区切って、別名も書ける（1 つ目が代表）
@@ -123,5 +145,5 @@
     }
   }
 
-  root.CommandDict = { COMMANDS, CATEGORIES, add, parseArgs, get: (name) => COMMANDS.get(name) || null };
+  root.CommandDict = { COMMANDS, CATEGORIES, add, addSubs, parseArgs, get: (name) => COMMANDS.get(name) || null };
 })(typeof window !== 'undefined' ? window : globalThis);

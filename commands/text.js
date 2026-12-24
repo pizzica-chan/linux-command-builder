@@ -197,7 +197,7 @@
     return '';
   };
   const GREP = {
-    also: '-w --include --exclude --exclude-dir',
+    also: '-w -m --include --exclude --exclude-dir',
     cat: 'text',
     sum: 'パターンに合う行を探して表示する',
     args: (x) => (x.has('-e', '-f') ? '調べるファイル:path*' : 'パターン:pattern 調べるファイル:path*'),
@@ -676,6 +676,9 @@
     },
   });
   add('printf', { cat: 'shell', sum: '形を決めて文字を表示する（最後に改行は付かない）', args: '形 値*', raw: true, style: 'posix', opts: '-v =変数 | （bash の機能）表示する代わりに、変数 {v} に入れる', say: (x) => (x.has('-v') ? `${x.args.length > 1 ? `${x.join(x.args.slice(1))} を ${x.arg(0)} の形にした文字` : `文字 ${x.arg(0) || ''} `}を、変数 ${x.val('-v')} に入れる` : '') || (x.args.length === 1 && !/%|\$/.test(x.rawArg(0)) ? `${x.arg(0)} を表示する` : `${x.arg(0) || '文字'} の形で${x.args.length > 1 ? `、${x.join(x.args.slice(1))} を` : ''}表示する`) });
+  // それだけを echo で見ることの多い、決まった変数
+  /** @type {Record<string, string>} */
+  const ECHO = { '$!': '最後に裏で動かしたプロセスの番号', '$?': '直前のコマンドの終了コード', $$: '今のシェルのプロセスの番号', $0: '今のシェルかスクリプトの名前', '$#': '受け取った引数の数' };
   add('echo', {
     cat: 'shell',
     sum: '文字を表示する',
@@ -689,7 +692,7 @@
       * -e | \\n（改行）や \\t（タブ）などの書き方を使えるようにする
       -E | \\n などの書き方をそのまま表示する（はじめからこの動き）
     `,
-    say: (x) => (x.args.length ? `${x.args.length === 1 && x.texts[0].text.replace(/"/g, '') === '$!' ? `最後に裏で動かしたプロセスの番号（${x.args[0]}）を` : `${x.args.join(' ')} と`}${x.redirected ? '出力' : '表示'}する${x.has('-n') ? '（改行は付けない）' : ''}` : '空の行を表示する'),
+    say: (x) => (x.args.length ? `${x.args.length === 1 && ECHO[x.texts[0].text.replace(/"/g, '')] ? `${ECHO[x.texts[0].text.replace(/"/g, '')]}（${x.args[0]}）を` : `${x.args.join(' ')} と`}${x.redirected ? '出力' : '表示'}する${x.has('-n') ? '（改行は付けない）' : ''}` : '空の行を表示する'),
   });
 
   // ---------- 文字コード、変換、ほか ----------
@@ -713,7 +716,7 @@
   add('sha224sum sha384sum b2sum', { cat: 'text', man: 'sha224sum', sum: 'ファイルが同じか、壊れていないかを確かめるための値を計算する', args: 'ファイル:path*', opts: '* -c --check | ファイルに書いた値と比べる\n--quiet | 合っていたものを表示しない\n--status | 何も表示せず、終了コードだけで返す' });
   add('csplit', { say: (x) => (x.args.length > 1 ? `${x.arg(0)} を、${x.join(x.args.slice(1))} の所で、いくつかのファイルに分ける` : null), cat: 'text', sum: 'ファイルを、決まった行やパターンの所で分ける', args: 'ファイル:path 分ける所+', opts: '* -f --prefix =文字 | 作るファイルの名前の始まりを {v} にする\n* -n --digits =桁数:num | 番号を {v} 桁にする\n-z --elide-empty-files | 空のファイルを作らない\n-s --quiet --silent | 大きさを表示しない\n-k --keep-files | 途中で失敗しても、作ったファイルを消さない' });
   add('numfmt', { cat: 'text', sum: '数を見やすい単位（K や M）に変える。または、単位の付いた数を元に戻す', args: '数*', say: (x) => { const n = x.args.length ? `数 ${x.join(x.args)} ` : '受け取った数'; const up = x.has('--to') && x.raw('--to') !== 'none'; const from = x.has('--from') && x.raw('--from') !== 'none'; return up && !from ? `${n}を、見やすい単位（K や M）の付いた数に変える` : from && !up ? `${n}を、単位の付かない数に戻す` : up ? `${n}の単位を変える` : null; }, opts: '* --to =形{iec:1024 で上がる単位;si:1000 で上がる単位;iec-i:Ki や Mi の単位;none:単位なし} | {v}に変える\n* --from =形{iec:1024 で上がる単位;si:1000 で上がる単位;iec-i:Ki や Mi の単位;auto:自動;none:単位なし} | 元の数を{v}として読む\n* --field =列 | {v} 列目を変える\n-d --delimiter =文字 | 列を {v} で区切る\n--grouping | 3 桁ごとに区切る\n--suffix =文字 | 数のあとに {v} を付ける' });
-  add('envsubst', { cat: 'text', sum: '文章の中の $変数 を環境変数の値に置き換えて出力する', args: '対象の変数?', say: (x) => (x.has('-v') ? `${x.arg(0) || '文章'} に出てくる変数の名前を表示する` : x.args.length ? `${x.input}受け取った文章の中の ${x.arg(0)} だけを、環境変数の値に置き換えて出力する` : null), opts: '-v --variables | 置き換えずに、変数の名前だけを表示する' });
+  add('envsubst', { cat: 'text', sum: '文章の中の $変数 を環境変数の値に置き換えて出力する', args: '対象の変数?', say: (x) => (x.has('-v') ? `${x.arg(0) || '文章'} に出てくる変数の名前を表示する` : x.args.length ? `${x.input}受け取った文章の中の ${x.arg(0)} だけを、環境変数の値に置き換えて出力する` : x.stdin ? `${x.input}受け取った文章の中の $変数を環境変数の値に置き換えて出力する` : null), opts: '-v --variables | 置き換えずに、変数の名前だけを表示する' });
   add('xmllint', { cat: 'text', longNames: true, sum: 'XML の書き方の誤りを調べる。整えたり、値を取り出したりもする', args: 'ファイル:path*', opts: '* --format | 字下げを付けて、読みやすく整える\n* --noout | 結果の XML を表示しない（誤りだけを調べるとき）\n* --xpath =式 | {v} に合う部分を取り出す\n* --html | HTML として読む\n--schema =ファイル:path | XML スキーマ {v} に合うかを調べる\n--dtdvalid =場所 | DTD {v} に合うかを調べる\n--output =ファイル:path | 結果を {v} に書き込む\n--encode =文字コード | 結果の文字コードを {v} にする\n--recover | 誤りがあっても、読める所を出力する', say: (x) => { const f = x.args.length ? x.join(x.args) : '受け取った XML'; if (x.has('--xpath')) return `${f} から ${x.val('--xpath')} に合う部分を取り出す`; if (x.has('--schema')) return `${f} が XML スキーマ ${x.val('--schema')} に合うかを調べる`; if (x.has('--format')) return `${f} を、字下げを付けて読みやすく整える`; return x.has('--noout') ? `${f} の書き方に誤りがないかを調べる` : null; } });
   add('parallel', { cat: 'text', noman: true, style: 'posix', nest: (x) => (x.has('--dry-run', '--minversion') ? undefined : 0), nestString: true, nestUntil: /^:::/, nestNote: '受け取ったものの名前は {} の所（なければ最後）に入る', say: (x) => (x.has('--minversion') ? `入っている parallel が ${x.val('--minversion')} 以上の版かを調べる` : x.has('--dry-run') ? `受け取ったものごとに動かすコマンドを、表示するだけにする（実行はしない）` : x.nested && x.texts.length === 0 && x.fixed.length ? `${x.join(x.fixed)} を 1 つずつ使って、次のコマンドを同時にいくつも実行する` : null), sum: '受け取った行ごとに、コマンドを同時にいくつも動かす', args: '実行するコマンド:cmd', opts: '* -j --jobs =数 | 同時に {v} 個まで動かす\n* -0 --null | 入力を NUL 文字で区切る（find -print0 と一緒に使う）\n* --dry-run | 実行せずに、動かすコマンドを表示する\n* --bar | 進み具合を表示する\n-k --keep-order | 結果を入力の順に出す\n-n --max-args =数:num | 1 回に {v} 個ずつ渡す\n--halt =条件 | 失敗したときの止め方を {v} にする\n--minversion =版 | 入っている版が {v} 以上かを調べて、版を表示する\n--joblog =ファイル:path | 1 つごとの結果と時間を {v} に記録する\n--progress | 残りの数などを表示する\n-a --arg-file =ファイル:path | 渡すものを {v} から読む\n-C --colsep =区切り:pattern | 1 行を {v} で列に分けて、{1} {2} で使えるようにする\n--tag | 結果の行の先頭に、渡したものを付ける' });
   add('pv', { cat: 'text', sum: 'パイプを流れるデータの量と速さを表示する', args: 'ファイル:path*', opts: '* -s --size =大きさ | 全体の大きさを {v} として、残りの割合を出す\n* -L --rate-limit =速さ | 速さを 1 秒に {v} までにする\n-p --progress | 進み具合の棒を表示する\n-t --timer | かかった時間を表示する\n-e --eta | 終わるまでの見込みを表示する\n-r --rate | 今の速さを表示する\n-b --bytes | 流れた量を表示する\n-l --line-mode | バイトではなく行で数える\n-N --name =名前 | 表示の始めに {v} を付ける' });

@@ -292,6 +292,7 @@ interface Window {
     LEVELS: Record<WarningLevel, string>;
     effectBadge(level: EffectLevel): HTMLElement;
     tokenKinds(now: Explained, n: number): string[];
+    badMarks(errors: { start: number, end: number, incomplete?: boolean }[], n: number): boolean[];
   };
   ScriptApp: { start(options: { openCommand: (text: string) => void }): void; shown(): void; open(text: string): void };
 }

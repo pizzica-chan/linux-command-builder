@@ -418,11 +418,14 @@
       }
     }
     // tail -1c のように、数のあとに単位を書いたもの
-    const unit = spec.numUnit && /^-(\d+)([cl])(f?)$/.exec(v);
+    const unit = spec.numUnit && /^-(\d+)([cl]?)(f?)$/.exec(v);
     if (unit && !(unit[3] && !spec.optMap.has('-f'))) {
       info.num = unit[1];
       info.numUnit = unit[2] === 'c' ? 'バイト' : '行';
       info.items.push({ type: 'num', start: w.start, end: w.end, word: w, value: unit[1], text: `${spec.num.replace('行', info.numUnit).replace('-n', `-${unit[2] === 'c' ? 'c' : 'n'}`)}` });
+      // tail -100f の f
+      const follow = unit[3] && spec.optMap.get('-f');
+      if (follow) push(info, makeOpt(spec, follow, '-f', w.end - 1, w.end, w));
       return;
     }
     // kill -$(…) や kill -"$sig" のように、シグナルが変数などに入っているもの

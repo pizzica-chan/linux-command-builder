@@ -27,6 +27,17 @@
 
   /** @param {{ name: string, text: string }} file @param {[string, number | null][]} funcs @returns {FlowFile} */
   function readFile(file, funcs) {
+    try {
+      return readText(file, funcs);
+    } catch (e) {
+      // explain.js と同じく、入れ子が深すぎるとき
+      if (!(e instanceof RangeError)) throw e;
+      const model = readText({ name: file.name, text: '' }, []);
+      model.now.errors.push({ message: root.CommandExplain.TOO_DEEP, start: 0, end: 0, incomplete: false });
+      return Object.assign(model, { text: file.text, lines: lineStarts(file.text) });
+    }
+  }
+  function readText(file, funcs) {
     const { text } = file;
     const now = explain(text, { script: true, funcs });
     const model = { name: file.name, text, now, blocks: [], funcs: [], calls: [], header: [], shell: '', lines: lineStarts(text) };
@@ -519,6 +530,15 @@
     return block;
   }
 
+  // ファイルの中で作っている関数の名前。case の枝ごとに全文を読み直さないように、最後に読んだものを覚えておく
+  /** @type {{ text: string, names: Set<string> }} */
+  let lastMade = { text: '', names: new Set() };
+  /** @param {string} text @returns {Set<string>} */
+  function madeNames(text) {
+    if (lastMade.text !== text) lastMade = { text, names: new Set([...text.matchAll(/(?:^|[\n;])\s*(?:function\s+)?([\w-]+)\s*(?:\(\s*\)|\{)/g)].map((m) => m[1])) };
+    return lastMade.names;
+  }
+
   // 中に文の並びを持つもの
   /** @param {any} ctx @param {ShellCommand} node @param {any} p @param {{ piped?: boolean }} env @returns {FlowBlock} */
   function readCompound(ctx, node, p, env) {
@@ -572,13 +592,13 @@
         const block = files({ kind: 'if', branches: [], test: [], question: `${node.word ? C(node.word.text) : '値'} がどれに合うか` });
         // getopts で受け取ったオプションを見分けるとき
         const opt = node.word && new RegExp(`\\bgetopts\\s+\\S+\\s+${node.word.text.replace(/[^\w]/g, '')}\\b`).test(ctx.text);
+        const made = madeNames(ctx.text);
         node.items.forEach((x, k) => {
           const all = x.patterns.some((w) => w.text === '*');
           const limit = node.items[k + 1] ? node.items[k + 1].start : node.end;
           const outer = ctx.pick;
           const names = x.patterns.map((w) => w.value).filter((n) => /^[\w-]+$/.test(n));
-          const made = (n) => new RegExp(`(?:^|[\\n;])\\s*(?:function\\s+)?${n}\\s*(?:\\(\\s*\\)|\\{)`).test(ctx.text);
-          if (node.word && names.length === x.patterns.length && names.every(made)) ctx.pick = { word: text(node.word), names };
+          if (node.word && names.length === x.patterns.length && names.every((n) => made.has(n))) ctx.pick = { word: text(node.word), names };
           const blocks = inner(x.body, limit);
           ctx.pick = outer;
           block.branches.push({ text: all ? 'どれにも合わないとき' : (opt && x.patterns.length === 1 && { '\\?': '知らないオプションのとき', '?': '知らないオプションのとき', ':': '値が足りないとき' }[x.patterns[0].value === '?' ? '?' : x.patterns[0].text]) || `${x.patterns.map((w) => C(w.text)).join(' か ')} のとき`, other: all, blocks, fall: x.end_ === ';&' ? 'next' : x.end_ === ';;&' ? 'more' : '' });

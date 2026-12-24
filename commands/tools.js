@@ -283,10 +283,10 @@
     subs: {
       get: { sum: 'Pod やサービスなどの一覧を表示する', args: K_TARGET, opts: `${K_OUT}\n${K_ALL}\n${K_LABEL}\n* -w --watch | 変化があるたびに、表示し続ける\n* --sort-by =項目 | 項目 {v} の順に並べる\n--show-labels | ラベルも表示する\n--field-selector =条件 | 項目が {v} に合うものだけを表示する\n--no-headers | 見出しを表示しない\n--ignore-not-found | なくてもエラーにしない\n-L --label-columns =ラベル | ラベル {v} の値も列に出す\n${K_FILE}`, say: (x) => (x.args.length ? `Kubernetes の${x.has('-l') ? `、ラベルが ${x.val('-l')} の` : ''} ${kObj(x)} ${/^(?:jsonpath|go-template|custom-columns)/.test(x.raw('-o') || '') ? `から、${x.val('-o')} で決めた項目を取り出して` : 'を'}${x.has('-A') ? 'すべての名前空間から' : ''}${/^(?:jsonpath|go-template|custom-columns)/.test(x.raw('-o') || '') ? '表示する' : x.args.length > 1 ? `${/^(?:yaml|json)$/.test(x.raw('-o') || '') ? ` ${x.raw('-o').toUpperCase()} で` : ''}表示する` : '一覧で表示する'}${x.has('-w') ? '（変化があるたびに、表示し続ける）' : ''}` : null) },
       describe: { sum: 'Pod などの詳しい状態と、起きたこと（イベント）を表示する', args: K_TARGET, opts: `${K_ALL}\n${K_LABEL}\n${K_FILE}`, say: (x) => (x.args.length ? `Kubernetes の ${kObj(x)} の詳しい状態と、起きたこと（イベント）を表示する` : null) },
-      logs: { sum: 'コンテナが出力したログを表示する', args: 'Pod コンテナ?', opts: `* -f --follow | 新しく出たログをそのまま表示し続ける\n* --tail =行数:num | 最後の {v} 行だけを表示する\n* -c --container =コンテナ | コンテナ {v} のログを表示する\n* -p --previous | 1 つ前に動いていたコンテナ（落ちる前など）のログを表示する\n* --since =時間:duration | 今から {v} 前までのログだけを表示する\n--since-time =日時 | {v} よりあとのログだけを表示する\n--timestamps | 日時も表示する\n--all-containers | すべてのコンテナのログを表示する\n--prefix | 行の始まりに Pod とコンテナの名前を付ける\n${K_LABEL}`, say: (x) => {
+      logs: { sum: 'コンテナが出力したログを表示する', args: 'Pod コンテナ?', opts: `* -f --follow | 新しく出たログをそのまま表示し続ける\n* --tail =行数:num | 最後の {v} 行だけを表示する\n* -c --container =コンテナ | コンテナ {v} のログを表示する\n* -p --previous | 1 つ前に動いていたコンテナ（落ちる前など）のログを表示する\n* --since =時間:duration | {v} 前からのログだけを表示する\n--since-time =日時 | {v} よりあとのログだけを表示する\n--timestamps | 日時も表示する\n--all-containers | すべてのコンテナのログを表示する\n--prefix | 行の始まりに Pod とコンテナの名前を付ける\n${K_LABEL}`, say: (x) => {
         const who = x.args.length ? `${/\//.test(x.rawArg(0)) ? '' : 'Pod '}${x.arg(0)} の` : x.has('-l') ? `ラベルが ${x.val('-l')} の Pod の` : '';
         const box = x.has('-c') ? `コンテナ ${x.val('-c')} の` : '';
-        const range = x.has('--since') ? `今から ${x.val('--since')} 前までの` : '';
+        const range = x.has('--since') ? `${x.val('--since')} 前からの` : '';
         return `${who}${box}${x.has('-p') ? '、1 つ前に動いていたときの' : ''}${range}ログを${x.has('--tail') ? `、最後の ${x.val('--tail')} 行${x.has('-f') ? 'から' : 'だけ'}` : ''}表示${x.has('-f') ? 'し続ける' : 'する'}`;
       } },
       exec: { sum: '動いているコンテナの中で、コマンドを実行する', dashNest: true, nestNote: 'コンテナの中で実行する', args: 'Pod', opts: '* -i --stdin | 標準入力を開いたままにする（-t と一緒に、対話するときに使う）\n* -t --tty | 端末を割り当てる（-i と一緒に、対話するときに使う）\n* -c --container =コンテナ | コンテナ {v} の中で実行する\n-q --quiet | 案内を表示しない', say: (x) => `Pod ${x.arg(0) || ''} のコンテナの中で、${x.nested ? '次のコマンドを実行する' : 'コマンドを実行する'}` },
@@ -373,11 +373,13 @@
     const rest = (n) => (x.args.length > n ? `（引数は ${x.words(x.args.slice(n))}）` : '');
     if (x.has('-m')) return ({ 'http.server': `今いるディレクトリの中身を見せる、簡単な Web サーバーを動かす${x.args.length ? `（ポート ${x.arg(0)}）` : '（ポート 8000）'}`, venv: `Python の、ほかと分けた環境を ${x.arg(0) || ''} に作る`, 'json.tool': '受け取った JSON を読みやすく整えて表示する' })[x.raw('-m')] || `Python のモジュール ${x.val('-m')} を動かす${rest(0)}`;
     if (x.has('-c')) return `Python で ${x.val('-c')} を動かす`;
-    return x.args.length ? `Python のプログラム ${x.arg(0)} を動かす${rest(1)}` : null;
+    if (x.rawArg(0) === '-' || (!x.args.length && x.stdin)) return `${x.input}受け取った Python のプログラムを動かす${rest(1)}`;
+    return x.args.length ? `Python のプログラム ${x.arg(0)} を動かす${rest(1)}` : x.has('-i') || !x.stdin ? 'Python を開いて、1 行ずつ打って試せるようにする' : null;
   } });
   add('perl', { cat: 'dev', noman: true, sum: 'Perl のプログラムを動かす', args: (x) => (x.has('-e', '-E') ? 'ファイル:path*' : 'スクリプト:path? 渡す引数*'), shortOptional: ['-i'], opts: '* -e =コード:code | {v} を動かす\n* -n | 入力を 1 行ずつ読んで、コードを繰り返す\n* -p | -n と同じく繰り返し、行を表示する\n* -i [=末尾] | ファイルを直接書き換える（.bak のように書くと、元のファイルを残す）\n* -E =コード:code | 新しい機能も使って {v} を動かす\n-l | 行の終わりの改行を自動で扱う\n-a | 行を空白で分けて、@F に入れる\n-w | 注意を表示する\n-c | 動かさずに、書き方の誤りだけを調べる\n-v | 版を表示する', say: (x) => {
     const code = x.has('-e') ? x.val('-e') : x.has('-E') ? x.val('-E') : '';
     if (x.has('-v')) return 'Perl の版を表示する';
+    if (!code && (x.rawArg(0) === '-' || (!x.args.length && x.stdin))) return `${x.input}受け取った Perl のプログラムを動かす`;
     if (!code) return x.args.length ? `Perl のプログラム ${x.arg(0)} を${x.has('-c') ? '動かさずに、書き方の誤りだけを調べる' : x.has('-i') ? '動かして、渡したファイルを直接書き換える' : '動かす'}` : null;
     const src = x.args.length ? x.join(x.args) : '受け取ったもの';
     return x.has('-p', '-n') ? `${src} の行ごとに Perl の ${code} を動かして${x.has('-i') ? '、ファイルを直接書き換える' : x.has('-p') ? '、結果を表示する' : ''}`.replace(/して$/, 'す') : `Perl で ${code} を動かす`;

@@ -12,7 +12,7 @@
   const { COMMANDS, CATEGORIES } = window.CommandDict;
   const B = window.CommandBuilder;
   const EXAMPLES = window.CommandExamples;
-  const { esc, rich, h, touch, toast, copy, EFFECTS, LEVELS, effectBadge, tokenKinds } = window.Dom;
+  const { esc, rich, h, touch, toast, copy, EFFECTS, LEVELS, effectBadge, tokenKinds, badMarks } = window.Dom;
 
   const inputEl = $('command');
   const viewEl = $('command-view');
@@ -77,13 +77,13 @@
     const src = inputEl.value;
     const n = src.length;
     const kind = tokenKinds(now, n);
-    const errs = now.errors.filter((e) => !e.incomplete);
+    const bad = badMarks(now.errors, n);
     const name = current && current.info.nameWord && now.commands.length > 1 ? current.info.nameWord : null;
     const keyAt = (i) => [
       kind[i] && `tok-${kind[i]}`,
       hover && i >= hover[0] && i < hover[1] && 'hl',
       name && i >= name.start && i < name.end && 'sel',
-      errs.some((e) => i >= e.start && i < Math.max(e.end, e.start + 1)) && 'err',
+      bad[i] && 'err',
     ].filter(Boolean).join(' ');
     let html = '';
     for (let i = 0; i < n;) {
@@ -254,12 +254,23 @@
 
   // ---------- 書き換え ----------
 
+  // 解析する。思わぬ誤りが起きたときも、画面が前の説明のまま止まらないようにする
+  /** @param {string} text */
+  function read(text) {
+    try {
+      return explain(text, { aliases: window.AliasApp.get() });
+    } catch (e) {
+      console.error(e);
+      return { ...explain(''), errors: [{ message: 'このツールの不具合で、説明を出せませんでした。書き方を少し変えると、出せることがあります', start: 0, end: 0, incomplete: false }] };
+    }
+  }
+
   // 解析し直して、組み立てる欄のほかを描き直す
   function update() {
     // 前の知らせの「元に戻す」が残っていると、何を戻すのかが分からなくなる
     for (const b of document.querySelectorAll('.toast button')) b.parentElement.remove();
     const k = current ? now.commands.indexOf(current) : -1;
-    now = explain(inputEl.value, { aliases: window.AliasApp.get() });
+    now = read(inputEl.value);
     current = now.commands[k] && !now.commands[k].detached ? now.commands[k] : editableCommands()[0] || null;
     hover = null;
     renderView();
@@ -407,7 +418,8 @@
       h('p', { class: 'now-name', html: `<code>${esc(info.nameWord.text)}</code> ${spec ? esc(spec.sum) : info.alias ? `登録したエイリアス。<code>${esc(info.alias.text.trim())}</code> に置き換わる` : ''}` }),
       h('div', { class: 'now-tools' },
         h('button', { type: 'button', text: 'ほかのコマンドに替える', 'data-key': 'replace', onclick: () => openPicker('replace') }),
-        !info.alias && (info.name !== 'sudo' || info.nested.length) ? h('button', { type: 'button', text: inSudo ? 'sudo を外す' : 'sudo を付ける', 'data-key': 'sudo', onclick: toggleSudo }) : null,
+        // cd や関数は、シェルの中だけのものなので、sudo では動かせない
+        !info.alias && (info.name !== 'sudo' || info.nested.length) && (inSudo || !(info.func || (spec && spec.builtin))) ? h('button', { type: 'button', text: inSudo ? 'sudo を外す' : 'sudo を付ける', 'data-key': 'sudo', onclick: toggleSudo }) : null,
         h('button', { type: 'button', text: 'このコマンドを消す', 'data-key': 'remove', onclick: () => commit(B.removeCommand(inputEl.value, current, now.asts), { select: 'end' }) }))));
     if (info.alias) {
       box.append(h('div', { class: 'now-tools' },
@@ -725,6 +737,7 @@
       dup >= 0 || has('&>') || has('2>') ? null : add('2>&1', null, 'エラーも同じ所に出す（2>&1）'),
       has('2>') || dup >= 0 || has('&>') ? null : add('2>', '/dev/null', 'エラーを捨てる（2>）')),
     h('h3', { text: '次につなぐ' }),
+    B.inCondition(now.asts, c) ? h('p', { class: 'hint', text: 'if や while の条件の中です。つないだコマンドも条件の一部になります。' }) : null,
     h('div', { class: 'now-tools', style: 'margin-top: 0' },
       link('|', '出力を次のコマンドに渡す（|）'), link('&&', '成功したら次を実行（&&）'), link('||', '失敗したら次を実行（||）'), link(';', '続けて次を実行（;）')));
     return box;

@@ -40,7 +40,7 @@
       if (from > to) return bad(`${f.name}の「${p}」は、範囲の始まりが終わりより大きくなっています`);
       if (stepBy < 1) return bad(`${f.name}の「${p}」の / のあとには、1 以上の数を書きます`);
       // */45 は 0 と 45 のことで、45 分ごとではない。当てはまる数が 2 つまでなら、その数で説明する
-      if (all && stepBy > 1 && from + stepBy * 2 > to) for (let v = from; v <= Math.min(to, f.name === '曜日' ? 6 : to); v += stepBy) parts.push({ all: false, from: v, to: v, step: 1 });
+      if (stepBy > 1 && from + stepBy * 2 > to) for (let v = from; v <= (all && f.name === '曜日' ? 6 : to); v += stepBy) parts.push({ all: false, from: v, to: v, step: 1 });
       else parts.push({ all, from, to, step: stepBy });
     }
     const values = new Set();

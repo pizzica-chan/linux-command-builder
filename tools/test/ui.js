@@ -323,6 +323,14 @@ a = open();
 a.type('eject -i on');
 { const s = [...a.d.querySelectorAll('#build select')].find((x) => x.value === 'on'); ok('要る値は、空に戻せない', s && s.options[0].disabled); }
 
+a = open();
+const sudoShown = () => [...a.d.querySelectorAll('#build button')].some((b) => b.textContent === 'sudo を付ける');
+for (const [cmd, want] of [['cd /tmp', false], ['export A=1', false], ['f() { ls; }; f a', false], ['kill 1', true], ['ls', true]]) { a.type(cmd); if (cmd.includes('f a')) a.d.querySelector('[data-key="chain 1"]')?.click(); is(`sudo を付けるボタン（${cmd}）`, sudoShown(), want); }
+a.type('if grep -q a b; then rm c; fi');
+ok('条件の中のコマンドには、つなぐと条件の一部になると出す', /つないだコマンドも条件の一部/.test(a.$('build').textContent));
+a.type(`${'('.repeat(20000)}ls`);
+ok('入れ子が深すぎるときは、止まらずに知らせる', a.$('build') && !a.errors.length);
+
 // ---------- いろいろな入力で止まらないか ----------
 a = open();
 const samples = [...a.w.CommandExamples.map((x) => x.cmd), 'for i in 1 2; do echo $i; done > f', 'cat <<EOF\na $x\nEOF', 'if [ -f a ]; then rm a; fi', "sh -c \"echo \\\"a\\\"\"", 'x() { ls; }; x', '(cd a && ls) | wc', '[[ $a == b* ]] && echo y', '((i++))', 'A=1 B=2 env', 'time ls', '! grep x y', 'ls &', 'echo $(ls | wc -l) `pwd`', 'dd if=/dev/zero of=a bs=1M count=1', 'ps aux', 'kill -9 12', 'openssl req -x509 -newkey rsa:2048 -nodes -keyout k -out c'];

@@ -38,23 +38,23 @@ Linux のコマンドを画面で組み立て、内容を日本語で説明す�
 
 ## 対応しているコマンド
 
-778 のコマンドと、815 のサブコマンド（`git commit`、`docker run`、`kubectl get` など）です。coreutils、bash の組み込みコマンド、POSIX にあって今の Linux で使うもの、資格試験（LPIC と LinuC のレベル 1）の範囲のコマンドは、今の Linux で使わないものを除いて入っています。
+911 のコマンドと、1141 のサブコマンド（`git commit`、`docker run`、`kubectl get` など）です。coreutils、bash の組み込みコマンド、POSIX にあって今の Linux で使うもの、資格試験（LPIC と LinuC のレベル 1）の範囲のコマンドは、今の Linux で使わないものを除いて入っています。
 
 | 分類 | コマンド |
 |---|---|
 | ファイルとディレクトリ | ls cp mv rm mkdir rmdir ln touch stat tree mktemp basename dirname realpath readlink truncate shred install rename chattr など |
 | 探す | find locate which whereis rg fd など |
 | 中身を見る | file cat tac zcat nl less more head tail od xxd hexdump strings vi など |
-| 文字を加工する | grep sed awk sort uniq cut tr paste join column wc tee xargs diff cmp comm split iconv nkf dos2unix jq xmllint md5sum sha256sum base64 pr col ed など |
+| 文字を加工する | grep sed awk sort uniq cut tr paste join column wc tee xargs diff cmp comm split iconv nkf dos2unix jq yq xmllint md5sum sha256sum base64 pr col ed など |
 | 圧縮と展開 | tar gzip gunzip bzip2 xz zip unzip zstd 7z cpio compress pax など |
 | プロセスとメモリ | ps top htop pgrep pidof pstree pkill kill killall nohup nice renice timeout watch time free uptime vmstat iostat sar lsof fuser taskset lscpu lsmod modprobe modinfo lsns virsh など |
 | サービスと予定 | systemctl journalctl service nginx apachectl shutdown reboot crontab at logrotate timedatectl sysctl dmesg init hwclock chronyc lpr lpstat など |
 | ネットワーク | curl wget ssh scp sftp rsync ssh-keygen ping traceroute mtr ip ss netstat route arp dig nslookup nc nmap telnet tcpdump nmcli ufw firewall-cmd iptables tc smbclient showmount postfix certbot ab など |
 | ユーザーと権限 | chmod chown chgrp sudo su visudo useradd usermod userdel gpasswd passwd chage id who last lastlog getent setfacl getenforce adduser wall write faillock semanage など |
 | ディスク | du df ncdu mount umount findmnt lsblk blkid fdisk parted mkfs dd fsck pvs vgs lvs lvextend resize2fs xfs_growfs mdadm smartctl quota repquota xfs_repair btrfs grub-install など |
-| ソフトウェアの導入 | apt apt-get dpkg dnf yum rpm apk snap pip zypper pacman aptitude dpkg-reconfigure ldconfig など |
+| ソフトウェアの導入 | apt apt-get dpkg dnf yum rpm apk snap pip zypper pacman aptitude dpkg-reconfigure ldconfig conda gem など |
 | データベース | mysql mysqldump mysqladmin mysqlbinlog psql pg_dump pg_restore sqlite3 sqlplus expdp impdp lsnrctl mongosh mongodump mongorestore redis-cli valkey-cli など |
-| 開発 | git svn docker podman docker-compose kubectl java javac jar keytool jstack jcmd jmap jstat mvn gradle npm npx node python3 perl php gcc openssl gpg make cmake gdb nm strace など |
+| 開発 | git svn docker podman docker-compose kubectl java javac jar keytool jstack jcmd jmap jstat mvn gradle npm npx node python3 perl php gcc openssl gpg make cmake gdb nm strace go cargo terraform ansible-playbook aws など |
 | シェルの機能 | echo printf cd export source set alias history env test read bash date bc man help tmux など。パイプ、リダイレクト、変数、`if`、`for`、`while`、関数などの構文も読めます |
 
 辞書にないコマンドとオプションは「説明はまだありません」のように出し、意味を推測しません。
@@ -71,6 +71,8 @@ Linux のコマンドを画面で組み立て、内容を日本語で説明す�
 同じコマンドでも、オプションや引数を見て決めます（`sed` は参照のみ、`sed -i` は変更あり。`crontab -l` は参照のみ、`crontab -r` は変更あり）。`>` での書き込みと、`sudo`、`xargs`、`sh -c`、`find -exec`、`$( )` などの中で動くコマンドも調べます。`mysql -e`、`psql -c`、`sqlite3` は SQL の文、`redis-cli` と `valkey-cli` は送るコマンド、`mongosh --eval` は呼び出すメソッドの名前で決めます。
 
 アクセスした時刻の更新や、接続先のアクセスログへの記録のように、読むだけの操作でも起きることは変更に数えていません。`GET` の要求で相手のデータが変わる作りのサーバーも見分けられません。
+
+`less`、`man`、`top` のように見るための画面を開くものは、そのままの使い方で決めて、参照のみにしています。開いたあとのキーの操作でプロセスを止めることや、ほかのコマンドを動かすこともできますが、それは数えていません。`vi` のように書き換えるための画面を開くものは、場合によるにしています。関数は、作るだけでは中身が動きませんが、動かしたときに起きることが分かるように、中身で決めています。
 
 ## 説明の正しさの確かめ方
 

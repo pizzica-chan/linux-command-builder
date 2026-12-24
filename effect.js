@@ -165,7 +165,7 @@
   const ipSub = (x) => (x.args[0] === undefined || SHOW.test(x.args[0]) ? READ : change('ネットワークの設定を変える'));
 
   const RULES = {
-    ...all(READ, `ls, ll, la, factor, getopt, file, stat, du, df, basename, dirname, realpath, readlink, locate, which, whereis, zcat, cat, tac, nl, less, more, head, tail, wc,
+    ...all(READ, `ls, ll, la, factor, getopt, file, stat, du, df, basename, dirname, realpath, readlink, locate, which, whereis, zcat, cat, tac, nl, more, head, tail, wc,
       grep, egrep, fgrep, zgrep, cut, tr, paste, join, column, diff, cmp, comm, seq, rev, fold, od, base64, md5sum, sha1sum, sha256sum, sha512sum, jq, printf, echo,
       ps, top, pgrep, pstree, free, uptime, vmstat, lsof, sleep, id, groups, whoami, who, w, last, getfacl, lsblk, blkid, sync,
       ping, traceroute, tracepath, netstat, dig, nslookup, host, whois, pwd, printenv, test, [, true, false, type, man, clear, cal, uname, nproc, yes, expr, bc,
@@ -210,10 +210,10 @@
     enable: (x) => (x.args.length || x.has('-f', '-d') ? SHELL : READ),
     bind: (x) => (x.args.length || x.has('-f', '-x', '-u', '-r') ? SHELL : READ),
     // 何が変わるかは辞書の説明の文を使う
-    ...all(() => change(), `cp, mv, rm, mkdir, rmdir, ln, touch, chmod, chown, chgrp, truncate, shred, split,
+    ...all(() => change(), `cp, mv, rm, mkdir, rmdir, ln, chmod, chown, chgrp, truncate, shred, split,
       systemctl set-environment, systemctl unset-environment, systemctl import-environment, systemctl daemon-reexec, systemctl try-reload-or-restart, systemctl reenable, systemctl preset, systemctl set-property, systemctl halt, systemctl hibernate, systemctl hybrid-sleep, systemctl rescue, systemctl emergency, systemctl default,
       systemctl start, systemctl stop, systemctl restart, systemctl reload, systemctl reload-or-restart, systemctl try-restart, systemctl enable, systemctl disable, systemctl mask, systemctl unmask, systemctl daemon-reload, systemctl edit, systemctl reset-failed, systemctl kill, systemctl poweroff, systemctl reboot, systemctl suspend, systemctl set-default, systemctl isolate,
-      shutdown, reboot, poweroff, halt, useradd, usermod, userdel, groupadd, groupdel, setfacl, umount, mkswap, swapoff, logger,
+      reboot, poweroff, halt, useradd, usermod, userdel, groupadd, groupdel, setfacl, umount, mkswap, swapoff, logger,
       scp,
       git am, git gc, git mergetool, git filter-branch, git repack, git pack-refs, git update-ref, git commit-tree, git write-tree, git read-tree, git checkout-index,
       git init, git clone, git switch, git restore, git merge, git rebase, git revert, git cherry-pick, git stash, git stash push, git stash pop, git stash apply, git stash drop, git stash clear, git remote add, git remote remove, git remote set-url, git remote rename, git remote prune,
@@ -318,7 +318,7 @@
     postqueue: (x) => (x.has('-f', '-i', '-s') ? change('待っているメールを送り直す') : READ),
     setcap: (x) => (x.has('-v') ? READ : change()),
     e2fsck: (x) => (x.has('-n') ? READ : change('誤りがあれば、ファイルシステムを直す')),
-    badblocks: (x) => (x.has('-w') ? change('ディスクの中のデータをすべて消す') : toFile(x.has('-o') && writes(x.val('-o'), x.raw('-o')))),
+    badblocks: (x) => (x.has('-w') ? change('ディスクの中のデータをすべて消す') : x.has('-n') ? change('ディスクに書き込んで調べ、元の中身に戻す', x.has('-o') && writes(x.val('-o'), x.raw('-o'))) : toFile(x.has('-o') && writes(x.val('-o'), x.raw('-o')))),
     sfdisk: (x) => (x.has('-l', '-d', '-J', '-n', '-s') ? READ : change('ディスクの区切りを変える')),
     hdparm: (x) => {
       if (x.has('--security-erase', '--security-erase-enhanced')) return change('ディスクの中のデータをすべて消す');
@@ -327,7 +327,7 @@
     },
     growpart: (x) => (x.has('-N') ? READ : change()),
     pigz: packer('圧縮したファイルを作る'),
-    lz4: (x) => (x.has('-t', '-c') || !x.args.length ? READ : change('ファイルを作る', x.has('--rm') && '元のファイルを消す')),
+    lz4: (x) => (x.has('-t') || !x.args.length ? READ : x.has('-c') ? (x.has('--rm') ? change('元のファイルを消す') : READ) : change('ファイルを作る', x.has('--rm') && '元のファイルを消す')),
     unrar: (x) => (/^[xe]$/.test(x.args[0] || '') ? change('展開したファイルを作る') : /^[lvtpi]/.test(x.args[0] || '') ? READ : maybe('操作による')),
     ar: (x) => (/^-?[a-z]*[tp]/i.test(x.args[0] || '') ? READ : x.args.length ? change('ファイルを作るか、書き換える') : maybe('操作による')),
     'dpkg-deb': (x) => (x.has('-b') ? change('.deb のファイルを作る') : x.has('-x', '-X', '-e', '-R') ? change('ファイルを取り出す') : READ),
@@ -407,7 +407,7 @@
     xfs_growfs: (x) => (x.has('-n') ? READ : change()),
     tune2fs: (x) => (x.has('-l') && !x.has('-L', '-c', '-i', '-m', '-U') ? READ : change('ファイルシステムの設定を変える')),
     mdadm: (x) => (x.has('-D', '-E', '-Q', '--wait-clean', '-F') ? READ : change('RAID の構成を変える')),
-    smartctl: (x) => (x.has('-t') ? change('ディスクの検査を始める') : READ),
+    smartctl: (x) => (x.has('-t') ? change('ディスクの検査を始める') : x.has('-s', '-o', '-S') ? change('ディスクの、健康を調べる仕組みの設定を変える') : READ),
     losetup: (x) => (x.has('-a', '-l', '-j') || (!x.args.length && !x.has('-d', '-D', '-c')) ? READ : change('ファイルを機器としてつなげるか、切り離す')),
     partprobe: (x) => (x.has('-d') ? READ : change()),
     cryptsetup: (x) => (/^(?:status|luksDump|isLuks|luksUUID|benchmark)$/.test(x.args[0] || '') ? READ : change('暗号化したディスクの状態を変える')),
@@ -416,20 +416,20 @@
     'update-alternatives': (x) => (x.has('--display', '--list', '--get-selections', '--query') ? READ : change('使うコマンドの設定を変える')),
 
     // ---- 標準のコマンドの残り（commands/std.js、commands/ops.js） ----
-    ...all(READ, `pr, tsort, ptx, look, col, colrm, sum, base32, basenc, zegrep, zfgrep, bzgrep, xzgrep, zstdgrep, bzless, xzless, zstdless, bzdiff, xzdiff, zcmp, zstdcat, zipinfo, zipgrep,
+    ...all(READ, `pr, tsort, ptx, look, col, colrm, sum, base32, basenc, zegrep, zfgrep, bzgrep, bzegrep, bzfgrep, xzgrep, xzegrep, xzfgrep, zstdgrep, bzless, xzless, zstdless, bzdiff, xzdiff, zcmp, zstdcat, zipinfo, zipgrep,
       vdir, dircolors, pathchk, mountpoint, namei, pinky, tabs, scriptreplay, tzselect, zdump, nologin, mkpasswd, lsns, lsipc, lsmem, lslogins, slabtop, tload, pidwait,
       modinfo, udevadm, udevadm info, udevadm monitor, udevadm settle, udevadm test, lshw, lsscsi, systemd-cgls, systemd-detect-virt, systemd-escape, networkctl, networkctl list, networkctl status, networkctl lldp,
       help, caller, times, hostid, lpq, lpstat, lpinfo, mailq, quota, repquota, btrfs, btrfs filesystem, btrfs filesystem show, btrfs filesystem df, btrfs filesystem usage, btrfs subvolume, btrfs subvolume list, btrfs subvolume show,
-      btrfs scrub, btrfs scrub status, btrfs balance, btrfs balance status, btrfs device, btrfs device scan, btrfs device stats, dumpe2fs, filefrag, xfs_info, findfs, pvdisplay, vgdisplay, lvdisplay, lvscan,
+      btrfs scrub, btrfs scrub status, btrfs balance, btrfs balance status, btrfs device, btrfs device stats, dumpe2fs, filefrag, xfs_info, findfs, pvdisplay, vgdisplay, lvdisplay, lvscan,
       showmount, rpcinfo, testparm, apt-file, apt-file search, apt-file list, aptitude search, aptitude show, aptitude why, debsums, rpm2cpio, repoquery, needs-restarting,
       zypper, zypper search, zypper info, zypper repos, zypper list-updates, zypper what-provides, zypper packages, zypper ps,
-      ping6, traceroute6, tracepath6, arping, fping, nstat, named-checkconf, iftop, certbot certificates, w3m, lynx, links, xwininfo, xdpyinfo, sensors, wl-paste,
+      ping6, traceroute6, tracepath6, arping, fping, named-checkconf, iftop, certbot certificates, w3m, lynx, links, xwininfo, xdpyinfo, sensors, wl-paste,
       nm, objdump, readelf, gettext, getsebool, ausearch, aureport, aa-status, fzf, bat, units, ncal, lzcat, ngettext`),
     ...all(SHELL, 'suspend, compopt'),
     ...all(() => change(), `uudecode, link, unlink, mknod, wall, write, talk, addgroup, delgroup, newusers, chfn, pwconv, pwunconv, grpconv, grpunconv, ipcrm, insmod, rmmod, init, systemd-tmpfiles,
       udevadm control, networkctl up, networkctl down, networkctl renew, networkctl reload, networkctl reconfigure, networkctl delete, grub-install, update-grub, update-initramfs, mkinitramfs, dracut,
       lpr, lprm, lp, cancel, cupsenable, cupsdisable, cupsaccept, cupsreject, newaliases, setquota,
-      btrfs filesystem resize, btrfs filesystem defragment, btrfs subvolume create, btrfs subvolume delete, btrfs subvolume snapshot, btrfs scrub start, btrfs scrub cancel, btrfs balance start, btrfs balance cancel, btrfs device add, btrfs device remove,
+      btrfs device scan, btrfs filesystem resize, btrfs filesystem defragment, btrfs subvolume create, btrfs subvolume delete, btrfs subvolume snapshot, btrfs scrub start, btrfs scrub cancel, btrfs balance start, btrfs balance cancel, btrfs device add, btrfs device remove,
       mkfs.vfat, mkfs.btrfs, xfs_fsr, xfs_metadump, xfs_freeze, blkdiscard, mount.cifs, smbpasswd, dpkg-reconfigure, apt-file update, aptitude clean, aptitude autoclean, aptitude hold, aptitude unhold, rpmbuild,
       zypper addrepo, zypper removerepo, zypper clean, zypper refresh, nsupdate, certbot revoke, certbot delete, certbot install, a2ensite, a2dissite, a2enmod, a2dismod, a2enconf, a2disconf, startx, xinit, wl-copy, setsebool, aa-enforce, aa-complain`),
     ed: () => maybe('打つ命令による'),
@@ -440,7 +440,7 @@
     unlzma: packer('展開したファイルを作る'),
     'gpg-agent': () => change('gpg-agent を動かす'),
     ruby: (x) => (x.has('-c') || (x.has('-v') && !x.args.length && !x.has('-e')) ? READ : maybe('プログラムの内容による')),
-    pacman: (x) => (x.has('-Q', '-F') && !x.has('-y') || (x.has('-S') && x.has('-s', '-i') && !x.has('-y')) ? READ : x.has('-S', '-R', '-U', '-F') ? change(x.has('-R') ? 'パッケージを消す' : x.has('-S') && x.has('-c') ? '取ってきたファイルを消す' : 'パッケージや一覧を新しくする') : READ),
+    pacman: (x) => (x.has('-p') || x.has('-Q', '-F') && !x.has('-y') || (x.has('-S') && x.has('-s', '-i') && !x.has('-y')) ? READ : x.has('-S', '-R', '-U', '-F') ? change(x.has('-R') ? 'パッケージを消す' : x.has('-S') && x.has('-c') ? '取ってきたファイルを消す' : 'パッケージや一覧を新しくする') : READ),
     unzstd: packer('展開したファイルを作る', true),
     compress: packer('圧縮したファイルを作る'),
     uncompress: packer('展開したファイルを作る'),
@@ -604,6 +604,12 @@ return sedEffect(code);
     shuf: (x) => toFile(x.has('-o') && writes(x.val('-o'), x.raw('-o'))),
     tee: (x) => toFile(x.args.filter((a) => !NOWHERE.test(a)).length && `${x.words(x.args.filter((a) => !NOWHERE.test(a)))} ${x.has('-a') ? 'に書き足す' : 'に書き込む'}`),
     xargs: (x) => (x.nested ? PASS : READ),
+    shutdown: (x) => (x.has('-k') ? change('ログインしている人に、文を送る') : change(x.has('-c') ? '予定していた電源オフや再起動を取り消す' : x.has('-r') ? 'マシンを再起動する' : x.has('-H') ? 'マシンを止める' : 'マシンの電源を切る')),
+    touch: (x) => change(x.has('-t', '-d', '-r') ? 'ファイルの日時を変える' : 'ファイルの日時を今にする'),
+    // -o は、パイプなどで受け取ったときだけ働く
+    less: (x) => toFile(!x.args.length && (x.piped || x.fed) && (x.has('-o') ? writes(x.val('-o'), x.raw('-o')) : x.has('-O') && writes(x.val('-O'), x.raw('-O')))),
+    nstat: (x) => (x.has('-n', '-r') ? change('統計の差を出すための記録を新しくする') : READ),
+    time: (x) => (x.has('-o') ? change(x.has('-a') ? `${x.val('-o')} に書き足す` : writes(x.val('-o'), x.raw('-o'))) : PASS),
     patch: (x) => (x.has('--dry-run') ? READ : change('ファイルを書き換える')),
     xxd: (x) => toFile(x.args.length > 1 && writes(x.arg(1), x.args[1])),
 
@@ -611,18 +617,17 @@ return sedEffect(code);
     kill: (x) => (x.has('-l', '-L') || x.signal === '0' || x.raw('-s') === '0' || x.raw('-n') === '0' ? READ : change('プロセスを終わらせる。または、シグナルを送る')),
     pkill: (x) => (x.signal === '0' || x.raw('--signal') === '0' ? READ : change('プロセスを終わらせる。または、シグナルを送る')),
     killall: (x) => (x.signal === '0' || x.raw('-s') === '0' ? READ : change('プロセスを終わらせる。または、シグナルを送る')),
-    nohup: (x) => (x.redirected ? PASS : change('端末から動かすと、nohup.out に書き足す')),
+    nohup: (x) => (x.redirected || x.next ? PASS : change('端末から動かすと、nohup.out に書き足す')),
     nice: (x) => (x.nested ? PASS : READ),
     ionice: (x) => (!x.nested && !x.has('-c', '-n', '-p', '-t') ? READ : x.has('-p') ? (x.has('-c', '-n') ? change('動いているプロセスの優先度を変える') : READ) : PASS),
     timeout: PASS,
     watch: PASS,
-    time: PASS,
     fuser: (x) => (x.has('-k') ? change('使っているプロセスを終わらせる') : READ),
     journalctl: (x) => (x.has('--vacuum-size', '--vacuum-time', '--vacuum-files') ? change('古いログを消す') : x.has('--rotate') ? change('ログのファイルを新しいものに切り替える') : x.has('--flush', '--sync', '--relinquish-var', '--smart-relinquish-var') ? change('ログを書き込む場所か、ディスクの中身を変える') : x.has('--setup-keys') ? change('鍵を作る') : x.has('--update-catalog') ? change('メッセージの説明の一覧を作り直す') : toFile(x.has('--cursor-file') && writes(x.val('--cursor-file'), x.raw('--cursor-file')))),
     service: (x) => (x.args[1] === 'status' || x.args[0] === '--status-all' ? READ : x.args.length > 1 ? change(`サービス ${x.arg(0)} を操作する`) : maybe('操作による')),
     crontab: (x) => (x.has('-l') ? READ : change(x.has('-r') ? 'cron の予定をすべて消す' : 'cron の予定を変える')),
     at: (x) => (x.has('-l', '-c') ? READ : change(x.has('-d') ? '予定を消す' : '予定を入れる')),
-    dmesg: (x) => (x.has('-C', '-c') ? change('カーネルのメッセージを消す') : READ),
+    dmesg: (x) => (x.has('-C', '-c') ? change('カーネルのメッセージを消す') : x.has('-n', '-D', '-E') ? change('画面に出すメッセージの設定を変える') : READ),
 
     // ---- ユーザーとディスク ----
     sudo: (x) => (x.has('-e') ? change('ファイルを編集する') : x.has('-l') ? READ : x.nested ? PASS : x.has('-k', '-K', '-v') ? SHELL : maybe('開いたシェルでする操作による')),
@@ -694,7 +699,7 @@ return sedEffect(code);
     tcpdump: (x) => toFile(x.has('-w') && writes(x.val('-w'), x.raw('-w'))),
     hostname: (x) => (x.args.length ? change('マシンの名前を変える') : READ),
     hostnamectl: (x) => (/^(?:status|)$/.test(x.args[0] || '') || (x.args[0] === 'hostname' && x.args.length === 1) ? READ : change('マシンの名前などを変える')),
-    ufw: (x) => (/^(?:status|show|version)$/.test(x.args[0] || '') || (x.args[0] === 'app' && /^(?:list|info)$/.test(x.args[1] || '')) ? READ : x.args.length ? change('ファイアウォールの設定を変える') : maybe('操作による')),
+    ufw: (x) => (x.has('--dry-run') || /^(?:status|show|version)$/.test(x.args[0] || '') || (x.args[0] === 'app' && /^(?:list|info)$/.test(x.args[1] || '')) ? READ : x.args.length ? change('ファイアウォールの設定を変える') : maybe('操作による')),
     'firewall-cmd': (x) => (x.names.some((n) => /^--(?:add|remove|reload|complete-reload|set|new|delete|change|runtime-to-permanent|panic)/.test(n)) ? change('ファイアウォールの設定を変える') : x.names.some((n) => /^--(?:list|get|state|query|info)/.test(n)) ? READ : maybe('操作による')),
     ...Object.fromEntries(['iptables', 'ip6tables'].map((n) => [n, (x) => (x.has('-L', '-S') && !x.has('-Z') ? READ : x.has('-A', '-I', '-D', '-F', '-P', '-N', '-X', '-Z') ? change('ファイアウォールの設定を変える') : maybe('操作による'))])),
 
@@ -831,6 +836,22 @@ return sedEffect(code);
     vi: () => maybe('保存すると、ファイルが変わる'),
   };
   // docker-compose は、docker compose と同じ
+  // commands/subs.js のように、辞書の does に書いた判定
+  /** @param {any} spec */
+  const fromDoes = (spec) => {
+    const read = (/** @type {string} */ text) => {
+      const [level, ...rest] = text.split(':');
+      const what = rest.join(':');
+      if (level === 'shell') return SHELL;
+      if (level === 'inner') return PASS;
+      return level === 'read' ? READ : level === 'maybe' ? maybe(what) : what ? change(what) : change();
+    };
+    if (typeof spec.does === 'function') return (/** @type {any} */ x) => read(spec.does(x));
+    return spec.does.startsWith('same:') ? RULES[spec.does.slice(5)] : read(spec.does);
+  };
+  /** @param {Map<string, any> | null} map */
+  const eachDoes = (map) => { for (const spec of new Set((map || new Map()).values())) { if (spec.does) RULES[specPath(spec)] = fromDoes(spec); eachDoes(spec.subMap); } };
+  eachDoes(root.CommandDict.COMMANDS);
   for (const [k, v] of Object.entries(RULES)) if (k.startsWith('docker compose')) RULES[k.replace(' ', '-')] = v;
 
   const ORDER = { read: 0, shell: 1, maybe: 2, change: 3 };
@@ -868,6 +889,8 @@ return sedEffect(code);
       nested: info.nested.length > 0,
       signal: info.signal,
       piped: Boolean(cmd.prev),
+      // うしろのコマンドにパイプで渡しているか
+      next: Boolean(cmd.next),
       // < などで、標準入力に渡しているか
       fed: node.redirs.some((r) => /^<(?:<-?|<<)?$/.test(r.op)),
       // ヒアドキュメントの中身（ないときは undefined）と、その中に、値に置き換わる変数などがあるか
@@ -895,6 +918,23 @@ return sedEffect(code);
     return target + other + note;
   }
 
+  // 辞書にない AWS の操作。describe- や delete- で始まる決まった名前なので、名前から分かる
+  /** @param {any} info @returns {string} */
+  function awsOp(info) {
+    if (info.name !== 'aws' || !info.unknownSub) return '';
+    const at = info.items.findIndex((/** @type {any} */ i) => i.type === 'unknownsub');
+    const words = info.items.slice(at, at + 2).filter((/** @type {any} */ i) => (i.type === 'unknownsub' || i.type === 'arg') && !i.word.dynamic).map((/** @type {any} */ i) => i.word.value);
+    return words.find((/** @type {string} */ w) => /^[a-z]+(?:-[a-z\d]+)+$/.test(w)) || '';
+  }
+  /** @param {any} info @returns {EffectResult | null} */
+  function awsVerb(info) {
+    const op = awsOp(info);
+    if (op === 'get-object') return change('取ってきたものをファイルに書き込む');
+    if (/^(?:describe|list|get|batch-get|head|search|lookup|filter)-/.test(op)) return READ;
+    if (/^(?:create|delete|batch-delete|put|batch-write|update|modify|remove|terminate|start|stop|reboot|attach|detach|associate|disassociate|register|deregister|tag|untag|copy|restore|reset|enable|disable|set|add|authorize|revoke|send|publish|cancel|abort|complete|import|upload|allocate|release|purge|replace|rotate|run)-/.test(op)) return change(`AWS の中のものを変える（${C(op)}）`);
+    return null;
+  }
+
   // 1 つのコマンドだけの判定。中で動くコマンドで決まるものは null を返す
   /** @param {FoundCommand} cmd @returns {EffectResult | null} */
   function of(cmd) {
@@ -905,7 +945,10 @@ return sedEffect(code);
     if (info.prefix) return PASS;
     if (!info.name) return maybe('コマンドの名前が変数で決まる');
     const spec = info.sub || info.spec;
+    if (!spec && /^!(?:!|-?\d|[\w?])/.test(info.nameWord.text)) return maybe('前に打ったコマンドによる');
     if (!spec) return maybe(`${C(info.nameWord.text)} は辞書にないので、分からない`);
+    const aws = awsVerb(info);
+    if (aws) return aws;
     if (info.unknownSub) return maybe(`${C(info.unknownSub.text)} は辞書にないので、分からない`);
     // 使い方や版を表示するだけのとき
     if (info.items.some((i) => i.type === 'unknown' && /^--(?:help|version)$/.test(i.name))) return READ;
@@ -975,5 +1018,5 @@ return sedEffect(code);
     return { level, what: what[level] || [], also: level === 'change' ? what.maybe : [] };
   }
 
-  root.CommandEffect = { sqlParts, of, ofCommand, side, redirs: redirEffect, summary, RULES };
+  root.CommandEffect = { awsOp, sqlParts, of, ofCommand, side, redirs: redirEffect, summary, RULES };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const { esc, rich, h, touch, toast, copy, LEVELS, effectBadge, tokenKinds } = window.Dom;
+  const { esc, rich, h, touch, toast, copy, LEVELS, effectBadge, tokenKinds, badMarks } = window.Dom;
   const Flow = window.ScriptFlow;
   const EXAMPLES = window.ScriptExamples;
   /** @type {(id: string) => any} */
@@ -53,16 +53,16 @@
   function paint(file, model) {
     const { text } = file;
     const kind = model ? tokenKinds(model.now, text.length) : null;
-    const errs = model ? model.now.errors.filter((e) => !e.incomplete) : [];
+    const marks = badMarks(model ? model.now.errors : [], text.length);
     let at = 0;
     const out = [];
     for (const line of text.split('\n')) {
       let html = '';
       for (let i = at; i < at + line.length;) {
         const key = kind ? kind[i] : '';
-        const bad = errs.some((e) => i >= e.start && i < Math.max(e.end, e.start + 1));
+        const bad = marks[i];
         let j = i + 1;
-        while (j < at + line.length && (kind ? kind[j] : '') === key && errs.some((e) => j >= e.start && j < Math.max(e.end, e.start + 1)) === bad) j++;
+        while (j < at + line.length && (kind ? kind[j] : '') === key && marks[j] === bad) j++;
         const t = esc(text.slice(i, j));
         const cls = `${key ? `tok-${key}` : ''}${bad ? ' err' : ''}`.trim();
         html += cls ? `<span class="${cls}">${t}</span>` : t;
@@ -151,7 +151,14 @@
   }
   function refresh() {
     const t = performance.now();
-    project = Flow.build(files.map((f) => ({ name: f.name, text: f.text })));
+    try {
+      project = Flow.build(files.map((f) => ({ name: f.name, text: f.text })));
+    } catch (e) {
+      // 思わぬ誤りが起きたときも、画面が前の図のまま止まらないようにする
+      console.error(e);
+      project = Flow.build(files.map((f) => ({ name: f.name, text: '' })));
+      for (const m of project.files) m.now.errors.push({ message: 'このツールの不具合で、図を出せませんでした。書き方を少し変えると、出せることがあります', start: 0, end: 0, incomplete: false });
+    }
     chosen = null;
     renderFiles();
     files.forEach((f, k) => paint(f, project.files[k]));

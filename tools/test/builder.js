@@ -161,6 +161,9 @@ const CASES = [
   ['ls a', 'ls', arg(0, '"$HOME"/*.log'), 'ls "$HOME"/*.log'],
   ['ls a', 'ls', arg(0, '${D}/a b/*.txt'), 'ls "${D}/a b/"*.txt'],
   ['ls', 'ls', (c, e) => B.addRedirect(e.src, c, '>', '*.log'), "ls > '*.log'"],
+  // $( ) の中の " はそのまま、端末で置き換わる ! は引用符から出す
+  ['echo a', 'echo', arg(0, '$(dirname "$0")/a'), 'echo "$(dirname "$0")/a"'],
+  ['echo a', 'echo', arg(0, '$x!y'), `echo "$x"'!'"y"`],
   // -o があるときは、全体に付くように囲む
   ['find . -name a -o -print', 'find', add('-type', 'f'), 'find . -type f \\( -name a -o -print \\)'],
   ['find . -name a -o -name b', 'find', add('-delete'), 'find . \\( -name a -o -name b \\) -delete'],
@@ -169,6 +172,10 @@ const CASES = [
 for (const [src, name, f, want] of CASES) {
   const got = act(src, name, f);
   if (got !== want) fail('書き換え', src, got, want);
+}
+for (const [src, name, want] of [['if grep -q a b; then rm c; fi', 'grep', true], ['if grep -q a b; then rm c; fi', 'rm', false], ['while read x; do ls; done', 'read', true], ['for i in a; do ls; done', 'ls', false], ['if a; then b; elif ls; then c; fi', 'ls', true]]) {
+  const e = explain(src);
+  if (B.inCondition(e.asts, e.commands.find((c) => c.info.name === name)) !== want) fail('条件の中か', src, name);
 }
 console.log(`決まった書き換え: ${CASES.length} 件`);
 console.log(bad ? `${bad} 件が違う` : 'すべて合っている');

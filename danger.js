@@ -20,10 +20,24 @@
   /** @param {{ asts: ShellScript[], src: string, cron: any, commands: FoundCommand[], infoOf: (node: any) => CommandInfo, script?: boolean, aliases?: Map<string, string> }} input @returns {Warning[]} */
   function check({ asts, src, cron, commands, infoOf, script = false, aliases }) {
     const out = [];
+    /** @type {Set<string>} */
+    const seen = new Set();
     const add = (level, node, message) => {
       const text = markOptions(message);
       // 同じ注意は 1 回だけ出す。スクリプトの図では場所ごとに出す
-      if (!out.some((w) => w.text === text && (!script || w.start === node.start))) out.push({ level, text, start: node.start, end: node.end, detached: Boolean(node.detached) });
+      const key = script ? `${node.start} ${text}` : text;
+      if (seen.has(key)) return;
+      seen.add(key);
+      out.push({ level, text, start: node.start, end: node.end, detached: Boolean(node.detached) });
+    };
+    // 丸ごと $(curl …) や <(curl …) の値か。パイプでほかのコマンドに通したものは除く
+    /** @param {ShellWord} w */
+    const fetched = (w) => {
+      const parts = w.parts.length === 1 && w.parts[0].type === 'double' ? w.parts[0].parts : w.parts;
+      const p = /** @type {any} */ (parts.length === 1 && parts[0]);
+      if (!p || !(p.type === 'command' || (p.type === 'procsub' && p.dir === '<')) || !p.body || p.body.items.length !== 1) return false;
+      const { cmds } = p.body.items[0].node;
+      return Boolean(cmds) && cmds.length === 1 && cmds[0].type === 'simple' && /^(?:curl|wget)$/.test(infoOf(cmds[0]).name || '');
     };
 
     for (const c of commands) {
@@ -34,6 +48,8 @@
       const words = info.operands.map((o) => o.word);
       const sub = info.path.map((s) => s.name).join(' ');
       const name = info.name;
+      // 辞書ではサブコマンドを引数として書いているコマンドの、はじめの引数
+      const verb = words[0] ? words[0].value : '';
       // 使い方や版を表示するだけのときは、何も起きない
       if (info.items.some((i) => i.type === 'unknown' && /^--(?:help|version)$/.test(i.name))) continue;
       const viaXargs = c.parent && c.parent.info.name === 'xargs';
@@ -55,6 +71,10 @@
           else add('caution', at, '消したファイルはごみ箱に入らず、元に戻せません');
         }
       }
+
+      // time は bash の機能なので、-o などは使えない
+      if (node.pipeline && node.pipeline.timed && !node.pipeIndex && info.nameWord && /^-[a-zA-Z-]/.test(info.nameWord.value)) add('pitfall', info.nameWord, `time は bash の機能なので、${C(info.nameWord.text)} はオプションではなく、コマンドの名前として読まれます。${C('/usr/bin/time')} と書くと、${C('-o')} や ${C('-v')} などが使えます`);
+      if (name === 'less' && has('-o', '-O') && info.operands.length) add('pitfall', at, `${C('-o')} はパイプで受け取ったときだけ働きます。ファイルを見るときは、何も書き込まれません`);
 
       // ls --all=x のように、値を取らないオプションに値を付けたもの
       for (const o of info.opts) if (o.extraValue !== undefined) add('pitfall', { start: o.start, end: o.word.end }, `${C(o.name)} は値を取らないオプションです。${C(`=${o.extraValue}`)} を付けると、エラーになることがあります`);
@@ -112,6 +132,8 @@
         if (t) add('danger', t, `${C(t.word.text)} の中身すべての${name === 'chmod' ? '権限' : '所有者'}が変わ${/^\/(?:home|opt|srv)\b/.test(t.word.value) ? 'ります' : 'り、マシンが動かなくなることがあります'}。元の状態には、簡単には戻せません`);
       }
       if (name === 'chmod') {
+        const s = info.operands.find((o) => o.role && o.role.name === '権限');
+        if (s && (/^0?[4-7][0-7]{3}$/.test(s.word.value) || /(?:^|,)(?:[ugoa]*[ua][ugoa]*|)[+=][rwxXt]*s/.test(s.word.value))) add('caution', s, `setuid を付けると、だれが動かしても、所有者の権限で動きます。所有者が root のプログラムに付けると、だれでも管理者の権限で動かせます`);
         const m = info.operands.find((o) => o.role && o.role.name === '権限');
         if (m && /^0?[0-7]?777$|^(?:a|ugo)?[+=]rwx$/.test(m.word.value)) add('caution', m, '誰でも書き換えられるようになります。必要な人だけに権限を付けるほうが安全です');
       }
@@ -213,6 +235,13 @@
       if (name === 'systemctl' && /^(?:stop|disable|mask)$/.test(sub) && words.some((w) => /^(?:sshd?|network|NetworkManager|systemd-networkd|firewalld)(?:\.service)?$/.test(w.value))) add('danger', at, '離れた所からつないでいると、つながらなくなることがあります');
       if ((name === 'iptables' || name === 'ip6tables') && (has('-F') || has('-P'))) add('danger', at, '離れた所からつないでいると、つながらなくなることがあります');
       if (name === 'rsync' && info.opts.some((o) => /^--delete/.test(o.name)) && !has('-n')) add('caution', at, 'コピー元にないファイルはコピー先から消えます。先に -n を付けて、何が消えるか確かめてください');
+      if (name === 'rclone' && !has('-n')) {
+        if (verb === 'sync') add('danger', at, 'コピー元にないファイルはコピー先から消えます。先に --dry-run を付けて、何が消えるか確かめてください');
+        if (verb === 'purge' || verb === 'delete') add('danger', at, '中のファイルがすべて消えます。先に --dry-run を付けて、何が消えるか確かめてください');
+      }
+      if (name === 'restic' && verb === 'forget' && has('--prune') && !has('-n')) add('caution', at, '選ばれなかったバックアップが消えます。先に --dry-run を付けて、何が消えるか確かめてください');
+      if (name === 'vagrant' && verb === 'destroy') add('danger', at, '仮想のマシンが中のデータごと消えます');
+      if (name === 'ufw' && verb === 'enable' && !has('--dry-run')) add('caution', at, `ssh でつないでいるなら、先に ${C('ufw allow ssh')} で通しておいてください。つながらなくなることがあります`);
       if (name === 'zip' && has('-m')) add('caution', at, 'まとめたあとで、元のファイルを消します');
       if (name === 'curl' && has('-k')) add('caution', at, 'サーバーの証明書を確かめないので、相手が偽物でも気づけません');
       if (name === 'wget' && has('--no-check-certificate')) add('caution', at, 'サーバーの証明書を確かめないので、相手が偽物でも気づけません');
@@ -242,6 +271,10 @@
       // grep x a | tee a のように、読んでいる途中のファイルに書き込むもの
       if (name === 'tee' && !has('-a')) for (const w of words) if (!w.dynamic && (c.group || []).some((x) => x !== c && x.node !== node && (x.info.operands.some((o) => o.word.value === w.value) || x.node.redirs.some((q) => q.op === '<' && q.target && q.target.value === w.value)) && !/^(?:echo|printf)$/.test(x.info.name))) add('danger', w, `読み終わる前に ${C(w.text)} の中身が空になることがあります。別の名前に書き出してから、置き換えてください`);
       // [ a > b ] は、b というファイルを作ってしまう
+      // [ の終わりの ] がないもの。$@ などで渡しているなら、分からない
+      const tail = node.words[node.words.length - 1];
+      if (name === 'test' && tail.text === ']') add('pitfall', tail, `${C(']')} は、${C('[')} で始めたときだけ書きます。${C('test')} のときは要りません`);
+      if (name === '[' && tail.text !== ']' && (!tail.dynamic || /\]$/.test(tail.text))) add('pitfall', at, `${C('[')} に対応する ${C(']')} がないので、エラーになります。終わりに、空白を空けて ${C(']')} を書いてください`);
       if (name === '[' || name === 'test') for (const r of node.redirs) if (/^[<>]$/.test(r.op) && r.fd === null && (name === '[' ? r.start < node.words[node.words.length - 1].start : node.words.length === 2)) add('pitfall', r, `${C('[ ]')} の中の ${C(r.op)} は、比べる記号ではなく、${r.op === '>' ? 'ファイルへの書き込み' : 'ファイルの読み込み'}になります。数なら ${r.op === '>' ? '-gt' : '-lt'}、文字なら ${C(`\\${r.op}`)} と書いてください`);
       // [ -n $a ] は、a が空のとき、-n という文字があるかを調べる形になる
       if (name === '[' || name === 'test') for (let k = 0; k + 1 < node.words.length; k++) if (node.words[k].value === '-n' && /^\$(?:\w+|\{\w+\})$/.test(node.words[k + 1].text)) add('pitfall', node.words[k + 1], `引用符がないので、${C(node.words[k + 1].text)} が空でも「空ではない」になります。${C(`"${node.words[k + 1].text}"`)} と書いてください`);
@@ -270,15 +303,29 @@
         if (r.target.value !== '/dev/null' && !r.target.dynamic && same.some((x) => x.info.operands.some((o) => o.word.value === r.target.value) || x.node.redirs.some((q) => q.op === '<' && q.target && q.target.value === r.target.value)) && !/^(?:echo|printf)$/.test(name)) add('danger', r, `読む前に ${C(r.target.text)} の中身が空になります。別の名前に書き出してから、置き換えてください`);
       }
       // > out 2> out のように、同じファイルを 2 回開くもの
-      const outs = node.redirs.filter((r) => (r.op === '>' || r.op === '>|') && r.target && !/^\/dev\//.test(r.target.value));
-      const twice = outs.find((r) => r.fd === 2 && outs.some((q) => q !== r && (q.fd === null || q.fd === 1) && q.target.text === r.target.text));
-      if (twice) add('pitfall', twice, `出力とエラーが、同じファイルを別々に開くので、書いたものが重なって消えることがあります。${C(`> ${twice.target.text} 2>&1`)} と書いてください`);
+      const outs = node.redirs.filter((r) => /^>[>|]?$/.test(r.op) && r.target && !/^\/dev\//.test(r.target.value));
+      const twice = outs.find((r) => r.fd === 2 && outs.some((q) => q !== r && (q.fd === null || q.fd === 1) && q.target.text === r.target.text && !(q.op === '>>' && r.op === '>>')));
+      if (twice) add('pitfall', twice, `出力とエラーが、同じファイルを別々に開くので、書いたものが重なって消えることがあります。${C(`${outs.every((q) => q.op !== '>>') ? '>' : '>>'} ${twice.target.text} 2>&1`)} と書いてください`);
       // 2>&1 の順番
       const both = node.redirs.findIndex((r) => r.op === '>&' && r.fd === 2 && r.target && r.target.value === '1');
       const file = node.redirs.findIndex((r) => /^>>?$/.test(r.op) && (r.fd === null || r.fd === 1));
       if (both >= 0 && file > both) add('pitfall', node.redirs[both], `順番が逆なので、エラーはファイルに入りません。${C('> ファイル 2>&1')} の順に書いてください`);
 
-      if (/^\\?(?:sh|bash|zsh|dash|ksh)$/.test(name || '') && !words.length && !has('-c')) {
+      // find -name a -o -name b -delete のように、-o の後ろの条件にだけ、することが付くもの
+      if (name === 'find') {
+        const items = info.items.filter((/** @type {any} */ i) => i.type === 'findsym' || i.type === 'opt');
+        const act = (/** @type {any} */ i) => /^-(?:exec|execdir|ok|okdir|delete|ls|print0?|printf|fprint0?|fprintf|fls|prune|quit)$/.test(i.key || '');
+        const last = items.map((/** @type {any} */ i) => /^-or?$/.test(i.key || '')).lastIndexOf(true);
+        if (last > 0 && !items.some((/** @type {any} */ i) => i.type === 'findsym' && /[()]/.test(i.word.value)) && !items.slice(0, last).some(act)) {
+          const hit = items.slice(last).find(act);
+          if (hit) add('pitfall', hit, `${C(hit.word.text)} は、-o の後ろの条件に合うものだけにします。前の条件に合うものにもするなら、条件のまとまりを ${C('\\( … \\)')} で囲んでください`);
+        }
+      }
+      // bash <(curl …)、bash -c "$(curl …)"、eval "$(curl …)" のように、取ってきたものを、そのまま動かすもの
+      const run = /^(?:sh|bash|zsh|dash|ksh)$/.test(name || '') ? (has('-c') ? info.opts.filter((o) => o.key === '-c').map((o) => o.valueWord) : words.slice(0, 1)) : /^(?:eval|source|\.)$/.test(name || '') ? words.slice(0, 1) : [];
+      const got = run.find((w) => w && fetched(w));
+      if (got) add('danger', got, 'ダウンロードしたものを中身を見ないでそのまま実行します。先にファイルに保存して、中身を確かめてください');
+      if (/^\\?(?:sh|bash|zsh|dash|ksh|python[23]?|perl|ruby|node|php)$/.test(name || '') && (!words.length || words[0].value === '-' || (has('-s') && !/^(?:p|r|n)/.test(name || ''))) && !has('-c', '-e', '-E', '-m', '-n', '-p')) {
         const from = c.pipedFrom;
         if (from && /^(?:curl|wget)$/.test(from)) add('danger', at, 'ダウンロードしたものを中身を見ないでそのまま実行します。先にファイルに保存して、中身を確かめてください');
       }

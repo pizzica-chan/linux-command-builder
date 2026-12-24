@@ -71,6 +71,8 @@
     say: (x) => {
       const where = x.args.length ? `${x.join(x.args)} の` : '今いるディレクトリの';
       const what = x.has('-d') ? (x.args.length ? '情報' : 'ディレクトリそのものの情報') : `一覧${x.has('-R') ? '（中のディレクトリもたどる）' : ''}`;
+      // ls -d */ はディレクトリの名前だけを見るときの決まった書き方
+      if (x.has('-d') && x.args.length === 1 && x.rawArg(0) === '*/' && !x.has('-l') && x.name !== 'll') return '今いるディレクトリの中の、ディレクトリの名前だけを表示する';
       const extra = [];
       if (x.has('-i')) extra.push('inode の番号も付けて');
       if (x.has('-a', '-A')) extra.push('隠しファイルも含めて');
@@ -136,7 +138,7 @@
   });
 
   add('mv', {
-   also: '-n -u',
+   also: '-n -u -i',
     cat: 'file',
     sum: 'ファイルやディレクトリを移動する。名前も変えられる',
     args: (x) => (x.has('-t') ? '移動元:path+' : '移動元:path+ 移動先:path'),
@@ -156,10 +158,11 @@
     --no-copy | 別のファイルシステムなら、写して移すことをせずにエラーにする
     --debug | どう移したかを、詳しく表示する
     `,
-    say: (x) => (x.pair ? `${x.pair[0]} を ${x.pair[1]} へ移動する（移動先が今ないなら、その名前に変える）` : `${x.join(x.role('移動元')) || 'ファイル'} を ${x.val('-t') || x.role('移動先')[0] || '指定した場所'} へ移動する（移動先が今ないなら、その名前に変える）`),
+    say: (x) => (x.pair ? `${x.pair[0]} を ${x.pair[1]} へ移動する（移動先が今ないなら、その名前に変える）` : `${x.join(x.role('移動元')) || 'ファイル'} を ${x.val('-t') || x.role('移動先')[0] || '指定した場所'} へ移動する${x.has('-t') || x.args.length > 2 || /\/$|^\.{1,2}$/.test(x.rawArg(1) || '') || /[*?]/.test(x.rawArg(0) || '') ? '' : '（移動先が今ないなら、その名前に変える）'}`),
   });
 
   add('rm', {
+    also: '-i -I',
     cat: 'file',
     sum: 'ファイルを消す（ごみ箱には入らない）',
     args: '消すもの:path*',
@@ -224,7 +227,7 @@
     -P --physical | 元がシンボリックリンクでも、リンクそのものへのハードリンクを作る
     -d -F --directory | 管理者のとき、ディレクトリへのハードリンクを試す（ふつうは失敗する）
     `,
-    say: (x) => `${x.role('リンク先')[0] || 'ファイル'} を指す${x.has('-s') ? 'シンボリックリンク' : 'ハードリンク（同じ中身を指す別の名前）'}を${x.role('作るリンク')[0] ? `${x.role('作るリンク')[0]} に` : '今いるディレクトリに同じ名前で'}作る`,
+    say: (x) => { const many = !x.has('-t') && x.args.length > 2; const to = x.has('-t') ? x.join(x.args) : many ? x.join(x.args.slice(0, -1)) : x.role('リンク先')[0]; return `${to || 'ファイル'} を指す${x.has('-s') ? 'シンボリックリンク' : 'ハードリンク（同じ中身を指す別の名前）'}を${x.has('-t') ? ` ${x.val('-t')} の中に` : many ? ` ${x.arg(x.args.length - 1)} の中に` : x.role('作るリンク')[0] ? `${x.role('作るリンク')[0]} に` : '今いるディレクトリに同じ名前で'}作る`; },
   });
 
   add('touch', {
@@ -645,6 +648,7 @@
   });
 
   add('locate plocate', {
+    given: ['あらかじめ作ってある一覧から、名前に {*} を含むファイルを探す'],
     cat: 'find',
     sum: 'あらかじめ作ってある一覧から、名前にその文字を含むファイルを探す',
     args: 'パターン:pattern+',
@@ -885,9 +889,9 @@
     return un ? `${what} を展開して、元のファイルに戻す${x.has('-k') || keeps && !x.has('--rm') ? '（圧縮したファイルも残す）' : '（圧縮したファイルは残らない）'}` : `${what} を ${tool} で圧縮して、名前の最後に ${ext} を付けたファイルにする${keep}`;
   };
   root.CommandDict.zipSay = zipSay;
-  add('gzip', { also: '-r -k', cat: 'archive', sum: 'ファイルを gzip（.gz）で圧縮する', args: 'ファイル:path*', opts: GZ, say: zipSay('.gz', 'gzip') });
+  add('gzip', { also: '-r', cat: 'archive', sum: 'ファイルを gzip（.gz）で圧縮する', args: 'ファイル:path*', opts: GZ, say: zipSay('.gz', 'gzip') });
   add('gunzip', { cat: 'archive', sum: 'gzip（.gz）で圧縮したファイルを元に戻す', args: 'ファイル:path*', opts: GZ, man: 'gzip', say: zipSay('.gz', 'gzip', true) });
-  add('zcat', { cat: 'view', sum: 'gzip（.gz）で圧縮したファイルの中身を、展開して表示する', args: 'ファイル:path*', opts: '-f --force | 圧縮していないファイルもそのまま表示する', man: 'gzip' });
+  add('zcat', { cat: 'view', sum: 'gzip（.gz）で圧縮したファイルの中身を、展開して表示する', args: 'ファイル:path*', given: ['gzip で圧縮した {*} の中身を、展開して表示する'], opts: '-f --force | 圧縮していないファイルもそのまま表示する', man: 'gzip' });
 
   add('bzip2', {
     cat: 'archive',

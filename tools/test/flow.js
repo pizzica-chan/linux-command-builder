@@ -191,7 +191,7 @@ one("sort -t, -k3,3nr -k1,1 a", "a の行を、3 列目の数の大きい順、�
 one("cp -n a b", "a を b へコピーする（同じ名前のファイルがあれば、上書きしない）");
 one("kubectl -n prod get pods", "Kubernetes の pods を一覧で表示する（名前空間 prod を対象にする）");
 one("zstd -d a.zst", "a.zst を展開して、元のファイルに戻す（圧縮したファイルも残す）");
-one("history -c", "一覧をすべて消す");
+one("history -c", "打ったコマンドの履歴をすべて消す");
 one("ssh-add -D", "すべての鍵を登録から外す");
 one("uname -m", "CPU の種類を表示する");
 one("git revert -n a", "コミット a の変更を打ち消す（コミットはしない）");

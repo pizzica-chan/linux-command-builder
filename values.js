@@ -59,8 +59,9 @@
       const who = m[1] ? (m[1].includes('a') || new Set(m[1]).size === 3 ? '全員' : [...new Set(m[1])].map((c) => WHO[c]).join('と')) : '全員（umask で外す権限を除く）';
       for (const a of m[2].match(/[-+=][^-+=]*/g)) {
         const p = a.slice(1);
-        const perm = /^[ugo]$/.test(p) ? `${WHO[p]}と同じ権限` : p ? [...p].map((c) => PERM[c]).join('と') : 'すべての権限';
-        if (a[0] === '+') out.push(`${who}に${perm}を加える`);
+        const perm = /^[ugo]$/.test(p) ? `${WHO[p]}と同じ権限` : p ? [...p].map((c) => (c === 's' && /^[ug]$/.test(m[1]) ? { u: 'setuid（所有者として実行される）', g: 'setgid（グループとして実行される）' }[m[1]] : PERM[c])).join('と') : 'すべての権限';
+        if (p === 's' && /^[ug]$/.test(m[1]) && a[0] !== '=') out.push(`${perm}を${a[0] === '+' ? '付ける' : '外す'}`);
+        else if (a[0] === '+') out.push(`${who}に${perm}を加える`);
         else if (a[0] === '-') out.push(`${who}から${perm}を外す`);
         else out.push(p ? `${who}の権限を${perm}だけにする` : `${who}の権限をなくす`);
       }
@@ -365,6 +366,9 @@
     if (any.length > 1) { const parts = any.map(awkCond); return parts.every(Boolean) ? parts.join('か、') : null; }
     const all = splitOut(s, '&&');
     if (all.length > 1) { const parts = all.map(awkCond); return parts.every(Boolean) ? parts.join('のうち、').replace(/行のうち、/g, '行のうち、') : null; }
+    // /始め/,/終わり/ のような範囲
+    const span = splitOut(s, ',');
+    if (span.length === 2) { const [a, b] = span.map(awkCond); return a && b ? `${a}から、${b}まで` : null; }
     if (s === 'NF') return '空でない行';
     if (/^NR\s*==\s*FNR$/.test(s)) return '1 つ目のファイルの行';
     if ((m = /^NR\s*%\s*(\d+)\s*==\s*(\d+)$/.exec(s))) return m[1] === '2' ? (m[2] === '0' ? '偶数の番号の行' : '奇数の番号の行') : `番号を ${m[1]} で割った余りが ${m[2]} の行`;
@@ -479,7 +483,8 @@
       const act = body === null ? '行全体を表示する' : awkBody(body);
       if (!act) return null;
       if (cond === 'BEGIN') out.push(`読む前に、${act}`);
-      else if (cond === 'END') out.push(`すべて読み終えたら、${act}`);
+      // 読み終えたあとの行の番号は、読んだ行の数になる
+      else if (cond === 'END') out.push(`すべて読み終えたら、${act.replace(/行の番号/g, '行の数')}`);
       else if (!cond) out.push(`各行で、${act}`);
       else if (/^\d+$/.test(cond)) out.push(Number(cond) ? `すべての行で、${act}` : `どの行でも何もしない`);
       else { const c = awkCond(cond); if (!c) return null; out.push(`${c}で、${act}`); }

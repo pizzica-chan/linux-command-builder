@@ -102,5 +102,13 @@
     return kind;
   }
 
-  window.Dom = { esc, rich, h, touch, toast, copy, EFFECTS, LEVELS, effectBadge, tokenKinds };
+  // 誤りのある文字に付ける印。誤りの多い入力でも、1 文字ごとに誤りの一覧を調べ直さずに済む
+  /** @param {{ start: number, end: number, incomplete?: boolean }[]} errors @param {number} n @returns {boolean[]} */
+  function badMarks(errors, n) {
+    const bad = new Array(n).fill(false);
+    for (const e of errors) if (!e.incomplete) for (let i = Math.max(0, e.start); i < Math.max(e.end, e.start + 1) && i < n; i++) bad[i] = true;
+    return bad;
+  }
+
+  window.Dom = { esc, rich, h, touch, toast, copy, EFFECTS, LEVELS, effectBadge, tokenKinds, badMarks };
 })();
