@@ -440,8 +440,8 @@
 
   /** @param {FlowFile} model @param {FlowFunc} f */
   function funcEl(model, f) {
-    const callers = project.files.flatMap((m) => m.calls.filter((c) => c.type === 'func' && c.name === f.name && c.to === model.index));
-    const level = project.level({ type: 'func', name: f.name, to: model.index });
+    const callers = project.files.flatMap((m) => m.calls.filter((c) => c.type === 'func' && c.name === f.name && c.to === model.index && Flow.funcsOf(project, c).includes(f)));
+    const level = Flow.funcLevel(project, f);
     const el = h('details', { class: 'func' }, h('summary', {}, h('b', { text: `関数 ${f.name}` }), level === 'change' || level === 'maybe' ? effectBadge(level) : null,
       h('small', { text: callers.length ? `${callers.length} か所から呼んでいる` : project.files.length > 1 ? '貼り付けたスクリプトの中では呼ばれていない' : 'この中では呼ばれていない' })), memoEl(f.memo), paramsEl(f.params));
     el.fill = () => { if (!el.querySelector('.flow, .skip')) { counts = new Map(); el.append(flowEl(f.blocks, model, [f])); } };

@@ -267,6 +267,8 @@ interface Window {
     build(files: { name: string; text: string }[]): FlowProject;
     baseName(path: string): string;
     funcOf(project: FlowProject, call: ScriptCall): FlowFunc | null;
+    funcsOf(project: FlowProject, call: Partial<ScriptCall>): FlowFunc[];
+    funcLevel(project: FlowProject, f: FlowFunc): EffectLevel | null;
     eachBlock(blocks: FlowBlock[], fn: (block: FlowBlock) => void): void;
     treeOf(project: FlowProject): FlowTree[];
     changesOf(model: FlowFile, project: FlowProject): { block: FlowBlock; within: string; what: string[] }[];

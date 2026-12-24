@@ -755,6 +755,10 @@
     return level;
   }
 
+  // 1 つの関数の定義の中で、変更が起きるか
+  /** @param {FlowProject} project @param {FlowFunc} f */
+  const funcLevel = (project, f) => blocksLevel(project, f.blocks, new Set());
+
   // 中の部品まで、書いた順に fn に渡す
   /** @param {FlowBlock[]} blocks @param {(block: FlowBlock) => void} fn */
   function eachBlock(blocks, fn) {
@@ -823,5 +827,5 @@
 
   const baseName = (path) => parts(path).pop() || path;
 
-  root.ScriptFlow = { build, passes, paramUse, paramName, baseName, funcOf, eachBlock, treeOf, changesOf, lineAt, resolve };
+  root.ScriptFlow = { build, passes, paramUse, paramName, baseName, funcOf, funcsOf, funcLevel, eachBlock, treeOf, changesOf, lineAt, resolve };
 })(typeof window !== 'undefined' ? window : globalThis);

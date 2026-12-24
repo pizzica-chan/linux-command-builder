@@ -93,6 +93,8 @@ let b = a.press('関数 hello の中身を見る');
 ok('その場で中身が開く', b.getAttribute('aria-expanded') === 'true' && /hi と表示する/.test(b.nextElementSibling.textContent));
 a.type(`${a.area().value}\necho end`);
 ok('書き足しても、開いたまま', a.all('.call-button')[0].getAttribute('aria-expanded') === 'true');
+a.type('f() { ls; }\nf\nf() { rm x; }\nf\nf\n');
+is('同じ名前の関数を 2 つ作ったとき', a.all('#script-funcs .func summary').map((x) => x.textContent), ['関数 f1 か所から呼んでいる', '関数 f変更あり2 か所から呼んでいる']);
 a.type('f() { f; }\nf\n');
 a.press('関数 f の中身を見る');
 ok('自分を呼ぶ関数でも止まらない', /呼び直します/.test(a.flow()));
