@@ -187,13 +187,13 @@ for (const t of ['if', 'if true; then', 'case $x in', 'case $x in a)', 'for', 'w
     return tip();
   };
   is('1 行目', press(x.area(), 3), ['コメント', 'このスクリプトを動かすシェルを決める行']);
-  is('変数の名前', press(x.area(), 0, 1), ['変数', '変数 H に値を入れる']);
+  is('変数の名前', press(x.area(), 0, 1), ['変数', 'H に値を入れる']);
   is('変数の値', press(x.area(), 3, 1), ['文字列', '変数 H に入れる値']);
   is('for の値', press(x.area(), 15, 3), ['文字列', '変数 h に、1 つずつ入れる値']);
   is('空の行', press(x.area(), 0, 2), null);
   const code = x.all('#script-flow .code').find((c) => /^scp/.test(c.textContent));
   is('図のコードのコマンド', press(code, 0), ['コマンド', x.w.CommandDict.get('scp').sum]);
-  is('図のコードの変数', press(code, 5), ['変数', '変数 H の値']);
+  is('図のコードの変数', press(code, 5), ['変数', 'H の値']);
   is('図の説明の中のコード', press(x.all('.loop-head code').find((c) => c.textContent === 'web2'), 0), ['文字列', '変数 h に、1 つずつ入れる値']);
   is('種類の表示で起きたエラー', x.errors, []);
 }

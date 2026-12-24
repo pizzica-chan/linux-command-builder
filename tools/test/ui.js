@@ -424,7 +424,7 @@ is('置換でない $( )', colored(a.d.body, '.edge'), []);
   x.type('for h in web1; do ssh "$h" ls -l; done');
   is('コマンド', await over(t, 19), ['コマンド', '別のマシンに安全につないで、操作する']);
   is('枠は、その語の幅', x.d.querySelector('.kind-marks i').getAttribute('style'), 'left:179px;top:-1px;width:32px;height:22px');
-  is('変数', await over(t, 24), ['変数', '変数 h の値']);
+  is('変数', await over(t, 24), ['変数', 'h の値']);
   is('文字列', await over(t, 10), ['文字列', '変数 h に、1 つずつ入れる値']);
   is('オプション', (await over(t, 31))[0], 'オプション');
   is('空白では消える', await over(t, 3), null);
@@ -437,7 +437,7 @@ is('置換でない $( )', colored(a.d.body, '.edge'), []);
   is('説明の中の web1', await over(code.find((c) => c.textContent === 'web1'), 0), ['文字列', '変数 h に、1 つずつ入れる値']);
   is('説明の中の h', (await over(code.find((c) => c.textContent === 'h'), 0))[0], '変数');
   const src = [...x.d.querySelectorAll('#tree .src')].find((c) => c.textContent === '"$h"');
-  is('「くわしく」のコード', await over(src, 1), ['変数', '変数 h の値']);
+  is('「くわしく」のコード', await over(src, 1), ['変数', 'h の値']);
   send(x.$('tab-command'), 'pointerleave', 0);
   is('外に出ると消える', tip(), null);
   // 指

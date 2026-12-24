@@ -302,6 +302,8 @@
       while (r && !(want.includes(r.kind) && r.start <= p.start && r.end >= p.end)) r = r.up;
       if (r) text = r.text;
     }
+    // 「変数: 変数 host の値」のように、同じ言葉を繰り返さない
+    if (text.startsWith(`${label} `)) text = text.slice(label.length + 1);
     return { start: p.start, end: p.end, label, color, text: [text, p.more].filter(Boolean).join('。') };
   }
 
