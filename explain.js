@@ -763,6 +763,7 @@
   // 「表示する。または、変える」のような文は、このコマンドがする側だけにする
   /** @param {CommandInfo} info @param {ShellSimple} node @param {string} [sum] */
   function sideText(info, node, sum = info.spec.sum) {
+    if (info.spec.name === 'bash') return info.operands.length || info.opts.some((o) => /^-[cs]$/.test(o.key)) || node.redirs.some((r) => /^</.test(r.op)) || node.pipeline && node.pipeIndex ? '新しいシェルで、スクリプトやコマンドを実行する' : '新しいシェルを動かす';
     const level = sum.includes('。または、') ? root.CommandEffect.of({ info, node, prev: null }) : null;
     return level ? root.CommandEffect.side(sum, level.level) : sum;
   }
@@ -990,7 +991,7 @@
     }
     for (const it of info.items) {
       switch (it.type) {
-        case 'sub': add(it, it.spec.sum, { kind: 'sub' }); break;
+        case 'sub': add(it, info.opts.some((o) => o.key === '--now') ? it.spec.sum.replace(/（今は(?:起動しない|止めない)）/, '') : it.spec.sum, { kind: 'sub' }); break;
         case 'unknownsub': add(it, 'このサブコマンドの説明はまだありません。書き間違いか、このツールが知らないものです', { kind: 'unknown' }); break;
         case 'opt': {
           const v = valueInfo(it);
@@ -1012,7 +1013,7 @@
           let note = '';
           let text = role ? role.name : '引数';
           if (it.reason) text = '引数';
-          else if (info.spec && info.spec.each && !it.word.dynamic) text = info.spec.each(it.word.value, C) || text;
+          else if (info.spec && info.spec.each && !it.word.dynamic) text = info.spec.each(it.word.value, C, info.operands.findIndex((/** @type {any} */ o) => o.word === it.word), info.operands.map((/** @type {any} */ o) => o.word.value)) || text;
           if (it.note) text = it.note;
           // cp a{,.bak} のように、1 つの語が 2 つの引数になるもの
           const two = /^(?:cp|mv|ln)$/.test(info.name) && info.operands.length === 1 ? bracePair(it.word) : null;

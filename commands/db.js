@@ -31,7 +31,7 @@
       * -B --batch | 列をタブで区切り、1 件を 1 行で表示する
       -t --table | 表の形で表示する
       -E --vertical | 1 列を 1 行にして、縦に並べて表示する
-      -s --silent | 表示を減らす
+      -s --silent | 表の枠を付けずに、タブで区切って表示する
       -r --raw | 改行やタブを \\n や \\t に変えずに表示する（-B や -s と一緒に使う）
       -f --force | SQL がエラーになっても続ける
       -q --quick | 結果をためずに、受け取った順に表示する
@@ -40,7 +40,7 @@
       -H --html | HTML で表示する
       -X --xml | XML で表示する
       -w --wait | つながらないとき、やめずに待ってやり直す
-      -v --verbose | 詳しい情報を表示する
+      -v --verbose | 実行する SQL も表示する
       -V --version | 版を表示する
     --auto-vertical-output | 結果が画面の幅に入らないときだけ、縦に並べて表示する
     --auto-rehash | テーブルや列の名前を、Tab で補えるようにする
@@ -119,7 +119,7 @@
       --hex-blob | バイナリの列を 16 進数で書き出す
       --compact | コメントなどを省いて、短く書き出す
       --tables | このあとの引数をテーブルの名前とみなす（-B を取り消す）
-      -v --verbose | 詳しい情報を表示する
+      -v --verbose | 書き出しているテーブルなど、途中でしていることも表示する
       -V --version | 版を表示する
     --add-drop-database | CREATE DATABASE の前に、DROP DATABASE を書く
     --add-drop-trigger | CREATE TRIGGER の前に、DROP TRIGGER を書く
@@ -273,11 +273,26 @@
     const said = text.replace(/\{(.)\}/g, (/** @type {string} */ _, /** @type {string} */ k) => (k === '*' ? x.join(rest) : k === '+' ? x.join(rest.slice(1)) : rest[+k - 1]));
     return !known && rest.length > need ? `${said}（付けた指定は ${x.join(rest.slice(need))}）` : said;
   };
+  // 命令のあとの引数が、キー、値などのどれかを、命令の文から決める
+  const redisRole = (/** @type {string} */ v, /** @type {any} */ C, /** @type {number} */ k, /** @type {string[]} */ all) => {
+    if (!k) return null;
+    const one = (all[0] || '').toLowerCase();
+    const two = `${one} ${(all[1] || '').toLowerCase()}`;
+    if (REDIS_SAY[two] && k === 1) return '命令の続き';
+    const text = REDIS_SAY[two] || (Object.prototype.hasOwnProperty.call(REDIS_SAY, one) ? REDIS_SAY[one] : '');
+    const n = k - (REDIS_SAY[two] ? 1 : 0);
+    if (one === 'info') return '表示する部分';
+    if (two === 'slowlog get') return '表示する件数';
+    const m = new RegExp(`([^ 。、（]*) ?\\{(?:${n}|\\*${n > 1 ? '|\\+' : ''})\\}`).exec(text);
+    if (!m) return one === 'set' ? (/^(?:ex|px)$/i.test(v) ? '消えるまでの時間を付ける指定' : /^(?:ex|px)$/i.test(all[k - 1]) ? '消えるまでの時間' : null) : null;
+    return /キー$/.test(m[1]) ? 'キー' : /チャンネル$/.test(m[1]) ? 'チャンネル' : /設定$/.test(m[1]) ? '設定の名前' : /項目/.test(m[1]) ? '項目' : '値';
+  };
   const redisLike = (NAME, OWN) => ({
     cat: 'db',
     style: 'posix',
     sum: `${NAME} につないで、${NAME} のコマンドを実行する`,
     args: `${NAME}のコマンド 引数*`,
+    each: redisRole,
     noman: true,
     opts: `
       * -h =ホスト | サーバー {v} につなぐ（指定しないと 127.0.0.1）
@@ -288,7 +303,7 @@
       * -c | クラスターモードにする（別のノードへの案内に従って、つなぎ直す）
       * --tls | TLS で暗号化してつなぐ
       * --scan | SCAN を使って、キーの一覧を表示する
-      * --pattern =パターン:pattern | --scan や --bigkeys のとき、{v} に合うキーだけを対象にする
+      * --pattern =パターン:pattern | --scan や --bigkeys のとき、{v} に合うキーだけに絞る
       * --bigkeys | 要素の数が多いキーを探す
       --memkeys | メモリを多く使っているキーを探す
       --hotkeys | よく使われているキーを探す（maxmemory-policy が LFU のときだけ使える）
@@ -315,7 +330,7 @@
       --key =ファイル:path | クライアント証明書の秘密鍵 {v} を使う
       --sni =ホスト | TLS で、サーバーの名前として {v} を伝える
       --insecure | サーバーの証明書を確かめない（偽のサーバーでも気づけない）
-      --verbose | 詳しい情報を表示する
+      --verbose | 書き出しているテーブルなど、途中でしていることも表示する
       --version | 版を表示する${OWN}
     `,
     extraOpts: { '--cluster': 'クラスターを管理する操作 {v} をする' },
@@ -350,7 +365,7 @@
       -f --force | 確認せずに進める
       -s --silent | つながらないとき、メッセージを出さずに終わる
       -w --wait [=回数:num] | つながらないとき、やめずに待ってやり直す（{v} 回まで）
-      -v --verbose | 詳しい情報を表示する
+      -v --verbose | 途中でしていることも表示する
       -V --version | 版を表示する`,
     say: (x) => (MYSQLADMIN[x.rawArg(0)] ? `${at(x)}MySQL の${MYSQLADMIN[x.rawArg(0)]}${x.args.length > 1 ? `（${x.join(x.args.slice(1))}）` : ''}` : null),
   });
@@ -364,8 +379,8 @@
       -w --no-password | パスワードを聞かない（要るときは失敗する）
       -W --password | つなぐ前に、いつもパスワードを聞く`;
   const PG_PICK = `
-      * -t --table =テーブル:pattern | テーブル {v} だけを対象にする
-      * -n --schema =スキーマ:pattern | スキーマ {v} だけを対象にする
+      * -t --table =テーブル:pattern | テーブル {v} だけに絞る
+      * -n --schema =スキーマ:pattern | スキーマ {v} だけに絞る
       * -s --schema-only | データは入れず、テーブルなどの定義だけにする
       * -a --data-only | 定義は入れず、データだけにする
       * -c --clean | 作る前に、今あるものを消す
@@ -377,7 +392,7 @@
       -j --jobs =数:num | 同時に {v} 個の処理で進める
       --disable-triggers | データを戻す間、トリガーを止める
       --role =ロール | つないだあと、ロール {v} に切り替える
-      -v --verbose | 詳しい情報を表示する
+      -v --verbose | 途中でしていることも表示する
       -V --version | 版を表示する`;
   const PG_FORMAT = '{c:pg_restore で戻す、圧縮した形;d:ディレクトリの形;t:tar の形式;p:SQL のテキストの形式}';
   /** @type {[RegExp, string][]} */
@@ -470,7 +485,7 @@
       -1 --single-transaction | 全体を 1 つのトランザクションで戻す（途中で失敗したら、すべて取り消す）
       -e --exit-on-error | エラーが出たら止まる
       -L --use-list =ファイル:path | {v} に書いた一覧のものだけをその順に戻す
-      -I --index =名前 | インデックス {v} だけを対象にする`,
+      -I --index =名前 | インデックス {v} だけに絞る`,
     say: (x) => {
       const src = x.arg(0) || '標準入力';
       if (x.has('-l')) return `${src} の中身の一覧を表示する（戻さない）`;
@@ -593,7 +608,7 @@
       --nodb | データベースにつながずに始める
       --norc | 自分用の設定ファイル（~/.mongoshrc.js）を読まない
       --shell | --eval などのあと、終わらずに入力を待つ
-      --verbose | 詳しい情報を表示する
+      --verbose | 途中でしていることも表示する
       --version | 版を表示する`,
     say: (x) => {
       const where = `${x.has('--host') ? `サーバー ${x.val('--host')} の ` : ''}MongoDB${x.arg(0) ? `（${x.arg(0)}）` : ''}`;
@@ -605,14 +620,14 @@
   });
   const MONGO_TOOL = `${MONGO_CONNECT(' -h')}
       * --uri =つなぐ先:url | {v} につなぐ（mongodb:// で始まる形）
-      * -d --db =データベース | データベース {v} を対象にする
-      * -c --collection =コレクション | コレクション {v} を対象にする
+      * -d --db =データベース | データベース {v} だけに絞る
+      * -c --collection =コレクション | コレクション {v} だけに絞る
       * --gzip | gzip の圧縮を使う
       * --archive [=ファイル:path] | 1 つのファイル {v} にまとめる
       -j --numParallelCollections =数:num | 同時に {v} 個のコレクションを進める
       --config =ファイル:path | パスワードなどを {v} から読む
-      --quiet | 表示を減らす
-      -v --verbose | 詳しい情報を表示する
+      --quiet | ログを表示しない
+      -v --verbose | 途中でしていることも表示する
       --version | 版を表示する`;
   add('mongodump', {
     cat: 'db',
@@ -651,7 +666,7 @@
 
   add('mysqlimport', { cat: 'db', sum: 'ファイルのデータを MySQL のテーブルに入れる（ファイルの名前がテーブルの名前になる）', args: 'データベース ファイル:path+', shortOptional: ['-p'], opts: `${MYSQL_CONNECT}\n* -L --local | つないでいる側のファイルを読む\n* --fields-terminated-by =文字 | 列を {v} で区切る\n* --ignore-lines =行数:num | 始めの {v} 行を飛ばす\n-D --delete | 入れる前に、テーブルを空にする\n-r --replace | 同じキーの行を置き換える\n-i --ignore | 同じキーの行を飛ばす\n-c --columns =列 | 列を {v} の順とする` });
   add('mysqlbinlog', { cat: 'db', sum: 'MySQL の変更の記録（バイナリログ）を、読める形で表示する', args: 'ファイル:path+', shortOptional: ['-p'], opts: '* --start-datetime =日時 | {v} からあとを表示する\n* --stop-datetime =日時 | {v} より前までを表示する\n* -v --verbose | 行の変更を SQL 形式で表示する\n* -d --database =データベース | データベース {v} のものだけを表示する\n-j --start-position =位置:num | 位置 {v} から表示する\n--stop-position =位置:num | 位置 {v} までを表示する\n--base64-output =形式 | 読めない形の部分の扱いを {v} にする（DECODE-ROWS など）\n-R --read-from-remote-server | サーバーから読む\n-r --result-file =ファイル:path | 結果を {v} に書き込む\n-h --host =ホスト | サーバー {v} につなぐ\n-u --user =ユーザー | ユーザー {v} としてつなぐ\n-p --password [=パスワード] | パスワード {v} でつなぐ' });
-  add('mysqlcheck', { say: (x) => { const t = x.has('-A') ? 'すべてのデータベースのテーブル' : x.args.length > 1 && !x.has('-B') ? `データベース ${x.arg(0)} のテーブル ${x.join(x.args.slice(1))}` : x.args.length ? `データベース ${x.join(x.args)} のテーブル` : 'MySQL のテーブル'; return x.has('-r') ? `${t}を直す` : x.has('-o') ? `${t}のすき間を詰める` : x.has('-a') ? `${t}の、速く探すための統計を取り直す` : `${t}が壊れていないかを調べる`; }, cat: 'db', sum: 'MySQL のテーブルを調べる。または、直す', args: 'データベース? テーブル*', shortOptional: ['-p'], opts: `${MYSQL_CONNECT}\n* -c --check | 壊れていないかを調べる（はじめからこの動き）\n* -a --analyze | 速く探すための統計を取り直す\n* -o --optimize | すき間を詰める\n* -r --repair | 直す\n* -A --all-databases | すべてのデータベースを対象にする\n-B --databases | 引数をすべてデータベースの名前とみなす` });
+  add('mysqlcheck', { say: (x) => { const t = x.has('-A') ? 'すべてのデータベースのテーブル' : x.args.length > 1 && !x.has('-B') ? `データベース ${x.arg(0)} のテーブル ${x.join(x.args.slice(1))}` : x.args.length ? `データベース ${x.join(x.args)} のテーブル` : 'MySQL のテーブル'; return x.has('-r') ? `${t}を直す` : x.has('-o') ? `${t}のすき間を詰める` : x.has('-a') ? `${t}の、速く探すための統計を取り直す` : `${t}が壊れていないかを調べる`; }, cat: 'db', sum: 'MySQL のテーブルを調べる。または、直す', args: 'データベース? テーブル*', shortOptional: ['-p'], opts: `${MYSQL_CONNECT}\n* -c --check | 壊れていないかを調べる（はじめからこの動き）\n* -a --analyze | 速く探すための統計を取り直す\n* -o --optimize | すき間を詰める\n* -r --repair | 直す\n* -A --all-databases | すべてのデータベースに対して行う\n-B --databases | 引数をすべてデータベースの名前とみなす` });
   add('redis-server', { cat: 'db', noman: true, sum: 'Redis のサーバーを動かす', args: '設定ファイル:path?', style: 'posix', opts: '* --port =ポート:num | ポート {v} で待ち受ける\n* --daemonize =値{yes:裏で動かす;no:裏で動かさない} | {v}\n--requirepass =パスワード | パスワードを {v} にする\n--maxmemory =大きさ | 使うメモリを {v} までにする\n-v --version | 版を表示する' });
   add('redis-benchmark', { cat: 'db', noman: true, sum: 'Redis の速さを測る（つないだサーバーにデータを書き込む）', args: 'コマンド*', style: 'posix', opts: '* -h =ホスト | サーバー {v} につなぐ\n* -p =ポート:num | ポート {v} につなぐ\n* -c =数:num | 同時に {v} 本つなぐ\n* -n =回数:num | 全部で {v} 回送る\n* -t =種類 | {v} だけを測る（set,get など）\n* -q | 結果だけを短く表示する\n-d =大きさ:num | 値の大きさを {v} バイトにする\n-a =パスワード | パスワード {v} でつなぐ\n-P =数:num | {v} 個ずつまとめて送る\n--csv | CSV 形式で表示する' });
   add('lsnrctl', { cat: 'db', noman: true, sum: 'Oracle Database の接続を受け付ける部分（リスナー）を、動かしたり、止めたり、状態を調べたりする', args: '操作? リスナー?', opts: '', say: (x) => { const k = { status: 'の状態を表示する', start: 'を動かす', stop: 'を止める', reload: 'に、止めずに設定を読み直させる', services: 'が受け付けているサービスを表示する', version: 'の版を表示する' }[String(x.rawArg(0) || '').toLowerCase()]; return k ? `Oracle Database のリスナー${x.arg(1) ? ` ${x.arg(1)} ` : ''}${k}` : null; } });

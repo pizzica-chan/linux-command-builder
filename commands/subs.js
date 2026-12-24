@@ -61,7 +61,7 @@
 
   // ---------- kubectl ----------
 
-  const FILES = '* -f --filename =ファイル:path | {v} に書いたものを対象にする\n-R --recursive | ディレクトリの中もすべて読む\n-k --kustomize =場所:path | {v} の kustomization.yaml を使う';
+  const FILES = '* -f --filename =ファイル:path | {v} に書いたものに対して行う\n-R --recursive | ディレクトリの中もすべて読む\n-k --kustomize =場所:path | {v} の kustomization.yaml を使う';
   const DRY = '* --dry-run [=方法] | 実際には変えずに、どうなるかだけを調べる';
   const kubeDry = (/** @type {string} */ what) => (/** @type {any} */ x) => (x.has('--dry-run') && x.raw('--dry-run') !== 'none' ? 'read' : `change:${what}`);
   addSubs('kubectl', {
@@ -95,7 +95,7 @@
 
   const TF = '-no-color | 色を付けない';
   addSubs('terraform', {
-    refresh: { style: 'long', sum: '記録（state）を、今の実際の状態に合わせる（今は apply -refresh-only を使う）', args: '', opts: `* -target =リソース | {v} だけを対象にする\n* -var =名前=値 | 変数 {v} を渡す\n* -var-file =ファイル:path | 変数を {v} から読む\n${TF}`, does: 'change:Terraform の記録を書き換える' },
+    refresh: { style: 'long', sum: '記録（state）を、今の実際の状態に合わせる（今は apply -refresh-only を使う）', args: '', opts: `* -target =リソース | {v} だけに絞る\n* -var =名前=値 | 変数 {v} を渡す\n* -var-file =ファイル:path | 変数を {v} から読む\n${TF}`, does: 'change:Terraform の記録を書き換える' },
     console: { style: 'long', sum: '式を打つと、結果を表示する画面を開く', args: '', opts: '* -var =名前=値 | 変数 {v} を渡す\n-var-file =ファイル:path | 変数を {v} から読む', does: 'read' },
     graph: { style: 'long', sum: '設定に書いたもののつながりを、図にするための形式（DOT）で表示する', args: '', opts: '-type =種類 | {v} の図にする', does: 'read' },
     get: { style: 'long', sum: '設定で使っているモジュール（部品）を取ってくる', args: '', opts: '* -update | 新しい版があれば取ってくる', does: 'change' },
@@ -109,7 +109,7 @@
     'force-unlock': { style: 'long', sum: 'ほかの人がロック（ほかの人が作業中という記録）を、無理に外す', args: '番号', given: ['ロック（ほかの人が作業中という記録）{1} を、無理に外す'], opts: '* -force | 確認せずに外す', does: 'change' },
     login: { style: 'long', sum: 'Terraform Cloud などにログインして、合言葉を保存する', args: 'ホスト?', does: 'change' },
     logout: { style: 'long', sum: '保存した合言葉を消す', args: 'ホスト?', does: 'change' },
-    test: { style: 'long', sum: 'テストのファイルに書いた確認を動かす（実際にものを作って確かめ、終わったら消すこともある）', args: '', opts: '* -filter =ファイル:path | {v} だけを動かす\n-verbose | 詳しく表示する', does: 'maybe:テストの内容による' },
+    test: { style: 'long', sum: 'テストのファイルに書いた確認を動かす（実際にものを作って確かめ、終わったら消すこともある）', args: '', opts: '* -filter =ファイル:path | {v} だけを動かす\n-verbose | 途中でしていることも表示する', does: 'maybe:テストの内容による' },
   });
   addSubs('terraform state', {
     push: { style: 'long', sum: '手元の記録を置き場所に書き込む', args: 'ファイル:path', given: ['記録 {1} を置き場所に書き込む'], opts: '-force | 古い記録でも書き込む', does: 'change' },
@@ -120,12 +120,12 @@
 
   const MSG = '* -m --message =文 | 変更の説明を {v} にする\n-F --file =ファイル:path | 変更の説明を {v} から読む';
   addSubs('svn', {
-    'propset pset ps': { sum: 'ファイルやディレクトリに、設定（属性）を付ける', args: '属性 値 対象:path+', given: [null, null, '{3} の属性 {1} を {2} にする'], opts: '* -R --recursive | 中のものにも付ける\n* -F --file =ファイル:path | 値を {v} から読む\n--revprop | リビジョンの属性を変える\n-r --revision =リビジョン | リビジョン {v} を対象にする\n-q --quiet | 表示を減らす', does: 'change:ファイルの属性を変える', say: (x) => (x.has('-F') && x.args.length > 1 ? `${x.join(x.args.slice(1))} の属性 ${x.arg(0)} を${x.val('-F')} の中身にする` : null) },
+    'propset pset ps': { sum: 'ファイルやディレクトリに、設定（属性）を付ける', args: '属性 値 対象:path+', given: [null, null, '{3} の属性 {1} を {2} にする'], opts: '* -R --recursive | 中のものにも付ける\n* -F --file =ファイル:path | 値を {v} から読む\n--revprop | リビジョンの属性を変える\n-r --revision =リビジョン | リビジョン {v} に対して行う\n-q --quiet | 途中の知らせを表示しない', does: 'change:ファイルの属性を変える', say: (x) => (x.has('-F') && x.args.length > 1 ? `${x.join(x.args.slice(1))} の属性 ${x.arg(0)} を${x.val('-F')} の中身にする` : null) },
     'propget pget pg': { sum: '属性の値を表示する', args: '属性 対象:path*', given: ['属性 {1} の値を表示する', '{2} の属性 {1} の値を表示する'], opts: '* -R --recursive | 中のものもすべて表示する\n--strict | 値だけをそのまま表示する\n-r --revision =リビジョン | リビジョン {v} の値を表示する', does: 'read' },
-    'proplist plist pl': { sum: '付いている属性の一覧を表示する', args: '対象:path*', given: ['{*} に付いている属性の一覧を表示する'], opts: '* -v --verbose | 値も表示する\n* -R --recursive | 中のものもすべて表示する\n-q --quiet | 表示を減らす', does: 'read' },
-    'propdel pdel pd': { sum: '属性を消す', args: '属性 対象:path*', given: ['属性 {1} を消す', '{2} の属性 {1} を消す'], opts: '* -R --recursive | 中のものからも消す\n-q --quiet | 表示を減らす', does: 'change' },
+    'proplist plist pl': { sum: '付いている属性の一覧を表示する', args: '対象:path*', given: ['{*} に付いている属性の一覧を表示する'], opts: '* -v --verbose | 値も表示する\n* -R --recursive | 中のものもすべて表示する\n-q --quiet | 途中の知らせを表示しない', does: 'read' },
+    'propdel pdel pd': { sum: '属性を消す', args: '属性 対象:path*', given: ['属性 {1} を消す', '{2} の属性 {1} を消す'], opts: '* -R --recursive | 中のものからも消す\n-q --quiet | 途中の知らせを表示しない', does: 'change' },
     'propedit pedit pe': { sum: '属性の値をエディターで編集する', args: '属性 対象:path+', given: [null, '{2} の属性 {1} をエディターで編集する'], opts: `--editor-cmd =コマンド | エディターとして {v} を使う\n${MSG}`, does: 'change:ファイルの属性を変える' },
-    import: { sum: '手元のファイル一式をリポジトリに初めて入れる', args: '元:path URL:url?', given: ['{1} の中身をリポジトリに初めて入れる', '{1} の中身を{2} に初めて入れる'], opts: `${MSG}\n--no-ignore | 無視するルールのファイルも入れる\n-q --quiet | 表示を減らす`, does: 'change:リポジトリにファイルを入れる' },
+    import: { sum: '手元のファイル一式をリポジトリに初めて入れる', args: '元:path URL:url?', given: ['{1} の中身をリポジトリに初めて入れる', '{1} の中身を{2} に初めて入れる'], opts: `${MSG}\n--no-ignore | 無視するルールのファイルも入れる\n-q --quiet | 途中の知らせを表示しない`, does: 'change:リポジトリにファイルを入れる' },
     mkdir: { sum: '記録するディレクトリを作る', args: '場所+', given: ['記録するディレクトリ {*} を作る'], opts: `* --parents | 途中のディレクトリもまとめて作る\n${MSG}`, does: 'change' },
     lock: { sum: 'ほかの人が変えられないように、ファイルにロックをかける', args: '対象+', given: ['ほかの人が変えられないように、{*} にロックをかける'], opts: '* -m --message =文 | 理由を {v} と書く\n--force | ほかの人のロックを奪う', does: 'change' },
     unlock: { sum: 'ファイルのロックを外す', args: '対象+', given: ['{*} のロックを外す'], opts: '--force | ほかの人のロックも外す', does: 'change' },
@@ -181,7 +181,7 @@
   });
   addSubs('gh repo', {
     edit: { sum: 'リポジトリの設定を変える', args: 'リポジトリ?', opts: '-d --description =文 | 説明を {v} にする\n--default-branch =ブランチ | はじめに使うブランチを {v} にする\n--visibility =範囲 | 見られる範囲を {v} にする', does: 'change' },
-    rename: { sum: 'リポジトリの名前を変える', args: '新しい名前?', given: ['リポジトリの名前を {1} に変える'], opts: '-y --yes | 確認せずに変える\n-R --repo =リポジトリ | {v} を対象にする', does: 'change' },
+    rename: { sum: 'リポジトリの名前を変える', args: '新しい名前?', given: ['リポジトリの名前を {1} に変える'], opts: '-y --yes | 確認せずに変える\n-R --repo =リポジトリ | {v} に対して行う', does: 'change' },
     sync: { sum: 'フォークしたリポジトリなどを元のリポジトリに合わせて新しくする', args: 'リポジトリ?', opts: '-b --branch =ブランチ | ブランチ {v} を新しくする\n--force | 食い違う変更を捨てて合わせる', does: 'change' },
     archive: { sum: 'リポジトリを読むだけの状態にする', args: 'リポジトリ?', opts: '-y --yes | 確認せずに変える', does: 'change' },
   });
@@ -189,7 +189,7 @@
     status: { sum: '自分に関係のある Issue やプルリクエストなどを表示する', args: '', does: 'read' },
     secret: { sum: 'GitHub Actions で使う、隠しておく値を扱う', args: '', does: 'maybe:操作による', subs: {
       'list ls': { sum: '隠しておく値の、名前の一覧を表示する', args: '', does: 'read' },
-      set: { sum: '隠しておく値を保存する', args: '名前', given: ['隠しておく値 {1} を保存する'], opts: '* -b --body =値 | 値を {v} にする（履歴に残る）\n-e --env =環境 | 環境 {v} で使う値にする\n-R --repo =リポジトリ | {v} を対象にする', does: 'change' },
+      set: { sum: '隠しておく値を保存する', args: '名前', given: ['隠しておく値 {1} を保存する'], opts: '* -b --body =値 | 値を {v} にする（履歴に残る）\n-e --env =環境 | 環境 {v} で使う値にする\n-R --repo =リポジトリ | {v} に対して行う', does: 'change' },
       'delete remove': { sum: '隠しておく値を消す', args: '名前', given: ['隠しておく値 {1} を消す'], does: 'change' },
     } },
     variable: { sum: 'GitHub Actions で使う値を扱う', args: '', does: 'maybe:操作による', subs: {
@@ -240,7 +240,7 @@
   addSubs('pip', {
     config: { sum: 'pip の設定を扱う', args: '操作 値*', does: (x) => (/^(?:list|get|debug)$/.test(x.args[0] || '') ? 'read' : 'change:pip の設定を変える') },
     cache: { sum: '取っておいたファイルを扱う', args: '操作 値*', does: (x) => (/^(?:dir|info|list)$/.test(x.args[0] || '') ? 'read' : 'change:取っておいたファイルを消す') },
-    wheel: { sum: 'パッケージを、入れる前の形式（wheel）のファイルにする', args: 'パッケージ*', opts: '* -w --wheel-dir =場所:path | {v} に置く\n* -r --requirement =ファイル:path | {v} に書いたパッケージを対象にする\n--no-deps | 必要な別のパッケージを含めない', does: 'change' },
+    wheel: { sum: 'パッケージを、入れる前の形式（wheel）のファイルにする', args: 'パッケージ*', opts: '* -w --wheel-dir =場所:path | {v} に置く\n* -r --requirement =ファイル:path | {v} に書いたパッケージに対して行う\n--no-deps | 必要な別のパッケージを含めない', does: 'change' },
     index: { sum: 'パッケージの公開されている版を調べる', args: '操作 パッケージ', does: 'read' },
     hash: { sum: 'ファイルの確認用の値を表示する', args: 'ファイル:path+', opts: '-a --algorithm =方式 | 方式を {v} にする', does: 'read' },
     inspect: { sum: '入っているパッケージの詳しい情報を、JSON で表示する', args: '', does: 'read' },

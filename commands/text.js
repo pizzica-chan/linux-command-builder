@@ -335,7 +335,7 @@
     args: 'ファイル:path*',
     opts: `
       * -n --numeric-sort | 文字としてではなく、数の大きさで並べる
-      * -r --reverse | 逆の順に並べる
+      * -r --reverse | 逆の順（大きいものや、あとの文字から先）に並べる
       * -k --key =列:sortkey | {v} を見て並べる
       * -t --field-separator =区切り | 列の区切りを {v} にする
       * -u --unique | 同じ行を 1 つだけにする（-k などを付けたときは、そこが同じ行を 1 つだけにする）
@@ -441,7 +441,7 @@
     opts: `
       * -d --delete | 指定した文字を消す（置き換えない）
       * -s --squeeze-repeats | 最後に指定した文字が続いていたら、1 つにまとめる
-      * -c -C --complement | 指定した文字以外を対象にする
+      * -c -C --complement | 指定した文字以外に対して行う
       -t --truncate-set1 | 元の文字の数を、変える文字の数に合わせて切り詰める
     `,
     say: (x) => {
@@ -457,7 +457,7 @@
     say: (x) => (x.args.length === 2 ? `${x.arg(0)} と ${x.arg(1)} から、${x.has('-1') || x.has('-2') ? `1 つ目の ${x.raw('-1') || 1} 列目と、2 つ目の ${x.raw('-2') || 1} 列目` : '最初の列'}が同じ行をつなげる（先に、その列で並べ替えておく）` : null),
     cat: 'text',
     sum: '2 つのファイルから、共通の列が同じ行をつなげる（先に、その列で並べ替えておく）',
-    args: '1つ目:path 2つ目:path',
+    args: '1つ目のファイル:path 2つ目のファイル:path',
     opts: `
       * -t =区切り | 列の区切りを {v} にする
       * -1 =列:num | 1 つ目のファイルは {v} 列目で合わせる
@@ -533,7 +533,7 @@
    also: '-i -w -b -B -y',
     cat: 'text',
     sum: '2 つのファイルの違いを行ごとに表示する',
-    args: '1つ目:path 2つ目:path',
+    args: '比べる元:path 比べる先:path',
     opts: `
       * -u | 違う行の前後 3 行も付けて、+ と - の印で表示する
       * -r --recursive | ディレクトリどうしを中までたどって比べる
@@ -586,8 +586,8 @@
     `,
     say: (x) => `${x.arg(0) || '1 つ目'} と ${x.arg(1) || '2 つ目'} を${x.has('-r') ? '、中のファイルもすべて' : ''}比べて、${x.has('-q') ? (x.has('-r') ? '違うファイルの名前だけ' : '違うかどうかだけ') : '違う行'}を表示する`,
   });
-  add('cmp', { cat: 'text', sum: '2 つのファイルを 1 バイトずつ比べて、最初に違う所を表示する', args: '1つ目:path 2つ目:path', say: (x) => (x.args.length < 2 ? null : `${x.arg(0)} と ${x.arg(1)} を 1 バイトずつ比べて、${x.has('-s') ? '同じかどうかを終了コードで返す（何も表示しない）' : x.has('-l') ? '違うバイトをすべて表示する' : '最初に違う所を表示する'}`), opts: '* -s --quiet --silent | 何も表示せず、同じかどうかを終了コードで返す\n-l --verbose | 違うバイトをすべて表示する\n-n --bytes =量 | {v} バイトまでを比べる' });
-  add('comm', { cat: 'text', sum: '並べ替え済みの 2 つのファイルを比べて、片方だけにある行と、両方にある行を 3 列で表示する', args: '1つ目:path 2つ目:path', opts: '* -1 | 1 列目（1 つ目だけにある行）を表示しない\n* -2 | 2 列目（2 つ目だけにある行）を表示しない\n* -3 | 3 列目（両方にある行）を表示しない', say: (x) => { const left = [!x.has('-1') && '1 つ目だけにある行', !x.has('-2') && '2 つ目だけにある行', !x.has('-3') && '両方にある行'].filter(Boolean); return x.args.length === 2 && left.length && left.length < 3 ? `並べ替え済みの ${x.arg(0)} と ${x.arg(1)} を比べて、${left.join('と、')}を表示する` : null; } });
+  add('cmp', { cat: 'text', sum: '2 つのファイルを 1 バイトずつ比べて、最初に違う所を表示する', args: '1つ目のファイル:path 2つ目のファイル:path', say: (x) => (x.args.length < 2 ? null : `${x.arg(0)} と ${x.arg(1)} を 1 バイトずつ比べて、${x.has('-s') ? '同じかどうかを終了コードで返す（何も表示しない）' : x.has('-l') ? '違うバイトをすべて表示する' : '最初に違う所を表示する'}`), opts: '* -s --quiet --silent | 何も表示せず、同じかどうかを終了コードで返す\n-l --verbose | 違うバイトをすべて表示する\n-n --bytes =量 | {v} バイトまでを比べる' });
+  add('comm', { cat: 'text', sum: '並べ替え済みの 2 つのファイルを比べて、片方だけにある行と、両方にある行を 3 列で表示する', args: '1つ目のファイル:path 2つ目のファイル:path', opts: '* -1 | 1 列目（1 つ目だけにある行）を表示しない\n* -2 | 2 列目（2 つ目だけにある行）を表示しない\n* -3 | 3 列目（両方にある行）を表示しない', say: (x) => { const left = [!x.has('-1') && '1 つ目だけにある行', !x.has('-2') && '2 つ目だけにある行', !x.has('-3') && '両方にある行'].filter(Boolean); return x.args.length === 2 && left.length && left.length < 3 ? `並べ替え済みの ${x.arg(0)} と ${x.arg(1)} を比べて、${left.join('と、')}を表示する` : null; } });
   add('patch', {
     cat: 'dev',
     sum: 'diff で作った違い（パッチ）を、ファイルに当てはめる',
@@ -719,8 +719,8 @@
     if (x.has('-g')) return `${src} の文字コードを調べて表示する`;
     return to || nl ? `${src} を${[to, nl].filter(Boolean).join('、')}に変えて、${x.has('--overwrite', '--in-place') ? '元のファイルに書き込む' : '出力する'}` : null;
   } });
-  add('dos2unix', { cat: 'text', sum: '改行を Windows 形式（CRLF）から Linux 形式（LF）に変える（ファイルを直接書き換える）', args: 'ファイル:path*', opts: '* -n --newfile | 元のファイルを残し、次に書いた名前で作る（元 先 の順に書く）\n* -k --keepdate | 更新日時を変えない\n-i --info [=項目] | 変えずに、改行の種類などを表示する\n-b --keep-bom | 先頭の BOM を残す\n-q --quiet | 表示を減らす', say: (x) => (x.has('-i') || !x.args.length ? null : `${x.has('-n') && x.args.length === 2 ? x.arg(0) : x.join(x.args)} の改行を Windows 形式（CRLF）から Linux 形式（LF）に変え${x.has('-n') && x.args.length === 2 ? `て、${x.arg(1)} に書き込む` : 'る（ファイルを直接書き換える）'}`) });
-  add('unix2dos', { cat: 'text', sum: '改行を Linux 形式（LF）から Windows 形式（CRLF）に変える（ファイルを直接書き換える）', args: 'ファイル:path*', opts: '* -n --newfile | 元のファイルを残し、次に書いた名前で作る（元 先 の順に書く）\n* -k --keepdate | 更新日時を変えない\n-q --quiet | 表示を減らす' });
+  add('dos2unix', { cat: 'text', sum: '改行を Windows 形式（CRLF）から Linux 形式（LF）に変える（ファイルを直接書き換える）', args: 'ファイル:path*', opts: '* -n --newfile | 元のファイルを残し、次に書いた名前で作る（元 先 の順に書く）\n* -k --keepdate | 更新日時を変えない\n-i --info [=項目] | 変えずに、改行の種類などを表示する\n-b --keep-bom | 先頭の BOM を残す\n-q --quiet | 警告や、変えたファイルの知らせを表示しない', say: (x) => (x.has('-i') || !x.args.length ? null : `${x.has('-n') && x.args.length === 2 ? x.arg(0) : x.join(x.args)} の改行を Windows 形式（CRLF）から Linux 形式（LF）に変え${x.has('-n') && x.args.length === 2 ? `て、${x.arg(1)} に書き込む` : 'る（ファイルを直接書き換える）'}`) });
+  add('unix2dos', { cat: 'text', sum: '改行を Linux 形式（LF）から Windows 形式（CRLF）に変える（ファイルを直接書き換える）', args: 'ファイル:path*', opts: '* -n --newfile | 元のファイルを残し、次に書いた名前で作る（元 先 の順に書く）\n* -k --keepdate | 更新日時を変えない\n-q --quiet | 警告や、変えたファイルの知らせを表示しない' });
   add('expand', { say: (x) => `${x.args.length ? x.join(x.args) : `${x.input}受け取ったもの`} のタブを空白に変えて出力する${x.has('-t') ? `（幅は ${x.val('-t')}）` : ''}`, cat: 'text', sum: 'タブを空白に変えて出力する', args: 'ファイル:path*', opts: '* -t --tabs =幅 | タブの幅を {v} にする\n-i --initial | 行の始めのタブだけを変える' });
   add('unexpand', { cat: 'text', sum: '空白をタブに変えて出力する', args: 'ファイル:path*', opts: '* -t --tabs =幅 | タブの幅を {v} にする\n-a --all | 行の始めだけでなく、すべて変える\n--first-only | 行の始めの空白だけを変える' });
   add('fmt', { cat: 'text', sum: '文章を、決まった幅で折り返し直して出力する', args: 'ファイル:path*', opts: '* -w --width =幅:num | 幅を {v} 文字にする\n-s --split-only | 長い行を分けるだけで、短い行をつなげない\n-u --uniform-spacing | 空白の数をそろえる\n-t --tagged-paragraph | 1 行目と続きの行の字下げを別に扱う' });
@@ -742,7 +742,7 @@
   add('zless zmore', { cat: 'view', noman: true, sum: 'gzip で圧縮したファイルの中身を、展開せずに 1 画面ずつ表示する', args: 'ファイル:path+', opts: '' });
   add('bzcat', { cat: 'view', noman: true, sum: 'bzip2 で圧縮したファイルの中身を展開して出力する', args: 'ファイル:path*', opts: '' });
   add('xzcat', { cat: 'view', noman: true, sum: 'xz で圧縮したファイルの中身を展開して出力する', args: 'ファイル:path*', opts: '' });
-  add('7z 7za', { cat: 'archive', noman: true, sum: '7z や zip などのアーカイブを作る。または、展開する', args: '操作 アーカイブ:path 入れるもの:path*', style: 'long', glued: ['-o', '-p', '-mx='], opts: '* -o =場所:path | {v} の中に展開する（間を空けずに書く）\n* -p [=パスワード] | パスワード {v} を使う（間を空けずに書く）\n* -y | すべての確認に「はい」と答える\n-r | ディレクトリの中もすべて対象にする\n-mx= =強さ | 圧縮の強さを {v} にする（0 から 9）\n-t7z | 7z の形式で作る\n-tzip | zip の形式で作る', say: (x) => {
+  add('7z 7za', { each: (v, C, k) => (k ? null : { a: 'アーカイブに加える（add）', x: 'ディレクトリの形のまま取り出す（extract）', e: 'ディレクトリに分けずに取り出す', l: '中身の一覧を表示する（list）', t: '壊れていないかを調べる（test）', u: '新しいものに替える（update）', d: 'アーカイブの中から消す（delete）' }[v] || null), cat: 'archive', noman: true, sum: '7z や zip などのアーカイブを作る。または、展開する', args: '操作 アーカイブ:path 入れるもの:path*', style: 'long', glued: ['-o', '-p', '-mx='], opts: '* -o =場所:path | {v} の中に展開する（間を空けずに書く）\n* -p [=パスワード] | パスワード {v} を使う（間を空けずに書く）\n* -y | すべての確認に「はい」と答える\n-r | ディレクトリの中も、すべて含める\n-mx= =強さ | 圧縮の強さを {v} にする（0 から 9）\n-t7z | 7z の形式で作る\n-tzip | zip の形式で作る', say: (x) => {
     const file = x.arg(1) || 'アーカイブ';
     const rest = x.args.slice(2);
     const to = x.has('-o') ? `${x.val('-o')} の中に` : '';

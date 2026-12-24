@@ -185,6 +185,9 @@
   function renderAlerts() {
     const box = $('alerts');
     box.textContent = '';
+    // 出ている印だけ、意味を書く
+    const MEANS = { danger: '「危険」は、消えたものを戻せないなど、取り返しがつかない操作です', caution: '「注意」は、影響を確かめてから動かしてほしい操作です', pitfall: '「書き方」は、思ったとおりに動かないかもしれない書き方です' };
+    const means = Object.entries(MEANS).filter(([k]) => now.warnings.some((w) => w.level === k)).map(([, t]) => t);
     for (const w of now.warnings) {
       const body = h('div', { html: rich(w.text) });
       if (w.fix === 'wide') {
@@ -201,6 +204,7 @@
       }
       box.append(el);
     }
+    if (means.length) box.append(h('p', { class: 'hint', text: `${means.join('。')}。` }));
     const badge = $('alert-badge');
     const danger = now.warnings.filter((w) => w.level === 'danger').length;
     badge.hidden = !now.warnings.length;

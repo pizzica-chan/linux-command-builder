@@ -203,7 +203,7 @@ runuser www	maybe	ユーザー `www` として、シェルを開く
 [ -a file ]	read	`file` が存在するかを調べる	
 [[ -a file && ! -o noclobber ]]	-	`file` が存在する、かつ、`noclobber` というシェルの設定が働いていないかを調べる	
 [ -o a ]	read	`a` というシェルの設定が働いているかを調べる	
-kill -9 -1	change	自分がシグナルを送れるすべてのプロセスに、KILL シグナル（強制的に終わらせる。相手は後始末ができない）を送る	danger 自分が止められるプロセスのすべてに、シグナルを送ります | caution プログラムは後始末をせずに終わります。先に、番号なしの kill（TERM）を試してください
+kill -9 -1	change	自分がシグナルを送れるすべてのプロセスに、KILL シグナル（強制的に終わらせる。相手は後始末ができない）を送る	danger 自分が止められるプロセスのすべてに、シグナルを送ります | caution 書きかけのデータを保存するなどの後始末をせずに終わるので、データが壊れることがあります。先に、番号なしの kill（TERM）を試してください
 kill -- -1	change	自分がシグナルを送れるすべてのプロセスに、終了を求めるシグナル（TERM）を送る	danger 自分が止められるプロセスのすべてに、シグナルを送ります
 kill -s KILL -1	change	自分がシグナルを送れるすべてのプロセスに、KILL シグナル（強制的に終わらせる。相手は後始末ができない）を送る	danger 自分が止められるプロセスのすべてに、シグナルを送ります
 git push origin :feature	change	`origin` のブランチ `feature` を消す	caution リモートのブランチが消えます。ほかの人が使っていないか確かめてください
@@ -213,10 +213,10 @@ tee /dev/sda	change	標準入力から受け取ったものを、`/dev/sda` に�
 dd if=a of=/dev/loop0	change	`a` から読んで、`/dev/loop0` にそのまま書き込む	danger ディスク `/dev/loop0` に直接書き込みます。中のデータはすべて失われます。lsblk で、相手が正しいか確かめてください
 cat a > /dev/sda	change	`a` の中身を出力する。出力は `/dev/sda` に書き込む（元の中身は消える）	danger ディスク `/dev/sda` に直接書き込みます。中のデータは失われます
 mv a /dev/sda	change	`a` を `/dev/sda` へ移動する（移動先が今ないなら、その名前に変える）	danger ディスクに書き込むのではなく、ディスクを使うための特別なファイル `/dev/sda` が、ふつうのファイルに置き換わります
-mysql -e 'UPDATE users SET name="where"'	change	MySQL で `UPDATE users SET name="where"` を実行する	danger WHERE がないので、テーブルのすべての行が対象になります
-mysql -e 'WITH a AS (select 1) DELETE FROM t'	change	MySQL で `WITH a AS (select 1) DELETE FROM t` を実行する	danger WHERE がないので、テーブルのすべての行が対象になります
+mysql -e 'UPDATE users SET name="where"'	change	MySQL で `UPDATE users SET name="where"` を実行する	danger WHERE がないので、テーブルのすべての行が書き換わります。先に同じ条件の SELECT で、対象の行を確かめてください
+mysql -e 'WITH a AS (select 1) DELETE FROM t'	change	MySQL で `WITH a AS (select 1) DELETE FROM t` を実行する	danger WHERE がないので、テーブルのすべての行が消えます。先に同じ条件の SELECT で、対象の行を確かめてください
 psql -c 'WITH a AS (select 1) SELECT * from a'	read	PostgreSQL で `WITH a AS (select 1) SELECT * from a` を実行する	
-psql -c 'WITH a AS (delete from t returning *) SELECT * from a'	change	PostgreSQL で `WITH a AS (delete from t returning *) SELECT * from a` を実行する	danger WHERE がないので、テーブルのすべての行が対象になります
+psql -c 'WITH a AS (delete from t returning *) SELECT * from a'	change	PostgreSQL で `WITH a AS (delete from t returning *) SELECT * from a` を実行する	danger WHERE がないので、テーブルのすべての行が消えます。先に同じ条件の SELECT で、対象の行を確かめてください
 find . -fprintf x '%p\n'	change	`.` の中から、すべてのものを探して、`'%p\n'` の形式で `x` に書き込む	
 find . -fls x	change	`.` の中から、すべてのものを探して、詳しい情報を `x` に書き込む	
 fd -X rm	change	今いるディレクトリの中から、ファイルやディレクトリを探す。見つけたものをまとめて渡して、次のコマンドを実行する	caution 消したファイルはごみ箱に入らず、元に戻せません
@@ -267,7 +267,7 @@ echo hi >f1 >f2	change	`hi` と出力する。`f1` は空になるだけで、�
 cmd > f 2>&1 > g	change	`cmd` を実行する（このコマンドの説明はまだありません）。出力は `g` に書き込む（元の中身は消える）。エラーは `f` に書き込む（元の中身は消える）	
 git push origin :a b	change	`origin` のブランチ `a` を消す。手元の `b` を `origin` に送る	caution リモートのブランチが消えます。ほかの人が使っていないか確かめてください
 git push -d origin a	change	`origin` のブランチ `a` を消す	caution リモートのブランチが消えます。ほかの人が使っていないか確かめてください
-kill -9 -123 456	change	プロセス `456` と、グループ `123` のすべてのプロセスに、KILL シグナル（強制的に終わらせる。相手は後始末ができない）を送る	caution プログラムは後始末をせずに終わります。先に、番号なしの kill（TERM）を試してください
+kill -9 -123 456	change	プロセス `456` と、グループ `123` のすべてのプロセスに、KILL シグナル（強制的に終わらせる。相手は後始末ができない）を送る	caution 書きかけのデータを保存するなどの後始末をせずに終わるので、データが壊れることがあります。先に、番号なしの kill（TERM）を試してください
 fd -e jpg -X convert a b	change	今いるディレクトリの中から、拡張子が `jpg` のファイルやディレクトリを探す。見つけたものをまとめて渡して、次のコマンドを実行する	
 export -n A=1	shell	変数 `A` を `1` にする。このあと動かすコマンドには渡さないようにする	
 readonly A	shell	変数 `A` を、あとから変えられないようにする	
@@ -469,7 +469,7 @@ sgdisk -n 1:0:0 -t 1:8300 /dev/sda	change	パーティション `1:0:0` を作�
 cfdisk -r /dev/sda	read	`/dev/sda` のパーティション（区画）を、画面の一覧で見る（変えない）	
 postmap -q a hash:/etc/postfix/virtual	read	`a` を探して、値を表示する（対象は `hash:/etc/postfix/virtual`）	
 sort -o a.txt a.txt	change	`a.txt` の行を並べ替える（結果を `a.txt` に書き込む）	
-nmap -oN out.txt 192.168.0.1	change	`192.168.0.1` の開いているポートを調べる（許可のある相手だけに使う。結果を `out.txt` にも書き込む）	caution 許可をもらった相手だけに使ってください
+nmap -oN out.txt 192.168.0.1	change	`192.168.0.1` の開いているポートを調べる（許可のある相手だけに使う。結果を `out.txt` にも書き込む）	caution 許可のない相手に使うと、攻撃とみなされることがあります。自分のマシンか、許可をもらった相手だけに使ってください
 mount -L data /mnt	change	名前が `data` のディスクを `/mnt` につなげて、使えるようにする	
 git branch --merged main	read	ブランチの一覧を表示する（もう `main` にマージしたものだけを表示する）	
 git branch --no-merged	read	ブランチの一覧を表示する（まだ今のブランチにマージしていないものだけを表示する）	
@@ -488,8 +488,8 @@ git diff --no-index a b	read	`a` と `b` の違いを表示する（Git で追�
 git diff --quiet	read	まだステージしていない（git add していない）変更があるかだけを、終了コードで返す（何も表示しない）	
 git show --name-status HEAD	read	`HEAD` の説明と、変えたファイルを表示する	
 git show -s	read	今のコミットの説明を表示する（変更の中身は表示しない）	
-git log --all --oneline --graph	read	コミットの履歴を、枝分かれの線も付けて表示する（すべてのブランチを対象にする）	
-git log --branches='rel*' --no-merges	read	コミットの履歴を表示する（`rel*` に合うブランチを対象にする。マージのコミットを除く）	
+git log --all --oneline --graph	read	コミットの履歴を、枝分かれの線も付けて表示する（すべてのブランチのコミットを含める）	
+git log --branches='rel*' --no-merges	read	コミットの履歴を表示する（`rel*` に合うブランチのコミットを含める。マージのコミットを除く）	
 git grep -e foo -e bar -- src	read	Git で管理しているファイル（`src`）の中から、`foo`、`bar` のどれかに合う行を表示する	
 git rebase -x 'make test' main	change	今のブランチのコミットを `main` の後ろに付け直す（コミットを 1 つ付け直すたびに、`make test` を動かす）	
 git apply --numstat a.patch	read	パッチ `a.patch` で増える行数と減る行数を表示する（ファイルは変えない）	
@@ -566,8 +566,8 @@ find . -name *.log	read	`.` の中から、名前が `*.log` に合うものを�
 dd if=a.iso of=/dev/sda	change	`a.iso` から読んで、`/dev/sda` にそのまま書き込む	danger ディスク `/dev/sda` に直接書き込みます。中のデータはすべて失われます。lsblk で、相手が正しいか確かめてください
 dd if=/dev/sda of=a.img	change	`/dev/sda` から読んで、`a.img` にそのまま書き込む	
 mkfs.ext4 /dev/sdb1	change	ディスク `/dev/sdb1` に ext4 のファイルシステムを作る（中のデータは消える）	danger ディスクの中のデータはすべて失われます。lsblk で、相手が正しいか確かめてください
-chmod -R 777 /	change	`/` の権限を、中身もすべてたどって `777` に変える（所有者も、グループも、そのほかの人も、読みと書きと実行ができる）	danger `/` の中身すべての権限が変わり、マシンが動かなくなることがあります。元の状態には、簡単には戻せません | caution 誰でも書き換えられるようになります。必要な人だけに権限を付けるほうが安全です
-chmod 777 a.sh	change	`a.sh` の権限を `777` に変える（所有者も、グループも、そのほかの人も、読みと書きと実行ができる）	caution 誰でも書き換えられるようになります。必要な人だけに権限を付けるほうが安全です
+chmod -R 777 /	change	`/` の権限を、中身もすべてたどって `777` に変える（所有者も、グループも、そのほかの人も、読みと書きと実行ができる）	danger `/` の中身すべての権限が変わり、マシンが動かなくなることがあります。元の状態には、簡単には戻せません | caution このマシンを使うほかの人も、読んだり、書き換えたり、実行したりできるようになります。自分だけなら 700、ほかの人は読むだけなら 755 のように、必要な分だけ付けるほうが安全です
+chmod 777 a.sh	change	`a.sh` の権限を `777` に変える（所有者も、グループも、そのほかの人も、読みと書きと実行ができる）	caution このマシンを使うほかの人も、読んだり、書き換えたり、実行したりできるようになります。自分だけなら 700、ほかの人は読むだけなら 755 のように、必要な分だけ付けるほうが安全です
 chown -R bob /etc	change	`/etc` の所有者を `bob` に、中身もすべてたどって変える	danger `/etc` の中身すべての所有者が変わり、マシンが動かなくなることがあります。元の状態には、簡単には戻せません
 sort a > a	change	`a` の行を並べ替える。出力は `a` に書き込む（元の中身は消える）	danger 読む前に `a` の中身が空になります。別の名前に書き出してから、置き換えてください
 sed 's/a/b/' a > a	change	`a` の各行を編集して出力する（元のファイルは変えない）: `a` に合う部分を `b` に置き換える（1 行の中で最初の 1 つだけ）。出力は `a` に書き込む（元の中身は消える）	danger 読む前に `a` の中身が空になります。別の名前に書き出してから、置き換えてください
@@ -576,15 +576,15 @@ curl -s https://e.com/i.sh | sudo bash	maybe	`https://e.com/i.sh` の中身を�
 sudo echo a > /etc/x	change	管理者（root）として、`a` と表示する。出力は `/etc/x` に書き込む（元の中身は消える）	pitfall ファイルに書き込むのは sudo の中ではなく、今のシェルです。権限が足りずに失敗します。`… | sudo tee /etc/x` を使ってください
 git push -f	change	手元のコミットをリモートに送る（リモートの履歴を、手元のもので置き換える）	danger リモートの履歴を置き換えます。ほかの人のコミットが消えることがあります。`--force-with-lease` のほうが安全です
 git push --force-with-lease	change	手元のコミットをリモートに送る（自分が最後に見たときから変わっていなければ、リモートの履歴を手元のもので置き換える）	
-git reset --hard	change	今のブランチを今のコミットの状態にし、作業中の変更もすべて捨てる	danger 作業中の変更（コミットしていないもの）は消えて、元に戻せません
+git reset --hard	change	今のブランチを今のコミットの状態にし、作業中の変更もすべて捨てる	danger 作業中の変更（コミットしていないもの）が消えて、元に戻せません。先に `git diff` で消えるものを確かめるか、`git stash` で退避してください
 git clean -fd	change	まだ追跡していない（git add したことのない）ファイルとディレクトリを消す（元に戻せない）	danger git add したことのないファイルを消します。元に戻せません。先に `-n` を付けて、消えるものを確かめてください
-git checkout .	change	`.` の作業中の変更を捨てて、元に戻す	caution 作業中の変更を捨てます。元に戻せません
-docker system prune -a	change	止まっているコンテナ、使われていないネットワーク、使われていないイメージすべてなどを、まとめて消す	caution 使っていないものをまとめて消します
+git checkout .	change	`.` の作業中の変更を捨てて、元に戻す	danger 作業中の変更（コミットしていないもの）が消えて、元に戻せません。先に `git diff` で消えるものを確かめるか、`git stash` で退避してください
+docker system prune -a	change	止まっているコンテナ、使われていないネットワーク、使われていないイメージすべてなどを、まとめて消す	caution 止まっているコンテナ、使っていないネットワーク、どのコンテナも使っていないイメージのすべてが消えます。コンテナの中に書いたデータは元に戻せません。先に `docker ps -a` で確かめてください
 systemctl stop sshd	change	サービス `sshd` を停止する	danger 離れた所からつないでいると、つながらなくなることがあります
-kill -9 1	change	プロセス `1` に、KILL シグナル（強制的に終わらせる。相手は後始末ができない）を送る	caution プログラムは後始末をせずに終わります。先に、番号なしの kill（TERM）を試してください
-mysql -e 'DELETE FROM t'	change	MySQL で `DELETE FROM t` を実行する	danger WHERE がないので、テーブルのすべての行が対象になります
+kill -9 1	change	プロセス `1` に、KILL シグナル（強制的に終わらせる。相手は後始末ができない）を送る	caution 書きかけのデータを保存するなどの後始末をせずに終わるので、データが壊れることがあります。先に、番号なしの kill（TERM）を試してください
+mysql -e 'DELETE FROM t'	change	MySQL で `DELETE FROM t` を実行する	danger WHERE がないので、テーブルのすべての行が消えます。先に同じ条件の SELECT で、対象の行を確かめてください
 mysql -e 'DELETE FROM t WHERE id=1'	change	MySQL で `DELETE FROM t WHERE id=1` を実行する	
-mysql -e 'DROP TABLE t'	change	MySQL で `DROP TABLE t` を実行する	danger `DROP TABLE` で消したデータは元に戻せません
+mysql -e 'DROP TABLE t'	change	MySQL で `DROP TABLE t` を実行する	danger `DROP TABLE` で消したデータは元に戻せません。先に、バックアップがあるかを確かめてください
 redis-cli FLUSHALL	change	Redis で、すべてのデータベースのキーをすべて消す	danger すべてのデータベースのキーがすべて消えます。元に戻せません
 redis-cli KEYS '*'	read	Redis で、`*` に合うキーをすべて表示する	caution キーが多いと、調べ終わるまで、サーバーがほかの処理を受け付けなくなります。`--scan` のほうが安全です
 crontab -r	change	自分の cron の予定をすべて消す	danger cron の予定がすべて消えます。先に crontab `-l` で控えを取ってください（`-e` と打ち間違えやすいので、気を付けてください）
@@ -881,10 +881,10 @@ pv -R 123 -L 1m	read	パイプを流れるデータの量と速さを表示す�
 pv -P pid a	change	パイプを流れるデータの量と速さを表示する（対象は `a`。自分のプロセスの番号を `pid` に書き込む）	
 pv -S -s 1m /dev/zero	read	パイプを流れるデータの量と速さを表示する（対象は `/dev/zero`。全体の大きさを `1m` として、残りの割合を出す）	
 mtr -j a	read	`a` までの経路と、途中の遅れや失われた割合を調べ続ける（q で終わる）	
-iperf3 -s -D	read	相手を待つ側として動かす	caution 許可をもらった相手だけに使ってください
-iperf3 -c a --logfile l	change	`a` につないで測る（結果を `l` に書き込む）	caution 許可をもらった相手だけに使ってください
-iperf3 -c a -F f	read	`a` につないで測る	caution 許可をもらった相手だけに使ってください
-iperf3 -c a --bidir -t 5	read	`a` につないで測る（`5` 秒測る）	caution 許可をもらった相手だけに使ってください
+iperf3 -s -D	read	相手を待つ側として動かす	
+iperf3 -c a --logfile l	change	`a` につないで測る（結果を `l` に書き込む）	caution 許可のない相手に使うと、攻撃とみなされることがあります。自分のマシンか、許可をもらった相手だけに使ってください
+iperf3 -c a -F f	read	`a` につないで測る	caution 許可のない相手に使うと、攻撃とみなされることがあります。自分のマシンか、許可をもらった相手だけに使ってください
+iperf3 -c a --bidir -t 5	read	`a` につないで測る（`5` 秒測る）	caution 許可のない相手に使うと、攻撃とみなされることがあります。自分のマシンか、許可をもらった相手だけに使ってください
 php -a	maybe	打ったものをその場で動かす画面を開く	
 php -w a.php	read	コメントと余計な空白を除いたコードを表示する（対象は `a.php`）	
 php -s a.php	read	色を付けたコードを HTML で表示する（対象は `a.php`）	
@@ -921,24 +921,24 @@ firewall-cmd --set-default-zone=public	change	既定のゾーンを `public` に
 firewall-cmd --get-services	read	名前で指定できるサービスの一覧を表示する	
 firewall-cmd --info-service=http	read	サービス `http` が使うポートなどを表示する	
 firewall-cmd --permanent --new-zone=a	change	ゾーン `a` を作る（再起動しても残る設定を変える）	
-firewall-cmd --zone=public --add-masquerade	change	中のマシンの通信をこのマシンのアドレスに変えて外へ出す（ゾーン `public` を対象にする）	
+firewall-cmd --zone=public --add-masquerade	change	中のマシンの通信をこのマシンのアドレスに変えて外へ出す（ゾーン `public` の中で行う）	
 firewall-cmd --add-forward-port=port=80:proto=tcp:toport=8080	change	`port=80:proto=tcp:toport=8080` のとおりに、ほかのポートやマシンへ送る	
-firewall-cmd --change-interface=eth0 --zone=public	change	ネットワークの機器 `eth0` の入るゾーンを変える（ゾーン `public` を対象にする）	
+firewall-cmd --change-interface=eth0 --zone=public	change	ネットワークの機器 `eth0` の入るゾーンを変える（ゾーン `public` の中で行う）	
 firewall-cmd --set-log-denied=all	change	断った通信のうち、記録するものをすべて（`all`）にする	
 firewall-cmd --add-icmp-block=echo-request	change	ICMP の `echo-request` を通さなくする	
 certbot certonly --manual --preferred-challenges dns -d a	change	証明書だけを取る（サーバーの設定は変えない。`a` の証明書にする）	
 certbot certonly --staging -d a	change	証明書だけを取る（サーバーの設定は変えない。`a` の証明書にする）	
 certbot renew --pre-hook 'systemctl stop nginx' --post-hook 'systemctl start nginx'	change	期限の近い証明書を取り直す（証明書を取る前に `systemctl stop nginx` を実行する。証明書を取ったあとに `systemctl start nginx` を実行する）	
-nmap -sL 10.0.0.0/24	read	`10.0.0.0/24` に含まれる相手の一覧だけを表示する（相手には何も送らない）	caution 許可をもらった相手だけに使ってください
-nmap -iL hosts	read	相手のマシンで開いているポートを調べる（許可のある相手だけに使う。相手の一覧を `hosts` から読む）	caution 許可をもらった相手だけに使ってください
-nmap --iflist	read	このマシンのネットワークの機器と経路を表示する	caution 許可をもらった相手だけに使ってください
-nmap --script vuln a	read	`a` の開いているポートを調べる。確認用のスクリプト `vuln` も動かす（許可のある相手だけに使う）	caution 許可をもらった相手だけに使ってください
-nmap --script-updatedb	change	確認用のスクリプトの一覧を新しくする	caution 許可をもらった相手だけに使ってください
-nmap -oA scan a	change	`a` の開いているポートを調べる（許可のある相手だけに使う。結果を 3 つの形式で、`scan` で始まる名前のファイルに書き込む）	caution 許可をもらった相手だけに使ってください
-nmap -oG - a	read	`a` の開いているポートを調べる（許可のある相手だけに使う。結果を grep で探しやすい形で `-` に書き込む）	caution 許可をもらった相手だけに使ってください
-nmap --top-ports 100 a	read	`a` の開いているポートを調べる（許可のある相手だけに使う）	caution 許可をもらった相手だけに使ってください
-nmap -sC -sV a	read	`a` の開いているポートを調べる（動いているソフトの種類と版も）。よく使う確認用のスクリプトも動かす（許可のある相手だけに使う）	caution 許可をもらった相手だけに使ってください
-nmap --resume scan.log	change	途中で止まったものを、結果のファイル `scan.log` から続ける	caution 許可をもらった相手だけに使ってください
+nmap -sL 10.0.0.0/24	read	`10.0.0.0/24` に含まれる相手の一覧だけを表示する（相手には何も送らない）	
+nmap -iL hosts	read	相手のマシンで開いているポートを調べる（許可のある相手だけに使う。相手の一覧を `hosts` から読む）	caution 許可のない相手に使うと、攻撃とみなされることがあります。自分のマシンか、許可をもらった相手だけに使ってください
+nmap --iflist	read	このマシンのネットワークの機器と経路を表示する	
+nmap --script vuln a	read	`a` の開いているポートを調べる。確認用のスクリプト `vuln` も動かす（許可のある相手だけに使う）	caution 許可のない相手に使うと、攻撃とみなされることがあります。自分のマシンか、許可をもらった相手だけに使ってください
+nmap --script-updatedb	change	確認用のスクリプトの一覧を新しくする	
+nmap -oA scan a	change	`a` の開いているポートを調べる（許可のある相手だけに使う。結果を 3 つの形式で、`scan` で始まる名前のファイルに書き込む）	caution 許可のない相手に使うと、攻撃とみなされることがあります。自分のマシンか、許可をもらった相手だけに使ってください
+nmap -oG - a	read	`a` の開いているポートを調べる（許可のある相手だけに使う。結果を grep で探しやすい形で `-` に書き込む）	caution 許可のない相手に使うと、攻撃とみなされることがあります。自分のマシンか、許可をもらった相手だけに使ってください
+nmap --top-ports 100 a	read	`a` の開いているポートを調べる（許可のある相手だけに使う）	caution 許可のない相手に使うと、攻撃とみなされることがあります。自分のマシンか、許可をもらった相手だけに使ってください
+nmap -sC -sV a	read	`a` の開いているポートを調べる（動いているソフトの種類と版も）。よく使う確認用のスクリプトも動かす（許可のある相手だけに使う）	caution 許可のない相手に使うと、攻撃とみなされることがあります。自分のマシンか、許可をもらった相手だけに使ってください
+nmap --resume scan.log	change	途中で止まったものを、結果のファイル `scan.log` から続ける	caution 許可のない相手に使うと、攻撃とみなされることがあります。自分のマシンか、許可をもらった相手だけに使ってください
 make CC=gcc	maybe	Makefile に書いた手順で、プログラムなどを作る（変数 `CC=gcc` を渡す）	
 gpg --clearsign a.txt	change	文章を読める形のまま、署名を付ける（対象は `a.txt`）	
 gpg --clearsign -o b a.txt	change	文章を読める形のまま、署名を付ける（対象は `a.txt`。結果を `b` に書き込む）	

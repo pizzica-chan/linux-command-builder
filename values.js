@@ -100,7 +100,52 @@
     User: (v) => `ユーザー ${v} として動かす`,
     Restart: (v) => `終わったときに、自動で起動し直すかを ${v} にする`,
   };
+  /** @type {Record<string, string>} */
+  const INOTIFY = { access: '読まれた', modify: '中身が変わった', attrib: '権限や日時が変わった', close_write: '書き込みが終わって閉じた', close_nowrite: '読むだけで閉じた', close: '閉じた', open: '開いた', moved_to: 'ほかから移ってきた', moved_from: 'ほかへ移った', move: '移った', create: 'ファイルができた', delete: 'ファイルが消えた', delete_self: '見張っているもの自体が消えた', move_self: '見張っているもの自体が移った', unmount: 'マウントが外れた' };
   const KINDS = {
+    // ssh の -o に書く設定のうち、よく使うもの
+    sshopt(v) {
+      const m = /^(\w+)[= ]\s*(.+)$/.exec(v);
+      if (!m) return null;
+      const val = m[2].toLowerCase();
+      const t = {
+        stricthostkeychecking: { no: '相手が本物か（前と同じ鍵か）を確かめずにつなぐ', off: '相手が本物か（前と同じ鍵か）を確かめずにつなぐ', 'accept-new': '初めての相手は受け入れ、前と鍵が変わった相手は断る', yes: '記録にない相手や、鍵が変わった相手を断る', ask: '初めての相手のとき、つないでよいかを聞く' }[val],
+        userknownhostsfile: val === '/dev/null' ? 'つないだ相手の記録を残さない' : `つないだ相手の記録に ${C(m[2])} を使う`,
+        connecttimeout: `つながるまで、${m[2]} 秒より長くは待たない`,
+        serveraliveinterval: `${m[2]} 秒ごとに合図を送って、接続が切れないようにする`,
+        serveralivecountmax: `合図に ${m[2]} 回続けて返事がなければ、切る`,
+        batchmode: val === 'yes' ? 'パスワードなどを聞かない（鍵で入れなければ、失敗で終わる）' : '',
+        passwordauthentication: val === 'no' ? 'パスワードでのログインを使わない' : '',
+        pubkeyauthentication: val === 'no' ? '鍵でのログインを使わない' : '',
+        identitiesonly: val === 'yes' ? '指定した鍵だけを使う' : '',
+        proxyjump: `${C(m[2])} を経由してつなぐ`,
+        loglevel: val === 'error' || val === 'quiet' ? '警告や案内を表示しない' : '',
+      }[m[1].toLowerCase()];
+      return t ? { text: C(v), note: t } : null;
+    },
+    // inotifywait の -e に書く出来事
+    inotify(v) {
+      const list = v.split(',').map((k) => [k, INOTIFY[k.toLowerCase()]]);
+      return list.every(([, t]) => t) ? { text: C(v), note: list.map(([k, t]) => `${C(k || '')} は、${t}とき`).join('。') } : null;
+    },
+    // setfacl の u:alice:rw
+    acl(v) {
+      const list = v.split(',').map((s) => {
+        const m = /^(d(?:efault)?:)?([ugom])(?:ser|roup|ther|ask)?:([^:]*)(?::([rwxX-]*))?$/.exec(s);
+        if (!m) return null;
+        const who = { u: m[3] ? `ユーザー ${C(m[3])}` : '所有者', g: m[3] ? `グループ ${C(m[3])}` : '所有しているグループ', o: 'そのほかの人', m: '加えた権限の上限' }[m[2]];
+        const perm = m[4] === undefined ? '' : [['r', '読み'], ['w', '書き'], ['x', '実行'], ['X', '実行（ディレクトリなど）']].filter(([k]) => (m[4] || '').includes(k)).map(([, t]) => t).join('と') || '何もできない';
+        return `${m[1] ? '中に新しく作るものでは、' : ''}${who}${perm ? `は${perm}` : ''}`;
+      });
+      return list.every(Boolean) ? { text: C(v), note: list.join('。') } : null;
+    },
+    // umask の 022。新しいファイルは 666 から、ディレクトリは 777 から、その分を外す
+    umask(v) {
+      if (!/^0?[0-7]{3}$/.test(v)) return null;
+      const d = v.slice(-3).split('').map(Number);
+      const file = d.map((n) => 6 & ~n).join('');
+      return { text: C(v), note: `新しいファイルの権限は ${file}（${octalMode(file)}）、新しいディレクトリの権限は ${d.map((n) => 7 & ~n).join('')} になる` };
+    },
     sdprop(v) {
       const m = /^(\w+)=([\w.%/:+-]+)$/.exec(v);
       return m && Object.prototype.hasOwnProperty.call(SDPROP, m[1]) ? { text: C(v), note: SDPROP[m[1]](m[2]) } : null;
