@@ -42,7 +42,7 @@ for (const src of ['a', 'a x "y z"', 'b 4', 'c 9', 'd f', 'd f g', 'd a', 'e f',
 // ---------- 説明 ----------
 const own = new Map(Object.entries({ gs: 'git status', rm: 'rm -i', up: 'sudo apt update && sudo apt upgrade -y', gl: 'git log --oneline | head', ll: 'ls -alF' }));
 const tell = (src) => { const e = explain(src, { aliases: own }); const go = (l) => l.map((s) => [plain(s.text), ...(s.kids.length ? [go(s.kids)] : [])]); return go(e.steps); };
-is('引数も続けて読む', tell('gs -s'), [['エイリアス gs を git status -s に置き換えて実行する', [['変更したファイルと、次のコミットに入るものを短い形で表示する']]]]);
+is('引数も続けて読む', tell('gs -s'), [['エイリアス gs を git status -s に置き換えて実行する', [['変更したファイルを、ステージしたもの（次のコミットに入るもの）と、まだのものが分かる短い形で表示する']]]]);
 is('辞書にある名前より先に使う', tell('ll /tmp')[0][0], 'エイリアス ll を ls -alF /tmp に置き換えて実行する');
 is('同じ名前を 2 度は置き換えない', tell('rm x')[0][1].length, 1);
 is('参照か変更か', ['gs', 'rm x', 'up', 'gl', 'gs > a'].map((s) => { const e = explain(s, { aliases: own }); return summary(e.commands, e.asts).level; }), ['read', 'change', 'change', 'read', 'change']);

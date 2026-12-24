@@ -45,6 +45,11 @@ flow('case $1 in a) pwd ;; esac', ['$1 がどれに合うか a のとき{今い�
 // ---------- 繰り返し ----------
 flow('for f in *.log; do pwd; done', ['*.log に合うファイルを 1 つずつ変数 f に入れて、繰り返す{今いるディレクトリの場所を表示する}']);
 flow('for x in "${A[@]}"; do pwd; done', ['配列 A の要素を 1 つずつ変数 x に入れて、繰り返す{今いるディレクトリの場所を表示する}']);
+// 繰り返しに使う値の出どころ
+flow('for h in a b; do pwd; done', ['ここに書いた a、b を 1 つずつ変数 h に入れて、繰り返す{今いるディレクトリの場所を表示する}']);
+const from = (text) => { const out = []; Flow.eachBlock(model(text).files[0].blocks, (b) => { if (b.kind === 'loop') out.push((b.from || []).map(plain).join(' / ')); }); return out; };
+is('書いた値', from('for h in a b; do ls; done; for h in 1 2 3 4 5; do ls; done; for h in a; do ls; done'), ['h の中身は、1 回目は a、2 回目は b になる', 'h の中身は、1 回目は 1、2 回目は 2、…、最後は 5 になる', '']);
+is('変数の値', from('S="a b"\nL=(x y)\nfor s in $S; do ls; done\nfor s in "${L[@]}"; do for q in $s; do ls; done; done\nfor i in $NO {1..3} *.txt; do ls; done\nread -r a b\nfor i in $b; do ls; done'), ['S には、1 行目で値を入れている', 'L には、2 行目で値を入れている', 's には、3、4 行目で値を入れている', '', 'b には、6 行目で値を入れている']);
 flow('for x; do pwd; done', ['受け取った引数を 1 つずつ変数 x に入れて、繰り返す{今いるディレクトリの場所を表示する}']);
 flow('while read -r l; do pwd; done < f', ['f を 1 行ずつ変数 l に入れて、繰り返す{今いるディレクトリの場所を表示する}']);
 flow('while [ $i -lt 3 ]; do pwd; done', ['$i が 3 より小さい間、繰り返す{今いるディレクトリの場所を表示する}']);
@@ -65,8 +70,8 @@ is('シェルの名前', model('#!/usr/bin/env bash\npwd').files[0].shell, 'bash
 
 // ---------- ヒアドキュメント ----------
 flow('mysql db <<E\nDELETE FROM t;\nE\npwd', ['!下に書いた文（ヒアドキュメント）から受け取った SQL を MySQL（データベース db）で実行する', '今いるディレクトリの場所を表示する']);
-flow("ssh h <<'E'\nrm a\nE", ['!h につないで、次のコマンドを実行する']);
-flow("sudo bash <<'E'\nls\nE", ['管理者（root）として、新しいシェルで、次のコマンドを実行する']);
+flow("ssh h <<'E'\nrm a\nE", ['!h につないで、a を消す（元に戻せない）']);
+flow("sudo bash <<'E'\nls\nE", ['管理者（root）として、新しいシェルで、今いるディレクトリの一覧を表示する']);
 
 // ---------- 文 ----------
 flow('echo a >&2', ['a と表示する。出力は標準エラー出力に出す']);
@@ -145,7 +150,7 @@ one('docker stop web db', 'コンテナ web、db を止める');
 one('docker compose restart web', 'サービス web のコンテナを起動し直す');
 one('docker context use prod', 'つなぐ先を prod に切り替える');
 one('gh pr merge 12', 'プルリクエスト 12 を取り込む');
-one('runuser -l app -c "ls /tmp"', 'ユーザー app として、次のコマンドを実行する', '/tmp の一覧を表示する');
+one('runuser -l app -c "ls /tmp"', 'ユーザー app として、/tmp の一覧を表示する');
 one('init 0', 'マシンを止める（ランレベル 0）');
 one('pacman -Syu', 'パッケージの一覧を新しくする。入っているパッケージをすべて新しくする');
 one('tc qdisc show dev eth0', 'eth0 の、送る順番のルールを表示する');
@@ -174,8 +179,8 @@ one('ip route add 10.0.0.0/8 via 10.1.1.1 dev eth0', '宛先 10.0.0.0/8 への�
 one('gcc a.c b.c -o app', 'a.c、b.c をコンパイルしてつなげ、プログラム app を作る');
 one('systemctl kill nginx', 'サービス nginx のプロセスにシグナルを送る');
 one('gh run watch 5', 'ワークフロー 5 が終わるまで、様子を表示し続ける');
-one("awk 'NR>1 && $1 !~ /tmpfs/ {print $5}' f", "f を 1 行ずつ、空白で列に分けて処理する: 1 行目よりあとの行のうち、1 列目が tmpfs に合わない行で、5 列目を表示する");
-one("awk 'NR==FNR{a[$1];next} !($1 in a)' a b", "a、b を 1 行ずつ、空白で列に分けて処理する: 1 つ目のファイルの行で、a に、1 列目を覚える。次に、次の行に進む。1 列目が、a に覚えた値の中にない行で、行全体を表示する");
+one("awk 'NR>1 && $1 !~ /tmpfs/ {print $5}' f", "f の各行を、空白で列に分けて処理する: 1 行目よりあとの行のうち、1 列目が tmpfs に合わない行で、5 列目を表示する");
+one("awk 'NR==FNR{a[$1];next} !($1 in a)' a b", "a、b の各行を、空白で列に分けて処理する: 1 つ目のファイルの行で、a に、1 列目を覚える。次に、次の行に進む。1 列目が、a に覚えた値の中にない行で、行全体を表示する");
 one("sed -n \"/$(date +%F)/,\\$p\" a.log", "a.log の、$(date +%F) に合う行から最後の行までを表示する", "[$(date +%F) は] 今の日時を +%F の形（例: 2026-01-31）で表示する");
 one("exec 3>&1", "このシェルの、入力や出力の行き先を変える。番号 3 を、今の標準出力と同じ所につなぐ");
 one("iptables -A INPUT -p tcp --dport 22 -s 10.0.0.0/8 -j ACCEPT", "このマシンに入る通信のうち、10.0.0.0/8 からの、ポート 22 へのものを通す（ルールを最後に加える）");
@@ -202,7 +207,7 @@ one('cp a "b_$(date +%F)"', 'a を "b_$(date +%F)" へコピーする', '[$(date
 one('diff <(sort a) b', 'sort a の出力と b を比べて、違う行を表示する', '[<(sort a) は] a の行を並べ替える');
 one('mapfile -t a < <(ls)', '受け取ったものを 1 行ずつ読んで、配列 a に入れる', '[<(ls) は] 今いるディレクトリの一覧を表示する');
 one('exec > >(tee -a x) 2>&1', 'このシェルの、入力や出力の行き先を変える。出力は >(tee -a x) に渡す。エラーも同じ所に出す', '[>(tee -a x) は] 受け取ったものを、x に書き足しながら、標準出力にもそのまま出す');
-one('bash -c "$(curl -s x)"', '新しいシェルで、次のコマンドを実行する（$(curl -s x) は、先に今のシェルで置き換えてから渡す）', '次のコマンドの出力を、コマンドとして実行する', '[$(curl -s x) は] x の中身を取ってくる');
+one('bash -c "$(curl -s x)"', '新しいシェルで、次のコマンドの出力を、コマンドとして実行する（$(curl -s x) は、先に今のシェルで置き換えてから渡す）', '[$(curl -s x) は] x の中身を取ってくる');
 one('exec "$0" "$@"', '今のシェルを次のコマンドに置き換える（終わっても、元のシェルには戻らない）', 'このスクリプト自身を、もう一度はじめから動かす（引数は "$@"。$@ は受け取った引数の全部）');
 one('$DRY_RUN git push origin main', '$DRY_RUN の値を前に付けて（空なら、そのまま）、手元の main を origin に送る');
 one('$PIP install x', '$PIP に入っているコマンドを実行する（引数は install、x）');
@@ -216,7 +221,7 @@ one('echo 1 >&"${BC[1]}"', '1 と表示する。出力は "${BC[1]}" の番号�
 one('cat <<E\n$A\nE', '下に書いた文を、中の変数などを値に置き換えて出力する');
 one('sed "s|__I__|$I|g" f', 'f の各行を編集して出力する（元のファイルは変えない）: __I__ に合う部分を $I に置き換える（1 行の中ですべて）');
 one('sed "$d" f', 'f の各行を編集して出力する（元のファイルは変えない）');
-one("awk '{c[$1]++} END {for (k in c) print c[k], k}' f", 'f を 1 行ずつ、空白で列に分けて処理する: 各行で、1 列目の値ごとに、回数を c に数える。すべて読み終えたら、c に集めたものを 1 つずつ k に入れて、c[k] と、k を表示する');
+one("awk '{c[$1]++} END {for (k in c) print c[k], k}' f", 'f の各行を、空白で列に分けて処理する: 各行で、1 列目の値ごとに、回数を c に数える。すべて読み終えたら、c に集めたものを 1 つずつ k に入れて、c[k] と、k を表示する');
 one('jq --arg t "$T" .x a.json', 'a.json の JSON から、.x の結果を取り出す');
 one('docker run --rm img image --x', 'イメージ img から新しいコンテナを作って、動かす。中で実行するのは次のコマンド（終わったら消す）', 'コンテナに image --x を渡す（コンテナの中のコマンドか、イメージが決めているプログラムの引数）');
 flow('. ./lib.sh\nstatus', ['./lib.sh に書いたコマンドを、別のシェルを始めずに、今のシェルで実行する（中で決めた変数や設定が残る）', '?status を実行する（このコマンドの説明はまだありません。読み込んだファイルで作った関数かもしれません）']);

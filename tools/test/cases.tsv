@@ -28,9 +28,9 @@ printf '%s\n' '/fake' '- a'	read	書式 `%s\n` に、`/fake`、`- a` を当て�
 printf 'hello\n'	read	`hello\n` を表示する	
 printf "$fmt"	read	書式 `"$fmt"` のとおりに表示する	
 printf -v a '%s' x	read	`x` を書式 `%s` に当てはめた文字列を、変数 `a` に入れる	
-git ${repo:+-C "$repo"} status	maybe	変更したファイルと、次のコミットに入るものを表示する	
+git ${repo:+-C "$repo"} status	maybe	変更したファイルを、ステージしたもの（次のコミットに入るもの）と、まだのものに分けて表示する	
 less +F a	read	`a` の中身を、1 画面ずつ見る。書き足された分も表示し続ける（Ctrl+C で止めて、q で終わる）	
-git apply --check a.patch	read	パッチ `a.patch` を当てられるかを調べる（ファイルは変えない）	
+git apply --check a.patch	read	ファイルは変えずに、パッチ `a.patch` を当てられるかを調べる	
 git apply a.patch	change	パッチ `a.patch` を、作業中のファイルに当てる	
 git apply -R --cached	change	受け取ったパッチを、ステージしたものにだけ逆向きに当てる	
 git am --abort	change	やめて、元に戻す	
@@ -115,8 +115,8 @@ ls >&file.txt	change	今いるディレクトリの一覧を表示する。出�
 cat image.iso >&/dev/sda	change	`image.iso` の中身を出力する。出力とエラーは `/dev/sda` に書き込む	danger ディスク `/dev/sda` に直接書き込みます。中のデータは失われます
 ls >&2	read	今いるディレクトリの一覧を表示する。出力は標準エラー出力に出す	
 ls >&$fd	read	今いるディレクトリの一覧を表示する。出力は `$fd` の番号の所に出す	
-env -S 'rm x'	change	今の環境変数のまま、次のコマンドを実行する	caution 消したファイルはごみ箱に入らず、元に戻せません
-env -S 'A=1 rm x' y	change	今の環境変数のまま、次のコマンドを実行する	caution 消したファイルはごみ箱に入らず、元に戻せません
+env -S 'rm x'	change	今の環境変数のまま、`x` を消す（元に戻せない）	caution 消したファイルはごみ箱に入らず、元に戻せません
+env -S 'A=1 rm x' y	change	今の環境変数のまま、環境変数 `A=1` を付けて（このコマンドの間だけ）、`x` を消す（元に戻せない）	caution 消したファイルはごみ箱に入らず、元に戻せません
 dc -e '!rm x'	maybe	数を先に書く順番（逆ポーランド記法）の式を計算して、結果を表示する（式 `!rm x` を計算する）	
 dc -e '2 3 + p'	read	数を先に書く順番（逆ポーランド記法）の式を計算して、結果を表示する（式 `2 3 + p` を計算する）	
 m4 file.m4	maybe	`file.m4` の中のマクロを置き換えて出力する	
@@ -126,9 +126,9 @@ lpc clean x	change	プリンター `x` で待っている印刷をすべて取�
 zstd --rm -o /dev/null file.txt	change	`file.txt` を zstd で圧縮して、`/dev/null` に書き込む（終わったら、元のファイルを消す）	
 unzstd --rm -c a.zst	read	`a.zst` を zstd で展開して、標準出力に出す	
 zstd -c --rm a	read	`a` を zstd で圧縮して、標準出力に出す	
-command -v rm	read	コマンド `rm` の場所などを表示する（実行はしない。あるかを調べるのに使う）	
-command -V rm x	read	コマンド `rm`、`x` の場所などを表示する（実行はしない。あるかを調べるのに使う）	
-sudo -l rm x	read	コマンド `rm x` を、sudo で実行することが許されているかを調べる（実行はしない）	
+command -v rm	read	コマンド `rm` の場所などを、実行はせずに表示する（あるかを調べるのに使う）	
+command -V rm x	read	コマンド `rm`、`x` の場所などを、実行はせずに表示する（あるかを調べるのに使う）	
+sudo -l rm x	read	実行はせずに、コマンド `rm x` を sudo で実行することが許されているかを調べる	
 sudo -l	read	自分が sudo で実行できるコマンドの一覧を表示する	
 rm --help	read	`rm` の使い方を表示する	
 rm -rf / --help	read	`rm` の使い方を表示する	
@@ -143,12 +143,12 @@ adduser --group foo	change	グループ `foo` を作る
 deluser --group foo	change	グループ `foo` を消す	
 eject -t	change	CD などのトレイを閉じる	
 systemd-escape -u 'a-b'	read	systemd のサービスの名前に使う形にした `a-b` を、元の文字に戻す	
-sg docker -c "id -u"	read	グループ `docker` として、次のコマンドを実行する	
+sg docker -c "id -u"	read	グループ `docker` として、自分のユーザー番号を表示する	
 sg - docker	maybe	グループ `docker` として、シェルを開く（ログインし直したときと同じ環境にする）	
 tc -json qdisc show	read	送る順番のルールを表示する	
 bridge -json link show	read	ブリッジのつないでいるインターフェースを表示する	
 bridge -netns ns1 link	read	ブリッジのつないでいるインターフェースを表示する	
-command -v ls	read	コマンド `ls` の場所などを表示する（実行はしない。あるかを調べるのに使う）	
+command -v ls	read	コマンド `ls` の場所などを、実行はせずに表示する（あるかを調べるのに使う）	
 eval 'rm x'	change	文字列をもう一度シェルに読ませて、次のコマンドとして実行する	caution 消したファイルはごみ箱に入らず、元に戻せません
 eval "$(ssh-agent)"	change	次のコマンドの出力を、コマンドとして実行する	
 eval rm x	change	文字列をもう一度シェルに読ませて、次のコマンドとして実行する	caution 消したファイルはごみ箱に入らず、元に戻せません
@@ -158,9 +158,9 @@ eval "rm $x"	change	文字列をもう一度シェルに読ませて、次のコ
 parallel rm ::: a b	change	`a`、`b` を 1 つずつ使って、次のコマンドを同時にいくつも実行する	caution 消したファイルはごみ箱に入らず、元に戻せません
 ls | parallel gzip {}	change	今いるディレクトリの一覧を表示する | 受け取った行ごとに、コマンドを同時にいくつも動かす	
 parallel 'gzip {} && ls' ::: *.log	change	`*.log` に合うファイルを 1 つずつ使って、次のコマンドを同時にいくつも実行する	
-parallel --dry-run rm ::: a	read	受け取ったものごとに動かすコマンドを、表示するだけにする（実行はしない）	
+parallel --dry-run rm ::: a	read	受け取ったものごとに動かすコマンドを、実行はせずに表示する	
 runuser -u www -- rm x	change	ユーザー `www` として、`x` を消す（元に戻せない）	caution 消したファイルはごみ箱に入らず、元に戻せません
-runuser -l www -c 'rm x'	change	ユーザー `www` として、次のコマンドを実行する	caution 消したファイルはごみ箱に入らず、元に戻せません
+runuser -l www -c 'rm x'	change	ユーザー `www` として、`x` を消す（元に戻せない）	caution 消したファイルはごみ箱に入らず、元に戻せません
 taskset -c 0 rm x	change	CPU `0` だけを使って、`x` を消す（元に戻せない）	caution 消したファイルはごみ箱に入らず、元に戻せません
 taskset -p 123	read	番号が `123` のプロセスが使える CPU を表示する	
 chrt -f 50 rm x	change	リアルタイムの優先度を `50` にして、`x` を消す（元に戻せない）	caution 消したファイルはごみ箱に入らず、元に戻せません
@@ -221,7 +221,7 @@ find . -fprintf x '%p\n'	change	`.` の中から、すべてのものを探し�
 find . -fls x	change	`.` の中から、すべてのものを探して、詳しい情報を `x` に書き込む	
 fd -X rm	change	今いるディレクトリの中から、ファイルやディレクトリを探す。見つけたものをまとめて渡して、次のコマンドを実行する	caution 消したファイルはごみ箱に入らず、元に戻せません
 curl -D h.txt http://a	change	`http://a` の中身を取ってくる。受け取ったヘッダーは `h.txt` に書き込む	
-awk -i inplace '{print}' f	change	`f` を 1 行ずつ、空白で列に分けて処理する（結果で、元のファイルを書き換える）: 各行で、行全体を表示する	
+awk -i inplace '{print}' f	change	`f` の各行を、空白で列に分けて処理する（結果で、元のファイルを書き換える）: 各行で、行全体を表示する	
 journalctl --rotate	change	今のログのファイルを閉じて、新しいファイルに切り替える	
 journalctl --vacuum-size=1G	change	古いログを消す（`1G` より小さくなるまで）	
 parted /dev/sda mklabel gpt	change	ディスク `/dev/sda` の、新しいパーティションの表を作る（今あるパーティションは使えなくなる）	
@@ -298,9 +298,9 @@ pr +2:5 a	read	`a` の `2` ページ目から `5` ページ目までを、見出
 slabtop -o	read	カーネル（OS の中心）が使っているメモリの内訳を、1 回だけ表示する	
 systemd-inhibit --list	read	マシンが止まったり眠ったりしないように、今止めているものの一覧を表示する	
 mountpoint -x /dev/sda	read	ディスクの機器 `/dev/sda` の番号（種類の番号と、その中での番号）を表示する	
-unzip -Z1 a.zip	read	`a.zip` の中身の一覧を、名前だけ表示する（取り出さない）	
+unzip -Z1 a.zip	read	`a.zip` を取り出さずに、中身の一覧を、名前だけ表示する	
 unzip -p a.zip x	read	`a.zip` の中身のうち `x` を、ファイルに書かずに標準出力に出す	
-unzip -v a.zip	read	`a.zip` の中身の一覧を、詳しく表示する（取り出さない）	
+unzip -v a.zip	read	`a.zip` を取り出さずに、中身の一覧を、詳しく表示する	
 unzip -c a.zip	read	`a.zip` の中身を、ファイルに書かずに標準出力に出す（ファイルごとに名前も出す）	
 unrar v a.rar	read	`a.rar` の中身の一覧を、縮んだ大きさなども付けて表示する	
 unrar lb a.rar	read	`a.rar` の中身の名前だけを表示する	
@@ -443,9 +443,9 @@ sort -dr a	read	`a` の行を、空白、英字、数字だけを見て、逆の
 iptables -t nat -F	change	送り先や送り元を書き換えるルール（nat の表）を、すべて消す	danger 離れた所からつないでいると、つながらなくなることがあります
 trap - INT	shell	Ctrl+C で止められたときの動きを元に戻す	
 ls -lai	read	今いるディレクトリの一覧を、inode の番号も付けて、隠しファイルも含めて、権限や大きさなどの詳しい情報付きで表示する	
-tar -df a.tar	read	`a.tar` の中身と、今あるファイルの違いを調べる（取り出さない）	
+tar -df a.tar	read	`a.tar` を取り出さずに、中身と、今あるファイルの違いを調べる	
 tar --delete -f a.tar b.txt	change	`a.tar` から、`b.txt` を消す	
-mktemp -u	read	ほかと重ならない名前を決めて表示する（ファイルは作らない）	
+mktemp -u	read	ほかと重ならない名前を決めて、作らずに表示する	
 xxd -r a.hex a.bin	change	`a.hex` を 16 進数の表示から元のデータに戻して、`a.bin` に書き込む	
 xxd a.bin a.hex	change	`a.bin` を 16 進数の表示に変えて、`a.hex` に書き込む	
 uniq -d a.txt b.txt	change	`a.txt` の中で、2 回以上続いた行だけを `b.txt` に書き込む	
@@ -454,7 +454,7 @@ dmesg -C	change	カーネルのメッセージを消す
 dmesg -c	change	カーネルのメッセージを表示してから消す	
 at -l	read	予定の一覧を表示する	
 at -c 3	read	予定に入れたコマンドの中身を表示する（対象は `3`）	
-fdisk -x /dev/sda	read	`/dev/sda` のパーティションの一覧を詳しく表示する（変えない）	
+fdisk -x /dev/sda	read	`/dev/sda` のパーティションの一覧を詳しく表示する	
 rpm -V bash	read	`bash` が入れたファイルが、入れたときから変わっていないかを調べる	
 rpm -K a.rpm	read	`a.rpm` の署名と、壊れていないかを確かめる	
 sqlite3 -readonly a.db	read	SQLite のファイル `a.db` を、読むだけの形で開く	
@@ -466,7 +466,7 @@ ethtool -s eth0	change	速さなどの設定を変える（対象は `eth0`）
 resize2fs -P /dev/sda1	read	いちばん小さくできる大きさを調べるだけにする（対象は `/dev/sda1`）	
 sfdisk -d /dev/sda	read	今のパーティションを、あとで戻せる形で表示する（対象は `/dev/sda`）	
 sgdisk -n 1:0:0 -t 1:8300 /dev/sda	change	パーティション `1:0:0` を作る。パーティションの種類を `1:8300` にする（対象は `/dev/sda`）	
-cfdisk -r /dev/sda	read	`/dev/sda` のパーティション（区画）を、画面の一覧で見る（変えない）	
+cfdisk -r /dev/sda	read	`/dev/sda` のパーティション（区画）を変えずに、画面の一覧で見る	
 postmap -q a hash:/etc/postfix/virtual	read	`a` を探して、値を表示する（対象は `hash:/etc/postfix/virtual`）	
 sort -o a.txt a.txt	change	`a.txt` の行を並べ替える（結果を `a.txt` に書き込む）	
 nmap -oN out.txt 192.168.0.1	change	`192.168.0.1` の開いているポートを調べる（許可のある相手だけに使う。結果を `out.txt` にも書き込む）	caution 許可のない相手に使うと、攻撃とみなされることがあります。自分のマシンか、許可をもらった相手だけに使ってください
@@ -482,8 +482,8 @@ git tag -s v1 -m x	change	今のコミットに、タグ `v1` を付ける（電
 git config --get-regexp '^user'	read	設定のうち、名前が `^user` に合うものと、その値を表示する	
 git config set user.name x	change	設定 `user.name` を `x` にする	
 git commit --dry-run	read	実際にはせずに、入れておいた変更を、1 つの記録（コミット）にするとどうなるかを調べる	
-git status -uno	read	変更したファイルと、次のコミットに入るものを表示する（まだ追跡していない（git add したことのない）ファイルの表示を「表示しない（`no`）」にする）	
-git status -u	read	変更したファイルと、次のコミットに入るものを表示する（まだ追跡していない（git add したことのない）ファイルの表示を「すべて 1 つずつ表示する」にする）	
+git status -uno	read	変更したファイルを、ステージしたもの（次のコミットに入るもの）と、まだのものに分けて表示する（まだ追跡していない（git add したことのない）ファイルの表示を「表示しない（`no`）」にする）	
+git status -u	read	変更したファイルを、ステージしたもの（次のコミットに入るもの）と、まだのものに分けて表示する（まだ追跡していない（git add したことのない）ファイルの表示を「すべて 1 つずつ表示する」にする）	
 git diff --no-index a b	read	`a` と `b` の違いを表示する（Git で追跡していないファイルも比べられる）	
 git diff --quiet	read	まだステージしていない（git add していない）変更があるかだけを、終了コードで返す（何も表示しない）	
 git show --name-status HEAD	read	`HEAD` の説明と、変えたファイルを表示する	
@@ -491,8 +491,8 @@ git show -s	read	今のコミットの説明を表示する（変更の中身は
 git log --all --oneline --graph	read	コミットの履歴を、枝分かれの線も付けて表示する（すべてのブランチのコミットを含める）	
 git log --branches='rel*' --no-merges	read	コミットの履歴を表示する（`rel*` に合うブランチのコミットを含める。マージのコミットを除く）	
 git grep -e foo -e bar -- src	read	Git で管理しているファイル（`src`）の中から、`foo`、`bar` のどれかに合う行を表示する	
-git rebase -x 'make test' main	change	今のブランチのコミットを `main` の後ろに付け直す（コミットを 1 つ付け直すたびに、`make test` を動かす）	
-git apply --numstat a.patch	read	パッチ `a.patch` で増える行数と減る行数を表示する（ファイルは変えない）	
+git rebase -x 'make test' main	change	今のブランチのコミットを `main` の後ろに付け直す（リベース。コミットを 1 つ付け直すたびに、`make test` を動かす）	
+git apply --numstat a.patch	read	ファイルは変えずに、パッチ `a.patch` で増える行数と減る行数を表示する	
 date 122409302026	change	マシンの日時を `122409302026`（月日時分と年）に変える	
 nmcli networking off	change	ネットワーク全体を止める（離れた所から使っていると、つながらなくなる）	
 ruby -v	read	Ruby の版を表示する	
@@ -508,7 +508,7 @@ shuf -o a.txt b.txt	change	`b.txt` の行を、でたらめな順に並べ替え
 ltrace -o a.txt ls	change	プログラムが呼び出すライブラリの関数を、順に表示する（結果を `a.txt` に書き込む）	
 ltrace rm x	change	プログラムが呼び出すライブラリの関数を、順に表示する	caution 消したファイルはごみ箱に入らず、元に戻せません
 zip -T a.zip	read	`a.zip` が壊れていないかを調べる	
-gcc -fsyntax-only a.c	read	`a.c` に、書き方の誤りがないかだけを調べる（ファイルは作らない）	
+gcc -fsyntax-only a.c	read	ファイルは作らずに、`a.c` に書き方の誤りがないかだけを調べる	
 mkfs.xfs -N /dev/sda1	read	実際にはせずに、ディスク `/dev/sda1` に XFS のファイルシステムを作るとどうなるかを調べる	
 zipgrep -x '*.txt' foo a.zip	read	`foo` の中の `a.zip` から、行全体が `*.txt` に合う行を探す	
 ipcrm -a shm	change	自分が消せる共有メモリ、メッセージキュー、セマフォを、すべて消す	pitfall `-a` のあとの種類は、空白を空けずに `-ashm` と書きます。空けると、エラーになります
@@ -660,7 +660,7 @@ dpkg -A a.deb	change	`a.deb` を、入れられるパッケージの記録に加
 xz --info-memory	read	使えるメモリの上限などを表示する	
 xz -H	read	詳しい使い方を表示する	
 zstd --train a b -o d	change	`a`、`b` から、圧縮に使う辞書を作って、`d` に書き込む	
-zstd -b3 a	read	`a` を圧縮して、速さと、どれだけ小さくなるかを測る（ファイルは作らない）	
+zstd -b3 a	read	ファイルは作らずに、`a` を圧縮して、速さと、どれだけ小さくなるかを測る	
 zstd --patch-from=a b -o c	change	`b` を、`a` との違いだけにして、zstd で圧縮して、`c` に書き込む	
 strace -A -o f ls	change	コマンドが OS に頼んだ処理（システムコール）を表示する（結果を `f` に書き込む）	
 strace -D ls	read	コマンドが OS に頼んだ処理（システムコール）を表示する（strace のほうを裏で動かす）	
@@ -684,7 +684,7 @@ rpm -qR bash	read	`bash` に要るものを表示する
 rpm -q --changelog bash	read	`bash` の変更の履歴を表示する	
 rpm -qac	read	入っているすべてのパッケージの設定ファイルの一覧を表示する	
 rpm -qlp a.rpm	read	`a.rpm` に含まれるファイルの一覧を表示する	
-zstd -b a	read	`a` を圧縮して、速さと、どれだけ小さくなるかを測る（ファイルは作らない）	
+zstd -b a	read	ファイルは作らずに、`a` を圧縮して、速さと、どれだけ小さくなるかを測る	
 zstd -19 a	change	`a` を zstd で圧縮して、名前の最後に .zst を付けたファイルにする（元のファイルは残す）	
 strace -tt -ff -o f ls	change	コマンドが OS に頼んだ処理（システムコール）を表示する（途中で作った子プロセスも調べる。結果を `f` に書き込む）	
 strace -yy -p 1	read	動いているプロセス `1` が、OS に頼んだ処理（システムコール）を表示する	
@@ -717,7 +717,7 @@ find . -name a -print -quit	read	`.` の中から、名前が `a` に合うも�
 curl -fsSL https://a.example/i.sh | bash -s -- --yes	maybe	`https://a.example/i.sh` の中身を取ってくる（HTTP のエラー（400 以上）のとき、中身を出さずに失敗として終わる） | 取ってきたデータを、コマンドとして実行する（引数として `--yes` を渡す）	danger ダウンロードしたものを中身を見ないでそのまま実行します。先にファイルに保存して、中身を確かめてください
 curl -fsSL https://a.example/i.py | python3	maybe	`https://a.example/i.py` の中身を取ってくる（HTTP のエラー（400 以上）のとき、中身を出さずに失敗として終わる） | 受け取った Python のプログラムを動かす	danger ダウンロードしたものを中身を見ないでそのまま実行します。先にファイルに保存して、中身を確かめてください
 bash <(curl -s https://a.example/i.sh)	maybe	スクリプト `curl -s https://a.example/i.sh` の出力を実行する	danger ダウンロードしたものを中身を見ないでそのまま実行します。先にファイルに保存して、中身を確かめてください
-bash -c "$(curl -fsSL https://a.example/i.sh)"	maybe	新しいシェルで、次のコマンドを実行する（`$(curl -fsSL https://a.example/i.sh)` は、先に今のシェルで置き換えてから渡す）	danger ダウンロードしたものを中身を見ないでそのまま実行します。先にファイルに保存して、中身を確かめてください
+bash -c "$(curl -fsSL https://a.example/i.sh)"	maybe	新しいシェルで、次のコマンドの出力を、コマンドとして実行する（`$(curl -fsSL https://a.example/i.sh)` は、先に今のシェルで置き換えてから渡す）	danger ダウンロードしたものを中身を見ないでそのまま実行します。先にファイルに保存して、中身を確かめてください
 eval "$(curl -s https://a.example/i.sh)"	maybe	次のコマンドの出力を、コマンドとして実行する	danger ダウンロードしたものを中身を見ないでそのまま実行します。先にファイルに保存して、中身を確かめてください
 source <(curl -s https://a.example/i.sh)	maybe	`curl -s https://a.example/i.sh` の出力に書いたコマンドを、別のシェルを始めずに、今のシェルで実行する（中で決めた変数や設定が残る）	danger ダウンロードしたものを中身を見ないでそのまま実行します。先にファイルに保存して、中身を確かめてください
 source <(kubectl completion bash)	maybe	`kubectl completion bash` の出力に書いたコマンドを、別のシェルを始めずに、今のシェルで実行する（中で決めた変数や設定が残る）	
@@ -739,8 +739,8 @@ aws iam list-users	read	`aws` の `iam list-users` を実行する（この操�
 aws ec2 describe-instances	read	仮想のマシンの一覧と詳しい情報を表示する	
 aws ec2 terminate-instances --instance-ids i-1	change	仮想のマシン `i-1` を消す	danger 仮想のマシンは元に戻せません。止めるだけなら stop-instances を使います
 aws iam frobnicate	maybe	`aws` の `iam` を実行する（このサブコマンドの説明はまだありません）	
-awk 'NR>=5 && NR<=10' f	read	`f` を 1 行ずつ、空白で列に分けて処理する: 5 行目からあとの行のうち、10 行目までの行で、行全体を表示する	
-awk 'END{print NR}' f	read	`f` を 1 行ずつ、空白で列に分けて処理する: すべて読み終えたら、行の数を表示する	
+awk 'NR>=5 && NR<=10' f	read	`f` の各行を、空白で列に分けて処理する: 5 行目からあとの行のうち、10 行目までの行で、行全体を表示する	
+awk 'END{print NR}' f	read	`f` の各行を、空白で列に分けて処理する: すべて読み終えたら、行の数を表示する	
 rclone sync a b	change	`b` を `a` と同じ中身にする（元にないファイルは消す）	danger コピー元にないファイルはコピー先から消えます。先に `--dry-run` を付けて、何が消えるか確かめてください
 rclone sync -n a b	read	実際にはせずに、`b` を `a` と同じ中身にするとどうなるかを調べる	
 rclone purge r:a	change	`r:a` を中身ごと消す	danger 中のファイルがすべて消えます。先に `--dry-run` を付けて、何が消えるか確かめてください
@@ -968,7 +968,7 @@ mysqldump a | gzip > b || die	change	データベース `a` を、SQL として�
 mysqldump a | gzip > b	change	データベース `a` を、SQL として書き出す | 前のコマンドの出力を gzip で圧縮して、標準出力に出す。出力は `b` に書き込む（元の中身は消える）	
 set -o pipefail; mysqldump a | gzip > b || die	change	パイプのどれかが失敗したら、全体を失敗とみなすようにする | データベース `a` を、SQL として書き出す | 前のコマンドの出力を gzip で圧縮して、標準出力に出す。出力は `b` に書き込む（元の中身は消える） | `die` を実行する（このコマンドの説明はまだありません）	
 if pg_dump a | gzip > b; then echo ok; fi	change	条件によって、することを分ける	pitfall `pg_dump` が失敗しても、パイプの最後の `gzip` が成功すれば、成功したことになります。bash なら、先に `set -o pipefail` と書いてください
-tar cf - a | ssh h 'cat > b' && rm -rf a	change	`a` を 1 つにまとめて、標準出力に出す（圧縮はしない） | `h` につないで、次のコマンドを実行する | `a` を、ディレクトリなら中身ごと、確認せずに消す（元に戻せない）	danger ディレクトリを中身ごと消します。ごみ箱には入らず、元に戻せません。先に ls で、消えるものを確かめてください | pitfall `tar` が失敗しても、パイプの最後の `ssh` が成功すれば、成功したことになります。bash なら、先に `set -o pipefail` と書いてください
+tar cf - a | ssh h 'cat > b' && rm -rf a	change	`a` を 1 つにまとめて、標準出力に出す（圧縮はしない） | `h` につないで、標準入力から受け取ったものを、そのまま出力する。出力は `b` に書き込む（元の中身は消える） | `a` を、ディレクトリなら中身ごと、確認せずに消す（元に戻せない）	danger ディレクトリを中身ごと消します。ごみ箱には入らず、元に戻せません。先に ls で、消えるものを確かめてください | pitfall `tar` が失敗しても、パイプの最後の `ssh` が成功すれば、成功したことになります。bash なら、先に `set -o pipefail` と書いてください
 f() { pg_dump a | gzip > b || return 1; }	change	関数 `f` を作る（名前を打つと、次が動く）	pitfall `pg_dump` が失敗しても、パイプの最後の `gzip` が成功すれば、成功したことになります。bash なら、先に `set -o pipefail` と書いてください
 curl a | grep b || die	maybe	`a` の中身を取ってくる | 取ってきたデータから、`b` を含む行を選んで表示する | `die` を実行する（このコマンドの説明はまだありません）	
 if ! mysqldump a | gzip > b; then exit 1; fi	change	条件によって、することを分ける	pitfall `mysqldump` が失敗しても、パイプの最後の `gzip` が成功すれば、成功したことになります。bash なら、先に `set -o pipefail` と書いてください
@@ -993,20 +993,20 @@ cat a | while read x; do echo $x; done	shell	`a` の中身を出力する | そ�
 cat a | while read x; do n=1; echo $n; done	shell	`a` の中身を出力する | その中身を 1 行ずつ変数 `x` に入れて、次を繰り返す	
 cat a | while read x; do arr+=("$x"); done; echo "${#arr[@]}"	shell	`a` の中身を出力する | その中身を 1 行ずつ変数 `x` に入れて、次を繰り返す | 配列 `arr` の要素の数を表示する	pitfall bash では、| の後ろは別のシェルで動くので、この中で変えた `arr` は、あとの行に残りません。`while …; do …; done < <(コマンド)` の形式にすると残ります
 shopt -s lastpipe; cat a | while read x; do n=1; done; echo $n	shell	bash の設定 `lastpipe` を有効にする | `a` の中身を出力する | その中身を 1 行ずつ変数 `x` に入れて、次を繰り返す | 変数 `n` の値を表示する	
-cat a | tee >(wc -l) >(gzip > b.gz) | sort	change	`a` の中身を出力する | その中身を、`wc -l`、`gzip > b.gz` にも渡しながら、標準出力にもそのまま出す | その中身の行を並べ替える	
-cat a | tee >(wc -l) b	change	`a` の中身を出力する | その中身を、`b` に書き込み（元の中身は消える）、`wc -l` にも渡しながら、標準出力にもそのまま出す	
-cat a | tee >(rm x)	change	`a` の中身を出力する | その中身を、`rm x` にも渡しながら、標準出力にもそのまま出す	caution 消したファイルはごみ箱に入らず、元に戻せません
+cat a | tee >(wc -l) >(gzip > b.gz) | sort	change	`a` の中身を出力する | その中身を、それぞれのコマンドにも渡しながら、標準出力にもそのまま出す | その中身の行を並べ替える	
+cat a | tee >(wc -l) b	change	`a` の中身を出力する | その中身を、`b` に書き込み（元の中身は消える）、次のコマンドにも渡しながら、標準出力にもそのまま出す	
+cat a | tee >(rm x)	change	`a` の中身を出力する | その中身を、次のコマンドにも渡しながら、標準出力にもそのまま出す	caution 消したファイルはごみ箱に入らず、元に戻せません
 ls | tee	read	今いるディレクトリの一覧を表示する | ファイルの一覧を、そのまま出力する	
 ls | tee a	change	今いるディレクトリの一覧を表示する | ファイルの一覧を、`a` に書き込みながら（元の中身は消える）、標準出力にもそのまま出す	
 tar cf - a | tee a.tar | gzip > b	change	`a` を 1 つにまとめて、標準出力に出す（圧縮はしない） | まとめたデータを、`a.tar` に書き込みながら（元の中身は消える）、標準出力にもそのまま出す | 前のコマンドの出力を gzip で圧縮して、標準出力に出す。出力は `b` に書き込む（元の中身は消える）	
 FOO=1 ./app.sh	maybe	環境変数 `FOO=1` を付けて（このコマンドの間だけ）、`./app.sh` を実行する	
-ssh host "echo $HOME"	read	`host` につないで、次のコマンドを実行する（`$HOME` は、先にこのマシンで置き換えてから渡す）	
-ssh host 'echo $HOME'	read	`host` につないで、次のコマンドを実行する（`$HOME` は、つないだ先の値になる）	
-sh -c 'echo $1' sh hello	read	新しいシェルで、次のコマンドを実行する	
+ssh host "echo $HOME"	read	`host` につないで、自分のホームディレクトリ（`$HOME`）を表示する（`$HOME` は、先にこのマシンで置き換えてから渡す）	
+ssh host 'echo $HOME'	read	`host` につないで、自分のホームディレクトリ（`$HOME`）を表示する（`$HOME` は、つないだ先の値になる）	
+sh -c 'echo $1' sh hello	read	新しいシェルで、1 番目の引数（`$1`）を表示する（`$1` には `hello` が入る）	
 echo "$@"	read	受け取った引数のすべて（1 つずつ分かれたまま）を表示する	
 echo "$*"	read	受け取った引数のすべて（空白でつないで、1 つの文字列にする）を表示する	
 echo $? $$	read	直前のコマンドの終了コード（`$?`）と、今のシェルのプロセスの番号（`$$`）を表示する	
-tee >(gzip > a.gz) > b.txt	change	標準入力から受け取ったものを、`gzip > a.gz` にも渡しながら、標準出力にもそのまま出す。出力は `b.txt` に書き込む（元の中身は消える）	
+tee >(gzip > a.gz) > b.txt	change	標準入力から受け取ったものを、次のコマンドにも渡しながら、標準出力にもそのまま出す。出力は `b.txt` に書き込む（元の中身は消える）	
 diff <(sort a.txt) <(sort b.txt)	read	`sort a.txt` の出力と `sort b.txt` の出力を比べて、違う行を表示する	
 echo $(date +%F)	read	`date +%F` の出力を表示する	
 echo `date`	read	`date` の出力を表示する	
@@ -1021,7 +1021,7 @@ echo a b c | xargs -n 1 echo	read	`a` `b` `c` と表示する | その文字列�
 echo a b | xargs	read	`a` `b` と表示する | その文字列を、できるだけまとめて引数にして、`echo` で表示する（コマンドを書いていないので）	
 cmd 2>&1 > out.txt	change	`cmd` を実行する（このコマンドの説明はまだありません）。出力は `out.txt` に書き込む（元の中身は消える）。エラーは、ファイルではなく、画面などの元の行き先に出す	pitfall 順番が逆なので、エラーはファイルに入りません。`> ファイル 2>&1` の順に書いてください
 cmd > out.txt 2>&1	change	`cmd` を実行する（このコマンドの説明はまだありません）。出力は `out.txt` に書き込む（元の中身は消える）。エラーも同じファイルに書き込む	
-cat <<-EOF	read	下に書いた文をそのまま出力する	
+cat <<-EOF	read	下に書いた文を、行の先頭のタブを除いて出力する	
 grep foo <<< "$text"	read	変数 `text` の値から、`foo` を含む行を選んで表示する	
 cmd1 && cmd2 || cmd3	maybe	`cmd1` を実行する（このコマンドの説明はまだありません） | `cmd2` を実行する（このコマンドの説明はまだありません） | `cmd3` を実行する（このコマンドの説明はまだありません）	
 cp app.conf{,.bak}	change	`app.conf` を `app.conf.bak` へコピーする	
@@ -1030,7 +1030,7 @@ cat <> file	change	標準入力から受け取ったものを、そのまま出�
 ls >&-	read	今いるディレクトリの一覧を表示する。標準出力を閉じる（何かを出そうとすると、エラーになる）	
 echo err >&2	read	`err` と表示する。出力は標準エラー出力に出す	
 ls -l | grep a | sort | head	read	今いるディレクトリの一覧を、権限や大きさなどの詳しい情報付きで表示する | ファイルの一覧から、`a` を含む行を選んで表示する | 選んだ行を並べ替える | 並べ替えた行の最初の 10 行を表示する	
-find . -print0 | xargs -0 grep -l a	read	`.` の中から、すべてのものを探して、名前をヌル文字（名前には使えない、区切り専用の文字）で区切って表示する | 見つけたファイルの一覧を、できるだけまとめて引数にして、次のコマンドを実行する	
+find . -print0 | xargs -0 grep -l a	read	`.` の中から、すべてのものを探して、名前を、空白が入っていても区切りを間違えないように、ヌル文字（名前には使えない文字）で区切って表示する | 見つけたファイルの一覧を、できるだけまとめて引数にして、次のコマンドを実行する	
 ! grep -q foo file	read	成功と失敗を逆にして、`file` から、`foo` を含む行があるかだけを調べる（何も表示しない）	
 sleep 10 &	read	裏で動かす（終わるのを待たずに、先へ進む）: `10` 秒待つ	
 (cd /tmp && ls)	shell	( ) の中を、別のシェルで実行する（中で移った場所や変えた変数は、外に残らない）	
@@ -1041,12 +1041,12 @@ sudo ls	read	管理者（root）として、今いるディレクトリの一覧
 env ls	read	今の環境変数のまま、今いるディレクトリの一覧を表示する	
 env A=1 ls	read	環境変数 `A=1` を付けて、今いるディレクトリの一覧を表示する	
 timeout 5 ls	read	`5` 秒たっても終わらなければ強制的に止めることにして、今いるディレクトリの一覧を表示する	
-watch ls	read	次のコマンドを 2 秒ごとに実行して、結果を画面に表示し続ける（Ctrl+C で終わる）	
+watch ls	read	2 秒ごとに、今いるディレクトリの一覧を表示する（結果を画面に表示し続ける。Ctrl+C で終わる）	
 [ -z "$(git status --porcelain)" ] && git push	change	`git status --porcelain` の出力が空の文字かを調べる | 手元のコミットをリモートに送る	
 [ `whoami` = root ]	read	`whoami` の出力が `root` と同じ文字かを調べる	
 [[ $(git branch --show-current) == main ]] && echo ok	read	`git branch --show-current` の出力が `main` と同じ文字かを調べる | `ok` と表示する	
 `which java` -version	maybe	次のコマンドの出力を、コマンドとして実行する（引数は `-version`）	
-awk "{print `date`}" a	maybe	`a` を 1 行ずつ、空白で列に分けて処理する: 各行で、``date`` を表示する	
+awk "{print `date`}" a	maybe	`a` の各行を、空白で列に分けて処理する: 各行で、``date`` を表示する	
 case "$(uname -s)" in Linux) echo a;; esac	read	`uname -s` の出力によって、することを分ける	
 case $(uname -s) in Linux) echo a;; *) echo b;; esac	read	`uname -s` の出力によって、することを分ける	
 cat <<EOF $(date) EOF	read	`date` の出力、`EOF` の中身をつなげて出力する	
@@ -1082,13 +1082,107 @@ kill $(pgrep -f java)	change	プロセス `pgrep -f java` の出力に、終了�
 kill `ps aux | grep java | awk '{print \$2}'`	change	プロセス `ps aux | grep java | awk '{print \$2}'` の出力に、終了を求めるシグナル（TERM）を送る	
 n=$(cat a | grep x | wc -l)	read	変数 `n` を `cat a | grep x | wc -l` の出力にする	
 rm `find . -name \*.tmp`	change	`find . -name \*.tmp` の出力を消す（元に戻せない）	caution 消したファイルはごみ箱に入らず、元に戻せません
-ssh h "echo `date`"	read	`h` につないで、次のコマンドを実行する（``date`` は、先にこのマシンで置き換えてから渡す）	
+ssh h "echo `date`"	read	`h` につないで、`date` の出力を表示する（``date`` は、先にこのマシンで置き換えてから渡す）	
 sudo docker rm $(docker ps -aq)	change	管理者（root）として、コンテナ `docker ps -aq` の出力を消す	
 sudo echo `date`	read	管理者（root）として、`date` の出力を表示する	
-sudo sh -c "echo `date`"	read	管理者（root）として、新しいシェルで、次のコマンドを実行する（``date`` は、先に今のシェルで置き換えてから渡す）	
+sudo sh -c "echo `date`"	read	管理者（root）として、新しいシェルで、`date` の出力を表示する（``date`` は、先に今のシェルで置き換えてから渡す）	
 tar czf "backup-$(date +%Y%m%d).tar.gz" dir	change	`dir` を `"backup-$(date +%Y%m%d).tar.gz"` にまとめる（gzip で圧縮する）	
 vi `grep -l foo *.txt`	maybe	`grep -l foo *.txt` の出力を端末の中のエディターで開いて編集する	
 while [ $(pgrep -c java) -gt 0 ]; do sleep 1; done	read	`pgrep -c java` の出力が `0` より大きい間、次を繰り返す	
 x="a `date` b"	read	変数 `x` を `"a `date` b"` にする	
 x=`cat a | sed 's/\\/x/'`	read	変数 `x` を `cat a | sed 's/\\/x/'` の出力にする	
 x=`expr $a + 1`	read	変数 `x` を `expr $a + 1` の出力にする	
+awk '{print $1}' a	read	`a` の各行を、空白で列に分けて処理する: 各行で、1 列目を表示する	
+awk -f a.awk b	maybe	`b` の各行を、空白で列に分けて、`a.awk` に書いたとおりに処理する	
+awk 1 a	read	`a` の各行を、空白で列に分けて処理する: すべての行で、行全体を表示する	
+awk a.awk	read	標準入力から受け取ったものの各行を、空白で列に分けて処理する	
+bash -c 'echo $0 $1' a b	read	新しいシェルで、スクリプトの名前（`$0`）と、1 番目の引数（`$1`）を表示する（`$0` には `a`、`$1` には `b` が入る）	
+bash -c 'for f in "$@"; do echo $f; done' _ a b	read	新しいシェルで、受け取った引数（`"$@"`）を 1 つずつ変数 `f` に入れて、次を繰り返す（`$@` には `a`、`b` が入る）	
+bridge -color=always link	read	ブリッジのつないでいるインターフェースを表示する	
+cat <<-X	read	下に書いた文を、行の先頭のタブを除いて出力する	
+cp --reflink=never a b	change	`a` を `b` へコピーする	
+date -Iseconds	read	今の日時を表示する	
+dpkg-reconfigure tzdata	change	パッケージ `tzdata` の設定の質問を、もう一度出す	
+find . -name '*.log' -print0 | xargs -0 rm	change	`.` の中から、名前が `*.log` に合うものを探して、名前を、空白が入っていても区切りを間違えないように、ヌル文字（名前には使えない文字）で区切って表示する | 見つけたファイルの一覧を、できるだけまとめて引数にして、次のコマンドを実行する	danger まとめて消します。元に戻せません。先に rm を ls に変えて、対象を確かめてください
+find . -name '*.txt' -exec sh -c 'mv "$1" "${1%.txt}.md"' _ {} \;	change	`.` の中から、名前が `*.txt` に合うものを探して、見つけたもの（`{}` の所に入る）ごとに 1 回、次のコマンドを実行する	
+find . -print0	read	`.` の中から、すべてのものを探して、名前を、空白が入っていても区切りを間違えないように、ヌル文字（名前には使えない文字）で区切って表示する	
+getsebool -a	read	SELinux の細かい許可の設定をすべて表示する	
+getsebool httpd_can_network_connect	read	SELinux の設定 `httpd_can_network_connect` が、有効（on）かを表示する	
+git clean -n	read	実際には消さずに、まだ追跡していない（git add したことのない）ファイルのうち、消えるものを表示する	
+git clean -nd	read	実際には消さずに、まだ追跡していない（git add したことのない）ファイルとディレクトリのうち、消えるものを表示する	
+git rebase --abort	change	付け直しをやめて、元に戻す	
+git rebase --onto a b c	change	ブランチ `c` の、`b` よりあとのコミットを、`a` の後ろに付け直す（リベース）	
+git rebase --onto main dev	change	今のブランチの、`dev` よりあとのコミットを、`main` の後ろに付け直す（リベース）	
+git rebase --onto main dev topic	change	ブランチ `topic` の、`dev` よりあとのコミットを、`main` の後ろに付け直す（リベース）	
+git rebase -i HEAD~3	change	`HEAD~3` よりあとのコミットを一覧で選びながら、まとめたり並べ替えたりする（対話的なリベース）	
+git rebase main	change	今のブランチのコミットを `main` の後ろに付け直す（リベース）	
+git rebase main topic	change	ブランチ `topic` のコミットを `main` の後ろに付け直す（リベース）	
+git status	read	変更したファイルを、ステージしたもの（次のコミットに入るもの）と、まだのものに分けて表示する	
+git status -sb	read	変更したファイルを、ステージしたもの（次のコミットに入るもの）と、まだのものが分かる短い形で表示する	
+grep --color=never a b	read	`b` から、`a` を含む行を選んで表示する	
+grep Threads /proc/1842/status	read	`/proc/1842/status` から、`Threads` を含む行を選んで表示する	
+ip -color=never a	read	IP アドレスを表示する	
+ipcrm -m 99	change	プロセスどうしが共有しているメモリなどを消す（番号が `99` の共有メモリを消す）	
+ipcrm msg 99 sem 88	change	番号が `99`、`88` のメッセージキューを消す（`sem` も番号として読もうとして、エラーになる）	
+jstack 1842 > threads.txt	change	動いている Java（プロセス `1842`）のスレッドダンプを表示する。出力は `threads.txt` に書き込む（元の中身は消える）	
+kubectl apply -f a.yaml --dry-run=client	read	実際にはせずに、`a.yaml` に書いてあるとおりに、Kubernetes に作るか、変えるとどうなるかを調べる	
+ls --color	read	今いるディレクトリの一覧を表示する	
+ls --color=auto	read	今いるディレクトリの一覧を表示する	
+ls --color=never	read	今いるディレクトリの一覧を表示する	
+ls [a ]*.txt	read	`[a`、`]*.txt` に合うファイルの一覧を表示する	
+ls {a b,c}.txt	read	`{a`、`b,c}.txt` の一覧を表示する	
+ls | tee >(wc -l)	read	今いるディレクトリの一覧を表示する | ファイルの一覧を、次のコマンドにも渡しながら、標準出力にもそのまま出す	
+lslogins -u	read	このマシンのユーザーの一覧と、最後にログインした日時などを表示する（ふつうのユーザーだけを表示する）	
+lslogins -u1000	maybe	このマシンのユーザーの一覧と、最後にログインした日時などを表示する（ふつうのユーザーだけを表示する）	
+modprobe -n x	read	実際にはせずに、カーネルモジュール（OS の部品）`x` を読み込むとどうなるかを試す	
+patch --dry-run -p1 < a.patch	read	ファイルは変えずに、パッチ `a.patch` を、中に書いてあるファイルに当てはめられるかを試す	
+pg_restore -l a.dump	read	データベースには戻さずに、`a.dump` の中身の一覧を表示する	
+pidstat	read	プロセスの CPU の使用率を表示する	
+pidstat -r -C java 2	read	名前に `java` を含むプロセスのメモリの使用量を、`2` 秒ごとに表示する（Ctrl+C で終わる）	
+pidstat -t -p 1842 1	read	番号が `1842` のプロセスの CPU の使用率を、スレッドごとに、`1` 秒ごとに表示する（Ctrl+C で終わる）	
+pidstat 1 5	read	プロセスの CPU の使用率を、`1` 秒ごとに `5` 回表示する	
+printf '%o' 8	read	`8` を 8 進数に変えて表示する	
+printf '%x\n' 1850	read	書式 `%x\n` に、`1850` を当てはめて表示する	
+ps -C java -o pid=	read	名前が `java` のプロセスの番号（PID）だけを表示する	
+ps -L -p 1842 -o tid,pcpu,stat,comm	read	番号が `1842` のプロセスの情報を、スレッドごとに、スレッドの番号、CPU の使用率、状態、コマンドの名前の項目で表示する	
+ps -Lp 1842 -o tid,pcpu,stat,wchan,comm	read	番号が `1842` のプロセスの情報を、スレッドごとに、スレッドの番号、CPU の使用率、状態、待っているカーネルの処理、コマンドの名前の項目で表示する	
+ps -eLf	read	動いているすべてのプロセスの一覧を、スレッドごとに、詳しい情報付きで表示する	
+ps -eLo pid,tid,pcpu,comm --sort=-pcpu | head	read	動いているすべてのプロセスの一覧を、スレッドごとに、番号（PID）、スレッドの番号、CPU の使用率、コマンドの名前の項目で、CPU の使用率の大きい順に表示する | プロセスの一覧の最初の 10 行を表示する	
+ps -eo nlwp,pid,cmd --sort=-nlwp | head	read	動いているすべてのプロセスの一覧を、スレッドの数、番号（PID）、コマンドの項目で、スレッドの数の大きい順に表示する | プロセスの一覧の最初の 10 行を表示する	
+ps -o nlwp -p 1842	read	番号が `1842` のプロセスのスレッドの数だけを表示する	
+ps -o nlwp= -p 1842	read	番号が `1842` のプロセスのスレッドの数だけを表示する	
+ps aux | awk "{print}"	read	動いているすべてのプロセスの一覧を、CPU やメモリの使用率付きで表示する | プロセスの一覧の各行を、空白で列に分けて処理する: 各行で、行全体を表示する	
+pstree -pt 1842	read	番号が `1842` のプロセスと、そこから作られたプロセスの関係を木の形で表示する	
+rename -n s/a/b/ *.txt	read	実際には変えずに、`*.txt` に合うファイルの名前を `s/a/b/` のとおりに変えるとどうなるかを表示する	
+rsync -an a b	read	実際にはコピーせずに、`a` を `b` に、違う所だけコピーするとどうなるかを試す	
+rsync -avn --delete a/ b/	read	実際にはコピーせずに、`a/` を `b/` に、違う所だけコピーし、コピー元にないファイルをコピー先から消すとどうなるかを試す	
+sh -c 'cd /tmp && ls'	shell	新しいシェルで、次のコマンドを実行する	
+sh -c 'ls'	read	新しいシェルで、今いるディレクトリの一覧を表示する	
+ssh host 'cd /x; ls'	shell	`host` につないで、次のコマンドを実行する	
+ssh host 'df -h'	read	`host` につないで、ファイルシステムごとの使用量と空き容量を表示する	
+su - app -c 'ls'	read	ユーザー `app` に切り替えて、`ls` を実行する（ログインしたときと同じ環境にする）	
+sudo sh -c 'echo 1 > /tmp/x'	change	管理者（root）として、新しいシェルで、`1` と出力する。出力は `/tmp/x` に書き込む（元の中身は消える）	
+sudo traceroute -I example.com	read	管理者（root）として、`example.com` までに通る機器を、ICMP のデータを送って順に表示する	
+sudo traceroute -T -p 443 example.com	read	管理者（root）として、`example.com` までに通る機器を、TCP のポート `443` に送って順に表示する	
+tar tf a.tar	read	`a.tar` を取り出さずに、中身の一覧を表示する	
+tar tzf a.tgz	read	`a.tgz` を取り出さずに、中身の一覧を表示する	
+tee >(gzip > a.gz)	change	標準入力から受け取ったものを、次のコマンドにも渡しながら、標準出力にもそのまま出す	
+terraform plan	read	実際には変えずに、何が変わるかを表示する	
+terraform plan -destroy	read	実際には変えずに、何が変わるかを表示する（すべて消すときに何が起きるかを表示する）	
+top -H -p 1842	read	番号が `1842` のプロセスの、CPU やメモリの使用量をスレッドごとに表示する（表示を更新し続ける。q で終わる）	
+traceroute -n example.com	read	`example.com` までに通る機器を順に表示する（名前に変えず、アドレスのまま）	
+traceroute example.com	read	`example.com` までに通る機器を順に表示する	
+umask	read	新しく作るファイルの権限を決める値（umask）を表示する	
+umask 0	shell	これから作るファイルの権限が 666、ディレクトリの権限が 777 になるように、umask を `0` にする	
+umask 022	shell	これから作るファイルの権限が 644、ディレクトリの権限が 755 になるように、umask を `022` にする	
+umask 077	shell	これから作るファイルの権限が 600、ディレクトリの権限が 700 になるように、umask を `077` にする	
+umask 22	shell	これから作るファイルの権限が 644、ディレクトリの権限が 755 になるように、umask を `22` にする	
+umask g-w	shell	これから作るファイルとディレクトリの権限を `g-w` のとおりに変えるように、umask を決め直す	
+umask u=rwx,g=rx,o=	shell	これから作るディレクトリの権限が `u=rwx,g=rx,o=` になるようにする（ファイルには、実行の権限は付かない）	
+unshare -m ls	read	名前空間（プロセスやネットワークを、ほかから見えないように分ける仕組み）を新しく作って、その中でコマンドを実行する（マウント（ファイルの見え方）を分ける）	
+unshare -m/tmp/ns ls	maybe	名前空間（プロセスやネットワークを、ほかから見えないように分ける仕組み）を新しく作って、その中でコマンドを実行する（マウント（ファイルの見え方）を分ける）	
+unzip -l a.zip	read	`a.zip` を取り出さずに、中身の一覧を表示する	
+watch "ls"	read	2 秒ごとに、今いるディレクトリの一覧を表示する（結果を画面に表示し続ける。Ctrl+C で終わる）	
+watch -n 1 'ls | wc -l'	read	`1` 秒ごとに、次のコマンドを実行する（結果を画面に表示し続ける。Ctrl+C で終わる）	
+watch -n 5 "df -h | grep a"	read	`5` 秒ごとに、次のコマンドを実行する（結果を画面に表示し続ける。Ctrl+C で終わる）	
+watch df -h	read	2 秒ごとに、ファイルシステムごとの使用量と空き容量を表示する（結果を画面に表示し続ける。Ctrl+C で終わる）	

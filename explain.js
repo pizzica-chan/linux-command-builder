@@ -500,7 +500,7 @@
     if (r.op === '<>') return [`${t} を、読み書きの両方ができる入力として開く`];
     if (r.op === '<<<') return [`入力として、文字列 ${t} を渡す`];
     if (r.op === '<&') return r.target.value === '-' ? ['入力を閉じる'] : [];
-    return nested ? [] : ['入力として、下に書いた文（ヒアドキュメント）を渡す'];
+    return nested ? [] : [`入力として、下に書いた文（ヒアドキュメント${r.op === '<<-' ? '。行の先頭のタブは除く' : ''}）を渡す`];
   }
   /** @param {{ redirs?: ShellRedir[] }} node */
   function redirSummary(node) {
@@ -578,7 +578,12 @@
   }
   function optText(o) {
     const desc = o.opt.desc;
-    if (!desc.includes('{v}')) return desc;
+    if (!desc.includes('{v}')) {
+      // --color=never のように、値で意味が変わるもの
+      const c = o.value && o.opt.arg && o.opt.arg.choices && o.opt.arg.choices.find((x) => x.value === o.value);
+      if (!c || !c.desc) return desc;
+      return c.value === 'never' && /付ける$/.test(desc) ? desc.replace(/^種類ごとに/, '').replace(/付ける$/, '付けない') : `${desc}（${c.desc}）`;
+    }
     const v = valueInfo(o);
     // 「（書かないと、今のコミット）」と書いてあれば、値を省いたときに、その言葉を当てはめる
     const rest = /（書かないと、([^（）]+)）$/.exec(desc);
@@ -655,6 +660,7 @@
       stdin: Boolean(env.piped || stdinFile || node.redirs.some((r) => /^<</.test(r.op))),
       doc: node.redirs.some((r) => /^<<-?$/.test(r.op)),
       // ヒアドキュメントの中の変数やコマンドが、値に置き換わるとき
+      docTabs: node.redirs.some((r) => r.op === '<<-'),
       docVars: node.redirs.some((r) => /^<<-?$/.test(r.op) && r.target && !r.target.quoted && r.body && /(^|[^\\])(?:\$[\w{(@*#?!$]|`)/.test(r.body.text)),
       input: env.passed ? '引数で' : node.redirs.some((r) => r.op === '<<<' && r.target) ? `${hereText(node)}から` : node.redirs.some((r) => /^<<-?$/.test(r.op)) ? '下に書いた文（ヒアドキュメント）から' : env.piped ? '' : stdinFile ? `${C(stdinFile.target.text)} から` : '標準入力から',
       // xargs から、引数を受け取るとき
@@ -971,7 +977,7 @@
       else if (k === '-ls') acts.push('詳しい情報を表示する');
       else if (k === '-printf') acts.push(`${C(it.valueText)} の形式で表示する`);
       else if (k === '-fprintf') acts.push(`${it.form ? `${C(it.form.text)} の形式で ` : ''}${C(it.valueText)} に書き込む`);
-      else if (k === '-print' || k === '-print0' || k === '-fprint' || k === '-fprint0' || k === '-fls') acts.push(k === '-fls' ? `詳しい情報を ${C(it.valueText)} に書き込む` : k === '-fprint' || k === '-fprint0' ? `名前を ${C(it.valueText)} に書き込む` : k === '-print0' ? '名前をヌル文字（名前には使えない、区切り専用の文字）で区切って表示する' : '名前を表示する');
+      else if (k === '-print' || k === '-print0' || k === '-fprint' || k === '-fprint0' || k === '-fls') acts.push(k === '-fls' ? `詳しい情報を ${C(it.valueText)} に書き込む` : k === '-fprint' || k === '-fprint0' ? `名前を ${C(it.valueText)} に書き込む` : k === '-print0' ? '名前を、空白が入っていても区切りを間違えないように、ヌル文字（名前には使えない文字）で区切って表示する' : '名前を表示する');
     }
     // 最後の -quit は、1 つ見つけたら終わるという決まった書き方
     const quit = tests.length > 1 && tests[tests.length - 1].key === '-quit' && !tests.some((x) => x.key === '-o' || x.key === '-or') && Boolean(tests.pop());
@@ -1406,8 +1412,8 @@
     const note = info.nested.map((n) => expandNote(info, n)).filter(Boolean)[0];
     if (note) s.text += `（${note}）`;
     // 「管理者として、次のコマンドを実行する」は、中のコマンドが 1 つなら、1 つの文にまとめる
-    const one = s.kids.length === 1 && info.nested.length === 1 && info.nested[0].type === 'command' && !/^(?:xargs|find|parallel|fd|fdfind)$/.test(info.name) ? s.kids[0] : null;
-    if (one && /(^|、)次のコマンドを実行する/.test(s.text)) {
+    const one = s.kids.length === 1 && info.nested.length === 1 && (info.nested[0].type === 'command' || info.nested[0].type === 'script' && !info.alias && info.nested[0].ast.items.length === 1) && !/^(?:xargs|find|parallel|fd|fdfind)$/.test(info.name) ? s.kids[0] : null;
+    if (one && /(^|、)次のコマンドを実行する(?!よう)/.test(s.text)) {
       s.text = s.text.replace(/(^|、)次のコマンドを実行する/, (_, a) => `${a}${one.text}`);
       s.kids = one.kids;
     }

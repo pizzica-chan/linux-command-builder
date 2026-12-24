@@ -271,7 +271,7 @@
       -c --color | 色を付ける制御文字を色として表示する
       -x --exec | sh -c を使わずに、コマンドを直接実行する
     `,
-    say: (x) => `次のコマンドを ${x.val('-n') || '2'} 秒ごとに実行して、結果を画面に表示し続ける（Ctrl+C で終わる）`,
+    say: (x) => `${x.val('-n') || '2'} 秒ごとに、次のコマンドを実行する（結果を画面に表示し続ける。Ctrl+C で終わる）`,
   });
   add('time', {
     cat: 'process',
@@ -721,7 +721,7 @@
     say: (x) => {
       const who = x.val('-u') ? `ユーザー ${x.val('-u')}` : '管理者（root）';
       if (x.has('-e')) return `${who}として、${x.join(x.args) || 'ファイル'} をエディターで編集する`;
-      if (x.has('-l') && x.args.length) return `コマンド ${x.words(x.args)} を、sudo で実行することが許されているかを調べる（実行はしない）`;
+      if (x.has('-l') && x.args.length) return `実行はせずに、コマンド ${x.words(x.args)} を sudo で実行することが許されているかを調べる`;
       if (x.has('-l')) return '自分が sudo で実行できるコマンドの一覧を表示する';
       if (x.nested) return `${who}として、次のコマンドを実行する`;
       if (x.has('-i', '-s')) return `${who}として、シェルを動かす`;
@@ -887,7 +887,7 @@
   add('umount', { say: (x) => (x.has('-a') ? 'つなげてあるものを、すべて外す' : x.args.length ? `${x.join(x.args)} につなげたディスクなどを外す${x.has('-l') ? '（使っているものがなくなってから）' : x.has('-f') ? '（応答がなくても無理に）' : ''}` : null), cat: 'disk', sum: 'つなげたディスクなどを外す', args: 'デバイスか場所:path*', opts: '* -l --lazy | 今すぐ見えなくして、使っているものがなくなってから外す\n* -f --force | 応答しない NFS などを無理に外す\n-a --all | つなげてあるものをすべて外す\n-R --recursive | その下につなげてあるものも外す\n-v --verbose | 途中でしていることも表示する' });
   add('lsblk', { say: (x) => `${x.args.length ? `${x.join(x.args)} の` : 'ディスクと'}パーティションの一覧を${x.has('-f') ? '、ファイルシステムの種類や UUID も付けて' : ''}表示する`, cat: 'disk', sum: 'ディスクとパーティションの一覧を表示する', args: 'デバイス:path*', opts: '* -f --fs | ファイルシステムの種類や UUID を表示する\n* -o --output =項目 | 表示する項目を {v} にする\n* -p --paths | 名前を /dev/ から始まる形で表示する\n-a --all | 空のデバイスなども表示する\n-d --nodeps | パーティションを表示しない\n-l --list | 木の形ではなく、一覧の形式で表示する\n-n --noheadings | 見出しを表示しない\n-b --bytes | 大きさをバイトで表示する\n-J --json | JSON 形式で表示する\n-m --perms | 所有者や権限を表示する\n-P --pairs | 名前="値" の形式で表示する' });
   add('blkid', { cat: 'disk', sum: 'ディスクの UUID やファイルシステムの種類を表示する', args: 'デバイス:path*', opts: '* -s --match-tag =項目 | 項目 {v} だけを表示する\n* -o --output =形式{full:すべて;value:値だけ;device:デバイスの名前だけ;list:表の形;export:名前=値の形式} | {v} の形式で表示する\n-U --uuid =UUID | UUID が {v} のデバイスを探す\n-L --label =ラベル | ラベルが {v} のデバイスを探す' });
-  add('fdisk', { cat: 'disk', sum: 'ディスクのパーティションを対話しながら変える', args: 'デバイス:path*', opts: '* -l --list | 変えずに、パーティションの一覧を表示する\n-u --units [=単位] | {v} の単位で表示する\n-x --list-details | -l より詳しく表示する', say: (x) => (x.has('-l', '-x') ? `${x.join(x.args) || 'すべてのディスク'} のパーティションの一覧を${x.has('-x') ? '詳しく' : ''}表示する（変えない）` : null) });
+  add('fdisk', { cat: 'disk', sum: 'ディスクのパーティションを対話しながら変える', args: 'デバイス:path*', opts: '* -l --list | 変えずに、パーティションの一覧を表示する\n-u --units [=単位] | {v} の単位で表示する\n-x --list-details | -l より詳しく表示する', say: (x) => (x.has('-l', '-x') ? `${x.join(x.args) || 'すべてのディスク'} のパーティションの一覧を${x.has('-x') ? '詳しく' : ''}表示する` : null) });
   const MKFS = (type) => ({ cat: 'disk', sum: `ディスクに ${type} のファイルシステムを作る（中のデータは消える）`, args: 'デバイス:path 大きさ?', opts: '* -L =ラベル | ラベルを {v} にする\n* -F | 対象がディスクではないときなども、無理に作る\n-m =割合:num | 管理者のために残しておく割合を {v} % にする\n-n | 作らずに、何をするかだけを表示する\n-q | 途中の知らせを表示しない' , man: 'mke2fs' });
   add('mkfs', { cat: 'disk', sum: 'ディスクにファイルシステムを作る（中のデータは消える）', args: 'デバイス:path 大きさ?', opts: '* -t --type =種類 | ファイルシステムの種類を {v} にする（指定しないと ext2）\n-V --verbose | 中で動かすコマンドも表示する', say: (x) => `${x.arg(0) || 'ディスク'} に${x.val('-t') ? ` ${x.val('-t')} の` : ''}ファイルシステムを作る（中のデータは消える）` });
   add('mkfs.ext4', MKFS('ext4'));
@@ -921,7 +921,7 @@
   add('sync', { cat: 'disk', sum: 'メモリにためてある書き込みをディスクに書き終える', args: 'ファイル:path*', opts: '-d --data | 中身だけを書き終える\n-f --file-system | そのファイルがあるファイルシステム全体を書き終える' });
   const PARTED = { mklabel: '新しいパーティションの表を作る（今あるパーティションは使えなくなる）', mktable: '新しいパーティションの表を作る（今あるパーティションは使えなくなる）', mkpart: 'パーティションを作る', rm: 'パーティションを消す', resizepart: 'パーティションの終わりの位置を変える（中のファイルシステムの大きさは変わらない）', name: 'パーティションに名前を付ける', set: 'パーティションのフラグ（boot など）を変える', toggle: 'パーティションのフラグ（boot など）を切り替える', type: 'パーティションの種類を変える', disk_set: 'ディスクのフラグを変える', disk_toggle: 'ディスクのフラグを切り替える', print: 'パーティションの一覧を表示する', p: 'パーティションの一覧を表示する', 'align-check': 'パーティションの位置が、速く読み書きできる所にそろっているかを調べる', rescue: '消えたパーティションを探す', unit: '大きさを表示する単位を決める', help: '使い方を表示する', version: 'バージョンを表示する' };
   add('parted', { modes: '-l', cat: 'disk', sum: 'ディスクのパーティションを変える', args: 'デバイス:path? 操作*', opts: '* -l --list | パーティションの一覧を表示する\n* -s --script | 質問をしない', say: (x) => { if (x.has('-l')) return 'ディスクごとに、パーティションの一覧を表示する'; const ops = x.args.slice(1).map((_, k) => x.rawArg(k + 1)).filter((a) => a && Object.prototype.hasOwnProperty.call(PARTED, a)).map((a) => PARTED[a]); return ops.length ? `ディスク ${x.arg(0)} の、${[...new Set(ops)].join('。次に、')}` : x.args.length ? `ディスク ${x.arg(0)} のパーティションを、対話しながら変える` : null; } });
-  add('wipefs', { say: (x) => (x.has('-a') && !x.has('-n') && x.args.length ? `ディスク ${x.join(x.args)} に残っている、ファイルシステムなどの署名（種類を見分ける情報）をすべて消す` : x.has('-a') && x.args.length ? `ディスク ${x.join(x.args)} の、ファイルシステムなどの署名（種類を見分ける情報）を消したときに何が起きるかを試す（実際には消さない）` : null), cat: 'disk', sum: 'ディスクに残っている、ファイルシステムなどの署名（種類を見分けるための情報）を表示する。または、消す', args: 'デバイス:path+', opts: '* -a --all | 見つけた印をすべて消す\n* -n --no-act | 書き込まずに、試すだけにする\n-f --force | 使っているディスクでも進める\n-t --types =種類 | 種類が {v} のものだけに絞る\n-o --offset =位置 | {v} の位置にある印だけを消す\n-b --backup | 消す前に、印の写しをホームディレクトリに残す\n-q --quiet | 消したあとの表示を出さない\n-J --json | JSON で表示する\n-i --noheadings | 見出しを付けない\n-p --parsable | プログラムで扱いやすい形で表示する\n-O --output =項目 | {v} の項目を表示する\n--lock [=方式] | 作業の間、ほかのプログラムが使えないようにする' });
+  add('wipefs', { say: (x) => (x.has('-a') && !x.has('-n') && x.args.length ? `ディスク ${x.join(x.args)} に残っている、ファイルシステムなどの署名（種類を見分ける情報）をすべて消す` : x.has('-a') && x.args.length ? `ディスク ${x.join(x.args)} の、ファイルシステムなどの署名（種類を見分ける情報）を消したときに何が起きるかを、実際には消さずに試す` : null), cat: 'disk', sum: 'ディスクに残っている、ファイルシステムなどの署名（種類を見分けるための情報）を表示する。または、消す', args: 'デバイス:path+', opts: '* -a --all | 見つけた印をすべて消す\n* -n --no-act | 書き込まずに、試すだけにする\n-f --force | 使っているディスクでも進める\n-t --types =種類 | 種類が {v} のものだけに絞る\n-o --offset =位置 | {v} の位置にある印だけを消す\n-b --backup | 消す前に、印の写しをホームディレクトリに残す\n-q --quiet | 消したあとの表示を出さない\n-J --json | JSON で表示する\n-i --noheadings | 見出しを付けない\n-p --parsable | プログラムで扱いやすい形で表示する\n-O --output =項目 | {v} の項目を表示する\n--lock [=方式] | 作業の間、ほかのプログラムが使えないようにする' });
 
   // ---------- ソフトウェアの導入 ----------
 

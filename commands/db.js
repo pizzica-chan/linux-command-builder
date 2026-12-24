@@ -479,7 +479,7 @@
     args: 'ファイル:path?',
     opts: `${PG_CONNECT}
       * -d --dbname =データベース | データベース {v} に戻す
-      * -l --list | ファイルの中身の一覧を表示する（戻さない）
+      * -l --list | データベースには戻さずに、ファイルの中身の一覧を表示する
       * -f --file =ファイル:path | データベースに入れる代わりに、SQL として {v} に書き込む
       -F --format =形式{c:pg_dump の -Fc の形式;d:ディレクトリの形;t:tar の形式} | {v}として読む（ふつうは自動で見分ける）${PG_PICK}
       -1 --single-transaction | 全体を 1 つのトランザクションで戻す（途中で失敗したら、すべて取り消す）
@@ -488,7 +488,7 @@
       -I --index =名前 | インデックス {v} だけに絞る`,
     say: (x) => {
       const src = x.arg(0) || '標準入力';
-      if (x.has('-l')) return `${src} の中身の一覧を表示する（戻さない）`;
+      if (x.has('-l')) return `データベースには戻さずに、${src} の中身の一覧を表示する`;
       if (x.has('-d')) return `${src} の中身を${at(x)}PostgreSQL のデータベース ${x.val('-d')} に戻す${x.has('-c') ? '（今あるものは先に消す）' : ''}`;
       return `${src} の中身を SQL にして${x.has('-f') ? ` ${x.val('-f')} に書き込む` : '出力する'}`;
     },

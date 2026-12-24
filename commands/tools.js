@@ -274,7 +274,7 @@
     const kind = !/\//.test(raw) && kinds.every(Boolean) ? kinds.join('、') : '';
     return x.args.length > 1 && !/\//.test(raw) ? `${kind || `${x.arg(0)} の`} ${x.join(x.args.slice(1))}` : kind || x.join(x.args);
   };
-  const kTry = (x) => (x.has('--dry-run') && x.raw('--dry-run') !== 'none' ? '（試すだけで、実際には変えない）' : '');
+  const kTry = (x) => (x.has('--dry-run') && x.raw('--dry-run') !== 'none' ? '（--dry-run なので、試すだけ）' : '');
   add('kubectl', { also: '-n --context',
     cat: 'dev',
     noman: true,
@@ -371,7 +371,7 @@
       if (x.has('-dumpmachine')) return 'どの種類のマシン用にコンパイルするかを表示する';
       if (!x.args.length) return null;
       const from = x.join(x.args);
-      if (x.has('-fsyntax-only')) return `${from} に、書き方の誤りがないかだけを調べる（ファイルは作らない）`;
+      if (x.has('-fsyntax-only')) return `ファイルは作らずに、${from} に書き方の誤りがないかだけを調べる`;
       if (x.has('-M', '-MM')) return `${from} が読み込んでいるファイルの一覧を、make の規則の形式で${x.has('-o') ? ` ${x.val('-o')} に書き込む` : '表示する'}`;
       if (x.has('-E')) return `${from} の前処理だけをして、結果を${x.has('-o') ? ` ${x.val('-o')} に書き込む` : '出力する'}`;
       if (x.has('-S')) return `${from} を、アセンブリ言語のファイル${x.has('-o') ? ` ${x.val('-o')} ` : '（.s）'}にする`;
@@ -462,7 +462,7 @@
 
   add('terraform tofu', { also: '-target -var-file -chdir', cat: 'dev', noman: true, style: 'long', sum: '設定のファイルのとおりに、クラウドなどの環境を作る', args: '', opts: '* -chdir =場所:path | {v} に移ってから動かす', subs: {
     init: { sum: '使う部品（プロバイダーなど）を取ってきて、使えるようにする', style: 'long', args: '', opts: '* -upgrade | 部品をルールの中でいちばん新しい版にする\n* -reconfigure | 前の記録の置き場所の設定を使わずに、設定し直す\n-migrate-state | 記録を新しい置き場所に移す\n* -backend-config =設定 | 記録の置き場所の設定に {v} を加える\n-input =値{true:聞く;false:聞かない} | 足りない値を聞くかを決める\n-no-color | 色を付けない' },
-    plan: { sum: '何が変わるかを表示する（実際には変えない）', style: 'long', args: '', opts: `* -out =ファイル:path | 変える内容（プラン）を {v} に保存する（apply に渡せる）\n* -destroy | すべて消すときに何が起きるかを表示する\n-detailed-exitcode | 変わるものがあれば、終了コードを 2 にする\n-generate-config-out =ファイル:path | 取り込むものの設定を {v} に作る\n${TF_VAR}` },
+    plan: { sum: '実際には変えずに、何が変わるかを表示する', style: 'long', args: '', opts: `* -out =ファイル:path | 変える内容（プラン）を {v} に保存する（apply に渡せる）\n* -destroy | すべて消すときに何が起きるかを表示する\n-detailed-exitcode | 変わるものがあれば、終了コードを 2 にする\n-generate-config-out =ファイル:path | 取り込むものの設定を {v} に作る\n${TF_VAR}` },
     apply: { sum: '設定のファイルのとおりに、環境を変える', style: 'long', args: '保存した計画:path?', opts: `* -auto-approve | 確かめずに進める\n-destroy | すべて消す\n${TF_VAR}`, say: (x) => (x.has('-destroy') ? '作ったものをすべて消す' : x.args.length ? `${x.arg(0)} に保存した計画のとおりに、確かめずに環境を変える` : `設定のファイルのとおりに、${x.has('-auto-approve') ? '確かめずに' : '確かめてから'}環境を変える`) },
     destroy: { sum: '作ったものをすべて消す', style: 'long', args: '', opts: `* -auto-approve | 確かめずに進める\n${TF_VAR}` },
     fmt: { sum: '設定のファイルの字下げなどをそろえる（ファイルを直接書き換える）', style: 'long', args: '場所:path*', opts: '* -recursive | 中のディレクトリも、すべて含める\n* -check | 変えずに、そろっているかだけを調べる\n* -diff | 違いを表示する' },

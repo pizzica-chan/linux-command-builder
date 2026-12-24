@@ -141,8 +141,8 @@
     },
     // umask の 022。新しいファイルは 666 から、ディレクトリは 777 から、その分を外す
     umask(v) {
-      if (!/^0?[0-7]{3}$/.test(v)) return null;
-      const d = v.slice(-3).split('').map(Number);
+      if (!/^[0-7]{1,4}$/.test(v)) return null;
+      const d = v.padStart(3, '0').slice(-3).split('').map(Number);
       const file = d.map((n) => 6 & ~n).join('');
       return { text: C(v), note: `新しいファイルの権限は ${file}（${octalMode(file)}）、新しいディレクトリの権限は ${d.map((n) => 7 & ~n).join('')} になる` };
     },

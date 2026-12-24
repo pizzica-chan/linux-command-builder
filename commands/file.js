@@ -33,7 +33,7 @@
       -Z --context | SELinux のセキュリティコンテキストを表示する
       -U | 並べ替えず、ディレクトリに記録されている順に表示する
       -I --ignore =パターン:pattern | {v} に合う名前を表示しない
-      --color [=いつ]{auto:画面に出すときだけ色を付ける;always:いつも色を付ける;never:色を付けない} | 種類ごとに色を付ける
+      --color [=いつ]{auto:画面に出すときだけ;always:いつも;never:付けない} | 種類ごとに色を付ける
       --sort =並べ方{none:並べ替えない;size:大きさ;time:日時;version:名前の中の数字;extension:拡張子;width:名前の長さ} | 並べ方を {v} にする
       --time =日時の種類{atime:アクセス日時;ctime:属性などが変わった日時;mtime:更新日時;birth:作成日時} | 表示や並べ替えに使う日時を {v} にする
       --time-style =形式{full-iso:秒より細かい所まで;long-iso:2026-01-31 09:30 の形式;iso:短い形;locale:言語の設定に合わせた形} | -l の日時の形式を {v} にする
@@ -115,7 +115,7 @@
       --preserve [=項目] | 指定した属性（省くと権限、所有者、日時）を保つ
       --parents | コピー先に、コピー元と同じディレクトリの並びを作る
       -x --one-file-system | 別のファイルシステムのディレクトリには入らない
-    --reflink [=いつ]{auto:できるときだけ;always:いつも（できなければエラー）;never:使わない} | 中身を写さずに共有し、あとで変わった分だけを別に持つ
+    --reflink [=いつ]{auto:できるときだけ;always:いつも（できなければエラー）;never:この方法を使わない} | 中身を写さずに共有し、あとで変わった分だけを別に持つ
     --sparse =いつ{auto:元に合わせる;always:いつも;never:作らない} | 0 が続く部分の、ディスクを使わない穴（スパース）を「{v}」にする
     --attributes-only | 中身は写さずに、権限や日時だけを写す
     --no-preserve =属性 | {v}（mode や timestamps など）は引き継がない
@@ -477,7 +477,7 @@
     `,
     say: (x) => {
       const dir = x.val('-p') || x.val('--tmpdir');
-      if (x.has('-u')) return `ほかと重ならない名前を${dir ? ` ${dir} の中で` : ''}決めて表示する（ファイルは作らない）`;
+      if (x.has('-u')) return `ほかと重ならない名前を${dir ? ` ${dir} の中で` : ''}決めて、作らずに表示する`;
       return `ほかと重ならない名前の、一時${x.has('-d') ? 'ディレクトリ' : 'ファイル'}を${dir ? ` ${dir} の中に` : ''}作り、その名前を表示する${x.args.length ? `（${x.arg(0)} の X の所がでたらめな文字になる）` : ''}`;
     },
   });
@@ -838,8 +838,8 @@
       const dir = x.val('-C');
       if (x.has('-c')) return `${dir ? `${dir} に移ってから、` : ''}${x.join(x.args) || 'ファイル'} を ${x.raw('-f') === '-' || !x.has('-f') ? '1 つにまとめて、標準出力に出す' : `${f} にまとめる`}${zip ? `（${zip}圧縮する）` : '（圧縮はしない）'}`;
       if (x.has('-x')) return `${f} の中身${x.args.length ? `のうち ${x.join(x.args)}` : ''} を${dir || '今いるディレクトリ'} に${x.has('--strip-components') ? `、名前の先頭のディレクトリを ${x.val('--strip-components')} 段除いて` : ''}取り出す（同じ名前のファイルは${x.has('-k', '--skip-old-files') ? '上書きしない' : x.has('--keep-newer-files') ? '、古いものだけ置き換える' : '置き換える'}）`;
-      if (x.has('-t')) return `${f} の中身の一覧を表示する（取り出さない）`;
-      if (x.has('-d')) return `${f} の中身と、今あるファイルの違いを調べる（取り出さない）`;
+      if (x.has('-t')) return `${f} を取り出さずに、中身の一覧を表示する`;
+      if (x.has('-d')) return `${f} を取り出さずに、中身と、今あるファイルの違いを調べる`;
       if (x.has('--delete')) return `${f} から、${x.join(x.args) || '指定したもの'} を消す`;
       if (x.has('-A')) return `${f} の最後に、アーカイブ ${x.join(x.args) || 'の中身'} をつなげる`;
       if (x.has('-r', '-u')) return `${f} の最後に、${x.join(x.args) || 'ファイル'} を加える`;
@@ -880,7 +880,7 @@
     const what = x.join(x.args) || (x.stdin ? '前のコマンドの出力' : '標準入力');
     if (x.has('--info-memory')) return '使えるメモリの上限などを表示する';
     if (x.has('--train')) return `${what} から、圧縮に使う辞書を作って、${x.val('-o') || x.code('dictionary')} に書き込む`;
-    if (x.has('-b')) return `${what} を圧縮して、速さと、どれだけ小さくなるかを測る（ファイルは作らない）`;
+    if (x.has('-b')) return `ファイルは作らずに、${what} を圧縮して、速さと、どれだけ小さくなるかを測る`;
     if (x.has('-l')) return `${what} の大きさと圧縮率を表示する`;
     if (x.has('-t')) return `${what} が壊れていないか調べる`;
     const un = always || x.has('-d');
@@ -1036,7 +1036,7 @@
     -h2 --more-help | 詳しい使い方を表示する
     -TT --unzip-command =コマンド:script | -T のとき、{v} で調べる
     `,
-    say: (x) => (x.has('-T') && x.args.length === 1 && !x.has('-m', '-r') ? `${x.role('zipファイル')[0]} が壊れていないかを調べる` : x.has('-sf') ? `${x.join(x.role('まとめるもの')) || 'ファイル'} のうち、zip に入るものを表示する（実際には作らない）` : x.has('-d') ? `${x.role('zipファイル')[0]} の中から ${x.join(x.role('まとめるもの'))} を消す` : `${x.join(x.role('まとめるもの')) || 'ファイル'} を${x.has('-r') ? '、中身ごと' : ''} ${x.role('zipファイル')[0] || 'zip'} にまとめて圧縮する${x.has('-i') ? `（${x.join(x.vals('-i'))} に合うものだけ${x.has('-x') ? `。${x.join(x.vals('-x'))} に合うものは除く` : ''}）` : x.has('-x') ? `（${x.join(x.vals('-x'))} に合うものは除く）` : ''}`),
+    say: (x) => (x.has('-T') && x.args.length === 1 && !x.has('-m', '-r') ? `${x.role('zipファイル')[0]} が壊れていないかを調べる` : x.has('-sf') ? `実際には作らずに、${x.join(x.role('まとめるもの')) || 'ファイル'} のうち、zip に入るものを表示する` : x.has('-d') ? `${x.role('zipファイル')[0]} の中から ${x.join(x.role('まとめるもの'))} を消す` : `${x.join(x.role('まとめるもの')) || 'ファイル'} を${x.has('-r') ? '、中身ごと' : ''} ${x.role('zipファイル')[0] || 'zip'} にまとめて圧縮する${x.has('-i') ? `（${x.join(x.vals('-i'))} に合うものだけ${x.has('-x') ? `。${x.join(x.vals('-x'))} に合うものは除く` : ''}）` : x.has('-x') ? `（${x.join(x.vals('-x'))} に合うものは除く）` : ''}`),
   });
   add('unzip', {
     also: '-O',
@@ -1081,9 +1081,9 @@
     `,
     say: (x) => {
       const z = x.role('zipファイル')[0] || 'zip';
-      if (x.has('-l', '-v', '-Z')) return x.args.length ? `${z} の中身の一覧を${x.has('-l') ? '' : x.has('-1') ? '、名前だけ' : '、詳しく'}表示する（取り出さない）` : x.has('-v') ? 'unzip のバージョンと、組み込まれている機能を表示する' : 'zip の中身の一覧を表示する';
-      if (x.has('-z')) return `${z} に付いているコメントを表示する（取り出さない）`;
-      if (x.has('-t')) return `${z} が壊れていないか調べる（取り出さない）`;
+      if (x.has('-l', '-v', '-Z')) return x.args.length ? `${z} を取り出さずに、中身の一覧を${x.has('-l') ? '' : x.has('-1') ? '、名前だけ' : '、詳しく'}表示する` : x.has('-v') ? 'unzip のバージョンと、組み込まれている機能を表示する' : 'zip の中身の一覧を表示する';
+      if (x.has('-z')) return `${z} に付いているコメントを表示する`;
+      if (x.has('-t')) return `${z} を取り出さずに、壊れていないかを調べる`;
       const some = x.role('取り出すもの');
       const part = `${z} の中身${some.length ? `のうち ${x.join(some)}` : ''} を`;
       const but = x.has('-x') ? `。${x.join(x.vals('-x'))} に合うものは除く` : '';
@@ -1137,7 +1137,7 @@
   });
 
   add('install', { cat: 'file', sum: 'ファイルをコピーして、同時に権限と所有者も決める（cp と chmod と chown をまとめて行う）', args: '元:path+ 先:path', opts: '* -m --mode =権限:mode | 権限を {v} にする\n* -o --owner =ユーザー | 所有者を {v} にする\n* -g --group =グループ | グループを {v} にする\n* -d --directory | 引数の名前でディレクトリを作る\n* -D | 要るディレクトリも作る\n-b | 上書きする前に、元のファイルを別の名前で残す\n-v --verbose | したことを表示する\n-t --target-directory =場所:path | {v} の中にコピーする\n-p --preserve-timestamps | 日時を引き継ぐ', say: (x) => { const how = [x.has('-m') && `権限を ${x.val('-m')} に`, x.has('-o') && `所有者を ${x.val('-o')} に`, x.has('-g') && `グループを ${x.val('-g')} に`].filter(Boolean).join('、'); if (x.has('-d')) return x.args.length ? `ディレクトリ ${x.join(x.args)} を${how ? `、${how}して` : ''}作る` : null; return x.args.length > 1 ? `${x.join(x.args.slice(0, -1))} を ${x.arg(x.args.length - 1)} にコピーする${how ? `（${how}する）` : ''}` : null; } });
-  add('rename', { cat: 'file', noman: true, sum: 'たくさんのファイルの名前をまとめて変える（Ubuntu などでは s/前/後/ の形式で書く）', args: '変え方 ファイル:path+', opts: '* -n --nono | 変えずに、することだけを表示する\n* -v --verbose | 変えた名前を表示する\n-f --force | 同じ名前があっても上書きする', say: (x) => (x.args.length > 1 ? `${x.join(x.args.slice(1))} の名前を ${x.arg(0)} のとおりに変え${x.has('-n') ? 'るとどうなるかを表示する（実際には変えない）' : 'る'}` : null) });
+  add('rename', { cat: 'file', noman: true, sum: 'たくさんのファイルの名前をまとめて変える（Ubuntu などでは s/前/後/ の形式で書く）', args: '変え方 ファイル:path+', opts: '* -n --nono | 変えずに、することだけを表示する\n* -v --verbose | 変えた名前を表示する\n-f --force | 同じ名前があっても上書きする', say: (x) => (x.args.length > 1 ? `${x.has('-n') ? '実際には変えずに、' : ''}${x.join(x.args.slice(1))} の名前を ${x.arg(0)} のとおりに変える${x.has('-n') ? 'とどうなるかを表示する' : ''}` : null) });
   add('mkfifo', { cat: 'file', sum: '名前の付いたパイプ（プロセスどうしでデータを渡すためのファイル）を作る', args: '名前:path+', opts: '-m --mode =権限:mode | 権限を {v} にする' });
   add('fallocate', { cat: 'file', sum: '中身を書かずに、決まった大きさの領域を確保して、ファイルを作る', args: 'ファイル:path', opts: '* -l --length =大きさ | 大きさを {v} にする（1G などと書ける）\n-o --offset =位置 | {v} の位置から始める\n-d --dig-holes | 中の 0 が続く部分の領域を空ける', say: (x) => (x.has('-d') ? `${x.arg(0)} の、中の 0 が続く部分の領域を空ける` : x.has('-l') && x.args.length ? `${x.arg(0)} に、大きさ ${x.val('-l')} の領域を取る（ファイルがなければ作る）` : null) });
   add('ncdu', { cat: 'disk', sum: '容量を使っている場所を画面で中をたどりながら調べる（q で終わる）', args: '場所:path?', opts: '* -x --one-file-system | ほかのファイルシステムに入らない\n-r | 消せないようにする\n--exclude =パターン:pattern | {v} に合うものを除く\n-o =ファイル:path | 調べた結果を {v} に書き込む\n-f =ファイル:path | 前に調べた結果 {v} を読む' });
