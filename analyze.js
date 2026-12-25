@@ -264,7 +264,7 @@
         continue;
       }
       if (looksOpt && !(spec.dashOperand && spec.dashOperand.test(v)) && !(spec.numericArgs && /^-\d/.test(v)) && !(spec.looseDash && !spec.optMap.has(v.replace(/=.*/, '')) && !/^-/.test(v))) {
-        // echo -x のように、知らないオプションはただの文字になるコマンド
+        // echo -x のように、知らないオプションは普通の文字になるコマンド
         if (spec.onlyKnown && !(v.length > 1 && [...v.slice(1)].every((c) => spec.optMap.has(`-${c}`)))) { ended = true; continue; }
         if (style === 'ps' && readPsWord(ctx, spec, w)) continue;
         const before = info.opts.length;
@@ -495,16 +495,16 @@
       const arg = f.opt.arg;
       if (!arg) continue;
       const rest = v.slice(k + 1);
+      const eq = spec.shortEq && rest[0] === '=' && plain ? 1 : 0;
       if (arg.optional) {
         if (!(spec.shortOptional || []).includes(name)) {
           if (wantsNext(spec, name, ctx) && !rest) { takeNext(ctx, o); return; }
           continue;
         }
-        if (rest) { setValue(o, rest, plain ? w.text.slice(k + 1) : rest, plain ? w.start + k + 1 : w.start, w.end, w, true); return; }
+        if (rest) { setValue(o, rest.slice(eq), plain ? w.text.slice(k + 1 + eq) : rest, plain ? w.start + k + 1 + eq : w.start, w.end, w, true); return; }
         if (wantsNext(spec, name, ctx)) takeNext(ctx, o);
         return;
       }
-      const eq = spec.shortEq && rest[0] === '=' && plain ? 1 : 0;
       if (rest) setValue(o, rest.slice(eq), plain ? w.text.slice(k + 1 + eq) : rest, plain ? w.start + k + 1 + eq : w.start, w.end, w, true);
       else takeNext(ctx, o);
       return;

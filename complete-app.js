@@ -12,7 +12,7 @@
     /** @type {{ r: any, at: number, pick: number } | null} */
     let open = null;
     // この欄で打ったりカーソルを動かしたりしたあとだけ、Tab を補完に使う。
-    // Tab で通り過ぎるときと、Esc を押したあとは、次の欄へ移る、ふつうの動きにする
+    // Tab で通り過ぎるときと、Esc を押したあとは、次の欄へ移る、普通の動きにする
     let ready = false;
     let writing = false;
 

@@ -48,9 +48,9 @@ is('同じ名前を 2 度は置き換えない', tell('rm x')[0][1].length, 1);
 is('参照か変更か', ['gs', 'rm x', 'up', 'gl', 'gs > a'].map((s) => { const e = explain(s, { aliases: own }); return summary(e.commands, e.asts).level; }), ['read', 'change', 'change', 'read', 'change']);
 const warns = (src) => explain(src, { aliases: own }).warnings.map((w) => plain(w.text));
 is('sudo のあとなどでは動かないと知らせる', ['sudo gs', 'xargs gs', 'bash -c gs', 'ssh h "gs"'].map((s) => warns(s).some((t) => /^登録したエイリアス gs は、ここでは動きません/.test(t))), [true, true, true, true]);
-is('ふつうに使うときは何も言わない', ['gs', 'll', 'up', 'gs | gl'].map((s) => warns(s).length), [0, 0, 0, 0]);
+is('普通に使うときは何も言わない', ['gs', 'll', 'up', 'gs | gl'].map((s) => warns(s).length), [0, 0, 0, 0]);
 is('危険な操作は、置き換えたあとでも知らせる', explain('zap', { aliases: new Map([['zap', 'rm -rf /']]) }).warnings[0].level, 'danger');
-// 「くわしく」の、続きの引数は、もとの入力の中の場所を指す
+// 「詳しく」の、続きの引数は、もとの入力の中の場所を指す
 const rows = [];
 const eachRow = (l) => l.forEach((r) => { rows.push(r); eachRow(r.kids); });
 eachRow(explain('gs -s "a b"', { aliases: own }).rows);

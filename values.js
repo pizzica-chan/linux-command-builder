@@ -12,7 +12,7 @@
   const uncode = (s) => s.replace(/[\u0001\u0002]/g, '');
 
   const SIGNALS = {
-    HUP: [1, 'つながりが切れたことを知らせる。設定を読み直させるのにもよく使う'],
+    HUP: [1, '端末などとの接続が切れたことを知らせる。設定を読み直させるのにもよく使う'],
     INT: [2, 'Ctrl+C と同じ割り込み'],
     QUIT: [3, '終わらせて、異常終了の記録（コアファイル）を残させる。Java は終わらずに、スレッドダンプを出力する'],
     KILL: [9, '強制的に終わらせる。相手は後始末ができない'],
@@ -92,8 +92,8 @@
     MemoryMax: (v) => `使えるメモリを ${v} までにする。超えると、強制的に終わらせる`,
     MemoryHigh: (v) => `メモリを ${v} より多く使うと、動きを遅くして減らさせる`,
     CPUQuota: (v) => `使える CPU の時間を ${v} までにする（100% で CPU 1 つ分）`,
-    CPUWeight: (v) => `CPU を取り合うときの割合を ${v} にする（はじめは 100）`,
-    IOWeight: (v) => `ディスクを取り合うときの割合を ${v} にする（はじめは 100）`,
+    CPUWeight: (v) => `CPU を取り合うときの割合を ${v} にする（何もしていなければ 100）`,
+    IOWeight: (v) => `ディスクを取り合うときの割合を ${v} にする（何もしていなければ 100）`,
     TasksMax: (v) => `作れるプロセスとスレッドの数を、合わせて ${v} までにする`,
     RuntimeMaxSec: (v) => `${v} の時間がたったら終わらせる`,
     WorkingDirectory: (v) => `ディレクトリ ${v} で動かす`,
@@ -220,7 +220,7 @@
       if (!m) return null;
       const from = `${m[1]} 列目${m[2] ? `の ${m[2]} 文字目` : ''}`;
       const where = !m[4] ? `${from}から行の終わりまで` : m[4] === m[1] && !m[2] && !m[5] ? from : `${from}から ${m[4]} 列目${m[5] ? `の ${m[5]} 文字目` : 'の終わり'}まで`;
-      const FLAGS = { n: '数の大きさで比べる', r: '逆の順', h: '単位付きの数で比べる', f: '大文字と小文字を区別しない', V: 'バージョン番号で比べる', g: '小数なども含む数で比べる', b: '先頭の空白を無視する', M: '月の名前で比べる', d: '英数字と空白だけで比べる', i: '表示できない文字を無視する', R: 'ばらばらに並べる' };
+      const FLAGS = { n: '数の大きさで比べる', r: '逆の順', h: '単位付きの数で比べる', f: '大文字と小文字を区別しない', V: 'バージョン番号で比べる', g: '小数なども含む数で比べる', b: '先頭の空白を無視する', M: '月の名前で比べる', d: '英数字と空白だけで比べる', i: '表示できない文字を無視する', R: 'ランダムな順に並べる' };
       const fl = [...new Set(m[3] + (m[6] || ''))].map((c) => FLAGS[c]);
       return { text: where, note: fl.length ? `この列は${fl.join('、')}` : '' };
     },
@@ -354,7 +354,7 @@
           i = r[1];
           const f = /^[IM]*/.exec(src.slice(i))[0];
           i += f.length;
-          return { t: `${C(r[0])} に合う行${f.includes('I') ? '（大文字と小文字を区別しない）' : ''}`, line: false };
+          return { t: `${r[0] ? `${C(r[0])} に合う行` : '最後に使った正規表現に合う行'}${f.includes('I') ? '（大文字と小文字を区別しない）' : ''}`, line: false };
         }
         return undefined;
       }
@@ -400,9 +400,9 @@
           i += f.length;
           if (/[me]/.test(f)) return null;
           const n = /\d+/.exec(f);
-          const which = f.includes('g') ? (n ? `${n[0]} 番目からあとのすべて` : 'すべて') : n ? `${n[0]} 番目だけ` : '最初の 1 つだけ';
+          const which = f.includes('g') ? (n ? `${n[0]} 番目以降のすべて` : 'すべて') : n ? `${n[0]} 番目だけ` : '最初の 1 つだけ';
           const act = to[0] ? `${C(to[0])} に置き換える` : '消す';
-          put(`${target ? `${target}で、` : ''}${C(from[0])} に合う部分を${to[0] ? ' ' : ''}${act}（1 行の中で${which}${/i/i.test(f) ? '。大文字と小文字を区別しない' : ''}${f.includes('p') ? '。置き換えた行を表示する' : ''}）`);
+          put(`${target ? `${target}で、` : ''}${from[0] ? `${C(from[0])} に` : '最後に使った正規表現に'}合う部分を${to[0] ? ' ' : ''}${act}（1 行の中で${which}${/i/i.test(f) ? '。大文字と小文字を区別しない' : ''}${f.includes('p') ? '。置き換えた行を表示する' : ''}）`);
         } else if (c === '{') {
           const inner = block(depth + 1);
           if (!inner || !inner.length) return null;
@@ -452,6 +452,9 @@
 
   // ---------- awk ----------
 
+  // print で並べた値。短いものは「1 列目と 2 列目」「1 列目、2 列目、3 列目」のように並べる
+  const awkList = (/** @type {string[]} */ list) => (list.some((t) => /[、を]/.test(t.replace(/\u0001[^\u0002]*\u0002/g, ''))) ? list.join('と、') : list.length === 2 ? `${list[0]}${/\u0002$/.test(list[0]) ? ' ' : ''}と${/^[\u0001\d]/.test(list[1]) ? ' ' : ''}${list[1]}` : list.join('、'));
+
   // print の中の 1 つの値
   function awkExpr(e) {
     const s = e.trim();
@@ -494,7 +497,7 @@
       const raw = m[3].trim();
       const r = /^-?\d+(?:\.\d+)?$/.test(raw) ? raw : /^"[^"]*"$/.test(raw) ? C(raw.slice(1, -1)) : /^[\ue000-\ue0ff]$/.test(raw) ? C(raw) : /^\/.*\/$/.test(raw) ? C(raw.slice(1, -1)) : /^\$\w+$/.test(raw) ? awkExpr(raw) : /^[a-z]\w*$/.test(raw) ? C(raw) : null;
       if (!l || !r) return null;
-      if (m[1] === 'NR') return { '==': `${raw} 行目`, '!=': `${raw} 行目以外の行`, '>': `${raw} 行目よりあとの行`, '>=': `${raw} 行目からあとの行`, '<': `${raw} 行目より前の行`, '<=': `${raw} 行目までの行` }[m[2]] || null;
+      if (m[1] === 'NR') return { '==': `${raw} 行目`, '!=': `${raw} 行目以外の行`, '>': `${raw} 行目よりあとの行`, '>=': `${raw} 行目以降の行`, '<': `${raw} 行目より前の行`, '<=': `${raw} 行目までの行` }[m[2]] || null;
       if (/^(?:==|!=)$/.test(m[2]) && /^(?:\$\w+|[a-z]\w*)$/.test(raw)) return `${l}と${/^\u0001/.test(r) ? ' ' : ''}${r}${/\u0002$/.test(r) ? ' ' : ''}が${m[2] === '==' ? '同じ' : '違う'}行`;
       return { '==': `${l}が ${r} の行`, '!=': `${l}が ${r} ではない行`, '>': `${l}が ${r} より大きい行`, '>=': `${l}が ${r} 以上の行`, '<': `${l}が ${r} より小さい行`, '<=': `${l}が ${r} 以下の行`, '~': `${l}が ${r} に合う行`, '!~': `${l}が ${r} に合わない行` }[m[2]];
     }
@@ -538,7 +541,7 @@
           return each.every(Boolean) ? `${each.join('、')}をつなげたもの` : null;
         });
         if (!list.every(Boolean)) return null;
-        out.push(`${list.join('と、')}を表示する`);
+        out.push(`${awkList(list)}を表示する`);
       } else if ((m = /^(\w+)\s*\+=\s*(\S+)$/.exec(s)) && awkExpr(m[2])) out.push(`${C(m[1])} に${/^[A-Za-z]/.test(m[2]) ? ' ' : ' '}${awkExpr(m[2])}を足していく`);
       else if ((m = /^(\w+)\+\+$/.exec(s))) out.push(`${C(m[1])} を 1 増やす`);
       else if ((m = /^(FS|OFS|RS|ORS)\s*=\s*"((?:[^"\\]|\\.)*)"$/.exec(s))) out.push(`${{ FS: '読むときの列の区切り', OFS: '表示するときの列の区切り', RS: '読むときの行の区切り', ORS: '表示するときの行の区切り' }[m[1]]}を ${C(m[2])} にする`);
@@ -555,7 +558,7 @@
       else if ((m = /^printf\s*\(?\s*"((?:[^"\\]|\\.)*)"\s*(?:,\s*(.+?))?\)?$/.exec(s)) && !/[>|]/.test((m[2] || '').replace(/"[^"]*"/g, ''))) {
         const list = m[2] ? splitOut(m[2], ',').map(awkExpr) : [];
         if (!list.every(Boolean)) return null;
-        out.push(`${C(m[1])} の形式で${list.length ? `、${list.join('と、')}を` : ''}表示する`);
+        out.push(`${C(m[1])} の形式で${list.length ? `、${awkList(list)}を` : ''}表示する`);
       } else return null;
     }
     return out.length ? out.join('。次に、') : null;

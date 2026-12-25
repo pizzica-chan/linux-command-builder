@@ -80,7 +80,7 @@ is('印の付いた行', a.all('.script-view .hl').map((x) => x.textContent), ['
 a.all('#script-summary .facts.change .jump-row')[0].click();
 ok('一覧から図の箱へ移る', a.w.lastSeen.matches('.box.change'));
 
-// 「コマンド」のタブでくわしく見る
+// 「コマンド」のタブで詳しく見る
 a.all('#script-flow .box.change .detail')[0].click();
 ok('「コマンド」のタブが開く', !a.$('tab-command').hidden);
 is('押したコマンドが入る', a.$('command').value, 'rm a');
@@ -165,7 +165,7 @@ is('渡した値の行き先が出る', a.all('#script-flow .passes li').map((x)
 a.tab('command');
 const cmd = (t) => { a.$('command').value = t; a.fire(a.$('command'), 'input'); };
 cmd('ls -l');
-ok('ふつうのコマンドでは案内しない', a.$('looks-script').hidden);
+ok('普通のコマンドでは案内しない', a.$('looks-script').hidden);
 cmd('#!/bin/sh\necho a\n');
 ok('スクリプトなら案内する', !a.$('looks-script').hidden);
 a.$('to-script').click();

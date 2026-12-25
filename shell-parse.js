@@ -24,7 +24,7 @@
   // bash にもあるコマンドで、zsh だけのオプション（alias -g、typeset -U、read -q など）を書いているか
   const ZSH_OPTIONS = /^(?:alias[ \t]+-[gs]\b|(?:typeset|local|export|declare)[ \t]+-[A-Za-z]*[UTZLRE]|cd[ \t]+[-+]\d+[ \t]*(?:$|[;&|\n])|history[ \t]+-\d|fc[ \t]+-[WRAPIp]\b|read[ \t]+(?:-[a-zA-Z]*(?:A|q|k\d*)\b|(?:-\w+[ \t]+)*["']\w*\?)|hash[ \t]+-d[ \t]+\w+=|print[ \t]+-[lPrnz])/;
 
-  // *(.om[1]) のように、ファイルの条件を書いているとみなす語。bash では *( ) が「くり返し」になるので、迷わない形だけにする
+  // *(.om[1]) のように、ファイルの条件を書いているとみなす語。bash では *( ) が「繰り返し」になるので、迷わない形だけにする
   const ZSH_FILES = /\*\([\^,.\/@=*%rwxNDns-]*(?:[.\/@=ND]|[oO][nLmac]|[mac][Mwhms]?[-+]?\d+|L[kmp]?[-+]?\d+|\[-?\d+(?:,-?\d+)?\]|:[htre])+\)$/;
 
   // zsh の文法で読むか。null なら、中身から決める
@@ -142,7 +142,7 @@
     const isMeta = (c) => c === undefined || c === ' ' || c === '\t' || c === '\r' || c === '\n' || c === '|' || c === '&' || c === ';' || c === '(' || c === ')' || c === '<' || c === '>';
 
     // ${ のあとから、対応する } の次まで進む。中にある $( ) などは inner に入れる。} がなければ false
-    // " の中では、' はただの文字になる。ただし、形で切り取る書き方（# や % や /）では、そこでも引用符になる
+    // " の中では、' は普通の文字になる。ただし、形で切り取る書き方（# や % や /）では、そこでも引用符になる
     function skipBraces(double, inner) {
       const quotes = !double || !zsh && /^!?(?:[A-Za-z_]\w*|\d+|[@*#?$!-])(?:\[[^\]]*\])?[#%/^,]/.test(src.slice(i, i + 200));
       let q = false;
@@ -156,7 +156,7 @@
       return false;
     }
 
-    // $ で始まる部分。$ がただの文字なら null を返す。double は、" の中にあるか
+    // $ で始まる部分。$ が普通の文字なら null を返す。double は、" の中にあるか
     function readDollar(double = false) {
       const start = i;
       const c = src[i + 1];
@@ -193,7 +193,7 @@
       }
       if (zsh) return readZshDollar();
       if (c === '+' && /[A-Za-z_]/.test(src[i + 2] || '')) zshOnly = true;
-      // $#a は、bash では $# と a。$0:h と $path[1] は、bash ではただの文字が続くだけなので、ふつうは書かない
+      // $#a は、bash では $# と a。$0:h と $path[1] は、bash では普通の文字が続くだけなので、普通は書かない
       if (!double && /^\$(?:#[A-Za-z_]|0:[AaPht](?::[hter])*(?![\w:])|(?:path|fpath|argv|commands|functions|pipestatus)\[)/.test(src.slice(i, i + 40))) zshOnly = true;
       const m = /^\$([A-Za-z_][A-Za-z0-9_]*|[0-9@*#?$!-])/.exec(src.slice(i, i + 200));
       if (!m) return null;
@@ -679,7 +679,7 @@
       if (peekReserved() === word) { mark(i, word); i += word.length; return true; }
       // { ls } の } は、; がないと、ls に渡す引数になる
       const eaten = !zsh && new RegExp(`[^\\s;&|(){}][ \\t]+${word}[ \\t]*(?:$|[\\n;&|)])`).test(src.slice(start + name.length));
-      error(`${name} に対応する ${word} がありません${eaten ? `。${word} の前には、; か改行が要ります${word === '}' ? '（zsh では要りません）' : ''}` : ''}`, start, Math.min(start + name.length, n), i >= n && !eaten);
+      error(`${name} に対応する ${word} がありません${eaten ? `。${word} の前には、; か改行が必要です${word === '}' ? '（zsh では不要です）' : ''}` : ''}`, start, Math.min(start + name.length, n), i >= n && !eaten);
       return false;
     }
 

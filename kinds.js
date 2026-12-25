@@ -7,7 +7,7 @@
 
   const { C } = root.CommandValues;
 
-  // 種類ごとの、呼び名と、入力欄と同じ色の名前（style.css の tok- のあとに付く）と、説明を取る「くわしく」の行の種類
+  // 種類ごとの、呼び名と、入力欄と同じ色の名前（style.css の tok- のあとに付く）と、説明を取る「詳しく」の行の種類
   /** @type {Record<string, [string, string, string]>} */
   const KINDS = {
     cmd: ['コマンド', 'cmd', 'cmd unknown'],
@@ -34,7 +34,7 @@
     comment: ['コメント', 'comment', ''],
   };
 
-  // 構文の言葉。if、for、while、case は、「くわしく」の行の説明を使う
+  // 構文の言葉。if、for、while、case は、「詳しく」の行の説明を使う
   const KEYS = {
     then: '条件が成り立ったときにすることの始まり',
     elif: 'ここまでの条件が成り立たなかったときに、次の条件を調べる',
@@ -182,7 +182,7 @@
         }
         case 'case':
           word(node.word, 'str', 'どのパターンに合うかを調べる値');
-          for (const x of node.items) { for (const w of x.patterns) word(w, 'glob', `${node.word ? C(node.word.text) : '値'} と比べる形`); script(x.body); }
+          for (const x of node.items) { for (const w of x.patterns) word(w, 'glob', `${node.word ? C(node.word.text) : '値'} と比べるパターン`); script(x.body); }
           break;
         case 'func':
           for (const w of node.names || (node.name ? [node.name] : [])) put(w.start, w.end, 'func');
@@ -254,11 +254,11 @@
       script(x.ast);
     }
 
-    // 「くわしく」の行。いちばん内側の行から、外側へたどれるようにしておく
+    // 「詳しく」の行。いちばん内側の行から、外側へたどれるようにしておく
     /** @type {(Row & { up: any })[]} */
     const rows = [];
     const rowAt = new Int32Array(src.length).fill(-1);
-    // case の値のように、「くわしく」に行がない所もある
+    // case の値のように、「詳しく」に行がない所もある
     const hasRow = (/** @type {Span} */ p, /** @type {RegExp} */ kind) => { for (let r = rows[rowAt[p.start]]; r; r = r.up) if (r.start <= p.start && r.end >= p.end && kind.test(r.kind)) return true; return false; };
     /** @param {Row[]} list @param {any} up */
     const eachRow = (list, up) => {

@@ -13,7 +13,7 @@
       --protocol =方式 | {v} の方式でつなぐ
       --default-character-set =文字コード | 文字コードを {v} にする
       --defaults-file =ファイル:path | 設定を {v} だけから読む
-      --defaults-extra-file =ファイル:path | いつもの設定ファイルに加えて、{v} も読む
+      --defaults-extra-file =ファイル:path | 通常の設定ファイルに加えて、{v} も読む
       --login-path =名前 | 保存してあるつなぎ方 {v} を使う`;
 
   const at = (x) => (x.has('-h') ? `サーバー ${x.val('-h')} の ` : '');
@@ -34,7 +34,7 @@
       -s --silent | 表の枠を付けずに、タブで区切って表示する
       -r --raw | 改行やタブを \\n や \\t に変えずに表示する（-B や -s と一緒に使う）
       -f --force | SQL がエラーになっても続ける
-      -q --quick | 結果をためずに、受け取った順に表示する
+      -q --quick | 結果をメモリにためずに、受け取った順に表示する
       -A --no-auto-rehash | 名前の補完のための読み込みをしない（早く始まる）
       -U --safe-updates --i-am-a-dummy | キーを使う WHERE も LIMIT もない UPDATE と DELETE をエラーにする
       -H --html | HTML で表示する
@@ -47,7 +47,7 @@
     --binary-as-hex | バイナリの値を 16 進数で表示する
     --binary-mode | 改行（CR LF）やヌル文字を、そのまま扱う
     --bind-address =アドレス | 自分の側のアドレスを {v} にする
-    --column-names | 結果に、列の名前を付ける（はじめからこの動き）
+    --column-names | 結果に、列の名前を付ける（書かなくても同じ）
     --column-type-info | 列の型なども表示する
     -c --comments | SQL のコメントも、サーバーに送る
     --connect-expired-password | パスワードの期限が切れていても、変えるためにつなぐ
@@ -58,7 +58,7 @@
     --get-server-public-key | パスワードを送るための公開鍵を、サーバーに頼む
     -i --ignore-spaces | 関数の名前の後ろの空白を無視する
     --init-command =SQL:sql | つないだあと、はじめに {v} を実行する
-    --line-numbers | エラーに行番号を付ける（はじめからこの動き）
+    --line-numbers | エラーに行番号を付ける（書かなくても同じ）
     -L --skip-line-numbers | エラーに行番号を付けない
     --max-allowed-packet =大きさ | 1 回にやり取りできる大きさを {v} までにする
     -b --no-beep | エラーのときに、音を鳴らさない
@@ -66,7 +66,7 @@
     -o --one-database | 選んだデータベースの文だけを実行する
     --print-defaults | 設定ファイルから読んだ値を表示する
     --prompt =文 | プロンプト（入力を待つときの文字）を {v} にする
-    --reconnect | つながりが切れたら、自動でつなぎ直す
+    --reconnect | 接続が切れたら、自動でつなぎ直す
     --select-limit =行数:num | SELECT の結果を {v} 行までにする
     --show-warnings | 文ごとに、警告があれば表示する
     --sigint-ignore | Ctrl+C を無視する
@@ -101,15 +101,15 @@
       * -d --no-data | データは書き出さず、テーブルの定義だけにする
       * -t --no-create-info | テーブルの定義は書き出さず、データだけにする
       * -R --routines | ストアドプロシージャとファンクションも書き出す
-      * --triggers | トリガーも書き出す（はじめからこの動き）
+      * --triggers | トリガーも書き出す（書かなくても同じ）
       * -E --events | イベント（決まった日時に動かす処理）も書き出す
       * -r --result-file =ファイル:path | 結果を {v} に書き込む
       -w --where =条件 | 条件 {v} に合う行だけを書き出す
       --ignore-table =データベース.テーブル | {v} を書き出さない
-      -q --quick | 1 行ずつ取り出して、メモリにためない（はじめからこの動き）
-      --opt | 速く書き出して速く戻すための、いつもの設定にする（はじめからこの動き）
+      -q --quick | 1 行ずつ取り出して、メモリにためない（書かなくても同じ）
+      --opt | 速く書き出して速く戻すための設定を、まとめて使う（書かなくても同じ）
       --skip-opt | --opt の設定をやめる
-      --add-drop-table | テーブルを作る前に、今あるテーブルを消す文も書き出す（はじめからこの動き）
+      --add-drop-table | テーブルを作る前に、今あるテーブルを消す文も書き出す（書かなくても同じ）
       -c --complete-insert | INSERT に列の名前も書く
       -n --no-create-db | CREATE DATABASE を書き出さない
       -y --no-tablespaces | テーブルスペースを作る文を書き出さない
@@ -126,14 +126,14 @@
     --add-locks | テーブルごとに、LOCK TABLES で囲む
     --bind-address =アドレス | 自分の側のアドレスを {v} にする
     --column-statistics | 列の値の散らばりを調べる文も書く
-    -i --comments | 版などの情報を、コメントで書く（はじめからこの動き）
+    -i --comments | 版などの情報を、コメントで書く（書かなくても同じ）
     --skip-comments | 版などの情報を書かない
     --compatible =形式 | {v} でも読みやすい書き方にする
     -a --create-options | MySQL だけの設定も、CREATE TABLE に書く
     --delete-source-logs --delete-master-logs | 書き出したあとで、元のサーバーの変更の記録（バイナリログ）を消す
     -K --disable-keys | 入れ直すとき、索引をあとで作るようにする
     --dump-date | 書き出した日時を、コメントで書く
-    --dump-replica --dump-slave [=値:num] | 写しのサーバーから、元のサーバーの位置も書き出す
+    --dump-replica --dump-slave [=値:num] | レプリカ（複製のサーバー）から書き出すとき、元のサーバーの位置も書き出す
     -e --extended-insert | 1 つの INSERT に、たくさんの行をまとめる
     --fields-terminated-by =文字 | -T のとき、列の区切りを {v} にする
     --fields-enclosed-by =文字 | -T のとき、値を {v} で囲む
@@ -154,12 +154,12 @@
     --no-defaults | 設定ファイルを読まない
     -N --no-set-names | 文字コードを決める文（SET NAMES）を書かない
     --order-by-primary | 主キーの順に書き出す
-    -Q --quote-names | 名前をバッククォートで囲む（はじめからこの動き）
-    --set-charset | 文字コードを決める文（SET NAMES）を書く（はじめからこの動き）
+    -Q --quote-names | 名前をバッククォートで囲む（書かなくても同じ）
+    --set-charset | 文字コードを決める文（SET NAMES）を書く（書かなくても同じ）
     -T --tab =場所:path | テーブルごとに、作り方の .sql と中身の .txt を {v} に作る
-    --tz-utc | 日時を、協定世界時（UTC）で書き出す（はじめからこの動き）
+    --tz-utc | 日時を、協定世界時（UTC）で書き出す（書かなくても同じ）
     -X --xml | XML で書き出す
-    -Y --all-tablespaces | テーブルの置き場所を作る文もすべて書く
+    -Y --all-tablespaces | テーブルスペース（テーブルを置く場所）を作る文もすべて書く
     --print-defaults | 設定ファイルから読んだ値を表示する`,
     say: (x) => {
       const what = x.has('-A') ? 'すべてのデータベース' : x.has('-B') ? `データベース ${x.join(x.args)}` : x.args.length > 1 ? `データベース ${x.arg(0)} のテーブル ${x.join(x.args.slice(1))}` : x.args.length ? `データベース ${x.arg(0)}` : 'データベース';
@@ -169,7 +169,7 @@
   });
 
   // Valkey は Redis から分かれたもので、使い方はほとんど同じ
-  // 命令ごとの文。{1} は 1 つ目の引数、{*} は引数のすべて、{+} は 2 つ目からあとのすべて
+  // 命令ごとの文。{1} は 1 つ目の引数、{*} は引数のすべて、{+} は 2 つ目以降のすべて
   const REDIS_SAY = {
     get: 'キー {1} の値を表示する',
     mget: 'キー {*} の値を表示する',
@@ -197,7 +197,7 @@
     keys: '{1} に合うキーをすべて表示する',
     scan: 'キーの一覧を少しずつ表示する',
     dbsize: 'キーの数を表示する',
-    randomkey: 'キーを 1 つ、でたらめに選んで表示する',
+    randomkey: 'キーを 1 つ、ランダムに選んで表示する',
     flushdb: '今のデータベースのキーをすべて消す',
     flushall: 'すべてのデータベースのキーをすべて消す',
     hget: 'ハッシュ {1} の項目 {2} の値を表示する',
@@ -234,7 +234,7 @@
     bgsave: 'データを裏でファイルに保存する',
     lastsave: '最後にファイルに保存した日時を表示する',
     shutdown: 'サーバーを止める',
-    role: 'サーバーの役割（元か、写しか）を表示する',
+    role: 'サーバーの役割（プライマリか、レプリカか）を表示する',
     'config get': '設定 {1} の値を表示する',
     'config set': '設定 {1} を {2} に変える',
     'config rewrite': '今の設定を、設定ファイルに書き込む',
@@ -298,7 +298,7 @@
       * -h =ホスト | サーバー {v} につなぐ（指定しないと 127.0.0.1）
       * -p =ポート:num | ポート {v} につなぐ（指定しないと 6379）
       * -a --pass =パスワード | パスワード {v} でつなぐ
-      * --user =ユーザー | ユーザー {v} としてつなぐ（-a も要る）
+      * --user =ユーザー | ユーザー {v} としてつなぐ（-a も必要）
       * -n =番号:num | {v} 番のデータベースを使う
       * -c | クラスターモードにする（別のノードへの案内に従って、つなぎ直す）
       * --tls | TLS で暗号化してつなぐ
@@ -352,7 +352,7 @@
   add('redis-cli', redisLike('Redis', ''));
   add('valkey-cli', redisLike('Valkey', '\n      --count =個数:num | --scan や --bigkeys のとき、1 回に調べる目安を {v} 個にする（指定しないと 10）'));
 
-  const MYSQLADMIN = { status: '動いている時間や、つながっている数を表示する', 'extended-status': '状態を表す値をすべて表示する', ping: 'サーバーが動いているかを調べる', processlist: '今つないでいる相手と、実行している処理の一覧を表示する', variables: '設定の値をすべて表示する', version: 'サーバーの版を表示する', create: 'データベースを作る', drop: 'データベースを中のデータごと消す', shutdown: 'サーバーを止める', kill: '指定した番号のつながりを切る', password: 'パスワードを変える', 'flush-logs': 'ログのファイルを開き直す', 'flush-privileges': '権限の設定を読み直す', 'flush-tables': '開いているテーブルを閉じる', reload: '権限の設定を読み直す', refresh: 'テーブルを閉じて、ログのファイルを開き直す' };
+  const MYSQLADMIN = { status: '動いている時間や、つながっている数を表示する', 'extended-status': '状態を表す値をすべて表示する', ping: 'サーバーが動いているかを調べる', processlist: '今つないでいる相手と、実行している処理の一覧を表示する', variables: '設定の値をすべて表示する', version: 'サーバーの版を表示する', create: 'データベースを作る', drop: 'データベースを中のデータごと消す', shutdown: 'サーバーを止める', kill: '指定した番号の接続を切る', password: 'パスワードを変える', 'flush-logs': 'ログのファイルを開き直す', 'flush-privileges': '権限の設定を読み直す', 'flush-tables': '開いているテーブルを閉じる', reload: '権限の設定を読み直す', refresh: 'テーブルを閉じて、ログのファイルを開き直す' };
   add('mysqladmin', {
     cat: 'db',
     sum: 'MySQL のサーバーの状態を調べたり、止めたり、データベースを作ったりする',
@@ -376,7 +376,7 @@
       * -h --host =ホスト | サーバー {v} につなぐ（/ で始まる値はソケットのあるディレクトリ）
       * -p --port =ポート:num | ポート {v} につなぐ（指定しないと 5432）
       * -U --username =ユーザー | ユーザー {v} としてつなぐ
-      -w --no-password | パスワードを聞かない（要るときは失敗する）
+      -w --no-password | パスワードを聞かない（必要なときは失敗する）
       -W --password | つなぐ前に、いつもパスワードを聞く`;
   const PG_PICK = `
       * -t --table =テーブル:pattern | テーブル {v} だけに絞る
@@ -481,7 +481,7 @@
       * -d --dbname =データベース | データベース {v} に戻す
       * -l --list | データベースには戻さずに、ファイルの中身の一覧を表示する
       * -f --file =ファイル:path | データベースに入れる代わりに、SQL として {v} に書き込む
-      -F --format =形式{c:pg_dump の -Fc の形式;d:ディレクトリの形;t:tar の形式} | {v}として読む（ふつうは自動で見分ける）${PG_PICK}
+      -F --format =形式{c:pg_dump の -Fc の形式;d:ディレクトリの形;t:tar の形式} | {v}として読む（普通は自動で見分ける）${PG_PICK}
       -1 --single-transaction | 全体を 1 つのトランザクションで戻す（途中で失敗したら、すべて取り消す）
       -e --exit-on-error | エラーが出たら止まる
       -L --use-list =ファイル:path | {v} に書いた一覧のものだけをその順に戻す
@@ -494,7 +494,7 @@
     },
   });
   add('createdb', { cat: 'db', sum: 'PostgreSQL のデータベースを作る', given: ['PostgreSQL にデータベース {1} を作る'], args: 'データベース? 説明?', opts: `${PG_CONNECT}\n* -O --owner =ユーザー | 持ち主を {v} にする\n* -E --encoding =文字コード | 文字コードを {v} にする\n* -T --template =データベース | {v} を元にして作る\n-l --locale =ロケール | 言語と地域の設定を {v} にする\n-e --echo | サーバーに送る文も表示する\n-V --version | 版を表示する` });
-  add('dropdb', { cat: 'db', sum: 'PostgreSQL のデータベースを中のデータごと消す', given: ['PostgreSQL のデータベース {1} を中のデータごと消す'], args: 'データベース', opts: `${PG_CONNECT}\n* --if-exists | なくてもエラーにしない\n* -i --interactive | 消す前に確認する\n* -f --force | 使っている人のつながりを切って消す\n-e --echo | サーバーに送る文も表示する\n-V --version | 版を表示する` });
+  add('dropdb', { cat: 'db', sum: 'PostgreSQL のデータベースを中のデータごと消す', given: ['PostgreSQL のデータベース {1} を中のデータごと消す'], args: 'データベース', opts: `${PG_CONNECT}\n* --if-exists | なくてもエラーにしない\n* -i --interactive | 消す前に確認する\n* -f --force | 使っている人の接続を切ってから消す\n-e --echo | サーバーに送る文も表示する\n-V --version | 版を表示する` });
   add('pg_isready', { say: (x) => `${x.has('-h') ? `サーバー ${x.val('-h')} の` : ''}${x.has('-p') ? `ポート ${x.val('-p')} の` : ''} PostgreSQL が、接続を受け付けているかを調べる`.trim(), cat: 'db', sum: 'PostgreSQL が接続を受け付けているかを調べる', args: '', opts: '* -h --host =ホスト | サーバー {v} を調べる\n* -p --port =ポート:num | ポート {v} を調べる\n-d --dbname =データベース | データベース {v} を指定する\n-U --username =ユーザー | ユーザー {v} を指定する\n-t --timeout =秒数:num | {v} 秒まで待つ（指定しないと 3 秒）\n-q --quiet | 結果を表示せず、終了コードだけで返す\n-V --version | 版を表示する' });
 
   // ---------- SQLite ----------
@@ -518,7 +518,7 @@
       * -cmd =コマンド | はじめに {v} を実行する
       -table | 表の形で表示する
       -markdown | Markdown の表で表示する
-      -list | 列を区切りの文字でつなげて表示する（はじめからこの動き）
+      -list | 列を区切りの文字でつなげて表示する（書かなくても同じ）
       -tabs | 列をタブで区切って表示する
       -html | HTML で表示する
       -noheader | 列の名前を表示しない
@@ -595,7 +595,7 @@
     valueNext: ['-p', '--password'],
     noman: true,
     sum: 'MongoDB につないで、JavaScript の形のコマンドを実行する',
-    args: 'つなぐ先やデータベース:url? ファイル:path*',
+    args: '接続先やデータベース:url? ファイル:path*',
     opts: `${MONGO_CONNECT('')}
       * --eval =処理:code | {v} を実行して終わる
       * --quiet | はじめの案内を表示しない
@@ -618,30 +618,83 @@
       return `${where} につなぐ`;
     },
   });
-  const MONGO_TOOL = `${MONGO_CONNECT(' -h')}
-      * --uri =つなぐ先:url | {v} につなぐ（mongodb:// で始まる形）
-      * -d --db =データベース | データベース {v} だけに絞る
-      * -c --collection =コレクション | コレクション {v} だけに絞る
-      * --gzip | gzip の圧縮を使う
-      * --archive [=ファイル:path] | 1 つのファイル {v} にまとめる
-      -j --numParallelCollections =数:num | 同時に {v} 個のコレクションを進める
+  const MONGO_BASE = `${MONGO_CONNECT(' -h')}
+      * --uri =接続先:url | {v} につなぐ（mongodb:// で始まる形）
       --config =ファイル:path | パスワードなどを {v} から読む
       --quiet | ログを表示しない
       -v --verbose | 途中でしていることも表示する
       --version | 版を表示する`;
+  const MONGO_TOOL = `${MONGO_BASE}
+      * -d --db =データベース | データベース {v} だけに絞る
+      * -c --collection =コレクション | コレクション {v} だけに絞る
+      * --gzip | gzip の圧縮を使う
+      * --archive [=ファイル:path] | 1 つのファイル {v} にまとめる
+      -j --numParallelCollections =数:num | 同時に {v} 個のコレクションを進める`;
   add('mongodump', {
     cat: 'db',
     shortOptional: ['-p'],
     valueNext: ['-p', '--password'],
     noman: true,
     sum: 'MongoDB のデータを、あとで戻せる形で書き出す',
-    args: 'つなぐ先:url?',
+    args: '接続先:url?',
     opts: `${MONGO_TOOL}
       * -o --out =場所:path | ディレクトリ {v} に書き出す（指定しないと dump）
-      * -q --query =条件 | 条件 {v} に合うものだけを書き出す（-c も要る）
+      * -q --query =条件 | 条件 {v} に合うものだけを書き出す（-c も必要）
       --excludeCollection =コレクション | コレクション {v} を除く
       --oplog | 書き出す間の変更も記録し、終わった時点の内容にそろえる`,
     say: (x) => `${x.has('--host') ? `サーバー ${x.val('--host')} の ` : ''}MongoDB の${x.has('-d') ? `データベース ${x.val('-d')}` : 'すべてのデータベース'}${x.has('-c') ? ` のコレクション ${x.val('-c')}` : ''} を${x.has('--archive') ? `${x.val('--archive') || '標準出力'} に` : x.has('-o') ? `${x.val('-o')} に` : 'ディレクトリ dump に'}書き出す`,
+  });
+  const MONGO_WHERE = (/** @type {any} */ x) => `${x.has('--host') ? `サーバー ${x.val('--host')} の ` : ''}MongoDB の${x.has('-d') ? `データベース ${x.val('-d')} の` : ''}`;
+  add('mongoexport', {
+    cat: 'db',
+    shortOptional: ['-p'],
+    valueNext: ['-p', '--password'],
+    noman: true,
+    sum: 'MongoDB のコレクションの中身を、JSON や CSV で書き出す',
+    args: '接続先:url?',
+    opts: `${MONGO_BASE}
+      * -d --db =データベース | データベース {v} から書き出す
+      * -c --collection =コレクション | コレクション {v} を書き出す
+      * -o --out =ファイル:path | {v} に書き出す（指定しないと標準出力）
+      * -q --query =条件 | 条件 {v} に合うものだけを書き出す
+      * -f --fields =項目 | 項目 {v} だけを書き出す（CSV では必要）
+      * --type =形式{json:JSON;csv:CSV} | {v} の形式で書き出す（書かないと JSON）
+      --queryFile =ファイル:path | 条件を {v} から読む
+      --fieldFile =ファイル:path | 書き出す項目の名前を {v} から読む
+      --noHeaderLine | CSV に、項目の名前の行を付けない
+      --jsonArray | 全体を 1 つの JSON の配列にする
+      --jsonFormat =形式{relaxed:読みやすい形;canonical:型も残す形} | JSON を {v} で書き出す
+      --pretty | JSON を、読みやすく字下げする
+      --sort =順番 | {v} の順に並べる
+      --limit =件数:num | {v} 件までにする
+      --skip =件数:num | 最初の {v} 件を飛ばす`,
+    say: (x) => (x.has('-c') ? `${MONGO_WHERE(x)}コレクション ${x.val('-c')} の中身を、${x.raw('--type') === 'csv' ? 'CSV' : 'JSON'} で${x.val('-o') ? ` ${x.val('-o')} に` : ''}書き出す${x.has('-q') ? `（条件 ${x.val('-q')} に合うものだけ）` : ''}` : null),
+  });
+  add('mongoimport', {
+    cat: 'db',
+    shortOptional: ['-p'],
+    valueNext: ['-p', '--password'],
+    noman: true,
+    sum: 'JSON や CSV のファイルの中身を、MongoDB のコレクションに入れる',
+    args: 'ファイル:path?',
+    opts: `${MONGO_BASE}
+      * -d --db =データベース | データベース {v} に入れる
+      * -c --collection =コレクション | コレクション {v} に入れる（書かないと、ファイルの名前）
+      * --file =ファイル:path | {v} を読む（指定しないと標準入力）
+      * --type =形式{json:JSON;csv:CSV;tsv:タブ区切り} | {v} の形式として読む（書かないと JSON）
+      * --headerline | CSV の最初の行を、項目の名前として使う
+      * --drop | 入れる前に、同じ名前のコレクションを消す
+      * --jsonArray | 全体が 1 つの JSON の配列になっているものを読む
+      -f --fields =項目 | 項目の名前を、左の列から順に {v} とする
+      --fieldFile =ファイル:path | 項目の名前を {v} から読む
+      --mode =入れ方{insert:加える（もうあるものは飛ばす）;upsert:もうあるものは置き換える;merge:もうあるものに書き足す;delete:合うものを消す} | もうあるものの扱いを決める（{v}）
+      --upsertFields =項目 | 項目 {v} が同じものを、もうあるものとみなす
+      --ignoreBlanks | CSV の空の値は入れない
+      --columnsHaveTypes | 項目の名前に書いた型として読む
+      --stopOnError | エラーが出たら止まる
+      --maintainInsertionOrder | ファイルに書いてある順に入れる
+      -j --numInsertionWorkers =数:num | 同時に {v} 個に分けて入れる`,
+    say: (x) => `${x.val('--file') || x.arg(0) || `${x.input}受け取ったもの`} の中身を、${MONGO_WHERE(x)}${x.has('-c') ? `コレクション ${x.val('-c')} ` : 'コレクション'}に入れる${x.has('--drop') ? '（同じ名前のコレクションは先に消す）' : ''}`.replace('受け取ったもの の中身', '受け取ったもの'),
   });
   add('mongorestore', {
     cat: 'db',
@@ -665,10 +718,10 @@
   });
 
   add('mysqlimport', { cat: 'db', sum: 'ファイルのデータを MySQL のテーブルに入れる（ファイルの名前がテーブルの名前になる）', args: 'データベース ファイル:path+', shortOptional: ['-p'], opts: `${MYSQL_CONNECT}\n* -L --local | つないでいる側のファイルを読む\n* --fields-terminated-by =文字 | 列を {v} で区切る\n* --ignore-lines =行数:num | 始めの {v} 行を飛ばす\n-D --delete | 入れる前に、テーブルを空にする\n-r --replace | 同じキーの行を置き換える\n-i --ignore | 同じキーの行を飛ばす\n-c --columns =列 | 列を {v} の順とする` });
-  add('mysqlbinlog', { cat: 'db', sum: 'MySQL の変更の記録（バイナリログ）を、読める形で表示する', args: 'ファイル:path+', shortOptional: ['-p'], opts: '* --start-datetime =日時 | {v} からあとを表示する\n* --stop-datetime =日時 | {v} より前までを表示する\n* -v --verbose | 行の変更を SQL 形式で表示する\n* -d --database =データベース | データベース {v} のものだけを表示する\n-j --start-position =位置:num | 位置 {v} から表示する\n--stop-position =位置:num | 位置 {v} までを表示する\n--base64-output =形式 | 読めない形の部分の扱いを {v} にする（DECODE-ROWS など）\n-R --read-from-remote-server | サーバーから読む\n-r --result-file =ファイル:path | 結果を {v} に書き込む\n-h --host =ホスト | サーバー {v} につなぐ\n-u --user =ユーザー | ユーザー {v} としてつなぐ\n-p --password [=パスワード] | パスワード {v} でつなぐ' });
-  add('mysqlcheck', { say: (x) => { const t = x.has('-A') ? 'すべてのデータベースのテーブル' : x.args.length > 1 && !x.has('-B') ? `データベース ${x.arg(0)} のテーブル ${x.join(x.args.slice(1))}` : x.args.length ? `データベース ${x.join(x.args)} のテーブル` : 'MySQL のテーブル'; return x.has('-r') ? `${t}を直す` : x.has('-o') ? `${t}のすき間を詰める` : x.has('-a') ? `${t}の、速く探すための統計を取り直す` : `${t}が壊れていないかを調べる`; }, cat: 'db', sum: 'MySQL のテーブルを調べる。または、直す', args: 'データベース? テーブル*', shortOptional: ['-p'], opts: `${MYSQL_CONNECT}\n* -c --check | 壊れていないかを調べる（はじめからこの動き）\n* -a --analyze | 速く探すための統計を取り直す\n* -o --optimize | すき間を詰める\n* -r --repair | 直す\n* -A --all-databases | すべてのデータベースに対して行う\n-B --databases | 引数をすべてデータベースの名前とみなす` });
+  add('mysqlbinlog', { cat: 'db', sum: 'MySQL の変更の記録（バイナリログ）を、読める形で表示する', args: 'ファイル:path+', shortOptional: ['-p'], opts: '* --start-datetime =日時 | {v} 以降を表示する\n* --stop-datetime =日時 | {v} より前までを表示する\n* -v --verbose | 行の変更を SQL 形式で表示する\n* -d --database =データベース | データベース {v} のものだけを表示する\n-j --start-position =位置:num | 位置 {v} から表示する\n--stop-position =位置:num | 位置 {v} までを表示する\n--base64-output =形式 | 読めない形の部分の扱いを {v} にする（DECODE-ROWS など）\n-R --read-from-remote-server | サーバーから読む\n-r --result-file =ファイル:path | 結果を {v} に書き込む\n-h --host =ホスト | サーバー {v} につなぐ\n-u --user =ユーザー | ユーザー {v} としてつなぐ\n-p --password [=パスワード] | パスワード {v} でつなぐ' });
+  add('mysqlcheck', { say: (x) => { const t = x.has('-A') ? 'すべてのデータベースのテーブル' : x.args.length > 1 && !x.has('-B') ? `データベース ${x.arg(0)} のテーブル ${x.join(x.args.slice(1))}` : x.args.length ? `データベース ${x.join(x.args)} のテーブル` : 'MySQL のテーブル'; return x.has('-r') ? `${t}を直す` : x.has('-o') ? `${t}のすき間を詰める` : x.has('-a') ? `${t}の、速く探すための統計を取り直す` : `${t}が壊れていないかを調べる`; }, cat: 'db', sum: 'MySQL のテーブルを調べる。または、直す', args: 'データベース? テーブル*', shortOptional: ['-p'], opts: `${MYSQL_CONNECT}\n* -c --check | 壊れていないかを調べる（書かなくても同じ）\n* -a --analyze | 速く探すための統計を取り直す\n* -o --optimize | すき間を詰める\n* -r --repair | 直す\n* -A --all-databases | すべてのデータベースに対して行う\n-B --databases | 引数をすべてデータベースの名前とみなす` });
   add('redis-server', { cat: 'db', noman: true, sum: 'Redis のサーバーを動かす', args: '設定ファイル:path?', style: 'posix', opts: '* --port =ポート:num | ポート {v} で待ち受ける\n* --daemonize =値{yes:裏で動かす;no:裏で動かさない} | {v}\n--requirepass =パスワード | パスワードを {v} にする\n--maxmemory =大きさ | 使うメモリを {v} までにする\n-v --version | 版を表示する' });
   add('redis-benchmark', { cat: 'db', noman: true, sum: 'Redis の速さを測る（つないだサーバーにデータを書き込む）', args: 'コマンド*', style: 'posix', opts: '* -h =ホスト | サーバー {v} につなぐ\n* -p =ポート:num | ポート {v} につなぐ\n* -c =数:num | 同時に {v} 本つなぐ\n* -n =回数:num | 全部で {v} 回送る\n* -t =種類 | {v} だけを測る（set,get など）\n* -q | 結果だけを短く表示する\n-d =大きさ:num | 値の大きさを {v} バイトにする\n-a =パスワード | パスワード {v} でつなぐ\n-P =数:num | {v} 個ずつまとめて送る\n--csv | CSV 形式で表示する' });
   add('lsnrctl', { cat: 'db', noman: true, sum: 'Oracle Database の接続を受け付ける部分（リスナー）を、動かしたり、止めたり、状態を調べたりする', args: '操作? リスナー?', opts: '', say: (x) => { const k = { status: 'の状態を表示する', start: 'を動かす', stop: 'を止める', reload: 'に、止めずに設定を読み直させる', services: 'が受け付けているサービスを表示する', version: 'の版を表示する' }[String(x.rawArg(0) || '').toLowerCase()]; return k ? `Oracle Database のリスナー${x.arg(1) ? ` ${x.arg(1)} ` : ''}${k}` : null; } });
-  add('tnsping', { cat: 'db', noman: true, sum: 'Oracle Database のリスナーに届くかを調べる', args: 'つなぐ先 調べる回数:num?', opts: '' });
+  add('tnsping', { cat: 'db', noman: true, sum: 'Oracle Database のリスナーに届くかを調べる', args: '接続先 調べる回数:num?', opts: '' });
 })(typeof window !== 'undefined' ? window : globalThis);

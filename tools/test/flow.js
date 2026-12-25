@@ -69,7 +69,7 @@ is('先頭のコメントは、全体の説明になる', model('#!/bin/sh\n# �
 is('シェルの名前', model('#!/usr/bin/env bash\npwd').files[0].shell, 'bash');
 
 // ---------- ヒアドキュメント ----------
-flow('mysql db <<E\nDELETE FROM t;\nE\npwd', ['!下に書いた文（ヒアドキュメント）から受け取った SQL を MySQL（データベース db）で実行する', '今いるディレクトリの場所を表示する']);
+flow('mysql db <<E\nDELETE FROM t;\nE\npwd', ['!下に書いた文（ヒアドキュメント）の SQL を MySQL（データベース db）で実行する', '今いるディレクトリの場所を表示する']);
 flow("ssh h <<'E'\nrm a\nE", ['!h につないで、a を消す（元に戻せない）']);
 flow("sudo bash <<'E'\nls\nE", ['管理者（root）として、新しいシェルで、今いるディレクトリの一覧を表示する']);
 
@@ -143,12 +143,12 @@ const one = (text, ...want) => is(text, said(text), want);
 }
 is('$* が何かを、はじめの 1 回だけ書く', globalThis.ScriptFlow.build([{ name: 'a', text: 'f() { echo "$*" a; ls; echo "$*" a; }' }]).files[0].funcs[0].blocks.map((b) => plain(b.steps[0].text)), ['"$*" a と表示する（$* は受け取った引数の全部）', '今いるディレクトリの一覧を表示する', '"$*" a と表示する']);
 
-one('kill $(lsof -t -i:8080)', 'プロセス lsof -t -i:8080 の出力に、終了を求めるシグナル（TERM）を送る', '[$(lsof -t -i:8080) は] ポート 8080 を使っているプロセスの番号だけを表示する');
+one('kill $(lsof -t -i:8080)', 'lsof -t -i:8080 の出力にある番号のプロセスに、終了を求めるシグナル（TERM）を送る', '[$(lsof -t -i:8080) は] ポート 8080 を使っているプロセスの番号だけを表示する');
 one('apt install -y nginx', 'パッケージ nginx を入れる（もう入っていれば新しくする）');
 one('apt remove --purge nginx', 'パッケージ nginx を、設定ファイルも含めて消す');
 one('docker stop web db', 'コンテナ web、db を止める');
 one('docker compose restart web', 'サービス web のコンテナを起動し直す');
-one('docker context use prod', 'つなぐ先を prod に切り替える');
+one('docker context use prod', '接続先を prod に切り替える');
 one('gh pr merge 12', 'プルリクエスト 12 を取り込む');
 one('runuser -l app -c "ls /tmp"', 'ユーザー app として、/tmp の一覧を表示する');
 one('init 0', 'マシンを止める（ランレベル 0）');
@@ -200,12 +200,12 @@ one("history -c", "打ったコマンドの履歴をすべて消す");
 one("ssh-add -D", "すべての鍵を登録から外す");
 one("uname -m", "CPU の種類を表示する");
 one("git revert -n a", "コミット a の変更を打ち消す（コミットはしない）");
-one("mount -o remount,rw /", "/ を外さずに、設定 remount,rw でつなげ直す");
+one("mount -o remount,rw /", "/ を外さずに、設定 remount,rw でマウントし直す");
 one("chown -R app: /data", "/data の所有者を app に、グループを app がログインしたときのグループに、中身もすべてたどって変える");
 one("alias ll='ls -la'", "ls -la に、ll という別名を付ける");
 one('cp a "b_$(date +%F)"', 'a を "b_$(date +%F)" へコピーする', '[$(date +%F) は] 今の日時を +%F の形（例: 2026-01-31）で表示する');
 one('diff <(sort a) b', 'sort a の出力と b を比べて、違う行を表示する', '[<(sort a) は] a の行を並べ替える');
-one('mapfile -t a < <(ls)', '受け取ったものを 1 行ずつ読んで、配列 a に入れる', '[<(ls) は] 今いるディレクトリの一覧を表示する');
+one('mapfile -t a < <(ls)', 'コマンド ls の出力を 1 行ずつ読んで、配列 a に入れる', '[<(ls) は] 今いるディレクトリの一覧を表示する');
 one('exec > >(tee -a x) 2>&1', 'このシェルの、入力や出力の行き先を変える。出力は >(tee -a x) に渡す。エラーも同じ所に出す', '[>(tee -a x) は] 受け取ったものを、x に書き足しながら、標準出力にもそのまま出す');
 one('bash -c "$(curl -s x)"', '新しいシェルで、次のコマンドの出力を、コマンドとして実行する（$(curl -s x) は、先に今のシェルで置き換えてから渡す）', '[$(curl -s x) は] x の中身を取ってくる');
 one('exec "$0" "$@"', '今のシェルを次のコマンドに置き換える（終わっても、元のシェルには戻らない）', 'このスクリプト自身を、もう一度はじめから動かす（引数は "$@"。$@ は受け取った引数の全部）');
@@ -221,7 +221,7 @@ one('echo 1 >&"${BC[1]}"', '1 と表示する。出力は "${BC[1]}" の番号�
 one('cat <<E\n$A\nE', '下に書いた文を、中の変数などを値に置き換えて出力する');
 one('sed "s|__I__|$I|g" f', 'f の各行を編集して出力する（元のファイルは変えない）: __I__ に合う部分を $I に置き換える（1 行の中ですべて）');
 one('sed "$d" f', 'f の各行を編集して出力する（元のファイルは変えない）');
-one("awk '{c[$1]++} END {for (k in c) print c[k], k}' f", 'f の各行を、空白で列に分けて処理する: 各行で、1 列目の値ごとに、回数を c に数える。すべて読み終えたら、c に集めたものを 1 つずつ k に入れて、c[k] と、k を表示する');
+one("awk '{c[$1]++} END {for (k in c) print c[k], k}' f", 'f の各行を、空白で列に分けて処理する: 各行で、1 列目の値ごとに、回数を c に数える。すべて読み終えたら、c に集めたものを 1 つずつ k に入れて、c[k] と k を表示する');
 one('jq --arg t "$T" .x a.json', 'a.json の JSON から、.x の結果を取り出す');
 one('docker run --rm img image --x', 'イメージ img から新しいコンテナを作って、動かす。中で実行するのは次のコマンド（終わったら消す）', 'コンテナに image --x を渡す（コンテナの中のコマンドか、イメージが決めているプログラムの引数）');
 flow('. ./lib.sh\nstatus', ['./lib.sh に書いたコマンドを、別のシェルを始めずに、今のシェルで実行する（中で決めた変数や設定が残る）', '?status を実行する（このコマンドの説明はまだありません。読み込んだファイルで作った関数かもしれません）']);

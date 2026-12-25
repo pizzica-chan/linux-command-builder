@@ -130,7 +130,7 @@
   // シェルが値を入れている変数
   const VARS = {
     HOME: '自分のホームディレクトリ', PATH: 'コマンドを探す場所の一覧', PWD: '今いるディレクトリ', OLDPWD: '1 つ前にいたディレクトリ', USER: '自分のユーザー名', SHELL: 'ログインしたときのシェル',
-    LANG: '言葉と地域の設定', TERM: '端末の種類', HOSTNAME: 'マシンの名前', RANDOM: '見るたびに変わる乱数', SECONDS: 'シェルを始めてからの秒数', UID: '自分のユーザーの番号', EDITOR: 'ふだん使うエディター', JAVA_HOME: 'Java を入れた場所', TMPDIR: '一時的なファイルの置き場', LINENO: '今の行の番号', PIPESTATUS: 'パイプのそれぞれの終了コード',
+    LANG: '言葉と地域の設定', TERM: '端末の種類', HOSTNAME: 'マシンの名前', RANDOM: '見るたびに変わる乱数', SECONDS: 'シェルを始めてからの秒数', UID: '自分のユーザーの番号', EDITOR: '普段使うエディター', JAVA_HOME: 'Java を入れた場所', TMPDIR: '一時的なファイルの置き場', LINENO: '今の行の番号', PIPESTATUS: 'パイプのそれぞれの終了コード',
   };
 
   /** @param {string[]} list */

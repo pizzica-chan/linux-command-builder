@@ -24,13 +24,13 @@
     create: { ...docker.get('run'), opts: runOpts, sum: 'イメージから新しいコンテナを作る（まだ動かさない）', nestNote: 'コンテナを動かしたときに実行される', does: 'change:コンテナを作る', say: (x) => (x.args.length ? `イメージ ${x.arg(0)} から、${x.has('--name') ? `${x.val('--name')} という名前の` : '新しい'}コンテナを作る（まだ動かさない。docker start で動かす）` : null) },
     export: { sum: 'コンテナの中のファイルを tar の形式にまとめて書き出す', args: 'コンテナ', opts: '* -o --output =ファイル:path | {v} に書き込む', does: (x) => (x.has('-o') ? 'change:ファイルを作る' : 'read'), say: (x) => (x.args.length ? `コンテナ ${x.arg(0)} の中のファイルを tar の形式にまとめて${x.has('-o') ? ` ${x.val('-o')} に` : '標準出力に'}書き出す` : null) },
     import: { sum: 'export で書き出したファイルなどから、イメージを作る', args: 'ファイルかURL:path 名前?', given: ['{1} からイメージを作る', '{1} から、イメージ {2} を作る'], opts: '-m --message =文 | 説明を {v} にする\n-c --change =命令 | Dockerfile の命令 {v} を加える', does: 'change:イメージを作る' },
-    events: { sum: 'Docker で起きたこと（コンテナの開始や停止など）を、起きるたびに表示する（Ctrl+C で終わる）', args: '', opts: `* --since =日時 | {v} からあとのものを表示する\n* --until =日時 | {v} までのものを表示して終わる\n${FILTER}\n--format =形式 | {v} の形式で表示する`, does: 'read' },
+    events: { sum: 'Docker で起きたこと（コンテナの開始や停止など）を、起きるたびに表示する（Ctrl+C で終わる）', args: '', opts: `* --since =日時 | {v} 以降のものを表示する\n* --until =日時 | {v} までのものを表示して終わる\n${FILTER}\n--format =形式 | {v} の形式で表示する`, does: 'read' },
     search: { sum: 'Docker Hub から、イメージを探す', args: '言葉', given: ['Docker Hub から、{1} に合うイメージを探す'], opts: `${FILTER}\n* --limit =数:num | {v} 件まで表示する\n--no-trunc | 長い所を省略しない\n--format =形式 | {v} の形式で表示する`, does: 'read' },
     swarm: { sum: 'いくつものマシンを、Swarm（1 つの大きな Docker のように使う仕組み）に加えたり、外したりする', args: '', does: 'maybe:操作による', subs: {
       init: { sum: 'このマシンを新しい Swarm の管理役にする', args: '', opts: '* --advertise-addr =アドレス | ほかのマシンに知らせるアドレスを {v} にする', does: 'change' },
-      join: { sum: 'このマシンを Swarm に加える', args: 'つなぐ先', opts: '* --token =合言葉 | 加わるための合言葉 {v} を渡す', does: 'change' },
+      join: { sum: 'このマシンを Swarm に加える', args: '接続先', opts: '* --token =トークン | 加わるためのトークン {v} を渡す', does: 'change' },
       leave: { sum: 'このマシンを Swarm から外す', args: '', opts: '* -f --force | 管理役でも外す', does: 'change' },
-      'join-token': { sum: 'Swarm に加わるための合言葉を表示する', args: '役割', opts: '--rotate | 新しい合言葉に変える\n-q --quiet | 合言葉だけを表示する', does: (x) => (x.has('--rotate') ? 'change:合言葉を新しくする' : 'read') },
+      'join-token': { sum: 'Swarm に加わるためのトークンを表示する', args: '役割', opts: '--rotate | 新しいトークンに変える\n-q --quiet | トークンだけを表示する', does: (x) => (x.has('--rotate') ? 'change:トークンを新しくする' : 'read') },
     } },
     service: { sum: 'Swarm で動かすサービスを、調べたり、作ったり、消したりする', args: '', does: 'maybe:操作による', subs: {
       'ls list': { sum: 'サービスの一覧を表示する', args: '', opts: `${FILTER}\n-q --quiet | 番号だけを表示する`, does: 'read' },
@@ -66,15 +66,15 @@
   const kubeDry = (/** @type {string} */ what) => (/** @type {any} */ x) => (x.has('--dry-run') && x.raw('--dry-run') !== 'none' ? 'read' : `change:${what}`);
   addSubs('kubectl', {
     replace: { sum: '今あるものを、ファイルに書いた内容に置き換える', args: '', opts: `${FILES}\n* --force | 消してから作り直す（動いているものは一度止まる）\n${DRY}`, does: kubeDry('クラスターの中のものを置き換える'), say: (x) => (x.has('-f') ? `今あるものを${x.val('-f')} に書いた内容に置き換える${x.has('--force') ? '（消してから作り直す）' : ''}` : null) },
-    debug: { sum: '調べるためのコンテナを Pod に足すか、新しく作る', args: '対象 動かすコマンド*', say: (x) => (x.args.length ? `${x.arg(0)} を調べるためのコンテナを足すか、新しく作る${x.args.length > 1 ? `（中で ${x.words(x.args.slice(1))} を動かす）` : ''}` : null), opts: '* -i --stdin | 入力を渡せるようにする\n* -t --tty | 端末をつなぐ\n* --image =イメージ | イメージ {v} を使う\n* --target =コンテナ | {v} のプロセスが見えるようにする\n--copy-to =名前 | Pod の写しを {v} という名前で作って、そちらに足す\n--share-processes | 写しの中で、プロセスがお互いに見えるようにする', does: 'change:調べるためのコンテナを作る' },
+    debug: { sum: '調べるためのコンテナを Pod に足すか、新しく作る', args: '対象 動かすコマンド*', say: (x) => (x.args.length ? `${x.arg(0)} を調べるためのコンテナを足すか、新しく作る${x.args.length > 1 ? `（中で ${x.words(x.args.slice(1))} を動かす）` : ''}` : null), opts: '* -i --stdin | 入力を渡せるようにする\n* -t --tty | 端末をつなぐ\n* --image =イメージ | イメージ {v} を使う\n* --target =コンテナ | {v} のプロセスが見えるようにする\n--copy-to =名前 | Pod のコピーを {v} という名前で作って、そちらに足す\n--share-processes | コピーの中で、プロセスがお互いに見えるようにする', does: 'change:調べるためのコンテナを作る' },
     proxy: { sum: '手元のマシンから、Kubernetes の API を使えるようにする（Ctrl+C で終わる）', args: '', opts: '* -p --port =番号:num | 手元の {v} 番で受け付ける\n--address =アドレス | {v} で受け付ける\n--accept-hosts =パターン | {v} に合うホスト名からの要求だけを受け付ける', does: 'read', say: (x) => (x.has('-p') ? `手元のマシンの ${x.val('-p')} 番のポートから、Kubernetes の API を使えるようにする（Ctrl+C で終わる）` : null) },
     attach: { sum: '動いているコンテナに、画面をつなぐ', args: 'Pod', given: ['Pod {1} で動いているコンテナに、画面をつなぐ'], opts: '* -c --container =コンテナ | コンテナ {v} につなぐ\n* -i --stdin | 入力を渡せるようにする\n* -t --tty | 端末をつなぐ', does: 'maybe:つないだあとの操作による' },
     'api-versions': { sum: 'クラスターで使える API の版の一覧を表示する', args: '', does: 'read' },
     kustomize: { sum: 'kustomization.yaml から作った設定を表示する', args: '場所:path?', given: ['{1} の kustomization.yaml から作った設定を表示する'], opts: '-o --output =ファイル:path | {v} に書き込む', does: (x) => (x.has('-o') ? 'change:ファイルに書き込む' : 'read'), say: (x) => (x.has('-o') ? `${x.args.length ? `${x.arg(0)} の ` : ''}kustomization.yaml から作った設定を${x.val('-o')} に書き込む` : null) },
     options: { sum: 'どのサブコマンドでも使えるオプションの一覧を表示する', args: '', does: 'read' },
-    certificate: { sum: '証明書を出してほしいという申し込みを、認めたり、断ったりする', args: '', does: 'maybe:操作による', subs: {
-      approve: { sum: '証明書の申し込みを認める', args: '申し込み+', given: ['証明書の申し込み {*} を認める'], does: 'change' },
-      deny: { sum: '証明書の申し込みを断る', args: '申し込み+', given: ['証明書の申し込み {*} を断る'], does: 'change' },
+    certificate: { sum: '証明書を出してほしいという要求（CSR）を、認めたり、断ったりする', args: '', does: 'maybe:操作による', subs: {
+      approve: { sum: '証明書の要求（CSR）を認める', args: 'CSRの名前+', given: ['証明書の要求（CSR） {*} を認める'], does: 'change' },
+      deny: { sum: '証明書の要求（CSR）を断る', args: 'CSRの名前+', given: ['証明書の要求（CSR） {*} を断る'], does: 'change' },
     } },
     plugin: { sum: 'kubectl に足したコマンド（プラグイン）を調べる', args: '', does: 'read', subs: { list: { sum: 'kubectl に足したコマンドの一覧を表示する', args: '', does: 'read' } } },
   });
@@ -83,12 +83,12 @@
     'get-users': { sum: '設定に書いてあるユーザーの一覧を表示する', args: '', does: 'read' },
     set: { sum: '設定の値を変える', args: '項目 値', given: [null, '設定 {1} を {2} にする'], does: 'change' },
     unset: { sum: '設定の値を消す', args: '項目', given: ['設定 {1} を消す'], does: 'change' },
-    'rename-context': { sum: 'つなぐ先の設定の名前を変える', args: '今の名前 新しい名前', given: [null, 'つなぐ先の設定 {1} の名前を {2} に変える'], does: 'change' },
-    'delete-context': { sum: 'つなぐ先の設定を消す', args: '名前', given: ['つなぐ先の設定 {1} を消す'], does: 'change' },
+    'rename-context': { sum: '接続先の設定の名前を変える', args: '今の名前 新しい名前', given: [null, '接続先の設定 {1} の名前を {2} に変える'], does: 'change' },
+    'delete-context': { sum: '接続先の設定を消す', args: '名前', given: ['接続先の設定 {1} を消す'], does: 'change' },
     'delete-cluster': { sum: '設定から、クラスターの情報を消す', args: '名前', given: ['設定から、クラスター {1} の情報を消す（クラスターそのものは消えない）'], does: 'change' },
     'delete-user': { sum: '設定から、ユーザーの情報を消す', args: '名前', given: ['設定から、ユーザー {1} の情報を消す'], does: 'change' },
-    'set-cluster': { sum: '設定に、クラスターの情報を書き込む', args: '名前', opts: '* --server =URL:url | つなぐ先を {v} にする\n--certificate-authority =ファイル:path | 証明書を確かめるのに {v} を使う\n--insecure-skip-tls-verify | 証明書を確かめない', does: 'change' },
-    'set-credentials': { sum: '設定に、ユーザーの情報を書き込む', args: '名前', opts: '--token =合言葉 | 合言葉を {v} にする\n--client-certificate =ファイル:path | 証明書として {v} を使う\n--client-key =ファイル:path | 秘密鍵として {v} を使う', does: 'change' },
+    'set-cluster': { sum: '設定に、クラスターの情報を書き込む', args: '名前', opts: '* --server =URL:url | 接続先を {v} にする\n--certificate-authority =ファイル:path | 証明書を確かめるのに {v} を使う\n--insecure-skip-tls-verify | 証明書を確かめない', does: 'change' },
+    'set-credentials': { sum: '設定に、ユーザーの情報を書き込む', args: '名前', opts: '--token =トークン | トークンを {v} にする\n--client-certificate =ファイル:path | 証明書として {v} を使う\n--client-key =ファイル:path | 秘密鍵として {v} を使う', does: 'change' },
   });
 
   // ---------- terraform ----------
@@ -107,8 +107,8 @@
       mirror: { style: 'long', sum: 'プロバイダーを手元のディレクトリに取ってくる', args: '場所:path', given: ['プロバイダーを {1} に取ってくる'], does: 'change' },
     } },
     'force-unlock': { style: 'long', sum: 'ほかの人がロック（ほかの人が作業中という記録）を、無理に外す', args: '番号', given: ['ロック（ほかの人が作業中という記録）{1} を、無理に外す'], opts: '* -force | 確認せずに外す', does: 'change' },
-    login: { style: 'long', sum: 'Terraform Cloud などにログインして、合言葉を保存する', args: 'ホスト?', does: 'change' },
-    logout: { style: 'long', sum: '保存した合言葉を消す', args: 'ホスト?', does: 'change' },
+    login: { style: 'long', sum: 'Terraform Cloud などにログインして、トークンを保存する', args: 'ホスト?', does: 'change' },
+    logout: { style: 'long', sum: '保存したトークンを消す', args: 'ホスト?', does: 'change' },
     test: { style: 'long', sum: 'テストのファイルに書いた確認を動かす（実際にものを作って確かめ、終わったら消すこともある）', args: '', opts: '* -filter =ファイル:path | {v} だけを動かす\n-verbose | 途中でしていることも表示する', does: 'maybe:テストの内容による' },
   });
   addSubs('terraform state', {
@@ -157,7 +157,7 @@
     'pull fetch': { sum: 'チャートを手元に取ってくる', args: 'チャート+', given: ['チャート {*} を手元に取ってくる'], opts: '* --untar | 展開する\n* --version =版 | 版 {v} を取ってくる\n-d --destination =場所:path | {v} に置く', does: 'change' },
     create: { sum: '新しいチャートのひな形を作る', args: '名前:path', given: ['新しいチャート {1} のひな形を作る'], does: 'change' },
     package: { sum: 'チャートを 1 つのファイルにまとめる', args: '場所:path+', given: ['チャート {*} を 1 つのファイルにまとめる'], opts: '-d --destination =場所:path | {v} に置く\n--version =版 | 版を {v} にする', does: 'change' },
-    push: { sum: 'まとめたチャートを置き場所に送る', args: 'ファイル:path 送り先', given: [null, 'チャート {1} を {2} に送る'], does: 'change' },
+    push: { sum: 'まとめたチャートをリポジトリに送る', args: 'ファイル:path 送り先', given: [null, 'チャート {1} を {2} に送る'], does: 'change' },
     'dependency dep dependencies': { sum: 'チャートが使っている、ほかのチャートを調べたり、取ってきたりする', args: '', does: 'maybe:操作による', subs: {
       'list ls': { sum: '使っているチャートの一覧を表示する', args: '場所:path', does: 'read' },
       'update up': { sum: '使っているチャートを取ってきて、記録を新しくする', args: '場所:path', does: 'change' },
@@ -180,7 +180,7 @@
     status: { sum: '自分に関係のある Issue を表示する', args: '', does: 'read' },
   });
   addSubs('gh repo', {
-    edit: { sum: 'リポジトリの設定を変える', args: 'リポジトリ?', opts: '-d --description =文 | 説明を {v} にする\n--default-branch =ブランチ | はじめに使うブランチを {v} にする\n--visibility =範囲 | 見られる範囲を {v} にする', does: 'change' },
+    edit: { sum: 'リポジトリの設定を変える', args: 'リポジトリ?', opts: '-d --description =文 | 説明を {v} にする\n--default-branch =ブランチ | 既定のブランチを {v} にする\n--visibility =範囲 | 見られる範囲を {v} にする', does: 'change' },
     rename: { sum: 'リポジトリの名前を変える', args: '新しい名前?', given: ['リポジトリの名前を {1} に変える'], opts: '-y --yes | 確認せずに変える\n-R --repo =リポジトリ | {v} に対して行う', does: 'change' },
     sync: { sum: 'フォークしたリポジトリなどを元のリポジトリに合わせて新しくする', args: 'リポジトリ?', opts: '-b --branch =ブランチ | ブランチ {v} を新しくする\n--force | 食い違う変更を捨てて合わせる', does: 'change' },
     archive: { sum: 'リポジトリを読むだけの状態にする', args: 'リポジトリ?', opts: '-y --yes | 確認せずに変える', does: 'change' },
@@ -198,7 +198,7 @@
       'delete remove': { sum: '値を消す', args: '名前', given: ['値 {1} を消す'], does: 'change' },
     } },
     gist: { sum: 'Gist（短いメモやコードの置き場所）を、調べたり、作ったり、変えたりする', args: '', does: 'maybe:操作による', subs: {
-      'create new': { sum: 'Gist を作る', args: 'ファイル:path*', given: ['{*} から Gist を作る'], opts: '* -p --public | だれでも見つけられるようにする\n* -d --desc =文 | 説明を {v} にする', does: 'change' },
+      'create new': { sum: 'Gist を作る', args: 'ファイル:path*', given: ['{*} から Gist を作る'], opts: '* -p --public | 誰でも見つけられるようにする\n* -d --desc =文 | 説明を {v} にする', does: 'change' },
       'list ls': { sum: '自分の Gist の一覧を表示する', args: '', does: 'read' },
       view: { sum: 'Gist の中身を表示する', args: '番号かURL?', does: 'read' },
       edit: { sum: 'Gist を編集する', args: '番号かURL', does: 'change' },
@@ -247,7 +247,7 @@
   });
   addSubs('apt', {
     reinstall: { sum: '入っているパッケージを、もう一度入れ直す', args: 'パッケージ+', given: ['パッケージ {*} を、もう一度入れ直す'], opts: '* -y --yes --assume-yes | 確認にすべて「はい」と答える', does: 'change' },
-    'build-dep': { sum: 'パッケージを作るのに要るものを入れる', args: 'パッケージ+', given: ['パッケージ {*} を作るのに要るものを入れる'], opts: '* -y --yes --assume-yes | 確認にすべて「はい」と答える', does: 'change' },
+    'build-dep': { sum: 'パッケージを作るのに必要なものを入れる', args: 'パッケージ+', given: ['パッケージ {*} を作るのに必要なものを入れる'], opts: '* -y --yes --assume-yes | 確認にすべて「はい」と答える', does: 'change' },
     source: { sum: 'パッケージのソースコードを取ってくる', args: 'パッケージ+', given: ['パッケージ {*} のソースコードを取ってくる'], does: 'change' },
     changelog: { sum: 'パッケージの変更の記録を表示する', args: 'パッケージ+', given: ['パッケージ {*} の変更の記録を表示する'], does: 'read' },
     showsrc: { sum: 'ソースコードのパッケージの情報を表示する', args: 'パッケージ+', does: 'read' },

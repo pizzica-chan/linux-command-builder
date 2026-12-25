@@ -38,7 +38,7 @@
       -G --get | -d のデータを URL の後ろに付けて GET で送る
       -K --config =ファイル:path | 引数を {v} から読む
       -n --netrc | 認証の情報を ~/.netrc から読む
-      -N --no-buffer | 受け取ったものを、ためずにすぐ出力する
+      -N --no-buffer | 受け取ったものを、バッファにためずにすぐ出力する
       -# --progress-bar | 進み具合を棒の形で表示する
       -4 --ipv4 | IPv4 だけを使う
       -6 --ipv6 | IPv6 だけを使う
@@ -65,7 +65,7 @@
     --trace-ascii =ファイル:path | やり取りの中身をすべて、文字だけで {v} に書き込む（- なら画面）
     --trace-time | -v や --trace の記録に、時刻を付ける
     --trace-ids | -v や --trace の記録に、通信の番号を付ける
-    --trace-config =種類 | -v などで出す細かい記録を {v} で選ぶ
+    --trace-config =種類 | -v などで出す詳しい記録を {v} で選ぶ
     --stderr =ファイル:path | エラーを {v} に書き込む
     -0 --http1.0 | HTTP 1.0 を使う
     --http0.9 | とても古い形（HTTP 0.9）の返事も受け取る
@@ -77,8 +77,8 @@
     --tlsv1.1 | TLS 1.1 以上を使う
     --tlsv1.3 | TLS 1.3 以上を使う
     --tls-max =版 | TLS の版を {v} までにする
-    -2 --sslv2 | とても古い SSL 2 を使う（今は働かない）
-    -3 --sslv3 | とても古い SSL 3 を使う（今は働かない）
+    -2 --sslv2 | とても古い SSL 2 を使う（今は効かない）
+    -3 --sslv3 | とても古い SSL 3 を使う（今は効かない）
     --ssl | 使えるなら TLS で送る
     --ssl-reqd | TLS が使えなければ、失敗にする
     --ciphers =方式 | TLS の暗号の方式を {v} にする
@@ -97,7 +97,7 @@
     --hostpubmd5 =値 | SSH の相手の鍵が {v} と合うときだけつなぐ
     --compressed-ssh | SSH の通信を圧縮する
     --anyauth | 使える認証の方式を、サーバーに合わせて選ぶ
-    --basic | ふつうの認証（Basic）を使う（はじめからこの動き）
+    --basic | Basic 認証を使う（書かなくても同じ）
     --digest | Digest 認証を使う
     --negotiate | Kerberos などの認証を使う
     --ntlm | NTLM 認証を使う
@@ -111,7 +111,7 @@
     -l --list-only | 名前だけの一覧を表示する（FTP）
     -P --ftp-port =アドレス | FTP のデータを、サーバーから {v} につないでもらう
     -Q --quote =命令 | FTP や SFTP のサーバーに、命令 {v} を送る
-    --ftp-pasv | FTP のデータを、こちらからつなぐ（はじめからこの動き）
+    --ftp-pasv | FTP のデータを、こちらからつなぐ（書かなくても同じ）
     --ftp-create-dirs | 送り先のディレクトリがなければ作る
     --ftp-method =方式 | FTP でのディレクトリの移り方を {v} にする
     -r --range =範囲 | {v}（0-499 など）のバイトだけを取る
@@ -137,7 +137,7 @@
     --path-as-is | URL の /../ などを、まとめずにそのまま送る
     -g --globoff | URL の [ ] や { } を、特別な意味にしない
     -j --junk-session-cookies | -b で読むとき、その場限りのクッキーを捨てる
-    --no-sessionid | 前の TLS の通信の続きを使わない
+    --no-sessionid | 前の TLS のセッションを再開しない
     --no-keepalive | つないだままにする確認を送らない
     --keepalive-time =秒数:num | つないだままにする確認を {v} 秒ごとに送る
     --raw | 中身を、分けられた形のまま直さずに出す
@@ -158,7 +158,7 @@
     --parallel-immediate | つなぎ終わるのを待たずに、すぐ並べて取る
     --interface =インターフェース | ネットワークインターフェースかアドレス {v} から送る
     --local-port =番号 | 自分の側のポートを {v} にする
-    --connect-to =対応 | {v}（ホスト:ポート:別のホスト:ポート）のとおりに、つなぐ先を替える
+    --connect-to =対応 | {v}（ホスト:ポート:別のホスト:ポート）のとおりに、接続先を替える
     --unix-socket =場所:path | ネットワークではなく、Unix ドメインソケット {v} につなぐ
     --abstract-unix-socket =名前 | 名前だけの Unix ドメインソケット {v} につなぐ
     --dns-servers =アドレス | 名前を調べるのに、DNS サーバー {v} を使う
@@ -166,19 +166,19 @@
     --doh-url =URL:url | 名前を、{v} の DNS over HTTPS で調べる
     --doh-insecure | DNS over HTTPS のサーバーの証明書を確かめない
     --happy-eyeballs-timeout-ms =ミリ秒:num | IPv6 を {v} ミリ秒待ってから、IPv4 も試す
-    --haproxy-protocol | つなぐときに、HAProxy の見出しを付ける
-    --hsts =ファイル:path | HTTPS だけでつなぐ相手の記録を {v} に書き込む（前の記録があれば、読んで使う）
-    --alt-svc =ファイル:path | 別のつなぎ先の記録を {v} に書き込む（前の記録があれば、読んで使う）
+    --haproxy-protocol | つなぐときに、HAProxy の PROXY プロトコルのヘッダーを付ける
+    --hsts =ファイル:path | HTTPS だけでつなぐ相手の記録（HSTS）を {v} に書き込む（前の記録があれば、読んで使う）
+    --alt-svc =ファイル:path | 別のつなぎ先の記録（Alt-Svc）を {v} に書き込む（前の記録があれば、読んで使う）
     --noproxy =ホスト | {v} には、プロキシを使わない
     -U --proxy-user =ユーザー | プロキシに {v}（名前:パスワード）でログインする
-    -p --proxytunnel | プロキシに、中を通すだけの道を作ってもらう
+    -p --proxytunnel | プロキシに、通信をそのまま通すトンネルを作ってもらう
     --preproxy =URL:url | HTTP のプロキシの前に、{v} を通る
     --proxy-header =ヘッダー | プロキシに送るヘッダー {v} を付ける
     --proxy-insecure | プロキシの証明書を確かめない
     --proxy-cacert =ファイル:path | プロキシの証明書を確かめるのに {v} を使う
     --proxy-cert =ファイル:path | プロキシに見せる自分の証明書を {v} にする
     --proxy-key =ファイル:path | プロキシに見せる証明書の秘密鍵を {v} にする
-    --proxy-basic | プロキシで、ふつうの認証（Basic）を使う
+    --proxy-basic | プロキシで、Basic 認証を使う
     --proxy-digest | プロキシで、Digest 認証を使う
     --proxy-ntlm | プロキシで、NTLM 認証を使う
     --proxy-negotiate | プロキシで、Kerberos などの認証を使う
@@ -197,8 +197,8 @@
     --crlf | 送るとき、改行を CR LF に直す
     --suppress-connect-headers | プロキシの返事のヘッダーを表示しない
     --no-progress-meter | 進み具合だけを表示しない（エラーは出す）
-    --styled-output | ヘッダーに色を付ける（はじめからこの動き）
-    --tcp-nodelay | 小さなデータもためずに、すぐに送る（はじめからこの動き）
+    --styled-output | ヘッダーに色を付ける（書かなくても同じ）
+    --tcp-nodelay | 小さなデータもバッファにためずに、すぐに送る（書かなくても同じ）
     --tcp-fastopen | はじめのやり取りを省いて、早く送る
     --libcurl =ファイル:path | 同じことをする C のプログラムを {v} に書き込む
     --variable =名前=値 | --expand-… で使う変数 {v} を決める
@@ -223,7 +223,7 @@
       const all = body.map((b) => b.v).join('&');
       const sent = !b0 ? (body.length > 1 && all.length <= 60 && body.every((b) => /^(?:-d|--data-raw)$/.test(b.k) && b.v[0] !== '@') ? `データ ${x.code(all)} ` : 'データ') : b0.k === '-T' ? `ファイル ${x.code(b0.v)} ` : b0.k !== '-F' && b0.k !== '--data-raw' && /^@./.test(b0.v) ? (b0.v === '@-' ? '標準入力から受け取ったデータ' : `ファイル ${x.code(b0.v.slice(1))} の中身`) : `データ ${x.code(b0.v)} `;
       if (x.has('-I')) return `${url} のヘッダーだけを取ってくる`;
-      if (send && !x.has('-G')) return `${url} に${sent}を送る${m ? `（${m}）` : ''}${to ? `。応答は ${to}` : ''}${head}${show}`;
+      if (send && !x.has('-G')) return `${url} に${sent}を送る${m ? `（メソッドは ${m}）` : ''}${to ? `。応答は ${to}` : ''}${head}${show}`;
       return `${url} ${m && x.raw('-X') !== 'GET' ? `に ${m} の要求を送る` : 'の中身を取ってくる'}${to ? `。結果は ${to}` : ''}${head}${show}`.replace(/は 捨てる/, 'は捨てる');
     },
   });
@@ -247,8 +247,8 @@
       -l --level =深さ | -r でたどる深さを {v} にする
       -np --no-parent | -r のとき、上のディレクトリにはさかのぼらない
       -k --convert-links | 手元で見られるように、リンクを書き換える
-      -p --page-requisites | ページの表示に要る画像なども取る
-      -m --mirror | サイトの写しを作るための設定にする
+      -p --page-requisites | ページの表示に必要な画像なども取る
+      -m --mirror | サイトを丸ごとコピーするための設定にする
       -nc --no-clobber | もうあるファイルは取らない
       -nv --no-verbose | 結果とエラーだけを、短く表示する
       -o --output-file =ファイル:path | 記録を {v} に書き込む
@@ -270,8 +270,8 @@
     -4 --inet4-only | IPv4 だけを使う
     -6 --inet6-only | IPv6 だけを使う
     -a --append-output =ファイル:path | 記録を {v} に書き足す
-    -d --debug | 調べもの用の細かい記録を出す
-    -v --verbose | 詳しく表示する（はじめからこの動き）
+    -d --debug | デバッグ用の詳しい記録を出す
+    -v --verbose | 詳しく表示する（書かなくても同じ）
     -e --execute =命令 | 設定ファイルの命令 {v} を実行する（robots=off など）
     -B --base =URL:url | -i で読んだ相対の場所を、{v} からのものとみなす
     -F --force-html | -i のファイルを HTML として読む
@@ -346,7 +346,7 @@
     --ciphers =方式 | TLS の暗号の方式を {v} にする
     --secure-protocol =版 | TLS の版を {v} にする
     --https-only | HTTPS のリンクだけをたどる
-    --no-hsts | HTTPS だけでつなぐ相手の記録を使わない
+    --no-hsts | HTTPS だけでつなぐ相手の記録（HSTS）を使わない
     --progress =形式{bar:横に伸びる線;dot:点} | 進み具合を「{v}」で表示する
     --report-speed =単位 | 速さを {v} の単位で表示する
     --config =ファイル:path | 設定を {v} から読む
@@ -393,13 +393,13 @@
     nest: 1,
     nestString: true,
     nestNote: 'つないだ先のマシンで実行する',
-    args: 'つなぐ先:host 実行するコマンド:cmd',
+    args: '接続先:host 実行するコマンド:cmd',
     opts: `${SSH_COMMON}
       * -p =ポート:num | ポート {v} につなぐ
       * -L =転送:forward | {v}
       * -N | コマンドを実行しない（ポートの転送だけをするとき）
       * -f | つないだあとで、裏に回る
-      * -A | 手元の鍵を、つないだ先からも使えるようにする（つなぐ先が信頼できるときだけ使う）
+      * -A | 手元の鍵を、つないだ先からも使えるようにする（接続先が信頼できるときだけ使う）
       -l =ユーザー | ユーザー {v} としてログインする
       -R =転送 | つないだ先のポートへの接続を手元の側に転送する（{v}）
       -D =ポート | 手元のポート {v} を、つないだ先を通る SOCKS プロキシにする
@@ -449,19 +449,19 @@
       * -P =ポート:num | ポート {v} につなぐ（ssh と違って大文字）
       * -p | 日時と権限を保つ
       -l =速さ:num | 使う帯域を {v} Kbit/秒までにする
-      -3 | 別のマシンどうしのコピーを手元を経由してする
+      -3 | 別のマシンどうしのコピーを、手元のマシンを経由して行う
       -O | 新しい SFTP の代わりに、古い SCP の方式を使う
-    -A | 鍵の代理（ssh-agent）を、相手でも使えるようにする
-    -R | 離れたマシンどうしの写しを、送り元から直接送る
+    -A | 手元の鍵（ssh-agent）を、つないだ先でも使えるようにする
+    -R | 離れたマシンどうしのコピーを、送り元から直接送る
     -T | 相手が送ってくる名前の確認をしない
     -D =場所:path | 手元の SFTP のプログラム {v} を直接使う
     -S =プログラム | つなぐのに、ssh の代わりに {v} を使う
-    -s | 新しい方式（SFTP）で写す
+    -s | 新しい方式（SFTP）でコピーする
     -X =設定 | SFTP の設定 {v} を使う
     `,
     say: (x) => `${x.join(x.role('コピー元')) || 'ファイル'} を${x.has('-r') ? '、中身ごと' : ''} ${x.role('コピー先')[0] || '指定した場所'} へ、ネットワーク越しにコピーする`,
   });
-  add('sftp', { say: (x) => (x.args.length ? `${x.arg(0)} につないで、ファイルを送ったり受け取ったりする${x.has('-b') ? `（${x.val('-b')} に書いた操作をする）` : '（対話しながら使う）'}` : null), cat: 'net', sum: '別のマシンにつないで、ファイルを送ったり受け取ったりする（対話しながら使う）', args: 'つなぐ先:host', opts: `${SSH_COMMON}
+  add('sftp', { say: (x) => (x.args.length ? `${x.arg(0)} につないで、ファイルを送ったり受け取ったりする${x.has('-b') ? `（${x.val('-b')} に書いた操作をする）` : '（対話しながら使う）'}` : null), cat: 'net', sum: '別のマシンにつないで、ファイルを送ったり受け取ったりする（対話しながら使う）', args: '接続先:host', opts: `${SSH_COMMON}
       * -P =ポート:num | ポート {v} につなぐ
       * -b =ファイル:path | 対話する代わりに、{v} に書いた操作をする
       -r | ディレクトリを中身ごと扱う` });
@@ -486,7 +486,7 @@
     `,
     say: (x) => (x.has('-R') ? `known_hosts に記録した、${x.val('-R')} の鍵を消す` : x.has('-F') ? `known_hosts に記録した、${x.val('-F')} の鍵を探して表示する` : x.has('-l') ? `${x.val('-f') || '鍵'} の指紋を表示する` : x.has('-p') ? `${x.val('-f') || '秘密鍵'} のパスフレーズを変える` : x.has('-y') ? '秘密鍵から、公開鍵を作って表示する' : x.has('-t') || x.has('-f') ? `ssh で使う${x.has('-t') ? ` ${x.val('-t')} の` : ''}鍵の組（秘密鍵と公開鍵）を${x.has('-f') ? ` ${x.val('-f')} に` : ''}作る` : null),
   });
-  add('ssh-copy-id', { say: (x) => (x.args.length ? `公開鍵${x.val('-i') ? ` ${x.val('-i')} ` : ''}を ${x.arg(0)} に登録する（次からパスワードなしでつなげる）` : null), cat: 'net', sum: '自分の公開鍵を別のマシンに登録する（次からパスワードなしでつなげる）', args: 'つなぐ先:host', opts: '* -i [=鍵:path] | 公開鍵 {v} を登録する\n* -p =ポート:num | ポート {v} につなぐ\n-f | もう登録してあるかを確かめない\n-n | 実際には登録せず、登録するはずの鍵を表示する\n-o =設定 | ssh の設定 {v} を指定する', valueNext: ['-i'] });
+  add('ssh-copy-id', { say: (x) => (x.args.length ? `公開鍵${x.val('-i') ? ` ${x.val('-i')} ` : ''}を ${x.arg(0)} に登録する（次からパスワードなしでつなげる）` : null), cat: 'net', sum: '自分の公開鍵を別のマシンに登録する（次からパスワードなしでつなげる）', args: '接続先:host', opts: '* -i [=鍵:path] | 公開鍵 {v} を登録する\n* -p =ポート:num | ポート {v} につなぐ\n-f | もう登録してあるかを確かめない\n-n | 実際には登録せず、登録するはずの鍵を表示する\n-o =設定 | ssh の設定 {v} を指定する', valueNext: ['-i'] });
   add('ssh-add', { modes: '-D -d -l -L', say: (x) => (x.rawArg(0) === '-' ? `${x.input}受け取った秘密鍵を、認証エージェント（鍵を覚えておくもの）に登録する` : null), cat: 'net', sum: '秘密鍵を、認証エージェント（鍵を覚えておくもの）に登録する', given: ['秘密鍵 {*} を、認証エージェント（鍵を覚えておくもの）に登録する'], args: '鍵:path*', opts: '* -l | 登録してある鍵の指紋を表示する\n* -d | 登録から外す\n* -D | すべての鍵を登録から外す\n-L | 登録してある公開鍵を表示する\n-t =時間 | {v} たったら登録から外す' });
 
   add('rsync', {
@@ -549,55 +549,55 @@
     -8 --8-bit-output | 表示できない文字も、そのまま出す
     -@ --modify-window =秒数:num | 更新した日時の {v} 秒までの違いを、同じとみなす
     -B --block-size =大きさ | 違いを調べるかたまりを {v} バイトにする
-    -C --cvs-exclude | .git や *.o など、ふつう写さないものを除く
+    -C --cvs-exclude | .git や *.o など、普通コピーしないものを除く
     -E --executability | 実行できるかの権限だけを引き継ぐ
     -F | それぞれのディレクトリの .rsync-filter に書いたルールを使う
     -I --ignore-times | 日時と大きさが同じでも、すべて調べ直す
     -J --omit-link-times | シンボリックリンクの日時を引き継がない
-    -K --keep-dirlinks | 写す先で、ディレクトリを指すシンボリックリンクをディレクトリとして扱う
-    -k --copy-dirlinks | ディレクトリを指すシンボリックリンクを、ディレクトリとして写す
+    -K --keep-dirlinks | コピー先で、ディレクトリを指すシンボリックリンクをディレクトリとして扱う
+    -k --copy-dirlinks | ディレクトリを指すシンボリックリンクを、ディレクトリとしてコピーする
     -M --remote-option =オプション | 相手の側だけに、オプション {v} を渡す
     -N --crtimes | 作った日時も引き継ぐ
     -O --omit-dir-times | ディレクトリの日時を引き継がない
     -T --temp-dir =場所:path | 途中のファイルを {v} に置く
     -U --atimes | 読んだ日時も引き継ぐ
-    -d --dirs --old-dirs | ディレクトリの中には入らずに、ディレクトリそのものを写す
-    -f --filter =ルール | 写すものと除くもののルール {v} を加える
+    -d --dirs --old-dirs | ディレクトリの中には入らずに、ディレクトリそのものをコピーする
+    -f --filter =ルール | コピーするものと除くもののルール {v} を加える
     -m --prune-empty-dirs | 空になるディレクトリを作らない
     -s --secluded-args --protect-args | 名前の空白や * を、相手のシェルに解釈させない
-    -y --fuzzy | 写す先に同じファイルがないとき、似たファイルを元にして送る量を減らす
-    --append | 写す先のファイルの後ろに、足りない分だけを足す
+    -y --fuzzy | コピー先に同じファイルがないとき、似たファイルを元にして送る量を減らす
+    --append | コピー先のファイルの後ろに、足りない分だけを足す
     --append-verify | 足りない分を足し、終わったあとで全体を確かめる
     --partial-dir =場所:path | 途中までのファイルを {v} に置く
-    --inplace | 別の名前で作らずに、写す先のファイルを直接書き換える
-    --files-from =ファイル:path | 写すファイルの一覧を {v} から読む
-    --include-from =ファイル:path | 写すもののパターンを {v} から読む
-    --delete-before | 消すものを、写す前に消す
-    --delete-during --del | 消すものを、写しながら消す
-    --delete-delay | 消すものを写しながら調べて、写したあとで消す
-    --delete-missing-args | 元になくなった引数のファイルを、写す先から消す
+    --inplace | 別の名前で作らずに、コピー先のファイルを直接書き換える
+    --files-from =ファイル:path | コピーするファイルの一覧を {v} から読む
+    --include-from =ファイル:path | コピーするもののパターンを {v} から読む
+    --delete-before | 消すものを、コピーする前に消す
+    --delete-during --del | 消すものを、コピーしながら消す
+    --delete-delay | 消すものをコピーしながら調べて、コピーしたあとで消す
+    --delete-missing-args | 元になくなった引数のファイルを、コピー先から消す
     --ignore-missing-args | 元にない引数のファイルを、エラーにせずに飛ばす
     --ignore-errors | 読み書きの誤りがあっても、消す処理をする
     --force | 空でないディレクトリも、ファイルで置き換えるために消す
     --max-delete =数:num | {v} 個を超えては消さない
-    --max-size =大きさ | {v} より大きいファイルを写さない
-    --min-size =大きさ | {v} より小さいファイルを写さない
-    --compare-dest =場所:path | {v} にある同じファイルは写さない
-    --copy-dest =場所:path | {v} にある同じファイルから写す
-    --copy-unsafe-links | 元の場所の外を指すシンボリックリンクだけ、リンク先を写す
+    --max-size =大きさ | {v} より大きいファイルをコピーしない
+    --min-size =大きさ | {v} より小さいファイルをコピーしない
+    --compare-dest =場所:path | {v} にある同じファイルはコピーしない
+    --copy-dest =場所:path | {v} にある同じファイルからコピーする
+    --copy-unsafe-links | 元の場所の外を指すシンボリックリンクだけ、リンク先をコピーする
     --safe-links | 元の場所の外を指すシンボリックリンクを飛ばす
-    --munge-links | シンボリックリンクを、使えない形に変えて安全に写す
-    --devices | デバイスのファイルも写す（管理者だけ）
-    --specials | 名前付きパイプなどの特別なファイルも写す
-    --copy-devices | デバイスを、中身のあるふつうのファイルとして写す
+    --munge-links | シンボリックリンクを、使えない形に変えて安全にコピーする
+    --devices | デバイスのファイルもコピーする（管理者だけ）
+    --specials | 名前付きパイプなどの特別なファイルもコピーする
+    --copy-devices | デバイスを、中身のある普通のファイルとしてコピーする
     --write-devices | デバイスに、ファイルのように書き込む
     --numeric-ids | 所有者を名前で合わせずに、番号のまま引き継ぐ
     --usermap =対応 | 所有者を {v} の対応で書き換える
     --groupmap =対応 | グループを {v} の対応で書き換える
     --super | 管理者でなくても、所有者などを引き継ごうとする
     --fake-super | 所有者などを、拡張した属性に記録しておく
-    --list-only | 写さずに、ファイルの一覧を表示する
-    --out-format =形式 | 写したものを {v} の形式で表示する
+    --list-only | コピーせずに、ファイルの一覧を表示する
+    --out-format =形式 | コピーしたものを {v} の形式で表示する
     --log-file =ファイル:path | 記録を {v} に書き込む
     --log-file-format =形式 | 記録の形式を {v} にする
     --no-motd | 相手のサーバーの案内を表示しない
@@ -606,8 +606,8 @@
     --contimeout =秒数:num | {v} 秒でつながらなければ、あきらめる
     --stop-after =分:num | {v} 分たったら止める
     --stop-at =日時 | {v} になったら止める
-    --mkpath | 写す先のディレクトリがなければ、途中も含めて作る
-    --delay-updates | 写したものを、最後にまとめて置き換える
+    --mkpath | コピー先のディレクトリがなければ、途中も含めて作る
+    --delay-updates | コピーしたものを、最後にまとめて置き換える
     --sockopts =設定 | 通信の細かい設定を {v} にする
     --address =アドレス | 自分の側のアドレスとして {v} を使う
     --daemon | rsync のサーバーとして動かす
@@ -617,25 +617,25 @@
     --compress-choice --zc =方式 | 圧縮の方式を {v} にする（zstd、lz4、zlib など）
     --compress-level --zl =強さ:num | 圧縮の強さを {v} にする
     --skip-compress =拡張子 | {v} のファイルは圧縮せずに送る
-    --no-whole-file --no-W | 同じマシンの中でも、違う部分だけを写す
-    --no-inc-recursive --no-i-r | はじめに、すべてのファイルの一覧を作ってから写す
+    --no-whole-file --no-W | 同じマシンの中でも、違う部分だけをコピーする
+    --no-inc-recursive --no-i-r | はじめに、すべてのファイルの一覧を作ってからコピーする
     --no-implied-dirs | -R のとき、途中のディレクトリの権限などを引き継がない
-    --preallocate | 写す前に、必要な場所を確保する
+    --preallocate | コピーする前に、必要な場所を確保する
     --fsync | ファイルごとに、ディスクに書き終わるまで待つ
     --open-noatime | 元のファイルの、読んだ日時を変えない
     --suffix =文字 | -b で残すファイルの名前の終わりを {v} にする
-    --write-batch =ファイル:path | 写しながら、変更の中身を {v} にも書き込む
-    --only-write-batch =ファイル:path | 写す先は変えずに、変更の中身を {v} に書き込む
+    --write-batch =ファイル:path | コピーしながら、変更の中身を {v} にも書き込む
+    --only-write-batch =ファイル:path | コピー先は変えずに、変更の中身を {v} に書き込む
     --read-batch =ファイル:path | {v} に書いておいた変更を当てる
     --iconv =文字コード | 名前の文字コードを {v}（手元,相手）で変える
-    --outbuf =方式 | 出力をためる単位を {v} にする（N、L、B）
+    --outbuf =方式 | 出力をためる単位を {v} にする（N はためない、L は 1 行、B はまとめて）
     --stderr =方式 | 知らせの出し方を {v} にする
-    --debug =種類 | 調べもの用に {v} の細かい記録を出す
+    --debug =種類 | デバッグ用に、{v} の詳しい記録を出す
     --trust-sender | 送る側の一覧を確かめずに信じる
     --max-alloc =大きさ | 一度に使うメモリを {v} までにする
     --protocol =番号:num | 古い相手に合わせて、通信の版を {v} にする
     --checksum-seed =数:num | 中身を比べる計算の、もとの数を {v} にする
-    --copy-as =ユーザー | 写す処理をユーザー {v} としてする
+    --copy-as =ユーザー | コピーする処理をユーザー {v} としてする
     --blocking-io | つなぐプログラムとのやり取りを、待つ方式にする
     `,
     say: (x) => {
@@ -829,12 +829,12 @@
       * -w =秒数:num | {v} 秒で待つのをやめる
       * -n | 名前を引かない（IP アドレスだけを使う）
       -p =ポート | 手元のポートを {v} にする
-      -k | -l のとき、つながりが終わっても待ち受け続ける
+      -k | -l のとき、接続が終わっても待ち受け続ける
       -4 | IPv4 だけを使う
       -6 | IPv6 だけを使う
       -x =プロキシ | プロキシ {v} を通す
       -e =コマンド | つながった相手に {v} を操作させる（版によっては使えない）
-      -r | ポートを順番ではなく、ばらばらに使う
+      -r | ポートを、順番どおりではなくランダムに使う
     `,
     say: (x) => (x.has('-l') ? `ポート ${x.val('-p') || x.join(x.args) || ''} で待ち受けて、受け取ったものを表示する` : x.has('-z') ? `${x.arg(0) || '相手'}${x.args.length > 1 ? ` のポート ${x.join(x.args.slice(1))}` : ''} につながるかを調べる` : x.args.length > 1 ? `${x.arg(0)} のポート ${x.arg(1)} に${x.has('-u') ? '、UDP で' : ''}つないで、${x.has('-e', '-c') ? `相手に ${x.val('-e') || x.val('-c')} を操作させる` : 'データをやり取りする'}` : null),
   });
@@ -842,9 +842,9 @@
   add('tcpdump', {
     longNames: true,
     modes: '-L -J -d',
-    say: (x) => (x.has('-r') ? `${x.val('-r')} に保存したパケット` : `${x.has('-i') ? `${x.raw('-i') === 'any' ? 'すべてのインターフェース' : x.val('-i')} を` : ''}流れているパケット`) + (x.args.length ? `のうち、${x.code(x.texts.map((w) => w.value).join(' '))} に合うもの` : '') + (x.has('-w') ? `を ${x.val('-w')} に保存する` : 'を表示する') + (x.has('-c') ? `（${x.val('-c')} 個で終わる）` : '') + (x.has('-r') ? '' : '（管理者の権限が要る）'),
+    say: (x) => (x.has('-r') ? `${x.val('-r')} に保存したパケット` : `${x.has('-i') ? `${x.raw('-i') === 'any' ? 'すべてのインターフェース' : x.val('-i')} を` : ''}流れているパケット`) + (x.args.length ? `のうち、${x.code(x.texts.map((w) => w.value).join(' '))} に合うもの` : '') + (x.has('-w') ? `を ${x.val('-w')} に保存する` : 'を表示する') + (x.has('-c') ? `（${x.val('-c')} 個で終わる）` : '') + (x.has('-r') ? '' : '（管理者の権限が必要）'),
     cat: 'net',
-    sum: '流れているパケットを表示する（管理者の権限が要る）',
+    sum: '流れているパケットを表示する（管理者の権限が必要）',
     args: '条件:raw*',
     man: 'tcpdump',
     opts: `
@@ -870,26 +870,26 @@
     --count | 中身の代わりに、数だけを表示する（-r と使う）
     -Q --direction =向き{in:入ってくるもの;out:出ていくもの;inout:両方} | 向きが「{v}」のパケットだけに絞る
     -K --dont-verify-checksums | 壊れていないかを確かめる値（チェックサム）を確かめない
-    --immediate-mode | ためずに、届いたらすぐに表示する
+    --immediate-mode | バッファにためずに、届いたらすぐに表示する
     -y --linktype =種類 | 通信の種類を {v} とする
     -L --list-data-link-types | 使える通信の種類の一覧を表示する
     -J --list-time-stamp-types | 使える時刻の種類の一覧を表示する
     -j --time-stamp-type =種類 | 時刻の種類を {v} にする
     --time-stamp-precision =細かさ | 時刻の細かさを {v}（micro か nano）にする
-    -I --monitor-mode | 無線の、すべてのやり取りを受け取る形にする
-    -O --no-optimize | 条件を速くする処理をしない
-    -p --no-promiscuous-mode | 自分あて以外のパケットを受け取る形にしない
+    -I --monitor-mode | 無線のすべての通信を受け取る（モニターモード）
+    -O --no-optimize | 条件の最適化をしない
+    -p --no-promiscuous-mode | 自分あて以外のパケットは受け取らない（プロミスキャスモードにしない）
     -U --packet-buffered | -w のファイルに、1 つ届くたびに書く
     --print | -w のときも、画面に表示する
     -S --absolute-tcp-sequence-numbers | TCP の番号を、差ではなくそのまま表示する
     -F =ファイル:path | 条件を {v} から読む
     -N | ホストの名前から、ドメインを省く
     -T =種類 | パケットを、{v} のやり取りとして読む
-    -H | 無線の網（802.11s）の先頭の情報を読む
+    -H | 無線メッシュ（802.11s）のヘッダーを読み取る
     -V =ファイル:path | 読むファイルの名前の一覧を {v} から読む
-    -XX | つなぐ所の先頭の情報も含めて、16 進数と文字で表示する
+    -XX | リンク層（イーサネットなど）のヘッダーも含めて、16 進数と文字で表示する
     -x | 中身を 16 進数で表示する
-    -xx | つなぐ所の先頭の情報も含めて、中身を 16 進数で表示する
+    -xx | リンク層（イーサネットなど）のヘッダーも含めて、中身を 16 進数で表示する
     -Z --relinquish-privileges =ユーザー | 機器を開いたあと、ユーザー {v} の権限で動く
     -b | BGP の番号を、点で区切った形で表示する
     -d | 条件を、読める形の命令にして表示して終わる
@@ -917,7 +917,25 @@
   add('route', { cat: 'net', sum: '通信の経路の一覧を表示する。または、変える（古いコマンド。今は ip route を使う）', args: '操作? 設定*', opts: '* -n --numeric | 名前に直さず、数字のアドレスで表示する\n-e --extend | netstat と同じ形で表示する\n-v --verbose | 途中でしていることも表示する\n-V --version | 版を表示する', say: (x) => (x.args.length ? ROUTE(x) : `通信の経路の一覧を表示する${x.has('-n') ? '（数字のアドレスで）' : ''}`) });
   add('hostname', { cat: 'net', sum: 'このマシンの名前を表示する。または、変える', args: '新しい名前?', opts: '* -I --all-ip-addresses | このマシンの IP アドレスをすべて表示する\n* -f --fqdn --long | ドメインまで含めた名前を表示する\n-s --short | 最初の . までの短い名前を表示する\n-d --domain | ドメインの名前を表示する\n-i --ip-address | ホスト名に当たる IP アドレスを表示する', say: (x) => (x.arg(0) ? `このマシンの名前を ${x.arg(0)} に変える` : x.has('-I') ? 'このマシンの IP アドレスをすべて表示する' : 'このマシンの名前を表示する') });
   add('hostnamectl', { say: (x) => (x.rawArg(0) === 'set-hostname' || x.rawArg(0) === 'hostname' ? (x.args.length > 1 ? `このマシンの名前を ${x.arg(1)} に変える` : 'このマシンの名前を表示する') : !x.args.length || x.rawArg(0) === 'status' ? 'このマシンの名前や OS などの情報を表示する' : null), cat: 'net', sum: 'このマシンの名前などを表示する。または、変える', args: '操作? 名前?', opts: '--static | 固定の名前に対して行う\n--pretty | 表示用の名前（空白や記号も使える）に対して行う\n--transient | 一時的な名前に対して行う' });
-  add('ufw', { cat: 'net', noman: true, sum: 'ファイアウォール（通信を通すか止めるかの設定）のルールを、加えたり消したりする', args: '操作 その他*', opts: '--dry-run | 実際には変えずに、変わる所を表示する\n--force | 確かめずに進める', say: (x) => ({ status: 'ファイアウォールの設定を表示する', enable: 'ファイアウォールを有効にする', disable: 'ファイアウォールを止める', reload: 'ファイアウォールの設定を読み直す', allow: `${x.args.slice(1).join(' ')} の通信を通す`, deny: `${x.args.slice(1).join(' ')} の通信を止める`, reject: `${x.args.slice(1).join(' ')} の通信を断る（相手に知らせる）`, limit: `${x.args.slice(1).join(' ')} の通信を通す。ただし、短い間に何度もつないでくる相手は止める`, delete: `ルール ${x.args.slice(1).join(' ')} を消す`, reset: 'ルールをすべて消して、ファイアウォールを止める（入れたばかりの状態に戻す）', default: `ルールに当てはまらないとき、${{ incoming: '外から入る', outgoing: '外へ出る', routed: 'このマシンを通り抜ける' }[x.rawArg(2)] || '外から入る'}通信を、${{ allow: '通す', deny: '止める', reject: '断る（相手に知らせる）' }[x.rawArg(1)] || `${x.arg(1)} にする`}` }[x.rawArg(0)] || null) });
+  // ufw allow のあとに書いた条件を、「…からの、ポート 22（TCP）への通信」のようにする
+  const UFW_DO = /** @type {Record<string, string>} */ ({ allow: '通す', deny: '止める', reject: '断る', limit: '回数を限って通す' });
+  const UFW = (/** @type {any} */ x, /** @type {number} */ k) => {
+    /** @type {Record<string, string>} */
+    const got = {};
+    let side = 'to', out = false, name = '';
+    for (; k < x.args.length; k++) {
+      const w = x.rawArg(k);
+      if (w === 'in' || w === 'out') out = w === 'out';
+      else if (w === 'from' || w === 'to') { side = w; k++; if (x.rawArg(k) !== 'any' && x.args[k]) got[w] = x.arg(k); } else if (w === 'port' && x.args[k + 1]) got[`${side}Port`] = x.arg(++k);
+      else if (/^(?:proto|on|comment|app)$/.test(w || '') && x.args[k + 1]) got[/** @type {string} */ (w)] = w === 'proto' ? String(x.rawArg(++k)).toUpperCase() : x.arg(++k);
+      else if (!/^(?:log|log-all)$/.test(w || '')) name = x.arg(k);
+    }
+    const at = (/** @type {string} */ s) => (got[s] || got[`${s}Port`] ? `${got[s] || ''}${got[`${s}Port`] ? `${got[s] ? ' の' : ''}ポート ${got[`${s}Port`]}` : ''}` : '');
+    const proto = got.proto ? `（${got.proto}）` : '';
+    const parts = [got.on && `${got.on} を通る`, at('from') && `${at('from')}${at('to') ? '' : proto} からの`, at('to') && `${at('to')}${proto || ' '}への`, (name || got.app) && `${name || got.app} の`].filter(Boolean);
+    return `${out ? 'このマシンから外へ出る' : ''}${parts.length ? `${out ? '、' : ''}${parts.join('、')}` : out ? '' : 'すべての'}${parts.length || !proto ? '' : proto}通信`.replace('） からの', '）からの');
+  };
+  add('ufw', { cat: 'net', noman: true, sum: 'ファイアウォール（通信を通すか止めるかの設定）のルールを、加えたり消したりする', args: '操作 その他*', opts: '--dry-run | 実際には変えずに、変わる所を表示する\n--force | 確かめずに進める', say: (x) => ({ status: 'ファイアウォールの設定を表示する', enable: 'ファイアウォールを有効にする', disable: 'ファイアウォールを止める', reload: 'ファイアウォールの設定を読み直す', allow: `${UFW(x, 1)}を通す`, deny: `${UFW(x, 1)}を止める`, reject: `${UFW(x, 1)}を断る（相手に知らせる）`, limit: `${UFW(x, 1)}を通す。ただし、短い間に何度もつないでくる相手は止める`, delete: /^\d+$/.test(x.rawArg(1) || '') ? `番号 ${x.arg(1)} のルールを消す` : `${UFW(x, 2)}を${UFW_DO[x.rawArg(1)] || '扱う'}ルールを消す`, insert: `${UFW(x, 3)}を${UFW_DO[x.rawArg(2)] || '扱う'}ルールを、${x.arg(1)} 番目に加える`, reset: 'ルールをすべて消して、ファイアウォールを止める（入れたばかりの状態に戻す）', default: `ルールに当てはまらないとき、${{ incoming: '外から入る', outgoing: '外へ出る', routed: 'このマシンを通り抜ける' }[x.rawArg(2)] || '外から入る'}通信を、${{ allow: '通す', deny: '止める', reject: '断る（相手に知らせる）' }[x.rawArg(1)] || `${x.arg(1)} にする`}` }[x.rawArg(0)] || null) });
   add('firewall-cmd', { modes: '--list-all --add-port --add-service --remove-port --remove-service --reload --state --list-ports --list-services --get-active-zones --get-default-zone --add-rich-rule --add-source --complete-reload --runtime-to-permanent --check-config --reset-to-defaults --set-default-zone --get-zones --get-services --get-zone-of-interface --get-zone-of-source --list-all-zones --list-interfaces --list-sources --list-rich-rules --list-forward-ports --list-protocols --list-source-ports --list-icmp-blocks --info-zone --info-service --new-zone --delete-zone --new-service --delete-service --add-interface --change-interface --remove-interface --query-interface --change-source --remove-source --query-source --query-port --query-service --remove-rich-rule --query-rich-rule --add-forward-port --remove-forward-port --query-forward-port --add-masquerade --remove-masquerade --query-masquerade --add-protocol --remove-protocol --add-icmp-block --remove-icmp-block --get-icmptypes --get-log-denied --set-log-denied --panic-on --panic-off --query-panic',
    also: '--permanent --zone --service --timeout',
     cat: 'net',
@@ -936,12 +954,12 @@
       --list-ports | 通しているポートの一覧を表示する
       --list-services | 通しているサービスの一覧を表示する
       --get-active-zones | 使っているゾーンを表示する
-      --get-default-zone | はじめに使うゾーンを表示する
-      --add-rich-rule =ルール | 細かいルール {v} を加える
+      --get-default-zone | 既定のゾーンを表示する
+      --add-rich-rule =ルール | 細かい条件のルール {v} を加える
       --add-source =アドレス | {v} からの通信をこのゾーンで扱う
       --timeout =時間 | 加えた設定を {v} で取り消す
     -q --quiet | 結果の知らせを表示しない
-    --complete-reload | はじめから読み直す（今のつながりは切れることがある）
+    --complete-reload | はじめから読み直す（今の接続が切れることがある）
     --runtime-to-permanent | 今の動きの設定を、再起動しても残る設定として保存する
     --check-config | 残る設定に誤りがないかを調べる
     --reset-to-defaults | 設定を導入した直後の状態に戻す
@@ -953,7 +971,7 @@
     --list-all-zones | すべてのゾーンの設定を表示する
     --list-interfaces | ゾーンに入っているネットワークの機器を表示する
     --list-sources | ゾーンに入っている送り元を表示する
-    --list-rich-rules | 細かい規則を表示する
+    --list-rich-rules | 細かい条件のルールを表示する
     --list-forward-ports | ほかの所へ送るポートを表示する
     --list-protocols | 通すプロトコルを表示する
     --list-source-ports | 通す、送り元のポートを表示する
@@ -974,8 +992,8 @@
     --query-source =送り元 | 送り元 {v} がゾーンに入っているかを調べる
     --query-port =ポート/種類 | {v} の通信を通すかを調べる
     --query-service =サービス | {v} の通信を通すかを調べる
-    --remove-rich-rule =規則 | 細かい規則 {v} を消す
-    --query-rich-rule =規則 | 細かい規則 {v} があるかを調べる
+    --remove-rich-rule =規則 | 細かい条件のルール {v} を消す
+    --query-rich-rule =規則 | 細かい条件のルール {v} があるかを調べる
     --add-forward-port =規則 | {v} のとおりに、ほかのポートやマシンへ送る
     --remove-forward-port =規則 | {v} の、ほかのポートやマシンへ送る設定を消す
     --query-forward-port =規則 | {v} の、ほかのポートやマシンへ送る設定があるかを調べる
@@ -1050,9 +1068,9 @@
   add('ip6tables', { say: ruleSay, cat: 'net', man: 'iptables', sum: 'Linux の IPv6 のファイアウォールのルールを、調べたり変えたりする', args: '番号など:raw*', opts: IPT, extraOpts: { '--dport': '送り先のポートが {v} のものに対して行う', '--sport': '送り元のポートが {v} のものに対して行う', '--to-destination': '送り先を {v} に書き換える', '--to-source': '送り元を {v} に書き換える', '--to-ports': 'ポート {v} に送る', '--limit': '{v} の速さまでの通信に合わせる', '--limit-burst': '続けて {v} 個までは、速さの制限より多くても合わせる', '--comment': 'ルールに、説明 {v} を付ける', '--icmp-type': 'ICMP の種類が {v} のものに対して行う', '--reject-with': '断るときに、{v} を返す', '--log-prefix': '記録の先頭に {v} を付ける', '--mac-source': '送り元の MAC アドレスが {v} のものに対して行う' } });
   add('whois', { cat: 'net', sum: 'ドメインや IP アドレスの登録の情報を調べる', given: ['{*} の登録の情報を調べる'], args: '調べるもの+', opts: '-h =サーバー:host | {v} に問い合わせる' });
 
-  add('mail mailx', { cat: 'net', noman: true, sum: 'このマシンに届いたメールを読む。宛先を書くと、メールを送る', args: '宛先*', opts: '* -s =件名 | 件名を {v} にする\n* -c =宛先 | 写しを {v} にも送る\n-b =宛先 | ほかの人に見えない写しを {v} に送る\n-u =ユーザー | ユーザー {v} に届いたメールを読む\n-a =内容 | ヘッダーを加える。版によってはファイルを付ける', say: (x) => (x.args.length ? `${x.input}受け取った文を ${x.join(x.args)} にメールで送る${x.has('-s') ? `（件名は ${x.val('-s')}）` : ''}` : x.has('-u') ? `ユーザー ${x.val('-u')} に届いたメールを読む` : 'このマシンに届いたメールを読む') });
+  add('mail mailx', { cat: 'net', noman: true, sum: 'このマシンに届いたメールを読む。宛先を書くと、メールを送る', args: '宛先*', opts: '* -s =件名 | 件名を {v} にする\n* -c =宛先 | Cc で {v} にも送る\n-b =宛先 | Bcc で {v} にも送る（ほかの宛先の人には見えない）\n-u =ユーザー | ユーザー {v} に届いたメールを読む\n-a =内容 | ヘッダーを加える。版によってはファイルを付ける', say: (x) => (x.args.length ? `${x.input}受け取った文を ${x.join(x.args)} にメールで送る${x.has('-s') ? `（件名は ${x.val('-s')}）` : ''}` : x.has('-u') ? `ユーザー ${x.val('-u')} に届いたメールを読む` : 'このマシンに届いたメールを読む') });
   add('ftp', { given: ['{1} につないで、FTP でファイルをやり取りする（暗号化されない。今は sftp を使う）', '{1} のポート {2} につないで、FTP でファイルをやり取りする（暗号化されない）'], cat: 'net', noman: true, sum: 'FTP でファイルをやり取りする（暗号化されない。今は sftp を使う）', args: '相手:host? ポート?', opts: '-i | まとめてやり取りするとき、確認しない\n-n | 自動でログインしない\n-p | 受け身の方式（パッシブ）でつなぐ\n-v | サーバーの返事と、転送した量も表示する' });
-  add('sshfs', { cat: 'net', sum: 'SSH で、離れたマシンのディレクトリを手元につなげる', args: '相手の場所:remote 手元の場所:path', opts: '* -p =ポート:num | ポート {v} につなぐ\n* -o =設定 | 設定 {v} を使う\n-C | 通信を圧縮する' });
+  add('sshfs', { cat: 'net', sum: 'SSH で、離れたマシンのディレクトリを手元にマウントする', args: '相手の場所:remote 手元の場所:path', opts: '* -p =ポート:num | ポート {v} につなぐ\n* -o =設定 | 設定 {v} を使う\n-C | 通信を圧縮する' });
   add('sshpass', { cat: 'net', noman: true, style: 'posix', nest: 0, sum: 'SSH のパスワードを自動で入れて、コマンドを実行する', args: '実行するコマンド:cmd', opts: '* -p =パスワード | パスワード {v} を使う（ほかの人に見られることがある）\n* -e | 環境変数 SSHPASS のパスワードを使う\n* -f =ファイル:path | {v} の 1 行目をパスワードとして使う' });
   add('dhclient', { modes: '-r', cat: 'net', noman: true, sum: 'DHCP で IP アドレスを取り直す', args: 'インターフェース*', opts: '* -r | 今の IP アドレスを返す\n* -v | やり取りの様子を画面に表示する' });
 })(typeof window !== 'undefined' ? window : globalThis);

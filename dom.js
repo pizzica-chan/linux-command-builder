@@ -230,7 +230,7 @@
       return h('li', { class: s.sub ? `in-${subClass(s.sub)}` : null }, text, s.kids.length ? stepList(s.kids, link, badge) : null);
     }));
   }
-  // 「くわしく」
+  // 「詳しく」
   /** @param {Row[]} rows @param {Link} link @returns {HTMLElement} */
   function rowList(rows, link) {
     return h('ul', {}, rows.map((r) => {

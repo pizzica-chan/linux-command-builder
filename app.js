@@ -820,7 +820,7 @@
     for (const b of $('examples-cats').children) b.setAttribute('aria-pressed', String(b.dataset.cat === exampleCat));
     // 探したときは近いものから、探していないときは分類ごとに並べる
     const parts = q ? section(`${list.length} 件`, list.map(exampleButton)) : CATEGORIES.flatMap(([id, name]) => section(name, list.filter((x) => x.cat === id).map(exampleButton)));
-    $('examples-list').replaceChildren(...parts, ...(list.length ? [] : [h('p', { class: 'hint', text: '見つかりません。別の言葉で探すか、分類の印を外してください。' })]));
+    $('examples-list').replaceChildren(...parts, ...(list.length ? [] : [h('p', { class: 'hint', text: '見つかりません。別の言葉で探すか、分類の選択を外してください。' })]));
     $('examples-list').scrollTop = 0;
   }
   function openExamples(query, cat) {
@@ -988,7 +988,7 @@
       e.preventDefault();
       inputEl.setRangeText(plain, inputEl.selectionStart, inputEl.selectionEnd, 'end');
       inputEl.dispatchEvent(new Event('input'));
-      if (plain !== text) toast('行の先頭の「$」は、入力を待つ印なので外しました');
+      if (plain !== text) toast('行の先頭の「$」は、プロンプト（入力を待つときの印）なので外しました');
     });
     inputEl.addEventListener('beforeinput', (e) => {
       if (e.inputType === 'historyUndo') { e.preventDefault(); travel(-1); }

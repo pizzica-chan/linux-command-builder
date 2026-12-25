@@ -221,7 +221,7 @@
     const own = /(?:^|[^\\])(?:\\\\)*\\$/.test(body) ? tail[0] || '' : '';
     return body + own + (block.back ? ' &' : '');
   }
-  const detailButton = (model, block) => h('button', { type: 'button', class: 'link-button detail', text: 'くわしく', title: '「コマンド」のタブで、くわしい説明を見る', onclick: () => openCommand(sourceOf(model, block)) });
+  const detailButton = (model, block) => h('button', { type: 'button', class: 'link-button detail', text: '詳しく', title: '「コマンド」のタブで、詳しい説明を見る', onclick: () => openCommand(sourceOf(model, block)) });
 
   const memoEl = (list) => (list && list.length ? h('p', { class: 'memo' }, ...list.flatMap((t, k) => (k ? [h('br'), t] : [t]))) : null);
   const alertEls = (block) => (block.warnings || []).map((w) => h('div', { class: `alert ${w.level}` }, h('span', { class: 'alert-label', text: LEVELS[w.level] }), h('div', { html: rich(w.text) })));

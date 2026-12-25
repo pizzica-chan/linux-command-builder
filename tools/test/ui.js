@@ -218,7 +218,7 @@ ok('書きかけの誤り', !a.$('error').hidden && a.$('error').classList.conta
 a.type('ls | | wc');
 ok('誤り', !a.$('error').hidden && !a.$('error').classList.contains('soft'));
 a.type('{ ls }');
-ok('} の前の ; がないことを知らせる', /の前には、; か改行が要ります/.test(a.$('error').textContent));
+ok('} の前の ; がないことを知らせる', /の前には、; か改行が必要です/.test(a.$('error').textContent));
 // xargs の中のコマンドは、受け取った値も引数にして判定する
 a.type('ls | xargs gzip');
 ok('xargs の中で書き換えるものは、変更あり', a.$('effect-badge').textContent === '変更あり' && /受け取った名前のファイルを gzip で圧縮/.test(a.$('summary').textContent));
@@ -248,7 +248,7 @@ a.$('cron-clear').click();
 ok('cron の行を消す', a.$('cron-lines').value === '' && a.$('cron-body').hidden && !a.$('cron-empty').hidden);
 { const r = a.d.querySelector('input[name="tab"][value="command"]'); r.checked = true; r.dispatchEvent(new a.w.Event('change', { bubbles: true })); }
 a.type('ls');
-is('ふつうのコマンドに戻す', [a.$('meaning-body').hidden, a.$('meaning-cron').hidden, a.$('error').hidden], [false, true, true]);
+is('普通のコマンドに戻す', [a.$('meaning-body').hidden, a.$('meaning-cron').hidden, a.$('error').hidden], [false, true, true]);
 ok('例は、シェルに打って動くものだけ', !a.w.CommandExamples.some((x) => a.w.CommandExplain.looksCron(x.cmd)));
 a.type('ls　-l');
 a.press('半角に直す', '#alerts');
@@ -393,7 +393,7 @@ const colored = (el, cls) => [...el.querySelectorAll(cls)].map((x) => x.textCont
 a.type('tar czf b`date`.gz `basename \\`pwd\\``');
 is('入力欄の、範囲の始まりと終わり', colored(a.$('command-view'), '.edge'), ['`', '`', '`', '\\`', '\\`', '`']);
 is('説明の、範囲の始まりと終わり', colored(a.d.querySelector('.summary .in-sub1 .step-link'), '.sub1'), ['`', 'date', '`']);
-is('くわしくの枠', [...a.d.querySelectorAll('.tree .in-sub1 > .row .src')].map((x) => x.textContent), ['`date`', '`basename \\`pwd\\``']);
+is('詳しくの枠', [...a.d.querySelectorAll('.tree .in-sub1 > .row .src')].map((x) => x.textContent), ['`date`', '`basename \\`pwd\\``']);
 is('入れ子の枠', [...a.d.querySelectorAll('.tree .in-sub2 > .row .src')].map((x) => x.textContent), ['\\`pwd\\`']);
 a.type("awk '{print $(NF)}' a");
 is('置換でない $( )', colored(a.d.body, '.edge'), []);
@@ -482,7 +482,7 @@ is('置換でない $( )', colored(a.d.body, '.edge'), []);
   is('説明の中の web1', await over(code.find((c) => c.textContent === 'web1'), 0), ['文字列', '変数 h に、1 つずつ入れる値']);
   is('説明の中の h', (await over(code.find((c) => c.textContent === 'h'), 0))[0], '変数');
   const src = [...x.d.querySelectorAll('#tree .src')].find((c) => c.textContent === '"$h"');
-  is('「くわしく」のコード', await over(src, 1), ['変数', 'h の値']);
+  is('「詳しく」のコード', await over(src, 1), ['変数', 'h の値']);
   send(x.$('tab-command'), 'pointerleave', 0);
   is('外に出ると消える', tip(), null);
   // 指

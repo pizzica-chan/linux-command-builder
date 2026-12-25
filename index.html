@@ -82,7 +82,7 @@
           <p>上の欄にコマンドを貼り付けると、ここに説明が出ます。</p>
         </div>
         <div id="meaning-cron" class="empty" hidden>
-          <p>cron は、決めた日時にコマンドを自動で動かすしくみです。上の行は、<code>crontab -e</code> で開く画面に書いて使います。</p>
+          <p>cron は、決めた日時にコマンドを自動で動かす仕組みです。上の行は、<code>crontab -e</code> で開く画面に書いて使います。</p>
           <button type="button" id="to-cron" class="examples-open">「cron」のタブで、いつ動くかを見る</button>
         </div>
         <div id="meaning-body">
@@ -91,7 +91,7 @@
           <div id="alerts"></div>
           <h3>ひとことで</h3>
           <div id="summary" class="summary"></div>
-          <h3>くわしく</h3>
+          <h3>詳しく</h3>
           <p class="hint">項目<span class="by-mouse">にマウスを乗せる</span><span class="by-touch">を押す</span>と、上のコマンドの対応する部分に色が付きます。<span class="kind-hint">上のコマンドの文字<span class="by-mouse">にマウスを乗せる</span><span class="by-touch">を押す</span>と、コマンド、変数、文字列などの種類が出ます。</span></p>
           <div id="tree" class="tree"></div>
         </div>
@@ -153,7 +153,7 @@
           <button type="button" id="cron-clear" class="head-button">消去</button>
         </div>
       </div>
-      <p class="hint">cron は、決めた日時にコマンドを自動で動かすしくみです。ここに書くのは、シェルに打つコマンドではなく、<code>crontab -e</code> で開く画面や <code>/etc/crontab</code> に書く行です。</p>
+      <p class="hint">cron は、決めた日時にコマンドを自動で動かす仕組みです。ここに書くのは、シェルに打つコマンドではなく、<code>crontab -e</code> で開く画面や <code>/etc/crontab</code> に書く行です。</p>
       <div class="editor">
         <div id="cron-view" class="editor-view" aria-hidden="true"></div>
         <textarea id="cron-lines" rows="3" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" aria-label="cron の行" placeholder="分 時 日 月 曜日 コマンド"></textarea>
@@ -175,7 +175,7 @@
           <ul id="cron-next" class="cron-next"></ul>
           <p class="hint">この端末の時刻で計算しています。サーバーのタイムゾーンが違うと、動く時刻も変わります。</p>
         </div>
-        <h3>くわしく</h3>
+        <h3>詳しく</h3>
         <div id="cron-tree" class="tree"></div>
       </div>
     </section>
@@ -221,7 +221,7 @@
       <p class="hint">~/.bashrc や ~/.zshrc の中身を、そのまま貼り付けられます。「alias」で始まる行だけを登録し、それ以外の行は無視します。</p>
       <textarea id="aliases-paste" class="aliases-paste" rows="4" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" aria-label="alias の行" placeholder="alias ll='ls -alF'&#10;alias gs='git status'"></textarea>
       <div class="now-tools"><button type="button" id="aliases-paste-add">貼り付けた分を登録する</button></div>
-      <p class="hint aliases-note">エイリアスは、ふつう、端末で直接打ったコマンドにしか使えません。シェルスクリプトの中に書いた名前や、「sudo ll」のように sudo、xargs、ssh の後ろに書いた名前は、中身のコマンドに置き換わりません。このツールも同じ扱いにしているので、「スクリプト」のタブでは、登録したエイリアスを使いません。</p>
+      <p class="hint aliases-note">エイリアスは普通、端末で直接打ったコマンドにしか使えません。シェルスクリプトの中に書いた名前や、「sudo ll」のように sudo、xargs、ssh の後ろに書いた名前は、中身のコマンドに置き換わりません。このツールも同じ扱いにしているので、「スクリプト」のタブでは、登録したエイリアスを使いません。</p>
     </div>
   </dialog>
 

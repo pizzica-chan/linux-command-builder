@@ -32,7 +32,7 @@
 
   const all = (level, names) => Object.fromEntries(names.trim().split(/\s*[,\n]\s*/).map((n) => [n, level]));
 
-  // 圧縮するコマンド。ふつうは、新しいファイルを作って元のファイルを消す
+  // 圧縮するコマンド。普通は、新しいファイルを作って元のファイルを消す
   const packer = (made, keeps) => (x) => {
     if (x.has('--info-memory', '-H', '-b')) return READ;
     if (x.has('--train')) return change('辞書のファイルを作る');
@@ -172,7 +172,7 @@
       apt search, apt show, apt list, apt depends, apt rdepends, apt policy, apt-get check, apt-cache, apt-cache search, apt-cache show, apt-cache policy, apt-cache depends, apt-cache rdepends,
       systemctl, systemctl list-sockets, systemctl list-jobs, systemctl is-system-running, systemctl show-environment, systemctl help, systemctl status, systemctl is-active, systemctl is-enabled, systemctl is-failed, systemctl list-units, systemctl list-unit-files, systemctl list-timers, systemctl list-dependencies, systemctl cat, systemctl show, systemctl get-default,
       ip, ip monitor,
-      git, git cherry, git difftool, git name-rev, git verify-commit, git verify-tag, git stripspace, git var, git help, git cat-file, git for-each-ref, git show-ref, git merge-base, git rev-list, git ls-remote, git check-ignore, git count-objects, git status, git blame, git grep, git rev-parse, git describe, git ls-files, git shortlog, git stash list, git remote, git remote show, git remote get-url,
+      git, git bisect, git bisect log, git bisect visualize, git bisect terms, git cherry, git difftool, git name-rev, git verify-commit, git verify-tag, git stripspace, git var, git help, git cat-file, git for-each-ref, git show-ref, git merge-base, git rev-list, git ls-remote, git check-ignore, git count-objects, git status, git blame, git grep, git rev-parse, git describe, git ls-files, git shortlog, git stash list, git remote, git remote show, git remote get-url,
       expand, unexpand, fmt, strings, hexdump, cksum, sha224sum, numfmt, envsubst, diff3, zdiff, rg, zless, bzcat, xzcat, pv,
       whatis, apropos, info, arch, tty, logname, tput, reset, ldd,
       pidof, pmap, pwdx, htop, iostat, mpstat, pidstat, iotop, ipcs, lslocks, lscpu, lspci, lsusb, lsmod, dmidecode, getconf, locale, lsb_release,
@@ -319,7 +319,7 @@
     setcap: (x) => (x.has('-v') ? READ : change()),
     e2fsck: (x) => (x.has('-n') ? READ : change('誤りがあれば、ファイルシステムを直す')),
     badblocks: (x) => (x.has('-w') ? change('ディスクの中のデータをすべて消す') : x.has('-n') ? change('ディスクに書き込んで調べ、元の中身に戻す', x.has('-o') && writes(x.val('-o'), x.raw('-o'))) : toFile(x.has('-o') && writes(x.val('-o'), x.raw('-o')))),
-    sfdisk: (x) => (x.has('-l', '-d', '-J', '-n', '-s') ? READ : change('ディスクの区切りを変える')),
+    sfdisk: (x) => (x.has('-l', '-d', '-J', '-n', '-s') ? READ : change('ディスクのパーティションを変える')),
     hdparm: (x) => {
       if (x.has('--security-erase', '--security-erase-enhanced')) return change('ディスクの中のデータをすべて消す');
       if (x.has('-y', '-Y', '-S', '-z', '--security-set-pass', '--security-disable', '--security-unlock', '--security-freeze')) return change('ディスクの設定を変える');
@@ -346,7 +346,7 @@
     cpio: (x) => (x.has('-t') || (x.has('-i') && x.has('--only-verify-crc', '--to-stdout')) || (x.has('-o') && !x.has('-F', '-O')) ? READ : change(x.has('-o') ? 'アーカイブのファイルを作るか、書き足す' : 'ファイルを作る')),
     mail: (x) => (x.args.length ? change('メールを送る') : maybe('開いたあとの操作で決まる。開くだけなら、何も変わらない')),
     ftp: () => maybe('つないだあとの操作で決まる。つなぐだけなら、何も変わらない'),
-    sshfs: () => change('手元のディレクトリに、離れたマシンの場所をつなげる'),
+    sshfs: () => change('手元のディレクトリに、離れたマシンの場所をマウントする'),
     compgen: () => READ,
     setpriv: (x) => (x.nested ? PASS : READ),
     gosu: (x) => (x.nested ? PASS : READ),
@@ -387,7 +387,7 @@
     apachectl: (x) => (x.has('-t', '-S', '-M', '-v', '-V') || /^(?:configtest|status|fullstatus)$/.test(x.args[0] || '') ? READ : change('Apache の動きを変える')),
     sar: (x) => toFile(x.has('-o') && writes(x.val('-o'), x.raw('-o'))),
     taskset: (x) => (x.has('-p') ? (x.args.length > 1 ? change('プロセスが使う CPU を変える') : READ) : x.nested ? PASS : maybe('動かすコマンドがすることで決まる')),
-    modprobe: (x) => (x.has('-n') ? READ : change('OS に読み込む部品を変える')),
+    modprobe: (x) => (x.has('-n') ? READ : change('読み込むカーネルモジュールを変える')),
     sysctl: (x) => (x.has('-p', '--system') || x.args.some((a) => /=/.test(a)) ? change('カーネルの設定を変える') : READ),
     logrotate: (x) => (x.has('-d') ? READ : change('ログのファイルを切り替える')),
     chkconfig: (x) => (x.has('--list') || (x.args.length < 2 && !x.has('--add', '--del')) ? READ : change('サービスを自動で起動する設定を変える')),
@@ -516,7 +516,7 @@
     zramctl: (x) => (x.has('-f', '-s', '-r') ? change('メモリの中のディスクを作るか、変える') : READ),
     cfdisk: (x) => (x.has('-r') ? READ : maybe('開いた画面で書き込む操作をすると、ディスクのパーティションが変わる')),
     gdisk: (x) => (x.has('-l') ? READ : maybe('開いた画面で書き込む操作をすると、ディスクのパーティションが変わる')),
-    sgdisk: (x) => (x.has('-n', '-d', '-t', '-c', '-Z', '-z', '-o', '-l', '-R', '-G', '-N') ? change('ディスクの区切りを変える') : toFile(x.has('-b') && writes(x.val('-b'), x.raw('-b')))),
+    sgdisk: (x) => (x.has('-n', '-d', '-t', '-c', '-Z', '-z', '-o', '-l', '-R', '-G', '-N') ? change('ディスクのパーティションを変える') : toFile(x.has('-b') && writes(x.val('-b'), x.raw('-b')))),
     eject: (x) => (x.has('-n') ? READ : change(x.has('-t') ? 'トレイを閉じる' : x.has('-i') && '取り出しボタンの設定を変える')),
     genisoimage: (x) => toFile(x.has('-o') && writes(x.val('-o'), x.raw('-o'))),
     pvscan: (x) => (x.has('--cache') ? change('見つけたディスクを記録する') : READ),
@@ -643,7 +643,7 @@ return sedEffect(code);
     su: (x) => (x.nested ? PASS : maybe('切り替えたあとに打つコマンドで決まる。切り替えるだけなら、何も変わらない')),
     passwd: (x) => (x.has('-S') ? READ : change('パスワードの設定を変える')),
     chage: (x) => (x.has('-l') ? READ : change()),
-    mount: (x) => (x.has('-f') || (!x.args.length && !x.has('-a', '-L', '-U', '--source', '--target')) ? READ : change('ディスクなどをディレクトリにつなげる')),
+    mount: (x) => (x.has('-f') || (!x.args.length && !x.has('-a', '-L', '-U', '--source', '--target')) ? READ : change('ディスクなどをディレクトリにマウントする')),
     fdisk: (x) => (x.has('-l', '-x') ? READ : maybe('対話でする操作による（w で書き込むと、変わる）')),
     mkfs: () => change('ディスクの中のデータを消して、作り直す'),
     'mkfs.ext4': (x) => (x.has('-n') ? READ : change('ディスクの中のデータを消して、作り直す')),
@@ -651,7 +651,7 @@ return sedEffect(code);
     'mkfs.xfs': (x) => (x.has('-N') ? READ : change('ディスクの中のデータを消して、作り直す')),
     swapon: (x) => (x.has('-s', '--show') || (!x.args.length && !x.has('-a')) ? READ : change('スワップを使い始める')),
     dd: (x) => toFile(x.has('of') && writes(x.val('of'), x.raw('of'))),
-    fsck: (x) => (x.has('-N') ? READ : change('誤りがあれば、ファイルシステムを直す')),
+    fsck: (x) => (x.has('-N', '-n') ? READ : change('誤りがあれば、ファイルシステムを直す')),
     parted: (x) => { const op = x.args.slice(1).find((a) => /^(?:rm|mk|resize|set|name|toggle|type|disk_)/.test(a)); return op ? change('パーティションの情報を変える') : x.has('-l') || (x.args.length > 1 && x.args.slice(1).some((a) => /^(?:p|print|help|align-check|version)$/.test(a))) ? READ : maybe('操作の種類で決まる。一覧や表示なら見るだけ、追加、変更、削除なら変わる'); },
     wipefs: (x) => (x.has('-n') || !x.has('-a', '-o') ? READ : change('ファイルシステムなどの署名（種類を見分ける情報）を消す')),
 
@@ -660,7 +660,7 @@ return sedEffect(code);
     'apt-get': () => maybe('操作の種類で決まる。一覧や表示なら見るだけ、追加、変更、削除なら変わる'),
     'apt-mark': () => maybe('操作の種類で決まる。一覧や表示なら見るだけ、追加、変更、削除なら変わる'),
     ...all(READ, 'apt-mark showhold, apt-mark showauto, apt-mark showmanual'),
-    ...Object.fromEntries(['hold', 'unhold', 'auto', 'manual'].map((n) => [`apt-mark ${n}`, () => change('パッケージの印を変える')])),
+    ...Object.fromEntries(['hold', 'unhold', 'auto', 'manual'].map((n) => [`apt-mark ${n}`, () => change('パッケージの記録（自動で入れたか、版を固定するか）を変える')])),
     ...Object.fromEntries(['update', 'upgrade', 'install', 'remove', 'purge', 'autoremove', 'clean', 'autoclean', 'download', 'full-upgrade', 'dist-upgrade', 'source', 'build-dep', 'edit-sources']
       .flatMap((n) => [`apt ${n}`, `apt-get ${n}`].map((k) => [k, (x) => (x.has('-s', '--print-uris') ? READ : change())]))),
     dpkg: (x) => (x.has('--dry-run') ? READ : x.has('-b', '-e', '-X') ? change(x.has('-b') ? '.deb のファイルを作る' : 'ファイルを取り出す') : x.has('-A', '--clear-avail', '--clear-selections', '--forget-old-unavail', '--remove-architecture') ? change('パッケージの記録や印を変える') : x.has('--fsys-tarfile', '-f', '-p', '--yet-to-unpack', '--force-help') ? READ : x.has('--unpack', '--triggers-only', '--add-architecture', '--set-selections') ? change('パッケージの状態を変える') : x.has('-i', '-r', '-P', '-x', '--configure') ? change(x.has('-i') ? 'パッケージを入れる' : x.has('-x') ? 'ファイルを取り出す' : x.has('--configure') ? 'パッケージの設定を終える' : 'パッケージを消す') : x.has('-l', '-L', '-S', '-s', '-c', '-I', '--get-selections', '-V', '-C', '--print-architecture', '--print-foreign-architectures', '--compare-versions', '--validate-version') ? READ : maybe('することを決めるオプションがない')),
@@ -717,7 +717,7 @@ return sedEffect(code);
     'git update-index': () => change('ステージの記録（インデックス）を変える'),
     'git symbolic-ref': (x) => (x.args.length > 1 || x.has('-d') ? change('名前が指す先を変える') : READ),
     'docker buildx bake': (x) => (x.has('--print') ? READ : change('イメージを作る')),
-    'git branch': (x) => (x.has('-d', '-D', '-m', '-M', '-c', '-C', '-u', '-f', '--unset-upstream', '--edit-description') ? change(x.has('-d', '-D') ? 'ブランチを消す' : x.has('-c', '-C') ? 'ブランチを写す' : 'ブランチを変える') : x.args.length && !x.has('-l', '-a', '-r', '--merged', '--no-merged', '--contains', '--no-contains', '--points-at', '--show-current') ? change('ブランチを作る') : READ),
+    'git branch': (x) => (x.has('-d', '-D', '-m', '-M', '-c', '-C', '-u', '-f', '--unset-upstream', '--edit-description') ? change(x.has('-d', '-D') ? 'ブランチを消す' : x.has('-c', '-C') ? 'ブランチをコピーする' : 'ブランチを変える') : x.args.length && !x.has('-l', '-a', '-r', '--merged', '--no-merged', '--contains', '--no-contains', '--points-at', '--show-current') ? change('ブランチを作る') : READ),
     'git tag': (x) => (x.has('-d') ? change('タグを消す') : x.has('-f', '-a', '-m', '-s', '-u', '-F') || (x.args.length && !x.has('-l', '-n', '-v', '--contains', '--no-contains', '--merged', '--no-merged', '--points-at')) ? change('タグを付ける') : READ),
     'git config': (x) => (x.has('--get', '--get-all', '--get-regexp', '--get-urlmatch', '-l') || /^(?:list|get)$/.test(x.args[0] || '') ? READ : x.has('--unset', '--unset-all', '--add', '--replace-all', '--rename-section', '--remove-section', '-e') || x.args.length > 1 || /^edit$/.test(x.args[0] || '') ? change('設定を変える') : READ),
     'git reflog': (x) => (/^(?:expire|delete)$/.test(x.args[0] || '') ? change('記録を消す') : READ),
@@ -726,7 +726,8 @@ return sedEffect(code);
     'git worktree add': () => change('作業する場所を作る'),
     'git worktree remove': () => change('作業する場所を消す'),
     'git worktree prune': (x) => (x.has('-n') ? READ : change()),
-    'git bisect': (x) => (/^(?:log|view|visualize|terms|help|)$/.test(x.args[0] || '') ? READ : change('調べるコミットに切り替える')),
+    ...Object.fromEntries('start good bad old new skip run replay next'.split(' ').map((s) => [`git bisect ${s}`, () => change('調べるコミットに切り替える')])),
+    'git bisect reset': () => change('元のブランチに切り替える'),
     'git archive': (x) => toFile(x.has('-o') && writes(x.val('-o'), x.raw('-o'))),
     'docker exec': (x) => (x.nested ? PASS : maybe('中で動かすコマンドがすることで決まる')),
     'docker container exec': (x) => (x.nested ? PASS : maybe('中で動かすコマンドがすることで決まる')),
@@ -796,6 +797,8 @@ return sedEffect(code);
       if (x.has('--archive')) return toFile(x.val('--archive') && writes(x.val('--archive'), x.raw('--archive')));
       return x.has('-o') ? toFile(writes(x.val('-o'), x.raw('-o'))) : change('ディレクトリ dump に書き込む');
     },
+    mongoexport: (x) => (x.val('-o') ? toFile(writes(x.val('-o'), x.raw('-o'))) : READ),
+    mongoimport: (x) => change('データベースにデータを入れる', x.has('--drop') && '同じ名前のコレクションを消す'),
     mongorestore: (x) => (x.has('--dryRun') ? READ : change('データベースにデータを入れる', x.has('--drop') && '同じ名前のコレクションを消す')),
     jmap: (x) => (x.has('-dump:') ? change('ヒープの中身を書き出したファイルを作る') : READ),
     jinfo: (x) => (x.raws('-flag').some((v) => /[=+-]/.test(v)) ? change('動いている Java の設定を変える') : READ),
@@ -1004,10 +1007,10 @@ return sedEffect(code);
     const spec = info.sub || info.spec;
     const past = !spec && explainHistory(info.nameWord.text);
     if (past) return past.print ? READ : maybe('前に打ったコマンドがすることで決まる');
-    if (!spec) return maybe(/^(?:[.~]{0,2}|\$\w+)\//.test(info.nameWord.text) ? `${C(info.nameWord.text)} の中身で決まる。スクリプトなら、「スクリプト」のタブに中身を貼ると、することが分かる` : `${C(info.nameWord.text)} はこのアプリの辞書にないので、判定できない。${C(`${info.nameWord.text} --help`)} や ${C(`man ${info.nameWord.text}`)} で確かめる必要がある`);
+    if (!spec) return maybe(/^(?:[.~]{0,2}|\$\w+)\//.test(info.nameWord.text) ? `${C(info.nameWord.text)} の中身で決まる。スクリプトなら、「スクリプト」のタブに中身を貼ると、することが分かる` : `${C(info.nameWord.text)} はこのツールの辞書にないので、判定できない。${C(`${info.nameWord.text} --help`)} や ${C(`man ${info.nameWord.text}`)} で確かめる必要がある`);
     const aws = awsVerb(info);
     if (aws) return aws;
-    if (info.unknownSub) return maybe(`${C(info.unknownSub.text)} はこのアプリの辞書にないので、判定できない。${C(`${info.nameWord.text} --help`)} などで確かめる必要がある`);
+    if (info.unknownSub) return maybe(`${C(info.unknownSub.text)} はこのツールの辞書にないので、判定できない。${C(`${info.nameWord.text} --help`)} などで確かめる必要がある`);
     // 使い方や版を表示するだけのとき
     if (info.items.some((i) => i.type === 'unknown' && /^--(?:help|version)$/.test(i.name))) return READ;
     // zsh だけでオプションの違うコマンドは、そちらの決め方を使う
