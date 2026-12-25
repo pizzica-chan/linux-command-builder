@@ -944,8 +944,22 @@ return sedEffect(code);
     const sig = String(x.signal || x.raw('-s') || x.raw('-n') || x.raw('--signal') || 'TERM').replace(/^SIG/i, '').toUpperCase();
     return /^(?:9|KILL)$/.test(sig) ? `${who}が、強制的に終わる` : /^(?:15|TERM|2|INT|3|QUIT)$/.test(sig) ? `${who}が終わる` : `${who}にシグナルを送る`;
   }
+  // 「仮想マシンの状態や設定を変える」のような、何をどう変えるかが分からない文
+  const VAGUE = /(?:を|か、)変える$|か、切り離す$|にマウントする$/;
   // 要約の文を作る途中か。文を作るのにも判定を使うので、行ったり来たりし続けないようにする
   let telling = false;
+  // 「ひとことで」の要約と同じ文。何が変わるかを言えないときは空
+  /** @param {any} cmd @returns {string} */
+  function plainOf(cmd) {
+    if (telling) return '';
+    telling = true;
+    try {
+      const said = root.CommandExplain.plainText(cmd.info, cmd.node, cmd.given);
+      return said.includes('（対象は ') ? '' : said;
+    } finally {
+      telling = false;
+    }
+  }
   /** @param {any} cmd @param {any} spec */
   function whatOf(cmd, spec) {
     const { info } = cmd;
@@ -957,15 +971,8 @@ return sedEffect(code);
       const said = own((spec.name === 'mv' && !x.has('-t') ? words.slice(0, -1) : words).join('、'), words[words.length - 1], x);
       if (said) return said;
     }
-    if (telling) return sumOf(spec);
-    // 「ひとことで」の要約と同じ文にする
-    telling = true;
-    try {
-      const said = root.CommandExplain.plainText(info, cmd.node, cmd.given);
-      if (said && !said.includes('（対象は ')) return said;
-    } finally {
-      telling = false;
-    }
+    const same = plainOf(cmd);
+    if (same) return same;
     const roles = info.operands.filter((/** @type {any} */ o) => !o.fixedRole && o.role && !/^(?:操作|命令)/.test(o.role.name)).map(code);
     return `${sumOf(spec)}${roles.length && roles.length < 4 ? `（対象は ${roles.join('、')}）` : ''}`;
   }
@@ -1033,6 +1040,10 @@ return sedEffect(code);
     let r = act ? fromDoes(act) : typeof rule === 'function' ? rule(helper(cmd)) : rule;
     if (r === undefined) r = maybe('このコマンドは、まだ判定できない');
     if (r && r.level === 'change' && !r.what.length) r = change(whatOf(cmd, spec));
+    else if (r && r.level === 'change' && r.what.length === 1 && !r.what[0].includes('\u0001') && VAGUE.test(r.what[0])) {
+      const said = plainOf(cmd);
+      if (said.includes('\u0001')) r = change(said);
+    }
     // 表示するだけのコマンドでも、結果や記録を書き込むファイルを指定するオプションがある
     if (r && r.level === 'read') {
       const out = info.opts.find((o) => o.opt.arg && o.value && !NOWHERE.test(o.value) && /\{v\} ?に書き(?:込む|足す)/.test((o.opt.desc || '').replace(/（[^）]*）/g, '')));
