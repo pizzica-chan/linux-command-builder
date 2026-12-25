@@ -278,6 +278,13 @@
   add('fgrep', { ...GREP, sum: 'その文字を含む行を探して表示する（grep -F と同じ。今は grep -F を使う）', man: 'grep' });
   add('zgrep', { ...GREP, sum: 'gzip で圧縮したファイルの中から、パターンに合う行を探して表示する', man: 'grep' });
 
+  // -e をいくつも書いたとき。{ と } を別の -e に分けて書いてあれば、つないで読む
+  const sedParts = (/** @type {any} */ x) => {
+    const list = x.opts('-e');
+    const each = list.map((/** @type {any} */ o) => x.sed(o.value));
+    const all = each.every(Boolean) || !x.sedText ? null : x.sedText(list.map((/** @type {any} */ o) => o.value));
+    return all || each.map((/** @type {string | null} */ t, /** @type {number} */ k) => t || `${x.code(list[k].text)} の編集をする`).join('。続けて、');
+  };
   add('sed', {
     cat: 'text',
     shortOptional: ['-i'],
@@ -299,7 +306,7 @@
     --follow-symlinks | -i のとき、シンボリックリンクの先を書き換える
     `,
     say: (x) => {
-      const prog = x.has('-e') ? x.opts('-e').map((o) => x.sed(o.value) || `${x.code(o.text)} の編集をする`).join('。続けて、') : x.has('-f') ? `${x.val('-f')} に書いた編集をする` : x.sed(x.word('編集の内容'));
+      const prog = x.has('-e') ? sedParts(x) : x.has('-f') ? `${x.val('-f')} に書いた編集をする` : x.sed(x.word('編集の内容'));
       const files = x.role('ファイル');
       const from = files.length ? x.join(files) : `${x.input}受け取ったもの`;
       // -n と p だけなら、選んだ行を表示するだけ

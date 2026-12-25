@@ -65,7 +65,7 @@ type ShellCommand =
   | (Span & InPipe & { type: 'for'; select: boolean; name: ShellWord | null; names?: ShellWord[]; words: ShellWord[] | null; body: ShellScript })
   | (Span & InPipe & { type: 'cfor'; expr: string; repeat?: ShellWord; body: ShellScript })
   | (Span & InPipe & { type: 'case'; word: ShellWord | null; items: (Span & { patterns: ShellWord[]; body: ShellScript; end_: string; mark?: string })[] })
-  | (Span & InPipe & { type: 'func'; name: ShellWord | null; names?: ShellWord[]; body: ShellCommand | null })
+  | (Span & InPipe & { type: 'func'; keyword?: boolean; name: ShellWord | null; names?: ShellWord[]; body: ShellCommand | null })
   | (Span & InPipe & { type: 'cond'; words: ShellWord[] })
   | (Span & InPipe & { type: 'arithcmd'; text: string });
 
@@ -275,6 +275,7 @@ interface Window {
     quals(text: string): string;
     globNotes(word: ShellWord): string[];
     option(name: string, on?: boolean): string;
+    HOOKS: Record<string, string>;
   };
   CommandAnalyze: {
     analyze(node: ShellSimple, funcs?: Map<string, number | null>): CommandInfo;

@@ -1106,7 +1106,6 @@
 "timedatectl timesync-status": " --adjust-system-clock --all --help --host= --machine= --monitor --no-ask-password --no-pager --property= --value --version -H= -M= -a -h -p= ",
 "timeout": " --foreground --help --kill-after= --preserve-status --signal= --verbose --version -k= -s= -v ",
 "tload": " --delay= --help --scale= --version -V -d= -h -s= ",
-"tmux": " -1 -2 -B -C -D -E= -F -H -I= -L= -M -N -O -R= -S= -T= -U= -V -X -a= -b -c= -d= -e -f= -l -m= -n -r= -s -u -v -w= -x= -y= ",
 "top": " --accum-time-toggle --batch --cmdline-toggle --delay= --filter-any-user --filter-only-euser --help --idle-toggle --iterations= --list-fields --pid --scale-summary-mem --scale-task-mem --secure-mode --single-cpu-toggle --sort-override= --threads-show --version --width? -1 -E -H -O -S -U -V -b -c -d= -e -h -i -n= -o= -p -s -u -w ",
 "touch": " --date= --help --no-create --no-dereference --reference= --time= --version -a -c -d= -f -h -m -r= -t= ",
 "tput": " -S -T= -V -x ",

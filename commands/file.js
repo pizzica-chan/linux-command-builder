@@ -877,7 +877,7 @@
   // always は、いつも展開するもの。keeps は、--rm を付けないと元のファイルが残るもの
   const zipSay = (/** @type {string} */ ext, /** @type {string} */ tool, always = false, keeps = false) => (/** @type {any} */ x) => {
     const keep = x.has('-k') || keeps && !x.has('--rm') ? '（元のファイルは残す）' : '（元のファイルは残らない）';
-    const what = x.join(x.args) || (x.stdin ? '前のコマンドの出力' : '標準入力');
+    const what = x.join(x.args) || (x.passed ? '受け取った名前のファイル' : x.stdin ? '前のコマンドの出力' : '標準入力');
     if (x.has('--info-memory')) return '使えるメモリの上限などを表示する';
     if (x.has('--train')) return `${what} から、圧縮に使う辞書を作って、${x.val('-o') || x.code('dictionary')} に書き込む`;
     if (x.has('-b')) return `ファイルは作らずに、${what} を圧縮して、速さと、どれだけ小さくなるかを測る`;
@@ -885,7 +885,7 @@
     if (x.has('-t')) return `${what} が壊れていないか調べる`;
     const un = always || x.has('-d');
     if (x.has('-o') && x.raw('-o') !== '-') return `${what} を${x.has('--patch-from') ? `、${x.val('--patch-from')} との違いだけにして、` : ' '}${tool} で${un ? '展開' : '圧縮'}して、${x.val('-o')} に書き込む${x.has('--rm') ? '（終わったら、元のファイルを消す）' : ''}`;
-    if (x.raw('-o') === '-' || x.has('-c') || !x.args.length) return `${what} を ${tool} で${un ? '展開' : '圧縮'}して、標準出力に出す`;
+    if (x.raw('-o') === '-' || x.has('-c') || !x.args.length && !x.passed) return `${what} を ${tool} で${un ? '展開' : '圧縮'}して、標準出力に出す`;
     return un ? `${what} を展開して、元のファイルに戻す${x.has('-k') || keeps && !x.has('--rm') ? '（圧縮したファイルも残す）' : '（圧縮したファイルは残らない）'}` : `${what} を ${tool} で圧縮して、名前の最後に ${ext} を付けたファイルにする${keep}`;
   };
   root.CommandDict.zipSay = zipSay;

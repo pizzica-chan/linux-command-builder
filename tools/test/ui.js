@@ -217,6 +217,11 @@ a.type("echo 'abc");
 ok('書きかけの誤り', !a.$('error').hidden && a.$('error').classList.contains('soft'));
 a.type('ls | | wc');
 ok('誤り', !a.$('error').hidden && !a.$('error').classList.contains('soft'));
+a.type('{ ls }');
+ok('} の前の ; がないことを知らせる', /の前には、; か改行が要ります/.test(a.$('error').textContent));
+// xargs の中のコマンドは、受け取った値も引数にして判定する
+a.type('ls | xargs gzip');
+ok('xargs の中で書き換えるものは、変更あり', a.$('effect-badge').textContent === '変更あり' && /受け取った名前のファイルを gzip で圧縮/.test(a.$('summary').textContent));
 // zsh の書き方として読んだときだけ、そのことを出す
 a.type('echo ${(U)x}');
 ok('zsh として読んだことを出す', !a.$('zsh-note').hidden && /すべて大文字/.test(a.$('summary').textContent) && a.$('error').hidden);

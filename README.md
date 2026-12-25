@@ -123,7 +123,7 @@ Linux のコマンドを画面で組み立て、内容を日本語で説明す�
 | `node tools/test/parse-zsh.js` | zsh として読んだときの誤りの判定が、本物の zsh と同じか。bash と zsh を見分けられるか（zsh がなければ、書いてある判定と比べる） |
 | `node tools/test/builder.js` | 「組み立てる」の欄の書き換えと、引用符の付け方（bash が要る） |
 | `node tools/test/effect.js` | 辞書のすべてのコマンドに、参照のみか変更ありかの判定があるか。例の判定が合っているか |
-| `node tools/test/cases.js` | 要約の文、判定、注意の文が、読んで確かめた正解（`cases.tsv`）と同じか |
+| `node tools/test/cases.js` | 要約の文、判定、注意の文、中で動くコマンドの文が、読んで確かめた正解（`cases.tsv`）と同じか |
 | `node tools/test/texts.js` | 辞書のすべてのオプションで、説明の文が崩れないか |
 | `node tools/test/subst.js` | `$(コマンド)` と `` `コマンド` `` の中の説明と、位置 |
 | `node tools/test/complete.js` | Tab キーでの補完。出した候補が、辞書のすべてのコマンドで、そのオプションとして読めるか |

@@ -357,7 +357,7 @@
     dhclient: () => change('IP アドレスの割り当てを変える'),
     stty: (x) => (!x.args.length || (x.args.length === 1 && x.args[0] === 'size') ? READ : SHELL),
     script: (x) => change(`${x.args.length ? x.arg(0) : 'ファイル typescript'} に画面の記録を${x.has('-a') ? '書き足す' : '書き込む'}`),
-    screen: (x) => (x.has('-ls') ? READ : maybe('開いた画面でする操作で決まる。開くだけなら、何も変わらない')),
+    screen: (x) => (x.has('-ls', '-v') ? READ : x.has('-wipe') ? change('もう動いていない画面の記録を消す') : x.nested ? PASS : x.has('-X') ? (x.args[0] === 'quit' ? change('中で動いているコマンドも終わる') : maybe('送った命令で決まる')) : maybe('開いた画面でする操作で決まる。開くだけなら、何も変わらない')),
     gpg: (x) => {
       if (x.has('-o')) return toFile(writes(x.val('-o'), x.raw('-o')));
       if (x.has('--import', '--gen-key', '--generate-key', '--full-gen-key', '--quick-generate-key', '--recv-keys', '--fetch-keys')) return change('鍵を保存する');
@@ -841,7 +841,7 @@ return sedEffect(code);
     command: (x) => (x.nested && !x.has('-v', '-V') ? PASS : READ),
     history: (x) => (x.has('-a', '-w') ? change('履歴のファイルに書き込む') : x.has('-c', '-d', '-r') ? SHELL : READ),
     date: (x) => (x.has('-s') || (x.args.length && !/^\+/.test(x.args[0])) ? change('マシンの日時を変える') : READ),
-    tmux: (x) => (/^(?:ls|list-)/.test(x.args[0] || '') ? READ : maybe('開いた画面でする操作で決まる。開くだけなら、何も変わらない')),
+    tmux: (x) => (x.has('-V') ? READ : maybe('開いた画面でする操作で決まる。開くだけなら、何も変わらない')),
     vi: () => maybe('保存すると、ファイルが変わる'),
   };
   // docker-compose は、docker compose と同じ
@@ -865,6 +865,8 @@ return sedEffect(code);
 
   const ORDER = { read: 0, shell: 1, maybe: 2, change: 3 };
 
+  // xargs から渡される引数の呼び方
+  const HOLE = '受け取ったもの';
   // ヒアドキュメント
   const docIn = (node) => node.redirs.find((x) => /^<<-?$/.test(x.op) && x.body);
 
@@ -873,7 +875,7 @@ return sedEffect(code);
     const { info, node } = cmd;
     const find = (keys) => info.opts.filter((o) => keys.includes(o.key) || keys.some((k) => o.opt.names.includes(k)));
     const own = info.operands.filter((o) => !o.fixedRole);
-    const code = (w) => C(w.value === undefined ? '' : w.text);
+    const code = (w) => (w.hole ? HOLE : C(w.value === undefined ? '' : w.text));
     const pick = (keys) => [...find(keys).map((o) => o.valueWord).filter(Boolean), ...own.filter((o) => o.role && keys.includes(o.role.name)).map((o) => o.word)];
     const last = (key) => { const l = find([key]).filter((o) => o.value !== null); return l[l.length - 1]; };
     return {
@@ -895,7 +897,7 @@ return sedEffect(code);
       off: info.items.some((i) => i.type === 'plusoff' && !/^今の設定を/.test(i.text)),
       // -- を書いたか
       dash: info.afterDash !== null,
-      nested: info.nested.length > 0,
+      nested: info.nested.some((/** @type {any} */ n) => !(n.info && n.info.follows)),
       signal: info.signal,
       piped: Boolean(cmd.prev),
       // うしろのコマンドにパイプで渡しているか
@@ -942,14 +944,15 @@ return sedEffect(code);
   /** @param {any} cmd @param {any} spec */
   function whatOf(cmd, spec) {
     const { info } = cmd;
-    const words = info.operands.filter((/** @type {any} */ o) => !o.fixedRole).map((/** @type {any} */ o) => C(o.word.text));
+    const code = (/** @type {any} */ o) => (o.word.hole ? HOLE : C(o.word.text));
+    const words = info.operands.filter((/** @type {any} */ o) => !o.fixedRole).map(code);
     const x = helper(cmd);
     const own = spec === info.spec && Object.prototype.hasOwnProperty.call(WHAT, spec.name) && WHAT[spec.name];
     if (own && words.length) {
       const said = own((spec.name === 'mv' && !x.has('-t') ? words.slice(0, -1) : words).join('、'), words[words.length - 1], x);
       if (said) return said;
     }
-    const roles = info.operands.filter((/** @type {any} */ o) => !o.fixedRole && o.role && !/^(?:操作|命令)/.test(o.role.name)).map((/** @type {any} */ o) => C(o.word.text));
+    const roles = info.operands.filter((/** @type {any} */ o) => !o.fixedRole && o.role && !/^(?:操作|命令)/.test(o.role.name)).map(code);
     return `${sumOf(spec)}${roles.length && roles.length < 4 ? `（対象は ${roles.join('、')}）` : ''}`;
   }
 
@@ -989,6 +992,10 @@ return sedEffect(code);
   /** @param {FoundCommand} cmd @returns {EffectResult | null} */
   function of(cmd) {
     const { info } = cmd;
+    if (info.given) {
+      const r = of({ ...cmd, info: info.given, node: info.given.node });
+      return r && r.what ? { ...r, what: r.what.map((t) => t.split(C('{}')).join(HOLE).replace(/ ?受け取ったもの ?/g, HOLE).replace(/([ァ-ヶー]+)受け取ったもの/g, '受け取った$1')) } : r;
+    }
     if (!info.nameWord || info.func) return info.nested.length ? PASS : null;
     // 登録したエイリアスは、置き換えた中身のコマンドで決まる
     if (info.alias) return PASS;

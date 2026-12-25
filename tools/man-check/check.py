@@ -123,6 +123,9 @@ def main():
     names = {}
     missing = wrong = checked = 0
     for spec in json.loads(dump):
+        # tmux は、すべての操作のオプションを 1 つのマニュアルに文で書いてあるので、分けられない。辞書は tmux list-commands の出力と合わせてある
+        if spec['path'].split()[0] == 'tmux':
+            continue
         if spec['man'] == ['bash'] and spec['path'] != 'bash':
             # シェルの組み込みコマンドは bash の help で調べる
             texts = [subprocess.run(['bash', '-c', 'help -m "$1"', 'bash', spec['path'].split()[0]], capture_output=True, text=True).stdout]

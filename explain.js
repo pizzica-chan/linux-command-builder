@@ -276,6 +276,15 @@
   const repeatText = (node) => `${node.repeat ? (/^\d+$/.test(node.repeat.text) ? ` ${node.repeat.text}` : ` ${C(node.repeat.text)}`) : ''} 回、繰り返す`;
   /** @param {any} node */
   const funcNames = (node) => (node.names ? join(node.names.map((/** @type {ShellWord} */ w) => C(w.text))) : node.name ? C(node.name.text) : '');
+  // zsh の precmd のように、決まった時に自動で動く関数なら、いつ動くか
+  /** @param {any} node */
+  function hookText(node) {
+    const name = node.name ? node.name.value : '';
+    const H = root.ZshText.HOOKS;
+    if (root.ShellParse.isZsh() && Object.prototype.hasOwnProperty.call(H, name)) return `${H[name]}に、自動で`;
+    const sig = root.ShellParse.isZsh() && /^TRAP([A-Z]+\d?)$/.exec(name);
+    return sig ? `シグナル ${C(sig[1])} が届いたときに、自動で` : '名前を打つと、';
+  }
   // case の枝を ;; ではなく ;& や ;;& で終えたときに、そのあとでどうなるか
   /** @param {{ end_: string, mark?: string }} x */
   const fallText = ({ end_: end, mark }) => (end === ';&' ? `（終わったら、次の枝の中身も続けて実行する。${C(';&')}）` : end === ';;&' ? `（終わったら、あとのパターンも続けて調べる。${C(mark || ';;&')}）` : '');
@@ -648,11 +657,24 @@
     const w = node.redirs.find((/** @type {ShellRedir} */ r) => r.op === '<<<' && r.target).target;
     return w.dynamic ? `${saidValue(w) || `${C(w.text)} の値`}` : `文字列 ${C(w.text)} `;
   }
+  // 「コンテナ 受け取った値 を消す」のような並びを「受け取った名前のコンテナを消す」にする
+  /** @param {string} t */
+  function givenText(t) {
+    return t.split(` ${C('{}')} `).join('受け取った値').split(C('{}')).join('受け取った値')
+      .replace(/([ァ-ヶー]+|[A-Z][a-z]+|(?:環境)?変数|関数|配列|設定|別名) ?受け取った(?:値|名前の(?:もの|ファイル))/g, (_, noun) => `受け取った${noun === 'プロセス' ? '番号' : /^(?:コンテナ|イメージ)$/.test(noun) ? '番号か名前' : '名前'}の${/[a-z]/.test(noun) ? ` ${noun} ` : noun}`)
+      .replace(/(文字|名前|数|相手) ?受け取った値/g, '受け取った$1').replace(/(\u0002) ?受け取った値 ?と(表示|出力)する/, '$1 と受け取った値を$2する');
+  }
+  // xargs から渡される引数の呼び方
+  /** @param {CommandInfo} info @param {any} o */
+  function holeText(info, o) {
+    if (!o.role || o.role.kind !== 'path') return '受け取った値';
+    return `受け取った名前の${/ディレクトリ/.test(o.role.name) ? 'ディレクトリ' : /^(?:rm|cp|mv|ln|ls|ll|du|stat|chmod|chown|chgrp|rsync|scp|tar)$/.test(info.name) ? 'もの' : 'ファイル'}`;
+  }
   // 要約の文を作る関数（辞書の say）に渡すもの
   function sayHelper(info, node, env) {
     const find = (keys) => info.opts.filter((o) => keys.includes(o.key) || keys.includes(o.name) || keys.some((k) => o.opt.names.includes(k)));
     // cat - のように、- を標準入力と読むコマンド
-    const word = (o) => (o.word.value === '-' && o.role && o.role.kind === 'path' && !/書く/.test(o.role.name) && STDIN_DASH.has(info.name) ? (env.piped ? '受け取ったもの' : '標準入力') : o.word.value === '{}' && env.hole ? env.hole : meant(o.word));
+    const word = (o) => (o.word.hole ? holeText(info, o) : o.word.value === '-' && o.role && o.role.kind === 'path' && !/書く/.test(o.role.name) && STDIN_DASH.has(info.name) ? (env.piped ? '受け取ったもの' : '標準入力') : o.word.value === '{}' && env.hole ? env.hole : meant(o.word));
     const stdinFile = node.redirs.find((r) => r.op === '<' && r.target);
     const own = info.operands.filter((o) => !o.fixedRole);
     return {
@@ -691,6 +713,8 @@
       mode: (v) => (v ? V.octalMode(v) || V.symbolicMode(v) : ''),
       words: (l) => C(l.map(V.uncode).join(' ')),
       sed: (w) => (w ? readWith(w, V.explainSed) : null),
+      // いくつかの -e をつないだもの。変数などが入っていれば読まない
+      sedText: (/** @type {ShellWord[]} */ list) => (list.some((w) => w.dynamic) ? null : V.explainSed(list.map((w) => w.value).join('\n'))),
       value: (w, off) => valueText(w, off),
       awk: (w) => (w ? readWith(w, V.explainAwk) : null),
       stdin: Boolean(env.piped || stdinFile || node.redirs.some((r) => /^<</.test(r.op))),
@@ -711,7 +735,7 @@
       here: node.redirs.filter((r) => r.op === '<<<' && r.target).map((r) => C(r.target.text))[0] || '',
       // 入力がファイルなら、その名前
       from: stdinFile && !env.passed && !/^<\(/.test(stdinFile.target.text) ? C(stdinFile.target.text) : '',
-      nested: info.nested.length > 0,
+      nested: info.nested.some((/** @type {any} */ n) => !(n.info && n.info.follows)),
       sub: info.sub,
       num: info.num,
       // 値の説明（辞書の値の種類ごと）。変数を含むときは空
@@ -794,6 +818,14 @@
   // 変数の代入の文。a[1]=x のような配列の 1 つの要素と、a=(x y) のような配列にも合わせる
   /** @param {ShellWord} a */
   function assignText(a) {
+    const t = assignOnly(a);
+    // プロンプトの見た目を決める変数なら、画面にどう出るかも書く
+    if (!/^(?:PS1|PROMPT|RPROMPT)$/.test(a.assign.name) || a.assign.append) return t;
+    const shows = V.promptText(a.text.slice(a.assign.valueStart - a.start), root.ShellParse.isZsh() || /PROMPT$/.test(a.assign.name));
+    return shows ? `${t}（${a.assign.name === 'RPROMPT' ? '行の右端' : 'コマンドを打つ行の頭'}に ${C(shows)} のように出る）` : t;
+  }
+  /** @param {ShellWord} a */
+  function assignOnly(a) {
     const off = a.assign.valueStart - a.start;
     const at = /^[A-Za-z_]\w*\[([^\]]*)\]/.exec(a.text);
     const array = !at && a.parts.some((p) => p.type === 'array');
@@ -843,6 +875,8 @@
   // 要約の文に、オプションで変わることを書き足す。辞書の also に並べたもの（say のないコマンドと、say が文を作らなかったときは、よく使うもの）だけ
   /** @param {CommandInfo} info @param {ShellSimple} node @param {any} env */
   function sentence(info, node, env) {
+    // xargs の中のコマンドは、受け取った値も引数にして読んだほうで説明する
+    if (info.given && env.passed) return givenText(sentence(info.given, info.given.node, { ...env, passed: false }));
     const text = mainText(info, node, env);
     const use = info.sub || info.spec;
     if (!use || info.unknownSub || !info.nameWord || use.style === 'find' || /の(?:使い方|版)を表示する$/.test(text)) return text;
@@ -872,6 +906,9 @@
     const level = sum.includes('。または、') ? root.CommandEffect.of({ info, node, prev: null }) : null;
     return level ? root.CommandEffect.side(sum, level.level) : sum;
   }
+  // 引数の 1 つ 1 つを説明する関数（辞書の each）
+  /** @param {CommandInfo} info */
+  const eachOf = (info) => (info.sub && info.sub.each) || (info.spec && info.spec.each);
   // 付けると、コマンドのすること自体が変わるオプション（辞書の modes）
   /** @param {CommandInfo} info */
   function modeOpts(info) {
@@ -1118,7 +1155,7 @@
           let note = '';
           let text = role ? role.name : '引数';
           if (it.reason) text = '引数';
-          else if (info.spec && info.spec.each && !it.word.dynamic) text = info.spec.each(it.word.value, C, info.operands.findIndex((/** @type {any} */ o) => o.word === it.word), info.operands.map((/** @type {any} */ o) => o.word.value)) || text;
+          else if (eachOf(info) && !it.word.dynamic) text = eachOf(info)(it.word.value, C, info.operands.findIndex((/** @type {any} */ o) => o.word === it.word), info.operands.map((/** @type {any} */ o) => o.word.value)) || text;
           if (it.note) text = it.note;
           // cp a{,.bak} のように、1 つの語が 2 つの引数になるもの
           const two = /^(?:cp|mv|ln)$/.test(info.name) && info.operands.length === 1 ? bracePair(it.word) : null;
@@ -1257,6 +1294,11 @@
     if (/^[ef]?grep$|^rg$/.test(i.name)) return has('-c') ? '行の数' : has('-l', '-L') ? '合ったファイルの一覧' : has('-o') ? '合った部分' : '選んだ行';
     if (/^(?:tar|gzip|bzip2|xz|zstd)$/.test(i.name)) return has('-d', '-x') ? '元に戻したデータ' : has('-t', '-l') ? '中の一覧' : OUTPUT[i.name];
     if (i.name === 'git' && i.sub) return { log: 'コミットの履歴', diff: '差分', status: '変更の一覧', branch: 'ブランチの一覧', 'ls-files': 'ファイルの一覧', show: 'コミットの内容' }[i.sub.name] || '前のコマンドの出力';
+    if (i.name === 'lsof' && has('-t')) return 'プロセスの番号';
+    if (i.sub && /^(?:docker|podman)$/.test(i.name) && has('-q') && /^(?:ps|images|ls)$/.test(i.sub.name)) {
+      const kind = i.sub.name === 'images' ? 'image' : i.path.map((p) => p.name).find((n) => /^(?:image|volume|network)$/.test(n || '')) || '';
+      return { image: 'イメージの番号', volume: 'ボリュームの名前', network: 'ネットワークの番号' }[kind] || 'コンテナの番号';
+    }
     if (i.sub && /^(?:docker|podman|kubectl)$/.test(i.name)) return i.sub.name === 'logs' ? 'ログ' : /^(?:ps|images|get|ls)$/.test(i.sub.name) ? '一覧' : '前のコマンドの出力';
     return OUTPUT[i.name] || '前のコマンドの出力';
   }
@@ -1361,7 +1403,7 @@
       case 'for': return step(ctx, node, add(forText(node).replace('繰り返す', '次を繰り返す')), inside(node.words || [], scriptSteps(ctx, node.body), '繰り返すこと'));
       case 'cfor': return node.repeat ? step(ctx, node, add(repeatText(node).replace('繰り返す', '次を繰り返す')), inside([node.repeat], scriptSteps(ctx, node.body), '繰り返すこと')) : step(ctx, node, add(`${C(node.expr.trim())} の計算に従って、次を繰り返す`), scriptSteps(ctx, node.body));
       case 'case': return step(ctx, node, add(`${node.word ? saidValue(node.word) || C(node.word.text) : '値'} によって、することを分ける`), inside(node.word ? [node.word] : [], node.items.map((x) => step(ctx, x, `${x.patterns.map((w) => C(w.text)).join(' か ')} に合うとき${x.patterns.some((w) => w.text === '*') ? '（ほかのすべて）' : ''}${fallText(x)}`, scriptSteps(ctx, x.body))), ''));
-      case 'func': return step(ctx, node, `関数 ${funcNames(node)} を作る（名前を打つと、次が動く）${node.body && node.body.redirs && node.body.redirs.length ? `。動かしたときに、${redirSummary(node.body).join('。')}` : ''}`, node.body ? (node.body.type === 'group' || node.body.type === 'subshell' ? scriptSteps(ctx, node.body.body) : [nodeStep(ctx, node.body, {})]) : []);
+      case 'func': return step(ctx, node, `関数 ${funcNames(node)} を作る（${hookText(node)}次が動く）${node.body && node.body.redirs && node.body.redirs.length ? `。動かしたときに、${redirSummary(node.body).join('。')}` : ''}`, node.body ? (node.body.type === 'group' || node.body.type === 'subshell' ? scriptSteps(ctx, node.body.body) : [nodeStep(ctx, node.body, {})]) : []);
       case 'cond': { const t = testText(node.words, true); return step(ctx, node, add(t ? `${t}かを調べる`.replace('であるかを', 'かを') : '条件が成り立つかを調べる'), inside(node.words, [])); }
       case 'arithcmd': return step(ctx, node, add(calcText(node.text.trim()) || `${C(node.text.trim())} を計算する`));
       default: return step(ctx, node, '');
@@ -1447,7 +1489,11 @@
     for (const n of info.nested) {
       // docker run イメージ のあとは、イメージの決めたプログラムに渡す引数のこともある
       if (n.type === 'command' && info.sub && info.sub.name === 'run' && /^(?:docker|podman)$/.test(info.name) && !n.info.spec && !n.info.func && !n.info.nameWord.dynamic && !n.info.nameWord.text.includes('/')) s.kids.push(step(ctx, n.node, `コンテナに ${C(n.node.words.map((w) => w.text).join(' '))} を渡す（コンテナの中のコマンドか、イメージが決めているプログラムの引数）`));
-      else if (n.type === 'command') s.kids.push(nodeStep(ctx, n.node, info.name === 'xargs' ? { passed: true, hole: '受け取った値' } : { piped: env.piped, hole: info.name === 'find' ? '見つけたもの' : env.hole, passed: env.passed && !info.spec.style === true }));
+      else if (n.type === 'command' && n.info.follows) {
+        const next = nodeStep(ctx, n.node, {});
+        next.text = `続けて、${next.text}`;
+        s.kids.push(next, ...next.kids.splice(0).filter((/** @type {Step} */ k) => k.text));
+      } else if (n.type === 'command') s.kids.push(nodeStep(ctx, n.node, info.name === 'xargs' ? { passed: true, hole: '受け取った値' } : { piped: env.piped, hole: info.name === 'find' ? '見つけたもの' : env.hole, passed: env.passed }));
       else s.kids.push(...scriptSteps(n.detached ? { ...ctx, detached: true, source: n.source } : ctx, n.ast));
     }
     // 図では短く書く
@@ -1508,6 +1554,8 @@
     const out = [];
     // /etc/crontab のはじめのコメントにある、「dow user command」の見出し
     const head = /^\s*#.*\buser(?:-name)?\s+command/im.test(src);
+    // SHELL=/bin/zsh と書いてあれば、コマンドは zsh で動く
+    const zsh = /^\s*SHELL\s*=\s*\S*\bzsh\s*$/m.test(src);
     let at = 0;
     for (const line of src.split('\n')) {
       const cron = root.CronText.parseLine(line);
@@ -1519,7 +1567,7 @@
         cron.cmdStart += /^\S+\s+/.exec(line.slice(cron.cmdStart))[0].length;
       }
       if (cron) cron.text = line.trim();
-      if (cron) { if (cron.cmdStart < line.length) Object.assign(item, parse(line.slice(cron.cmdStart), at + cron.cmdStart, false)); } else if (line.trim()) {
+      if (cron) { if (cron.cmdStart < line.length) Object.assign(item, parse(line.slice(cron.cmdStart), at + cron.cmdStart, zsh)); } else if (line.trim()) {
         // cron の表の中に書けるのはほかにコメントと変数だけ
         const set = /^\s*([A-Za-z_]\w*)\s*=\s*(.*?)\s*$/.exec(line);
         if (!set && !/^\s*#/.test(line) && !all) return null;
@@ -1558,7 +1606,7 @@
     const table = options.cron ? crontabLines(src, true) : null;
     const top = table ? null : parse(src, 0, options.zsh === undefined ? null : options.zsh);
     // 中の文字列や $( ) も、同じシェルの書き方として読む
-    const zsh = Boolean(top && top.zsh);
+    const zsh = Boolean(top ? top.zsh : table && table.some((x) => x.set && x.set.name === 'SHELL' && /\bzsh$/.test(x.set.value)));
     return root.ShellParse.within(zsh, () => {
       const now = explainTree(src, options, table, top, zsh);
       const tell = /** @type {any} */ ({});

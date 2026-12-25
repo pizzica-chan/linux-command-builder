@@ -236,5 +236,9 @@
     return (own ? on : !on) ? OPTIONS[base] : OPTIONS[base].replace(/(（[^）]*）)?$/, 'のをやめる');
   }
 
-  root.ZshText = { VARS, param, quals, globNotes, option, OPTIONS };
+  // 決まった時に自動で動く関数の名前
+  /** @type {Record<string, string>} */
+  const HOOKS = { chpwd: 'ディレクトリを移ったとき', precmd: 'プロンプトを出す前', preexec: 'コマンドを実行する前', periodic: '決めた時間ごと', zshaddhistory: '履歴に残す前', zshexit: 'シェルが終わるとき' };
+
+  root.ZshText = { VARS, HOOKS, param, quals, globNotes, option, OPTIONS };
 })(typeof window !== 'undefined' ? window : globalThis);

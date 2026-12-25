@@ -412,11 +412,25 @@
       }
     }
 
+    // sh で動かすのに、bash だけの書き方を使っているもの
+    if (/^#!\s*(?:\S*\/env\s+)?(?:\S*\/)?(?:sh|dash)\b/.test(src) && !/\bBASH(?:_VERSION|_SOURCE)?\b/.test(src)) {
+      bashOnly(asts, commands, src).forEach((x, k) => add('pitfall', x, k ? `${x.what}も bash の書き方です。sh では${x.then}` : `${x.what}は bash の書き方です。1 行目が sh なので、Debian や Ubuntu などでは${x.then}。1 行目を ${C('#!/bin/bash')} に変えると動きます`));
+    }
+
     // crontab の % は改行になる
     if (cron) {
+      // SHELL を書いていなければ、cron はコマンドを sh で動かす
+      let sh = true;
+      let first = true;
+      for (const x of cron) {
+        if (x.set && x.set.name === 'SHELL') sh = /(?:^|\/)(?:sh|dash)$/.test(x.set.value);
+        if (!sh || !x.ast) continue;
+        for (const b of bashOnly([x.ast], commands, src)) { add('pitfall', b, first ? `${b.what}は bash の書き方です。cron はふつう sh で動かすので、Debian や Ubuntu などでは${b.then}。上の行に ${C('SHELL=/bin/bash')} と書くと動きます` : `${b.what}も bash の書き方です。sh では${b.then}`); first = false; }
+      }
       for (const x of cron) {
         if (!x.cron) continue;
         const end = src.indexOf('\n', x.start) < 0 ? src.length : src.indexOf('\n', x.start);
+        for (const [k, why] of cronTraps(x.cron)) add('pitfall', { start: x.start + x.cron.spans[k].start, end: x.start + x.cron.spans[k].end }, why);
         const m = /(?:^|[^\\])%/.exec(src.slice(x.start + x.cron.cmdStart, end));
         if (m) { const p = x.start + x.cron.cmdStart + m.index + m[0].length - 1; add('pitfall', { start: p, end: p + 1 }, `cron の行では ${C('%')} が改行に変わります。${C('\\%')} と書いてください`); }
       }
@@ -428,6 +442,89 @@
 
     const order = { danger: 0, caution: 1, pitfall: 2 };
     return out.sort((a, b) => order[a.level] - order[b.level]);
+  }
+
+  // 時刻の書き方は正しいのに、思ったとおりに動かないことの多いもの。[何番目の欄か, 理由]
+  /** @param {any} c @returns {[number, string][]} */
+  function cronTraps(c) {
+    if (!c.fields) return [];
+    /** @type {[number, string][]} */
+    const out = [];
+    const [min, hour, dom, mon, dow] = c.fields;
+    [[min, 60, '分', '毎時'], [hour, 24, '時', '毎日']].forEach(([f, size, unit, every], k) => {
+      const m = /^\*\/(\d+)$/.exec(f.text);
+      if (!m || size % Number(m[1]) === 0) return;
+      const last = f.values[f.values.length - 1];
+      const span = k ? '時間' : '分';
+      out.push([k, last ? `${every} 0 ${unit}から数え直すので、${last} ${unit}の次は 0 ${unit}になり、そこだけ間隔が ${size - last} ${span}になります` : `${m[1]} ${span}ごとにはなりません。${every} 0 ${unit}から数え直すので、${every} 0 ${unit}に動きます`]);
+    });
+    if (min.any && !hour.any) out.push([0, `分が ${C('*')} なので、その時刻の間、1 分ごとに動き続けます。1 回だけ動かすなら、分を ${C('0')} のように書いてください`]);
+    const most = Math.max(...mon.values.map((/** @type {number} */ v) => (v === 2 ? 29 : [4, 6, 9, 11].includes(v) ? 30 : 31)));
+    if (dow.any && dom.values[0] > most) out.push([2, `${mon.values.map((/** @type {number} */ v) => `${v} 月`).join('と')}に ${dom.values[0]} 日はないので、1 度も動きません`]);
+    return out;
+  }
+
+  // Debian や Ubuntu の sh（dash）では動かない、bash だけの書き方。種類ごとに、はじめの 1 か所だけを返す
+  /** @param {any[]} asts @param {FoundCommand[]} commands @param {string} src @returns {{ start: number, end: number, what: string, then: string }[]} */
+  function bashOnly(asts, commands, src) {
+    /** @type {Map<string, any>} */
+    const found = new Map();
+    const hit = (/** @type {any} */ at, /** @type {string} */ what, /** @type {string} */ then) => { if (!found.has(what)) found.set(what, { start: at.start, end: at.end, what, then }); };
+    const SYNTAX = '、書き方の誤りになって止まります';
+    const MISSING = '、コマンドが見つからないというエラーになります';
+    const infos = new Map(commands.map((c) => [c.node, c.info]));
+    const part = (/** @type {any} */ p) => {
+      const rest = p.rest || '';
+      if (p.type === 'procsub') hit(p, `${C('<( )')} `, SYNTAX);
+      else if (p.type === 'array') hit(p, '配列', SYNTAX);
+      else if (p.type === 'single' && p.ansi) hit(p, `${C("$'…'")} `, '、$ が文字として残ります');
+      else if (p.type === 'param' && p.braces) {
+        const kind = p.index ? '配列の要素' : p.prefix === '!' ? `${C('!')} ` : /^\//.test(rest) ? '置き換え' : /^:(?![-=?+])/.test(rest) ? '切り出し' : /^[\^,@]/.test(rest) ? `${C(rest[0])} ` : '';
+        if (kind) hit(p, `${C('${ }')} の中の${kind}`, '、エラーになって止まります');
+      }
+      if (p.type === 'double') p.parts.forEach(part);
+      if (p.type === 'array') for (const w of p.words || []) w.parts.forEach(part);
+      if (p.body) go(p.body);
+    };
+    const word = (/** @type {any} */ w) => {
+      if (!w) return;
+      if (w.brace && !w.assign) hit(w, `${C('{1..3}')} や ${C('{a,b}')} の形`, '、広がらずに、書いた文字のまま渡されます');
+      (w.parts || []).forEach(part);
+    };
+    const go = (/** @type {any} */ n) => {
+      if (!n || typeof n !== 'object') return;
+      if (Array.isArray(n)) { n.forEach(go); return; }
+      if (n.type === 'cond') hit(n, `${C('[[ ]]')} `, MISSING);
+      else if (n.type === 'arithcmd') hit(n, `${C('(( ))')} `, '、計算にならず、中の文字がコマンドとして読まれます');
+      else if (n.type === 'cfor') hit(n, `${C('for (( ))')} `, SYNTAX);
+      else if (n.type === 'for' && n.select) hit(n, `${C('select')} `, SYNTAX);
+      else if (n.type === 'func' && n.keyword) hit(n, `${C('function')} `, SYNTAX);
+      for (const w of [...(n.words || []), ...(n.assigns || []), ...(n.patterns || []), n.type === 'case' ? n.word : null]) word(w);
+      for (const a of n.assigns || []) if (a.assign.append) hit(a, `${C('+=')} `, MISSING);
+      for (const r of n.redirs || []) {
+        word(r.target);
+        if (r.op === '<<<') hit(r, `${C('<<<')} `, SYNTAX);
+        else if (/^&>/.test(r.op)) hit(r, `${C(r.op)} `, '、裏で動かす & と、空のファイルを作る > として読まれます');
+      }
+      for (const m of n.pipes || []) if (m.text === '|&') hit(m, `${C('|&')} `, SYNTAX);
+      const info = n.type === 'simple' ? infos.get(n) : null;
+      // /bin/echo は、シェルが何でも同じ動き。type shopt && shopt … のように、あるかを確かめてから使うものも除く
+      if (info && !info.func && info.nameWord && !info.nameWord.text.includes('/') && !(/^\w+$/.test(info.name || '') && new RegExp(`(?:type|command -v|hash) ${info.name}\\b`).test(src))) {
+        const name = info.name || '';
+        const bad = (/** @type {string[]} */ ...keys) => info.opts.find((o) => keys.includes(o.key || ''));
+        if (/^(?:source|declare|typeset|let|shopt|pushd|popd|dirs|mapfile|readarray|disown|compgen|complete|builtin|enable|caller)$/.test(name)) hit(info.nameWord, `${C(name)} `, `${MISSING}${name === 'source' ? `（代わりに ${C('.')} と書けます）` : ''}`);
+        else if (name === 'echo' && bad('-e')) hit(info.nameWord, `${C('echo -e')} `, `、${C('-e')} も文字として表示されます（代わりに ${C('printf')} を使えます）`);
+        else if (name === 'read') { const o = bad('-s', '-a', '-t', '-n', '-N', '-d', '-u', '-e', '-i'); if (o) hit(info.nameWord, `${C(`read ${o.key}`)} `, '、使えないオプションというエラーになります'); }
+        else if (name === '[' || name === 'test') { if (n.words.some((/** @type {any} */ w) => w.text === '==')) hit(n, `${C('[ ]')} の中の ${C('==')} `, `、エラーになって成り立ちません（代わりに ${C('=')} と書けます）`); }
+        else if (name === 'set' && n.words.some((/** @type {any} */ w) => w.value === 'pipefail')) hit(n, `${C('set -o pipefail')} `, '、使えないオプションというエラーになって止まることがあります');
+        else if (name === 'printf' && bad('-v')) hit(info.nameWord, `${C('printf -v')} `, '、使えないオプションというエラーになります');
+        else if (name === 'export' && bad('-f')) hit(info.nameWord, `${C('export -f')} `, '、使えないオプションというエラーになります');
+        else if (name === 'trap' && n.words.slice(1).some((/** @type {any} */ w) => /^(?:ERR|DEBUG|RETURN)$/.test(w.value))) hit(n, `${C('trap')} の ERR など`, '、使えないというエラーになります');
+      }
+      for (const k of ['items', 'node', 'cmds', 'body', 'clauses', 'cond', 'otherwise', 'always']) if (n[k] && typeof n[k] === 'object') go(n[k]);
+    };
+    go(asts);
+    return [...found.values()].sort((a, b) => a.start - b.start);
   }
 
   // 文章からコピーしたり、スマートフォンで打ったりすると入りやすい、全角や飾りの記号

@@ -314,90 +314,140 @@
     return null;
   }
 
+  /** 1 文字だけで書く命令。%s には、どの行に対してするかが入る @type {Record<string, string>} */
+  const SED_ONE = {
+    d: '%sを消す', p: '%sを表示する', '=': '%sの行番号を表示する', l: '%sを、見えない文字も記号にして表示する',
+    n: '%sを読んだら、次の行に進む', N: '%sに、次の行を改行でつなげる', D: '%sの、最初の改行までを消してやり直す', P: '%sの、最初の改行までを表示する',
+    h: '%sを覚えておく', H: '%sを、覚えておいたものの後ろに足す', g: '%sを、覚えておいたものに置き換える', G: '%sの後ろに、覚えておいたものを足す', x: '%sと、覚えておいたものを入れ替える',
+  };
+  /** @param {string} src @returns {string | null} */
   function explainSed(src) {
+    // 改行を置き換えるときの決まった書き方。:a;N;$!ba;s/\n/ /g
+    const join = /^\s*:(\w+)\s*[;\n]\s*N\s*[;\n]\s*\$!\s*b\s*(\w+)\s*[;\n]\s*s\/\\n\/((?:[^/\\]|\\.)*)\/g\s*$/.exec(src);
+    if (join && join[1] === join[2]) return `すべての行をつないで、間の改行を${join[3] ? ` ${C(join[3])} に置き換える` : '消す'}`;
     let i = 0;
-    const out = [];
-    const skip = () => { while (i < src.length && /[\s;]/.test(src[i])) i++; };
-    function address() {
-      const m = /^(\d+(?:~\d+)?|\$)/.exec(src.slice(i));
-      if (m) {
-        i += m[0].length;
-        if (m[0] === '$') return { t: '最後の行', line: true };
-        if (m[0].includes('~')) { const [a, b] = m[0].split('~'); return { t: `${a} 行目から ${b} 行ごとの行`, line: false }; }
-        return { t: `${m[0]} 行目`, line: true };
+    const list = block(0);
+    return list && list.length ? list.map((x) => x.t).join('。続けて、') : null;
+
+    /**
+     * 全体か、{ } の中を読む。読めない命令があれば null。target は、どの行に対してするかを書いたもの
+     * @param {number} depth
+     * @returns {{ t: string, target: string }[] | null}
+     */
+    function block(depth) {
+      /** @type {{ t: string, target: string }[]} */
+      const out = [];
+      let moved = false; // n で次の行に進んだあとか
+      const skip = () => { while (i < src.length && /[\s;]/.test(src[i])) i++; };
+      function address() {
+        const m = /^(\d+(?:~\d+)?|\$)/.exec(src.slice(i));
+        if (m) {
+          i += m[0].length;
+          if (m[0] === '$') return { t: '最後の行', line: true };
+          if (m[0].includes('~')) { const [a, b] = m[0].split('~'); return { t: `${a} 行目から ${b} 行ごとの行`, line: false }; }
+          return { t: `${m[0]} 行目`, line: true };
+        }
+        if (src[i] === '/' || (src[i] === '\\' && src[i + 1])) {
+          const d = src[i] === '/' ? '/' : src[i + 1];
+          const r = until(src, i + (src[i] === '/' ? 1 : 2), d);
+          if (!r) return null;
+          i = r[1];
+          const f = /^[IM]*/.exec(src.slice(i))[0];
+          i += f.length;
+          return { t: `${C(r[0])} に合う行${f.includes('I') ? '（大文字と小文字を区別しない）' : ''}`, line: false };
+        }
+        return undefined;
       }
-      if (src[i] === '/' || (src[i] === '\\' && src[i + 1])) {
-        const d = src[i] === '/' ? '/' : src[i + 1];
-        const r = until(src, i + (src[i] === '/' ? 1 : 2), d);
-        if (!r) return null;
-        i = r[1];
-        const f = /^[IM]*/.exec(src.slice(i))[0];
-        i += f.length;
-        return { t: `${C(r[0])} に合う行${f.includes('I') ? '（大文字と小文字を区別しない）' : ''}`, line: false };
-      }
-      return undefined;
-    }
-    while (i < src.length) {
-      skip();
-      if (i >= src.length) break;
-      let where = '';
-      const a = address();
-      if (a === null) return null;
-      if (a) {
-        while (src[i] === ' ') i++;
-        where = a.t;
-        if (src[i] === ',') {
-          i++;
+      while (i < src.length) {
+        skip();
+        if (i >= src.length) break;
+        if (depth && src[i] === '}') { i++; return out; }
+        let where = '';
+        const a = address();
+        if (a === null) return null;
+        if (a) {
           while (src[i] === ' ') i++;
-          const plus = /^\+(\d+)/.exec(src.slice(i));
-          if (plus) { i += plus[0].length; where = `${a.t}と、そのあとの ${plus[1]} 行`; } else {
-            const b = address();
-            if (!b) return null;
-            where = `${a.t}から${b.t}まで`;
+          where = a.t;
+          if (src[i] === ',') {
+            i++;
+            while (src[i] === ' ') i++;
+            const plus = /^\+(\d+)/.exec(src.slice(i));
+            if (plus) { i += plus[0].length; where = `${a.t}と、そのあとの ${plus[1]} 行`; } else {
+              const b = address();
+              if (!b) return null;
+              where = `${a.t}から${b.t}まで`;
+            }
           }
         }
+        while (src[i] === ' ') i++;
+        if (src[i] === '!') { i++; where = `${where || 'すべての行'}以外`; }
+        while (src[i] === ' ') i++;
+        const c = src[i++];
+        const target = where;
+        const lines = target || (moved ? 'その行' : depth ? '選んだ行' : 'すべての行');
+        const put = (/** @type {string} */ t) => { out.push({ t, target }); };
+        // 改行までを読む（ファイルの名前や、加える文）
+        const rest = () => { const m = /^[^\n]*/.exec(src.slice(i)); i += m[0].length; return m[0].trim(); };
+        if (c === 's') {
+          const d = src[i++];
+          if (!d || d === '\n' || d === '\\') return null;
+          const from = until(src, i, d);
+          if (!from) return null;
+          const to = until(src, from[1], d);
+          if (!to) return null;
+          i = to[1];
+          const f = /^[gpiIme\d]*/.exec(src.slice(i))[0];
+          i += f.length;
+          if (/[me]/.test(f)) return null;
+          const n = /\d+/.exec(f);
+          const which = f.includes('g') ? (n ? `${n[0]} 番目からあとのすべて` : 'すべて') : n ? `${n[0]} 番目だけ` : '最初の 1 つだけ';
+          const act = to[0] ? `${C(to[0])} に置き換える` : '消す';
+          put(`${target ? `${target}で、` : ''}${C(from[0])} に合う部分を${to[0] ? ' ' : ''}${act}（1 行の中で${which}${/i/i.test(f) ? '。大文字と小文字を区別しない' : ''}${f.includes('p') ? '。置き換えた行を表示する' : ''}）`);
+        } else if (c === '{') {
+          const inner = block(depth + 1);
+          if (!inner || !inner.length) return null;
+          const only = inner.length === 1 && target;
+          // 1 つだけなら、1 つの文にまとめる
+          if (only) put(inner[0].t.startsWith('選んだ行') ? target + inner[0].t.slice('選んだ行'.length) : `${target}${inner[0].target ? 'のうち' : 'で'}、${inner[0].t}`.replace(/^((?:(?!のうち).)*行)以外のうち、((?:(?!のうち).)*行)以外/, '$1でも、$2でもない行'));
+          else if (target) put(`${target}に、次の ${inner.length} つを順に行う（${inner.map((x) => x.t).join('、そのあと、')}）`);
+          else for (const x of inner) out.push(x);
+        } else if (c === 'G' && !/[hHx]/.test(src)) put(`${lines}の後ろに、空の行を足す`);
+        else if (SED_ONE[c]) { put(SED_ONE[c].replace('%s', () => lines)); if (c === 'n' && !target) moved = true; }
+        else if (c === 'q') { i += /^\s*\d*/.exec(src.slice(i))[0].length; put(depth && !target ? '残りの行を読まずに終わる' : `${target || '最初の行'}まで表示したら終わる`); }
+        else if (c === 'Q') { i += /^\s*\d*/.exec(src.slice(i))[0].length; put(`${target || '最初の行'}の前まで表示したら終わる`); }
+        else if (c === ':') {
+          const m = /^\s*([^\s;]+)/.exec(src.slice(i));
+          if (!m) return null;
+          i += m[0].length;
+          put(`ここに ${C(m[1])} という印を付ける`);
+        }
+        else if (c === 'b' || c === 't') {
+          const m = /^\s*([^\s;}]*)/.exec(src.slice(i));
+          i += m[0].length;
+          put(`${target ? `${target}なら、` : ''}${c === 't' ? '置き換えができていれば、' : ''}${m[1] ? `印 ${C(m[1])} の所に移る` : '残りの編集をせずに、次の行に進む'}`);
+        } else if (c === 'r' || c === 'w') {
+          const name = rest();
+          if (!name) return null;
+          put(c === 'r' ? `${lines}の後ろに、ファイル ${C(name)} の中身を入れる` : `${lines}を、ファイル ${C(name)} にも書き込む`);
+        }
+        else if (c === 'a' || c === 'i' || c === 'c') {
+          const m = /^\s*\\?\n?((?:[^\n\\]|\\[\s\S])*)/.exec(src.slice(i));
+          i += m[0].length;
+          if (!m[1]) return null; // 加える文字がまだない
+          put(`${lines}${c === 'a' ? 'の後ろに' : c === 'i' ? 'の前に' : 'を'} ${C(m[1])} ${c === 'c' ? 'に置き換える' : 'の行を加える'}`);
+        } else if (c === 'y') {
+          const d = src[i++];
+          const from = d && until(src, i, d);
+          const to = from && until(src, from[1], d);
+          if (!to) return null;
+          i = to[1];
+          put(`${target ? `${target}で、` : ''}${C(from[0])} の文字をそれぞれ ${C(to[0])} の文字に置き換える`);
+        } else return null;
+        while (src[i] === ' ') i++;
+        if (i < src.length && !(/[;\n]/.test(src[i]) || depth && src[i] === '}')) return null;
       }
-      while (src[i] === ' ') i++;
-      if (src[i] === '!') { i++; where = `${where || 'すべての行'}以外`; }
-      while (src[i] === ' ') i++;
-      const c = src[i++];
-      const target = where ? `${where}` : '';
-      if (c === 's') {
-        const d = src[i++];
-        if (!d || d === '\n' || d === '\\') return null;
-        const from = until(src, i, d);
-        if (!from) return null;
-        const to = until(src, from[1], d);
-        if (!to) return null;
-        i = to[1];
-        const f = /^[gpiIme\d]*/.exec(src.slice(i))[0];
-        i += f.length;
-        if (/[me]/.test(f)) return null;
-        const n = /\d+/.exec(f);
-        const which = f.includes('g') ? (n ? `${n[0]} 番目からあとのすべて` : 'すべて') : n ? `${n[0]} 番目だけ` : '最初の 1 つだけ';
-        const act = to[0] ? `${C(to[0])} に置き換える` : '消す';
-        out.push(`${target ? `${target}で、` : ''}${C(from[0])} に合う部分を${to[0] ? ' ' : ''}${act}（1 行の中で${which}${/i/i.test(f) ? '。大文字と小文字を区別しない' : ''}${f.includes('p') ? '。置き換えた行を表示する' : ''}）`);
-      } else if (c === 'd') out.push(`${target || 'すべての行'}を消す`);
-      else if (c === 'p') out.push(`${target || 'すべての行'}を表示する`);
-      else if (c === 'q') { i += /^\s*\d*/.exec(src.slice(i))[0].length; out.push(`${target || '最初の行'}まで表示したら終わる`); }
-      else if (c === '=') out.push(`${target || 'すべての行'}の行番号を表示する`);
-      else if (c === 'a' || c === 'i' || c === 'c') {
-        const m = /^\s*\\?\n?([\s\S]*)$/.exec(src.slice(i));
-        i = src.length;
-        if (!m[1]) return null; // 加える文字がまだない
-        out.push(`${target || 'すべての行'}${c === 'a' ? 'の後ろに' : c === 'i' ? 'の前に' : 'を'} ${C(m[1])} ${c === 'c' ? 'に置き換える' : 'の行を加える'}`);
-      } else if (c === 'y') {
-        const d = src[i++];
-        const from = d && until(src, i, d);
-        const to = from && until(src, from[1], d);
-        if (!to) return null;
-        i = to[1];
-        out.push(`${target ? `${target}で、` : ''}${C(from[0])} の文字をそれぞれ ${C(to[0])} の文字に置き換える`);
-      } else return null;
-      while (src[i] === ' ') i++;
-      if (i < src.length && !/[;\n]/.test(src[i])) return null;
+      return depth ? null : out;
     }
-    return out.length ? out.join('。続けて、') : null;
   }
 
   // ---------- awk ----------
@@ -601,5 +651,22 @@
     return { text: out, whole: !part, print, named: Boolean(m[5] || m[4]) && !part, rest };
   }
 
-  root.CommandValues = { C, SIGNALS, explainHistory, uncode, explainValue, signalName, explainSed, explainAwk, octalMode, symbolicMode };
+  // PS1 などのプロンプトの書き方を、画面に出る形にする。読めない書き方があれば空
+  /** @param {string} text 引用符を外した値 @param {boolean} zsh */
+  function promptText(text, zsh) {
+    /** @type {Record<string, string>} */
+    const BASH = { u: 'ユーザー名', h: 'マシン名', H: 'マシン名', w: '今いる場所', W: '今いるディレクトリの名前', t: '時刻', T: '時刻', '@': '時刻', A: '時刻', d: '日付', '!': '履歴の番号', '#': 'コマンドの番号', j: '裏で動いている数', s: 'シェルの名前', v: 'bash の版', $: '$', n: '（改行）', '[': '', ']': '', '\\': '\\' };
+    /** @type {Record<string, string>} */
+    const ZSH = { n: 'ユーザー名', m: 'マシン名', M: 'マシン名', '~': '今いる場所', '/': '今いる場所', d: '今いる場所', c: '今いるディレクトリの名前', '.': '今いるディレクトリの名前', T: '時刻', '*': '時刻', t: '時刻', '@': '時刻', D: '日付', w: '日付', W: '日付', '!': '履歴の番号', h: '履歴の番号', '#': '%', '%': '%', '?': '終了コード', j: '裏で動いている数' };
+    const plain = text.replace(/\\(?:e|033|x1b)\[[\d;]*m|\u001b\[[\d;]*m/g, '').replace(/^\$?(["'])([^]*)\1$/, '$2');
+    let ok = true;
+    let out = zsh
+      ? plain.replace(/%[BbUuSsfkE]|%[FK]\{[^}]*\}|%\{|%\}/g, '').replace(/%(-?\d*)([^\s])/g, (_, num, c) => { if (/^[c~/d.]$/.test(c) && num === '1') return '今いるディレクトリの名前'; if (!Object.prototype.hasOwnProperty.call(ZSH, c)) ok = false; return ZSH[c]; })
+      : plain.replace(/\\([^\d])/g, (_, c) => { if (!Object.prototype.hasOwnProperty.call(BASH, c)) ok = false; return BASH[c]; });
+    out = out.replace(/\\n/g, '（改行）').replace(/\n/g, '（改行）');
+    if (!ok || /\$[({A-Za-z_]|`|\\/.test(out)) return '';
+    return /[^\x20-\x7e]/.test(out) ? out : '';
+  }
+
+  root.CommandValues = { C, promptText, SIGNALS, explainHistory, uncode, explainValue, signalName, explainSed, explainAwk, octalMode, symbolicMode };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -120,7 +120,27 @@
     assignRoles(info);
     if (info.spec.evalWords) nestJoined(info, funcs);
     nestDoc(info, node);
+    if (info.name === 'xargs' && !info.opts.some((o) => /^-[Ii]$/.test(o.key))) giveArg(info, funcs);
     return info;
+  }
+
+  // xargs の中のコマンドは、書いた引数の後ろに、受け取った値も渡される。その形で読んだものを given に入れて、説明と判定に使う
+  let giving = false;
+  /** @param {CommandInfo} info @param {Map<string, number | null>} [funcs] */
+  function giveArg(info, funcs) {
+    const inner = info.nested[0];
+    if (giving || !inner || inner.type !== 'command' || !inner.info.spec) return;
+    const { node } = inner;
+    /** @type {any} */
+    const hole = { type: 'word', text: '{}', value: '{}', start: node.end, end: node.end, parts: [], quoted: false, dynamic: false, hole: true };
+    giving = true;
+    let given;
+    try { given = analyze({ ...node, words: [...node.words, hole] }, funcs); } finally { giving = false; }
+    // sudo rm のように、さらに中で動くコマンドがあれば、値はいちばん中のコマンドに渡る
+    /** @type {CommandInfo} */
+    let to = inner.info;
+    while (to.nested.length === 1 && to.nested[0].type === 'command' && given.nested.length === 1 && given.nested[0].type === 'command') { to = to.nested[0].info; given = given.nested[0].info; }
+    if (to.spec && !to.nested.length && !given.nested.length && !given.unknownSub) to.given = given;
   }
 
   // $SUDO apt-get install や $DRY_RUN git push のように、sudo や echo を入れておいて、前に付ける変数
@@ -196,6 +216,8 @@
     while (ctx.i < words.length) {
       const w = words[ctx.i];
       const v = w.value;
+      // tmux の \; のあとは、次の操作
+      if (info.spec.chain && v === ';') { nestNext(ctx); return undefined; }
       const looksOpt = !ended && v.length > 1 && v[0] === '-' && !(w.dynamic && w.parts[0].type !== 'text');
 
       if (!ended && v === '--' && !w.quoted && !spec.noDoubleDash) {
@@ -626,8 +648,35 @@
     i.items.push({ type: 'nest', start: nested.start, end: nested.end, nested });
   }
 
+  // tmux new \; split-window のように、区切りのあとに同じコマンドの次の操作を書いたもの
+  function nestNext(ctx) {
+    const { info, words } = ctx;
+    addOperand(ctx, words[ctx.i++], { fixedRole: '操作の区切り' });
+    const rest = words.slice(ctx.i);
+    ctx.i = words.length;
+    if (!rest.length) return;
+    /** @type {ShellSimple} */
+    const node = { type: 'simple', assigns: [], words: [info.nameWord, ...rest], redirs: [], start: rest[0].start, end: rest[rest.length - 1].end };
+    const inner = analyze(node, ctx.funcs);
+    inner.items = inner.items.filter((i) => i.type !== 'name');
+    inner.follows = true;
+    const nested = { type: 'command', node, info: inner, start: node.start, end: node.end, note: '続けて行う操作' };
+    info.nested.push(nested);
+    info.items.push({ type: 'nest', start: node.start, end: node.end, nested });
+  }
+
   function nestFrom(ctx, spec) {
     let rest = ctx.words.slice(ctx.i);
+    // tmux の \; の前まで
+    const next = ctx.info.spec.chain ? rest.findIndex((w) => w.value === ';') : -1;
+    if (next >= 0) {
+      const own = ctx.words;
+      ctx.words = own.slice(0, ctx.i + next);
+      if (next > 0) nestFrom(ctx, spec);
+      ctx.words = own;
+      nestNext(ctx);
+      return;
+    }
     // parallel の ::: のように、中のコマンドの終わりの印があるもの
     const stop = spec.nestUntil ? rest.findIndex((w) => spec.nestUntil.test(w.value)) : -1;
     if (stop === 0) return;

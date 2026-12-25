@@ -22,7 +22,7 @@
   const ZSH_COMMANDS = new Set('setopt unsetopt autoload bindkey zstyle zmodload compinit bashcompinit compdef zle vared whence emulate add-zsh-hook zcompile zparseopts zformat zmv zcp zln zargs promptinit vcs_info print noglob nocorrect rehash unfunction sched where functions unhash disable limit unlimit integer float chdir ttyctl zselect strftime getln pushln add-zle-hook-widget compaudit prompt private bye ztie zcalc zsh-defer zinit zplug antigen antidote'.split(' '));
 
   // bash にもあるコマンドで、zsh だけのオプション（alias -g、typeset -U、read -q など）を書いているか
-  const ZSH_OPTIONS = /^(?:alias[ \t]+-[gs]\b|(?:typeset|local|export|declare)[ \t]+-[A-Za-z]*[UTZLRE]|cd[ \t]+[-+]\d+[ \t]*(?:$|[;&|\n])|history[ \t]+-\d|read[ \t]+(?:-[a-zA-Z]*(?:A|q|k\d*)\b|(?:-\w+[ \t]+)*["']\w*\?)|hash[ \t]+-d[ \t]+\w+=|print[ \t]+-[lPrnz])/;
+  const ZSH_OPTIONS = /^(?:alias[ \t]+-[gs]\b|(?:typeset|local|export|declare)[ \t]+-[A-Za-z]*[UTZLRE]|cd[ \t]+[-+]\d+[ \t]*(?:$|[;&|\n])|history[ \t]+-\d|fc[ \t]+-[WRAPIp]\b|read[ \t]+(?:-[a-zA-Z]*(?:A|q|k\d*)\b|(?:-\w+[ \t]+)*["']\w*\?)|hash[ \t]+-d[ \t]+\w+=|print[ \t]+-[lPrnz])/;
 
   // *(.om[1]) のように、ファイルの条件を書いているとみなす語。bash では *( ) が「くり返し」になるので、迷わない形だけにする
   const ZSH_FILES = /\*\([\^,.\/@=*%rwxNDns-]*(?:[.\/@=ND]|[oO][nLmac]|[mac][Mwhms]?[-+]?\d+|L[kmp]?[-+]?\d+|\[-?\d+(?:,-?\d+)?\]|:[htre])+\)$/;
@@ -194,7 +194,7 @@
       if (zsh) return readZshDollar();
       if (c === '+' && /[A-Za-z_]/.test(src[i + 2] || '')) zshOnly = true;
       // $#a は、bash では $# と a。$0:h と $path[1] は、bash ではただの文字が続くだけなので、ふつうは書かない
-      if (!double && /^\$(?:#[A-Za-z_]|0:[AaPht](?::[hter])*(?![\w:])|(?:path|fpath|argv|commands|functions)\[)/.test(src.slice(i, i + 40))) zshOnly = true;
+      if (!double && /^\$(?:#[A-Za-z_]|0:[AaPht](?::[hter])*(?![\w:])|(?:path|fpath|argv|commands|functions|pipestatus)\[)/.test(src.slice(i, i + 40))) zshOnly = true;
       const m = /^\$([A-Za-z_][A-Za-z0-9_]*|[0-9@*#?$!-])/.exec(src.slice(i, i + 200));
       if (!m) return null;
       let name = m[1];
@@ -677,7 +677,9 @@
     function expect(word, start, name) {
       skipNewlines();
       if (peekReserved() === word) { mark(i, word); i += word.length; return true; }
-      error(`${name} に対応する ${word} がありません`, start, Math.min(start + name.length, n), i >= n);
+      // { ls } の } は、; がないと、ls に渡す引数になる
+      const eaten = !zsh && new RegExp(`[^\\s;&|(){}][ \\t]+${word}[ \\t]*(?:$|[\\n;&|)])`).test(src.slice(start + name.length));
+      error(`${name} に対応する ${word} がありません${eaten ? `。${word} の前には、; か改行が要ります${word === '}' ? '（zsh では要りません）' : ''}` : ''}`, start, Math.min(start + name.length, n), i >= n && !eaten);
       return false;
     }
 
@@ -972,7 +974,7 @@
       const body = i < n ? parseCommand() : null;
       if (body && (body.type === 'simple' || body.type === 'func')) { if (zsh) zshOnly = true; else error('関数の中身は { } で囲みます', start, i); }
       if (!body) error('関数の中身がありません', start, i, true);
-      const node = span({ type: 'func', name, body, redirs: [] }, start, i);
+      const node = span({ type: 'func', name, body, redirs: [], ...(/^function\b/.test(src.slice(start, start + 10)) ? { keyword: true } : {}) }, start, i);
       if (names.length > 1) { node.names = names; zshOnly = true; }
       return node;
     }
