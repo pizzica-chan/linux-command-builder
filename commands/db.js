@@ -440,6 +440,7 @@
     },
   });
   add('pg_dump', {
+    also: '-n -N -T -j -C -c --exclude-table-data -O -x',
     cat: 'db',
     sum: 'PostgreSQL のデータベースを 1 つ、あとで戻せる形で書き出す',
     args: (x) => (x.has('-d') ? '' : 'データベース?'),
@@ -474,6 +475,7 @@
       -V --version | 版を表示する`,
   });
   add('pg_restore', {
+    also: '-t -T -I -n -N -P -a -s -j -C -O -x -1',
     cat: 'db',
     sum: 'pg_dump で書き出したファイル（SQL のテキストの形のほか）から、PostgreSQL のデータを戻す',
     args: 'ファイル:path?',
@@ -631,6 +633,7 @@
       * --archive [=ファイル:path] | 1 つのファイル {v} にまとめる
       -j --numParallelCollections =数:num | 同時に {v} 個のコレクションを進める`;
   add('mongodump', {
+    also: '-q --query --gzip --oplog --excludeCollection',
     cat: 'db',
     shortOptional: ['-p'],
     valueNext: ['-p', '--password'],
@@ -697,6 +700,7 @@
     say: (x) => `${x.val('--file') || x.arg(0) || `${x.input}受け取ったもの`} の中身を、${MONGO_WHERE(x)}${x.has('-c') ? `コレクション ${x.val('-c')} ` : 'コレクション'}に入れる${x.has('--drop') ? '（同じ名前のコレクションは先に消す）' : ''}`.replace('受け取ったもの の中身', '受け取ったもの'),
   });
   add('mongorestore', {
+    also: '--nsInclude --nsExclude --nsFrom --nsTo --gzip --oplogReplay',
     cat: 'db',
     shortOptional: ['-p'],
     valueNext: ['-p', '--password'],
@@ -714,14 +718,14 @@
       --stopOnError | エラーが出たら止まる
       --noIndexRestore | インデックスを戻さない
       --oplogReplay | 一緒に記録した変更も反映する`,
-    say: (x) => `${x.has('--archive') ? x.val('--archive') || '標準入力' : x.val('--dir') || x.arg(0) || 'ディレクトリ dump'} のデータを${x.has('--host') ? `サーバー ${x.val('--host')} の ` : ''}MongoDB に${x.has('--dryRun') ? '戻せるかを試す（データは入れない）' : `戻す${x.has('--drop') ? '（同じ名前のコレクションは先に消す）' : ''}`}`,
+    say: (x) => `${x.has('--archive') ? x.val('--archive') || '標準入力' : x.val('--dir') || x.arg(0) || 'ディレクトリ dump'} のデータを${x.has('--host') ? `サーバー ${x.val('--host')} の ` : ''}MongoDB ${x.has('-d', '-c') ? 'の' : ''}${x.has('-d') ? `データベース ${x.val('-d')} ${x.has('-c') ? 'の' : ''}` : ''}${x.has('-c') ? `コレクション ${x.val('-c')} ` : ''}に${x.has('--dryRun') ? '戻せるかを試す（データは入れない）' : `戻す${x.has('--drop') ? '（同じ名前のコレクションは先に消す）' : ''}`}`,
   });
 
   add('mysqlimport', { cat: 'db', sum: 'ファイルのデータを MySQL のテーブルに入れる（ファイルの名前がテーブルの名前になる）', args: 'データベース ファイル:path+', shortOptional: ['-p'], opts: `${MYSQL_CONNECT}\n* -L --local | つないでいる側のファイルを読む\n* --fields-terminated-by =文字 | 列を {v} で区切る\n* --ignore-lines =行数:num | 始めの {v} 行を飛ばす\n-D --delete | 入れる前に、テーブルを空にする\n-r --replace | 同じキーの行を置き換える\n-i --ignore | 同じキーの行を飛ばす\n-c --columns =列 | 列を {v} の順とする` });
-  add('mysqlbinlog', { cat: 'db', sum: 'MySQL の変更の記録（バイナリログ）を、読める形で表示する', args: 'ファイル:path+', shortOptional: ['-p'], opts: '* --start-datetime =日時 | {v} 以降を表示する\n* --stop-datetime =日時 | {v} より前までを表示する\n* -v --verbose | 行の変更を SQL 形式で表示する\n* -d --database =データベース | データベース {v} のものだけを表示する\n-j --start-position =位置:num | 位置 {v} から表示する\n--stop-position =位置:num | 位置 {v} までを表示する\n--base64-output =形式 | 読めない形の部分の扱いを {v} にする（DECODE-ROWS など）\n-R --read-from-remote-server | サーバーから読む\n-r --result-file =ファイル:path | 結果を {v} に書き込む\n-h --host =ホスト | サーバー {v} につなぐ\n-u --user =ユーザー | ユーザー {v} としてつなぐ\n-p --password [=パスワード] | パスワード {v} でつなぐ' });
+  add('mysqlbinlog', { cat: 'db', sum: 'MySQL の変更の記録（バイナリログ）を、読める形で表示する', given: ['MySQL の変更の記録（バイナリログ）{*} を、読める形で表示する'], args: 'ファイル:path+', shortOptional: ['-p'], opts: '* --start-datetime =日時 | {v} 以降を表示する\n* --stop-datetime =日時 | {v} より前までを表示する\n* -v --verbose | 行の変更を SQL 形式で表示する\n* -d --database =データベース | データベース {v} のものだけを表示する\n-j --start-position =位置:num | 位置 {v} から表示する\n--stop-position =位置:num | 位置 {v} までを表示する\n--base64-output =形式 | 読めない形の部分の扱いを {v} にする（DECODE-ROWS など）\n-R --read-from-remote-server | サーバーから読む\n-r --result-file =ファイル:path | 結果を {v} に書き込む\n-h --host =ホスト | サーバー {v} につなぐ\n-u --user =ユーザー | ユーザー {v} としてつなぐ\n-p --password [=パスワード] | パスワード {v} でつなぐ' });
   add('mysqlcheck', { say: (x) => { const t = x.has('-A') ? 'すべてのデータベースのテーブル' : x.args.length > 1 && !x.has('-B') ? `データベース ${x.arg(0)} のテーブル ${x.join(x.args.slice(1))}` : x.args.length ? `データベース ${x.join(x.args)} のテーブル` : 'MySQL のテーブル'; return x.has('-r') ? `${t}を直す` : x.has('-o') ? `${t}のすき間を詰める` : x.has('-a') ? `${t}の、速く探すための統計を取り直す` : `${t}が壊れていないかを調べる`; }, cat: 'db', sum: 'MySQL のテーブルを調べる。または、直す', args: 'データベース? テーブル*', shortOptional: ['-p'], opts: `${MYSQL_CONNECT}\n* -c --check | 壊れていないかを調べる（書かなくても同じ）\n* -a --analyze | 速く探すための統計を取り直す\n* -o --optimize | すき間を詰める\n* -r --repair | 直す\n* -A --all-databases | すべてのデータベースに対して行う\n-B --databases | 引数をすべてデータベースの名前とみなす` });
-  add('redis-server', { cat: 'db', noman: true, sum: 'Redis のサーバーを動かす', args: '設定ファイル:path?', style: 'posix', opts: '* --port =ポート:num | ポート {v} で待ち受ける\n* --daemonize =値{yes:裏で動かす;no:裏で動かさない} | {v}\n--requirepass =パスワード | パスワードを {v} にする\n--maxmemory =大きさ | 使うメモリを {v} までにする\n-v --version | 版を表示する' });
+  add('redis-server', { cat: 'db', noman: true, sum: 'Redis のサーバーを動かす', given: ['設定ファイル {1} を使って、Redis のサーバーを動かす'], args: '設定ファイル:path?', style: 'posix', opts: '* --port =ポート:num | ポート {v} で待ち受ける\n* --daemonize =値{yes:裏で動かす;no:裏で動かさない} | {v}\n--requirepass =パスワード | パスワードを {v} にする\n--maxmemory =大きさ | 使うメモリを {v} までにする\n-v --version | 版を表示する' });
   add('redis-benchmark', { cat: 'db', noman: true, sum: 'Redis の速さを測る（つないだサーバーにデータを書き込む）', args: 'コマンド*', style: 'posix', opts: '* -h =ホスト | サーバー {v} につなぐ\n* -p =ポート:num | ポート {v} につなぐ\n* -c =数:num | 同時に {v} 本つなぐ\n* -n =回数:num | 全部で {v} 回送る\n* -t =種類 | {v} だけを測る（set,get など）\n* -q | 結果だけを短く表示する\n-d =大きさ:num | 値の大きさを {v} バイトにする\n-a =パスワード | パスワード {v} でつなぐ\n-P =数:num | {v} 個ずつまとめて送る\n--csv | CSV 形式で表示する' });
   add('lsnrctl', { cat: 'db', noman: true, sum: 'Oracle Database の接続を受け付ける部分（リスナー）を、動かしたり、止めたり、状態を調べたりする', args: '操作? リスナー?', opts: '', say: (x) => { const k = { status: 'の状態を表示する', start: 'を動かす', stop: 'を止める', reload: 'に、止めずに設定を読み直させる', services: 'が受け付けているサービスを表示する', version: 'の版を表示する' }[String(x.rawArg(0) || '').toLowerCase()]; return k ? `Oracle Database のリスナー${x.arg(1) ? ` ${x.arg(1)} ` : ''}${k}` : null; } });
-  add('tnsping', { cat: 'db', noman: true, sum: 'Oracle Database のリスナーに届くかを調べる', args: '接続先 調べる回数:num?', opts: '' });
+  add('tnsping', { cat: 'db', noman: true, sum: 'Oracle Database のリスナーに届くかを調べる', given: ['{1} のリスナー（Oracle Database の接続を受け付ける部分）に届くかを調べる', '{1} のリスナー（Oracle Database の接続を受け付ける部分）に届くかを、{2} 回調べる'], args: '接続先 調べる回数:num?', opts: '' });
 })(typeof window !== 'undefined' ? window : globalThis);

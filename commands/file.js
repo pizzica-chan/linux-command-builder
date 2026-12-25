@@ -182,6 +182,7 @@
   });
 
   add('mkdir', {
+    also: '-m',
     cat: 'file',
     sum: 'ディレクトリを作る',
     args: '作る場所:path+',
@@ -438,7 +439,7 @@
   });
 
   add('df', {
-   also: '-T',
+    also: '-T -x -t',
     cat: 'disk',
     sum: 'ファイルシステムごとの空き容量を表示する',
     args: '場所:path*',
@@ -1139,7 +1140,7 @@
   add('install', { cat: 'file', sum: 'ファイルをコピーして、同時に権限と所有者も決める（cp と chmod と chown をまとめて行う）', args: '元:path+ 先:path', opts: '* -m --mode =権限:mode | 権限を {v} にする\n* -o --owner =ユーザー | 所有者を {v} にする\n* -g --group =グループ | グループを {v} にする\n* -d --directory | 引数の名前でディレクトリを作る\n* -D | 必要なディレクトリも作る\n-b | 上書きする前に、元のファイルを別の名前で残す\n-v --verbose | したことを表示する\n-t --target-directory =場所:path | {v} の中にコピーする\n-p --preserve-timestamps | 日時を引き継ぐ', say: (x) => { const how = [x.has('-m') && `権限を ${x.val('-m')} に`, x.has('-o') && `所有者を ${x.val('-o')} に`, x.has('-g') && `グループを ${x.val('-g')} に`].filter(Boolean).join('、'); if (x.has('-d')) return x.args.length ? `ディレクトリ ${x.join(x.args)} を${how ? `、${how}して` : ''}作る` : null; return x.args.length > 1 ? `${x.join(x.args.slice(0, -1))} を ${x.arg(x.args.length - 1)} にコピーする${how ? `（${how}する）` : ''}` : null; } });
   add('rename', { cat: 'file', noman: true, sum: 'たくさんのファイルの名前をまとめて変える（Ubuntu などでは s/前/後/ の形式で書く）', args: '変え方 ファイル:path+', opts: '* -n --nono | 変えずに、することだけを表示する\n* -v --verbose | 変えた名前を表示する\n-f --force | 同じ名前があっても上書きする', say: (x) => (x.args.length > 1 ? `${x.has('-n') ? '実際には変えずに、' : ''}${x.join(x.args.slice(1))} の名前を ${x.arg(0)} のとおりに変える${x.has('-n') ? 'とどうなるかを表示する' : ''}` : null) });
   add('mkfifo', { cat: 'file', sum: '名前の付いたパイプ（プロセスどうしでデータを渡すためのファイル）を作る', args: '名前:path+', opts: '-m --mode =権限:mode | 権限を {v} にする' });
-  add('fallocate', { cat: 'file', sum: '中身を書かずに、決まった大きさの領域を確保して、ファイルを作る', args: 'ファイル:path', opts: '* -l --length =大きさ | 大きさを {v} にする（1G などと書ける）\n-o --offset =位置 | {v} の位置から始める\n-d --dig-holes | 中の 0 が続く部分の領域を空ける', say: (x) => (x.has('-d') ? `${x.arg(0)} の、中の 0 が続く部分の領域を空ける` : x.has('-l') && x.args.length ? `${x.arg(0)} に、大きさ ${x.val('-l')} の領域を取る（ファイルがなければ作る）` : null) });
-  add('ncdu', { cat: 'disk', sum: '画面で中をたどりながら、容量を使っている場所を調べる（q で終わる）', args: '場所:path?', opts: '* -x --one-file-system | ほかのファイルシステムに入らない\n-r | 消せないようにする\n--exclude =パターン:pattern | {v} に合うものを除く\n-o =ファイル:path | 調べた結果を {v} に書き込む\n-f =ファイル:path | 前に調べた結果 {v} を読む' });
+  add('fallocate', { cat: 'file', sum: '中身を書かずに、決まった大きさの領域を確保して、ファイルを作る', given: ['{1} の大きさの領域を確保する'], args: 'ファイル:path', opts: '* -l --length =大きさ | 大きさを {v} にする（1G などと書ける）\n-o --offset =位置 | {v} の位置から始める\n-d --dig-holes | 中の 0 が続く部分の領域を空ける', say: (x) => (x.has('-d') ? `${x.arg(0)} の、中の 0 が続く部分の領域を空ける` : x.has('-l') && x.args.length ? `${x.arg(0)} に、大きさ ${x.val('-l')} の領域を取る（ファイルがなければ作る）` : null) });
+  add('ncdu', { cat: 'disk', sum: '画面で中をたどりながら、容量を使っている場所を調べる（q で終わる）', given: ['{1} の中をたどりながら、容量を使っている場所を画面で調べる（q で終わる）'], args: '場所:path?', opts: '* -x --one-file-system | ほかのファイルシステムに入らない\n-r | 消せないようにする\n--exclude =パターン:pattern | {v} に合うものを除く\n-o =ファイル:path | 調べた結果を {v} に書き込む\n-f =ファイル:path | 前に調べた結果 {v} を読む' });
   add('updatedb', { cat: 'find', noman: true, sum: 'locate で使う、ファイルの名前の一覧を新しくする', args: '', opts: '' });
 })(typeof window !== 'undefined' ? window : globalThis);

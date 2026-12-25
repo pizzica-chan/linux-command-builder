@@ -147,6 +147,50 @@
     }
   }
 
+  // 操作の名前ごとの文と判定を足す。書き方は commands/acts.js の先頭
+  /** @param {string} paths @param {string} text */
+  function addActs(paths, text) {
+    const acts = [];
+    for (const line of text.split('\n').map((l) => l.trim()).filter(Boolean)) {
+      const [names, say, does] = line.split(' | ');
+      if (!does || !/^(?:read|change|shell|maybe)(?::|$)/.test(does)) throw new Error(`操作の書き方が違います: ${line}`);
+      for (const name of names.split(',')) {
+        const words = name.split(' ');
+        const need = [...say.matchAll(/\{(\d*)[*~]?:/g)].map((m) => (m[1] ? Number(m[1]) : words.length + 1));
+        acts.push({ words, say, does, need: Math.max(words.length, ...need) });
+      }
+    }
+    // 長い名前から調べる
+    acts.sort((a, b) => b.words.length - a.words.length);
+    for (const path of paths.split(', ')) {
+      const [name, ...rest] = path.split(' ');
+      let spec = COMMANDS.get(name);
+      for (const n of rest) spec = spec.subMap.get(n);
+      spec.acts = acts;
+    }
+  }
+
+  // modes のオプションに、引数も付けたときの文を足す。書き方は commands/acts.js の先頭
+  /** @param {string} path @param {string} text */
+  function addModes(path, text) {
+    const [name, ...rest] = path.split(' ');
+    let spec = COMMANDS.get(name);
+    for (const n of rest) spec = spec.subMap.get(n);
+    spec.modeSay = {};
+    for (const line of text.split('\n').map((l) => l.trim()).filter(Boolean)) {
+      const [opt, ...say] = line.split(' | ');
+      const o = spec.optMap.get(opt);
+      if (!o || !` ${spec.modes} `.includes(` ${o.key} `)) throw new Error(`${path} の modes に ${opt} がありません`);
+      spec.modeSay[o.key] = say;
+    }
+  }
+
+  // 引数の並びに合う操作。all を付けると、引数の足りない行も選ぶ（判定で使う）
+  /** @param {any} spec @param {string[]} args - で始まるものを除いた引数 @param {boolean} [all] */
+  function actOf(spec, args, all) {
+    return (spec && spec.acts || []).find((a) => a.words.every((w, k) => w === args[k]) && (all || a.need <= args.length)) || null;
+  }
+
   // zsh の書き方として読むときだけ使う、同じ名前のコマンド。オプションなどが bash と違うもの
   const ZSH = new Map();
   /** @param {string} names @param {Record<string, any>} def */
@@ -175,5 +219,5 @@
   /** @param {CommandSpec} spec */
   const sumOf = (spec) => (spec.zsh && !/zsh/.test(spec.sum) ? `${spec.sum}（zsh だけ）` : spec.sum);
 
-  root.CommandDict = { COMMANDS, CATEGORIES, descOf, sumOf, add, addSubs, addZsh, parseArgs, ZSH, get: (name) => COMMANDS.get(name) || null };
+  root.CommandDict = { COMMANDS, CATEGORIES, descOf, sumOf, add, addSubs, addActs, addModes, actOf, addZsh, parseArgs, ZSH, get: (name) => COMMANDS.get(name) || null };
 })(typeof window !== 'undefined' ? window : globalThis);

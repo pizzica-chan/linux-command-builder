@@ -1,6 +1,6 @@
 /*
  * 辞書のすべてのオプションを 1 つずつ付けて、説明の文が崩れないかを調べる。使い方: node tools/test/texts.js
- * 例外が出ないことと、文の中に undefined や {v} などが残らないことを確かめる
+ * 例外が出ないことと、文の中に undefined や {v} などが残らないことを確かめる。操作の名前ごとの文（commands/acts.js）も、1 つずつ調べる
  */
 'use strict';
 require('./load.js');
@@ -46,6 +46,20 @@ function go(spec, name) {
       // 引数がまだないとき
       if (r && v === values[0]) look(r.text.replace(/ x y(?= |$)/, ''));
     }
+  }
+  // 操作の名前ごとの文（commands/acts.js）。引数が足りるときと、足りないとき。その操作の文が使われて、判定も同じになるか
+  for (const act of spec.acts || []) {
+    const words = `${name} ${act.words.join(' ')}`;
+    look(words);
+    const more = act.need - act.words.length;
+    const src = `${words}${' x'.repeat(more)}`;
+    look(src);
+    const e = explain(src);
+    const said = e.steps.map((s) => s.text.replace(/\u0001[^\u0002]*\u0002/g, 'X')).join('');
+    const want = act.say.replace(/\{[^}]*\}/g, 'X').replace(/ ?X ?/g, 'X');
+    const got = summary(e.commands, e.asts);
+    if (!said.replace(/ ?X ?/g, 'X').startsWith(want)) { const first = spec.acts.find((a) => a.need <= act.need && a.words.join(' ') === act.words.join(' ')); if (first === act) bad.set(`操作の文が使われない（今は ${said}）`, src); }
+    if (got && got.level !== act.does.split(':')[0]) bad.set(`${src} の判定が ${got.level} になる`, src);
   }
   if (spec.subMap) for (const s of new Set(spec.subMap.values())) go(s, `${name} ${s.name}`);
 }

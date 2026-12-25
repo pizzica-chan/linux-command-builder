@@ -45,7 +45,7 @@ Linux のコマンドを画面で組み立て、内容を日本語で説明す�
 
 ## 対応しているコマンド
 
-960 のコマンドと、1213 のサブコマンド（`git commit`、`docker run`、`kubectl get` など）です。coreutils、bash と zsh の組み込みコマンド、POSIX にあって今の Linux で使うもの、資格試験（LPIC と LinuC のレベル 1）の範囲のコマンドは、今の Linux で使わないものを除いて入っています。
+961 のコマンドと、1230 のサブコマンド（`git commit`、`docker run`、`kubectl get` など）です。coreutils、bash と zsh の組み込みコマンド、POSIX にあって今の Linux で使うもの、資格試験（LPIC と LinuC のレベル 1）の範囲のコマンドは、今の Linux で使わないものを除いて入っています。
 
 | 分類 | コマンド |
 |---|---|
@@ -98,7 +98,7 @@ Linux のコマンドを画面で組み立て、内容を日本語で説明す�
 | `script-examples.js` | スクリプトの例 |
 | `dom.js` | どのタブでも使う、HTML を作る関数、知らせ、コピー、色分け |
 | `shell-parse.js` | コマンドを bash か zsh の文法で読んで木にする。どちらで読むかも、ここで決める |
-| `commands/` | コマンドの辞書。書き方は `commands/base.js` の冒頭 |
+| `commands/` | コマンドの辞書。書き方は `commands/base.js` の冒頭。`virsh net-start` のように、操作の名前ごとに変わる文は `commands/acts.js` |
 | `option-names.js` | マニュアルにあるオプションの名前の一覧（`tools/man-check/check.py --write` で作る） |
 | `aliases.js`、`alias-app.js` | 登録したエイリアスの読み書きと、登録する画面。説明での置き換えは `explain.js` がする |
 | `analyze.js` | どの語がオプションで、どれがその値かを、辞書と照らし合わせて決める |

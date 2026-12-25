@@ -28,9 +28,9 @@
     search: { sum: 'Docker Hub から、イメージを探す', args: '言葉', given: ['Docker Hub から、{1} に合うイメージを探す'], opts: `${FILTER}\n* --limit =数:num | {v} 件まで表示する\n--no-trunc | 長い所を省略しない\n--format =形式 | {v} の形式で表示する`, does: 'read' },
     swarm: { sum: 'いくつものマシンを、Swarm（1 つの大きな Docker のように使う仕組み）に加えたり、外したりする', args: '', does: 'maybe:操作による', subs: {
       init: { sum: 'このマシンを新しい Swarm の管理役にする', args: '', opts: '* --advertise-addr =アドレス | ほかのマシンに知らせるアドレスを {v} にする', does: 'change' },
-      join: { sum: 'このマシンを Swarm に加える', args: '接続先', opts: '* --token =トークン | 加わるためのトークン {v} を渡す', does: 'change' },
+      join: { sum: 'このマシンを Swarm に加える', given: ['このマシンを、{1} の Swarm に加える'], args: '接続先', opts: '* --token =トークン | 加わるためのトークン {v} を渡す', does: 'change' },
       leave: { sum: 'このマシンを Swarm から外す', args: '', opts: '* -f --force | 管理役でも外す', does: 'change' },
-      'join-token': { sum: 'Swarm に加わるためのトークンを表示する', args: '役割', opts: '--rotate | 新しいトークンに変える\n-q --quiet | トークンだけを表示する', does: (x) => (x.has('--rotate') ? 'change:トークンを新しくする' : 'read') },
+      'join-token': { sum: 'Swarm に加わるためのトークンを表示する', given: ['Swarm に {1} として加わるためのトークンを表示する'], args: '役割', opts: '--rotate | 新しいトークンに変える\n-q --quiet | トークンだけを表示する', does: (x) => (x.has('--rotate') ? 'change:トークンを新しくする' : 'read') },
     } },
     service: { sum: 'Swarm で動かすサービスを、調べたり、作ったり、消したりする', args: '', does: 'maybe:操作による', subs: {
       'ls list': { sum: 'サービスの一覧を表示する', args: '', opts: `${FILTER}\n-q --quiet | 番号だけを表示する`, does: 'read' },
@@ -50,9 +50,9 @@
     stack: { sum: '設定ファイルに書いたサービスを Swarm でまとめて扱う', args: '', does: 'maybe:操作による', subs: {
       'deploy up': { sum: '設定ファイルに書いたサービスをまとめて動かす。または、新しくする', args: '名前', given: ['設定ファイルに書いたサービスを、スタック {1} として動かす。または、新しくする'], opts: '* -c --compose-file =ファイル:path | 設定ファイルとして {v} を使う', does: 'change:サービスを動かすか、新しくする' },
       'ls list': { sum: 'スタック（サービスをまとめたもの）の一覧を表示する', args: '', does: 'read' },
-      ps: { sum: 'スタック（サービスをまとめたもの）の中のコンテナを表示する', args: '名前', does: 'read' },
-      services: { sum: 'スタック（サービスをまとめたもの）の中のサービスを表示する', args: '名前', does: 'read' },
-      'rm remove down': { sum: 'スタック（サービスをまとめたもの）のサービスをすべて消す', args: '名前+', does: 'change' },
+      ps: { sum: 'スタック（サービスをまとめたもの）の中のコンテナを表示する', given: ['スタック（サービスをまとめたもの）{1} の中のコンテナを表示する'], args: '名前', does: 'read' },
+      services: { sum: 'スタック（サービスをまとめたもの）の中のサービスを表示する', given: ['スタック（サービスをまとめたもの）{1} の中のサービスを表示する'], args: '名前', does: 'read' },
+      'rm remove down': { sum: 'スタック（サービスをまとめたもの）のサービスをすべて消す', given: ['スタック（サービスをまとめたもの）{*} のサービスをすべて消す'], args: '名前+', does: 'change' },
     } },
   });
   addSubs('docker container', same(['start', 'restart', 'kill', 'inspect', 'top', 'stats', 'cp', 'pause', 'unpause', 'rename', 'attach', 'commit', 'diff', 'port', 'update', 'wait', 'create', 'export']));
@@ -107,8 +107,8 @@
       mirror: { style: 'long', sum: 'プロバイダーを手元のディレクトリに取ってくる', args: '場所:path', given: ['プロバイダーを {1} に取ってくる'], does: 'change' },
     } },
     'force-unlock': { style: 'long', sum: 'ほかの人がロック（ほかの人が作業中という記録）を、無理に外す', args: '番号', given: ['ロック（ほかの人が作業中という記録）{1} を、無理に外す'], opts: '* -force | 確認せずに外す', does: 'change' },
-    login: { style: 'long', sum: 'Terraform Cloud などにログインして、トークンを保存する', args: 'ホスト?', does: 'change' },
-    logout: { style: 'long', sum: '保存したトークンを消す', args: 'ホスト?', does: 'change' },
+    login: { style: 'long', sum: 'Terraform Cloud などにログインして、トークンを保存する', given: ['{1} にログインして、トークンを保存する'], args: 'ホスト?', does: 'change' },
+    logout: { style: 'long', sum: '保存したトークンを消す', given: ['{1} のトークンを消す'], args: 'ホスト?', does: 'change' },
     test: { style: 'long', sum: 'テストのファイルに書いた確認を動かす（実際にものを作って確かめ、終わったら消すこともある）', args: '', opts: '* -filter =ファイル:path | {v} だけを動かす\n-verbose | 途中でしていることも表示する', does: 'maybe:テストの内容による' },
   });
   addSubs('terraform state', {
@@ -129,12 +129,12 @@
     mkdir: { sum: '記録するディレクトリを作る', args: '場所+', given: ['記録するディレクトリ {*} を作る'], opts: `* --parents | 途中のディレクトリもまとめて作る\n${MSG}`, does: 'change' },
     lock: { sum: 'ほかの人が変えられないように、ファイルにロックをかける', args: '対象+', given: ['ほかの人が変えられないように、{*} にロックをかける'], opts: '* -m --message =文 | 理由を {v} と書く\n--force | ほかの人のロックを奪う', does: 'change' },
     unlock: { sum: 'ファイルのロックを外す', args: '対象+', given: ['{*} のロックを外す'], opts: '--force | ほかの人のロックも外す', does: 'change' },
-    relocate: { sum: 'リポジトリの URL が変わったときに、手元の記録を新しい URL に直す', args: 'URL:url*', does: 'change' },
+    relocate: { sum: 'リポジトリの URL が変わったときに、手元の記録を新しい URL に直す', given: ['リポジトリの URL が変わったときに、手元の記録を {1} に直す', 'リポジトリの URL が {1} から {2} に変わったので、手元の記録を直す'], args: 'URL:url*', does: 'change' },
     'changelist cl': { sum: '変えたファイルに、変更リスト（まとめてコミットするためのグループ）の名前を付ける', args: '名前 対象:path*', given: [null, '{2} を変更リスト {1} に入れる'], opts: '--remove | 変更リストから外す', does: 'change' },
-    upgrade: { sum: '手元の記録を新しい形に直す', args: '場所:path*', does: 'change' },
+    upgrade: { sum: '手元の記録を新しい形に直す', given: ['{*} の記録を新しい形に直す'], args: '場所:path*', does: 'change' },
     patch: { sum: 'パッチのファイルの変更を手元のファイルに加える', args: 'パッチ:path 場所:path?', given: ['{1} の変更を手元のファイルに加える'], opts: '* --dry-run | 実際には変えずに、どうなるかだけを表示する\n--strip =段数:num | 名前のはじめから {v} 段を取り除く', does: (x) => (x.has('--dry-run') ? 'read' : 'change') },
-    mergeinfo: { sum: 'どのリビジョンがマージしてあるかを表示する', args: '元 先:path?', opts: '* --show-revs =種類{merged:マージしてあるもの;eligible:まだのもの} | {v} を表示する', does: 'read' },
-    help: { sum: '使い方を表示する', args: 'サブコマンド*', does: 'read' },
+    mergeinfo: { sum: 'どのリビジョンがマージしてあるかを表示する', given: ['{1} のどのリビジョンがマージしてあるかを表示する', '{1} のどのリビジョンが、{2} にマージしてあるかを表示する'], args: '元 先:path?', opts: '* --show-revs =種類{merged:マージしてあるもの;eligible:まだのもの} | {v} を表示する', does: 'read' },
+    help: { sum: '使い方を表示する', given: ['svn の {1} の使い方を表示する'], args: 'サブコマンド*', does: 'read' },
   });
 
   // ---------- helm、gh、npm、パッケージ ----------
@@ -144,8 +144,8 @@
     get: { sum: '入れたリリースの情報を表示する', args: '', does: 'read', subs: {
       values: { sum: '入れたときの設定の値を表示する', args: REL, given: ['リリース {1} の設定の値を表示する'], opts: '* -a --all | 決めていない値もすべて表示する\n--revision =番号:num | {v} 回目のものを表示する\n-o --output =形式 | {v} の形式で表示する', does: 'read' },
       manifest: { sum: '入れたときに作られた、Kubernetes の設定を表示する', args: REL, given: ['リリース {1} で作られた、Kubernetes の設定を表示する'], opts: '--revision =番号:num | {v} 回目のものを表示する', does: 'read' },
-      notes: { sum: '入れたあとに出る案内を、もう一度表示する', args: REL, does: 'read' },
-      hooks: { sum: '決まったときに動かすものの設定を表示する', args: REL, does: 'read' },
+      notes: { sum: '入れたあとに出る案内を、もう一度表示する', given: ['リリース（入れたアプリ）{1} の、入れたあとに出る案内をもう一度表示する'], args: REL, does: 'read' },
+      hooks: { sum: '決まったときに動かすものの設定を表示する', given: ['リリース（入れたアプリ）{1} の、決まったときに動かすものの設定を表示する'], args: REL, does: 'read' },
       all: { sum: 'リリースの情報をすべて表示する', args: REL, does: 'read' },
     } },
     'show inspect': { sum: 'チャート（アプリを入れるための設定をまとめたパッケージ）の情報を表示する', args: '', does: 'read', subs: {
@@ -159,9 +159,9 @@
     package: { sum: 'チャートを 1 つのファイルにまとめる', args: '場所:path+', given: ['チャート {*} を 1 つのファイルにまとめる'], opts: '-d --destination =場所:path | {v} に置く\n--version =版 | 版を {v} にする', does: 'change' },
     push: { sum: 'まとめたチャートをリポジトリに送る', args: 'ファイル:path 送り先', given: [null, 'チャート {1} を {2} に送る'], does: 'change' },
     'dependency dep dependencies': { sum: 'チャートが使っている、ほかのチャートを調べたり、取ってきたりする', args: '', does: 'maybe:操作による', subs: {
-      'list ls': { sum: '使っているチャートの一覧を表示する', args: '場所:path', does: 'read' },
-      'update up': { sum: '使っているチャートを取ってきて、記録を新しくする', args: '場所:path', does: 'change' },
-      build: { sum: '記録のとおりに、使っているチャートを取ってくる', args: '場所:path', does: 'change' },
+      'list ls': { sum: '使っているチャートの一覧を表示する', given: ['チャート {1} が使っているチャートの一覧を表示する'], args: '場所:path', does: 'read' },
+      'update up': { sum: '使っているチャートを取ってきて、記録を新しくする', given: ['チャート {1} が使っているチャートを取ってきて、記録を新しくする'], args: '場所:path', does: 'change' },
+      build: { sum: '記録のとおりに、使っているチャートを取ってくる', given: ['記録のとおりに、チャート {1} が使っているチャートを取ってくる'], args: '場所:path', does: 'change' },
     } },
     test: { sum: 'リリースに付いているテストを動かす', args: REL, given: ['リリース {1} に付いているテストを動かす'], opts: '--logs | テストの出力も表示する', does: 'maybe:テストの内容による' },
     env: { sum: 'helm が使う設定の場所などを表示する', args: '', does: 'read' },
@@ -169,8 +169,8 @@
 
   const PR = '番号かブランチ?';
   addSubs('gh pr', {
-    edit: { sum: 'プルリクエストの題名や説明などを変える', args: PR, opts: '* -t --title =題名 | 題名を {v} にする\n* -b --body =文 | 説明を {v} にする\n--add-label =ラベル | ラベル {v} を付ける\n--add-reviewer =人 | {v} に確認を頼む\n-B --base =ブランチ | 取り込む先を {v} にする', does: 'change' },
-    ready: { sum: '下書きのプルリクエストを、確認してもらえる状態にする', args: PR, opts: '--undo | 下書きに戻す', does: 'change' },
+    edit: { sum: 'プルリクエストの題名や説明などを変える', given: ['プルリクエスト {1} の題名や説明などを変える'], args: PR, opts: '* -t --title =題名 | 題名を {v} にする\n* -b --body =文 | 説明を {v} にする\n--add-label =ラベル | ラベル {v} を付ける\n--add-reviewer =人 | {v} に確認を頼む\n-B --base =ブランチ | 取り込む先を {v} にする', does: 'change' },
+    ready: { sum: '下書きのプルリクエストを、確認してもらえる状態にする', given: ['下書きのプルリクエスト {1} を、確認してもらえる状態にする'], args: PR, opts: '--undo | 下書きに戻す', does: 'change' },
     reopen: { sum: '閉じたプルリクエストを、もう一度開く', args: '番号かブランチ', given: ['閉じたプルリクエスト {1} を、もう一度開く'], does: 'change' },
   });
   addSubs('gh issue', {
@@ -182,7 +182,7 @@
   addSubs('gh repo', {
     edit: { sum: 'リポジトリの設定を変える', args: 'リポジトリ?', opts: '-d --description =文 | 説明を {v} にする\n--default-branch =ブランチ | 既定のブランチを {v} にする\n--visibility =範囲 | 見られる範囲を {v} にする', does: 'change' },
     rename: { sum: 'リポジトリの名前を変える', args: '新しい名前?', given: ['リポジトリの名前を {1} に変える'], opts: '-y --yes | 確認せずに変える\n-R --repo =リポジトリ | {v} に対して行う', does: 'change' },
-    sync: { sum: 'フォークしたリポジトリなどを元のリポジトリに合わせて新しくする', args: 'リポジトリ?', opts: '-b --branch =ブランチ | ブランチ {v} を新しくする\n--force | 食い違う変更を捨てて合わせる', does: 'change' },
+    sync: { sum: 'フォークしたリポジトリなどを元のリポジトリに合わせて新しくする', given: ['リポジトリ {1} を、元のリポジトリに合わせて新しくする'], args: 'リポジトリ?', opts: '-b --branch =ブランチ | ブランチ {v} を新しくする\n--force | 食い違う変更を捨てて合わせる', does: 'change' },
     archive: { sum: 'リポジトリを読むだけの状態にする', args: 'リポジトリ?', opts: '-y --yes | 確認せずに変える', does: 'change' },
   });
   addSubs('gh', {
@@ -200,9 +200,9 @@
     gist: { sum: 'Gist（短いメモやコードの置き場所）を、調べたり、作ったり、変えたりする', args: '', does: 'maybe:操作による', subs: {
       'create new': { sum: 'Gist を作る', args: 'ファイル:path*', given: ['{*} から Gist を作る'], opts: '* -p --public | 誰でも見つけられるようにする\n* -d --desc =文 | 説明を {v} にする', does: 'change' },
       'list ls': { sum: '自分の Gist の一覧を表示する', args: '', does: 'read' },
-      view: { sum: 'Gist の中身を表示する', args: '番号かURL?', does: 'read' },
-      edit: { sum: 'Gist を編集する', args: '番号かURL', does: 'change' },
-      delete: { sum: 'Gist を消す', args: '番号かURL', does: 'change' },
+      view: { sum: 'Gist の中身を表示する', given: ['Gist {1} の中身を表示する'], args: '番号かURL?', does: 'read' },
+      edit: { sum: 'Gist を編集する', given: ['Gist {1} を編集する'], args: '番号かURL', does: 'change' },
+      delete: { sum: 'Gist を消す', given: ['Gist {1} を消す'], args: '番号かURL', does: 'change' },
     } },
   });
   addSubs('gh release', {
@@ -218,7 +218,7 @@
     pkg: { sum: 'package.json の値を調べる。または、変える', args: '操作 値*', does: (x) => (x.args[0] === 'get' ? 'read' : 'change:package.json を書き換える') },
     get: { sum: '設定の値を表示する', args: '項目*', given: ['npm の設定 {*} の値を表示する'], does: 'read' },
     set: { sum: '設定の値を変える', args: '項目=値+', given: ['npm の設定 {*} を決める'], does: 'change' },
-    diff: { sum: 'パッケージの版どうしの違いを表示する', args: '場所*', opts: '* --diff =パッケージ | {v} と比べる', does: 'read' },
+    diff: { sum: 'パッケージの版どうしの違いを表示する', given: ['公開された版どうしの、{*} の中身の違いを表示する'], args: '場所*', opts: '* --diff =パッケージ | {v} と比べる', does: 'read' },
     query: { sum: '条件に合う、入れたパッケージを表示する', args: '条件', does: 'read' },
   });
 
@@ -231,8 +231,8 @@
     start: { sum: 'アプリのサービスを起動する', args: 'サービス+', given: ['サービス {*} を起動する'], opts: '--enable | 次からも自動で起動する', does: 'change' },
     stop: { sum: 'アプリのサービスを止める', args: 'サービス+', given: ['サービス {*} を止める'], opts: '--disable | 次からも自動で起動しない', does: 'change' },
     restart: { sum: 'アプリのサービスを起動し直す', args: 'サービス+', given: ['サービス {*} を起動し直す'], does: 'change' },
-    logs: { sum: 'アプリのサービスのログを表示する', args: 'サービス+', opts: '* -f | 新しく出たものを表示し続ける\n* -n =行数 | 最後の {v} 行を表示する', does: 'read' },
-    get: { sum: 'アプリの設定を表示する', args: 'アプリ 項目*', does: 'read' },
+    logs: { sum: 'アプリのサービスのログを表示する', given: ['{*} のサービスのログを表示する'], args: 'サービス+', opts: '* -f | 新しく出たものを表示し続ける\n* -n =行数 | 最後の {v} 行を表示する', does: 'read' },
+    get: { sum: 'アプリの設定を表示する', given: ['アプリ {1} の設定を表示する', 'アプリ {1} の設定 {2} を表示する'], args: 'アプリ 項目*', does: 'read' },
     set: { sum: 'アプリの設定を変える', args: 'アプリ 項目=値+', given: [null, 'アプリ {1} の設定を {2} に変える'], does: 'change' },
     changes: { sum: '最近行った変更の一覧を表示する', args: '', does: 'read' },
     version: { sum: 'snap の版を表示する', args: '', does: 'read' },
@@ -250,12 +250,12 @@
     'build-dep': { sum: 'パッケージを作るのに必要なものを入れる', args: 'パッケージ+', given: ['パッケージ {*} を作るのに必要なものを入れる'], opts: '* -y --yes --assume-yes | 確認にすべて「はい」と答える', does: 'change' },
     source: { sum: 'パッケージのソースコードを取ってくる', args: 'パッケージ+', given: ['パッケージ {*} のソースコードを取ってくる'], does: 'change' },
     changelog: { sum: 'パッケージの変更の記録を表示する', args: 'パッケージ+', given: ['パッケージ {*} の変更の記録を表示する'], does: 'read' },
-    showsrc: { sum: 'ソースコードのパッケージの情報を表示する', args: 'パッケージ+', does: 'read' },
+    showsrc: { sum: 'ソースコードのパッケージの情報を表示する', given: ['パッケージ {*} の、ソースコードの情報を表示する'], args: 'パッケージ+', does: 'read' },
   });
   addSubs('apt-cache', {
     madison: { sum: 'パッケージの、選べる版の一覧を表示する', args: 'パッケージ+', given: ['パッケージ {*} の、選べる版の一覧を表示する'], does: 'read' },
     showpkg: { sum: 'パッケージの、版とほかのパッケージとのつながりを表示する', args: 'パッケージ+', does: 'read' },
-    showsrc: { sum: 'ソースコードのパッケージの情報を表示する', args: 'パッケージ+', does: 'read' },
+    showsrc: { sum: 'ソースコードのパッケージの情報を表示する', given: ['パッケージ {*} の、ソースコードの情報を表示する'], args: 'パッケージ+', does: 'read' },
     pkgnames: { sum: 'パッケージの名前をすべて表示する', args: 'はじめの文字?', given: ['名前が {1} で始まるパッケージをすべて表示する'], does: 'read' },
     stats: { sum: 'パッケージの一覧の、数などを表示する', args: '', does: 'read' },
   });

@@ -633,7 +633,7 @@ return sedEffect(code);
     watch: PASS,
     fuser: (x) => (x.has('-k') ? change('使っているプロセスを終わらせる') : READ),
     journalctl: (x) => (x.has('--vacuum-size', '--vacuum-time', '--vacuum-files') ? change('古いログを消す') : x.has('--rotate') ? change('ログのファイルを新しいものに切り替える') : x.has('--flush', '--sync', '--relinquish-var', '--smart-relinquish-var') ? change('ログを書き込む場所か、ディスクの中身を変える') : x.has('--setup-keys') ? change('鍵を作る') : x.has('--update-catalog') ? change('メッセージの説明の一覧を作り直す') : toFile(x.has('--cursor-file') && writes(x.val('--cursor-file'), x.raw('--cursor-file')))),
-    service: (x) => (x.args[1] === 'status' || x.args[0] === '--status-all' ? READ : x.args.length > 1 ? change(`サービス ${x.arg(0)} を操作する`) : maybe('操作の種類で決まる。一覧や表示なら見るだけ、追加、変更、削除なら変わる')),
+    service: (x) => (x.args[1] === 'status' || x.has('--status-all') ? READ : x.args.length > 1 ? change(`サービス ${x.arg(0)} を操作する`) : maybe('操作の種類で決まる。一覧や表示なら見るだけ、追加、変更、削除なら変わる')),
     crontab: (x) => (x.has('-l') ? READ : change(x.has('-r') ? 'cron の予定をすべて消す' : 'cron の予定を変える')),
     at: (x) => (x.has('-l', '-c') ? READ : change(x.has('-d') ? '予定を消す' : '予定を入れる')),
     dmesg: (x) => (x.has('-C', '-c') ? change('カーネルのメッセージを消す') : x.has('-n', '-D', '-E') ? change('画面に出すメッセージの設定を変える') : READ),
@@ -1016,7 +1016,10 @@ return sedEffect(code);
     // zsh だけでオプションの違うコマンドは、そちらの決め方を使う
     const own = spec.does && root.CommandDict.ZSH.get(spec.name) === spec;
     const rule = own ? fromDoes(spec) : RULES[specPath(spec)];
-    let r = typeof rule === 'function' ? rule(helper(cmd)) : rule;
+    // 操作の名前で決まるもの（辞書の acts）
+    const words = spec.acts ? info.operands.map((o) => o.word.value).filter((v) => !/^-./.test(v)) : [];
+    const act = root.CommandDict.actOf(spec, words) || root.CommandDict.actOf(spec, words, true);
+    let r = act ? fromDoes(act) : typeof rule === 'function' ? rule(helper(cmd)) : rule;
     if (r === undefined) r = maybe('このコマンドは、まだ判定できない');
     if (r && r.level === 'change' && !r.what.length) r = change(whatOf(cmd, spec));
     // 表示するだけのコマンドでも、結果や記録を書き込むファイルを指定するオプションがある

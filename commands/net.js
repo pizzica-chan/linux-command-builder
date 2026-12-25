@@ -490,7 +490,7 @@
   add('ssh-add', { modes: '-D -d -l -L', say: (x) => (x.rawArg(0) === '-' ? `${x.input}受け取った秘密鍵を、認証エージェント（鍵を覚えておくもの）に登録する` : null), cat: 'net', sum: '秘密鍵を、認証エージェント（鍵を覚えておくもの）に登録する', given: ['秘密鍵 {*} を、認証エージェント（鍵を覚えておくもの）に登録する'], args: '鍵:path*', opts: '* -l | 登録してある鍵の指紋を表示する\n* -d | 登録から外す\n* -D | すべての鍵を登録から外す\n-L | 登録してある公開鍵を表示する\n-t =時間 | {v} たったら登録から外す' });
 
   add('rsync', {
-   also: '--exclude -u',
+    also: '--exclude -u --bwlimit',
     cat: 'net',
     sum: '違う所だけを送って、ディレクトリやファイルを同じ内容にする',
     args: 'コピー元:remote+ コピー先:remote',
@@ -740,6 +740,26 @@
       return `${what}を${v || x.sub.base || '表示する'}${rest.length ? `（${rest.join(' ')}）` : ''}`;
     },
   });
+  // ss の絞り込みの式。読めない式（or や not など）は null
+  /** @param {string} src @param {(v: string) => string} code */
+  function ssFilter(src, code) {
+    const STATE = { established: 'つながっている', 'time-wait': '終わったあと、しばらく残っている（TIME-WAIT）', 'close-wait': '相手が終えて、こちらが閉じるのを待っている（CLOSE-WAIT）', 'syn-sent': 'つなごうとしている途中の（SYN-SENT）', 'syn-recv': 'つながれる途中の（SYN-RECV）', 'fin-wait-1': '終わる途中の（FIN-WAIT-1）', 'fin-wait-2': '終わる途中の（FIN-WAIT-2）', 'last-ack': '終わる途中の（LAST-ACK）', closing: '終わる途中の（CLOSING）', listening: '待ち受けている', listen: '待ち受けている', closed: '閉じている', connected: '待ち受けや、閉じたものを除いた', all: 'すべての' };
+    const WHO = { dport: '相手のポート', sport: 'こちらのポート', dst: '相手', src: 'こちらのアドレス' };
+    const OP = { '=': '', '==': '', eq: '', '!=': 'でない', ne: 'でない', '>': 'より大きい', gt: 'より大きい', '<': 'より小さい', lt: 'より小さい', '>=': '以上の', ge: '以上の', '<=': '以下の', le: '以下の' };
+    const words = src.replace(/([()])/g, ' $1 ').trim().split(/\s+/).filter((w) => !/^(?:[()]|and|&&?)$/.test(w));
+    let state = '';
+    const conds = [];
+    while (words.length) {
+      const w = words.shift() || '';
+      if (w === 'state') { if (state || !Object.prototype.hasOwnProperty.call(STATE, words[0] || '')) return null; state = STATE[words.shift() || '']; continue; }
+      if (!Object.prototype.hasOwnProperty.call(WHO, w)) return null;
+      const op = Object.prototype.hasOwnProperty.call(OP, words[0] || '') ? words.shift() || '' : '=';
+      const v = words.shift();
+      if (!v) return null;
+      conds.push([`${WHO[w]}が ${code(/port$/.test(w) ? v.replace(/^:/, '') : v)} `, OP[op]]);
+    }
+    return { state, cond: conds.map(([t, o], k) => `${t}${o ? (k < conds.length - 1 && /い$/.test(o) ? `${o.replace(/い$/, 'く')}、` : o) : k < conds.length - 1 ? 'で、' : 'の'}`).join('') };
+  }
   add('ss', {
     cat: 'net',
     sum: 'ネットワークの接続と、待ち受けているポートを表示する',
@@ -763,7 +783,16 @@
       -H --no-header | 見出しを表示しない
       -K --kill | 合った接続を無理に切る
     `,
-    say: (x) => { const p = [x.has('-t') && 'TCP', x.has('-u') && 'UDP', x.has('-x') && 'Unix ドメインソケット'].filter(Boolean).join(' と '); return x.has('-s') ? 'ネットワークの接続の数のまとめを表示する' : x.has('-K') ? `${p ? `${p} の` : 'ネットワークの'}接続${x.args.length ? `のうち、${x.code(x.texts.map((w) => w.value).join(' '))} に合うもの` : ''}を無理に切る` : `${p ? `${p} の` : 'ネットワークの'}${x.has('-l') ? '、待ち受けているポート' : x.has('-a') ? '接続と、待ち受けているポート' : 'つながっている接続'}${x.args.length ? `のうち、${x.code(x.texts.map((w) => w.value).join(' '))} に合うもの` : ''}を表示する${x.has('-p') ? '（使っているプロセスも）' : ''}`; },
+    say: (x) => {
+      const p = [x.has('-t') && 'TCP', x.has('-u') && 'UDP', x.has('-x') && 'Unix ドメインソケット'].filter(Boolean).join(' と ');
+      const own = p ? `${p} の` : 'ネットワークの';
+      const src = x.texts.map((/** @type {ShellWord} */ w) => w.value).join(' ');
+      if (x.has('-s')) return 'ネットワークの接続の数のまとめを表示する';
+      const f = x.args.length ? ssFilter(src, x.code) : { state: '', cond: '' };
+      const cond = f ? f.cond && `、${f.cond}もの` : `、${x.code(src)} に合うもの`;
+      const what = f && f.state ? `、${f.state}接続` : x.has('-l') ? '、待ち受けているポート' : x.has('-a') ? '接続と、待ち受けているポート' : 'つながっている接続';
+      return `${own}${what}${cond ? `のうち${cond}` : ''}を${x.has('-K') ? '無理に切る' : '表示する'}${x.has('-p') ? '（使っているプロセスも）' : ''}`;
+    },
   });
   add('netstat', {
     cat: 'net',
@@ -810,7 +839,7 @@
       const at = x.args.filter((a) => a.startsWith('\u0001@'));
       const type = x.texts.map((w) => w.value).find((v) => /^(?:A|AAAA|MX|NS|TXT|CNAME|SOA|PTR|SRV|CAA|ANY|DS|DNSKEY)$/i.test(v)) || x.raw('-t');
       const names = x.args.filter((a, k) => !at.includes(a) && x.rawArg(k) !== type);
-      return names.length ? `${x.join(names)} の${type ? ` ${x.code(type)} の記録` : 'IP アドレス'}を DNS に問い合わせて調べる${at.length ? `（聞く相手は ${x.code(at[0].replace(/[\u0001\u0002@]/g, ''))}）` : ''}` : null;
+      return names.length ? `${x.join(names)} の${type ? ` ${x.code(type)} の記録` : 'IP アドレス'}を DNS に問い合わせて${x.pluses.includes('+trace') ? '、いちばん上のサーバーから順にたどって' : ''}調べる${at.length ? `（聞く相手は ${x.code(at[0].replace(/[\u0001\u0002@]/g, ''))}）` : ''}${x.pluses.includes('+short') ? '。答えだけを短く表示する' : ''}` : null;
     })()),
   });
   add('nslookup', { say: (x) => (x.args.length ? `${x.arg(0)} の${x.has('-type') ? ` ${x.val('-type')} の記録` : '名前や IP アドレス'}を DNS で調べる${x.args.length > 1 ? `（聞く相手は ${x.arg(1)}）` : ''}` : null), cat: 'net', sum: 'DNS に問い合わせて、名前や IP アドレスを調べる', args: '調べるもの? サーバー?', style: 'long', looseDash: true, opts: '* -type -query =種類 | {v} の種類の記録を調べる\n-debug | やり取りした中身も表示する' });
@@ -1055,13 +1084,16 @@
     const ch = op && CH[x.raw(op)];
     const act = ACT[x.raw('-j')];
     if (!ch || !act) return null;
+    const PROTO = { tcp: 'TCP', udp: 'UDP', icmp: 'ping など（ICMP）', 'ipv6-icmp': 'ping など（ICMPv6）', icmpv6: 'ping など（ICMPv6）' };
+    const proto = x.has('-p') && x.raw('-p') !== 'all' ? PROTO[x.raw('-p')] || x.val('-p') : '';
     const from = [x.has('-s') && `${x.val('-s')} から`, x.has('-d') && `${x.val('-d')} へ`].filter(Boolean).join('');
     const port = x.has('--dport') ? `ポート ${x.val('--dport')} ` : '';
-    const what = `${ch}のうち、${from ? `${from}の` : ''}${from && port ? '、' : ''}${port ? `${port}へのもの` : from ? 'もの' : ''}`;
+    const port2 = port && proto ? `${proto} の${port}` : port;
+    const what = `${ch}のうち、${from ? `${from}の` : ''}${from && port ? '、' : ''}${port ? `${port2}へのもの` : proto ? `${proto}${/[A-Z\u0002]$/.test(proto) ? ' ' : ''}のもの` : from ? 'もの' : ''}`;
     const state = x.raw('--state') || x.raw('--ctstate');
     const more = [state && (/^(?:ESTABLISHED|RELATED)(?:,(?:ESTABLISHED|RELATED))?$/.test(state) ? `すでに始まっているやり取りの続き（${state}）` : `接続の状態が ${x.code(state)}`), x.has('-i') && (x.raw('-i') === 'lo' ? 'このマシンの中だけの通信（lo）' : `${x.val('-i')} から入るもの`), x.has('-o') && (x.raw('-o') === 'lo' ? 'このマシンの中だけの通信（lo）' : `${x.val('-o')} から出るもの`)].filter(Boolean);
-    const main = from || port ? what : ch;
-    const text = more.length ? `${main}${from || port ? '（' : 'のうち、'}${more.join('で、')}${from || port ? '）' : ''}${state && !/続き/.test(more[0]) && !(from || port) && more.length === 1 ? 'のもの' : ''}` : main;
+    const main = from || port || proto ? what : ch;
+    const text = more.length ? `${main}${from || port || proto ? '（' : 'のうち、'}${more.join('で、')}${from || port || proto ? '）' : ''}${state && !/続き/.test(more[0]) && !(from || port || proto) && more.length === 1 ? 'のもの' : ''}` : main;
     return op === '-D' ? `${text}を${act}ルールを消す` : `${text}を${act}（ルールを${op === '-A' ? '最後に加える' : '最初に入れる'}）`;
   };
   add('iptables', { say: ruleSay, cat: 'net', sum: 'Linux のファイアウォールの、通信を通すか止めるかのルールを、調べたり変えたりする', args: '番号など:raw*', opts: IPT, extraOpts: { '--dport': '送り先のポートが {v} のものに対して行う', '--sport': '送り元のポートが {v} のものに対して行う', '--state': '接続の状態が {v} のものに対して行う', '--ctstate': '接続の状態が {v} のものに対して行う', '--dports': '送り先のポートが {v} のどれかのものに対して行う', '--to-destination': '送り先を {v} に書き換える', '--to-source': '送り元を {v} に書き換える', '--to-ports': 'ポート {v} に送る', '--limit': '{v} の速さまでの通信に合わせる', '--limit-burst': '続けて {v} 個までは、速さの制限より多くても合わせる', '--comment': 'ルールに、説明 {v} を付ける', '--icmp-type': 'ICMP の種類が {v} のものに対して行う', '--reject-with': '断るときに、{v} を返す', '--log-prefix': '記録の先頭に {v} を付ける', '--mac-source': '送り元の MAC アドレスが {v} のものに対して行う' } });
@@ -1070,7 +1102,7 @@
 
   add('mail mailx', { cat: 'net', noman: true, sum: 'このマシンに届いたメールを読む。宛先を書くと、メールを送る', args: '宛先*', opts: '* -s =件名 | 件名を {v} にする\n* -c =宛先 | Cc で {v} にも送る\n-b =宛先 | Bcc で {v} にも送る（ほかの宛先の人には見えない）\n-u =ユーザー | ユーザー {v} に届いたメールを読む\n-a =内容 | ヘッダーを加える。版によってはファイルを付ける', say: (x) => (x.args.length ? `${x.input}受け取った文を ${x.join(x.args)} にメールで送る${x.has('-s') ? `（件名は ${x.val('-s')}）` : ''}` : x.has('-u') ? `ユーザー ${x.val('-u')} に届いたメールを読む` : 'このマシンに届いたメールを読む') });
   add('ftp', { given: ['{1} につないで、FTP でファイルをやり取りする（暗号化されない。今は sftp を使う）', '{1} のポート {2} につないで、FTP でファイルをやり取りする（暗号化されない）'], cat: 'net', noman: true, sum: 'FTP でファイルをやり取りする（暗号化されない。今は sftp を使う）', args: '相手:host? ポート?', opts: '-i | まとめてやり取りするとき、確認しない\n-n | 自動でログインしない\n-p | 受け身の方式（パッシブ）でつなぐ\n-v | サーバーの返事と、転送した量も表示する' });
-  add('sshfs', { cat: 'net', sum: 'SSH で、離れたマシンのディレクトリを手元にマウントする', args: '相手の場所:remote 手元の場所:path', opts: '* -p =ポート:num | ポート {v} につなぐ\n* -o =設定 | 設定 {v} を使う\n-C | 通信を圧縮する' });
+  add('sshfs', { cat: 'net', sum: 'SSH で、離れたマシンのディレクトリを手元にマウントする', given: ['SSH で、離れたマシンのディレクトリ {1} を手元にマウントする', 'SSH で、離れたマシンのディレクトリ {1} を手元の {2} にマウントする'], args: '相手の場所:remote 手元の場所:path', opts: '* -p =ポート:num | ポート {v} につなぐ\n* -o =設定 | 設定 {v} を使う\n-C | 通信を圧縮する' });
   add('sshpass', { cat: 'net', noman: true, style: 'posix', nest: 0, sum: 'SSH のパスワードを自動で入れて、コマンドを実行する', args: '実行するコマンド:cmd', opts: '* -p =パスワード | パスワード {v} を使う（ほかの人に見られることがある）\n* -e | 環境変数 SSHPASS のパスワードを使う\n* -f =ファイル:path | {v} の 1 行目をパスワードとして使う' });
-  add('dhclient', { modes: '-r', cat: 'net', noman: true, sum: 'DHCP で IP アドレスを取り直す', args: 'インターフェース*', opts: '* -r | 今の IP アドレスを返す\n* -v | やり取りの様子を画面に表示する' });
+  add('dhclient', { modes: '-r', cat: 'net', noman: true, sum: 'DHCP で IP アドレスを取り直す', given: ['{1} の IP アドレスを、DHCP で取り直す'], args: 'インターフェース*', opts: '* -r | 今の IP アドレスを返す\n* -v | やり取りの様子を画面に表示する' });
 })(typeof window !== 'undefined' ? window : globalThis);

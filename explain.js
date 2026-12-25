@@ -34,6 +34,7 @@
       .replace(/（ヒアドキュメント） ?から受け取ったもの(?: ?の中身)?/g, '（ヒアドキュメント）').replace(/（ヒアドキュメント） ?から受け取った(?:文(?!字))?/g, (m) => (m.endsWith('文') ? '（ヒアドキュメント）' : '（ヒアドキュメント）の')).replace(/標準入力から受け取ったものから/g, '標準入力から')
       .replace(/の出力 ?(?:から受け取ったもの(?: ?の中身)?|の中身)/g, 'の出力').replace(/の出力 ?から受け取った/g, 'の出力の').replace(/\u0001 から受け取ったもの(?: ?の中身)?/g, '\u0001 の中身').replace(/\u0001 から受け取った(?:(?:文章|アーカイブ)の中の)?/g, '\u0001 の中の');
     for (const [re, to] of RULES) t = t.replace(re, to);
+    t = t.replace(/） \u0001/g, '）\u0001');
     return t.trim().replace(/\u0001/g, () => codes.shift());
   }
 
@@ -724,6 +725,8 @@
       role: (name) => info.operands.filter((o) => o.role && o.role.name === name).map(word),
       // オプションのあとに書いた引数と、前に書いた引数
       after: (key) => { const o = find([key])[0]; return o ? own.filter((p) => p.word.start > o.start).map(word) : []; },
+      // dig の +short のような語
+      pluses: info.items.filter((i) => i.type === 'plusword').map((i) => i.word.value),
       word: (name) => { const o = info.operands.find((x) => x.role && x.role.name === name); return o ? o.word : null; },
       join,
       code: C,
@@ -986,7 +989,10 @@
     if (info.items.some((i) => i.type === 'unknown' && i.name === '--version') || (!info.sub && info.opts.some((o) => o.opt && /^版を表示する$/.test(o.opt.desc)))) return `${C(info.nameWord.text)} の版を表示する`;
     const use = info.sub || info.spec;
     const modes = modeOpts(info);
-    if (modes.length) return `${modes.map((o) => optText(o).replace(/（[^（）]*）$/, '')).join('。')}${x.args.length ? `（対象は ${join(x.args)}）` : ''}`;
+    const alone = modes.length === 1 && use.modeSay && use.modeSay[modes[0].key];
+    const text = alone && pickGiven(alone, x.args, modes[0].value === null ? '' : valueInfo(modes[0]).text);
+    if (text) return text;
+    if (modes.length) return `${x.args.length ? `${join(x.args)} について、` : ''}${modes.map((o) => optText(o).replace(/（[^（）]*）$/, '')).join('。')}`;
     // サブコマンドに say がなければ、親の say を使う（systemctl など）
     for (let s = use; s; s = s.parent) {
       if (!s.say) continue;
@@ -995,6 +1001,8 @@
       break;
     }
     const args = x.args;
+    const act = actText(use, x);
+    if (act) return act;
     if (info.nested.length) return `${use.sum}`;
     // 「表示する。または、変える」のような文は、このコマンドがする側だけにする
     const sum = sideText(info, node, use.sum);
@@ -1002,11 +1010,49 @@
     // 書いた引数の数に合わせた文（辞書の given）。{1} は 1 つ目、{*} は全部
     const made = use.given || [];
     const last = made[made.length - 1];
-    const tpl = args.length <= made.length ? made[args.length - 1] : last && last.includes('{*}') ? last : null;
-    if (tpl) return tpl.replace(/\{(\d|\*)\}/g, (_, k) => (k === '*' ? join(args) : args[+k - 1]));
+    const own = pickGiven(made, args);
+    if (own) return sideText(info, node, own);
+    // 動かすものと、それに渡す引数
+    if (last && made.length < args.length && Array.isArray(use.roles) && use.roles[made.length] && use.roles[made.length].name === '渡す引数') return `${fillGiven(last, args)}（引数は ${join(args.slice(made.length))}）`;
     const t = Array.isArray(use.roles) && use.roles.length && (use.roles.length === 1 || args.length === 1 && use.roles.slice(1).every((r) => r.optional)) ? withArg(sum, use.roles[0].name, join(args)) : '';
     if (t) return t;
     return /^[^（）]*（[^（）]*）$/.test(sum) ? `${sum.slice(0, -1)}。対象は ${join(args)}）` : `${sum}（対象は ${join(args)}）`;
+  }
+
+  // 操作の名前と、その操作の引数の呼び名（辞書の acts の {2:名前} に書いたもの）
+  /** @param {CommandInfo} info @param {ShellWord} word */
+  function actRole(info, word) {
+    const spec = info.sub || info.spec;
+    if (!spec || !spec.acts || /^-./.test(word.value)) return '';
+    const own = info.operands.filter((o) => !/^-./.test(o.word.value));
+    const values = own.map((o) => o.word.value);
+    const act = root.CommandDict.actOf(spec, values) || root.CommandDict.actOf(spec, values, true);
+    const at = own.findIndex((o) => o.word === word);
+    if (!act || at < 0) return '';
+    if (at < act.words.length) return '操作の名前';
+    for (const m of act.say.matchAll(/\{(\d*)([*~]?):([^}]*)\}/g)) { const k = m[1] ? Number(m[1]) - 1 : act.words.length; if (k === at || ((m[2] || !m[1]) && k < at)) return m[3]; }
+    return '';
+  }
+  /** @param {string} text @param {string[]} args @param {string} [value] オプションの値 */
+  const fillGiven = (text, args, value = '') => text.replace(/\{(\d|\*|\+|v)\}/g, (_, k) => (k === '*' ? join(args) : k === '+' ? join(args.slice(1)) : k === 'v' ? value : args[+k - 1]));
+  // 引数の数に合わせた文を選んで、引数を入れる。合うものがないときは空
+  /** @param {(string | null)[]} made @param {string[]} args @param {string} [value] */
+  function pickGiven(made, args, value) {
+    const last = made[made.length - 1];
+    const tpl = !args.length ? null : args.length <= made.length ? made[args.length - 1] : last && /\{[*+]\}/.test(last) ? last : null;
+    return tpl ? fillGiven(tpl, args, value) : '';
+  }
+  // 操作の名前で決まる文（辞書の acts）
+  /** @param {any} spec @param {any} x */
+  function actText(spec, x) {
+    const own = x.args.map((/** @type {string} */ text, /** @type {number} */ k) => ({ text, value: x.rawArg(k) || '' })).filter((/** @type {any} */ a) => !/^-./.test(a.value));
+    const act = root.CommandDict.actOf(spec, own.map((/** @type {any} */ a) => a.value));
+    if (!act) return '';
+    const from = (/** @type {number} */ k) => own.slice(k).map((/** @type {any} */ a) => a.text);
+    return act.say.replace(/\{(\d*)([*~]?):[^}]*\}/g, (/** @type {string} */ _, /** @type {string} */ k, /** @type {string} */ many) => {
+      const at = k ? Number(k) - 1 : act.words.length;
+      return many === '~' ? x.words(from(at)) : many || !k ? join(from(at)) : own[at].text;
+    });
   }
 
   // find の条件を、-o と ( ) のまとまりに分ける。かっこが合わないときなどは null
@@ -1189,6 +1235,7 @@
           let text = role ? role.name : '引数';
           if (it.reason) text = '引数';
           else if (eachOf(info) && !it.word.dynamic) text = eachOf(info)(it.word.value, C, info.operands.findIndex((/** @type {any} */ o) => o.word === it.word), info.operands.map((/** @type {any} */ o) => o.word.value)) || text;
+          else text = actRole(info, it.word) || text;
           if (it.note) text = it.note;
           // cp a{,.bak} のように、1 つの語が 2 つの引数になるもの
           const two = /^(?:cp|mv|ln)$/.test(info.name) && info.operands.length === 1 ? bracePair(it.word) : null;

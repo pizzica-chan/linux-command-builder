@@ -41,7 +41,7 @@ git format-patch -1 --stdout	read	新しい順に 1 個のコミットを、メ�
 git gc --prune=now	change	リポジトリの中を整理して、小さくする（どこからも使われていない、`now` より古いものを消す）	
 git fsck --full	read	リポジトリの中が壊れていないかを調べる（まとめたものの中も、すべて調べる）	
 git mergetool	change	ぶつかった所を、マージのためのツールを開いて直す	
-git cherry -v origin/main	read	まだ相手のブランチに入っていないコミットを調べる（対象は `origin/main`。コミットの説明も表示する）	
+git cherry -v origin/main	read	まだ `origin/main` に入っていない、今のブランチのコミットを調べる（コミットの説明も表示する）	
 git notes add -m x	change	コミットにメモを付ける	
 git notes show	read	コミットに付けたメモを表示する	
 git sparse-checkout set src docs	change	作業する場所に、`src`、`docs` だけを出す	
@@ -108,7 +108,7 @@ systemctl set-property a MemoryMax=1G	change	サービス `a` の設定を `Memo
 systemd-analyze dump	read	サービスなどの状態を、すべて詳しく表示する	
 systemd-analyze plot	read	起動のときに、何がいつ動いたかを図（SVG）で出力する	
 resolvectl domain eth0 a.com	change	`eth0` で、短い名前に補うドメインを `a.com` にする	
-resolvectl llmnr eth0 yes	change	近くのマシンの名前を LLMNR で調べるかを変える（対象は `eth0`、`yes`）	
+resolvectl llmnr eth0 yes	change	`eth0` で、近くのマシンの名前を LLMNR で調べるかを `yes` にする	
 resolvectl llmnr	read	近くのマシンの名前を LLMNR で調べるかを表示する	
 resolvectl revert eth0	change	`eth0` の DNS の設定を、初期状態に戻す	
 ls >&file.txt	change	今いるディレクトリの一覧を表示する。出力とエラーは `file.txt` に書き込む	
@@ -367,11 +367,11 @@ dmsetup remove a	change	仮のディスク `a` を消す
 dmsetup info	read	仮のディスクの情報を表示する	
 git --exec-path	read	git のプログラムが置いてある場所を表示する	
 less -V	read	less の版を表示する	
-mdadm --export --detail /dev/md0	read	RAID の詳しい状態を表示する（対象は `/dev/md0`）	
+mdadm --export --detail /dev/md0	read	`/dev/md0` の RAID の詳しい状態を表示する	
 mdadm --run /dev/md0	change	ソフトウェア RAID（複数のディスクを 1 つにまとめたもの）を、作ったり、調べたりする（対象は `/dev/md0`。ディスクが足りなくても、RAID を動かす）	
 mdadm --wait-clean --scan	read	書きかけのものを書き終えた状態になるまで待つ	
-mdadm -Q /dev/md0	read	機器が RAID か、RAID の一部かを調べて表示する（対象は `/dev/md0`）	
-mdadm -G /dev/md0 -n 3	change	使っている RAID の大きさや形を変える（対象は `/dev/md0`）	
+mdadm -Q /dev/md0	read	`/dev/md0` が RAID か、RAID の一部かを調べて表示する	
+mdadm -G /dev/md0 -n 3	change	使っている RAID `/dev/md0` の、大きさや形を変える	
 iptables -P INPUT DROP	change	このマシンに入る通信のうち、どのルールにも合わないものを返事をせずに捨てる	danger 離れた所からつないでいると、つながらなくなることがあります
 iptables -N A	change	ルールをまとめるチェーン `A` を作る	
 iptables -X A	change	空のチェーン `A` を消す	
@@ -420,7 +420,7 @@ nc h 80	maybe	`h` のポート `80` につないで、データをやり取り�
 nc -l 80	maybe	ポート `80` で待ち受けて、受け取ったものを表示する	
 nc -e /bin/sh h 80	maybe	`h` のポート `80` につないで、相手に `/bin/sh` を操作させる	
 gpg a.gpg	maybe	`a.gpg` の中身を見て、暗号なら元に戻し、署名なら正しいかを確かめる	
-gpg --verify a.sig	read	署名を確かめる（対象は `a.sig`）	
+gpg --verify a.sig	read	`a.sig` の署名を確かめる	
 openssl x509 -hash -noout -in a.pem	read	`a.pem` の持ち主の名前から計算したハッシュ値を表示する	
 trap 0	shell	シェルやスクリプトが終わるときの動きを元に戻す	
 trap - 0	shell	シェルやスクリプトが終わるときの動きを元に戻す	
@@ -453,21 +453,21 @@ iconv -l	read	使える文字コードの一覧を表示する
 dmesg -C	change	カーネルのメッセージを消す	
 dmesg -c	change	カーネルのメッセージを表示してから消す	
 at -l	read	予定の一覧を表示する	
-at -c 3	read	予定に入れたコマンドの中身を表示する（対象は `3`）	
+at -c 3	read	予定 `3` に入れたコマンドの中身を表示する	
 fdisk -x /dev/sda	read	`/dev/sda` のパーティションの一覧を詳しく表示する	
 rpm -V bash	read	`bash` が入れたファイルが、入れたときから変わっていないかを調べる	
 rpm -K a.rpm	read	`a.rpm` の署名と、壊れていないかを確かめる	
 sqlite3 -readonly a.db	read	SQLite のファイル `a.db` を、読むだけの形で開く	
 ssh-keygen -F github.com	read	known_hosts に記録した、`github.com` の鍵を探して表示する	
-ss -K dst 10.0.0.5	change	ネットワークの接続のうち、`dst 10.0.0.5` に合うものを無理に切る	
+ss -K dst 10.0.0.5	change	ネットワークのつながっている接続のうち、相手が `10.0.0.5` のものを無理に切る	
 apachectl -M	read	読み込んでいるモジュールの一覧を表示する	
 setcap -v cap_net_raw+ep /usr/bin/ping	read	`/usr/bin/ping` に付けた特別な権限が、`cap_net_raw+ep` と合っているかを調べる	
-ethtool -s eth0	change	速さなどの設定を変える（対象は `eth0`）	
-resize2fs -P /dev/sda1	read	いちばん小さくできる大きさを調べるだけにする（対象は `/dev/sda1`）	
-sfdisk -d /dev/sda	read	今のパーティションを、あとで戻せる形で表示する（対象は `/dev/sda`）	
-sgdisk -n 1:0:0 -t 1:8300 /dev/sda	change	パーティション `1:0:0` を作る。パーティションの種類を `1:8300` にする（対象は `/dev/sda`）	
+ethtool -s eth0	change	`eth0` の、速さなどの設定を変える	
+resize2fs -P /dev/sda1	read	`/dev/sda1` を、どこまで小さくできるかを調べる（大きさは変えない）	
+sfdisk -d /dev/sda	read	`/dev/sda` の今のパーティションを、あとで戻せる形で表示する	
+sgdisk -n 1:0:0 -t 1:8300 /dev/sda	change	`/dev/sda` について、パーティション `1:0:0` を作る。パーティションの種類を `1:8300` にする	
 cfdisk -r /dev/sda	read	`/dev/sda` のパーティション（区画）を変えずに、画面の一覧で見る	
-postmap -q a hash:/etc/postfix/virtual	read	`a` を探して、値を表示する（対象は `hash:/etc/postfix/virtual`）	
+postmap -q a hash:/etc/postfix/virtual	read	`hash:/etc/postfix/virtual` から `a` を探して、値を表示する	
 sort -o a.txt a.txt	change	`a.txt` の行を並べ替える（結果を `a.txt` に書き込む）	
 nmap -oN out.txt 192.168.0.1	change	`192.168.0.1` の開いているポートを調べる（許可のある相手だけに使う。結果を `out.txt` にも書き込む）	caution 許可のない相手に使うと、攻撃とみなされることがあります。自分のマシンか、許可をもらった相手だけに使ってください
 mount -L data /mnt	change	名前が `data` のディスクを `/mnt` にマウントして、使えるようにする	
@@ -665,10 +665,10 @@ zstd --patch-from=a b -o c	change	`b` を、`a` との違いだけにして、zs
 strace -A -o f ls	change	コマンドが OS に頼んだ処理（システムコール）を表示する（結果を `f` に書き込む）	
 strace -D ls	read	コマンドが OS に頼んだ処理（システムコール）を表示する（strace のほうを裏で動かす）	
 tcpdump -L	read	使える通信の種類の一覧を表示する	
-tcpdump -d port 80	read	条件を、読める形の命令にして表示して終わる（対象は `port`、`80`）	
+tcpdump -d port 80	read	条件 `port`、`80` を、読める形の命令にして表示して終わる	
 tcpdump -w a -z gzip -G 60	change	流れているパケットを `a` に保存する（管理者の権限が必要）	
-man -w ls	read	表示する代わりに、ファイルの場所を表示する（対象は `ls`）	
-man -K foo	read	すべてのマニュアルの本文から探す（対象は `foo`）	
+man -w ls	read	`ls` のマニュアルの、ファイルの場所を表示する（中身は表示しない）	
+man -K foo	read	すべてのマニュアルの本文から `foo` を探す	
 man -l a.1	read	マニュアルのファイル `a.1` を、読める形で表示する	
 pip install --log l x	change	パッケージ `x` を入れる（詳しい記録を `l` に書き足す）	
 mysql --tee=o db	maybe	MySQL（データベース `db`）につなぐ（画面に出たものを `o` にも書き足す）	
@@ -693,8 +693,8 @@ echo a >&b	change	`a` と表示する。出力とエラーは `b` に書き込�
 lz4 --rm -c a	change	`a` を、とても速い方式（.lz4）で圧縮する（結果は標準出力に出す。終わったら、元のファイルを消す）	
 less -o out a	read	`a` の中身を、1 画面ずつ見る（q で終わる。パイプで受け取ったものを `out` にも書き込む）	pitfall `-o` はパイプで受け取ったときだけ効きます。ファイルを見るときは、何も書き込まれません
 ls | less -o out	change	今いるディレクトリの一覧を表示する | ファイルの一覧を、1 画面ずつ見る（q で終わる。パイプで受け取ったものを `out` にも書き込む）	
-smartctl -s on /dev/sda	change	健康を調べる仕組み（SMART）を使う（対象は `/dev/sda`）	
-smartctl -a /dev/sda	read	健康の状態をすべて表示する（対象は `/dev/sda`）	
+smartctl -s on /dev/sda	change	`/dev/sda` の、健康を調べる仕組み（SMART）を使う（`on`）	
+smartctl -a /dev/sda	read	`/dev/sda` の健康の状態をすべて表示する	
 dmesg -n 1	change	`1` より大事なメッセージだけを、つないだ画面（コンソール）に出すようにする	
 time -o t.txt ls	maybe	かかった時間を計りながら、`-o` を実行する（引数は `t.txt`、`ls`。このコマンドの説明はまだありません）	pitfall time はシェルの機能なので、`-o` はオプションではなく、コマンドの名前として読まれます。`/usr/bin/time` と書くと、`-o` や `-v` などが使えます
 nohup ls | cat	read	端末を閉じても止まらないようにして、今いるディレクトリの一覧を表示する | ファイルの一覧を、そのまま出力する	
@@ -744,7 +744,7 @@ awk 'END{print NR}' f	read	`f` の各行を、空白で列に分けて処理す�
 rclone sync a b	change	`b` を `a` と同じ中身にする（元にないファイルは消す）	danger コピー元にないファイルはコピー先から消えます。先に `--dry-run` を付けて、何が消えるか確かめてください
 rclone sync -n a b	read	実際にはせずに、`b` を `a` と同じ中身にするとどうなるかを調べる	
 rclone purge r:a	change	`r:a` を中身ごと消す	danger 中のファイルがすべて消えます。先に `--dry-run` を付けて、何が消えるか確かめてください
-restic forget --keep-last 3 --prune	change	古いバックアップを一覧から外す	caution 選ばれなかったバックアップが消えます。先に `--dry-run` を付けて、何が消えるか確かめてください
+restic forget --keep-last 3 --prune	change	古いバックアップを一覧から外す（新しいものから `3` 個残す。使われなくなったデータも消す）	caution 選ばれなかったバックアップが消えます。先に `--dry-run` を付けて、何が消えるか確かめてください
 vagrant destroy -f	change	仮想マシンを消す	danger 仮想マシンが中のデータごと消えます
 ufw --dry-run enable	read	実際にはせずに、ファイアウォールを有効にするとどうなるかを調べる	
 docker create nginx	change	イメージ `nginx` から、新しいコンテナを作る（まだ動かさない。docker start で動かす）	
@@ -765,7 +765,7 @@ svn propset svn:ignore '*.log' .	change	`.` の属性 `svn:ignore` を `*.log` �
 svn proplist a	read	`a` に付いている属性の一覧を表示する	
 svn import dir url	change	`dir` の中身を `url` に初めて入れる	
 svn lock a	change	ほかの人が変えられないように、`a` にロックをかける	
-helm lint a	read	チャートに誤りがないかを調べる（対象は `a`）	
+helm lint a	read	チャート `a` に誤りがないかを調べる	
 helm pull a/b	change	チャート `a/b` を手元に取ってくる	
 gh pr checks 1	read	プルリクエスト `1` の自動の確認（CI）の結果を表示する	
 gh repo archive a/b	change	リポジトリ `a/b` を読むだけの状態にする	
@@ -784,7 +784,7 @@ convert a.png -resize 50% b.jpg	change	`a.png` から、`b.jpg` を作る（大�
 identify a.png	read	画像 `a.png` の、形や大きさなどを表示する	
 exiftool a.jpg	read	`a.jpg` に入っている、撮った日時や場所などの情報を表示する	
 exiftool -all= a.jpg	change	`a.jpg` に入っている、撮った日時や場所などの情報を、すべて消す（元のファイルは名前の終わりに _original を付けて残す）	
-yt-dlp -F http://h	read	選べる形の一覧を表示する（対象は `http://h`）	
+yt-dlp -F http://h	read	`http://h` の、選べる形の一覧を表示する	
 yt-dlp -x http://h	change	`http://h` の動画を取ってくる（音声だけを取り出す）	
 go build ./...	change	`./...` から、Go のプログラムを作る	
 go vet ./...	read	`./...` の、間違えやすい書き方を探す	
@@ -835,7 +835,7 @@ kind create cluster	change	試すための Kubernetes（名前は kind）を、�
 aria2c http://h/a	change	`http://h/a` を取ってくる	
 mosh u@h	maybe	切れにくい形で、`u@h` にログインする	
 tldr tar	read	コマンド `tar` の使い方を例だけの短い説明で表示する	
-jo a=1	read	名前=値の並びから、JSON を作って表示する（対象は `a=1`）	
+jo a=1	read	`a=1` から、JSON を作って表示する	
 ls !$	read	`!$` の一覧を表示する	
 vi !$/a	maybe	`!$/a` を端末の中のエディターで開いて編集する	
 ^foo^bar	maybe	1 つ前に打ったコマンドの中の `foo` を `bar` に置き換えたものを、もう一度実行する	
@@ -874,20 +874,20 @@ fd -1 foo	read	今いるディレクトリの中から、名前が `foo` に合�
 fd --changed-within 1d	read	今いるディレクトリの中から、`1d` よりあとに更新したファイルやディレクトリを探す	
 fd -S +10M	read	今いるディレクトリの中から、大きさが `+10M` のファイルやディレクトリを探す	
 fd -o root	read	今いるディレクトリの中から、所有者が `root` のファイルやディレクトリを探す	
-pv -n a	read	パイプを流れるデータの量と速さを表示する（対象は `a`）	
-pv -X a	read	パイプを流れるデータの量と速さを表示する（対象は `a`。受け取ったものを次に渡さずに捨てる）	
+pv -n a	read	`a` の中身を出力しながら、量と速さを表示する	
+pv -X a	read	`a` の中身を出力しながら、量と速さを表示する（受け取ったものを次に渡さずに捨てる）	
 pv -d 1234	read	パイプを流れるデータの量と速さを表示する	
 pv -R 123 -L 1m	read	パイプを流れるデータの量と速さを表示する（速さを 1 秒に `1m` までにする）	
-pv -P pid a	change	パイプを流れるデータの量と速さを表示する（対象は `a`。自分のプロセスの番号を `pid` に書き込む）	
-pv -S -s 1m /dev/zero	read	パイプを流れるデータの量と速さを表示する（対象は `/dev/zero`。全体の大きさを `1m` として、残りの割合を出す）	
+pv -P pid a	change	`a` の中身を出力しながら、量と速さを表示する（自分のプロセスの番号を `pid` に書き込む）	
+pv -S -s 1m /dev/zero	read	`/dev/zero` の中身を出力しながら、量と速さを表示する（全体の大きさを `1m` として、残りの割合を出す）	
 mtr -j a	read	`a` までの経路と、途中の遅れや失われた割合を調べ続ける（q で終わる）	
 iperf3 -s -D	read	相手を待つ側として動かす	
 iperf3 -c a --logfile l	change	`a` につないで測る（結果を `l` に書き込む）	caution 許可のない相手に使うと、攻撃とみなされることがあります。自分のマシンか、許可をもらった相手だけに使ってください
 iperf3 -c a -F f	read	`a` につないで測る	caution 許可のない相手に使うと、攻撃とみなされることがあります。自分のマシンか、許可をもらった相手だけに使ってください
 iperf3 -c a --bidir -t 5	read	`a` につないで測る（`5` 秒測る）	caution 許可のない相手に使うと、攻撃とみなされることがあります。自分のマシンか、許可をもらった相手だけに使ってください
 php -a	maybe	打ったものをその場で動かす画面を開く	
-php -w a.php	read	コメントと余計な空白を除いたコードを表示する（対象は `a.php`）	
-php -s a.php	read	色を付けたコードを HTML で表示する（対象は `a.php`）	
+php -w a.php	read	`a.php` のコードを、コメントと余計な空白を除いて表示する	
+php -s a.php	read	`a.php` のコードを、色を付けた HTML にして表示する	
 php --rf strlen	read	関数 `strlen` の情報を表示する	
 php --ri curl	read	拡張 `curl` の設定を表示する	
 php -f a.php	maybe	PHP のプログラム `a.php` を動かす	
@@ -901,7 +901,7 @@ cpio -oA -F a	change	受け取った名前のファイルを 1 つのアーカ�
 git rev-parse --is-bare-repository	read	作業するファイルのないリポジトリ（bare）かを true か false で表示する	
 git rev-parse --show-cdup	read	リポジトリのいちばん上まで戻る道（../ など）を表示する	
 git rev-parse --branches	read	ブランチを表示する	
-git rev-parse --sq-quote a b	read	引数をシェルでそのまま使えるように引用符で囲んで表示する（対象は `a`、`b`）	
+git rev-parse --sq-quote a b	read	`a`、`b` を、シェルでそのまま使えるように引用符で囲んで表示する	
 git rev-parse --absolute-git-dir	read	.git の場所を / から書いた形で表示する	
 git rev-parse --all	read	すべてのブランチやタグを表示する	
 openssl s_client -connect a:443 -tls1_1	read	`a:443` に TLS でつないで、証明書などを調べる	
@@ -940,27 +940,27 @@ nmap --top-ports 100 a	read	`a` の開いているポートを調べる（許可
 nmap -sC -sV a	read	`a` の開いているポートと、動いているソフトの種類と版を調べる。よく使う確認用のスクリプトも動かす（許可のある相手だけに使う）	caution 許可のない相手に使うと、攻撃とみなされることがあります。自分のマシンか、許可をもらった相手だけに使ってください
 nmap --resume scan.log	change	途中で止まったものを、結果のファイル `scan.log` から続ける	caution 許可のない相手に使うと、攻撃とみなされることがあります。自分のマシンか、許可をもらった相手だけに使ってください
 make CC=gcc	maybe	Makefile に書いた手順で、プログラムなどを作る（変数 `CC=gcc` を渡す）	
-gpg --clearsign a.txt	change	文章を読める形のまま、署名を付ける（対象は `a.txt`）	
-gpg --clearsign -o b a.txt	change	文章を読める形のまま、署名を付ける（対象は `a.txt`。結果を `b` に書き込む）	
+gpg --clearsign a.txt	change	`a.txt` の文章を読める形のまま、署名を付ける	
+gpg --clearsign -o b a.txt	change	`a.txt` の文章を読める形のまま、署名を付ける（結果を `b` に書き込む）	
 gpg --fingerprint	read	鍵の一覧を、指紋（鍵を見分ける値）と一緒に表示する	
-gpg --show-keys a.asc	read	ファイルの中の鍵を取り込まずに表示する（対象は `a.asc`）	
-gpg --recv-keys ABCD	change	鍵のサーバーから、公開鍵を取り込む（対象は `ABCD`）	
-gpg --keyserver hkps://keys.openpgp.org --recv-keys ABCD	change	鍵のサーバーから、公開鍵を取り込む（対象は `ABCD`）	
-gpg --delete-secret-keys a	change	秘密鍵を消す（対象は `a`）	danger 秘密鍵を消すと、その鍵で暗号化したものを元に戻せなくなります。先に `--export-secret-keys` で書き出して、保存しておいてください
-gpg --edit-key a	change	鍵の期限や信用の度合いを画面で変える（対象は `a`）	
-gpg --export-secret-keys -a a	read	秘密鍵を取り出す（対象は `a`）	
-gpg --export-secret-keys -a -o k.asc a	change	秘密鍵を取り出す（対象は `a`。結果を `k.asc` に書き込む）	
-gpg --send-keys A	change	鍵のサーバーに、公開鍵を送る（対象は `A`）	
-gpg --search-keys a	maybe	鍵のサーバーで鍵を探す（対象は `a`）	
+gpg --show-keys a.asc	read	`a.asc` の中の鍵を、取り込まずに表示する	
+gpg --recv-keys ABCD	change	鍵のサーバーから、公開鍵 `ABCD` を取り込む	
+gpg --keyserver hkps://keys.openpgp.org --recv-keys ABCD	change	鍵のサーバーから、公開鍵 `ABCD` を取り込む	
+gpg --delete-secret-keys a	change	`a` の秘密鍵を消す	danger 秘密鍵を消すと、その鍵で暗号化したものを元に戻せなくなります。先に `--export-secret-keys` で書き出して、保存しておいてください
+gpg --edit-key a	change	`a` の鍵の、期限や信用の度合いを画面で変える	
+gpg --export-secret-keys -a a	read	`a` の秘密鍵を取り出す	
+gpg --export-secret-keys -a -o k.asc a	change	`a` の秘密鍵を取り出す（結果を `k.asc` に書き込む）	
+gpg --send-keys A	change	鍵のサーバーに、公開鍵 `A` を送る	
+gpg --search-keys a	maybe	鍵のサーバーで、`a` の鍵を探す	
 gpg --batch --yes --passphrase-file p --pinentry-mode loopback -c a	change	`a` をパスワードで暗号化する	
-gpg --list-packets a.gpg	read	中のパケット（データの部品）の並びを表示する（対象は `a.gpg`）	
-gpg --no-default-keyring --keyring ./k.gpg --import a	change	鍵を取り込む（対象は `a`）	
-gpg --quick-gen-key a@b	change	質問を減らして、鍵を作る（対象は `a@b`）	
-gpg --print-md SHA256 a	read	ハッシュ値を `SHA256` で計算して表示する（対象は `a`）	
-gpg --gen-revoke a	read	鍵を使えなくするための証明書を作る（対象は `a`）	
-gpg -s a	change	署名する（対象は `a`）	
-gpg --export a	read	公開鍵を取り出す（対象は `a`）	
-gpg --verify a.sig a	read	署名を確かめる（対象は `a.sig`、`a`）	
+gpg --list-packets a.gpg	read	`a.gpg` の中のパケット（データの部品）の並びを表示する	
+gpg --no-default-keyring --keyring ./k.gpg --import a	change	`a` から鍵を取り込む	
+gpg --quick-gen-key a@b	change	`a@b` の鍵を、質問を減らして作る	
+gpg --print-md SHA256 a	read	`a` のハッシュ値を `SHA256` で計算して表示する	
+gpg --gen-revoke a	read	`a` の鍵を使えなくするための証明書を作る	
+gpg -s a	change	`a` に署名する	
+gpg --export a	read	`a` の公開鍵を取り出す	
+gpg --verify a.sig a	read	署名 `a.sig` を使って、`a` が本物で、変わっていないかを確かめる	
 git rev-parse --short HEAD	read	`HEAD` の短いコミットの番号を表示する	
 git rev-parse --abbrev-ref HEAD	read	今のブランチの名前を表示する	
 gpg --passphrase x -c a	change	`a` をパスワードで暗号化する	caution パスワードをコマンドに書くと、履歴に残り、同じマシンのほかの人から見えることがあります
@@ -1426,7 +1426,7 @@ curl -fsSL -o /tmp/a.tgz -w '%{http_code}\\n' --retry 3 https://example.com/a.tg
 curl -X POST -H 'Content-Type: application/json' -d @body.json https://api.example.com/v1/items | jq -r '.items[] | select(.status=="ok") | .id'	change	`https://api.example.com/v1/items` にファイル `body.json` の中身を送る（メソッドは `POST`） | 受け取った JSON から、`.items[] | select(.status=="ok") | .id` の結果を取り出す	
 kubectl get pods -A -o jsonpath='{range .items[*]}{.metadata.name}{"\\n"}{end}'	read	Kubernetes の Pod から（すべての名前空間）、`jsonpath={range .items[*]}{.metadata.name}{"\n"}{end}` で決めた項目を取り出して表示する	
 kubectl rollout undo deployment/app --to-revision=3 -n prod	change	Deployment `app` を `3` 番の状態に戻す（名前空間 `prod` の中で行う）	
-docker compose -f docker-compose.prod.yml up -d --build --remove-orphans	change	コンテナを作って、まとめて動かす（設定ファイルとして `docker-compose.prod.yml` を使う。裏で動かす。動かす前に、イメージを作る）	
+docker compose -f docker-compose.prod.yml up -d --build --remove-orphans	change	コンテナを作って、まとめて動かす（設定ファイルとして `docker-compose.prod.yml` を使う。裏で動かす。動かす前に、イメージを作る。設定ファイルにないコンテナを消す）	
 docker exec -it $(docker ps -qf name=web) sh -c 'cat /etc/nginx/nginx.conf | grep -v "#"'	read	動いているコンテナ `docker ps -qf name=web` の出力の中で、新しいシェルで、次のコマンドを実行する		> `/etc/nginx/nginx.conf` の中身を出力する | > その中身から、`#` を含まない行を選んで表示する | > 動いているコンテナのうち、`name=web` に合うものの番号を表示する
 docker system prune -af --volumes	change	止まっているコンテナ、使われていないネットワーク、使われていないすべてのイメージ、使われていないボリューム（中のデータごと）などを、まとめて消す	danger 止まっているコンテナ、使っていないネットワーク、どのコンテナも使っていないイメージのすべてと、使っていないボリュームが消えます。ボリュームの中のデータ（データベースの中身など）は元に戻せません。先に `docker ps -a` で確かめてください
 git log --since='2 weeks ago' --author=suzuki --pretty=format:'%h %ad %s' --date=short	read	作者が `suzuki` に合う、`2 weeks ago` よりあとのコミットの履歴を表示する	
@@ -1442,13 +1442,13 @@ systemctl list-timers --all --no-pager	read	タイマーの一覧を、次に動
 mysql -h db1 -u app -p appdb -e "SELECT COUNT(*) FROM orders WHERE created_at < NOW() - INTERVAL 30 DAY"	read	サーバー `db1` の MySQL（データベース `appdb`）で `SELECT COUNT(*) FROM orders WHERE created_at < NOW() - INTERVAL 30 DAY` を実行する	
 mysqldump --single-transaction --routines --set-gtid-purged=OFF appdb | gzip > appdb-$(date +%F).sql.gz	change	データベース `appdb` を、SQL として書き出す（書き出す間もほかの処理を止めずに、始めた時点の内容で書き出す） | 前のコマンドの出力を gzip で圧縮して、標準出力に出す。出力は `appdb-$(date +%F).sql.gz` に書き込む（元の中身は消える）	
 redis-cli --scan --pattern 'session:*' | xargs -r -L 100 redis-cli DEL	change	Redis の、`session:*` に合うキーの一覧を表示する | 前のコマンドの出力を、`100` 行ずつ引数にして、次のコマンドを実行する		> Redis で、受け取った名前のキーを消す
-pg_restore -j 4 -d app --clean --if-exists app.dump	change	`app.dump` の中身を PostgreSQL のデータベース `app` に戻す（今あるものは先に消す）	danger 今あるテーブルなどを消してから戻します。接続先が合っているか確かめてください
+pg_restore -j 4 -d app --clean --if-exists app.dump	change	`app.dump` の中身を PostgreSQL のデータベース `app` に戻す（今あるものは先に消す。同時に `4` 個の処理で進める）	danger 今あるテーブルなどを消してから戻します。接続先が合っているか確かめてください
 openssl s_client -connect example.com:443 -servername example.com </dev/null 2>/dev/null | openssl x509 -noout -dates	read	`example.com:443` に TLS でつないで、証明書などを調べる。入力は空にする。エラーは表示しない | 受け取った証明書の使える期間を表示する	
 openssl req -x509 -newkey rsa:4096 -nodes -keyout key.pem -out cert.pem -days 365 -subj '/CN=localhost'	change	秘密鍵 `key.pem` と、自分で署名した証明書 `cert.pem` を作る（365 日使える。秘密鍵を `key.pem` に書き込む）	
-lvextend -r -L +10G /dev/vg0/data	change	LVM の論理ボリューム（切り出した領域） `/dev/vg0/data` を `+10G` だけ広げる。中のファイルシステムも一緒に変える	
+lvextend -r -L +10G /dev/vg0/data	change	LVM の論理ボリューム（切り出した領域）`/dev/vg0/data` を `+10G` だけ広げる。中のファイルシステムも一緒に変える	
 dd if=/dev/zero of=/swapfile bs=1M count=2048 status=progress && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile	change	`/dev/zero` から読んで、`/swapfile` にそのまま書き込む（`1M` ずつ、`2048` 回分） | `/swapfile` の権限を `600` に変える（所有者は読みと書き、グループとそのほかの人は何もできない） | `/swapfile` を、スワップ（メモリの代わりに使う場所）として使えるようにする（中のデータは消える） | `/swapfile` を、スワップ（メモリの代わりに使う場所）として使い始める	
 ip addr add 192.168.1.10/24 dev eth0 && ip route add default via 192.168.1.1	change	ネットワークインターフェース `eth0` に、IP アドレス `192.168.1.10/24` を加える | ほかに合うものがない宛先（default）への通信は、`192.168.1.1` を通るようにする	
-iptables -A INPUT -p tcp --dport 22 -s 10.0.0.0/8 -j ACCEPT	change	このマシンに入る通信のうち、`10.0.0.0/8` からの、ポート `22` へのものを通す（ルールを最後に加える）	
+iptables -A INPUT -p tcp --dport 22 -s 10.0.0.0/8 -j ACCEPT	change	このマシンに入る通信のうち、`10.0.0.0/8` からの、TCP のポート `22` へのものを通す（ルールを最後に加える）	
 nft list ruleset	read	パケットの規則を表示する	
 usermod -aG docker "$USER" && newgrp docker	change	ユーザー `"$USER"` をグループ `docker` にも入れる | 今のグループを `docker` に切り替えて、新しいシェルを動かす	
 echo 'export PATH=$PATH:/opt/bin' | sudo tee -a /etc/profile.d/app.sh > /dev/null	change	`export PATH=$PATH:/opt/bin` と表示する | 管理者（root）として、その文字列を、`/etc/profile.d/app.sh` に書き足しながら、標準出力にもそのまま出す。出力は捨てる	
@@ -1615,12 +1615,12 @@ screen vim a.txt	maybe	接続が切れても残る画面を始めて、その中
 screen -x	maybe	ほかの端末でもつないでいる画面に、一緒につなぐ	
 awk -F: '$3 >= 1000 && $7 !~ /nologin/ {print $1, $6}' /etc/passwd	read	`/etc/passwd` の各行を、`:` で列に分けて処理する: 3 列目が 1000 以上の行のうち、7 列目が `nologin` に合わない行で、1 列目と 6 列目を表示する	
 find /var/log -type f -name '*.gz' -mtime +90 -printf '%s %p\\n' | sort -rn | head -20	read	`/var/log` の中から、名前が `*.gz` に合い、最後に中身を更新したのが 91 日以上前のファイルを探して、`'%s %p\n'` の形式で表示する | 見つけたファイルの一覧の行を、数の大きさで、大きい順に並べ替える | 並べ替えた行の最初の 20 行を表示する	
-rsync -avz --partial --bwlimit=5m -e 'ssh -p 2222' ./dist/ deploy@web:/srv/app/	change	`./dist/` を `deploy@web:/srv/app/` に、違う所だけコピーする	
+rsync -avz --partial --bwlimit=5m -e 'ssh -p 2222' ./dist/ deploy@web:/srv/app/	change	`./dist/` を `deploy@web:/srv/app/` に、違う所だけコピーする（使う帯域を `5m` までにする）	
 journalctl -u sshd --since yesterday --no-pager | grep -c 'Failed password'	read	systemd が集めたログのうち、サービス `sshd` の、昨日の 0 時（`yesterday`）からあとのものを表示する | ログから、`Failed password` を含む行を数えて表示する	
 tar --zstd -cf /backup/etc-$(date +%F).tar.zst -C / etc	change	`/` に移ってから、`etc` を `/backup/etc-$(date +%F).tar.zst` にまとめる（zstd で圧縮する）		> 今の日時を `+%F` の形（例: 2026-01-31）で表示する
 ip -br a; ip r get 8.8.8.8	read	IP アドレスを表示する | `8.8.8.8` に送るときに使われる経路を調べる	
-ss -s && ss -tan state established '( dport = :443 )' | wc -l	read	ネットワークの接続の数のまとめを表示する | TCP の接続と、待ち受けているポートのうち、`state established ( dport = :443 )` に合うものを表示する | 接続の一覧の行の数を数える	
-docker logs --since 10m -f --tail 200 web 2>&1 | grep --line-buffered -i error	read	コンテナ `web` のログを最後の `200` 行から表示し続ける（Ctrl+C で終わる）。エラーも出力と一緒にする | ログから、`error` を含む行（大文字と小文字は区別しない）を選んで表示する	
+ss -s && ss -tan state established '( dport = :443 )' | wc -l	read	ネットワークの接続の数のまとめを表示する | TCP の、つながっている接続のうち、相手のポートが `443` のものを表示する | 接続の一覧の行の数を数える	
+docker logs --since 10m -f --tail 200 web 2>&1 | grep --line-buffered -i error	read	コンテナ `web` の、10 分前からのログを最後の `200` 行から表示し続ける（Ctrl+C で終わる）。エラーも出力と一緒にする | ログから、`error` を含む行（大文字と小文字は区別しない）を選んで表示する	
 docker ps -a --filter status=exited -q | xargs -r docker rm	change	止まっているものも含めて、コンテナのうち、`status=exited` に合うものの番号を表示する | コンテナの番号を、できるだけまとめて引数にして、次のコマンドを実行する		> 受け取った番号か名前のコンテナを消す
 kubectl get events --sort-by=.lastTimestamp -A | tail -20	read	Kubernetes のイベントを、すべての名前空間について一覧で表示する | 一覧の最後の 20 行を表示する	
 kubectl rollout restart deploy/api -n prod && kubectl rollout status deploy/api -n prod --timeout=120s	change	Deployment `api` の Pod を順に作り直す（名前空間 `prod` の中で行う） | Deployment `api` の入れ替えの進み具合を終わるまで表示する（名前空間 `prod` の中で行う）	
@@ -1661,7 +1661,7 @@ terraform apply -target=module.vpc -var-file=prod.tfvars	change	設定のファ�
 aws s3 cp s3://bucket/logs/ . --recursive --exclude '*' --include '2026-12-*'	change	S3 の `s3://bucket/logs/` を `.` へ、中身ごとコピーする（`*` に合うものを除く。除いたもののうち、`2026-12-*` に合うものは含める）	
 mvn -q -DskipTests -pl api -am package	change	Maven で `package`（JAR などにまとめる）をする。テストは動かさない	
 gh pr list --state open --label bug --json number,title -q '.[].title'	read	プルリクエストの一覧を表示する（開いている（`open`）ものを表示する。ラベル `bug` が付いたものだけを表示する。項目 `number,title` を JSON で表示する。JSON から `.[].title` の結果だけを表示する）	
-dig +short TXT _dmarc.example.com @1.1.1.1	read	`_dmarc.example.com` の `TXT` の記録を DNS に問い合わせて調べる（聞く相手は `1.1.1.1`）	
+dig +short TXT _dmarc.example.com @1.1.1.1	read	`_dmarc.example.com` の `TXT` の記録を DNS に問い合わせて調べる（聞く相手は `1.1.1.1`）。答えだけを短く表示する	
 sed '/a/s//b/' f	read	`f` の各行を編集して出力する（元のファイルは変えない）: `a` に合う行で、最後に使った正規表現に合う部分を `b` に置き換える（1 行の中で最初の 1 つだけ）	
 awk '{print $1, $2}' f	read	`f` の各行を、空白で列に分けて処理する: 各行で、1 列目と 2 列目を表示する	
 awk '{print $1, $2, "x", $NF}' f	read	`f` の各行を、空白で列に分けて処理する: 各行で、1 列目、2 列目、文字 `x`、最後の列を表示する	
@@ -1734,7 +1734,7 @@ xargs rm < list.txt	change	`list.txt` の中身を、できるだけまとめて
 base64 -d < a	read	`a` の中身を Base64 から元のデータに戻す	
 jq . < a.json	read	`a.json` の中の JSON を読みやすく整えて表示する	
 helm upgrade --dry-run v1 p2.txt	read	実際にはせずに、アプリ `v1` を新しくするとどうなるかを調べる	
-helm upgrade v1 p2.txt	change	アプリ `v1` を新しくする（チャート（入れるものをまとめたもの） `p2.txt` を使う）	
+helm upgrade v1 p2.txt	change	アプリ `v1` を新しくする（チャート（入れるものをまとめたもの）`p2.txt` を使う）	
 helm install a b --dry-run	read	実際にはせずに、チャート `b` のアプリを、`a` の名前で入れるとどうなるかを調べる	
 grep x < <(ls)	read	コマンド `ls` の出力から、`x` を含む行を選んで表示する		> 今いるディレクトリの一覧を表示する
 mapfile -t a < <(ls)	shell	コマンド `ls` の出力を 1 行ずつ読んで、配列 `a` に入れる		> 今いるディレクトリの一覧を表示する
@@ -1793,3 +1793,856 @@ grep x	read	標準入力から、`x` を含む行を選んで表示する
 read a <<E\nb\nE	shell	下に書いた文（ヒアドキュメント）から 1 行読んで、変数 `a` に入れる	
 while read l; do echo $l; done <<E\na\nE	shell	下に書いた文（ヒアドキュメント）を 1 行ずつ変数 `l` に入れて、次を繰り返す		> 変数 `l` の値を表示する
 ftp h <<E\nget a\nE	maybe	`h` につないで、FTP でファイルをやり取りする（暗号化されない。今は sftp を使う）。入力として、下に書いた文（ヒアドキュメント）を渡す	
+dnf list installed	read	入っているパッケージの一覧を表示する	
+dnf list available nginx	read	まだ入れていないパッケージのうち、`nginx` に合うものの一覧を表示する	
+dnf list --upgrades	read	パッケージの一覧を表示する（新しい版が出ているものだけを表示する）	
+dnf repolist all	read	使わない設定のものも含めて、リポジトリの一覧を表示する	
+dnf clean all	change	残してあるパッケージのファイルや一覧を、すべて消す	
+dnf clean metadata	change	残してあるパッケージの一覧を消す（次に使うときに取り直す）	
+dnf group list	read	パッケージの集まりの一覧を表示する	
+dnf group install "Development Tools"	change	パッケージの集まり `Development Tools` を、まとめて入れる	
+dnf group info x	read	パッケージの集まり `x` に入っているものを表示する	
+dnf group remove x	change	パッケージの集まり `x` を、まとめて消す	
+dnf module list	read	モジュール（版を選べるパッケージの集まり）の一覧を表示する	
+dnf module enable nodejs:18	change	モジュール（版を選べるパッケージの集まり）の `nodejs:18` を使う設定にする（まだ入れない）	
+dnf module install nodejs:18	change	モジュール（版を選べるパッケージの集まり）の `nodejs:18` を入れる	
+dnf module reset nodejs	change	モジュール `nodejs` の、版の選択を取り消す	
+dnf module disable nodejs	change	モジュール `nodejs` を使わない設定にする	
+service nginx status	read	サービス `nginx` の今の状態を表示する	
+service nginx restart	change	サービス `nginx` を起動し直す	
+service --status-all	read	すべてのサービスの状態を表示する	
+route add default gw 192.168.0.1	change	ほかにルールのない宛先への通信の経路を加える（`192.168.0.1` を通す）	
+route del -net 10.0.0.0/8	change	宛先 `10.0.0.0/8` への通信の経路を消す	
+hostnamectl set-hostname web1	change	このマシンの名前を `web1` に変える	
+hostnamectl status	read	このマシンの名前や OS などの情報を表示する	
+git reflog expire --expire=now --all	change	ブランチの位置が変わった記録のうち、古いものを消す（expire のとき、`now` より古いものを消す。すべてのブランチなどの記録を含める）	
+git reflog show main	read	`main` の位置が変わった記録を表示する（消したコミットを探すときに使う）	
+git submodule add https://a/b.git lib	change	別のリポジトリ `https://a/b.git` を、サブモジュールとして中に入れる	
+git submodule update --init --recursive	change	サブモジュール（中に入れた別のリポジトリ）を、記録してある版にそろえる（まだなら取ってくる）	
+git submodule status	read	サブモジュールの状態を表示する	
+git submodule foreach git pull	maybe	サブモジュールの 1 つずつで、コマンドを実行する	
+git submodule deinit lib	change	サブモジュールを使わないようにする	
+git submodule sync	change	サブモジュールの取得元の URL を、設定ファイルに合わせる	
+git notes add -m "x" HEAD	change	コミットにメモを付ける	
+git notes show HEAD	read	コミットに付けたメモを表示する	
+git notes list	read	コミットに付けたメモを表示する	
+git notes remove HEAD	change	コミットのメモを消す	
+git sparse-checkout init --cone	change	リポジトリの一部だけを出せるようにする	
+git sparse-checkout disable	change	作業する場所に、すべてのファイルを出す	
+git sparse-checkout list	read	作業する場所に出しているものの一覧を表示する	
+git bundle create a.bundle main	change	履歴を `a.bundle` にまとめる	
+git bundle verify a.bundle	read	`a.bundle` が使えるかを調べる	
+git bundle unbundle a.bundle	change	`a.bundle` の中身をリポジトリに取り込む	
+git maintenance start	change	リポジトリの手入れを、決まった時間に自動でするようにする	
+git maintenance run	change	リポジトリの手入れ（整理など）をする	
+git rerere status	read	直し方を覚えようとしているファイルを表示する	
+git rerere forget a	change	覚えた直し方を忘れる	
+git lfs install	change	Git LFS（大きなファイルを別の場所に置く仕組み）を使えるようにする	
+git lfs track "*.psd"	change	`*.psd` に合うファイルを、Git LFS で管理する	
+git lfs ls-files	read	Git LFS で管理しているファイルの一覧を表示する	
+git lfs pull	change	Git LFS のファイルを取ってきて、作業中のファイルに置く	
+git lfs untrack "*.psd"	change	`*.psd` を Git LFS で管理するのをやめる	
+git lfs migrate import --include="*.zip"	change	履歴にある大きなファイルを、Git LFS で管理する形に作り直す（履歴が書き換わる）	
+mysqladmin -u root -p status	read	MySQL の動いている時間や、つながっている数を表示する	
+mysqladmin ping	read	MySQL のサーバーが動いているかを調べる	
+mysqladmin processlist	read	MySQL の今つないでいる相手と、実行している処理の一覧を表示する	
+mysqladmin create app	change	MySQL のデータベースを作る（`app`）	
+mysqladmin drop app	change	MySQL のデータベースを中のデータごと消す（`app`）	danger データベースのデータは元に戻せません。先にバックアップがあるか確かめてください
+mysqladmin password new	change	MySQL のパスワードを変える（`new`）	
+mysqladmin shutdown	change	MySQL のサーバーを止める	
+mysqladmin variables	read	MySQL の設定の値をすべて表示する	
+mysqladmin extended-status	read	MySQL の状態を表す値をすべて表示する	
+mysqladmin flush-logs	change	MySQL のログのファイルを開き直す	
+lsnrctl start	change	Oracle Database のリスナーを動かす	
+lsnrctl status LISTENER	read	Oracle Database のリスナー `LISTENER` の状態を表示する	
+lsnrctl stop	change	Oracle Database のリスナーを止める	
+lsnrctl reload	change	Oracle Database のリスナーに、止めずに設定を読み直させる	
+lsnrctl services	read	Oracle Database のリスナーが受け付けているサービスを表示する	
+jcmd 123 VM.flags	read	動いている Java（プロセス `123`）の Java の設定を表示する	
+jcmd 123 GC.heap_dump /tmp/a.hprof	change	動いている Java（プロセス `123`）のヒープの中身をファイルに書き出す（その間、プログラムは止まる）（設定は `/tmp/a.hprof`）	caution 書き出す間は、プログラムが止まります。ファイルはヒープと同じくらい大きくなり、パスワードなどが入っていることもあります
+jcmd 123 Thread.print	read	動いている Java（プロセス `123`）のスレッドダンプを表示する	
+jcmd -l	read	動いている Java のプログラムの一覧を表示する	
+jcmd 123 help	read	動いている Java（プロセス `123`）の使える命令の一覧を表示する	
+npm audit fix	change	既知の脆弱性のあるパッケージを、直した版に替える	
+npm audit signatures	read	入っているパッケージの電子署名が正しいかを調べる	
+npm config delete registry	change	npm の設定 `registry` を消す	
+npm cache verify	change	npm が残しているファイルが壊れていないかを調べて、不要なものを消す	
+npm dist-tag add a@1.0 beta	change	公開したパッケージの版 `a@1.0` に、タグ `beta` を付ける	
+npm dist-tag ls a	read	パッケージ `a` の、版に付いているタグ（latest など）の一覧を表示する	
+npm dist-tag rm a beta	change	パッケージ `a` から、タグ `beta` を外す	
+npm owner ls a	read	パッケージ `a` を公開できる人の一覧を表示する	
+npm owner add bob a	change	パッケージ `a` を公開できる人に、`bob` を加える	
+npm pkg set scripts.test=jest	change	package.json の値を `scripts.test=jest` に変える	
+npm pkg get version	read	package.json の `version` の値を表示する	
+npm pkg delete scripts.test	change	package.json から `scripts.test` を消す	
+kubectl create deployment web --image=nginx	change	デプロイ（Deployment）`web` を作る	
+kubectl create namespace dev	change	名前空間 `dev` を作る	
+kubectl create secret generic s --from-literal=a=b	change	パスワードなどの入れ物（Secret）`s` を作る	
+kubectl create configmap c --from-file=a	change	設定の入れ物（ConfigMap）`c` を作る	
+kubectl create job j --image=busybox	change	1 回だけの作業（Job）`j` を作る	
+kubectl edit deployment web	change	Deployment `web` の今の設定を、エディターで開いて変える	
+kubectl edit deployment/web	change	Deployment `web` の今の設定を、エディターで開いて変える	
+kubectl scale deployment web --replicas=3	change	Deployment `web` を動かす数を `3` にする	
+kubectl rollout history deployment/web	read	Deployment `web` のこれまでの状態の一覧を表示する	
+kubectl rollout pause deployment web	change	Deployment `web` の入れ替えを一時的に止める	
+kubectl rollout resume deployment/web	change	Deployment `web` の、止めた入れ替えを再開する	
+kubectl expose deployment web --port=80	change	Deployment `web` を、サービスとしてつなげるようにする（ポート `80` で受ける）	
+kubectl label pod a env=dev	change	Pod `a` に、ラベル `env=dev` を付ける	
+kubectl label pod a env-	change	Pod `a` から、ラベル `env-` を外す（最後の - は、外す印）	
+kubectl annotate pod a x=y	change	Pod `a` に、注釈 `x=y` を付ける	
+kubectl patch deployment web -p '{}'	change	Deployment `web` の設定の一部を、`{}` のとおりに書き換える	
+kubectl taint nodes n1 key=v:NoSchedule	change	マシン（ノード）`n1` に、置いてよい Pod を選ぶ条件（taint）`key=v:NoSchedule` を付ける	
+kubectl taint nodes n1 key-	change	マシン（ノード）`n1` から、置いてよい Pod を選ぶ条件（taint）`key-` を外す（最後の - は、外す印）	
+kubectl wait --for=condition=Ready pod/a	read	Pod `a` が、状態 `Ready` になるまで待つ	
+kubectl autoscale deployment web --min=2 --max=5	change	Deployment `web` を動かす数を、忙しさに合わせて `2` から `5` までの間で自動で変えるようにする	
+kubectl auth can-i create pods	read	自分に、`pods` を `create` する権限があるかを調べる	
+kubectl api-resources	read	扱えるものの種類の一覧を表示する	
+kubectl explain pod.spec	read	設定ファイルに書ける項目 `pod.spec` の説明を表示する	
+apachectl configtest	read	Apache の設定ファイルに誤りがないかを調べる	
+apachectl graceful	change	Apache を今の要求を終えてから、設定を読み直す	
+apachectl -t	read	Apache の設定ファイルに誤りがないかを調べる	
+apachectl start	change	Apache を動かす	
+apachectl -S	read	サイト（バーチャルホスト）の設定の一覧を表示する	
+nmcli general status	read	ネットワーク全体の状態を表示する	
+nmcli general hostname web1	change	このマシンの名前を `web1` に変える	
+nmcli radio wifi off	change	無線 LAN を `off` にする（on で使う、off で切る）	
+nmcli device wifi list	read	無線の接続先の一覧を表示する	
+nmcli device wifi connect ap password x	change	無線の接続先 `ap` につなぐ	
+nmcli device wifi rescan	change	近くの無線の接続先を、もう一度探す	
+getent passwd bob	read	ユーザーの情報を、`bob` について表示する	
+getent hosts a.com	read	ホスト名と IP アドレスの対応の情報を、`a.com` について表示する	
+getent group	read	グループの情報を表示する	
+getent ahosts a.com	read	`a.com` の IP アドレスを、つなぐときに試す順に表示する	
+getent services 80	read	サービスの名前とポートの対応の情報を、`80` について表示する	
+nft list table inet filter	read	パケットの規則を表示する	
+nft flush ruleset	change	パケットを通すか止めるかのルールを、すべて消す	
+nft add table inet filter	change	テーブル（ルールの入れ物）`inet filter` を加える	
+nft add rule inet filter input tcp dport 22 accept	change	ルール `inet filter input tcp dport 22 accept` を、いちばん後ろに加える	
+nft delete rule inet filter input handle 5	change	ルール `inet filter input handle 5` を消す	
+nft -f /etc/nftables.conf	change	パケットを通すか止めるかのルールを、調べたり変えたりする（iptables の新しい形。`/etc/nftables.conf` に書いた規則を読み込む）	
+cryptsetup luksFormat /dev/sdb1	change	`/dev/sdb1` を暗号化して使えるように準備する（中のデータは消える）	danger 入っているデータが消えて、元に戻せません。機器の名前が合っているか確かめてください
+cryptsetup luksOpen /dev/sdb1 data	change	暗号化した `/dev/sdb1` を、パスワードなどで開いて、/dev/mapper の `data` として使えるようにする	
+cryptsetup open /dev/sdb1 data	change	暗号化した `/dev/sdb1` を、パスワードなどで開いて、/dev/mapper の `data` として使えるようにする	
+cryptsetup close data	change	開いていた暗号化ディスク `data` を閉じる	
+cryptsetup luksClose data	change	開いていた暗号化ディスク `data` を閉じる	
+cryptsetup status data	read	暗号化ディスク `data` の状態を表示する	
+cryptsetup luksDump /dev/sdb1	read	`/dev/sdb1` の、暗号化の設定と鍵の置き場所の一覧を表示する	
+cryptsetup luksAddKey /dev/sdb1	change	`/dev/sdb1` を開くパスワードか鍵を、もう 1 つ加える	
+cryptsetup resize data	change	開いている暗号化ディスク `data` の大きさを、元のディスクに合わせて変える	
+cryptsetup benchmark	read	このマシンでの、暗号化の速さを測る	
+pip config list	read	pip の設定の一覧を表示する	
+pip config set global.index-url https://a	change	pip の設定 `global.index-url` を `https://a` にする	
+pip config get global.index-url	read	pip の設定 `global.index-url` の値を表示する	
+pip config unset global.index-url	change	pip の設定 `global.index-url` を消す	
+pip cache dir	read	pip のキャッシュ（取ってきて残しているファイル）の場所を表示する	
+pip cache purge	change	pip のキャッシュ（取ってきて残しているファイル）をすべて消す	
+pip cache list	read	pip のキャッシュ（取ってきて残しているファイル）の一覧を表示する	
+pip index versions requests	read	パッケージ `requests` の、公開されている版の一覧を表示する	
+unrar x a.rar	change	`a.rar` の中身をディレクトリの形のまま展開する	
+unrar l a.rar	read	`a.rar` の中身の一覧を表示する	
+unrar e a.rar out/	change	`a.rar` の中身をすべて同じ場所に展開する	
+unrar t a.rar	read	`a.rar` が壊れていないかを調べる	
+ar t a.a	read	`a.a` の中身の一覧を表示する	
+ar x a.deb	change	`a.deb` の中身を、今いるディレクトリに取り出す	
+ar rcs liba.a a.o b.o	change	`liba.a` にファイルを入れる	
+ar d a.a b.o	change	書庫 `a.a` から `b.o` を消す	
+mknod /dev/x b 8 0	change	機器を表す特別なファイル `/dev/x`（ディスクのように、まとめて読み書きする種類、番号は `8` と `0`）を作る	
+mknod pipe p	change	名前付きパイプ `pipe` を作る	
+chronyc tracking	read	時刻を合わせている先のサーバーと、今のずれの大きさを表示する	
+chronyc sources -v	read	時刻を合わせる相手のサーバーの一覧を表示する	
+chronyc makestep	change	時計を、少しずつではなく、すぐに合わせる	
+chronyc sourcestats	read	時刻を合わせる相手ごとの、ずれの統計を表示する	
+chronyc activity	read	時刻を合わせる相手のうち、つながっているものの数を表示する	
+chronyc add server a	change	時刻を合わせる相手に、サーバー `a` を加える（chronyd を動かし直すと消える）	
+chronyc delete a	change	時刻を合わせる相手から、`a` を外す	
+chronyc clients	read	このマシンに時刻を聞いてきた相手の一覧を表示する	
+chronyc ntpdata	read	時刻を合わせる相手との、やり取りの詳しい情報を表示する	
+update-rc.d nginx defaults	change	サービス `nginx` を、自動で起動するようにする	
+update-rc.d nginx disable	change	サービス `nginx` を、自動で起動しないようにする	
+update-rc.d -f nginx remove	change	サービス `nginx` の、自動で起動する設定を消す	
+lpc disable p1	change	プリンター `p1` の印刷を止める	
+lpc enable p1	change	プリンター `p1` を使えるようにする	
+lpc stop p1	change	プリンター `p1` の印刷を止める	
+lpc start p1	change	プリンター `p1` を使えるようにする	
+postfix reload	change	Postfix に設定を読み直させる	
+postfix start	change	Postfix を起動する	
+postfix check	read	Postfix の設定と権限に誤りがないかを調べる	
+postfix flush	change	送るのを待っているメールを、すぐに送り直す	
+postfix status	read	Postfix が動いているかを調べる	
+dmsetup info a	read	仮のディスクの情報を表示する	
+dmsetup status	read	仮のディスクの状態を表示する	
+dmsetup table	read	仮のディスクの組み立て方を表示する	
+dmsetup remove_all	change	仮のディスクをすべて消す	
+tc qdisc show dev eth0	read	`eth0` の、送る順番のルールを表示する	
+tc qdisc add dev eth0 root netem delay 100ms	change	`eth0` の、送る順番のルールを加える	
+tc qdisc del dev eth0 root	change	`eth0` の、送る順番のルールを消す	
+tc class show dev eth0	read	`eth0` の、速さの区分けを表示する	
+tc filter show dev eth0	read	`eth0` の、区分けの条件を表示する	
+bridge fdb show	read	ブリッジの MAC アドレスの表を表示する	
+bridge link show	read	ブリッジのつないでいるインターフェースを表示する	
+bridge vlan show	read	ブリッジの VLAN の設定を表示する	
+bridge vlan add dev eth0 vid 10	change	ブリッジの VLAN の設定を加える	
+brctl delbr br0	change	ブリッジ `br0` を消す	
+brctl addif br0 eth0	change	ブリッジ `br0` に `eth0` をつなぐ	
+brctl delif br0 eth0	change	ブリッジ `br0` から `eth0` を外す	
+rndc querylog	change	問い合わせの記録を取るかどうかを切り替える	
+rndc retransfer a.com	change	ゾーン `a.com` を、元のサーバーからもう一度すべて受け取る	
+rndc stop	change	DNS サーバーを、変更を書き出してから止める	
+rndc freeze a.com	change	ゾーンの自動の書き換えを止める	
+rndc thaw a.com	change	ゾーンの自動の書き換えを再開する	
+rndc flushname a.com	change	覚えている結果のうち、`a.com` のものだけを忘れる	
+rndc notify a.com	change	ゾーン `a.com` が変わったことを、写しを持つサーバーに知らせ直す	
+xauth list	read	グラフィカルな画面を使うための鍵の一覧を表示する	
+xauth add a . b	change	グラフィカルな画面を使うための鍵を加える	
+xauth remove a	change	グラフィカルな画面を使うための鍵を消す	
+xauth generate :0	change	グラフィカルな画面を使うための鍵を作る	
+xauth merge a	change	ほかのファイルの鍵を取り込む	
+virsh list --all	read	仮想マシンの一覧を表示する（止まっているものも含む）	
+virsh start a	change	仮想マシン `a` を起動する	
+virsh shutdown a	change	仮想マシン `a` に、終了するように頼む	
+virsh destroy a	change	仮想マシン `a` を、すぐに止める（電源を抜くのと同じ）	caution 電源を抜くのと同じ止め方なので、書きかけのデータが失われることがあります。普段は virsh shutdown を使ってください
+virsh undefine a	change	仮想マシン `a` の設定を消す	
+virsh reboot a	change	仮想マシン `a` を起動し直す	
+virsh console a	maybe	仮想マシン `a` の画面につなぐ	
+virsh dominfo a	read	仮想マシン `a` の情報を表示する	
+virsh edit a	change	仮想マシン `a` の設定を、エディターで開いて変える	
+virsh dumpxml a	read	仮想マシン `a` の設定を表示する	
+virsh define a.xml	change	`a.xml` から仮想マシンを登録する	
+virsh snapshot-list a	read	仮想マシン `a` の、保存した状態の一覧を表示する	
+virsh snapshot-create-as a s1	change	仮想マシン `a` の今の状態を、`s1` という名前で保存する	
+virsh snapshot-revert a s1	change	仮想マシン `a` を、保存した状態 `s1` に戻す	
+virsh autostart a	change	仮想マシン `a` を自動で起動するようにする	
+virsh net-list	read	仮想ネットワークの一覧を表示する	
+virsh net-start default	change	仮想ネットワーク `default` を動かす	
+virsh suspend a	change	仮想マシン `a` を一時的に止める	
+virsh resume a	change	仮想マシン `a` の動きを再開する	
+virsh domifaddr a	read	仮想マシン `a` の IP アドレスを表示する	
+virsh setmem a 1G	change	仮想マシン `a` のメモリを `1G` にする	
+virsh vncdisplay a	read	仮想マシン `a` の画面に、VNC でつなぐための番号を表示する	
+virsh pool-list	read	ディスクを置く場所の一覧を表示する	
+virsh vol-list default	read	ディスクを置く場所 `default` にある、ディスクの一覧を表示する	
+virsh migrate --live a qemu+ssh://b/system	change	仮想マシン `a` を、別のマシン `qemu+ssh://b/system` に移す	
+virsh attach-disk a b vdb	change	仮想マシン `a` に、ディスク `b` を `vdb` としてつなぐ	
+virsh domblklist a	read	仮想マシン `a` のディスクの一覧を表示する	
+virsh nodeinfo	read	動かしている側のマシンの情報を表示する	
+fail2ban-client status	read	締め出しのルールの一覧を表示する	
+fail2ban-client status sshd	read	`sshd` のルールで、締め出している相手などを表示する	
+fail2ban-client set sshd unbanip 1.2.3.4	change	`sshd` のルールで、`1.2.3.4` をまた通すようにする	
+fail2ban-client set sshd banip 1.2.3.4	change	`sshd` のルールで、`1.2.3.4` を締め出す	
+fail2ban-client reload	change	fail2ban に設定を読み直させる	
+fail2ban-client unban --all	change	締め出しをすべて取り消す	
+fail2ban-client start	change	fail2ban を起動する	
+fail2ban-client get sshd bantime	read	ルール `sshd` の設定 `bantime` の値を表示する	
+fail2ban-client ping	read	fail2ban が動いているかを調べる	
+zoxide init bash	read	`bash` で zoxide を使えるようにするための、設定の文を出力する	
+zoxide query a	read	覚えているディレクトリから、`a` に合うものを表示する	
+zoxide add a	change	よく行くディレクトリとして、`a` を覚えさせる	
+zoxide remove a	change	覚えているディレクトリから、`a` を外す	
+zoxide query -l	read	覚えているディレクトリを表示する（合うものをすべて表示する）	
+direnv allow	change	.envrc を読み込むことを許す	
+direnv deny	change	.envrc を読み込むのをやめる	
+direnv edit	change	.envrc を編集する	
+direnv hook bash	read	`bash` で direnv を使えるようにするための、設定の文を出力する	
+direnv exec . make	maybe	`.` の .envrc の環境変数を使って、`make` を動かす	
+direnv reload	change	.envrc を読み直す	
+direnv status	read	今の様子を表示する	
+mlr --icsv --ojson cat a.csv	read	表の中身をそのまま出力する（CSV として読む。JSON で表示する）	
+mlr --csv sort -f a a.csv	read	列の値で並べ替えて出力する（CSV として読んで、CSV で表示する）	
+mlr --icsv --opprint head -n 3 a.csv	read	始めのほうの行だけを出力する（CSV として読む。列をそろえた表で表示する）	
+mlr --csv filter '$a > 1' a.csv	read	式 `$a > 1` に合う行だけを出力する（CSV として読んで、CSV で表示する）	
+mlr --csv cut -f a,b a.csv	read	決めた列だけを選んで、または、除いて出力する（CSV として読んで、CSV で表示する）	
+mlr --csv stats1 -a mean -f x -g y a.csv	read	列の値から、合計や平均などを求めて出力する（CSV として読んで、CSV で表示する）	
+go work init ./a	change	`./a` をまとめて扱う設定ファイル（go.work）を作る	
+go work use ./b	change	まとめて扱う設定（go.work）に、`./b` のモジュールを加える	
+go work sync	change	まとめて扱う設定（go.work）に合わせて、それぞれのモジュールが使う版をそろえる	
+go work edit -json	change	まとめて扱う設定（go.work）を書き換える	
+go tool pprof cpu.out	read	記録 `cpu.out` から、CPU やメモリを使っている所を調べる	
+go tool cover -html=c.out	maybe	テストで通った所の記録を、見やすい形にする	
+pyenv install 3.12	change	`3.12` を入れる	
+pyenv global 3.12	change	普段使う版を `3.12` にする	
+pyenv local 3.12	change	このディレクトリで使う版を `3.12` にする	
+pyenv versions	read	入っている版の一覧を表示する	
+pyenv uninstall 3.12	change	`3.12` を消す	
+pyenv shell 3.12	shell	このシェルで使う版を `3.12` にする	
+pyenv which python	read	コマンドの本当の場所を表示する	
+pyenv rehash	change	新しく入れたコマンドを使えるようにする	
+pyenv init -	read	シェルで pyenv を使えるようにするための、設定の文を出力する	
+pyenv virtualenv 3.12 a	change	Python の `3.12` をもとに、仮想環境（パッケージを分けて入れる場所）`a` を作る	
+nvm alias default 20	change	版に名前 `default` を付ける	
+nvm current	read	今使っている版を表示する	
+nvm which 20	read	`20` の node が入っている場所を表示する	
+nvm exec 20 node a.js	maybe	Node.js の `20` を使って、`node a.js` を動かす	
+nvm run 20 a.js	maybe	Node.js の `20` で、`a.js` を動かす	
+nvm deactivate	shell	このシェルで nvm を使うのをやめる	
+gem install a	change	Ruby のパッケージ `a` を入れる	
+gem update	change	Ruby のパッケージを新しくする	
+gem uninstall a	change	Ruby のパッケージ `a` を消す	
+gem build a.gemspec	change	`a.gemspec` の設定から、配るための gem のファイルを作る	
+gem push a.gem	change	gem のファイル `a.gem` を公開する	
+gem search a	read	Ruby のパッケージを `a` で探す	
+gem env	read	Ruby とパッケージ（gem）の置き場所などの設定を表示する	
+gem cleanup	change	Ruby のパッケージ（gem）の、古い版を消す	
+gem outdated	read	新しい版が出ている Ruby のパッケージ（gem）の一覧を表示する	
+gem info a	read	入っている Ruby のパッケージ `a` の情報を表示する	
+bundle exec rspec	maybe	Gemfile に書いた版を使って、`rspec` を動かす	
+bundle update a	change	Gemfile に書いた Ruby のパッケージを新しくする	
+bundle add a	change	Gemfile に `a` を書き足して、入れる	
+bundle init	change	今いるディレクトリに Gemfile を作る	
+bundle outdated	read	Gemfile に書いたもののうち、新しい版が出ているものの一覧を表示する	
+bundle config set path vendor	change	Bundler の設定 `path` を `vendor` にする	
+bundle check	read	Gemfile に書いたパッケージが、すべて入っているかを調べる	
+bundle lock	change	使う版を決めて、Gemfile.lock に書き込む（入れない）	
+bundle show a	read	パッケージ `a` が入っている場所を表示する	
+bundle clean	change	使っていない版のパッケージを消す	
+composer require a/b	change	PHP のパッケージ `a/b` を加える	
+composer update	change	PHP のパッケージを新しくする	
+composer remove a/b	change	PHP のパッケージ `a/b` を外す	
+composer dump-autoload	change	クラスを読み込むための一覧を作り直す	
+composer show	read	入っている PHP のパッケージの一覧を表示する	
+composer validate	read	composer.json に誤りがないかを調べる	
+composer create-project a/b c	change	`a/b` をひな形にして、`c` に新しいプロジェクトを作る	
+composer outdated	read	新しい版が出ている PHP のパッケージの一覧を表示する	
+composer run-script test	maybe	composer.json に書いたスクリプト `test` を動かす	
+composer global require a/b	change	PHP のパッケージ `a/b` を、どのプロジェクトからも使えるように入れる	
+composer init	change	質問に答えながら、composer.json を作る	
+ansible-vault encrypt a.yml	change	`a.yml` を暗号化する	
+ansible-vault decrypt a.yml	change	`a.yml` の暗号を解いて、書き直す	
+ansible-vault view a.yml	read	暗号化した `a.yml` の中身を表示する	
+ansible-vault edit a.yml	change	暗号化した `a.yml` を編集する	
+ansible-vault create a.yml	change	暗号化したファイル `a.yml` を作る	
+ansible-vault rekey a.yml	change	`a.yml` のパスワードを変える	
+ansible-vault encrypt_string x	read	`x` を暗号化して、設定のファイルに貼り付けられる形で表示する	
+ansible-galaxy install -r requirements.yml	change	Ansible の役割（作業をまとめた部品）などを入れる（`requirements.yml` に書いてあるものを入れる）	
+ansible-galaxy init r	change	Ansible の役割（作業をまとめた部品）`r` のひな形を作る	
+ansible-galaxy role install a	change	Ansible の役割（作業をまとめた部品）`a` を入れる	
+ansible-galaxy collection install community.general	change	Ansible のコレクション（部品をまとめたもの）`community.general` を入れる	
+ansible-galaxy list	read	入っている Ansible の役割（作業をまとめた部品）の一覧を表示する	
+ansible-galaxy search a	read	公開されている Ansible の役割（作業をまとめた部品）を、`a` で探す	
+vagrant up	change	仮想マシンを作って、起動する	
+vagrant halt	change	仮想マシンを止める	
+vagrant ssh	maybe	仮想マシンに SSH でつなぐ	
+vagrant status	read	仮想マシンの様子を表示する	
+vagrant reload	change	仮想マシンを起動し直す	
+vagrant provision	change	仮想マシンの設定の手順を、もう一度動かす	
+vagrant box list	read	手元にある、仮想マシンのもと（box）の一覧を表示する	
+vagrant box add a	change	仮想マシンのもと（box）`a` を取ってくる	
+vagrant init ubuntu/jammy64	change	Vagrantfile を作る	
+vagrant suspend	change	仮想マシンを今の状態のまま止める	
+vagrant resume	change	今の状態のまま止めた仮想マシンを、続きから動かす	
+vagrant snapshot save s	change	仮想マシンの今の状態を、`s` という名前で保存する	
+vagrant global-status	read	このマシンにある、すべての Vagrant の仮想マシンの状態を表示する	
+vagrant plugin install a	change	Vagrant のプラグイン `a` を入れる	
+minikube stop	change	手元の Kubernetes を止める	
+minikube delete	change	手元の Kubernetes を消す	
+minikube status	read	手元の Kubernetes の様子を表示する	
+minikube dashboard	change	手元の Kubernetes の様子をブラウザで見る	
+minikube service web	change	サービス `web` を、ブラウザで開く	
+minikube addons enable ingress	change	足せる機能 `ingress` を使うようにする	
+minikube ip	read	手元の Kubernetes の IP アドレスを表示する	
+minikube ssh	maybe	Kubernetes を動かしているマシン（ノード）の中に入る	
+minikube tunnel	change	手元の Kubernetes のサービスに、手元からつなげるようにする	
+minikube image load a	change	手元のイメージ `a` を、手元の Kubernetes に入れる	
+minikube kubectl -- get pods	maybe	手元の Kubernetes に合う版の kubectl で、`get pods` を動かす	
+minikube logs	read	手元の Kubernetes のログを表示する	
+minikube pause	change	手元の Kubernetes を一時的に止める	
+kind delete cluster --name a	change	試すための Kubernetes（名前は `a`）を消す	
+kind get clusters	read	作ってある Kubernetes の一覧を表示する	
+kind load docker-image a:1	change	手元のイメージ `a:1` を、試すための Kubernetes に入れる	
+kind export logs	change	試すための Kubernetes のログを、ファイルに書き出す	
+trivy fs .	read	`.` に、既知の脆弱性がないかを調べる	
+trivy repo https://a	read	`https://a` に、既知の脆弱性がないかを調べる	
+trivy config .	read	`.` に、既知の脆弱性がないかを調べる	
+trivy k8s cluster	read	`cluster` に、既知の脆弱性がないかを調べる	
+trivy sbom a.json	read	`a.json` に、既知の脆弱性がないかを調べる	
+skopeo copy docker://a docker://b	change	イメージ `docker://a` を `docker://b` へコピーする	
+skopeo inspect docker://a	read	イメージ `docker://a` の情報を取ってこずに表示する	
+skopeo list-tags docker://a	read	`docker://a` にあるタグの一覧を表示する	
+skopeo delete docker://a	change	イメージ `docker://a` を消す	
+skopeo sync --src docker --dest dir a b	change	`docker` のイメージを、まとめて `dir` にそろえる	
+skopeo login a	change	コンテナのイメージの置き場所 `a` にログインする	
+pm2 logs	read	ログを表示し続ける	
+pm2 restart app	change	`app` を起動し直す	
+pm2 stop app	change	`app` を止める	
+pm2 delete app	change	`app` を止めて、一覧から消す	
+pm2 save	change	今の一覧を保存する	
+pm2 startup	read	マシンの起動のときに、自動で動かすための設定を表示する	
+pm2 monit	read	動かしているプログラムの様子を画面で見る	
+pm2 reload app	change	`app` を止まらないように順に起動し直す	
+pm2 describe app	read	`app` の詳しい情報を表示する	
+pm2 flush	change	動かしているプログラムのログを空にする	
+pm2 kill	change	pm2 そのものと、動かしているプログラムをすべて止める	
+pm2 resurrect	change	save で保存した一覧のとおりに、プログラムを動かし直す	
+pm2 scale app 4	change	`app` を動かす数を `4` にする	
+etcdctl put a b	change	キー `a` の値を `b` にする	
+etcdctl del a	change	キー `a` を消す	
+etcdctl member list	read	etcd を組んでいるサーバーの一覧を表示する	
+etcdctl endpoint health	read	etcd のサーバーが動いているかを調べる	
+etcdctl snapshot save a.db	change	中身を `a.db` に保存する	
+etcdctl watch a	read	キー `a` の変化を表示し続ける	
+etcdctl endpoint status	read	etcd のサーバーの、版やデータの大きさなどを表示する	
+etcdctl snapshot restore a.db	change	`a.db` に保存した中身から、etcd のデータを作る	
+etcdctl user list	read	etcd のユーザーの一覧を表示する	
+etcdctl defrag	change	etcd のデータのすき間を詰めて、ファイルを小さくする（その間、応答が止まる）	
+etcdctl alarm list	read	etcd の警告の一覧を表示する	
+vault kv put secret/a b=c	change	HashiCorp Vault の `secret/a` に値を書き込む	
+vault status	read	HashiCorp Vault の様子を表示する	
+vault login	change	HashiCorp Vault にログインする	
+vault operator unseal	change	HashiCorp Vault を使えるように、鍵のかけらを 1 つ入れる（決まった数がそろうと開く）	
+vault operator init	change	HashiCorp Vault を、初めて使う準備をする（鍵と、最初のトークンが表示される）	
+vault token lookup	read	HashiCorp Vault のトークン（ログインしている印）の情報を表示する	
+vault policy list	read	HashiCorp Vault の、権限の決まり（ポリシー）の一覧を表示する	
+vault server -dev	change	HashiCorp Vault のサーバーを動かす	
+vault secrets enable kv	change	HashiCorp Vault に、値の入れ物を `kv` の種類で加える	
+vault auth list	read	HashiCorp Vault の、ログインのしかたの一覧を表示する	
+vault kv list secret/	read	HashiCorp Vault の `secret/` の中の一覧を表示する	
+vault seal	change	HashiCorp Vault を閉じて、開くまで何も読めないようにする	
+wg set wg0 peer a remove	change	`wg0` の設定を変える	
+wg showconf wg0	read	`wg0` の今の設定を、設定ファイルの形で表示する	
+wg setconf wg0 a.conf	change	`wg0` の設定を、`a.conf` の内容に置き換える	
+wg syncconf wg0 a.conf	change	`wg0` の設定を、今の接続を切らずに `a.conf` に合わせる	
+wg-quick down wg0	change	WireGuard の `wg0` を切る	
+wg-quick save wg0	change	今の設定を `wg0` のファイルに保存する	
+wg-quick strip wg0	read	設定 `wg0` から、wg で使えない行を除いて表示する	
+rclone copy a b:c	change	`a` を `b:c` へコピーする	
+rclone ls a:	read	`a:` の中のファイルの一覧を表示する	
+rclone config	change	接続先の設定をする	
+rclone mount a: /mnt	change	`a:` を `/mnt` につなげて、ファイルのように見えるようにする	
+rclone size a:	read	`a:` の、ファイルの数と大きさの合計を表示する	
+rclone check a b:	read	`a` と `b:` の中身が同じかを確かめる	
+rclone mkdir a:b	change	`a:b` を作る	
+rclone copyto a b:c	change	`a` を、`b:c` の名前でコピーする	
+rclone lsf a:	read	`a:` の中のものの名前だけを表示する	
+rclone listremotes	read	設定してある接続先の一覧を表示する	
+rclone dedupe a:	change	`a:` の中の、同じ名前のファイルを整理する	
+rclone serve http a:	change	`a:` の中身を、`http` で見られるようにする	
+rclone cat a:b	read	`a:b` の中身を表示する	
+rclone about a:	read	`a:` の、使える容量と使っている容量を表示する	
+rclone bisync a b:	change	`a` と `b:` の変更を、両方に反映してそろえる	
+restic -r a backup /home	change	`/home` をバックアップする	
+restic mount /mnt	change	バックアップの中身を `/mnt` にマウントして、ファイルとして見られるようにする	
+restic stats	read	バックアップの大きさを表示する	
+restic unlock	change	途中で止まったときなどに残ったロックを外す	
+restic diff a b	read	バックアップ `a` と `b` の違いを表示する	
+restic find a	read	すべてのバックアップから、`a` に合うファイルを探す	
+restic dump latest a	read	バックアップ `latest` の中の `a` の中身を出力する	
+restic copy --from-repo a	change	バックアップを、別の置き場所へコピーする	
+restic key list	read	置き場所を開けるパスワードの一覧を表示する（パスワードそのものは出ない）	
+restic forget --keep-daily 7 --prune	change	古いバックアップを一覧から外す（日ごとのものを `7` 日分残す。使われなくなったデータも消す）	caution 選ばれなかったバックアップが消えます。先に `--dry-run` を付けて、何が消えるか確かめてください
+ufw status numbered	read	ファイアウォールの設定を表示する	
+npm start -- --port 3000	maybe	package.json の start のスクリプトを、引数 `--port`、`3000` を渡して動かす	
+npm test -- --watch	maybe	package.json の test のスクリプトを、引数 `--watch` を渡して動かす	
+npm run build -- --prod	maybe	package.json のスクリプト `build` を動かす（引数は `--prod`）	
+xset q	read	グラフィカルな画面の設定を表示する	
+xset -dpms	change	画面の電源を自動で落とす機能を切る	
+startx -- :1	change	グラフィカルな画面（X）を、`:1` を渡して始める	
+tput cup 1 2	read	カーソルを、上から `1` 行、左から `2` 文字の所に動かす（0 から数える）	
+stty -echo	shell	打った文字を表示しないようにする	
+stty sane	shell	端末の設定を普通の状態に戻す	
+stty size	read	端末の高さと幅を表示する	
+complete -F _a cmd	shell	コマンド `cmd` の引数を、Tab キーで補うときの動きを決める（関数 `_a` で候補を作る）	
+complete -W "a b" cmd	shell	コマンド `cmd` の引数を、Tab キーで補うときの動きを決める（候補を `a b` にする）	
+complete -p	read	Tab キーで続きを補う設定を表示する	
+ulimit -n 4096	shell	開けるファイルの数の上限を `4096` にする	
+ulimit 100	shell	このシェルから書けるファイルの大きさの上限を `100` にする	
+lvresize -L +5G vg/lv	change	領域 `vg/lv` の大きさを変える（大きさを `+5G` にする）	
+lvresize -L +5G vg/lv /dev/sdb	change	領域 `vg/lv` の大きさを、ディスク `/dev/sdb` を使って変える（大きさを `+5G` にする）	
+mdadm --detail /dev/md0	read	`/dev/md0` の RAID の詳しい状態を表示する	
+tune2fs -l /dev/sda1	read	`/dev/sda1` の今の設定を表示する	
+losetup -fP a.img	change	ファイル `a.img` をディスクのように使えるようにする（使っていないものを探して使う）	
+chattr +i a	change	`a` の属性 `i` を付ける（変えたり消したりできなくなる）	
+xfs_admin -L data /dev/sdb1	change	`/dev/sdb1` の、XFS のファイルシステムのラベルなどを変える（ラベルを `data` にする）	
+xfs_admin -U generate /dev/sdb1	change	`/dev/sdb1` の、XFS のファイルシステムのラベルなどを変える（見分けるための番号（UUID）を `generate` にする）	
+xfs_freeze -f /mnt	change	`/mnt` への書き込みを一時的に止める	
+xfs_freeze -u /mnt	change	`/mnt` への書き込みを再開する	
+zramctl /dev/zram0 --size 1G	change	メモリの中に作る、圧縮したディスク（zram）`/dev/zram0` を設定する（大きさを `1G` にする）	
+sgdisk -p /dev/sdb	read	`/dev/sdb` のパーティションの一覧を表示する	
+sgdisk -n 1:0:0 /dev/sdb	change	`/dev/sdb` に、パーティション `1:0:0`（番号:始まり:終わり）を作る	
+fc -l 1 10	read	前に実行したコマンドの一覧を表示する	
+fc 5	maybe	前に実行したコマンド `5` を、エディターで直してから実行し直す	
+login bob	maybe	`bob` としてログインする	
+mkpasswd secret salt	read	パスワード `secret` を、文字 `salt` を混ぜて、/etc/shadow に書ける形に暗号化して表示する	
+anacron -f daily	maybe	日ごとや週ごとの作業のうち、`daily` を抜けなく動かす（前に動かした日に関係なく、すぐに動かす）	
+ipcrm -m 5	change	プロセスどうしが共有しているメモリなどを消す（番号が `5` の共有メモリを消す）	
+ipcrm shm 5	change	番号が `5` の共有メモリを消す	
+depmod -a	change	カーネルモジュール（OS の部品）どうしの、どれがどれを必要とするかの一覧を作り直す	
+init 0	change	マシンを止める（ランレベル `0`）	
+init 6	change	マシンを起動し直す（ランレベル `6`）	
+mesg n	shell	ほかのユーザーからの文を、自分の画面に出さないようにする	
+scriptreplay t.log s.log 2	read	時刻の記録 `t.log` と画面の記録 `s.log` から、script で記録した動きを、`2` 倍の速さで再生する	
+sfdisk /dev/sdb 1	change	ディスク `/dev/sdb` の `1` 番のパーティション（区画）を、スクリプトから変える	
+bun a.ts x	maybe	JavaScript や TypeScript のファイル `a.ts` を動かす（引数は `x`）	
+uv run a.py x	maybe	プロジェクトの環境で、`a.py` を動かす（引数は `x`）	
+uv run pytest -q	maybe	プロジェクトの環境で、`pytest` を動かす（引数は `-q`）	
+poetry run pytest -q	maybe	プロジェクトの環境で、`pytest` を動かす（引数は `-q`）	
+deno run -A a.ts b	maybe	JavaScript や TypeScript のファイル `a.ts` を動かす（引数は `b`。すべてを許す）	
+cargo run -- --a b	maybe	Rust のプログラムを作って、引数 `--a`、`b` を渡して動かす	
+go run . a	maybe	Go のプログラム `.` をその場で作って動かす（引数は `a`）	
+go run main.go a	maybe	Go のプログラム `main.go` をその場で作って動かす（引数は `a`）	
+pnpm run build a	maybe	package.json のスクリプト `build` を動かす（引数は `a`）	
+pnpm exec tsc	maybe	パッケージに入っているコマンド `tsc` を動かす	
+pnpm dlx create-x a	maybe	パッケージ `create-x` を入れずに、その中のコマンドを動かす（引数は `a`）	
+bun x tsc a	maybe	パッケージ `tsc` を入れずに、その中のコマンドを動かす（引数は `a`）	
+php -S localhost:8000	maybe	今いるディレクトリの中の PHP のページを、`localhost:8000` で見られるようにする（PHP に付いている、試すための Web サーバー）	
+php a.php b	maybe	PHP のプログラム `a.php` を動かす（引数は `b`）	
+jshell a.jsh	maybe	`a.jsh` を読んでから、Java を 1 行ずつ打って試せるようにする	
+ffmpeg -i a.mp4 b.mp4	change	`a.mp4` から、`b.mp4` を作る	
+ffmpeg a.mp4	change	動画や音声の形式を変えたり、一部を切り出したりする（対象は `a.mp4`）	
+gettext a	read	プログラムの文 `a` を、使う人の言語に訳したものにして表示する	
+expect a.exp	maybe	手順 `a.exp` のとおりに、パスワードなどを聞いてくる対話式のコマンドに、答えを自動で入力する	
+dialog --msgbox hi 5 20	read	端末に、`hi` という文の画面を、高さ `5`、幅 `20` で出す（文を見せて、押すまで待つ）	
+start-stop-daemon --start --exec /usr/bin/x	change	`/usr/bin/x` を起動する（もう動いていれば何もしない）	
+start-stop-daemon --stop --name x	change	名前が `x` のプログラムを止める	
+update-alternatives --config java	change	`java` でどれを使うかを一覧から選んで決める	
+update-alternatives --install /usr/bin/java java /opt/java 1	change	`java` の候補に `/opt/java` を加える（優先度は `1`。自動で決めるときは、大きいものを使う）	
+mount.nfs a:/b /mnt	change	`a:/b` を `/mnt` にマウントする	
+mount.cifs //a/b /mnt	change	Windows の共有フォルダー `//a/b` を `/mnt` にマウントする	
+rpcinfo -p host	read	`host` で、RPC（NFS などの土台）で動いているサービスの一覧を表示する（古い方式で、一覧を表示する）	
+rpcinfo host 100003 3	read	`host` で、RPC（NFS などの土台）のサービス `100003` の、版 `3` の状態を表示する	
+arp 192.168.0.1	read	同じネットワークの機器 `192.168.0.1` の、IP アドレスと MAC アドレスの対応を表示する（古いコマンド。今は ip neigh を使う）	
+arp -d 192.168.0.1	change	`192.168.0.1` の、IP アドレスと MAC アドレスの対応を消す	
+chkconfig httpd on	change	マシンの起動のときに、サービス `httpd` を自動で起動するかを `on` にする（on で起動する、off で起動しない。古いコマンド。今は systemctl を使う）	
+chkconfig --list httpd	read	サービス `httpd` の、自動で起動する設定を表示する	
+nc host 80	maybe	`host` のポート `80` につないで、データをやり取りする	
+ifconfig eth0 up	change	ネットワークインターフェース `eth0` を使えるようにする	
+ifconfig eth0 192.168.0.5 netmask 255.255.255.0	change	ネットワークインターフェース `eth0` の IP アドレスを `192.168.0.5` にし、ネットマスクを `255.255.255.0` にする	
+ifconfig eth0 down	change	ネットワークインターフェース `eth0` を止める	
+kubectl get pods -l app=web	read	Kubernetes の、ラベルが `app=web` の Pod を一覧で表示する	
+kubectl get pods -n kube-system	read	Kubernetes の Pod を一覧で表示する（名前空間 `kube-system` の中で行う）	
+kubectl get deploy web -o yaml	read	Kubernetes の Deployment `web` を YAML で表示する	
+kubectl get all -n dev	read	Kubernetes の主なもの（`all`。Pod やサービスなど）を一覧で表示する（名前空間 `dev` の中で行う）	
+kubectl get -f a.yml	read	Pod やサービスなどの一覧を表示する（`a.yml` に書いてあるものに対して行う）	
+kubectl delete pod -l app=web	change	Kubernetes の、ラベルが `app=web` の Pod を消す	caution 接続先が合っているか、先に `kubectl config current-context` で確かめてください
+kubectl delete pods --all -n dev	change	Kubernetes の Pod をすべて消す（名前空間 `dev` の中で行う）	danger その種類のものがすべて消えます
+kubectl delete -f a.yml	change	`a.yml` に書いてあるものを Kubernetes から消す	caution 接続先が合っているか、先に `kubectl config current-context` で確かめてください
+kubectl delete -k overlays/prod	change	`overlays/prod`（Kustomize のディレクトリ）に書いてあるものを Kubernetes から消す	caution 接続先が合っているか、先に `kubectl config current-context` で確かめてください
+kubectl delete pods --all -A	change	Kubernetes の、すべての名前空間の Pod をすべて消す	danger その種類のものがすべて消えます
+kubectl delete pod a --force --grace-period=0	change	Kubernetes の Pod `a` を、後始末を待たずに消す	caution 接続先が合っているか、先に `kubectl config current-context` で確かめてください
+kubectl describe pods -l app=web	read	Kubernetes の、ラベルが `app=web` の Pod の詳しい状態と、起きたこと（イベント）を表示する	
+kubectl describe pods	read	Kubernetes の Pod の詳しい状態と、起きたこと（イベント）を表示する	
+kubectl logs -l app=web --tail=50	read	ラベルが `app=web` の Pod のログを、最後の `50` 行だけ表示する	
+kubectl logs deploy/web -c app	read	Deployment `web` のコンテナ `app` のログを表示する	
+kubectl logs a --since=1h	read	Pod `a` の 1 時間前からのログを表示する	
+kubectl rollout restart deployment -l app=web	change	ラベルが `app=web` の Deployment の Pod を順に作り直す	
+kubectl rollout restart deploy/web	change	Deployment `web` の Pod を順に作り直す	
+kubectl rollout undo deploy/web --to-revision=2	change	Deployment `web` を `2` 番の状態に戻す	
+kubectl rollout status deploy/web	read	Deployment `web` の入れ替えの進み具合を終わるまで表示する	
+kubectl rollout history deploy/web --revision=2	read	Deployment `web` の、`2` 番の状態の詳しい内容を表示する	
+kubectl rollout pause deploy/web	change	Deployment `web` の入れ替えを一時的に止める	
+kubectl rollout resume deploy web	change	Deployment `web` の、止めた入れ替えを再開する	
+kubectl scale --replicas=0 deploy --all	change	すべての Deployment を動かす数を `0` にする	
+kubectl scale --replicas=2 -f a.yml	change	`a.yml` に書いてあるものを動かす数を `2` にする	
+kubectl edit cm app -n dev	change	ConfigMap `app` の今の設定を、エディターで開いて変える（名前空間 `dev` の中で行う）	
+kubectl edit svc/web	change	サービス `web` の今の設定を、エディターで開いて変える	
+kubectl expose deploy web --port=80 --target-port=8080 --type=LoadBalancer	change	Deployment `web` を、サービスとしてつなげるようにする（ポート `80` で受けて、コンテナのポート `8080` に渡す。Kubernetes の外からもつなげる）	
+kubectl expose pod a	change	Pod `a` を、サービスとしてつなげるようにする	
+kubectl patch deploy web -p '{"spec":{"replicas":2}}'	change	Deployment `web` の設定の一部を、`{"spec":{"replicas":2}}` のとおりに書き換える	
+kubectl patch svc web --type=json -p '[]'	change	サービス `web` の設定の一部を、`[]` のとおりに書き換える	
+kubectl taint nodes n1 key:NoSchedule-	change	マシン（ノード）`n1` から、置いてよい Pod を選ぶ条件（taint）`key:NoSchedule-` を外す（最後の - は、外す印）	
+kubectl taint node n1 a=b:NoExecute --overwrite	change	マシン（ノード）`n1` に、置いてよい Pod を選ぶ条件（taint）`a=b:NoExecute` を付ける	
+kubectl taint nodes --all node-role.kubernetes.io/control-plane-	change	すべてのマシン（ノード）から、置いてよい Pod を選ぶ条件（taint）`node-role.kubernetes.io/control-plane-` を外す（最後の - は、外す印）	
+kubectl wait --for=condition=Ready pod/a --timeout=60s	read	Pod `a` が、状態 `Ready` になるまで待つ（長くても 60 秒）	
+kubectl wait --for=delete pod -l app=web	read	ラベルが `app=web` の Pod が消えるまで待つ	
+kubectl wait --for=condition=available deploy web	read	Deployment `web` が、状態 `available` になるまで待つ	
+kubectl autoscale deploy web --min=2 --max=5 --cpu-percent=80	change	Deployment `web` を動かす数を、忙しさに合わせて `2` から `5` までの間で自動で変えるようにする	
+kubectl label pods --all env=dev	change	すべての Pod に、ラベル `env=dev` を付ける	
+kubectl label node n1 role=db --overwrite	change	ノード `n1` に、ラベル `role=db` を付ける	
+kubectl annotate pod a x-	change	Pod `a` から、注釈 `x-` を外す（最後の - は、外す印）	
+kubectl top pod -A	read	Pod ごとの CPU とメモリの使用量を表示する（すべての名前空間に対して行う）	
+kubectl top pod --sort-by=memory	read	Pod ごとの CPU とメモリの使用量を表示する（メモリ（`memory`）の多い順に並べる）	
+kubectl top nodes	read	ノード（マシン）ごとの CPU とメモリの使用量を表示する	
+kubectl cordon n1	change	マシン（ノード）`n1` に、新しい Pod を置かないようにする	
+kubectl drain n1 --ignore-daemonsets --delete-emptydir-data	change	マシン（ノード）`n1` から、動いている Pod をほかへ移す（各マシンに 1 つずつ置くものは、残したまま進める。一時的な領域のデータが消えても進める）	caution そのマシンで動いている Pod がすべて止まります。ほかのマシンに空きがあるか確かめてください
+kubectl apply -f a.yml -n dev	change	`a.yml` に書いてあるとおりに、Kubernetes に作るか、変える（名前空間 `dev` の中で行う）	
+kubectl apply -k .	change	設定ファイルのとおりに、作ったり変えたりする（Kustomize のディレクトリ `.` を使う）	
+kubectl diff -f a.yml	read	設定ファイルと、今動いている状態の違いを表示する（`a.yml` に書いてあるものに対して行う）	
+kubectl set image deploy/web app=nginx:2	change	Deployment `web` のコンテナ `app` のイメージを `nginx:2` に変える（変えると、すぐに Pod の入れ替えが始まる）	
+kubectl exec -it a -c b -- sh	maybe	Pod `a` のコンテナの中で、新しいシェルを動かす	
+kubectl cp a:/x ./x	change	`a:/x` を `./x` へコピーする（: が付いているほうが、コンテナの中）	
+kubectl port-forward svc/web 8080:80	maybe	手元のポート `8080` を、サービス `web` のポート `80` につなぐ（Ctrl+C で終わる）	
+kubectl run tmp --rm -it --image=busybox -- sh	change	イメージ `busybox` から Pod `tmp` を作って動かす（終わったら消す）		> 新しいシェルを動かす
+kubectl config use-context a	change	接続先を `a` に切り替える	
+kubectl get events --sort-by=.lastTimestamp	read	Kubernetes のイベントを一覧で表示する	
+kubectl get pods -w	read	Kubernetes の Pod を一覧で表示する（変化があるたびに、表示し続ける）	
+kubectl get pods --field-selector=status.phase=Running	read	Kubernetes の Pod を一覧で表示する	
+kubectl create -f a.yml	change	`a.yml` に書いてあるものを Kubernetes に作る（もうあれば失敗する）	
+php -S 0.0.0.0:80 -t public	maybe	`public` の中の PHP のページを、`0.0.0.0:80` で見られるようにする（PHP に付いている、試すための Web サーバー）	
+php -i	read	PHP の設定をすべて表示する	
+php -l a.php	read	`a.php` を動かさずに、書き方の誤りだけを調べる	
+chkconfig httpd	read	サービス `httpd` が、自動で起動する設定になっているかを調べる（古いコマンド。今は systemctl を使う）	
+restic forget --keep-daily 7 --keep-weekly 4 --prune	change	古いバックアップを一覧から外す（日ごとのものを `7` 日分残す。週ごとのものを `4` 週分残す。使われなくなったデータも消す）	caution 選ばれなかったバックアップが消えます。先に `--dry-run` を付けて、何が消えるか確かめてください
+xset dpms 0 0 600	change	画面の電源を自動で落とすまでの時間を決める（0 なら落とさない）	
+xset r rate 200 40	change	キーを押し続けたときに、繰り返すまでの時間と速さを決める	
+dnf list --installed	read	パッケージの一覧を表示する（入っているものだけを表示する）	
+dnf list --showduplicates nginx	read	`nginx` に合うパッケージの一覧を表示する（手に入るすべての版を表示する）	
+usermod -L bob	change	ユーザー `bob` が、パスワードでログインできないようにする	
+usermod -U bob	change	ユーザー `bob` が、またパスワードでログインできるようにする	
+usermod -aG docker bob	change	ユーザー `bob` をグループ `docker` にも入れる	
+chage -M 90 bob	change	ユーザー `bob` のパスワードの期限を変える（パスワードを使える日数を `90` 日までにする）	
+chage -l bob	read	ユーザー `bob` のパスワードの期限を表示する	
+setfacl -R -m u:bob:rwx d	change	`d` に、ユーザー `bob` の権限（読みと書きと実行）を加える（ディレクトリの中身も、すべてたどって変える）	
+setfacl -b a	change	`a` に加えた細かい権限（ACL）をすべて消す	
+mkdir -m 700 d	change	ディレクトリ `d` を作る（作るディレクトリの権限を `700` にする）	
+mkdir -pm 700 d	change	ディレクトリ `d` を、途中のディレクトリも含めて作る（作るディレクトリの権限を `700` にする）	
+killall -u bob	change	ユーザー `bob` のプロセスのすべてに、終了を求めるシグナル（TERM）を送る	
+killall -u bob node	change	ユーザー `bob` の、名前が `node` のプロセスのすべてに、終了を求めるシグナル（TERM）を送る	
+pkill -u bob	change	ユーザー `bob` のプロセスに、終了を求めるシグナル（TERM）を送る	
+pkill -u bob node	change	ユーザー `bob` の、名前に `node` を含むプロセスに、終了を求めるシグナル（TERM）を送る	
+lsof -u bob	read	ユーザー `bob` のプロセスが使っているファイルや通信を表示する	
+lsof -u bob a	read	`a` を使っているプロセスと、ユーザー `bob` のプロセスが使っているものを、両方とも表示する（両方に合うものだけにするには、-a を付ける）	
+lsof -p 1	read	番号が `1` のプロセスが使っているファイルや通信を表示する	
+pg_restore -d a -t users a.dump	change	`a.dump` の中身を PostgreSQL のデータベース `a` に戻す（テーブル `users` だけに絞る）	
+pg_restore -t users a.dump	read	`a.dump` の中身を SQL にして出力する（テーブル `users` だけに絞る）	
+pg_restore -s a.dump	read	`a.dump` の中身を SQL にして出力する（データは入れず、テーブルなどの定義だけにする）	
+pg_restore -c -d a a.dump	change	`a.dump` の中身を PostgreSQL のデータベース `a` に戻す（今あるものは先に消す）	danger 今あるテーブルなどを消してから戻します。接続先が合っているか確かめてください
+pg_restore -a -d a a.dump	change	`a.dump` の中身を PostgreSQL のデータベース `a` に戻す（定義は入れず、データだけにする）	
+pg_restore -n public -d a a.dump	change	`a.dump` の中身を PostgreSQL のデータベース `a` に戻す（スキーマ `public` だけに絞る）	
+pg_dump -n public a	read	PostgreSQL のデータベース `a` を書き出す（スキーマ `public` だけに絞る）	
+pg_dump -t users a	read	PostgreSQL のデータベース `a` のテーブル `users` を書き出す	
+pg_dump -s a	read	PostgreSQL のデータベース `a` の、定義だけを書き出す	
+pg_dump -Fc a -f a.dump	change	PostgreSQL のデータベース `a` を書き出す（`a.dump` に書き込む）	
+mongodump -d a -c b -q '{x:1}'	change	MongoDB のデータベース `a` のコレクション `b` をディレクトリ dump に書き出す（条件 `{x:1}` に合うものだけを書き出す）	
+mongorestore -d a -c b b.bson	change	`b.bson` のデータを MongoDB のデータベース `a` のコレクション `b` に戻す	
+mongorestore --nsInclude 'a.*' dump	change	`dump` のデータを MongoDB に戻す（`a.*` に合うもの（データベース.コレクション）だけを戻す）	
+aws s3 ls s3://a --recursive	read	S3 の `s3://a` の中にあるファイルを、奥のものまですべて表示する	
+aws s3 ls s3://a --recursive --human-readable --summarize	read	S3 の `s3://a` の中にあるファイルを、奥のものまですべて表示する（見やすい単位で表示する。数と大きさの合計も表示する）	
+aws logs tail /a --filter-pattern ERROR	read	ロググループ `/a` のログを表示する（`ERROR` に合うものだけを表示する）	
+aws logs tail /a --follow --since 1h	read	ロググループ `/a` の、1 時間前からのログを表示する。そのあとも、新しく出たログを表示し続ける（Ctrl+C で終わる）	
+gh run view 123 --log-failed	read	ワークフロー `123` の、失敗した所のログを表示する	
+gh run view 123 -w	read	ワークフロー `123` の結果を表示する（ブラウザで開く）	
+gh run list -w ci.yml	read	ワークフローの実行の一覧を表示する（`ci.yml` の処理だけを表示する）	
+docker logs --since 1h web	read	コンテナ `web` の、1 時間前からのログを表示する	
+docker logs -f --tail 100 web	read	コンテナ `web` のログを最後の `100` 行から表示し続ける（Ctrl+C で終わる）	
+docker logs --until 5m web	read	コンテナ `web` の、5 分前までのログを表示する	
+docker compose up -d --remove-orphans	change	コンテナを作って、まとめて動かす（裏で動かす。設定ファイルにないコンテナを消す）	
+docker compose up --build web	change	サービス `web` のコンテナを作って、まとめて動かす（動かす前に、イメージを作る）	
+iptables -A INPUT -p tcp --dport 22 -j ACCEPT	change	このマシンに入る通信のうち、TCP のポート `22` へのものを通す（ルールを最後に加える）	
+iptables -A INPUT -p tcp -j DROP	change	このマシンに入る通信のうち、TCP のものを返事をせずに捨てる（ルールを最後に加える）	
+iptables -A INPUT -s 10.0.0.0/8 -p udp -j ACCEPT	change	このマシンに入る通信のうち、`10.0.0.0/8` からの UDP のものを通す（ルールを最後に加える）	
+iptables -t nat -A POSTROUTING -o eth0 -j MASQUERADE	change	`eth0` から出る通信の送り元を、このマシンのアドレスに書き換える（ルールを、nat の表の `POSTROUTING` の最後に加える）	
+ls -ltr	read	今いるディレクトリの一覧を、権限や大きさなどの詳しい情報付きで、更新日時の古い順に表示する	
+ls -ltr /var/log	read	`/var/log` の一覧を、権限や大きさなどの詳しい情報付きで、更新日時の古い順に表示する	
+ls -lSr	read	今いるディレクトリの一覧を、権限や大きさなどの詳しい情報付きで、小さい順に表示する	
+resize2fs /dev/a 10G	change	`/dev/a` の ext4 などのファイルシステムの大きさを、`10G` に変える	
+systemctl list-units -t service	read	読み込まれているサービスの一覧を表示する	
+systemctl list-units --type=service --state=running	read	動いているサービスの一覧を表示する	
+systemctl list-unit-files --state=enabled	read	入っているサービスなどの設定ファイルと、自動で起動するかの一覧を表示する（状態が `enabled` のものだけを表示する）	
+systemctl --failed	read	失敗したサービスなどの一覧を表示する	
+ss state established	read	ネットワークの、つながっている接続を表示する	
+ss -tn state established '( dport = :443 )'	read	TCP の、つながっている接続のうち、相手のポートが `443` のものを表示する	
+git interpret-trailers --trailer 'a: b' --in-place m	change	`m` の最後に、`a: b` の行を足す（ファイルを直接書き換える）	
+git stash show -p stash@{1}	read	スタッシュに退避した変更 `stash@{1}` の内容を表示する（行ごとの違いを表示する）	
+git stash push -m wip -- src/	change	作業中の変更をスタッシュに退避する（説明は `wip`）	
+git worktree add ../hotfix -b hotfix main	change	`../hotfix` に、新しいブランチ `hotfix` の作業する場所を作る	
+git worktree remove --force ../hotfix	change	作業する場所 `../hotfix` を消す（変更が残っていても消す）	
+git ls-files --others --exclude-standard	read	管理していないファイル（無視する設定のものを除く）の一覧を表示する	
+git ls-files -m	read	変更したファイルの一覧を表示する	
+git shortlog -sn --all --no-merges	read	コミットの履歴を作者ごとにまとめて表示する（件数だけを表示する。件数の多い順に並べる）	
+git describe --tags --abbrev=0	read	今のコミットから、いちばん近いタグの名前を表示する（説明のないタグも使う）	
+git describe --tags --always --dirty	read	いちばん近いタグを使って、コミットに分かりやすい名前を付けて表示する（説明のないタグも使う。タグがないときは、番号を表示する。作業中の変更があれば印を付ける）	
+git for-each-ref --sort=-committerdate refs/heads --format='%(refname:short)'	read	`refs/heads` に合うブランチやタグを、決めた形式で一覧にする（`-committerdate` の順に並べる。`%(refname:short)` の形式で表示する）	
+git ls-remote --tags origin	read	`origin` にあるブランチとタグの一覧を、取ってこずに表示する（タグだけを表示する）	
+git merge-base --is-ancestor a main	read	`a` が `main` に含まれているかを調べる	
+git range-diff main...topic	read	2 つのコミットの並び `main...topic` を比べて、違いを表示する	
+git blame -L 10,20 a.c	read	`a.c` の 10 行目から 20 行目までを行ごとに、最後に変えたコミットと人を付けて表示する	
+git show --stat HEAD~1	read	`HEAD~1` の説明と、変えたファイルを表示する	
+git show HEAD:a.txt	read	`HEAD` の時点の `a.txt` の中身を表示する	
+git restore --staged .	change	`.` を、ステージしていない状態（git add する前）に戻す（中身は変えない）	
+git restore --source=HEAD~2 a.txt	change	`a.txt` の作業中の変更を捨てて、`HEAD~2` の時の中身に戻す	danger 作業中の変更（コミットしていないもの）が消えて、元に戻せません。先に `git diff` で消えるものを確かめるか、`git stash` で退避してください
+git clean -ndx	read	実際には消さずに、まだ追跡していない（git add したことのない）ファイルとディレクトリ（無視する設定のものも含む）のうち、消えるものを表示する	
+git clean -fdx	change	まだ追跡していない（git add したことのない）ファイルとディレクトリ（無視する設定のものも含む）を消す（元に戻せない）	danger git add したことのないファイルを消します。元に戻せません。先に `-n` を付けて、消えるものを確かめてください
+git gc --prune=now --aggressive	change	リポジトリの中を整理して、小さくする（どこからも使われていない、`now` より古いものを消す。時間をかけて、より小さくする）	
+git push origin --delete old	change	`origin` のブランチ `old` を消す	caution リモートのブランチが消えます。ほかの人が使っていないか確かめてください
+git push origin v1.0	change	手元の `v1.0` を `origin` に送る	
+git push --tags	change	手元のタグをすべてリモートに送る	
+git fetch --prune --all	change	すべてのリモートの新しいコミットを取ってくる（今のブランチは変えない）。リモートで消えたブランチの記録も消す	
+git rebase --onto main a b	change	ブランチ `b` の、`a` よりあとのコミットを、`main` の後ろに付け直す（リベース）	
+git cherry-pick a..b	change	コミット `a..b` の変更を今のブランチにも取り込む	
+git revert --no-commit HEAD~3..HEAD	change	コミット `HEAD~3..HEAD` の変更を打ち消す（コミットはしない）	
+git reset --soft HEAD^	change	今のブランチの位置を `HEAD^` に戻す（変更はステージした状態で残る）	
+git config --global core.editor vim	change	自分のすべてのリポジトリの設定 `core.editor` を `vim` にする	
+git config --unset user.name	change	設定 `user.name` を消す	
+git remote set-url origin git@github.com:a/b.git	change	リモート `origin` の URL を `git@github.com:a/b.git` に変える	
+git remote prune origin	change	リモート `origin` で消えたブランチの、手元の記録を消す	
+git tag -d v1	change	タグ `v1` を消す	
+git branch -vv	read	ブランチの一覧を表示する（最後のコミットも表示する）	
+git branch --set-upstream-to=origin/main main	change	ブランチ `main` の、送ったり取ったりする相手を `origin/main` にする	
+git branch -m old new	change	ブランチ `old` の名前を `new` に変える	
+git switch -c x origin/x	change	ブランチ `x` を作って、切り替える	
+git checkout -- .	change	`.` の変更を捨てて、元に戻す	danger 作業中の変更（コミットしていないもの）が消えて、元に戻せません。先に `git diff` で消えるものを確かめるか、`git stash` で退避してください
+git archive --format=zip -o a.zip HEAD	change	`HEAD` の時のファイルを、`a.zip` にまとめる	
+git bisect start HEAD v1.0	change	`v1.0` から `HEAD` までの間で、不具合が入ったコミットを、半分ずつ絞り込んで探し始める	
+git bisect run ./t.sh	change	次のコマンドが成功するか失敗するかで、不具合が入ったコミットを自動で探す		> `./t.sh` を実行する
+docker image prune -a --filter "until=24h"	change	使われていないイメージをすべて消す（`until=24h` に合うものだけ）	caution どのコンテナも使っていないイメージのすべてが消えます。イメージは、もう一度使うときに、取ってくるか作り直すことになります。先に `docker images` で確かめてください
+docker system df -v	read	Docker が使っているディスクの量を表示する（イメージ、コンテナ、ボリュームの 1 つずつについて、使っている量を表示する）	
+docker stats --no-stream	read	動いているコンテナが使っている CPU やメモリの量を 1 回だけ表示する	
+docker inspect -f '{{.State.Status}}' web	read	`web` の情報を、`{{.State.Status}}` の形式で表示する	
+docker cp web:/etc/nginx/nginx.conf .	change	`web:/etc/nginx/nginx.conf` を `.` へコピーする（: が付いているほうが、コンテナの中）	
+docker exec -u root -it web bash	maybe	動いているコンテナ `web` の中で、新しいシェルを動かす	
+docker run --rm -v "$PWD":/w -w /w node:20 npm ci	change	イメージ `node:20` から新しいコンテナを作って、動かす。中で実行するのは次のコマンド（終わったら消す。手元の `$PWD` を、コンテナの中の `/w` から読み書きできるようにする）		> package-lock.json に書いてあるとおりの版で、パッケージをすべて入れ直す
+docker save app:1 | gzip > app.tar.gz	change	イメージ `app:1` を標準出力に書き出す（load で戻せる） | 前のコマンドの出力を gzip で圧縮して、標準出力に出す。出力は `app.tar.gz` に書き込む（元の中身は消える）	
+docker load < app.tar.gz	change	save で書き出したファイルから、イメージを読み込む。入力は `app.tar.gz` から読む	
+docker buildx build --platform linux/amd64,linux/arm64 -t a/b:1 --push .	change	Dockerfile から、イメージ `a/b:1` を作る（使うファイルは `.` から読む）。`linux/amd64,linux/arm64` 向け。できたらレジストリに送る	
+docker network inspect bridge	read	ネットワーク `bridge` の詳しい情報を表示する	
+docker volume rm $(docker volume ls -qf dangling=true)	change	ボリューム `docker volume ls -qf dangling=true` の出力を中のデータごと消す	danger ボリュームの中のデータは元に戻せません	> ボリュームの一覧を表示する（名前だけを表示する）
+docker compose exec -T db pg_dump -U app app > a.sql	change	動いているサービス `db` の中で、PostgreSQL のデータベース `app` を書き出す。出力は `a.sql` に書き込む（元の中身は消える）	
+docker compose run --rm web rails db:migrate	change	サービス `web` のコンテナを新しく作って、1 回だけ次のコマンドを動かす（終わったら、コンテナを自動で消す）		> コンテナに `rails db:migrate` を渡す（コンテナの中のコマンドか、イメージが決めているプログラムの引数）
+docker compose logs -f --tail=100 web	read	サービス `web` のログを最後の `100` 行から表示し続ける（Ctrl+C で終わる）	
+docker compose down -v --rmi local	change	コンテナを止めて消す。ネットワークも消す。ボリュームも、中のデータごと消す。イメージも消す	danger ボリュームの中のデータ（データベースの中身など）も消えて、元に戻せません
+helm upgrade --install web ./chart -n prod -f values.yaml --set image.tag=1.2	change	アプリ `web` がまだなければ入れ、もうあれば新しくする（チャート（入れるものをまとめたもの）`./chart` を使う。名前空間 `prod` の中で行う。設定の値を `values.yaml` から読む。値を `image.tag=1.2` にする）	
+helm rollback web 3	change	アプリ `web` を、`3` 回目の状態に戻す	
+helm template web ./chart | kubectl apply -f -	change	実際には入れずに、チャート `./chart` を `web` の名前で入れるときに作られる設定のファイルを表示する | 受け取った設定のとおりに、Kubernetes に作るか、変える	
+helm history web	read	アプリ `web` を入れたり新しくしたりした記録を表示する	
+helm get values web -a	read	リリース `web` の設定の値を表示する（決めていない値もすべて表示する）	
+helm show values bitnami/nginx	read	チャート `bitnami/nginx` で決められる値の一覧を表示する	
+helm uninstall web -n prod	change	入れたアプリ `web` を消す（名前空間 `prod` の中で行う）	caution アプリが止まります。データが消えることもあります
+helm list -A	read	入れたアプリの一覧を表示する（すべての名前空間に対して行う）	
+helm repo update	change	リポジトリから、チャートの一覧を取り直す	
+terraform init -upgrade	change	使う部品（プロバイダーなど）を取ってきて、使えるようにする（部品をルールの中でいちばん新しい版にする）	
+terraform plan -out=tf.plan	change	実際には変えずに、何が変わるかを表示する（変える内容（プラン）を `tf.plan` に保存する）	
+terraform apply tf.plan	change	`tf.plan` に保存した計画のとおりに、確かめずに環境を変える	
+terraform apply -auto-approve	change	設定のファイルのとおりに、確かめずに環境を変える	caution 確かめる所がないので、思わぬものが消えたり作り直されたりしても止められません。先に plan の結果を確かめてください
+terraform destroy -target=aws_instance.web	change	作ったもののうち、`aws_instance.web` と、それに頼っているものを消す	danger 作ったものがすべて消えます。先に `terraform plan -destroy` で、何が消えるか確かめてください
+terraform state show aws_instance.web	read	記録にある `aws_instance.web` の詳しい情報を表示する	
+terraform state rm aws_instance.web	change	`aws_instance.web` を記録から外す（実際のものは消えない）	
+terraform workspace select prod	change	環境を `prod` に切り替える	
+terraform output -raw url	read	出力として決めた値 `url` を表示する（値だけをそのまま表示する）	
+terraform fmt -recursive	change	設定のファイルの字下げなどをそろえる（ファイルを直接書き換える。中のディレクトリも、すべて含める）	
+terraform validate	read	設定のファイルに誤りがないかを調べる	
+aws s3 cp a.txt s3://b/ --acl public-read	change	`a.txt` を S3 の `s3://b/` へコピーする	danger インターネットの誰からでも読めるようになります
+aws s3 sync ./dist s3://b --delete	change	`./dist` から S3 の `s3://b` へ、違うファイルだけをコピーする。元にないファイルは先から消す	caution 元にないファイルは先から消えます。先に `--dryrun` を付けて、何が起きるか確かめてください
+aws s3 rm s3://b/x --recursive	change	S3 の `s3://b/x` の中身をすべて消す	danger 中のファイルがすべて消えます。先に `--dryrun` を付けて、何が起きるか確かめてください
+aws s3 mb s3://b	change	S3 のバケット `s3://b` を作る	
+aws ec2 describe-instances --filters Name=tag:Name,Values=web --query 'Reservations[].Instances[].InstanceId' --output text	read	仮想マシンの一覧と詳しい情報を表示する（`Name=tag:Name,Values=web` に合うものだけを表示する。結果から `Reservations[].Instances[].InstanceId` の部分だけを取り出す）	
+aws ec2 stop-instances --instance-ids i-1	change	仮想マシン `i-1` を止める	
+aws sts get-caller-identity	read	今、どのアカウントの誰としてつないでいるかを表示する	
+aws ecs update-service --cluster c --service s --force-new-deployment	change	サービス `s` を、設定はそのままで新しく動かし直す	
+aws ssm start-session --target i-1	maybe	SSH を使わずに、`i-1` につないで操作できるようにする	
+aws logs tail /ecs/web --since 30m	read	ロググループ `/ecs/web` の、30 分前からのログを表示する	
+aws configure --profile dev	change	つなぐための設定（キーや地域）を決める（設定の `dev` を使ってつなぐ）	
+gh pr create --fill --draft	change	プルリクエストを作る（題と本文をコミットの内容から決める。下書きとして作る）	
+gh pr checkout 12	change	プルリクエスト `12` のブランチに、手元を切り替える	
+gh pr merge 12 --squash --delete-branch	change	プルリクエスト `12` を取り込む（1 つのコミットにまとめて取り込む。取り込んだあとで、ブランチを消す）	
+gh pr view 12 --web	read	プルリクエスト `12` の内容を表示する（ブラウザで開く）	
+gh pr checks	read	プルリクエストの自動の確認（CI）の結果を表示する	
+gh issue list --label bug --state open	read	課題の一覧を表示する（ラベル `bug` が付いたものだけを表示する。開いている（`open`）ものを表示する）	
+gh release create v1 --generate-notes	change	配る版を、`v1` のタグで作る（説明を自動で作る）	
+gh repo clone a/b	change	リポジトリ `a/b` を手元にコピーする	
+gh run watch	read	ワークフローが終わるまで、様子を表示し続ける	
+gh api repos/a/b/pulls --jq '.[].number'	read	GitHub の API `repos/a/b/pulls` を直接使う（結果から `.[].number` の部分だけを表示する）	
+gh auth status	read	ログインの状態を表示する	
+gh workflow run ci.yml -f env=prod	change	ワークフロー `ci.yml` を手動で始める（値 `env=prod` を渡す）	
+gh secret set TOKEN < t.txt	change	隠しておく値 `TOKEN` を保存する。入力は `t.txt` から読む	
+npm install --save-dev typescript@5	change	パッケージ `typescript@5` を、開発のときだけ使うものとして入れる	
+npm ci --omit=dev	change	package-lock.json に書いてあるとおりの版で、パッケージをすべて入れ直す（開発のときだけ使うもの（`dev`）を入れない）	
+npm update lodash	change	パッケージ `lodash` を package.json の範囲でいちばん新しい版にする	
+npm uninstall -g yarn	change	パッケージ `yarn` を消す（マシン全体に入れたものを消す）	
+npm run lint -- --fix	maybe	package.json のスクリプト `lint` を動かす（引数は `--fix`）	
+npm exec -- eslint .	maybe	パッケージのコマンド `eslint` を動かす（なければ取ってくる）	
+npm publish --access public --tag beta	change	今いるディレクトリのパッケージを、誰でも使えるように公開する（使える人を誰でも（`public`）にする。`beta` という目印を付ける）	
+npm version minor -m "release %s"	change	package.json の版の、2 つ目の数を 1 つ上げる	
+npm view react versions --json	read	公開されているパッケージ `react` の `versions` を表示する	
+npm outdated -g	read	新しい版が出ているパッケージを表示する（マシン全体に入れたものを調べる）	
+npm audit --production	read	入っているパッケージに、既知の脆弱性がないかを調べる（開発のときだけ使うものを調べない）	
+npm login --registry=https://r	change	npm の公開先にログインする（`https://r` にログインする）	
+npx create-react-app a	maybe	Node.js のパッケージのコマンド `create-react-app a` を動かす（入っていなければ、取ってきて動かす）	
+yarn add -D jest	change	パッケージ `jest` を、開発のときだけ使うものとして入れる	
+yarn install --frozen-lockfile	change	package.json に書いてあるパッケージをすべて入れる（yarn.lock は変えない）	
+pnpm install --filter web	change	パッケージ `web` を入れる	
+svn checkout https://a/b --username x	change	`https://a/b` から、手元に一式を取ってくる	
+svn commit -m "x" a.c	change	`a.c` の変更をサーバーに送って記録する（説明を `x` にする）	
+svn update -r 100	change	手元のファイルをリビジョン `100` の状態にする	
+svn log -l 5 -v	read	変更の履歴を、新しい順に `5` 件まで、変わったファイルの一覧も付けて表示する	
+svn diff -r 10:20 a.c	read	`a.c` の `10:20` のリビジョンの間での変更の中身を表示する	
+svn merge -c 100 ^/trunk	change	`^/trunk` の変更を手元に取り込む（リビジョン `100` の変更だけを取り込む）	
+svn revert -R .	change	`.` の変更を捨てて、取ってきたときの状態に戻す（中のものもすべて戻す）	caution 手元の変更を捨てます。元に戻せません
+svn propset svn:ignore "*.o" .	change	`.` の属性 `svn:ignore` を `*.o` にする	
+svn copy ^/trunk ^/tags/1 -m x	change	`^/trunk` を `^/tags/1` へコピーする	
+svn status -u	read	変更したファイルの一覧を表示する（サーバー側の新しい変更があるかも調べる）	
+systemctl edit --full nginx	change	サービス `nginx` の設定ファイル全体を写したものを、エディターで編集する	
+systemctl mask nginx	change	サービス `nginx` を、どんな方法でも起動できないようにする	
+systemctl show -p MainPID nginx	read	サービス `nginx` の項目 `MainPID` を表示する	
+systemctl cat nginx	read	サービス `nginx` の設定ファイルの中身を表示する	
+systemctl list-dependencies nginx	read	サービス `nginx` が必要としている、ほかのサービスを木の形で表示する	
+systemctl kill -s HUP nginx	change	サービス `nginx` のプロセスに、HUP シグナル（端末などとの接続が切れたことを知らせる。設定を読み直させるのにもよく使う）を送る	
+systemctl set-property nginx MemoryMax=1G	change	サービス `nginx` の設定を `MemoryMax=1G` に変える	
+systemctl isolate rescue.target	change	今の状態（ターゲット）を `rescue.target` に切り替えて、それに要らないサービスを止める	
+systemctl set-default multi-user.target	change	マシンを起動したときの状態（ターゲット）を `multi-user.target` にする	
+systemctl --user enable --now a.timer	change	サービス `a.timer` を、マシンの起動のときに、自動で起動するようにする。今すぐ起動もする（システム全体ではなく、自分のユーザーのサービスに対して行う）	
+systemctl reboot	change	マシンを再起動する	caution マシンが止まるか、再起動します。使っている人がいないか確かめてください
+journalctl -u nginx --since "1 hour ago" -p err	read	systemd が集めたログのうち、サービス `nginx` の、重要度が `err`（エラー）か、それより重い、1 時間前（`1 hour ago`）からあとのものを表示する	
+journalctl -b -1 -k	read	systemd が集めたログのうち、1 つ前に起動してから、次に止まるまでの、カーネルのものを表示する	
+journalctl --vacuum-time=7d	change	古いログを消す（`7d` より古いもの）	
+journalctl --disk-usage	read	ログが使っているディスクの量を表示する	
+journalctl -f -u nginx -o json-pretty	read	systemd が集めたログのうち、サービス `nginx` のものを表示する。そのあとも、新しく出たログを表示し続ける（Ctrl+C で終わる）	
+systemd-analyze blame	read	起動に時間がかかったサービスを長い順に表示する	
+systemd-analyze security nginx	read	サービス `nginx` の守りの強さを調べる	
+systemd-run --on-calendar=daily ./a.sh	maybe	`daily` になったら、次のコマンドを、systemd のサービスとして裏で実行する		> `./a.sh` を実行する
+systemd-run --scope -p MemoryMax=1G ./a.sh	maybe	次のコマンドを、systemd に使う量などを管理させながら、今の端末で実行する（使えるメモリを 1G までにする。超えると、強制的に終わらせる）		> `./a.sh` を実行する
+loginctl list-sessions	read	ログインの一覧を表示する	
+loginctl terminate-user bob	change	ユーザー `bob` のログインをすべて終わらせる	
+timedatectl set-timezone Asia/Tokyo	change	タイムゾーンを `Asia/Tokyo` に変える	
+timedatectl set-ntp true	change	時刻の自動合わせを入れる	
+localectl set-locale LANG=ja_JP.UTF-8	change	言語の設定を `LANG=ja_JP.UTF-8` に変える	
+lvcreate -L 10G -n data vg0	change	LVM のボリュームグループ（ディスクをまとめたもの）`vg0` から、大きさ `10G` の論理ボリューム（使う領域）`data` を切り出す	
+lvcreate -l 100%FREE -n data vg0	change	LVM のボリュームグループ（ディスクをまとめたもの）`vg0` から、空いている所のすべてを使う、論理ボリューム（使う領域）`data` を切り出す	
+lvcreate -s -n snap -L 1G vg0/data	change	論理ボリューム `vg0/data` のスナップショット（今の状態をそのまま残したもの）を、`snap` という名前で作る	
+lvextend -r -L +5G vg0/data	change	LVM の論理ボリューム（切り出した領域）`vg0/data` を `+5G` だけ広げる。中のファイルシステムも一緒に変える	
+lvremove vg0/data	change	LVM の論理ボリューム（切り出した領域）`vg0/data` を中のデータごと消す	danger 領域の中のデータは元に戻せません
+lvreduce -L 5G vg0/data	change	領域 `vg0/data` を `5G` まで小さくする（中のデータを失うことがある）	danger 小さくした分のデータは元に戻せません。先に中のファイルシステムを小さくするか、`-r` を付けてください。先にバックアップを取ってください
+pvcreate /dev/sdb1	change	ディスク `/dev/sdb1` を LVM で使えるようにする	danger ディスクに入っているデータが使えなくなります。機器の名前が合っているか確かめてください
+pvremove /dev/sdb1	change	`/dev/sdb1` から LVM の情報（ラベル）を消して、LVM で使わないようにする	danger LVM の情報（ラベル）が消えます。中のデータを使っていないか、先に pvs で確かめてください
+vgcreate vg0 /dev/sdb1 /dev/sdc1	change	ディスクをまとめて、LVM のボリュームグループを作る（対象は `vg0`、`/dev/sdb1`、`/dev/sdc1`）	
+vgextend vg0 /dev/sdd1	change	LVM のボリュームグループ `vg0` に、`/dev/sdd1` を加える	
+vgremove vg0	change	LVM のボリュームグループ `vg0` を消す	danger ボリュームグループの中の論理ボリュームと、中のデータは元に戻せません
+btrfs subvolume snapshot -r / /snap/1	change	`/` のスナップショット（今の状態をそのまま残したもの）を `/snap/1` に作る（書き換えられないスナップショットにする）	
+btrfs filesystem usage /	read	`/` の使用量を詳しく表示する	
+btrfs balance start -dusage=50 /	change	`/` のデータの置き場所を配り直す	
+btrfs device add /dev/sdb /mnt	change	ディスク `/dev/sdb` を、Btrfs の `/mnt` に足す	
+mkfs.ext4 -L data /dev/sdb1	change	ディスク `/dev/sdb1` に ext4 のファイルシステムを作る（中のデータは消える。ラベルを `data` にする）	danger ディスクの中のデータはすべて失われます。lsblk で、相手が正しいか確かめてください
+mkfs.xfs -f /dev/sdb1	change	ディスク `/dev/sdb1` に XFS のファイルシステムを作る（中のデータは消える。もうファイルシステムがあっても作る）	danger ディスクの中のデータはすべて失われます。lsblk で、相手が正しいか確かめてください
+mount -o remount,ro /	change	`/` を外さずに、設定 `remount,ro` でマウントし直す	
+mount --bind /a /b	change	`/a` を `/b` にマウントして、使えるようにする	
+umount -l /mnt	change	`/mnt` にマウントしたディスクなどを外す（使っているものがなくなってから）	
+blkid -s UUID -o value /dev/sda1	read	ディスク `/dev/sda1` の UUID やファイルシステムの種類を表示する（項目 `UUID` だけを表示する。値だけ（`value`）の形式で表示する）	
+lsblk -f	read	ディスクとパーティションの一覧を、ファイルシステムの種類や UUID も付けて表示する	
+lsblk -o NAME,SIZE,MOUNTPOINT	read	ディスクとパーティションの一覧を、項目 `NAME,SIZE,MOUNTPOINT` だけで表示する	
+fdisk -l /dev/sda	read	`/dev/sda` のパーティションの一覧を表示する	
+parted /dev/sdb mklabel gpt	change	ディスク `/dev/sdb` の、新しいパーティションの表を作る（今あるパーティションは使えなくなる）	
+parted -s /dev/sdb mkpart primary ext4 1MiB 100%	change	ディスク `/dev/sdb` に、`1MiB` から `100%` までのパーティションを作る	
+swapon --show	read	今のスワップ（メモリの代わりに使う場所）を表示する	
+swapoff -a	change	使っているスワップ（メモリの代わりに使う場所）を、すべてやめる	
+dd if=/dev/zero of=/swap bs=1M count=1024	change	`/dev/zero` から読んで、`/swap` にそのまま書き込む（`1M` ずつ、`1024` 回分）	
+snap install code --classic	change	ソフトウェア `code` を入れる（制限をゆるめて入れる）	
+snap refresh --list	read	入っているソフトウェアのうち、新しくできるものの一覧を表示する	
+flatpak install flathub org.gimp.GIMP	change	配布元 `flathub` から、アプリ `org.gimp.GIMP` を入れる	
+flatpak run org.gimp.GIMP	maybe	アプリ `org.gimp.GIMP` を動かす	
+apk add --no-cache curl	change	パッケージ `curl` を入れる	
+apk del curl	change	パッケージ `curl` を消す	
+zypper install -y nginx	change	パッケージ `nginx` を入れる	
+pacman -Syu	change	パッケージの一覧を新しくする。入っているパッケージをすべて新しくする	
+pacman -Rns a	change	パッケージ `a` を、不要になったものも含めて消す	
+pacman -Qdt	read	入っているパッケージのうち、ほかのパッケージのために入ったもので、もう何からも必要とされていないものの一覧を表示する	
+apt-cache policy nginx	read	パッケージ `nginx` の、入っている版と、入れられる版を表示する	
+apt list --upgradable	read	パッケージの一覧を表示する（新しくできるものだけを表示する）	
+apt-mark hold nginx	change	パッケージ `nginx` に、今の版のままにする（hold）指定を付ける（まとめて新しくするときも変えない）	
+apt autoremove --purge	change	自動で入ったもののうち、もう不要なパッケージを消す	caution 一緒に消えるパッケージの一覧を確かめてから進めてください
+dpkg -L nginx	read	`nginx` が入れたファイルの一覧を表示する	
+dpkg -i a.deb	change	`a.deb` を入れる	
+rpm -qf /bin/ls	read	`/bin/ls` を含むパッケージを調べる	
+rpm -ql nginx	read	`nginx` に含まれるファイルの一覧を表示する	
+rpm -ivh a.rpm	change	`a.rpm` を入れる	
+dnf history undo 5	change	番号 `5` の操作を取り消す（入れたものは消し、消したものは入れ直す）	
+dnf provides /bin/ls	read	`/bin/ls` を含むパッケージを探す	
+yum install -y httpd	change	パッケージ `httpd` を入れる	
+flatpak install -y flathub org.gimp.GIMP	change	配布元 `flathub` から、アプリ `org.gimp.GIMP` を入れる	
+flatpak uninstall --unused	change	どのアプリからも使われていない部品を消す	
+flatpak update	change	入っているアプリをすべて新しくする	
+flatpak list --app	read	入っているアプリの一覧を表示する	
+flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo	change	配布元 `https://dl.flathub.org/repo/flathub.flatpakrepo` を、`flathub` という名前で加える（もうあれば、何もしない）	
+flatpak override --user --filesystem=home org.gimp.GIMP	change	アプリ `org.gimp.GIMP` に許す権限を変える（場所 `home` を使えるようにする）	
+pacman -Qe	read	入っているパッケージのうち、自分で入れたものの一覧を表示する	
+pacman -Qm	read	入っているパッケージのうち、リポジトリにないものの一覧を表示する	
+systemctl list-dependencies --reverse nginx	read	サービス `nginx` を必要としている、ほかのサービスを木の形で表示する	
+btrfs device remove /dev/sdb /mnt	change	ディスク `/dev/sdb` を、Btrfs の `/mnt` から外す（中のデータは、残りのディスクに移す）	
+lvcreate -l 50%VG -n a vg0	change	LVM のボリュームグループ（ディスクをまとめたもの）`vg0` から、ボリュームグループ全体の 50% を使う、論理ボリューム（使う領域）`a` を切り出す	
+lvcreate -l 100 -n a vg0	change	LVM のボリュームグループ（ディスクをまとめたもの）`vg0` から、割り当ての単位（普通は 4 MiB）で 100 個分の論理ボリューム（使う領域）`a` を切り出す	
