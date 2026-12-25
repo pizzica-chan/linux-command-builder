@@ -142,6 +142,11 @@
     badge.className = `badge ${r.level}`;
     badge.textContent = name;
     const list = [...r.what, ...(r.also || []).map((w) => `場合による: ${w}`)];
+    // コマンドが 1 つで、変わることが「ひとことで」に書いてあるときは、同じ文を 2 回出さない
+    if (r.level === 'change' && list.length === 1 && now.steps.length === 1 && !now.steps[0].kids.length && now.steps[0].text.startsWith(list[0])) {
+      box.replaceChildren(effectBadge(r.level), h('span', { text: '実行すると、下の「ひとことで」に書いた変更が起きることがあります。' }));
+      return;
+    }
     box.replaceChildren(effectBadge(r.level), h('span', { text }), ...(list.length ? [h('ul', {}, list.map((w) => h('li', { html: rich(w) })))] : []));
   }
 

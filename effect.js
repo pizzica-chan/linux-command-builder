@@ -944,6 +944,8 @@ return sedEffect(code);
     const sig = String(x.signal || x.raw('-s') || x.raw('-n') || x.raw('--signal') || 'TERM').replace(/^SIG/i, '').toUpperCase();
     return /^(?:9|KILL)$/.test(sig) ? `${who}が、強制的に終わる` : /^(?:15|TERM|2|INT|3|QUIT)$/.test(sig) ? `${who}が終わる` : `${who}にシグナルを送る`;
   }
+  // 要約の文を作る途中か。文を作るのにも判定を使うので、行ったり来たりし続けないようにする
+  let telling = false;
   /** @param {any} cmd @param {any} spec */
   function whatOf(cmd, spec) {
     const { info } = cmd;
@@ -954,6 +956,15 @@ return sedEffect(code);
     if (own && words.length) {
       const said = own((spec.name === 'mv' && !x.has('-t') ? words.slice(0, -1) : words).join('、'), words[words.length - 1], x);
       if (said) return said;
+    }
+    if (telling) return sumOf(spec);
+    // 「ひとことで」の要約と同じ文にする
+    telling = true;
+    try {
+      const said = root.CommandExplain.plainText(info, cmd.node, cmd.given);
+      if (said && !said.includes('（対象は ')) return said;
+    } finally {
+      telling = false;
     }
     const roles = info.operands.filter((/** @type {any} */ o) => !o.fixedRole && o.role && !/^(?:操作|命令)/.test(o.role.name)).map(code);
     return `${sumOf(spec)}${roles.length && roles.length < 4 ? `（対象は ${roles.join('、')}）` : ''}`;
@@ -996,7 +1007,7 @@ return sedEffect(code);
   function of(cmd) {
     const { info } = cmd;
     if (info.given) {
-      const r = of({ ...cmd, info: info.given, node: info.given.node });
+      const r = of(/** @type {any} */ ({ ...cmd, info: info.given, node: info.given.node, given: true }));
       return r && r.what ? { ...r, what: r.what.map((t) => t.split(C('{}')).join(HOLE).replace(/ ?受け取ったもの ?/g, HOLE).replace(/([ァ-ヶー]+)受け取ったもの/g, '受け取った$1')) } : r;
     }
     if (!info.nameWord || info.func) return info.nested.length ? PASS : null;

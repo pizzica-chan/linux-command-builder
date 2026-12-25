@@ -112,7 +112,7 @@
   add('vgs', { cat: 'disk', sum: 'LVM のボリュームグループ（ディスクをまとめたもの）の一覧を表示する', given: ['LVM のボリュームグループ（ディスクをまとめたもの）{*} の情報を表示する'], args: '名前*', opts: LVM });
   add('lvs', { cat: 'disk', sum: 'LVM の論理ボリューム（ボリュームグループから切り出した領域）の一覧を表示する', given: ['LVM の {*} の、論理ボリューム（ボリュームグループから切り出した領域）を表示する'], args: '名前*', opts: LVM });
   add('pvcreate', { cat: 'disk', sum: 'ディスクを LVM で使えるようにする', args: '機器:path+', opts: '-f --force | 確認を減らして進める\n-y --yes | すべての確認に「はい」と答える\n-t --test | 変えずに試す' });
-  add('vgcreate', { cat: 'disk', sum: 'ディスクをまとめて、LVM のボリュームグループを作る', given: [null, '{2} を使って、LVM のボリュームグループ {1} を作る', null], args: '名前 機器:path+', opts: '-s --physicalextentsize =大きさ | 割り当ての単位を {v} にする\n-t --test | 変えずに試す' });
+  add('vgcreate', { cat: 'disk', sum: 'ディスクをまとめて、LVM のボリュームグループを作る', given: [null, '{+} を使って、LVM のボリュームグループ {1} を作る'], args: '名前 機器:path+', opts: '-s --physicalextentsize =大きさ | 割り当ての単位を {v} にする\n-t --test | 変えずに試す' });
   add('vgextend', { cat: 'disk', sum: 'LVM のボリュームグループ（ディスクをまとめたもの）に、ディスクを加える', given: [null, 'LVM のボリュームグループ {1} に、{2} を加える', null], args: '名前 機器:path+', opts: '-t --test | 変えずに試す' });
   const LVSIZE = '* -L --size =大きさ | 大きさを {v} にする（+ で始めると、その分だけ増やす）\n* -l --extents =大きさ | 大きさを、割り当ての単位（普通は 4 MiB）の数か、割合で指定する（+ を付けると今の大きさに足す。+100%FREE は、空きのすべて）';
   const SIZED = (x, verb) => {

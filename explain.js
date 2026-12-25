@@ -692,6 +692,9 @@
       .replace(/([ァ-ヶー]+|[A-Z][a-z]+|(?:環境)?変数|関数|配列|設定|別名) ?受け取った(?:値|名前の(?:もの|ファイル))/g, (_, noun) => `受け取った${noun === 'プロセス' ? '番号' : /^(?:コンテナ|イメージ)$/.test(noun) ? '番号か名前' : '名前'}の${/[a-z]/.test(noun) ? ` ${noun} ` : noun}`)
       .replace(/(文字|名前|数|相手) ?受け取った値/g, '受け取った$1').replace(/(\u0002) ?受け取った値 ?と(表示|出力)する/, '$1 と受け取った値を$2する');
   }
+  // オプションの細かい動きを書き足さない要約の文。given は、xargs から渡される引数を足して読んだものか
+  /** @param {CommandInfo} info @param {ShellSimple} node @param {boolean} [given] */
+  const plainText = (info, node, given) => { const t = mainText(info, node, {}); return tidy(given ? givenText(t) : t); };
   // xargs から渡される引数の呼び方
   /** @param {CommandInfo} info @param {any} o */
   function holeText(info, o) {
@@ -1779,5 +1782,5 @@
     return { tell, src, zsh, zshOnly: Boolean(top && top.zshOnly), asts, cron: table ? table.filter((x) => x.cron).map((x) => x.cron) : null, errors, comments, keywords, steps, rows, commands, warnings, subs };
   }
 
-  root.CommandExplain = { explain, looksCron, tidy, TOO_DEEP };
+  root.CommandExplain = { explain, plainText, looksCron, tidy, TOO_DEEP };
 })(typeof window !== 'undefined' ? window : globalThis);

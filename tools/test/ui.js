@@ -222,6 +222,10 @@ ok('} の前の ; がないことを知らせる', /の前には、; か改行�
 // xargs の中のコマンドは、受け取った値も引数にして判定する
 a.type('ls | xargs gzip');
 ok('xargs の中で書き換えるものは、変更あり', a.$('effect-badge').textContent === '変更あり' && /受け取った名前のファイルを gzip で圧縮/.test(a.$('summary').textContent));
+a.type('virsh net-start default');
+ok('要約に書いた変更を、2 回は出さない', a.$('effect').textContent.includes('下の「ひとことで」に書いた変更') && a.$('summary').textContent.includes('仮想ネットワーク default を動かす'));
+a.type('ls && virsh net-start default');
+ok('変わることは、要約と同じ文にする', a.$('effect').querySelector('li').textContent === '仮想ネットワーク default を動かす');
 // zsh の書き方として読んだときだけ、そのことを出す
 a.type('echo ${(U)x}');
 ok('zsh として読んだことを出す', !a.$('zsh-note').hidden && /すべて大文字/.test(a.$('summary').textContent) && a.$('error').hidden);

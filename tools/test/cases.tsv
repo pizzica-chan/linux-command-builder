@@ -2591,7 +2591,7 @@ lvremove vg0/data	change	LVM の論理ボリューム（切り出した領域）
 lvreduce -L 5G vg0/data	change	領域 `vg0/data` を `5G` まで小さくする（中のデータを失うことがある）	danger 小さくした分のデータは元に戻せません。先に中のファイルシステムを小さくするか、`-r` を付けてください。先にバックアップを取ってください
 pvcreate /dev/sdb1	change	ディスク `/dev/sdb1` を LVM で使えるようにする	danger ディスクに入っているデータが使えなくなります。機器の名前が合っているか確かめてください
 pvremove /dev/sdb1	change	`/dev/sdb1` から LVM の情報（ラベル）を消して、LVM で使わないようにする	danger LVM の情報（ラベル）が消えます。中のデータを使っていないか、先に pvs で確かめてください
-vgcreate vg0 /dev/sdb1 /dev/sdc1	change	ディスクをまとめて、LVM のボリュームグループを作る（対象は `vg0`、`/dev/sdb1`、`/dev/sdc1`）	
+vgcreate vg0 /dev/sdb1 /dev/sdc1	change	`/dev/sdb1`、`/dev/sdc1` を使って、LVM のボリュームグループ `vg0` を作る	
 vgextend vg0 /dev/sdd1	change	LVM のボリュームグループ `vg0` に、`/dev/sdd1` を加える	
 vgremove vg0	change	LVM のボリュームグループ `vg0` を消す	danger ボリュームグループの中の論理ボリュームと、中のデータは元に戻せません
 btrfs subvolume snapshot -r / /snap/1	change	`/` のスナップショット（今の状態をそのまま残したもの）を `/snap/1` に作る（書き換えられないスナップショットにする）	
