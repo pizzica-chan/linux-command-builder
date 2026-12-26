@@ -61,8 +61,9 @@
         const p = a.slice(1);
         const perm = /^[ugo]$/.test(p) ? `${WHO[p]}と同じ権限` : p ? [...p].map((c) => (c === 's' && /^[ug]$/.test(m[1]) ? { u: 'setuid（所有者として実行される）', g: 'setgid（グループとして実行される）' }[m[1]] : PERM[c])).join('と') : 'すべての権限';
         if (p === 's' && /^[ug]$/.test(m[1]) && a[0] !== '=') out.push(`${perm}を${a[0] === '+' ? '付ける' : '外す'}`);
-        else if (a[0] === '+') out.push(`${who}に${perm}を加える`);
-        else if (a[0] === '-') out.push(`${who}から${perm}を外す`);
+        else if (p === 't' && a[0] !== '=') out.push(`スティッキービット（ディレクトリの中のものを、持ち主しか消せない）を${a[0] === '+' ? '付ける' : '外す'}`);
+        else if (a[0] === '+') out.push(`${who}に${perm}${/権限$|^[^と]*(?:ビット|setgid)$/.test(perm) ? '' : 'の権限'}を加える`);
+        else if (a[0] === '-') out.push(`${who}から${perm}${/権限$|^[^と]*(?:ビット|setgid)$/.test(perm) ? '' : 'の権限'}を外す`);
         else out.push(p ? `${who}の権限を${perm}だけにする` : `${who}の権限をなくす`);
       }
     }
@@ -396,13 +397,15 @@
           const to = until(src, from[1], d);
           if (!to) return null;
           i = to[1];
-          const f = /^[gpiIme\d]*/.exec(src.slice(i))[0];
+          const f = /^[gpiIMme\d]*/.exec(src.slice(i))[0];
           i += f.length;
-          if (/[me]/.test(f)) return null;
+          // s/a/b/w ファイル は、行の終わりまでがファイルの名前になる
+          const file = src[i] === 'w' ? (i++, rest()) : '';
+          const more = [/i/i.test(f) && '大文字と小文字を区別しない', /m/i.test(f) && `${C('^')} と ${C('$')} を、各行の始めと終わりとみなす`, f.includes('p') && '置き換えた行を表示する', f.includes('e') && '置き換えたあとの文字を、コマンドとして実行し、その出力に入れ替える', file && `置き換えた行を、ファイル ${C(file)} にも書き込む`].filter(Boolean);
           const n = /\d+/.exec(f);
           const which = f.includes('g') ? (n ? `${n[0]} 番目以降のすべて` : 'すべて') : n ? `${n[0]} 番目だけ` : '最初の 1 つだけ';
           const act = to[0] ? `${C(to[0])} に置き換える` : '消す';
-          put(`${target ? `${target}で、` : ''}${from[0] ? `${C(from[0])} に` : '最後に使った正規表現に'}合う部分を${to[0] ? ' ' : ''}${act}（1 行の中で${which}${/i/i.test(f) ? '。大文字と小文字を区別しない' : ''}${f.includes('p') ? '。置き換えた行を表示する' : ''}）`);
+          put(`${target ? `${target}で、` : ''}${from[0] ? `${C(from[0])} に` : '最後に使った正規表現に'}合う部分を${to[0] ? ' ' : ''}${act}（1 行の中で${which}${more.map((x) => `。${x}`).join('')}）`);
         } else if (c === '{') {
           const inner = block(depth + 1);
           if (!inner || !inner.length) return null;
@@ -464,6 +467,7 @@
     if (s === '$0') return '行全体';
     if ((m = /^\$(\d+)$/.exec(s))) return `${m[1]} 列目`;
     if (s === '$NF') return '最後の列';
+    if ((m = /^\$([a-z]\w*)$/.exec(s))) return `${C(m[1])} 番目の列`;
     if ((m = /^\$\(NF-(\d+)\)$/.exec(s))) return `最後から ${Number(m[1]) + 1} 番目の列`;
     if (s === 'NR') return '行の番号';
     if (s === 'NF') return '列の数';
@@ -488,14 +492,15 @@
     if (span.length === 2) { const [a, b] = span.map(awkCond); return a && b ? `${a}から、${b}まで` : null; }
     if (s === 'NF') return '空でない行';
     if (/^NR\s*==\s*FNR$/.test(s)) return '1 つ目のファイルの行';
+    if ((m = /^NR\s*%\s*(\d+)$/.exec(s))) return m[1] === '2' ? '奇数の番号の行' : `番号を ${m[1]} で割り切れない行`;
     if ((m = /^NR\s*%\s*(\d+)\s*==\s*(\d+)$/.exec(s))) return m[1] === '2' ? (m[2] === '0' ? '偶数の番号の行' : '奇数の番号の行') : `番号を ${m[1]} で割った余りが ${m[2]} の行`;
     if ((m = /^(!?)\s*\(?\s*(\$\w+)\s+in\s+(\w+)\s*\)?$/.exec(s)) && awkExpr(m[2])) return `${awkExpr(m[2])}が、${C(m[3])} に覚えた値の中に${m[1] ? 'ない' : 'ある'}行`;
     if ((m = /^\/((?:[^/\\]|\\.)*)\/$/.exec(s))) return `${C(m[1])} に合う行`;
     if ((m = /^!\s*\/((?:[^/\\]|\\.)*)\/$/.exec(s))) return `${C(m[1])} に合わない行`;
-    if ((m = /^(\$\w+|\$\(NF-\d+\)|NR|FNR|NF|length(?:\([^()]*\))?)\s*(==|!=|>=|<=|>|<|!~|~)\s*(.+)$/.exec(s))) {
+    if ((m = /^(\$\w+|\$\(NF-\d+\)|length(?:\([^()]*\))?|[A-Za-z_]\w*(?:\[[^\]]+\])?)\s*(==|!=|>=|<=|>|<|!~|~)\s*(.+)$/.exec(s))) {
       const l = awkExpr(m[1]);
       const raw = m[3].trim();
-      const r = /^-?\d+(?:\.\d+)?$/.test(raw) ? raw : /^"[^"]*"$/.test(raw) ? C(raw.slice(1, -1)) : /^[\ue000-\ue0ff]$/.test(raw) ? C(raw) : /^\/.*\/$/.test(raw) ? C(raw.slice(1, -1)) : /^\$\w+$/.test(raw) ? awkExpr(raw) : /^[a-z]\w*$/.test(raw) ? C(raw) : null;
+      const r = /^-?\d+(?:\.\d+)?$/.test(raw) ? raw : /^"[^"]*"$/.test(raw) ? C(raw.slice(1, -1)) : /^[\ue000-\ue0ff]$/.test(raw) ? C(raw) : /^\/.*\/$/.test(raw) ? C(raw.slice(1, -1)) : /^\$\w+$|^NF$/.test(raw) ? awkExpr(raw) : /^[a-z]\w*(?:\[[^\]]+\])?$/.test(raw) ? C(raw) : null;
       if (!l || !r) return null;
       if (m[1] === 'NR') return { '==': `${raw} 行目`, '!=': `${raw} 行目以外の行`, '>': `${raw} 行目よりあとの行`, '>=': `${raw} 行目以降の行`, '<': `${raw} 行目より前の行`, '<=': `${raw} 行目までの行` }[m[2]] || null;
       if (/^(?:==|!=)$/.test(m[2]) && /^(?:\$\w+|[a-z]\w*)$/.test(raw)) return `${l}と${/^\u0001/.test(r) ? ' ' : ''}${r}${/\u0002$/.test(r) ? ' ' : ''}が${m[2] === '==' ? '同じ' : '違う'}行`;
@@ -523,43 +528,128 @@
   }
   // 文字列の外の空白を除いたもの
   const bare = (/** @type {string} */ s) => s.replace(/\s+(?=(?:[^"]*"[^"]*")*[^"]*$)/g, '');
+  // 空白で並べた値は、つなげて 1 つになる
+  /** @param {string} p @returns {string | null} */
+  function awkJoin(p) {
+    const one = awkExpr(p);
+    if (one) return one;
+    const parts = p.trim().match(/"(?:[^"\\]|\\.)*"|\$\(NF-\d+\)|(?:length|toupper|tolower|substr)\([^()]*\)|(?:\$?\w+(?:\[[\w$]+\])?|\d+\.\d+)(?:\s*[-+*/%]\s*(?:\$?\w+(?:\[[\w$]+\])?|\d+\.\d+))*/g);
+    if (!parts || parts.map(bare).join('') !== bare(p)) return null;
+    const each = parts.map(awkExpr);
+    return each.every(Boolean) ? `${each.join('、')}をつなげたもの` : null;
+  }
+  // 1 つの文。if や for は awkBody が分けてから渡す
+  /** @param {string} src @returns {string | null} */
+  function awkStep(src) {
+    /** @type {string[]} */
+    const out = [];
+    let s = src.trim();
+    let m;
+    // print … > "file" や、print … | "sort"
+    let to = '';
+    if (/^printf?\b/.test(s)) {
+      const parts = ['>>', '>', '|'].map((x) => ({ x, list: splitOut(s, x) })).find((p) => p.list.length === 2 && p.list[1].trim());
+      if (parts) {
+        const dest = awkJoin(parts.list[1].trim().replace(/^\((.*)\)$/, '$1'));
+        if (!dest) return null;
+        const name = dest.replace(/^文字 /, '');
+        to = parts.x === '|' ? `、コマンド ${name}に渡す` : /をつなげたもの$/.test(name) ? `、${name}を名前にしたファイルに${parts.x === '>>' ? '書き足す' : '書き込む'}` : `、ファイル ${name}に${parts.x === '>>' ? '書き足す' : '書き込む'}`;
+        s = parts.list[0].trim();
+      }
+    }
+    if (s === 'print') out.push('行全体を表示する');
+    else if ((m = /^print(?!f)\s*(.+)$/.exec(s)) && !/[>|]/.test(m[1].replace(/"[^"]*"/g, ''))) {
+      const list = splitOut(m[1].replace(/^\((.*)\)$/, (t, x) => (splitOut(x, ')').length === 1 ? x : t)), ',').map(awkJoin);
+      if (!list.every(Boolean)) return null;
+      out.push(`${awkList(list)}を表示する`);
+    } else if ((m = /^(\w+)\s*\+=\s*(\S+)$/.exec(s)) && awkExpr(m[2])) out.push(`${C(m[1])} に${/^[A-Za-z]/.test(m[2]) ? ' ' : ' '}${awkExpr(m[2])}を足していく`);
+    else if ((m = /^(\w+)(\+\+|--)$/.exec(s))) out.push(`${C(m[1])} を 1 ${m[2] === '++' ? '増やす' : '減らす'}`);
+    else if ((m = /^delete\s+(\w+)(?:\[([^\]]+)\])?$/.exec(s))) out.push(m[2] ? `${C(m[1])} から ${C(m[2])} の分を消す` : `${C(m[1])} に覚えたものをすべて消す`);
+    else if ((m = /^split\(\s*([^,]+?)\s*,\s*(\w+)\s*(?:,\s*(?:"([^"]*)"|\/([^/]*)\/)\s*)?\)$/.exec(s)) && awkExpr(m[1])) out.push(`${awkExpr(m[1])}を${m[3] || m[4] ? ` ${C(m[3] || m[4])} で` : '空白で'}分けて、${C(m[2])} に順に入れる`);
+    else if ((m = /^system\((.+)\)$/.exec(s)) && awkJoin(m[1])) out.push(`${awkJoin(m[1])}を、コマンドとして実行する`);
+    else if ((m = /^(FS|OFS|RS|ORS)\s*=\s*"((?:[^"\\]|\\.)*)"$/.exec(s))) out.push(`${{ FS: '読むときの列の区切り', OFS: '表示するときの列の区切り', RS: '読むときの行の区切り', ORS: '表示するときの行の区切り' }[m[1]]}を ${C(m[2])} にする`);
+    else if (s === 'next') out.push('次の行に進む');
+    else if ((m = /^(g?sub)\(\s*(?:\/((?:[^/\\]|\\.)*)\/|"((?:[^"\\]|\\.)*)")\s*,\s*"((?:[^"\\]|\\.)*)"\s*(?:,\s*(\$?\w+)\s*)?\)$/.exec(s)) && (!m[5] || awkExpr(m[5]))) out.push(`${m[5] ? `${awkExpr(m[5])}の` : '行の中の'} ${C(m[2] === undefined ? m[3] : m[2])} に合う部分を${m[1] === 'sub' ? '、最初の 1 つだけ' : 'すべて'}${m[4] ? ` ${C(m[4])} に置き換える` : '消す'}`.replace(/\u0002の /, '\u0002 の ').replace('だけ消す', 'だけ消す'));
+    else if ((m = /^(\w+)\[([^\]]+)\]$/.exec(s)) && awkExpr(m[2])) out.push(`${C(m[1])} に、${awkExpr(m[2])}を覚える`);
+    else if ((m = /^(\w+)\[([^\]]+)\]\s*=\s*([^=].*)$/.exec(s)) && awkExpr(m[2]) && awkExpr(m[3])) out.push(`${C(m[1])} に、${awkExpr(m[2])}${m[2] === 'NR' ? '' : 'の値'}ごとに${awkExpr(m[3])}を覚える`);
+    else if ((m = /^(\$\w+)\s*=\s*([^=].*)$/.exec(s)) && awkExpr(m[1]) && awkExpr(m[2])) out.push(m[2].trim() === '""' ? `${awkExpr(m[1])}を空にする` : `${awkExpr(m[1])}を、${awkExpr(m[2])}にする`);
+    else if ((m = /^exit(?:\s+(.+))?$/.exec(s))) out.push(m[1] ? `終了コードを ${C(m[1])} にして終わる` : 'そこで終わる');
+    else if ((m = /^(\w+)\[([^\]]+)\]\+\+$/.exec(s)) && awkExpr(m[2])) out.push(`${awkExpr(m[2])}${/[\u0002]$/.test(awkExpr(m[2])) ? ' ' : ''}の値ごとに、回数を ${C(m[1])} に数える`);
+    else if ((m = /^(\w+)\[([^\]]+)\]\s*\+=\s*(\S+)$/.exec(s)) && awkExpr(m[2]) && awkExpr(m[3])) out.push(`${awkExpr(m[2])}の値ごとに、${awkExpr(m[3])}を ${C(m[1])} に足していく`);
+    else if ((m = /^(\w+)\s*=\s*([^=].*)$/.exec(s)) && awkJoin(m[2])) out.push(m[2].trim() === '""' ? `${C(m[1])} を空にする` : `${C(m[1])} を${/^\u0001/.test(awkJoin(m[2])) ? ' ' : ''}${awkJoin(m[2])}にする`);
+    else if ((m = /^printf\s*\(?\s*"((?:[^"\\]|\\.)*)"\s*(?:,\s*(.+?))?\)?$/.exec(s)) && !/[>|]/.test((m[2] || '').replace(/"[^"]*"/g, ''))) {
+      const list = m[2] ? splitOut(m[2], ',').map(awkExpr) : [];
+      if (!list.every(Boolean)) return null;
+      out.push(`${C(m[1])} の形式で${list.length ? `、${awkList(list)}を` : ''}表示する`);
+    } else return null;
+    return to ? out[0].replace(/(?:を表示する|表示する)$/, (t) => (t === '表示する' ? to.replace(/^、/, '') : `を${to}`)) : out[0];
+  }
+  // ( や { から、対応する閉じる記号の次までの長さ。なければ 0
+  /** @param {string} s @param {string} open @param {string} close */
+  function awkSpan(s, open, close) {
+    let depth = 0;
+    let q = '';
+    for (let i = 0; i < s.length; i++) {
+      const c = s[i];
+      if (c === '\\') { i++; continue; }
+      if (q) { if (c === q) q = ''; continue; }
+      if (c === '"' || (c === '/' && /(?:^|[(,~!&|{;=])$/.test(s.slice(0, i).trimEnd()))) q = c;
+      else if (c === open) depth++;
+      else if (c === close && --depth === 0) return i + 1;
+    }
+    return 0;
+  }
+  // はじめの文を読んで、[説明, 残り] を返す。読めない書き方なら null
+  /** @param {string} src @returns {[string, string] | null} */
+  function awkFirst(src) {
+    const s = src.replace(/^[\s;]+/, '');
+    if (s[0] === '{') {
+      const n = awkSpan(s, '{', '}');
+      const t = n ? awkBody(s.slice(1, n - 1)) : null;
+      return t ? [t, s.slice(n)] : null;
+    }
+    const head = /^(if|for|while)\s*(?=\()/.exec(s);
+    if (!head) {
+      // ; か改行までが 1 つの文。, の後ろの改行は続き
+      const line = splitOut(splitOut(s.replace(/,\s*\n\s*/g, ', '), ';')[0], '\n')[0];
+      const t = awkStep(line);
+      return t ? [t, s.replace(/,\s*\n\s*/g, ', ').slice(line.length)] : null;
+    }
+    const n = awkSpan(s.slice(head[0].length), '(', ')');
+    if (!n) return null;
+    const test = s.slice(head[0].length + 1, head[0].length + n - 1).trim();
+    const body = awkFirst(s.slice(head[0].length + n));
+    if (!body) return null;
+    if (head[1] === 'if') {
+      const c = awkCond(test);
+      if (!c) return null;
+      const when = `${c.replace(/行$/, 'とき')}は、${body[0]}`;
+      const other = /^[\s;]*else\b/.exec(body[1]);
+      if (!other) return [when, body[1]];
+      const no = awkFirst(body[1].slice(other[0].length));
+      return no ? [`${when}。そうでなければ、${no[0]}`, no[1]] : null;
+    }
+    if (head[1] === 'while') return null;
+    const each = /^(\w+)\s+in\s+(\w+)$/.exec(test);
+    if (each) return [`${C(each[2])} に集めたものを 1 つずつ ${C(each[1])} に入れて、${body[0]}`, body[1]];
+    const step = /^(\w+)\s*=\s*([^;]+);\s*\1\s*(<=|<|>=|>)\s*([^;]+);\s*(?:\1(\+\+|--)|(\+\+|--)\1)$/.exec(test);
+    // i<10 は 9 まで、i>0 は 1 まで
+    const near = step && step[3].length === 1 && /^\d+$/.test(step[4].trim());
+    const [from, to] = step ? [step[2], near ? String(Number(step[4]) + (step[3] === '<' ? -1 : 1)) : step[4]].map((x) => (/^\d+$/.test(x.trim()) ? ` ${x.trim()} ` : awkExpr(x))) : [];
+    if (!step || !from || !to) return null;
+    const down = (step[5] || step[6]) === '--';
+    return [`${C(step[1])} を${from}から${to}${step[3].length === 1 && !near ? 'の 1 つ手前' : ''}まで 1 ずつ${down ? '減らし' : '増やし'}ながら、${body[0]}`, body[1]];
+  }
+  /** @param {string} b @returns {string | null} */
   function awkBody(b) {
     const out = [];
-    for (const raw of splitOut(b, ';')) {
-      const s = raw.trim();
-      let m;
-      if (!s) continue;
-      if (s === 'print') out.push('行全体を表示する');
-      else if ((m = /^print(?!f)\s*(.+)$/.exec(s)) && !/[>|]/.test(m[1].replace(/"[^"]*"/g, ''))) {
-        const list = splitOut(m[1], ',').map((p) => {
-          const one = awkExpr(p);
-          if (one) return one;
-          // 空白で並べた値はつなげて 1 つになる
-          const parts = p.trim().match(/"(?:[^"\\]|\\.)*"|\$\(NF-\d+\)|(?:length|toupper|tolower|substr)\([^()]*\)|(?:\$?\w+(?:\[[\w$]+\])?|\d+\.\d+)(?:\s*[-+*/%]\s*(?:\$?\w+(?:\[[\w$]+\])?|\d+\.\d+))*/g);
-          if (!parts || parts.map(bare).join('') !== bare(p)) return null;
-          const each = parts.map(awkExpr);
-          return each.every(Boolean) ? `${each.join('、')}をつなげたもの` : null;
-        });
-        if (!list.every(Boolean)) return null;
-        out.push(`${awkList(list)}を表示する`);
-      } else if ((m = /^(\w+)\s*\+=\s*(\S+)$/.exec(s)) && awkExpr(m[2])) out.push(`${C(m[1])} に${/^[A-Za-z]/.test(m[2]) ? ' ' : ' '}${awkExpr(m[2])}を足していく`);
-      else if ((m = /^(\w+)\+\+$/.exec(s))) out.push(`${C(m[1])} を 1 増やす`);
-      else if ((m = /^(FS|OFS|RS|ORS)\s*=\s*"((?:[^"\\]|\\.)*)"$/.exec(s))) out.push(`${{ FS: '読むときの列の区切り', OFS: '表示するときの列の区切り', RS: '読むときの行の区切り', ORS: '表示するときの行の区切り' }[m[1]]}を ${C(m[2])} にする`);
-      else if (s === 'next') out.push('次の行に進む');
-      else if ((m = /^(g?sub)\(\s*(?:\/((?:[^/\\]|\\.)*)\/|"((?:[^"\\]|\\.)*)")\s*,\s*"((?:[^"\\]|\\.)*)"\s*(?:,\s*(\$?\w+)\s*)?\)$/.exec(s)) && (!m[5] || awkExpr(m[5]))) out.push(`${m[5] ? `${awkExpr(m[5])}の` : '行の中の'} ${C(m[2] === undefined ? m[3] : m[2])} に合う部分を${m[1] === 'sub' ? '、最初の 1 つだけ' : 'すべて'}${m[4] ? ` ${C(m[4])} に置き換える` : '消す'}`.replace(/\u0002の /, '\u0002 の ').replace('だけ消す', 'だけ消す'));
-      else if ((m = /^(\w+)\[([^\]]+)\]$/.exec(s)) && awkExpr(m[2])) out.push(`${C(m[1])} に、${awkExpr(m[2])}を覚える`);
-      else if ((m = /^(\w+)\[([^\]]+)\]\s*=\s*([^=].*)$/.exec(s)) && awkExpr(m[2]) && awkExpr(m[3])) out.push(`${C(m[1])} に、${awkExpr(m[2])}の値ごとに${awkExpr(m[3])}を覚える`);
-      else if ((m = /^(\$\w+)\s*=\s*([^=].*)$/.exec(s)) && awkExpr(m[1]) && awkExpr(m[2])) out.push(m[2].trim() === '""' ? `${awkExpr(m[1])}を空にする` : `${awkExpr(m[1])}を、${awkExpr(m[2])}にする`);
-      else if ((m = /^exit(?:\s+(.+))?$/.exec(s))) out.push(m[1] ? `終了コードを ${C(m[1])} にして終わる` : 'そこで終わる');
-      else if ((m = /^(\w+)\[([^\]]+)\]\+\+$/.exec(s)) && awkExpr(m[2])) out.push(`${awkExpr(m[2])}${/[\u0002]$/.test(awkExpr(m[2])) ? ' ' : ''}の値ごとに、回数を ${C(m[1])} に数える`);
-      else if ((m = /^(\w+)\[([^\]]+)\]\s*\+=\s*(\S+)$/.exec(s)) && awkExpr(m[2]) && awkExpr(m[3])) out.push(`${awkExpr(m[2])}の値ごとに、${awkExpr(m[3])}を ${C(m[1])} に足していく`);
-      else if ((m = /^(\w+)\s*=\s*([^=].*)$/.exec(s)) && awkExpr(m[2])) out.push(`${C(m[1])} を${/^\u0001/.test(awkExpr(m[2])) ? ' ' : ''}${awkExpr(m[2])}にする`);
-      else if ((m = /^for\s*\((\w+)\s+in\s+(\w+)\)\s*\{?\s*(printf?\b[^{}]*?)\s*\}?$/.exec(s)) && awkBody(m[3])) out.push(`${C(m[2])} に集めたものを 1 つずつ ${C(m[1])} に入れて、${awkBody(m[3])}`);
-      else if ((m = /^printf\s*\(?\s*"((?:[^"\\]|\\.)*)"\s*(?:,\s*(.+?))?\)?$/.exec(s)) && !/[>|]/.test((m[2] || '').replace(/"[^"]*"/g, ''))) {
-        const list = m[2] ? splitOut(m[2], ',').map(awkExpr) : [];
-        if (!list.every(Boolean)) return null;
-        out.push(`${C(m[1])} の形式で${list.length ? `、${awkList(list)}を` : ''}表示する`);
-      } else return null;
+    let rest = b.replace(/(^|\n)\s*#[^\n]*/g, '$1');
+    while (/[^\s;]/.test(rest)) {
+      const r = awkFirst(rest);
+      if (!r || r[1].length >= rest.length) return null;
+      out.push(r[0]);
+      rest = r[1];
+      if (rest && !/^\s*(?:[;\n}]|$)/.test(rest) && !/[;\n}]\s*$/.test(b.slice(0, b.length - rest.length))) return null;
     }
     return out.length ? out.join('。次に、') : null;
   }
@@ -671,5 +761,5 @@
     return /[^\x20-\x7e]/.test(out) ? out : '';
   }
 
-  root.CommandValues = { C, promptText, SIGNALS, explainHistory, uncode, explainValue, signalName, explainSed, explainAwk, octalMode, symbolicMode };
+  root.CommandValues = { C, promptText, SIGNALS, explainHistory, uncode, explainValue, signalName, explainSed, explainAwk, octalMode, symbolicMode, DATE };
 })(typeof window !== 'undefined' ? window : globalThis);

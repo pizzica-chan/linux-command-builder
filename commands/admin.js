@@ -6,7 +6,13 @@
   // ---------- プロセスとメモリ ----------
 
   add('pidof', { cat: 'process', sum: '名前からプロセスの番号を調べる', args: '名前+', opts: '* -s | 1 つだけ表示する\n-x | スクリプトを動かしているシェルの番号も調べる\n-o =番号 | 番号が {v} のプロセスを除く\n-c | 同じルートディレクトリで動いているものだけを調べる', say: (x) => `名前が ${x.join(x.args)} のプロセスの番号を表示する` });
-  add('renice', { cat: 'process', sum: '動いているプロセスの優先度を変える', args: 'プロセスなどの番号+', opts: '* -n --priority =値 | 優先度の値（nice 値）を {v} にする（-20 から 19。大きいほど、ほかのプロセスに譲る）\n* -p --pid | 引数をプロセスの番号とみなす（書かなくても同じ）\n* -u --user | 引数をユーザーとみなす\n-g --pgrp | 引数をプロセスグループの番号とみなす', numericArgs: true, say: (x) => (x.args.length ? `動いている${x.has('-u') ? `ユーザー ${x.join(x.args)} のプロセス` : `プロセス ${x.join(x.args)} `}の優先度を${x.has('-n') ? ` ${x.val('-n')} にする` : '変える'}` : null) });
+  add('renice', { cat: 'process', sum: '動いているプロセスの優先度を変える', args: (x) => `${x.has('-n', '--relative') ? '' : '優先度 '}${x.has('-u') ? 'ユーザー' : x.has('-g') ? 'プロセスグループの番号' : 'プロセスの番号'}+`, opts: '* -n --priority =値 | 優先度の値（nice 値）を {v} にする（-20 から 19。大きいほど、ほかのプロセスに譲る）\n* -p --pid | 引数をプロセスの番号とみなす（書かなくても同じ）\n* -u --user | 引数をユーザーとみなす\n-g --pgrp | 引数をプロセスグループの番号とみなす\n--relative =値 | 優先度の値を、今の値に {v} を足したものにする', numericArgs: true, say: (x) => {
+    // -n などがなければ、はじめの引数が優先度の値になる
+    const own = x.has('-n', '--relative');
+    const who = own ? x.args : x.args.slice(1);
+    const plus = x.val('--relative');
+    return who.length ? `動いている${x.has('-u') ? `ユーザー ${x.join(who)} のプロセス` : x.has('-g') ? `プロセスグループ ${x.join(who)} ` : `プロセス ${x.join(who)} `}の優先度を${plus ? `、今の値に ${plus} を足した値` : ` ${own ? x.val('-n') : x.arg(0)} `}にする` : null;
+  } });
   add('pmap', { cat: 'process', sum: 'プロセスのメモリの使い方を領域ごとに表示する', args: 'プロセスの番号+', opts: '* -x --extended | 使用量も詳しく表示する\n-X | さらに詳しく表示する\n-q --quiet | 見出しと合計を表示しない\n-p --show-path | ファイルの場所をすべて表示する' });
   add('pwdx', { cat: 'process', sum: 'プロセスが作業しているディレクトリを表示する', args: 'プロセスの番号+', opts: '' });
   add('htop', { cat: 'process', sum: 'CPU やメモリの使用量をプロセスごとに見る（top より見やすく、矢印キーで操作できる。q で終わる）', args: '', opts: '* -u --user [=ユーザー] | ユーザー {v} のプロセスだけを表示する\n* -p --pid =番号 | 番号が {v} のプロセスだけを表示する\n* -t --tree | 親子の関係を木の形で表示する\n* -s --sort-key =項目 | {v} の順に並べる\n-d --delay =時間:num | 更新の間隔を {v} にする（10 で 1 秒）\n-C --no-color | 色を付けない', shortOptional: ['-u'], valueNext: ['-u'] });
@@ -30,7 +36,14 @@
   }, cat: 'process', sum: 'プロセスごとの CPU やメモリ、読み書きの量を表示する', args: EVERY, opts: '* -u | CPU の使用率を表示する\n* -r | メモリの使用量を表示する\n* -d | ディスクの読み書きを表示する\n* -p =番号 | 番号が {v} のプロセスだけを表示する\n* -t | スレッドごとにも表示する\n-w | 切り替えの回数を表示する\n-C =文字 | 名前に {v} を含むものだけを表示する\n-l | コマンドの引数も表示する\n-h | 1 行にまとめて表示する' });
   add('iotop', { cat: 'process', noman: true, sum: 'ディスクの読み書きが多いプロセスを、表示を更新しながら見る', args: '', opts: '* -o --only | 読み書きしているものだけを表示する\n* -b --batch | 画面を書き換えずに順に出力する\n* -a --accumulated | 始めてからの合計を表示する\n* -P --processes | スレッドではなく、プロセスごとに表示する\n-n --iter =回数:num | {v} 回表示したら終わる\n-d --delay =秒数:num | {v} 秒ごとに更新する\n-p --pid =番号 | 番号が {v} のものだけを表示する\n-u --user =ユーザー | ユーザー {v} のものだけを表示する\n-k --kilobytes | キロバイトで表示する' });
   add('setsid', { cat: 'process', sum: '端末から切り離して、コマンドを実行する', style: 'posix', nest: 0, args: '実行するコマンド:cmd', opts: '-f --fork | いつも新しいプロセスで動かす\n-w --wait | 終わるのを待って、終了コードを返す\n-c --ctty | 今の端末を引き継ぐ' });
-  add('taskset', { cat: 'process', sum: 'コマンドやプロセスを、決まった番号の CPU だけで動かす', style: 'posix', nest: (x) => (x.has('-p') ? undefined : 1), args: (x) => (x.has('-p') ? 'CPUの指定? 番号*' : 'CPUの指定 実行するコマンド:cmd'), opts: '* -c --cpu-list | CPU を 0,2-3 のような番号の一覧で指定する\n* -p --pid | 動いているプロセスに対して行う\n-a --all-tasks | すべてのスレッドに対して行う', say: (x) => (x.has('-p') ? (x.args.length > 1 ? `番号が ${x.arg(1)} のプロセスを CPU ${x.arg(0)} だけで動かすようにする` : `番号が ${x.arg(0) || ''} のプロセスが使える CPU を表示する`) : x.nested ? `CPU ${x.arg(0)} だけを使って、次のコマンドを実行する` : null) });
+  add('taskset', { cat: 'process', sum: 'コマンドやプロセスを、決まった番号の CPU だけで動かす', style: 'posix', nest: (x) => (x.has('-p') ? undefined : 1), args: (x) => { const cpu = x.has('-c') ? '使うCPUの番号' : '使うCPUを表す16進数'; return x.has('-p') ? (x.count > 1 ? `${cpu} プロセスの番号` : 'プロセスの番号') : `${cpu} 実行するコマンド:cmd`; }, opts: '* -c --cpu-list | 使う CPU を、0,2-3 のような番号で書く（付けないと、0x3 のような 16 進数で書く）\n* -p --pid | 動いているプロセスに対して行う\n-a --all-tasks | すべてのスレッドに対して行う', say: (x) => {
+    // -c を付けないときは、2 進数にした 1 の位置が CPU の番号になる。0x5 は 0 と 2
+    const raw = x.rawArg(0) || '';
+    const bits = !x.has('-c') && /^(?:0x)?[0-9a-f]{1,8}$/i.test(raw) ? [...parseInt(raw, 16).toString(2)].reverse().flatMap((b, k) => (b === '1' ? [k] : [])) : [];
+    const cpu = bits.length ? `${bits.length > 6 ? `${bits.slice(0, 3).join('、')} など ${bits.length} 個` : bits.join('、')}（${x.arg(0)}）` : x.arg(0);
+    if (x.has('-p')) return x.args.length > 1 ? `番号が ${x.arg(1)} のプロセスを CPU ${cpu} だけで動かすようにする` : x.args.length ? `番号が ${x.arg(0)} のプロセスが使える CPU を表示する` : null;
+    return x.nested ? `CPU ${cpu} だけを使って、次のコマンドを実行する` : null;
+  } });
   add('ipcs', { modes: '-m -q -s -l -u -a', cat: 'process', sum: 'プロセスどうしで共有しているメモリなどの一覧を表示する', args: '', opts: '* -m --shmems | 共有メモリを表示する\n* -q --queues | メッセージキューを表示する\n* -s --semaphores | セマフォを表示する\n-a --all | すべてを表示する（書かなくても同じ）\n-l --limits | 上限を表示する\n-u --summary | まとめを表示する\n-p --pid | 使っているプロセスの番号を表示する' });
   add('lslocks', { cat: 'process', sum: 'ファイルのロックの一覧と、持っているプロセスを表示する', args: '', opts: '* -p --pid =番号 | 番号が {v} のプロセスのものだけを表示する\n* -u --notruncate | 長い文字を省略しない\n-o --output =項目 | 項目 {v} を表示する\n-n --noheadings | 見出しを表示しない\n-J --json | JSON で表示する' });
 
@@ -84,7 +97,29 @@
     monitor: '名前を調べる様子を表示し続ける',
   } });
   add('getent', { cat: 'user', sum: 'ユーザー、グループ、ホスト名などを、/etc のファイルや DNS など、システムの設定どおりの場所から調べて表示する', args: '種類 名前*', opts: '-s --service =調べ方 | {v} だけを使って調べる', say: (x) => { const k = { passwd: 'ユーザー', group: 'グループ', hosts: 'ホスト名と IP アドレスの対応', services: 'サービスの名前とポートの対応', shadow: 'パスワードの期限など' }[x.rawArg(0)]; return k ? `${k}の情報を${x.args.length > 1 ? `、${x.join(x.args.slice(1))} について` : ''}表示する` : null; } });
-  add('socat', { cat: 'net', sum: '2 つの接続先（ポート、ファイル、コマンドなど）をつないで、データを流す', given: ['{1} につないで、データを流す', '{1} と {2} をつないで、データを流す'], args: '1つ目 2つ目', opts: '-u | 1 つ目から 2 つ目の向きだけに流す\n-v | 流れたデータも表示する\n-d | 記録を詳しくする\n-T =秒数:num | {v} 秒の間データが流れなければ終わる' });
+  /** @param {string} t */
+  const C = (t) => `\u0001${t}\u0002`;
+  // socat の接続先。[TCP-LISTEN:80, fork] のように、種類、場所、細かい設定を並べて書く
+  /** @param {string} v @returns {{ wait: boolean, name: string, more?: string } | null} */
+  const socatEnd = (v) => {
+    if (/^(?:-|STDIO)$/i.test(v)) return { wait: false, name: '標準入力と標準出力' };
+    if (/^STDIN$/i.test(v)) return { wait: false, name: '標準入力' };
+    if (/^STDOUT$/i.test(v)) return { wait: false, name: '標準出力' };
+    const m = /^([A-Za-z0-9-]+):([^,]*)((?:,.*)?)$/.exec(v);
+    if (!m) return null;
+    const kind = m[1].toUpperCase();
+    const more = m[3].split(',').includes('fork') ? '（つながるたびに、別々に受け持つ）' : '';
+    let p;
+    if ((p = /^(TCP|UDP|OPENSSL|SSL|SCTP)[46]?-(?:L|LISTEN|RECVFROM|RECV)$/.exec(kind))) return { wait: true, name: `${/SSL/.test(p[1]) ? 'TLS' : p[1]} のポート ${C(m[2])}`, more };
+    if ((p = /^(TCP|UDP|OPENSSL|SSL|SCTP)[46]?(?:-CONNECT|-DATAGRAM|-SENDTO)?$/.exec(kind))) { const a = /^(.+):([^:]+)$/.exec(m[2]); return a ? { wait: false, name: `${C(a[1])} の${/SSL/.test(p[1]) ? ' TLS の' : p[1] === 'TCP' ? '' : ` ${p[1]} の`}ポート ${C(a[2])}` } : null; }
+    if (/^UNIX-(?:L|LISTEN|RECVFROM|RECV)$/.test(kind)) return { wait: true, name: `ソケットのファイル ${C(m[2])}`, more };
+    if (/^UNIX(?:-CONNECT|-CLIENT|-SENDTO)?$/.test(kind)) return { wait: false, name: `ソケットのファイル ${C(m[2])}` };
+    if (/^(?:FILE|OPEN|GOPEN|CREATE)$/.test(kind)) return { wait: false, name: `ファイル ${C(m[2])}` };
+    if (/^(?:EXEC|SYSTEM)$/.test(kind)) return { wait: false, name: `コマンド ${C(m[2])}` };
+    if (/^PTY$/.test(kind)) return { wait: false, name: '新しく作る疑似端末' };
+    return null;
+  };
+  add('socat', { cat: 'net', sum: '2 つの接続先（ポート、ファイル、コマンドなど）をつないで、データを流す', given: ['{1} につないで、データを流す', '{1} と {2} をつないで、データを流す'], args: '接続先（1つ目） 接続先（2つ目）', argNote: (v) => { const e = socatEnd(v); return e ? `${e.name}${e.wait ? `で待ち受ける${e.more}` : ''}` : ''; }, say: (x) => { const [a, b] = [0, 1].map((k) => socatEnd(x.rawArg(k) || '')); if (!a || !b || x.args.length !== 2) return null; return a.wait && !b.wait ? `${a.name}で待ち受けて、つないできた相手と、${b.name}との間でデータを流す${a.more}` : x.has('-u') ? `${a.name}から${b.name}へ、データを流す` : /と/.test(a.name) ? `${a.name}を、${b.name}につないで、データを流す` : `${a.name}と${b.name}をつないで、データを流す`; }, opts: '-u | 1 つ目から 2 つ目の向きだけに流す\n-v | 流れたデータも表示する\n-d | 記録を詳しくする\n-T =秒数:num | {v} 秒の間データが流れなければ終わる' });
   add('ab', { cat: 'net', sum: 'Web サーバーに要求をたくさん送って、速さを測る', args: 'URL:url', opts: '* -n =回数:num | 全部で {v} 回送る\n* -c =数:num | 同時に {v} 個ずつ送る\n* -t =秒数:num | {v} 秒の間送る\n* -k | つないだまま続けて送る\n* -H =ヘッダー | ヘッダー {v} を付ける\n-p =ファイル:path | {v} の中身を POST で送る\n-T =種類 | 送る中身の種類を {v} とする\n-A =ユーザー:パスワード | {v} で認証する\n-C =名前=値 | クッキー {v} を送る\n-s =秒数:num | {v} 秒で待つのをやめる\n-l | 大きさが毎回違っても、失敗に数えない', say: (x) => `${x.arg(0) || 'URL'} に要求を${x.has('-n') ? `全部で ${x.val('-n')} 回` : ''}${x.has('-c') ? `、同時に ${x.val('-c')} 個ずつ` : ''}送って、速さを測る${x.has('-p') ? `（${x.val('-p')} の中身を POST で送る）` : ''}` });
   add('nft', { cat: 'net', noman: true, sum: 'パケットを通すか止めるかのルールを、調べたり変えたりする（iptables の新しい形）', args: '操作 対象*', opts: '* -f --file =ファイル:path | {v} に書いたルールを読み込む\n* -a --handle | ルールの番号も表示する\n* -n --numeric | 名前に変えず、番号で表示する\n-c --check | 変えずに、書き方だけを調べる', say: (x) => (x.rawArg(0) === 'list' ? `パケットを通すか止めるかのルール${x.args.length > 2 ? `のうち、${x.join(x.args.slice(2))} のもの` : ''}を表示する` : x.args.length === 1 && /\s/.test(x.rawArg(0) || '') ? `nft の命令 ${x.arg(0)} を実行する（パケットを通すか止めるかのルールを、調べるか変える）` : null) });
   add('ssh-agent', { modes: '-k', cat: 'net', style: 'posix', sum: 'SSH の鍵を覚えておくプログラムを動かす', args: 'コマンド*', opts: '* -s | 環境変数を sh の形式で出力する\n* -k | 動いている ssh-agent を終わらせる\n-c | 環境変数を csh の形式で出力する\n-t =時間:duration | 鍵を覚えておく時間を {v} までにする' });

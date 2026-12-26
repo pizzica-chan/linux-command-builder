@@ -104,6 +104,7 @@
           break;
         case 'arith':
           put(p.start, p.end, 'arith');
+          inside(p.inner);
           break;
         case 'array':
           put(p.start, p.end, 'list');
@@ -112,6 +113,9 @@
         default:
       }
     }
+    // 計算式やヒアドキュメントの中の $( )
+    /** @param {ShellPart[] | undefined} parts */
+    function inside(parts) { for (const q of parts || []) if (q.type !== 'param') part(q, q.start, q.end, ''); else inside((q.inner || []).filter((x) => x.type === 'command')); }
     // clip は、--name=値 の値のように、語の一部だけを調べるとき
     /** @param {ShellWord | null | undefined} w @param {string} kind @param {string} [text] @param {{ clip?: Span, code?: boolean, plain?: boolean }} [opt] */
     function word(w, kind, text = '', { clip, code, plain } = {}) {
@@ -127,7 +131,9 @@
       const m = ASSIGN.exec(src.slice(w.start, w.end));
       if (!m) { word(w, 'var', w.dynamic ? '' : '変数の名前'); return; }
       const mid = w.start + m[0].length;
-      put(w.start, mid, 'var', `変数 ${C(m[1])} に${/\+=$/.test(m[0]) ? '、値を足す' : '値を入れる'}`);
+      const name = w.start + m[1].length;
+      put(w.start, name, 'var', `変数 ${C(m[1])} に${name + 1 < mid ? '、値を足す' : '値を入れる'}`);
+      put(name, mid, 'op', name + 1 < mid ? '右の値を、変数の今の値の後ろに足す' : '右の値を、左の変数に入れる');
       word(w, 'str', `変数 ${C(m[1])} に入れる値`, { clip: { start: mid, end: w.end } });
     }
     /** @param {ShellRedir} r */
@@ -145,10 +151,17 @@
       if (t && t.quoted) return;
       const re = /\\[\s\S]|\$(?:(\w+)|\{(\w+)[^}]*\}|[?$!#@*])/g;
       for (let m; (m = re.exec(r.body.text));) if (m[0][0] === '$') put(r.body.start + m.index, r.body.start + m.index + m[0].length, 'var', m[1] || m[2] ? now.tell.param({ name: m[1] || m[2], prefix: '', index: '', rest: '' }) : '');
+      inside(r.body.inner);
     }
-    /** @param {ShellWord[]} words */
-    const test = (words) => {
-      for (const w of words) if (!w.quoted && !w.dynamic && TEST_SIGN.test(w.value)) put(w.start, w.end, 'cond'); else word(w, 'str', '', { plain: true });
+    /** @param {ShellWord[]} words @param {boolean} [double] [[ ]] か */
+    const test = (words, double = false) => {
+      words.forEach((w, k) => {
+        // [[ ]] の == の右は、引用符で囲まなければパターンに、=~ の右は正規表現になる
+        const sign = double && k && !words[k - 1].quoted ? words[k - 1].value : '';
+        if (sign === '=~') word(w, 'glob', '正規表現', { plain: true });
+        else if (/^(?:=|==|!=)$/.test(sign) && !w.quoted && (w.glob || /[*?[]/.test(w.text.replace(/\$\{[^}]*\}/g, '')))) word(w, 'glob', '左の値と比べるパターン', { plain: true });
+        else if (!w.quoted && !w.dynamic && TEST_SIGN.test(w.value)) put(w.start, w.end, 'cond'); else word(w, 'str', '', { plain: true });
+      });
     };
     /** @param {number} start @param {string} name */
     const sign = (start, name) => put(start, start + name.length, 'key', KEYS[name]);
@@ -176,7 +189,7 @@
         case 'cfor': {
           const open = src.indexOf('((', node.start);
           if (node.repeat) word(node.repeat, 'num', '繰り返す回数');
-          else if (open >= 0) put(open, open + node.expr.length + 4, 'arith');
+          else if (open >= 0) { put(open, open + node.expr.length + 4, 'arith'); inside(node.inner); }
           script(node.body);
           break;
         }
@@ -191,9 +204,9 @@
         case 'cond':
           sign(node.start, '[[');
           if (src.slice(node.end - 2, node.end) === ']]') sign(node.end - 2, ']]');
-          test(node.words);
+          test(node.words, true);
           break;
-        case 'arithcmd': put(node.start, node.end, 'arith'); break;
+        case 'arithcmd': put(node.start, node.end, 'arith'); inside(node.inner); break;
         default:
       }
       for (const r of node.redirs || []) redir(r);

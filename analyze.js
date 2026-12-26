@@ -393,7 +393,7 @@
     // --name、--name=値。- 1 つで長い名前を書くコマンドもある
     const longStyle = style === 'long' || spec.longNames;
     // java の -Xmx2g や -Dname=value のように、長い名前に値をくっつけて書くもの
-    const glued = (spec.glued || []).filter((p) => v.startsWith(p) && v.length > p.length && !spec.optMap.has(v)).sort((a, b) => b.length - a.length)[0];
+    const glued = (spec.glued || []).filter((p) => v.startsWith(p) && v.length > p.length && spec.optMap.has(p) && !spec.optMap.has(v)).sort((a, b) => b.length - a.length)[0];
     if (glued) {
       const k = glued.length;
       const plain = plainTo(w, k);

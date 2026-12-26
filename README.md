@@ -45,7 +45,7 @@ Linux のコマンドを画面で組み立て、内容を日本語で説明す�
 
 ## 対応しているコマンド
 
-961 のコマンドと、1230 のサブコマンド（`git commit`、`docker run`、`kubectl get` など）です。coreutils、bash と zsh の組み込みコマンド、POSIX にあって今の Linux で使うもの、資格試験（LPIC と LinuC のレベル 1）の範囲のコマンドは、今の Linux で使わないものを除いて入っています。
+977 のコマンドと、1293 のサブコマンド（`git commit`、`docker run`、`kubectl get` など）です。coreutils、bash と zsh の組み込みコマンド、POSIX にあって今の Linux で使うもの、資格試験（LPIC と LinuC のレベル 1）の範囲のコマンドは、今の Linux で使わないものを除いて入っています。
 
 | 分類 | コマンド |
 |---|---|
@@ -98,7 +98,7 @@ Linux のコマンドを画面で組み立て、内容を日本語で説明す�
 | `script-examples.js` | スクリプトの例 |
 | `dom.js` | どのタブでも使う、HTML を作る関数、知らせ、コピー、色分け |
 | `shell-parse.js` | コマンドを bash か zsh の文法で読んで木にする。どちらで読むかも、ここで決める |
-| `commands/` | コマンドの辞書。書き方は `commands/base.js` の冒頭。`virsh net-start` のように、操作の名前ごとに変わる文は `commands/acts.js` |
+| `commands/` | コマンドの辞書。書き方は `commands/base.js` の冒頭。`virsh net-start` のように、操作の名前ごとに変わる文は `commands/acts.js`、引数の呼び名と Tab キーで出す操作は `commands/words.js` |
 | `option-names.js` | マニュアルにあるオプションの名前の一覧（`tools/man-check/check.py --write` で作る） |
 | `aliases.js`、`alias-app.js` | 登録したエイリアスの読み書きと、登録する画面。説明での置き換えは `explain.js` がする |
 | `analyze.js` | どの語がオプションで、どれがその値かを、辞書と照らし合わせて決める |
@@ -124,7 +124,8 @@ Linux のコマンドを画面で組み立て、内容を日本語で説明す�
 | `node tools/test/builder.js` | 「組み立てる」の欄の書き換えと、引用符の付け方（bash が要る） |
 | `node tools/test/effect.js` | 辞書のすべてのコマンドに、参照のみか変更ありかの判定があるか。例の判定が合っているか |
 | `node tools/test/cases.js` | 要約の文、判定、注意の文、中で動くコマンドの文が、読んで確かめた正解（`cases.tsv`）と同じか |
-| `node tools/test/texts.js` | 辞書のすべてのオプションで、説明の文が崩れないか |
+| `node tools/test/texts.js` | 辞書のすべてのオプションで、説明の文が崩れないか（値がまだないときも） |
+| `node tools/test/words.js` | 「詳しく」の行の、引数の呼び名が、読んで確かめた正解（`words.tsv`）と同じか |
 | `node tools/test/subst.js` | `$(コマンド)` と `` `コマンド` `` の中の説明と、位置 |
 | `node tools/test/complete.js` | Tab キーでの補完。出した候補が、辞書のすべてのコマンドで、そのオプションとして読めるか |
 | `node tools/test/kinds.js` | マウスを乗せた所の種類。例と正解のすべてのコマンドで、どの位置でも決まるか |

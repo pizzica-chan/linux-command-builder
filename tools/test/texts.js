@@ -10,7 +10,7 @@ const { summary } = globalThis.CommandEffect;
 const B = globalThis.CommandBuilder;
 const BROKEN = /undefined|\bnull\b(?!）| なら)|NaN|\{v\}|\[object|。。|、、|、。|をを|にに(?!ある)|がが|はは|（）|\u0001\u0002/;
 // 言葉が抜けて、助詞だけが残った文
-const HOLE = /^\s*(?:[をにがのへ、]|から|と同じ|で、)|（(?:[をにがへ、]|から)(?!あ)|[をへ]\s*に(?:する|変える)|から\s*を(?!）)|([^\s（）「」、。]{2,})([をに])\1\2/;
+const HOLE = /^\s*(?:[をにがのへ、]|から|と同じ|で、)|（(?:[をにがへ、]|から)(?!あ)|[をへ]\s*に(?:する|変える)|から\s*を(?!）)|([^\s（）「」、。]{2,})([をに])\1\2|、 ?を|[^るたいなうくぐすつぬぶむもこ]のを/;
 const SAMPLES = ['a', '10', 'a b', '$X'];
 let count = 0;
 const bad = new Map();
@@ -47,6 +47,8 @@ function go(spec, name) {
       if (r && v === values[0]) look(r.text.replace(/ x y(?= |$)/, ''));
     }
   }
+  // 値の必要なオプションを、値なしで書いたとき（打っている途中など）
+  for (const opt of spec.optList) if (opt.arg && !opt.arg.optional) { look(`${name} ${opt.names[0]}`); look(`${name} x y ${opt.names[0]}`); }
   // 操作の名前ごとの文（commands/acts.js）。引数が足りるときと、足りないとき。その操作の文が使われて、判定も同じになるか
   for (const act of spec.acts || []) {
     const words = `${name} ${act.words.join(' ')}`;

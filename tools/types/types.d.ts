@@ -11,7 +11,7 @@ type ShellPart =
   | (Span & { type: 'param'; name: string; prefix: string; index: string; rest: string; braces: boolean; inner?: ShellPart[]; z?: { flags: string; marks: string; nested: any } | null })
   | (Span & { type: 'command'; body: ShellScript | null; tick?: boolean })
   | (Span & { type: 'procsub'; dir: '<' | '>' | '='; body: ShellScript | null })
-  | (Span & { type: 'arith'; text: string })
+  | (Span & { type: 'arith'; text: string; inner?: ShellPart[] })
   | (Span & { type: 'array'; words: ShellWord[] });
 
 interface ShellWord extends Span {
@@ -37,7 +37,7 @@ interface ShellRedir extends Span {
   fd: number | null;
   fdVar: string | null;
   target: ShellWord | null;
-  body?: Span & { text: string };
+  body?: Span & { text: string; inner?: ShellPart[] };
   bodyEnd?: number;
 }
 interface ShellScript extends Span {
@@ -63,11 +63,11 @@ type ShellCommand =
   | (Span & InPipe & { type: 'if'; clauses: { cond: ShellScript; body: ShellScript }[]; otherwise: ShellScript | null })
   | (Span & InPipe & { type: 'loop'; kind: 'while' | 'until'; cond: ShellScript; body: ShellScript })
   | (Span & InPipe & { type: 'for'; select: boolean; name: ShellWord | null; names?: ShellWord[]; words: ShellWord[] | null; body: ShellScript })
-  | (Span & InPipe & { type: 'cfor'; expr: string; repeat?: ShellWord; body: ShellScript })
+  | (Span & InPipe & { type: 'cfor'; expr: string; repeat?: ShellWord; inner?: ShellPart[]; body: ShellScript })
   | (Span & InPipe & { type: 'case'; word: ShellWord | null; items: (Span & { patterns: ShellWord[]; body: ShellScript; end_: string; mark?: string })[] })
   | (Span & InPipe & { type: 'func'; keyword?: boolean; name: ShellWord | null; names?: ShellWord[]; body: ShellCommand | null })
   | (Span & InPipe & { type: 'cond'; words: ShellWord[] })
-  | (Span & InPipe & { type: 'arithcmd'; text: string });
+  | (Span & InPipe & { type: 'arithcmd'; text: string; inner?: ShellPart[] });
 
 /** zsh は zsh として読んだか、zshOnly は bash では使えない書き方があったか */
 interface ShellParsed { ast: ShellScript; errors: ShellError[]; comments: (Span & { text: string })[]; keywords: Span[]; zsh: boolean; zshOnly: boolean }

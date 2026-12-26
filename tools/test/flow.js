@@ -49,7 +49,14 @@ flow('for x in "${A[@]}"; do pwd; done', ['配列 A の要素を 1 つずつ変�
 flow('for h in a b; do pwd; done', ['for の行に書いた a、b を 1 つずつ変数 h に入れて、繰り返す{今いるディレクトリの場所を表示する}']);
 const from = (text) => { const out = []; Flow.eachBlock(model(text).files[0].blocks, (b) => { if (b.kind === 'loop') out.push((b.from || []).map(plain).join(' / ')); }); return out; };
 is('書いた値', from('for h in a b; do ls; done; for h in 1 2 3 4 5; do ls; done; for h in a; do ls; done'), ['h の中身は、1 回目は a、2 回目は b になる', 'h の中身は、1 回目は 1、2 回目は 2、…、最後は 5 になる', '']);
-is('変数の値', from('S="a b"\nL=(x y)\nfor s in $S; do ls; done\nfor s in "${L[@]}"; do for q in $s; do ls; done; done\nfor i in $NO {1..3} *.txt; do ls; done\nread -r a b\nfor i in $b; do ls; done'), ['S には、1 行目で値を入れている', 'L には、2 行目で値を入れている', 's には、3、4 行目で値を入れている', '', 'b には、6 行目で値を入れている']);
+is('値の出どころ', [
+  'for h in $H; do :; done\nH=a', 'if [ -f x ]; then\nH=a\nfi\nfor h in $H; do :; done', 'if [ -f x ]; then\nH=a\nelse\nH=b\nfi\nfor h in $H; do :; done', 'H=x\n[ -f x ] && H=a\nfor h in $H; do :; done', 'H=x\nH=y\nfor h in $H; do :; done', 'H=x\nH+=" y"\nfor h in $H; do :; done',
+  'while :; do\nfor h in $H; do :; done\nH=a\ndone', '( H=1 )\nfor h in $H; do :; done', 'load() {\nH=1\n}\nload\nfor h in $H; do :; done',
+].map((s) => from(s).filter(Boolean)[0] || ''), [
+  'H に値を入れるのは、この行より後ろの 2 行目なので、ここではまだ入っていない', 'H には、2 行目で値を入れている（そこを通ったときだけ）', 'H には、2、4 行目のうち、実際に通った所で値を入れている', 'H には、1 行目で値を入れている。2 行目を通ったときは、その値に変わる', 'H には、2 行目で値を入れている', 'H には、1、2 行目で値を入れている',
+  'H には、3 行目で値を入れている（2 回目の繰り返しから入る）', '', 'H には、2 行目で値を入れている',
+]);
+is('変数の値', from('S="a b"\nL=(x y)\nfor s in $S; do ls; done\nfor s in "${L[@]}"; do for q in $s; do ls; done; done\nfor i in $NO {1..3} *.txt; do ls; done\nread -r a b\nfor i in $b; do ls; done'), ['S には、1 行目で値を入れている', 'L には、2 行目で値を入れている', 's には、4 行目で値を入れている', '', 'b には、6 行目で値を入れている']);
 flow('for x; do pwd; done', ['受け取った引数を 1 つずつ変数 x に入れて、繰り返す{今いるディレクトリの場所を表示する}']);
 flow('while read -r l; do pwd; done < f', ['f を 1 行ずつ変数 l に入れて、繰り返す{今いるディレクトリの場所を表示する}']);
 flow('while [ $i -lt 3 ]; do pwd; done', ['$i が 3 より小さい間、繰り返す{今いるディレクトリの場所を表示する}']);

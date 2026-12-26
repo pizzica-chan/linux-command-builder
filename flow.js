@@ -69,31 +69,91 @@
 
   // ---------- 繰り返しに使う値の出どころ ----------
 
-  // 変数の名前ごとに、値を入れている行
-  /** @param {any} ctx @returns {Map<string, number[]>} */
-  function setLines(ctx) {
+  // 変数の名前ごとに、値を入れている所。scopes は、その所を囲む、いつも通るとは限らない範囲
+  /** @param {any} ctx @returns {Map<string, { line: number, start: number, append: boolean, scopes: { kind: string, start: number, end: number }[] }[]>} */
+  function setPlaces(ctx) {
     if (ctx.setAt) return ctx.setAt;
-    /** @type {Map<string, number[]>} */
+    /** @type {Map<string, any[]>} */
     const at = new Map();
-    const add = (name, start) => {
-      const line = lineAt(ctx.model, start);
+    /** @type {Map<any, any[]>} */
+    const around = new Map();
+    /** @type {any[]} */
+    let scopes = [];
+    const add = (/** @type {string} */ name, /** @type {number} */ start, append = false) => {
       if (!at.has(name)) at.set(name, []);
-      if (!at.get(name).includes(line)) at.get(name).push(line);
+      at.get(name).push({ line: lineAt(ctx.model, start), start, append, scopes });
     };
-    const go = (n) => {
+    /** @param {string} kind @param {any} n */
+    const inside = (kind, n) => {
+      if (!n) return;
+      const outer = scopes;
+      scopes = [...outer, { kind, start: n.start, end: n.end }];
+      go(n);
+      scopes = outer;
+    };
+    const go = (/** @type {any} */ n) => {
       if (!n || typeof n !== 'object') return;
       if (Array.isArray(n)) { n.forEach(go); return; }
-      if (n.type === 'for') for (const w of n.names || (n.name ? [n.name] : [])) add(w.value, n.start);
-      if (n.assign) add(n.assign.name, n.start);
+      switch (n.type) {
+        case 'script':
+          n.items.forEach((/** @type {any} */ x, /** @type {number} */ k) => { const op = k && n.items[k - 1].op ? n.items[k - 1].op.text : ''; if (op === '&&' || op === '||') inside('maybe', x.node); else go(x.node); });
+          return;
+        case 'pipeline': if (n.cmds.length > 1 || n.background) n.cmds.forEach((/** @type {any} */ c) => inside('apart', c)); else go(n.cmds); return;
+        case 'if':
+          n.clauses.forEach((/** @type {any} */ c, /** @type {number} */ k) => { if (k) inside('maybe', c.cond); else go(c.cond); inside('maybe', c.body); });
+          inside('maybe', n.otherwise);
+          return;
+        case 'case': go(n.word); n.items.forEach((/** @type {any} */ x) => inside('maybe', x.body)); return;
+        case 'loop': go(n.cond); inside('loop', n.body); go(n.redirs); return;
+        case 'for': case 'cfor':
+          for (const w of n.names || (n.name ? [n.name] : [])) add(w.value, n.start);
+          go(n.words);
+          inside('loop', n.body);
+          return;
+        case 'func': inside('func', n.body); return;
+        case 'subshell': case 'command': case 'procsub': inside('apart', n.body); return;
+        case 'simple': around.set(n, scopes); break;
+        default:
+      }
+      if (n.assign) add(n.assign.name, n.start, n.assign.append);
       for (const k of Object.keys(n)) if (!SKIP.has(k)) go(n[k]);
     };
     go(ctx.now.asts[0]);
     for (const { info, node } of ctx.now.commands) {
-      if (/^(?:local|declare|typeset|readonly|export|integer|float|private)$/.test(info.name)) { for (const o of info.operands) if (/^[A-Za-z_]\w*\+?=/.test(o.word.value)) add(o.word.value.replace(/\+?=[^]*$/, ''), node.start); }
+      scopes = around.get(node) || [];
+      if (/^(?:local|declare|typeset|readonly|export|integer|float|private)$/.test(info.name)) { for (const o of info.operands) if (/^[A-Za-z_]\w*\+?=/.test(o.word.value)) add(o.word.value.replace(/\+?=[^]*$/, ''), node.start, /^\w+\+=/.test(o.word.value)); }
       else if (/^(?:read|mapfile|readarray)$/.test(info.name)) { for (const o of info.operands) add(o.word.value.replace(/\?[^]*$/, ''), node.start); for (const o of info.opts) if (o.key === '-a' && o.value) add(o.value, node.start); }
     }
     ctx.setAt = at;
     return at;
+  }
+  // その位置を囲む、いちばん内側の関数の始まり。関数の外なら -1
+  /** @param {any} ctx @param {number} pos @returns {number} */
+  function funcAt(ctx, pos) {
+    if (!ctx.funcSpans) { ctx.funcSpans = []; root.ShellParse.eachFunction(ctx.now.asts[0], (/** @type {any} */ f) => { if (f.body) ctx.funcSpans.push(f.body); }); }
+    return Math.max(-1, ...ctx.funcSpans.filter((/** @type {any} */ f) => f.start <= pos && pos < f.end).map((/** @type {any} */ f) => f.start));
+  }
+  // for で使う変数に、どこで値を入れているか。for より後ろや、ほかのシェルの中で入れたものは、ここには届かない
+  /** @param {any} ctx @param {string} v @param {any} node for @returns {string[]} */
+  function placeText(ctx, v, node) {
+    const has = (/** @type {any} */ s) => s.start <= node.start && node.start < s.end;
+    const all = (setPlaces(ctx).get(v) || []).filter((x) => x.start !== node.start);
+    // 同じ関数の中（または、どちらも関数の外）なら、書いた順に動く
+    const home = funcAt(ctx, node.start);
+    const same = (/** @type {any} */ x) => funcAt(ctx, x.start) === home;
+    const late = (/** @type {any} */ x) => x.start > node.start && same(x) && !x.scopes.some((/** @type {any} */ s) => s.kind === 'loop' && has(s));
+    const maybe = (/** @type {any} */ x) => x.scopes.some((/** @type {any} */ s) => /^(?:maybe|loop)$/.test(s.kind) && !has(s));
+    let list = all.filter((x) => !late(x) && !x.scopes.some((s) => s.kind === 'apart' && !has(s))).sort((a, b) => a.start - b.start);
+    // 途中で必ず入れ直しているなら、それより前の値は残らない
+    const last = list.filter((x) => same(x) && x.start < node.start && !maybe(x) && !x.append).pop();
+    if (last) list = list.filter((x) => (same(x) ? x.start >= last.start : home < 0));
+    const lines = (/** @type {any[]} */ l) => { const n = [...new Set(l.map((x) => x.line))]; return `${n.slice(0, 3).join('、')} 行目${n.length > 3 ? 'など' : ''}`; };
+    if (!list.length) return all.length && all.every(late) ? [`${C(v)} に値を入れるのは、この行より後ろの ${lines(all)}なので、ここではまだ入っていない`] : [];
+    const sure = list.filter((x) => !maybe(x));
+    const some = list.filter(maybe);
+    if (!some.length) return [`${C(v)} には、${lines(sure)}で値を入れている${sure.every((x) => x.start > node.start && same(x)) ? '（2 回目の繰り返しから入る）' : ''}`];
+    if (!sure.length) return [`${C(v)} には、${lines(some)}${new Set(some.map((x) => x.line)).size > 1 ? 'のうち、実際に通った所' : ''}で値を入れている${new Set(some.map((x) => x.line)).size > 1 ? '' : '（そこを通ったときだけ）'}`];
+    return [`${C(v)} には、${lines(sure)}で値を入れている。${lines(some)}を通ったときは、${some.every((x) => x.append) ? '値が増える' : 'その値に変わる'}`];
   }
   /** @param {any} ctx @param {any} node for @returns {string[]} */
   function sourcesOf(ctx, node) {
@@ -109,10 +169,7 @@
     const used = new Set();
     const go = (parts) => { for (const p of parts || []) if (p.type === 'param' && /^[A-Za-z_]\w*$/.test(p.name)) used.add(p.name); else if (p.type === 'double') go(p.parts); };
     for (const w of words) go(w.parts);
-    return [...used].flatMap((v) => {
-      const lines = (setLines(ctx).get(v) || []).filter((x) => x !== lineAt(ctx.model, node.start) || v !== (node.name && node.name.value));
-      return lines.length ? [`${C(v)} には、${lines.slice(0, 3).join('、')} 行目${lines.length > 3 ? 'など' : ''}で値を入れている`] : [];
-    });
+    return [...used].flatMap((v) => placeText(ctx, v, node));
   }
 
   // ---------- 引数の使われ方 ----------

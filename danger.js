@@ -47,6 +47,8 @@
       return Boolean(cmds) && cmds.length === 1 && cmds[0].type === 'simple' && /^(?:curl|wget)$/.test(infoOf(cmds[0]).name || '');
     };
 
+    const split = shellSplit(asts, src);
+
     for (const c of commands) {
       const { info, node } = c;
       now = c;
@@ -84,6 +86,7 @@
 
       // ls --all=x のように、値を取らないオプションに値を付けたもの
       for (const o of info.opts) if (o.extraValue !== undefined) add('pitfall', { start: o.start, end: o.word.end }, `${C(o.name)} は値を取らないオプションです。${C(`=${o.extraValue}`)} を付けると、エラーになることがあります`);
+      if (name === 'lslogins' && /^-u\d/.test((node.words.find((/** @type {any} */ w) => /^-u\d/.test(w.value)) || { value: '' }).value)) add('pitfall', node, `${C('-u')} は値を取らないので、番号を続けて書くとエラーになります。1 人だけ調べるなら、${C('lslogins 1000')} のように、名前か番号だけを書きます`);
       if (name === 'ipcrm' && has('-a') && words.length) add('pitfall', words[0], `${C('-a')} のあとの種類は、空白を空けずに ${C(`-a${words[0].value}`)} と書きます。空けると、エラーになります`);
 
       // sudo や xargs のあと、bash -c の中などに書いた、登録したエイリアス
@@ -128,7 +131,8 @@
       if (name === 'deluser' && has('--remove-all-files')) add('danger', node, 'ホームディレクトリの外も含めて、そのユーザーのファイルをすべて消します。元に戻せません');
       if (name === 'rmmod' && has('-f')) add('danger', node, '使われているカーネルモジュールを無理に外すと、マシンが止まることがあります');
       if (name === 'xhost' && words.some((w) => w.value === '+')) add('danger', node, 'ネットワークの先からも、画面やキーの入力を見られるようになります');
-      if (name === 'virsh' && words[0] && words[0].value === 'destroy') add('caution', node, '電源を抜くのと同じ止め方なので、書きかけのデータが失われることがあります。普段は virsh shutdown を使ってください');
+      if (name === 'virsh' && words[0] && words[0].value === 'undefine' && has('--remove-all-storage', '--storage')) add('danger', node, '仮想マシンの設定だけでなく、ディスクも中身ごと消します。元に戻せません。先に virsh domblklist で、消えるディスクを確かめてください');
+      if (name === 'virsh' && words[0] && words[0].value === 'destroy' && !has('--graceful')) add('caution', node, '電源を抜くのと同じ止め方なので、書きかけのデータが失われることがあります。普段は virsh shutdown を使ってください');
       if (name === 'shred') add('danger', node, '中身を上書きするので、元に戻せません');
       if (name === 'fdisk' && !has('-l', '-x', '-s') && words.length) add('caution', node, 'パーティションを変えると、中のデータを失うことがあります');
       if (name === 'truncate') add('caution', node, '縮めた分の中身は元に戻せません');
@@ -289,11 +293,12 @@
         if (p && !has('-E', '-P', '-F') && name === 'grep' && /[^\\][+|]|[^\\]\{\d/.test(p.word.value) && !/\\[|+]/.test(p.word.value)) add('pitfall', p, `${C('+')} や ${C('|')} を「1 回以上」や「または」の意味で使うには、-E を付けます`);
       }
       if (name === 'tr') for (const o of info.operands) if (/^\[(?!:)[^\]]+\]$/.test(o.word.value) && info.operands.length < 2) add('pitfall', o, `tr では範囲を [ ] で囲みません。このままだと、${C('[')} と ${C(']')} の文字も対象になります`);
-      if (name === 'xargs' && c.prev && c.prev.info.name === 'find' && !has('-0') && !has('-d')) add('pitfall', node, `名前に空白のあるファイルが別々に分かれて渡されます。find に -print0、xargs に -0 を付けてください`);
+      if (name === 'xargs' && has('-a') && c.prev) add('pitfall', node, `${C('-a')} で読むファイルを決めているので、パイプで受け取ったものは引数になりません。パイプの出力を使うなら、${C('-a')} を外してください`);
+      if (name === 'xargs' && c.prev && c.prev.info.name === 'find' && !has('-0', '-d', '-a')) add('pitfall', node, `名前に空白のあるファイルが別々に分かれて渡されます。find に -print0、xargs に -0 を付けてください`);
       if (info.spec && info.spec.plusOperand === true && words[0] && /^%/.test(words[0].value)) add('pitfall', words[0], `書式の前に + が必要です。${C(`+${words[0].text}`)} と書いてください`);
 
       // zsh だけのコマンドを、bash で動かそうとしているもの。zsh で動いているかを調べて分けているなら、そのままでよい
-      if (!zsh && info.spec && info.spec.zsh && !info.func && !/\bZSH_VERSION\b/.test(src) && !new RegExp(`(?:type|command -v|hash) ${name}\\b`).test(src)) add('pitfall', node, `${C(name)} は zsh のコマンドで、bash にはありません`);
+      if (!zsh && info.spec && info.spec.zsh && !info.func && !split(node.start) && (/^#!/.test(src) || !/\bZSH_VERSION\b/.test(src)) && !new RegExp(`(?:type|command -v|hash) ${name}\\b`).test(src)) add('pitfall', node, `${C(name)} は zsh のコマンドで、bash にはありません`);
 
       // grep x a | tee a のように、読んでいる途中のファイルに書き込むもの
       if (name === 'tee' && !has('-a')) for (const w of words) if (!w.dynamic && (c.group || []).some((x) => x !== c && x.node !== node && (x.info.operands.some((o) => o.word.value === w.value) || x.node.redirs.some((q) => q.op === '<' && q.target && q.target.value === w.value)) && !/^(?:echo|printf)$/.test(x.info.name))) add('danger', w, `読み終わる前に ${C(w.text)} の中身が空になることがあります。別の名前に書き出してから、置き換えてください`);
@@ -420,9 +425,13 @@
     }
 
     // sh で動かすのに、bash だけの書き方を使っているもの
-    if (/^#!\s*(?:\S*\/env\s+)?(?:\S*\/)?(?:sh|dash)\b/.test(src) && !/\bBASH(?:_VERSION|_SOURCE)?\b/.test(src)) {
-      bashOnly(asts, commands, src).forEach((x, k) => add('pitfall', x, k ? `${x.what}も bash の書き方です。sh では${x.then}` : `${x.what}は bash の書き方です。1 行目が sh なので、Debian や Ubuntu などでは${x.then}。1 行目を ${C('#!/bin/bash')} に変えると動きます`));
+    if (/^#!\s*(?:\S*\/env\s+)?(?:\S*\/)?(?:sh|dash)\b/.test(src)) {
+      bashOnly(asts, commands, src, split).forEach((x, k) => add('pitfall', x, k ? `${x.what}も bash の書き方です。sh では${x.then}` : `${x.what}は bash の書き方です。1 行目が sh なので、Debian や Ubuntu などでは${x.then}。1 行目を ${C('#!/bin/bash')} に変えると動きます`));
     }
+
+    // bash や sh で動かすのに、zsh だけの書き方を使っているもの
+    const head = /^#!\s*(?:\S*\/env\s+(?:-S\s+)?)?(?:\S*\/)?(sh|dash|bash)\b/.exec(src);
+    if (!zsh && head) zshOnly(asts, commands, src, split).forEach((x, k) => add('pitfall', x, k ? `${x.what}も zsh の書き方です。${head[1]} では${x.then}` : `${x.what}は zsh の書き方です。1 行目が ${head[1]} なので${x.then}。zsh で動かすなら、1 行目を ${C('#!/bin/zsh')} に変えてください`));
 
     // crontab の % は改行になる
     if (cron) {
@@ -432,7 +441,8 @@
       for (const x of cron) {
         if (x.set && x.set.name === 'SHELL') sh = /(?:^|\/)(?:sh|dash)$/.test(x.set.value);
         if (!sh || !x.ast) continue;
-        for (const b of bashOnly([x.ast], commands, src)) { add('pitfall', b, first ? `${b.what}は bash の書き方です。cron は普通 sh で動かすので、Debian や Ubuntu などでは${b.then}。上の行に ${C('SHELL=/bin/bash')} と書くと動きます` : `${b.what}も bash の書き方です。sh では${b.then}`); first = false; }
+        for (const z of zshOnly([x.ast], commands, src, split)) add('pitfall', z, `${z.what}は zsh の書き方です。cron は普通 sh で動かすので${z.then}`);
+        for (const b of bashOnly([x.ast], commands, src, split)) { add('pitfall', b, first ? `${b.what}は bash の書き方です。cron は普通 sh で動かすので、Debian や Ubuntu などでは${b.then}。上の行に ${C('SHELL=/bin/bash')} と書くと動きます` : `${b.what}も bash の書き方です。sh では${b.then}`); first = false; }
       }
       for (const x of cron) {
         if (!x.cron) continue;
@@ -465,18 +475,79 @@
       const span = k ? '時間' : '分';
       out.push([k, last ? `${every} 0 ${unit}から数え直すので、${last} ${unit}の次は 0 ${unit}になり、そこだけ間隔が ${size - last} ${span}になります` : `${m[1]} ${span}ごとにはなりません。${every} 0 ${unit}から数え直すので、${every} 0 ${unit}に動きます`]);
     });
-    if (min.any && !hour.any) out.push([0, `分が ${C('*')} なので、その時刻の間、1 分ごとに動き続けます。1 回だけ動かすなら、分を ${C('0')} のように書いてください`]);
+    // 決めた月の、いちばん後ろの日
     const most = Math.max(...mon.values.map((/** @type {number} */ v) => (v === 2 ? 29 : [4, 6, 9, 11].includes(v) ? 30 : 31)));
+    // 日、月、曜日も、はじめから数え直す
+    [[dom, 31, 2, '日', '日', '毎月 1 日', '翌月の 1 日'], [mon, 12, 3, '月', 'か月', '毎年 1 月', '翌年の 1 月']].forEach(([f, size, k, unit, span, from, back]) => {
+      const m = /^\*\/(\d+)$/.exec(f.text);
+      if (!m || Number(m[1]) < 2 || (size === 12 && size % Number(m[1]) === 0)) return;
+      const last = f.values.filter((/** @type {number} */ v) => size === 12 || v <= most).pop();
+      out.push([k, `${from}から数え直すので、${f.values.length > 1 ? `${last} ${unit}の次は${back}になり、` : ''}${m[1]} ${span}ごとにはなりません`]);
+    });
+    const step = /^\*\/([2-6])$/.exec(dow.text);
+    if (step && dow.values.length > 1) out.push([4, `日曜から数え直すので、${'日月火水木金土'[dow.values[dow.values.length - 1]]}曜の次は日曜になり、${step[1]} 日ごとにはなりません`]);
+    if (min.any && !hour.any) out.push([0, `分が ${C('*')} なので、その時刻の間、1 分ごとに動き続けます。1 回だけ動かすなら、分を ${C('0')} のように書いてください`]);
     if (dow.any && dom.values[0] > most) out.push([2, `${mon.values.map((/** @type {number} */ v) => `${v} 月`).join('と')}に ${dom.values[0]} 日はないので、1 度も動きません`]);
     return out;
   }
 
-  // Debian や Ubuntu の sh（dash）では動かない、bash だけの書き方。種類ごとに、はじめの 1 か所だけを返す
-  /** @param {any[]} asts @param {FoundCommand[]} commands @param {string} src @returns {{ start: number, end: number, what: string, then: string }[]} */
-  function bashOnly(asts, commands, src) {
+  // [ -n "$BASH_VERSION" ] のように、どのシェルで動いているかを調べて、分けてある所か。返した関数に、位置を渡して調べる
+  /** @param {any[]} asts @param {string} src @returns {(pos: number) => boolean} */
+  function shellSplit(asts, src) {
+    const NAMES = /\$\{?(?:BASH|(?:BASH|ZSH|KSH)_VERSION|ZSH_NAME)\b/;
+    if (!NAMES.test(src)) return () => false;
+    /** @type {[number, number][]} */
+    const spans = [];
+    const asks = (/** @type {any} */ n) => Boolean(n) && NAMES.test(src.slice(n.start, n.end));
+    const leaves = (/** @type {any} */ n) => { let out = false; root.ShellParse.eachSimple(n, (s) => { if (s.words[0] && /^(?:exit|return|exec)$/.test(s.words[0].value)) out = true; }); return out; };
+    walk(asts, 'if', (n) => {
+      if (!n.clauses.some((/** @type {any} */ c) => asks(c.cond))) return;
+      spans.push([n.start, n.clauses.some((/** @type {any} */ c) => leaves(c.body)) || leaves(n.otherwise) ? src.length : n.end]);
+    });
+    walk(asts, 'case', (n) => { if (asks(n.word)) spans.push([n.start, n.end]); });
+    walk(asts, 'script', (n) => (n.items || []).forEach((/** @type {any} */ it, /** @type {number} */ k) => {
+      const first = it.node.cmds[0];
+      const test = first && (first.type === 'cond' || (first.type === 'simple' && first.words[0] && /^(?:\[|test)$/.test(first.words[0].value)));
+      let to = k;
+      while (n.items[to].op && /^(?:&&|\|\|)$/.test(n.items[to].op.text) && n.items[to + 1]) to++;
+      if (test && to > k && asks(it.node)) spans.push([it.node.start, n.items.slice(k + 1, to + 1).some((/** @type {any} */ x) => leaves(x.node)) ? src.length : n.items[to].node.end]);
+    }));
+    return (pos) => spans.some(([a, b]) => a <= pos && pos < b);
+  }
+
+  // bash や sh では動かない、zsh だけの書き方。種類ごとに、はじめの 1 か所だけを返す
+  /** @param {any[]} asts @param {FoundCommand[]} commands @param {string} src @param {(pos: number) => boolean} split @returns {{ start: number, end: number, what: string, then: string }[]} */
+  function zshOnly(asts, commands, src, split) {
     /** @type {Map<string, any>} */
     const found = new Map();
-    const hit = (/** @type {any} */ at, /** @type {string} */ what, /** @type {string} */ then) => { if (!found.has(what)) found.set(what, { start: at.start, end: at.end, what, then }); };
+    const hit = (/** @type {any} */ at, /** @type {string} */ what, /** @type {string} */ then) => { if (!found.has(what) && !split(at.start)) found.set(what, { start: at.start, end: at.end, what, then }); };
+    const WRONG = '、使えないオプションというエラーになります';
+    const range = asts.map((a) => [a.start, a.end]);
+    walk(asts, 'param', (p) => {
+      if (!p.braces) return;
+      if (/^\(/.test(p.name)) hit(p, `${C('${ }')} のはじめの ${C(/^\([^)]*\)?/.exec(p.name)[0])} `, '、エラーになって止まります');
+      else if (/^[=~^+]/.test(p.name)) hit(p, `${C('${ }')} のはじめの ${C(p.name[0])} `, '、エラーになって止まります');
+      else if (/^:[AaPhtrel]$/.test(p.rest || '')) hit(p, `${C(src.slice(p.start, p.end))} `, '、別の意味（値の切り出し）に読まれます');
+    });
+    walk(asts, 'word', (w) => { if (!w.quoted && /\$\+[A-Za-z_]\w*/.test(w.text)) hit(w, `${C(/\$\+[A-Za-z_]\w*/.exec(w.text)[0])} `, '、変数とはみなされず、書いた文字のまま渡されます'); });
+    for (const { info, node } of commands) {
+      if (info.func || !info.nameWord || node.detached || !range.some(([a, b]) => a <= node.start && node.start < b)) continue;
+      const name = info.name || '';
+      const words = node.words.slice(1).map((/** @type {any} */ w) => w.value);
+      const flag = (/** @type {RegExp} */ re) => words.find((/** @type {string} */ v) => re.test(v));
+      const bad = name === 'read' ? flag(/^-[a-zA-Z]*[qkA]/) : name === 'alias' ? flag(/^-[gs]$/) : /^(?:typeset|declare|local|export)$/.test(name) ? flag(/^-[A-Za-z]*[UTZLREF]/) : name === 'history' ? flag(/^-\d/) : name === 'hash' ? flag(/^-d$/) && words.some((/** @type {string} */ v) => /=/.test(v)) && '-d' : '';
+      if (bad) hit(info.nameWord, `${C(`${name} ${bad}`)} `, WRONG);
+      else if (name === 'repeat' && /^\d+$|^\$/.test(words[0] || '')) hit(info.nameWord, `${C('repeat')} `, '、コマンドが見つからないというエラーになります');
+    }
+    return [...found.values()].sort((a, b) => a.start - b.start);
+  }
+
+  // Debian や Ubuntu の sh（dash）では動かない、bash だけの書き方。種類ごとに、はじめの 1 か所だけを返す
+  /** @param {any[]} asts @param {FoundCommand[]} commands @param {string} src @param {(pos: number) => boolean} split @returns {{ start: number, end: number, what: string, then: string }[]} */
+  function bashOnly(asts, commands, src, split) {
+    /** @type {Map<string, any>} */
+    const found = new Map();
+    const hit = (/** @type {any} */ at, /** @type {string} */ what, /** @type {string} */ then) => { if (!found.has(what) && !split(at.start)) found.set(what, { start: at.start, end: at.end, what, then }); };
     const SYNTAX = '、書き方の誤りになって止まります';
     const MISSING = '、コマンドが見つからないというエラーになります';
     const infos = new Map(commands.map((c) => [c.node, c.info]));

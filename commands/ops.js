@@ -230,9 +230,65 @@
   add('ruby', { cat: 'dev', noman: true, style: 'posix', sum: 'Ruby のプログラムを動かす', args: (x) => (x.has('-e') ? 'ファイル:path*' : 'スクリプト:path? 渡す引数*'), opts: '* -e =コード:code | {v} を動かす\n* -v --version | 版を表示する（プログラムも書くと、注意を詳しく出しながら動かす）\n* -c | 動かさずに、書き方の誤りだけを調べる\n-n | 入力を 1 行ずつ読んで、コードを繰り返す\n-p | -n と同じく繰り返し、行を表示する\n-w | 注意を表示する\n-r =名前 | はじめに {v} を読み込む\n-I =場所:path | 読み込むファイルを {v} からも探す', say: (x) => (x.has('-e') ? `Ruby で ${x.val('-e')} を動かす` : x.args.length ? `Ruby のプログラム ${x.arg(0)} を${x.has('-c') ? '動かさずに、書き方の誤りだけを調べる' : '動かす'}` : x.has('-v') ? 'Ruby の版を表示する' : null) });
   add('msgfmt', { cat: 'dev', noman: true, sum: '訳の一覧（.po）を、プログラムが読む形式（.mo）に変える', args: 'ファイル:path+', given: ['訳の一覧 {*} を、プログラムが読む形（.mo）に変える'], opts: '* -o --output-file =ファイル:path | {v} に書き込む\n* -c --check | 書き方の誤りも調べる\n* -v --verbose | 訳した数などを表示する\n--statistics | 訳した数を表示する\n-f --use-fuzzy | 確かめていない訳も使う' });
   add('xgettext', { cat: 'dev', noman: true, sum: 'ソースコードから、訳の必要な文を取り出して一覧（.pot）を作る', args: 'ファイル:path*', given: ['{*} から、訳の必要な文を取り出して一覧を作る'], opts: '* -o --output =ファイル:path | {v} に書き込む\n* -k --keyword [=名前] | 関数 {v} に渡した文を取り出す\n* -L --language =言語 | {v} のソースコードとみなす\n* -d --default-domain =名前 | {v}.po に書き込む\n-j --join-existing | 今ある一覧に加える\n-f --files-from =ファイル:path | ファイルの一覧を {v} から読む\n--from-code =文字コード | 文字コードを {v} とする' });
-  add('virsh', { cat: 'process', noman: true, style: 'posix', sum: '仮想マシン（KVM など）を、起動したり、止めたり、状態を調べたりする', args: '命令? 引数*', opts: '* -c --connect =場所 | {v} につなぐ（qemu:///system など）\n-q --quiet | 途中の知らせを表示しない\n-r --readonly | 見るだけの形でつなぐ', say: (x) => {
+  add('virsh', { cat: 'process', noman: true, also: '-r --remove-all-storage --storage --wipe-storage --nvram --keep-nvram --snapshots-metadata --managed-save --mode --graceful --live --persistent --undefinesource --copy-storage-all --config --disk-only --atomic --quiesce --metadata --children --paused --maximum --force', sum: '仮想マシン（KVM など）を、起動したり、止めたり、状態を調べたりする', args: '命令? 引数*', opts: `* -c --connect =場所 | {v} につなぐ（qemu:///system など）
+-q --quiet | 途中の知らせを表示しない
+-r --readonly | 見るだけの形でつなぐ
+* --all | 止まっているものも含める
+* --live | 動いているものに対して行う（設定の変更なら、すぐに反映する）
+* --config | 次に起動したときから反映する
+* --current | 今の状態（動いていれば動いているもの、止まっていれば設定）に反映する
+* --persistent | 動いているものと設定の両方に反映する。migrate では、移した先にも設定を残す
+* --mode =方法{acpi:電源ボタン;agent:中で動いている専用のプログラム;initctl:init;signal:シグナル} | 終了を頼むのに、{v}を使う
+* --remove-all-storage | つないでいるディスクも、中身ごと消す
+--storage =ディスク | ディスク {v} も、中身ごと消す
+--wipe-storage | 消す前に、ディスクの中身を上書きする
+* --nvram | UEFI の設定のファイル（NVRAM）も消す
+--keep-nvram | UEFI の設定のファイル（NVRAM）は残す
+* --snapshots-metadata | 保存した状態の記録も消す
+--checkpoints-metadata | チェックポイントの記録も消す
+--managed-save | managedsave で保存した状態も消す
+--tpm | TPM の状態も消す
+--keep-tpm | TPM の状態は残す
+--graceful | 書きかけのデータを書き出してから止める
+--disable | 自動で起動しないようにする
+--inactive | 止まっているもの、または次に起動するときの設定だけを対象にする
+--name | 名前だけを表示する。snapshot-create-as では、次に書いたものを名前にする
+--uuid | UUID だけを表示する
+--title | 題名も表示する
+--description =文 | 説明 {v} を付ける
+--disk-only | ディスクの状態だけを保存する
+--atomic | 途中で失敗したら、何もしなかった状態に戻す
+--quiesce | 中のファイルシステムを、書きかけのない状態にしてから行う
+--no-metadata | 保存した状態の記録を残さない
+--diskspec =設定 | ディスクごとの設定を {v} にする
+--metadata | 記録だけを消す（データは残す）
+--children | 元にして作った状態も、一緒に消す
+--tree | 親子の関係が分かる形で表示する
+--undefinesource | 移したあと、元のマシンから設定を消す
+--copy-storage-all | ディスクの中身も、すべてコピーする
+--copy-storage-inc | ディスクの中身も、違う所だけコピーする
+--verbose | 進み具合も表示する
+--unsafe | データが壊れるおそれがあっても行う
+--console | 起動したあと、画面につなぐ
+--paused | 起動して、すぐに一時的に止めておく
+--force-boot | 保存した状態を使わずに、はじめから起動する
+--bypass-cache | キャッシュを使わずに読み書きする
+--force | 確かめずに行う
+--maximum | 上限の値を変える
+--source =場所 | {v} を使う（domifaddr なら、IP アドレスの調べ方）
+--full | 種類なども詳しく表示する
+--security-info | パスワードなどの隠している設定も表示する
+--domain | 次に書いたものを、仮想マシンの名前とみなす
+--pool =名前 | ディスクを置く場所を {v} とする
+--format =形式 | ディスクの形式を {v}（qcow2 など）にする
+--mac =アドレス | MAC アドレスを {v} とする
+--model =種類 | 部品の種類を {v}（virtio など）にする
+--driver =名前 | ディスクの扱い方を {v}（qemu など）にする
+--subdriver =形式 | ディスクの形式を {v}（qcow2 など）とみなす
+--targetbus =種類 | ディスクのつなぎ方を {v}（virtio など）にする
+--cache =方法 | キャッシュの使い方を {v} にする`, say: (x) => {
     const vm = x.args.length > 1 ? `仮想マシン ${x.arg(1)} ` : '仮想マシン';
-    const has = (/** @type {string} */ name) => x.texts.some((w) => w.value === name);
+    const has = x.has;
     return ({ list: `仮想マシンの一覧を表示する${has('--all') ? '（止まっているものも含む）' : ''}`, start: `${vm}を起動する`, shutdown: `${vm}に、終了するように頼む`, destroy: `${vm}を、すぐに止める（電源を抜くのと同じ）`, reboot: `${vm}を起動し直す`, suspend: `${vm}を一時的に止める`, resume: `${vm}の動きを再開する`, undefine: `${vm}の設定を消す`, define: `${x.args.length > 1 ? x.arg(1) : '設定のファイル'} から仮想マシンを登録する`, create: `${x.args.length > 1 ? x.arg(1) : '設定のファイル'} から仮想マシンを作って起動する`, edit: `${vm}の設定を、エディターで開いて変える`, console: `${vm}の画面につなぐ`, dominfo: `${vm}の情報を表示する`, domstate: `${vm}の状態を表示する`, dumpxml: `${vm}の設定を表示する`, domiflist: `${vm}のネットワークインターフェースの一覧を表示する`, domblklist: `${vm}のディスクの一覧を表示する`, domifaddr: `${vm}の IP アドレスを表示する`, autostart: `${vm}を${has('--disable') ? '自動で起動しないように' : '自動で起動するように'}する`, nodeinfo: '動かしている側のマシンの情報を表示する', 'net-list': '仮想ネットワークの一覧を表示する', 'pool-list': 'ディスクを置く場所の一覧を表示する', 'snapshot-list': `${vm}の、保存した状態の一覧を表示する` })[x.rawArg(0)] || null;
   } });
 

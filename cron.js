@@ -56,10 +56,21 @@
     return p.step > 1 ? `${range}の間の ${p.step} ${unit}ごと` : range;
   }
 
+  // */7 は、毎月 1 日から数え直すので「7 日ごと」にはならない。当てはまる数を並べて書く
+  /** @param {any} f @param {string} unit @param {string} every @param {(n: number) => string} show @param {number} most */
+  function describeDays(f, unit, every, show, most) {
+    if (f.any) return '';
+    if (f.parts.every((/** @type {any} */ p) => p.step === 1)) return f.parts.map((/** @type {any} */ p) => describePart(p, every, show)).join('と');
+    const v = f.values.filter((/** @type {number} */ n) => n <= most);
+    if (v.length <= 6) return `${v.join('、')} ${unit}`;
+    return f.parts.length === 1 ? `${v.slice(0, 3).join('、')} … ${v[v.length - 1]} ${unit}（${show(v[0])}から ${f.parts[0].step} ${every}ごと）` : f.parts.map((/** @type {any} */ p) => describePart(p, every, show)).join('と');
+  }
+
   function describe(min, hour, dom, mon, dow) {
     // 日付
-    const month = mon.any ? '' : mon.parts.map((p) => describePart(p, 'か月', (n) => `${n} 月`)).join('と');
-    const day = dom.any ? '' : dom.parts.map((p) => describePart(p, '日', (n) => `${n} 日`)).join('と');
+    const month = describeDays(mon, '月', 'か月', (n) => `${n} 月`, 12);
+    const most = Math.max(...mon.values.map((/** @type {number} */ v) => (v === 2 ? 29 : [4, 6, 9, 11].includes(v) ? 30 : 31)));
+    const day = describeDays(dom, '日', '日', (n) => `${n} 日`, most);
     let week = '';
     if (!dow.any) {
       const v = dow.values.join(',');
@@ -80,7 +91,7 @@
     const simpleHour = hour.parts.every((p) => !p.all && p.from === p.to);
     if (simpleMin && simpleHour && m.length * h.length <= 6) {
       time = `${h.flatMap((x) => m.map((y) => `${x}:${two(y)}`)).join('と')}`;
-      return `${date.startsWith('平日') ? `${date}の` : date} ${time}`;
+      return `${date.startsWith('平日') || date.endsWith('）') ? `${date}の` : date} ${time}`;
     }
     const minutes = min.any ? '1 分ごと' : min.parts.map((p) => describePart(p, '分', (n) => `${n} 分`)).join('と');
     if (hour.any) {

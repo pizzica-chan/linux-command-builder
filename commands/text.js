@@ -123,7 +123,7 @@
       -z --zero-terminated | 改行の代わりに、ヌル文字を行の区切りとする
     `,
     say: (x) => {
-      const n = x.raw('-n') || (x.num ? x.num : '10');
+      const n = x.raw('-n') || (x.num ? x.num : x.val('-n') || '10');
       const from = x.args.length ? `${x.join(x.args)} の` : `${x.input}受け取ったものの`;
       if (x.has('-c')) { const c = x.raw('-c') || ''; const unit = (v) => (/^\d+$/.test(v) ? `${v} バイト` : /^\d+[KMG]$/.test(v) ? `${v.slice(0, -1)} ${v.slice(-1)}iB` : x.val('-c')); return /^-/.test(c) ? `${from}最後の ${unit(c.slice(1))} を除いて、残りを表示する` : `${from}最初の ${unit(c)} を表示する`; }
       return /^-/.test(n) ? `${from}最後の ${n.slice(1)} 行を除いて、残りを表示する` : `${from}最初の ${n} ${x.numUnit}を表示する`;
@@ -151,7 +151,7 @@
     --max-unchanged-stats =回数:num | {v} 回続けて変わらなければ、名前のファイルを開き直す（-F のとき）
     `,
     say: (x) => {
-      const n = x.raw('-n') || (x.num ? x.num : '10');
+      const n = x.raw('-n') || (x.num ? x.num : x.val('-n') || '10');
       const from = x.args.length ? `${x.join(x.args)} の` : `${x.input}受け取ったものの`;
       const c = x.has('-c') && x.val('-c');
       const what = c ? `${c}` : /^\+/.test(n) ? `${/\$/.test(n) ? `${x.code(n.slice(1))} ` : `${n.slice(1)} `}行目から最後までを` : `最後の ${n.replace(/^-/, '')} ${x.numUnit}を`;
@@ -534,7 +534,7 @@
     `,
     say: (x) => {
       const each = x.raw('-I') ? `1 行ずつ ${x.val('-I')} の所に入れて` : x.has('-n') ? `${x.val('-n')} 個ずつ引数にして` : x.has('-L') ? `${x.val('-L')} 行ずつ引数にして` : 'できるだけまとめて引数にして';
-      return `${x.input}受け取ったものを、${each}、${x.nested ? '次のコマンドを実行する' : `${x.code('echo')} で表示する（コマンドを書いていないので）`}${x.has('-P') ? `（同時に ${x.val('-P')} 個まで）` : ''}`;
+      return `${x.has('-a') ? `${x.val('-a')} から読んだもの` : `${x.input}受け取ったもの`}を、${each}、${x.nested ? '次のコマンドを実行する' : `${x.code('echo')} で表示する（コマンドを書いていないので）`}${x.has('-P') ? `（同時に ${x.val('-P')} 個まで）` : ''}`;
     },
   });
   add('diff', {

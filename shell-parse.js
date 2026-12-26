@@ -122,7 +122,7 @@
         let line = src.slice(i, eol);
         if (strip) line = line.replace(/^\t+/, '');
         if (line === redir.target.value) {
-          redir.body = span({ type: 'heredoc', text: src.slice(start, i) }, start, i);
+          redir.body = span({ type: 'heredoc', text: src.slice(start, i), inner: redir.target.quoted ? [] : readInner(start, i) }, start, i);
           redir.bodyEnd = base + eol;
           i = Math.min(eol + 1, n);
           // 次の文との区切りになる改行を残す
@@ -156,6 +156,26 @@
       return false;
     }
 
+    // 計算式やヒアドキュメントの中にある $( ) や変数。bash も動かすときまで調べないので、中の誤りは知らせない
+    /** @param {number} from @param {number} to @returns {any[]} */
+    function readInner(from, to) {
+      const keep = [i, errors.length, zshOnly];
+      const out = [];
+      i = from;
+      while (i < to) {
+        if (src[i] === '\\') i += 2;
+        else if (src[i] === '`' || src[i] === '$') {
+          const wrong = errors.length;
+          const at0 = i;
+          const p = src[i] === '`' ? readBacktick(true) : readDollar(true);
+          if (!p) i++;
+          else if (i > to || errors.length > wrong) { errors.length = wrong; i = at0 + 1; } else out.push(p);
+        } else i++;
+      }
+      [i, errors.length, zshOnly] = /** @type {[number, number, boolean]} */ (keep);
+      return out;
+    }
+
     // $ で始まる部分。$ が普通の文字なら null を返す。double は、" の中にあるか
     function readDollar(double = false) {
       const start = i;
@@ -164,8 +184,9 @@
         const end = findArithEnd(i + 3);
         if (end >= 0) {
           const text = src.slice(i + 3, end);
+          const inner = readInner(i + 3, end);
           i = end + 2;
-          return span({ type: 'arith', text }, start, i);
+          return span({ type: 'arith', text, inner }, start, i);
         }
       }
       if (c === '(') {
@@ -189,7 +210,7 @@
         const len = indexLength(src.slice(i + 1));
         if (!len) return null;
         i += 1 + len;
-        return span({ type: 'arith', text: src.slice(start + 2, i - 1) }, start, i);
+        return span({ type: 'arith', text: src.slice(start + 2, i - 1), inner: readInner(start + 2, i - 1) }, start, i);
       }
       if (zsh) return readZshDollar();
       if (c === '+' && /[A-Za-z_]/.test(src[i + 2] || '')) zshOnly = true;
@@ -800,6 +821,7 @@
           node.type = 'cfor';
           node.expr = src.slice(i + 2, end < 0 ? n : end);
           if (end < 0) error('(( に対応する )) がありません', i, n, true);
+          node.inner = end < 0 ? [] : readInner(i + 2, end);
           i = end < 0 ? n : end + 2;
           const marks = node.expr.replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, '').split(';').length - 1;
           if (end >= 0 && marks !== 2) error('for (( )) の中には、始めにすること、続ける条件、1 回ごとにすることを ; で区切って 3 つ書きます', start, i);
@@ -1012,9 +1034,10 @@
           if (end >= 0) {
             const start = i;
             const text = src.slice(i + 2, end);
+            const inner = readInner(i + 2, end);
             i = end + 2;
             if (/\$\+[A-Za-z_]|\$\{(?:\+|\()/.test(text)) zshOnly = true;
-            return readRedirs(span({ type: 'arithcmd', text }, start, i));
+            return readRedirs(span({ type: 'arithcmd', text, inner }, start, i));
           }
         }
         if (src[i] === '(') {
@@ -1216,7 +1239,7 @@
     const part = (p) => {
       if (p.type === 'command' || p.type === 'procsub') go(p.body);
       else if (p.type === 'double') p.parts.forEach(part);
-      else if (p.type === 'param') (p.inner || []).forEach(part);
+      else if (p.type === 'param' || p.type === 'arith') (p.inner || []).forEach(part);
       else if (p.type === 'array') p.words.forEach(word);
     };
     switch (node.type) {
@@ -1235,12 +1258,13 @@
         break;
       case 'loop': go(node.cond); go(node.body); break;
       case 'for': (node.words || []).forEach(word); go(node.body); break;
-      case 'cfor': word(node.repeat); go(node.body); break;
+      case 'cfor': word(node.repeat); (node.inner || []).forEach(part); go(node.body); break;
+      case 'arithcmd': (node.inner || []).forEach(part); break;
       case 'case': word(node.word); node.items.forEach((x) => go(x.body)); break;
       case 'cond': node.words.forEach(word); break;
       default:
     }
-    for (const r of node.redirs || []) word(r.target);
+    for (const r of node.redirs || []) { word(r.target); if (r.body) (r.body.inner || []).forEach(part); }
   }
 
   // 関数の定義をすべて fn に渡す

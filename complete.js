@@ -11,10 +11,10 @@
 (function (root) {
   'use strict';
 
-  const { explain, opText, nextName } = root.CommandExplain;
+  const { explain, opText, nextName, UNARY, BINARY } = root.CommandExplain;
   const { COMMANDS, descOf, sumOf } = root.CommandDict;
   const { specPath } = root.CommandAnalyze;
-  const { SIGNALS } = root.CommandValues;
+  const { SIGNALS, DATE, symbolicMode } = root.CommandValues;
 
   // カーソルの位置に入れて、そこを 1 つの語として読ませるための文字
   const MARK = '\ue000';
@@ -293,6 +293,43 @@
   }
   const say = (/** @type {any} */ role) => (role ? `ここには「${role.name}」を書きます。${/^(?:path|remote)$/.test(role.kind) ? 'マシンの中のファイルは見えないので、候補を出せません' : '決まった候補はありません'}` : 'ここに出せる候補はありません');
 
+  // ---------- 決まった書き方をする引数 ----------
+
+  // [ ] や test の、-f や -eq。1 つ目の語なら、後ろに 1 つ取るもの、2 つ目からは、左右を比べるものを先に出す
+  /** @param {number} start @param {string} prefix @param {boolean} after 前に値があるか */
+  function testItems(start, prefix, after) {
+    // よく使うものから並べる
+    const one = [...new Set(['-f', '-d', '-e', '-n', '-z', '-x', '-r', '-w', '-s', '-L', '-v', ...Object.keys(UNARY)])].filter((k) => !/^-[aNR]$/.test(k)).map((k) => item(k, /^(?:番の|という)/.test(UNARY[k]) ? UNARY[k].replace(/^番の/, '書いた番号の').replace(/^という(シェルの設定|変数)/, '書いた名前の$1') : `書いたもの${UNARY[k]}`));
+    const two = Object.entries(BINARY).filter(([k]) => k[0] === '-').map(([k, v]) => item(k, `左${v[0]}、右${v[1]}`));
+    const list = (after ? [...two, ...one] : one).filter((x) => x.text.startsWith(prefix));
+    return answer(start, prefix, list, list.length ? '' : `「${prefix}」で始まる条件は、このツールの一覧にはありません`);
+  }
+  // date の +%Y。はじめは、よく使う形を出す
+  /** @param {number} start @param {string} prefix */
+  function dateItems(start, prefix) {
+    const quote = /^["']/.test(prefix) ? prefix[0] : '';
+    if (prefix.slice(quote.length) === '+' && !quote) return answer(start, prefix, [['+%F', '年-月-日'], ['+%Y%m%d', '年月日を続けた形。ファイルの名前によく使う'], ['+%H:%M:%S', '時:分:秒'], ['+%F_%H%M%S', '日付と時刻'], ['+%s', '1970 年からの秒数']].map(([a, b]) => item(a, b)));
+    const m = /%$/.exec(prefix);
+    if (!m) return null;
+    return answer(start + m.index, '%', Object.entries(DATE).map(([k, v]) => item(`%${k}`, v, '')));
+  }
+  // chmod の u+x
+  /** @param {number} start @param {string} prefix */
+  function modeItems(start, prefix) {
+    if (/^[ugoa]+$/.test(prefix)) return answer(start, prefix, [['+', '権限を加える'], ['-', '権限を外す'], ['=', '書いた権限だけにする']].map(([a, b]) => item(prefix + a, b, '')));
+    if (!/^(?:[ugoa]+[-+=]|[+=])$/.test(prefix)) return null;
+    return answer(start, prefix, ['x', 'w', 'r', 'rw', 'rx', 'rwx', 'X'].map((p) => item(prefix + p, symbolicMode(prefix + p) || '')));
+  }
+  // tar czf のように、- を付けずに 1 文字ずつ続けて書くもの
+  /** @param {CommandSpec} spec @param {number} start @param {string} prefix */
+  function letterItems(spec, start, prefix) {
+    if (!/^[A-Za-z]+$/.test(prefix) || /f$/.test(prefix)) return null;
+    const has = (/** @type {string} */ s) => [...s].some((c) => prefix.includes(c));
+    if (![...prefix].every((c) => spec.optMap.has(`-${c}`)) || !has('cxtru')) return null;
+    const list = ['f', 'z', 'J', 'j', 'v', 'p'].filter((c) => !prefix.includes(c) && !(/[zJj]/.test(c) && has('zJj')) && !(c === 'p' && !prefix.includes('x')));
+    return answer(start, prefix, list.map((c) => item(prefix + c, descOf(spec.optMap.get(`-${c}`)), c === 'f' ? ' ' : '')));
+  }
+
   // ---------- カーソルの位置を調べる ----------
 
   /** @param {string} src @param {number} at @param {{ aliases?: Map<string, string> }} [opts] aliases は、登録したエイリアスの名前と中身 */
@@ -309,13 +346,26 @@
         .filter((x) => x.text.startsWith(prefix)).map((x) => ({ ...x, tail: brace ? '}' : '' }));
       return answer(at - prefix.length, prefix, list, list.length ? '' : `「${prefix}」で始まる変数は、このツールの一覧にはありません`);
     }
+    // [[ ]] はコマンドではないので、下の調べ方では見つからない
+    const cond = /(?:^|[\s;&|(!])\[\[\s(?:(?:(?!\]\])[^;\n])*\s)?(-\w*)$/.exec(before);
+    if (cond) return testItems(at - cond[1].length, cond[1], !/(?:\[\[|&&|\|\||!|\()\s*$/.test(before.slice(0, at - cond[1].length)));
     const found = findWord(before);
     if (!found) return answer(at, '', [], 'ここに出せる候補はありません');
     const { info, word, redir } = found;
     const start = word.start;
     const prefix = before.slice(start);
     const none = (/** @type {string} */ note) => answer(start, prefix, [], note);
+    // sh -c "l のように、" の中にコマンドを書く所。中に \ や $ があると、位置がずれるので調べない
+    const inner = /^"([^"\\`$]+)$/.exec(prefix);
+    if (inner && !redir && (info.items.some((i) => i.type === 'nest' && i.nested.word === word) || info.opts.some((o) => o.valueWord === word && o.opt.arg.kind === 'script'))) {
+      const r = complete(inner[1], inner[1].length);
+      return { ...r, start: start + 1 + r.start };
+    }
+    if (info.name === 'date' && /^["']?\+[^$`\\]*$/.test(prefix)) { const r = dateItems(start, prefix); if (r) return r; }
     // 引用符の中は、書いた文字がそのまま値になるので、候補を出さない
+    const quoted = /^["'][^"'\\`$]*$/.test(prefix) && !redir && (info.opts.find((o) => o.valueWord === word && o.opt.arg) || info.operands.find((o) => o.word === word));
+    const what = quoted && ('role' in quoted ? quoted.role : quoted.opt.arg);
+    if (what && what.kind !== 'path') return none(say(what));
     if (/['"\\`$]/.test(prefix)) return none('引用符や $ のある所には、候補を出せません');
     if (redir) return valueItems({ name: 'ファイル', kind: 'path' }, start, prefix, src, aliases) || none(say({ name: 'ファイル', kind: 'path' }));
     if (info.nameWord === word) {
@@ -330,6 +380,12 @@
       const r = complete(text, text.length);
       return { ...r, start: r.start - body.length + (info.nameWord.end - info.nameWord.start) };
     }
+    if (info.name === '[' || info.name === 'test') {
+      if (prefix[0] === '-') { const own = info.items.filter((i) => i.type === 'testword' && i.word.end < start); const last = own.length ? own[own.length - 1].word.value : ''; return testItems(start, prefix, Boolean(last) && !/^(?:!|-a|-o|\(|&&|\|\|)$/.test(last)); }
+      return valueItems(null, start, prefix, src, aliases) || none('ここには、調べる値か、-f や -z のような条件を書きます');
+    }
+    if (info.name === 'chmod' && !info.operands.some((o) => o.word.end < start)) { const r = modeItems(start, prefix); if (r) return r; }
+    if (info.name === 'tar' && info.nameWord && /^\s+$/.test(before.slice(info.nameWord.end, start))) { const r = letterItems(info.spec, start, prefix); if (r) return r; }
     if (!info.spec) return valueItems(null, start, prefix, src, aliases) || none('このコマンドの説明はまだないので、候補を出せません');
     // オプションの値を書いている所
     const opt = info.opts.find((o) => o.opt && o.opt.arg && o.valueSpan && o.valueSpan.end > at && (o.valueWord === word || o.attached));
@@ -338,7 +394,8 @@
       const p = before.slice(s);
       const r = commonItems(`${specPath(opt.spec)} ${opt.key}`, s, p) || valueItems(opt.opt.arg, s, p, src, aliases);
       if (r && (r.items.length || !(opt.attached && !opt.name.startsWith('--')))) return r;
-      if (!opt.attached || opt.name.startsWith('--')) return answer(s, p, [], say(opt.opt.arg));
+      if (info.spec.style === 'dd' && !p && opt.opt.arg.kind === 'path') return answer(s, p, placeItems('/dev/'), 'よくある場所です。実際にあるかどうかは、マシンによって違います');
+      if (!opt.attached || opt.name.startsWith('--') || info.spec.style === 'dd') return answer(s, p, [], say(opt.opt.arg));
     }
     const spec = info.sub || info.spec;
     // サブコマンドを書く所
@@ -347,9 +404,13 @@
       const { items, names } = subItems(spec, prefix);
       return answer(start, prefix, items, items.length ? '' : `「${prefix}」で始まるサブコマンドは、このツールの一覧にはありません`, names);
     }
+    // kill -T の、- の後ろにシグナルの名前を書く形
+    const sig = info.name === 'kill' && /^-[A-Z]*$/.test(prefix) && !info.operands.some((o) => o.word.end < start) ? Object.entries(SIGNALS).filter(([k]) => `-${k}`.startsWith(prefix)).map(([k, v]) => item(`-${k}`, `${k} シグナルを送る。${v[1]}`)) : [];
     const marked = /^[-+]/.test(prefix) || spec.style === 'dd';
     if (marked && !info.items.some((i) => i.type === 'end' && i.end < start)) {
       const { items, names } = optionItems(info, prefix);
+      items.push(...sig);
+      names.push(...sig.map((x) => x.text));
       return answer(start, prefix, items, items.length ? '' : `「${prefix}」で始まるオプションは、このツールの一覧にはありません`, names);
     }
     const operand = info.operands.find((o) => o.word === word);

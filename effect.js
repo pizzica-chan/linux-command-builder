@@ -48,7 +48,11 @@
     const rest = code
       .replace(/s([^\w\s\\])(?:\\[\s\S]|(?!\1)[^\\])*\1(?:\\[\s\S]|(?!\1)[^\\])*\1(\w*)/g, (m, d, f) => { flags += f; return ' '; })
       .replace(/\/(?:\\.|[^/\\\n])*\/I?/g, '0');
-    if (/w/i.test(flags) || /(?:^|[;{}\n\d$!\s])[wW]\s+\S/.test(rest)) return change('編集の中の w で指定したファイルに書き込む');
+    if (/w/i.test(flags) || /(?:^|[;{}\n\d$!\s])[wW]\s+\S/.test(rest)) {
+      // ファイルの名前まで読めたら、それを書く
+      const to = [...new Set([...(root.CommandValues.explainSed(code) || '').matchAll(/ファイル (\u0001[^\u0002]*\u0002) にも書き込む/g)].map((m) => m[1]))].filter((v) => !/^\u0001\/dev\/(?:stdout|stderr|null)\u0002$/.test(v));
+      return change(to.length ? `${to.join('、')} に書き込む` : '編集の中の w で指定したファイルに書き込む');
+    }
     return /e/.test(flags) || /(?:^|[;{}\n\d$!])\s*e(?:\s|$)/.test(rest) ? maybe('編集の中で、別のコマンドを動かす') : READ;
   }
 
@@ -384,7 +388,7 @@
     yarn: (x) => (x.has('-v') || /^(?:list|why|info|outdated|audit)$/.test(x.args[0] || '') ? READ : /^(?:|install|add|remove|upgrade|init)$/.test(x.args[0] || '') ? change('パッケージを入れ替える') : maybe('package.json の scripts に書いたコマンドで決まる')),
     sshd: (x) => (x.has('-t', '-T', '-G', '-V') ? READ : change('SSH のサーバーを動かす')),
     nginx: (x) => (x.has('-t', '-T', '-v', '-V') ? READ : change(x.has('-s') ? 'nginx の動きを変える' : 'nginx を動かす')),
-    apachectl: (x) => (x.has('-t', '-S', '-M', '-v', '-V') || /^(?:configtest|status|fullstatus)$/.test(x.args[0] || '') ? READ : change('Apache の動きを変える')),
+    apachectl: (x) => (x.has('-t', '-S', '-M', '-v', '-V') || /^(?:configtest|status|fullstatus)$/.test(x.args[0] || '') ? READ : change(x.args[0] === 'start' ? 'Apache を動かす' : 'Apache の動きを変える')),
     sar: (x) => toFile(x.has('-o') && writes(x.val('-o'), x.raw('-o'))),
     taskset: (x) => (x.has('-p') ? (x.args.length > 1 ? change('プロセスが使う CPU を変える') : READ) : x.nested ? PASS : maybe('動かすコマンドがすることで決まる')),
     modprobe: (x) => (x.has('-n') ? READ : change('読み込むカーネルモジュールを変える')),
@@ -924,7 +928,7 @@ return sedEffect(code);
   // 何が変わるかを、書いた名前を入れて言う文。ここにないコマンドは、説明の文の後ろに名前を付ける
   /** @type {Record<string, (list: string, last: string, x: any) => string>} */
   const WHAT = {
-    cp: (list, last, x) => (x.args.length > 1 || x.has('-t') ? `${x.has('-t') ? x.val('-t') : last} にファイルができる（同じ名前のファイルがあれば、置き換わる）` : ''),
+    cp: (list, last, x) => (x.has('-t') && !x.val('-t') ? '' : x.args.length > 1 || x.has('-t') ? `${x.has('-t') ? x.val('-t') : last} にファイルができる（同じ名前のファイルがあれば、置き換わる）` : ''),
     mv: (list, last, x) => (x.args.length > 1 || x.has('-t') ? `${list} が ${x.has('-t') ? x.val('-t') : last} に移る（同じ名前のファイルがあれば、置き換わる）` : ''),
     rm: (list) => `${list} が消える`,
     ln: (list, last, x) => (x.args.length === 2 && !x.has('-t') ? `リンク ${last} ができる` : ''),
@@ -944,8 +948,10 @@ return sedEffect(code);
     const sig = String(x.signal || x.raw('-s') || x.raw('-n') || x.raw('--signal') || 'TERM').replace(/^SIG/i, '').toUpperCase();
     return /^(?:9|KILL)$/.test(sig) ? `${who}が、強制的に終わる` : /^(?:15|TERM|2|INT|3|QUIT)$/.test(sig) ? `${who}が終わる` : `${who}にシグナルを送る`;
   }
-  // 「仮想マシンの状態や設定を変える」のような、何をどう変えるかが分からない文
-  const VAGUE = /(?:を|か、)変える$|か、切り離す$|にマウントする$/;
+  // 見ることを書いた要約。変わることは、別に書かないと分からない
+  const LOOKS = /(?:表示する|出す|出力する|調べる|見る|見続ける|読む|試す|待つ|実行する|動かす|開く|受け取る|探す|取ってくる)(?:（[^]*）)?$/;
+  // できるファイルや、消えるものを書いた文。要約より、こちらのほうが、何が変わるかが分かる
+  const MAKES = /^(?:(?:結果|画像|鍵|クラス|辞書|展開した|取り出した|圧縮した|動画や音声)の?ファイルを作る|元のファイルを消す|取ってきたものを.*|.*のファイルに書き込む|.*終わる)$/;
   // 要約の文を作る途中か。文を作るのにも判定を使うので、行ったり来たりし続けないようにする
   let telling = false;
   // 「ひとことで」の要約と同じ文。何が変わるかを言えないときは空
@@ -955,7 +961,9 @@ return sedEffect(code);
     telling = true;
     try {
       const said = root.CommandExplain.plainText(cmd.info, cmd.node, cmd.given);
-      return said.includes('（対象は ') ? '' : said;
+      if (said.includes('（対象は ') || /たり、?[^、。]*たりする/.test(said)) return '';
+      // 「ユーザー x の設定を変える」だけでは分からないので、オプションでどう変わるかも書く
+      return /(?:変える|から外す)$/.test(said) ? root.CommandExplain.fullText(cmd.info, cmd.node, cmd.given) : said;
     } finally {
       telling = false;
     }
@@ -1039,10 +1047,13 @@ return sedEffect(code);
     const act = root.CommandDict.actOf(spec, words) || root.CommandDict.actOf(spec, words, true);
     let r = act ? fromDoes(act) : typeof rule === 'function' ? rule(helper(cmd)) : rule;
     if (r === undefined) r = maybe('このコマンドは、まだ判定できない');
+    // 辞書にない操作は、変わるとは言い切れない。操作の一覧（words.js）のあるコマンドだけで調べる
+    if (r && r.level === 'change' && !act && /^[\w.-]+$/.test(words[0] || '') && spec.ops && info.operands[0].word.value === words[0] && !info.operands[0].word.dynamic && !spec.ops.some((/** @type {string} */ o) => o.startsWith(words[0])) && !spec.acts.some((/** @type {any} */ a) => a.words[0] === words[0])) return maybe(`${C(words[0])} はこのツールの辞書にないので、判定できない。${C(`${info.nameWord.text} --help`)} などで確かめる必要がある`);
     if (r && r.level === 'change' && !r.what.length) r = change(whatOf(cmd, spec));
-    else if (r && r.level === 'change' && r.what.length === 1 && !r.what[0].includes('\u0001') && VAGUE.test(r.what[0])) {
+    else if (r && r.level === 'change' && r.what.length === 1 && !r.what[0].includes('\u0001')) {
+      // 「ファイアウォールの設定を変える」のような大まかな文より、要約のほうが、何をどう変えるかが分かる
       const said = plainOf(cmd);
-      if (said.includes('\u0001')) r = change(said);
+      if (said && !LOOKS.test(said) && spec.name !== 'compinit' && !MAKES.test(r.what[0])) r = change(said);
     }
     // 表示するだけのコマンドでも、結果や記録を書き込むファイルを指定するオプションがある
     if (r && r.level === 'read') {

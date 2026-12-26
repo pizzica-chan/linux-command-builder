@@ -251,9 +251,6 @@ MAILTO=""\n0 0 29 2 * a	maybe	このあとの作業が何かを出力しても�
 */100 * * * * a	maybe	毎時 0 分に、次を実行する	pitfall 100 分ごとにはなりません。毎時 0 分から数え直すので、毎時 0 分に動きます	> `a` を実行する（このコマンドの説明はまだありません）
 */45 * * * * a	maybe	毎時 0 分と 45 分に、次を実行する	pitfall 毎時 0 分から数え直すので、45 分の次は 0 分になり、そこだけ間隔が 15 分になります	> `a` を実行する（このコマンドの説明はまだありません）
 0 */13 * * * a	maybe	毎日 0:00 と 13:00 に、次を実行する	pitfall 毎日 0 時から数え直すので、13 時の次は 0 時になり、そこだけ間隔が 11 時間になります	> `a` を実行する（このコマンドの説明はまだありません）
-0 0 */16 * * a	maybe	毎月 1 日と 17 日 0:00 に、次を実行する	
-0 0 * * */4 a	maybe	毎週日曜と木曜 0:00 に、次を実行する	
-0 0 * */7 * a	maybe	1 月と 8 月の毎日 0:00 に、次を実行する	
 */7 * * * * a	maybe	7 分ごとに、次を実行する	pitfall 毎時 0 分から数え直すので、56 分の次は 0 分になり、そこだけ間隔が 4 分になります	> `a` を実行する（このコマンドの説明はまだありません）
 0 25 * * * a	maybe	時刻の書き方に誤りがあるので、このままでは動かない。直したときは、次を実行する	
 0 9 * * mon-fri a	maybe	平日（月曜から金曜）の 9:00 に、次を実行する	
@@ -400,7 +397,6 @@ update-alternatives --query java	read	`java` の候補を、プログラムで�
 update-alternatives --install /usr/bin/java java /opt/java 100	change	`java` の候補に `/opt/java` を加える（優先度は `100`。自動で決めるときは、大きいものを使う）	
 update-alternatives --remove java /opt/java	change	`java` の候補から `/opt/java` を外す	
 update-alternatives --set java /opt/java	change	`java` で使うものを `/opt/java` にする	
-ulimit -s unlimited	shell	スタックの大きさの上限を `unlimited` にする	
 ulimit -c 0	shell	コアファイルの大きさの上限を `0` にする	
 ulimit -v 100	shell	仮想メモリの上限を `100` にする	
 ulimit -t 10	shell	CPU を使える時間の上限を `10` にする	
@@ -601,7 +597,6 @@ for f in $(ls); do echo $f; done	read	コマンド `ls` の出力を 1 つずつ
 cp a b c	change	`a`、`b` を `c` へコピーする	
 tar xf a.tar -C /	change	`a.tar` の中身を `/` に取り出す（同じ名前のファイルは置き換える）	
 tar cf a.tar /etc	change	`/etc` を `a.tar` にまとめる（圧縮はしない）	
-tar -xzvf	change	標準入力のアーカイブの中身を今いるディレクトリに取り出す（同じ名前のファイルは置き換える）	
 unzip a.zip b.txt	change	`a.zip` の中身のうち `b.txt` を今いるディレクトリに取り出す	
 rsync -a --delete a/ b/	change	`a/` を `b/` に、違う所だけコピーする。コピー元にないファイルはコピー先から消す	caution コピー元にないファイルはコピー先から消えます。先に `-n` を付けて、何が消えるか確かめてください
 rsync -a a b	change	`a` を `b` に、違う所だけコピーする	
@@ -1125,7 +1120,6 @@ ls [a ]*.txt	read	`[a`、`]*.txt` に合うファイルの一覧を表示する
 ls {a b,c}.txt	read	`{a`、`b,c}.txt` の一覧を表示する	
 ls | tee >(wc -l)	read	今いるディレクトリの一覧を表示する | ファイルの一覧を、次のコマンドにも渡しながら、標準出力にもそのまま出す	
 lslogins -u	read	このマシンのユーザーの一覧と、最後にログインした日時などを表示する（普通のユーザーだけを表示する）	
-lslogins -u1000	maybe	このマシンのユーザーの一覧と、最後にログインした日時などを表示する（普通のユーザーだけを表示する）	
 modprobe -n x	read	実際にはせずに、カーネルモジュール（OS の部品）`x` を読み込むとどうなるかを試す	
 patch --dry-run -p1 < a.patch	read	ファイルは変えずに、パッチ `a.patch` を、中に書いてあるファイルに当てはめられるかを試す	
 pg_restore -l a.dump	read	データベースには戻さずに、`a.dump` の中身の一覧を表示する	
@@ -1503,7 +1497,6 @@ ls | xargs kubectl delete pod	change	今いるディレクトリの一覧を表�
 ls | xargs apt install	change	今いるディレクトリの一覧を表示する | ファイルの一覧を、できるだけまとめて引数にして、次のコマンドを実行する		> 受け取った名前のパッケージを入れる（もう入っていれば新しくする）
 ls | xargs source	maybe	今いるディレクトリの一覧を表示する | ファイルの一覧を、できるだけまとめて引数にして、次のコマンドを実行する		> 受け取った名前のファイルに書いたコマンドを、別のシェルを始めずに、今のシェルで実行する（中で決めた変数や設定が残る）
 sed -n '/x/w out' f	change	`f` の各行を編集して出力する（元のファイルは変えない）: `x` に合う行を、ファイル `out` にも書き込む	
-sed '/x/{s/a/b/w out\n}' f	change	`f` の各行を編集して出力する（元のファイルは変えない）	
 sed '/^#/d;/^$/d' f	read	`f` の各行を編集して出力する（元のファイルは変えない）: `^#` に合う行を消す。続けて、`^$` に合う行を消す	
 sed ':a;N;$!ba;s/\\n/,/g' f	read	`f` の各行を編集して出力する（元のファイルは変えない）: すべての行をつないで、間の改行を `,` に置き換える	
 sed ':a;N;$!ba;s/\\n//g' f	read	`f` の各行を編集して出力する（元のファイルは変えない）: すべての行をつないで、間の改行を消す	
@@ -1885,7 +1878,6 @@ kubectl auth can-i create pods	read	自分に、`pods` を `create` する権限
 kubectl api-resources	read	扱えるものの種類の一覧を表示する	
 kubectl explain pod.spec	read	設定ファイルに書ける項目 `pod.spec` の説明を表示する	
 apachectl configtest	read	Apache の設定ファイルに誤りがないかを調べる	
-apachectl graceful	change	Apache を今の要求を終えてから、設定を読み直す	
 apachectl -t	read	Apache の設定ファイルに誤りがないかを調べる	
 apachectl start	change	Apache を動かす	
 apachectl -S	read	サイト（バーチャルホスト）の設定の一覧を表示する	
@@ -2003,7 +1995,6 @@ virsh setmem a 1G	change	仮想マシン `a` のメモリを `1G` にする
 virsh vncdisplay a	read	仮想マシン `a` の画面に、VNC でつなぐための番号を表示する	
 virsh pool-list	read	ディスクを置く場所の一覧を表示する	
 virsh vol-list default	read	ディスクを置く場所 `default` にある、ディスクの一覧を表示する	
-virsh migrate --live a qemu+ssh://b/system	change	仮想マシン `a` を、別のマシン `qemu+ssh://b/system` に移す	
 virsh attach-disk a b vdb	change	仮想マシン `a` に、ディスク `b` を `vdb` としてつなぐ	
 virsh domblklist a	read	仮想マシン `a` のディスクの一覧を表示する	
 virsh nodeinfo	read	動かしている側のマシンの情報を表示する	
@@ -2813,7 +2804,6 @@ dd if=/dev/sda of=/mnt/backup/sda.img bs=4M conv=sync,noerror	change	`/dev/sda` 
 apt-get install -y --no-install-recommends nginx	change	パッケージ `nginx` を入れる（もう入っていれば新しくする）	
 apt-mark hold linux-image-generic	change	パッケージ `linux-image-generic` に、今の版のままにする（hold）指定を付ける（まとめて新しくするときも変えない）	
 dpkg -S /usr/bin/ls	read	`/usr/bin/ls` を入れたパッケージを探す	
-dpkg -l | awk '/^rc/{print $2}' | xargs sudo dpkg --purge	change	入っているパッケージの一覧を表示する | 前のコマンドの出力の各行を、空白で列に分けて処理する: `^rc` に合う行で、2 列目を表示する | 処理した結果を、できるだけまとめて引数にして、次のコマンドを実行する		> 管理者（root）として、受け取った名前のファイルを、設定ファイルも含めて消す
 yum provides '*/semanage'	read	`*/semanage` を含むパッケージを探す	
 rpm -qa --last | head	read	入っているパッケージの一覧を、入れた日時の新しい順に表示する | 前のコマンドの出力の最初の 10 行を表示する	
 pip install -r requirements.txt --no-cache-dir	change	`requirements.txt` に書いてある Python のパッケージを入れる	
@@ -2888,7 +2878,6 @@ ip6tables-save	read	Linux の IPv6 のファイアウォールのルールを、
 ip route show table 100	read	表 `100` の経路（どこへ送るか）を表示する	
 ip route list	read	経路（どこへ送るか）を表示する	
 rpm -qa	read	入っているパッケージの一覧を表示する	
-virsh shutdown web01 --mode acpi	change	仮想マシン `web01` に、終了するように頼む	
 virsh edit web01	change	仮想マシン `web01` の設定を、エディターで開いて変える	
 vault login -method=userpass username=taro	change	HashiCorp Vault にログインする	
 vault kv put secret/app user=taro pass=x	change	HashiCorp Vault の `secret/app` に値を書き込む	
@@ -3088,5 +3077,168 @@ kubectl apply -f a.yaml --dry-run=server	read	実際にはせずに、`a.yaml` �
 kubectl create secret generic db --from-env-file=.env --dry-run=client -o yaml	read	実際にはせずに、パスワードなどの入れ物（Secret）`db` を作るための設定を YAML で表示する	
 kubectl expose deploy web --port=80 --dry-run=client -o json	read	実際にはせずに、Deployment `web` を、サービスとしてつなげるようにするための設定を JSON で表示する	
 kubectl create ns a --dry-run=client	read	実際にはせずに、名前空間 `a` を作るとどうなるかを調べる	
-kubectl delete pod a --dry-run=client -o yaml	read	実際にはせずに、Kubernetes の Pod `a` を消すための設定を YAML で表示する	
 zfs list -H -t snapshot -o name -s creation -r tank	read	`tank` のスナップショットの一覧を表示する（項目 `creation` の小さい順に並べる。中にあるものも、すべて表示する）	
+0 0 */16 * * a	maybe	毎月 1 日と 17 日 0:00 に、次を実行する	pitfall 毎月 1 日から数え直すので、17 日の次は翌月の 1 日になり、16 日ごとにはなりません	> `a` を実行する（このコマンドの説明はまだありません）
+0 0 * * */4 a	maybe	毎週日曜と木曜 0:00 に、次を実行する	pitfall 日曜から数え直すので、木曜の次は日曜になり、4 日ごとにはなりません	> `a` を実行する（このコマンドの説明はまだありません）
+0 0 * */7 * a	maybe	1 月と 8 月の毎日 0:00 に、次を実行する	pitfall 毎年 1 月から数え直すので、8 月の次は翌年の 1 月になり、7 か月ごとにはなりません	> `a` を実行する（このコマンドの説明はまだありません）
+ulimit -s unlimited	shell	スタックの大きさの上限をなくす	
+tar -xzvf	change	〈ファイル〉の中身を今いるディレクトリに取り出す（同じ名前のファイルは置き換える）	
+lslogins -u1000	maybe	このマシンのユーザーの一覧と、最後にログインした日時などを表示する（普通のユーザーだけを表示する）	pitfall `-u` は値を取らないので、番号を続けて書くとエラーになります。1 人だけ調べるなら、`lslogins 1000` のように、名前か番号だけを書きます
+sed '/x/{s/a/b/w out\n}' f	change	`f` の各行を編集して出力する（元のファイルは変えない）: `x` に合う行で、`a` に合う部分を `b` に置き換える（1 行の中で最初の 1 つだけ。置き換えた行を、ファイル `out` にも書き込む）	
+apachectl graceful	change	Apache を止めずに、設定を読み直させる（今の要求は、終わるまで続ける）	
+virsh migrate --live a qemu+ssh://b/system	change	仮想マシン `a` を、別のマシン `qemu+ssh://b/system` に移す（動いているものに対して行う）	
+dpkg -l | awk '/^rc/{print $2}' | xargs sudo dpkg --purge	change	入っているパッケージの一覧を表示する | 前のコマンドの出力の各行を、空白で列に分けて処理する: `^rc` に合う行で、2 列目を表示する | 処理した結果を、できるだけまとめて引数にして、次のコマンドを実行する		> 管理者（root）として、受け取った名前のパッケージを、設定ファイルも含めて消す
+virsh shutdown web01 --mode acpi	change	仮想マシン `web01` に、終了するように頼む（終了を頼むのに、電源ボタン（`acpi`）を使う）	
+kubectl delete pod a --dry-run=client -o yaml	read	実際にはせずに、Kubernetes の Pod `a` を消すとどうなるかを調べる	
+renice 5 1234	change	動いているプロセス `1234` の優先度を `5` にする	
+renice -n 5 -p 1234	change	動いているプロセス `1234` の優先度を `5` にする	
+renice -n 5 1234 5678	change	動いているプロセス `1234`、`5678` の優先度を `5` にする	
+renice +5 -u taro	change	動いているユーザー `taro` のプロセスの優先度を `+5` にする	
+renice 5 -g 100	change	動いているプロセスグループ `100` の優先度を `5` にする	
+virsh undefine vm1 --remove-all-storage	change	仮想マシン `vm1` の設定を消す（つないでいるディスクも、中身ごと消す）	danger 仮想マシンの設定だけでなく、ディスクも中身ごと消します。元に戻せません。先に virsh domblklist で、消えるディスクを確かめてください
+virsh undefine vm1 --nvram	change	仮想マシン `vm1` の設定を消す（UEFI の設定のファイル（NVRAM）も消す）	
+virsh shutdown vm1 --mode agent	change	仮想マシン `vm1` に、終了するように頼む（終了を頼むのに、中で動いている専用のプログラム（`agent`）を使う）	
+virsh migrate --live vm1 qemu+ssh://h/system	change	仮想マシン `vm1` を、別のマシン `qemu+ssh://h/system` に移す（動いているものに対して行う）	
+echo $(( $(date +%s) + 1 ))	read	`$(date +%s) + 1` の計算の結果を表示する		> 今の日時を `+%s` の形（1970 年からの秒数）で表示する
+for ((i=$(date +%s); i<10; i++)); do echo $i; done	read	`i=$(date +%s); i<10; i++` の計算に従って、次を繰り返す		> 今の日時を `+%s` の形（1970 年からの秒数）で表示する | > 変数 `i` の値を表示する
+ls | xargs -a list.txt rm	change	今いるディレクトリの一覧を表示する | `list.txt` から読んだものを、できるだけまとめて引数にして、次のコマンドを実行する	danger まとめて消します。元に戻せません。先に rm を ls に変えて、対象を確かめてください | pitfall `-a` で読むファイルを決めているので、パイプで受け取ったものは引数になりません。パイプの出力を使うなら、`-a` を外してください	> 受け取った名前のものを消す（元に戻せない）
+xargs -a list.txt rm	change	`list.txt` から読んだものを、できるだけまとめて引数にして、次のコマンドを実行する	danger まとめて消します。元に戻せません。先に rm を ls に変えて、対象を確かめてください	> 受け取った名前のものを消す（元に戻せない）
+xargs --arg-file=list.txt -n1 rm	change	`list.txt` から読んだものを、`1` 個ずつ引数にして、次のコマンドを実行する	danger まとめて消します。元に戻せません。先に rm を ls に変えて、対象を確かめてください	> 受け取った名前のものを消す（元に戻せない）
+gpg -d < secret.gpg	read	`secret.gpg` の中身の暗号を元に戻して、出力する	
+gpg < secret.gpg	maybe	`secret.gpg` の中身を見て、暗号なら元に戻し、署名なら正しいかを確かめる	
+gpg -e < a	change	`a` の中身を相手の公開鍵で暗号化する	
+git push --mirror	change	手元のブランチとタグをすべて、そのままの形でリモートに送る（手元にないものは、リモートから消える）	danger 手元にないブランチやタグはリモートから消えます
+restic prune	change	どのバックアップからも使われていないデータを消す	
+restic forget --keep-daily 7	change	古いバックアップを一覧から外す（日ごとのものを `7` 日分残す）	
+ufw disable	change	ファイアウォールを止める	
+usermod -l newname alice	change	ユーザー `alice` の名前を `newname` に変える	
+head -c	read	標準入力から受け取ったものの最初の〈量〉を表示する	
+cat a | awk '{print $1}'	read	`a` の中身を出力する | その中身の各行を、空白で列に分けて処理する: 各行で、1 列目を表示する	
+echo a | tee >(wc -l)	read	`a` と表示する | その文字列を、次のコマンドにも渡しながら、標準出力にもそのまま出す		> その文字列の行の数を数える
+tee >(gzip > a.gz) < b	change	`b` の中身を、次のコマンドにも渡しながら、標準出力にもそのまま出す		> 標準入力を gzip で圧縮して、標準出力に出す。出力は `a.gz` に書き込む（元の中身は消える）
+sed 's/a/b/w out.txt' a	change	`a` の各行を編集して出力する（元のファイルは変えない）: `a` に合う部分を `b` に置き換える（1 行の中で最初の 1 つだけ。置き換えた行を、ファイル `out.txt` にも書き込む）	
+sed -n 's/a/b/pw out.txt' a	change	`a` の各行を編集して出力する（元のファイルは変えない）: `a` に合う部分を `b` に置き換える（1 行の中で最初の 1 つだけ。置き換えた行を表示する。置き換えた行を、ファイル `out.txt` にも書き込む）	
+nc -l 8080	maybe	ポート `8080` で待ち受けて、受け取ったものを表示する	
+socat TCP-LISTEN:80,fork TCP:h:80	maybe	TCP のポート `80` で待ち受けて、つないできた相手と、`h` のポート `80` との間でデータを流す（つながるたびに、別々に受け持つ）	
+taskset -c 0 ls	read	CPU `0` だけを使って、今いるディレクトリの一覧を表示する	
+taskset -c 0,1 -p 123	change	番号が `123` のプロセスを CPU `0,1` だけで動かすようにする	
+taskset 0x1 ls	read	CPU 0（`0x1`）だけを使って、今いるディレクトリの一覧を表示する	
+chrt -f 10 ls	read	リアルタイムの優先度を `10` にして、今いるディレクトリの一覧を表示する	
+ulimit -n 1024	shell	開けるファイルの数の上限を `1024` にする	
+ip addr add 10.0.0.1/24 dev eth0	change	ネットワークインターフェース `eth0` に、IP アドレス `10.0.0.1/24` を加える	
+ls -la	read	今いるディレクトリの一覧を、隠しファイルも含めて、権限や大きさなどの詳しい情報付きで表示する	
+[[ $x == web* ]]	-	`$x` が `web*` の形式かを調べる	
+virsh start vm1 --console	change	仮想マシン `vm1` を起動する	
+virsh domifaddr vm1 --source agent	read	仮想マシン `vm1` の IP アドレスを表示する	
+virsh snapshot-create-as --domain vm1 --name s1 --disk-only --atomic	change	仮想マシン `vm1` の今の状態を、`s1` という名前で保存する（ディスクの状態だけを保存する。途中で失敗したら、何もしなかった状態に戻す）	
+virsh undefine vm1 --remove-all-storage --nvram --snapshots-metadata	change	仮想マシン `vm1` の設定を消す（つないでいるディスクも、中身ごと消す。UEFI の設定のファイル（NVRAM）も消す。保存した状態の記録も消す）	danger 仮想マシンの設定だけでなく、ディスクも中身ごと消します。元に戻せません。先に virsh domblklist で、消えるディスクを確かめてください
+virsh setmem vm1 2G --live --config	change	仮想マシン `vm1` のメモリを `2G` にする（動いているものに対して行う。次に起動したときから反映する）	
+virsh -c qemu:///system list	read	仮想マシンの一覧を表示する	
+renice -n 5 -u taro	change	動いているユーザー `taro` のプロセスの優先度を `5` にする	
+renice --relative 3 -p 12	change	動いているプロセス `12` の優先度を、今の値に `3` を足した値にする	
+renice -5 1234	change	動いているプロセス `1234` の優先度を `-5` にする	
+renice	change	動いているプロセスの優先度を変える	
+gpg -d a.gpg	read	`a.gpg` の暗号を元に戻して、出力する	
+gpg -d -o a a.gpg	change	`a.gpg` の暗号を元に戻し、`a` に書き込む	
+gpg -d	read	標準入力から受け取ったものの暗号を元に戻して、出力する	
+cat a.gpg | gpg -d	read	`a.gpg` の中身を出力する | その中身の暗号を元に戻して、出力する	
+cat a | gpg -c > b	change	`a` の中身を出力する | その中身をパスワードで暗号化する。出力は `b` に書き込む（元の中身は消える）	
+gpg -e -r bob a	change	`a` を `bob` の公開鍵で暗号化する	
+gpg -e -r bob < a > b	change	`a` の中身を `bob` の公開鍵で暗号化する。出力は `b` に書き込む（元の中身は消える）	
+cat a | gpg -e -r bob -o b	change	`a` の中身を出力する | その中身を `bob` の公開鍵で暗号化し、`b` に書き込む	
+tar cz d | gpg -c -o d.gpg	change	`d` を 1 つにまとめて、標準出力に出す（gzip で圧縮する） | まとめたデータをパスワードで暗号化し、`d.gpg` に書き込む	
+gpg --import < k.asc	change	鍵を取り込む。入力は `k.asc` から読む	
+curl -s https://e.com/k | gpg --dearmor -o k.gpg	change	`https://e.com/k` の中身を取ってくる | テキスト形式（ASCII armor）から元のデータに戻す（結果を `k.gpg` に書き込む）	
+gpg --dearmor < a > b	change	テキスト形式（ASCII armor）から元のデータに戻す。入力は `a` から読む。出力は `b` に書き込む（元の中身は消える）	
+gpg -s < a	change	署名する。入力は `a` から読む	
+gpg --clearsign < a	change	文章を読める形のまま、署名を付ける。入力は `a` から読む	
+gpg -a -s < a	change	署名する。入力は `a` から読む	
+gpg -b < a	change	署名だけを別のファイルに作る。入力は `a` から読む	
+gcc -Wno-unused -Os -march=native a.c -o a	change	`a.c` をコンパイルしてつなげ、プログラム `a` を作る	
+gcc -Wx	change	C や C++（g++、clang++）のソースをコンパイルする（注意 `x` を知らせる）	
+gcc -fsanitize=address -g a.c	change	`a.c` をコンパイルしてつなげ、プログラム `a.out` を作る	
+gcc -fno-strict-aliasing -c a.c	change	`a.c` をコンパイルして、部品のファイル（.o）を作る	
+virsh -r list	read	仮想マシンの一覧を表示する（見るだけの形でつなぐ）	
+head -n	read	標準入力から受け取ったものの最初の〈行数〉行を表示する	
+cut -d	read	標準入力から受け取ったものの各行から、決まった部分を取り出す	
+tar -f	maybe	いくつものファイルを 1 つのファイル（アーカイブ）にまとめる。または、取り出す	pitfall することを決めるオプション（作る c、取り出す x、一覧の t など）がありません
+curl -o	read	URL の中身を取ってくる。結果は〈ファイル〉に保存する	
+grep -e	read	標準入力から、〈パターン〉を含む行を選んで表示する	
+sleep	read	決まった時間だけ待つ	
+chmod	change	ファイルの権限（読み、書き、実行）を変える	
+ssh -p	maybe	別のマシンにつないで、操作できるようにする	
+ls | xargs dpkg --purge	change	今いるディレクトリの一覧を表示する | ファイルの一覧を、できるだけまとめて引数にして、次のコマンドを実行する		> 受け取った名前のパッケージを、設定ファイルも含めて消す
+usermod -l n a	change	ユーザー `a` の名前を `n` に変える	
+usermod -l n -d /home/n -m a	change	ユーザー `a` の名前を `n` に変える（ホームディレクトリの場所を `/home/n` にする。今のホームディレクトリの中身も、新しい場所に移す）	
+virsh foo	maybe	仮想マシン（KVM など）を、起動したり、止めたり、状態を調べたりする（対象は `foo`）	
+restic foo	maybe	ファイルを暗号化して、変わった分だけバックアップする（対象は `foo`）	
+ip addr foo	change	IP アドレスを表示する（`foo`）	
+zpool foo a	maybe	`zpool` の `foo` を実行する（このサブコマンドの説明はまだありません）	
+sed 's/a/b/2' a	read	`a` の各行を編集して出力する（元のファイルは変えない）: `a` に合う部分を `b` に置き換える（1 行の中で 2 番目だけ）	
+sed 's/a/\U&/e' a	maybe	`a` の各行を編集して出力する（元のファイルは変えない）: `a` に合う部分を `\U&` に置き換える（1 行の中で最初の 1 つだけ。置き換えたあとの文字を、コマンドとして実行し、その出力に入れ替える）	
+chmod +x a	change	`a` を、所有者も、グループも、そのほかの人も、実行できるようにする	
+chmod u=rw,g-w a	change	`a` の権限を `u=rw,g-w` に変える（所有者の権限を読みと書きだけにする。グループから書きの権限を外す）	
+chmod +t d	change	`d` の権限を `+t` に変える（スティッキービット（ディレクトリの中のものを、持ち主しか消せない）を付ける）	
+chmod g+s d	change	`d` の権限を `g+s` に変える（setgid（グループとして実行される）を付ける）	
+chmod a+rwX d	change	`d` の権限を `a+rwX` に変える（全員に読みと書きと実行（ディレクトリか、もう誰かが実行できるものだけ）の権限を加える）	
+chmod u+rws a	change	`a` の権限を `u+rws` に変える（所有者に読みと書きと setuid（所有者として実行される）の権限を加える）	caution setuid を付けると、誰が動かしても、所有者の権限で動きます。所有者が root のプログラムに付けると、誰でも管理者の権限で動かせます
+taskset -c 0-3 -p 123	change	番号が `123` のプロセスを CPU `0-3` だけで動かすようにする	
+taskset 0x3 ls	read	CPU 0、1（`0x3`）だけを使って、今いるディレクトリの一覧を表示する	
+chrt -p 12	read	番号が `12` のプロセスの、リアルタイムの優先度を表示する	
+ulimit -c unlimited	shell	コアファイルの大きさの上限をなくす	
+socat - UNIX-CONNECT:/run/a.sock	maybe	標準入力と標準出力を、ソケットのファイル `/run/a.sock` につないで、データを流す	
+socat -u FILE:a EXEC:"ls -l"	maybe	ファイル `a` からコマンド `ls -l` へ、データを流す	
+awk '{s+=$1} END{print s}' a	read	`a` の各行を、空白で列に分けて処理する: 各行で、`s` に 1 列目を足していく。すべて読み終えたら、`s` を表示する	
+awk 'NR==FNR{a[$1]=$2;next} $1 in a{print $0,a[$1]}' x y	read	`x`、`y` の各行を、空白で列に分けて処理する: 1 つ目のファイルの行で、`a` に、1 列目の値ごとに 2 列目を覚える。次に、次の行に進む。1 列目が、`a` に覚えた値の中にある行で、行全体と `a[$1]` を表示する	
+awk '!seen[$0]++' a	read	`a` の各行を、空白で列に分けて処理する: 初めて出てきた行だけを表示する（並べ替えずに、同じ行を 1 つにする）	
+awk -F: '$3>=1000{print $1}' /etc/passwd	read	`/etc/passwd` の各行を、`:` で列に分けて処理する: 3 列目が 1000 以上の行で、1 列目を表示する	
+awk 'length > 80' a	read	`a` の各行を、空白で列に分けて処理する: 行の文字の数が 80 より大きい行で、行全体を表示する	
+awk '{$1=""; print}' a	read	`a` の各行を、空白で列に分けて処理する: 各行で、1 列目を空にする。次に、行全体を表示する	
+awk 'BEGIN{FS=","; OFS="\t"} {print $1,$2}' a	read	`a` の各行を、空白で列に分けて処理する: 読む前に、読むときの列の区切りを `,` にする。次に、表示するときの列の区切りを `\t` にする。各行で、1 列目と 2 列目を表示する	
+awk '/start/,/end/' a	read	`a` の各行を、空白で列に分けて処理する: `start` に合う行から、`end` に合う行までで、行全体を表示する	
+awk '{print > $1".txt"}' a	change	`a` の各行を、空白で列に分けて処理する: 各行で、行全体を、1 列目、文字 `.txt` をつなげたものを名前にしたファイルに書き込む	
+awk '{if ($1>3) print $2; else print "x"}' a	read	`a` の各行を、空白で列に分けて処理する: 各行で、1 列目が 3 より大きいときは、2 列目を表示する。そうでなければ、文字 `x` を表示する	
+awk '{for(i=1;i<=NF;i++) print $i}' a	read	`a` の各行を、空白で列に分けて処理する: 各行で、`i` を 1 から列の数まで 1 ずつ増やしながら、`i` 番目の列を表示する	
+awk '{printf "%-10s %s\n", $1, $2}' a	read	`a` の各行を、空白で列に分けて処理する: 各行で、`%-10s %s\n` の形式で、1 列目と 2 列目を表示する	
+awk 'NR%2' a	read	`a` の各行を、空白で列に分けて処理する: 奇数の番号の行で、行全体を表示する	
+awk '{a[$1]++} END{for(k in a) print k, a[k]}' a	read	`a` の各行を、空白で列に分けて処理する: 各行で、1 列目の値ごとに、回数を `a` に数える。すべて読み終えたら、`a` に集めたものを 1 つずつ `k` に入れて、`k` と `a[k]` を表示する	
+awk '{print NR": "$0}' a	read	`a` の各行を、空白で列に分けて処理する: 各行で、行の番号、文字 `: `、行全体をつなげたものを表示する	
+awk '{gsub(/a/,"b"); print}' a	read	`a` の各行を、空白で列に分けて処理する: 各行で、行の中の `a` に合う部分をすべて `b` に置き換える。次に、行全体を表示する	
+awk '{print substr($1,1,3)}' a	read	`a` の各行を、空白で列に分けて処理する: 各行で、1 列目の 1 文字目から 3 文字を表示する	
+awk 'NF' a	read	`a` の各行を、空白で列に分けて処理する: 空でない行で、行全体を表示する	
+awk '{print $NF}' a	read	`a` の各行を、空白で列に分けて処理する: 各行で、最後の列を表示する	
+awk '{sum+=$2; n++} END{print sum/n}' a	read	`a` の各行を、空白で列に分けて処理する: 各行で、`sum` に 2 列目を足していく。次に、`n` を 1 増やす。すべて読み終えたら、`sum/n` の計算の結果を表示する	
+awk '{print toupper($0)}' a	read	`a` の各行を、空白で列に分けて処理する: 各行で、行全体を大文字にしたものを表示する	
+awk 'max<$1{max=$1} END{print max}' a	read	`a` の各行を、空白で列に分けて処理する: `max` が 1 列目より小さい行で、`max` を 1 列目にする。すべて読み終えたら、`max` を表示する	
+awk '{split($1,a,":"); print a[1]}' a	read	`a` の各行を、空白で列に分けて処理する: 各行で、1 列目を `:` で分けて、`a` に順に入れる。次に、`a[1]` を表示する	
+awk -v x=3 '$1>x' a	read	`a` の各行を、空白で列に分けて処理する: 1 列目が `x` より大きい行で、行全体を表示する	
+awk '{a[NR]=$0} END{for(i=NR;i>0;i--) print a[i]}' a	read	`a` の各行を、空白で列に分けて処理する: 各行で、`a` に、行の番号ごとに行全体を覚える。すべて読み終えたら、`i` を行の数から 1 まで 1 ずつ減らしながら、`a[i]` を表示する	
+awk '{system("echo " $1)}' a	maybe	`a` の各行を、空白で列に分けて処理する: 各行で、文字 `echo `、1 列目をつなげたものを、コマンドとして実行する	
+awk 'END{print NR}' a	read	`a` の各行を、空白で列に分けて処理する: すべて読み終えたら、行の数を表示する	
+awk '{print $1 | "sort"}' a	maybe	`a` の各行を、空白で列に分けて処理する: 各行で、1 列目を、コマンド `sort` に渡す	
+echo a | tee >(wc -l) >(md5sum) > /dev/null	read	`a` と表示する | その文字列を、それぞれのコマンドにも渡しながら、標準出力にもそのまま出す。出力は捨てる		> 受け取ったものの行の数を数える | > 受け取ったものの MD5 のハッシュ値（中身が同じかを確かめるための値）を表示する
+0 0 */7 * * a	maybe	毎月 1、8、15、22、29 日 0:00 に、次を実行する	pitfall 毎月 1 日から数え直すので、29 日の次は翌月の 1 日になり、7 日ごとにはなりません	> `a` を実行する（このコマンドの説明はまだありません）
+0 0 */10 * * a	maybe	毎月 1、11、21、31 日 0:00 に、次を実行する	pitfall 毎月 1 日から数え直すので、31 日の次は翌月の 1 日になり、10 日ごとにはなりません	> `a` を実行する（このコマンドの説明はまだありません）
+0 0 */2 * * a	maybe	毎月 1、3、5 … 31 日（1 日から 2 日ごと）の 0:00 に、次を実行する	pitfall 毎月 1 日から数え直すので、31 日の次は翌月の 1 日になり、2 日ごとにはなりません	> `a` を実行する（このコマンドの説明はまだありません）
+0 0 1 */5 * a	maybe	1、6、11 月の 1 日 0:00 に、次を実行する	pitfall 毎年 1 月から数え直すので、11 月の次は翌年の 1 月になり、5 か月ごとにはなりません	> `a` を実行する（このコマンドの説明はまだありません）
+0 0 1 */3 * a	maybe	1、4、7、10 月の 1 日 0:00 に、次を実行する		> `a` を実行する（このコマンドの説明はまだありません）
+0 0 * * */2 a	maybe	毎週日曜と火曜と木曜と土曜 0:00 に、次を実行する	pitfall 日曜から数え直すので、土曜の次は日曜になり、2 日ごとにはなりません	> `a` を実行する（このコマンドの説明はまだありません）
+0 0 1-20/7 * * a	maybe	毎月 1、8、15 日 0:00 に、次を実行する		> `a` を実行する（このコマンドの説明はまだありません）
+0 0 */31 * * a	maybe	毎月 1 日 0:00 に、次を実行する	pitfall 毎月 1 日から数え直すので、31 日ごとにはなりません	> `a` を実行する（このコマンドの説明はまだありません）
+0 0 */15 2 * a	maybe	毎年 2 月 1、16 日 0:00 に、次を実行する	pitfall 毎月 1 日から数え直すので、16 日の次は翌月の 1 日になり、15 日ごとにはなりません	> `a` を実行する（このコマンドの説明はまだありません）
+0 0 */7 * 1 a	maybe	毎月 1、8、15、22、29 日と、毎週月曜の両方に当たる日 0:00 に、次を実行する	pitfall 毎月 1 日から数え直すので、29 日の次は翌月の 1 日になり、7 日ごとにはなりません	> `a` を実行する（このコマンドの説明はまだありません）
+(( $(nproc) > 4 )) && echo many	read	`$(nproc) > 4` が成り立つかを調べる | `many` と表示する		> 使える CPU の数を表示する
+x=$(( $(wc -l < a.txt) * 2 ))	read	変数 `x` を `$(wc -l < a.txt) * 2` の計算の結果にする		> `a.txt` の中身の行の数を数える
+cat <<EOF > a.conf\ndate: $(date)\nuser: ${USER:-$(whoami)}\nn: `nproc`\nEOF	change	下に書いた文を、中の変数などを値に置き換えて出力する。出力は `a.conf` に書き込む（元の中身は消える）		> 今の日時を表示する | > 今のユーザーの名前を表示する | > 使える CPU の数を表示する
+cat <<'EOF' > a.conf\ndate: $(date)\nEOF	change	下に書いた文をそのまま出力する。出力は `a.conf` に書き込む（元の中身は消える）	
+cat <<EOF\nbad: $(if ) ) $( `\nEOF	read	下に書いた文を、中の変数などを値に置き換えて出力する	
+echo $((1+2)) $((a * (b + 1))) $[1+2]	read	`1+2` の計算の結果と、`a * (b + 1)` の計算の結果と、`1+2` の計算の結果を表示する	
+echo $(( `nproc` * 2 ))	read	``nproc` * 2` の計算の結果を表示する		> 使える CPU の数を表示する
+#!/bin/bash\necho $BASH_VERSION\nsetopt a\necho $ZSH_VERSION	shell	変数 `BASH_VERSION` の値を表示する | zsh の設定 `a` を有効にする | 変数 `ZSH_VERSION` の値を表示する	pitfall `setopt` は zsh のコマンドで、bash にはありません
+#!/bin/sh\necho $BASH_VERSION\n[[ a == b ]]	read	変数 `BASH_VERSION` の値を表示する | `a` が `b` と同じ文字かを調べる	pitfall `[[ ]]` は bash の書き方です。1 行目が sh なので、Debian や Ubuntu などでは、コマンドが見つからないというエラーになります。1 行目を `#!/bin/bash` に変えると動きます
+#!/bin/sh\nif [ -n "$BASH_VERSION" ]; then [[ a == b ]]; fi	read	条件によって、することを分ける		> `"$BASH_VERSION"` が空の文字ではないとき | >> `a` が `b` と同じ文字かを調べる
+#!/bin/sh\n[ -z "$BASH_VERSION" ] && exec bash "$0"\n[[ a == b ]]	maybe	`"$BASH_VERSION"` が空の文字かを調べる | 今のシェルを次のコマンドに置き換える（終わっても、元のシェルには戻らない） | `a` が `b` と同じ文字かを調べる		> スクリプト `"$0"` を実行する
+#!/bin/sh\ncd "$(dirname "${BASH_SOURCE[0]}")"	shell	このスクリプトがあるディレクトリに移る	pitfall `${ }` の中の配列の要素は bash の書き方です。1 行目が sh なので、Debian や Ubuntu などでは、エラーになって止まります。1 行目を `#!/bin/bash` に変えると動きます
+#!/bin/bash\nif [ -n "$ZSH_VERSION" ]; then setopt a; fi	shell	条件によって、することを分ける		> `"$ZSH_VERSION"` が空の文字ではないとき | >> zsh の設定 `a` を有効にする
+#!/bin/sh\necho ${(U)x}\necho $+commands[git]	read	zsh だけの書き方 `${(U)x}` の結果（bash や sh では、エラーになる）を表示する | `$+commands[git]` に合うファイルと表示する	pitfall `${ }` のはじめの `(U)` は zsh の書き方です。1 行目が sh なので、エラーになって止まります。zsh で動かすなら、1 行目を `#!/bin/zsh` に変えてください | pitfall `$+commands` も zsh の書き方です。sh では、変数とはみなされず、書いた文字のまま渡されます
+#!/bin/bash\necho ${(U)x} ${x:t}\nread -q "a?ok"\nalias -g L='| less'\ntypeset -U path\nhistory -10\nprint -P x\nrepeat 3 echo a\nls *(.om[1])	maybe	`${(U)x}` `${x:t}` と表示する（$ の部分は、値に置き換わる） | 入力を 1 行読んで、変数 `a?ok` に入れる | `| less` に、`L` という別名を付ける | 変数 `path` を作る | これまでに打ったコマンドの一覧を表示する | `x` を、プロンプトの書き方を置き換えて表示する | `repeat` を実行する（引数は `3`、`echo`、`a`。このコマンドの説明はまだありません） | `*(.om[1])` に合うファイルの一覧を表示する	pitfall `print` は zsh のコマンドで、bash にはありません | pitfall `${ }` のはじめの `(U)` は zsh の書き方です。1 行目が bash なので、エラーになって止まります。zsh で動かすなら、1 行目を `#!/bin/zsh` に変えてください | pitfall `${x:t}` も zsh の書き方です。bash では、別の意味（値の切り出し）に読まれます | pitfall `read -q` も zsh の書き方です。bash では、使えないオプションというエラーになります | pitfall `alias -g` も zsh の書き方です。bash では、使えないオプションというエラーになります | pitfall `typeset -U` も zsh の書き方です。bash では、使えないオプションというエラーになります | pitfall `history -10` も zsh の書き方です。bash では、使えないオプションというエラーになります | pitfall `repeat` も zsh の書き方です。bash では、コマンドが見つからないというエラーになります

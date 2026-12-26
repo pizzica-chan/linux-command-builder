@@ -49,6 +49,15 @@ is('候補のないとき', note('gti'), '「gti」で始まるコマンドは�
 is('決まった値がないとき', note('head -n '), 'ここには「行数」を書きます。決まった候補はありません');
 is('ファイルを書く所', note('grep a b'), 'ここには「調べるファイル」を書きます。マシンの中のファイルは見えないので、候補を出せません');
 
+is('シグナル', [names('kill -T'), names('kill -').includes('-HUP')], [['-TERM', '-TSTP'], true]);
+is('条件', [names('[ -', 3), names('test -f'), names('[ $x -', 2), names('[[ -', 2), names('[[ $x -', 1), names('[ ! -', 1), names('if [ -f a ] && [ -', 1)], [['-f', '-d', '-e'], ['-f'], ['-eq', '-ne'], ['-f', '-d'], ['-eq'], ['-f'], ['-f']]);
+is('権限', [names('chmod u'), names('chmod g+', 3), names('chmod +', 1), names('chmod 755 +')], [['u+', 'u-', 'u='], ['g+x', 'g+w', 'g+r'], ['+x'], []]);
+is('日時の形', [names('date +', 1), names('date +%', 2), press('date "+%Y-%^'), names('date +%H:%', 1)], [['+%F'], ['%Y', '%y'], 'date "+%Y-%', ['%Y']]);
+is('dd の値', [names('dd if=').includes('/dev/zero'), note('dd bs=')], [true, 'ここには「大きさ」を書きます。決まった候補はありません']);
+is('- のない tar', [names('tar c'), names('tar xz', 2), names('tar czf')], [['cf', 'cz', 'cJ', 'cj', 'cv'], ['xzf', 'xzv'], []]);
+is('引用符の中のコマンド', [press('sh -c "gre'), press("sh -c 'gre"), press('ssh h "ls --col'), press('watch "syste')], ['sh -c "grep ', "sh -c 'grep ", 'ssh h "ls --color', 'watch "system']);
+is('引用符の中の文字', note('git commit -m "a'), 'ここには「文」を書きます。決まった候補はありません');
+
 // ---------- 2 ----------
 
 const known = (src, name) => {

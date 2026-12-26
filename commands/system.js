@@ -387,7 +387,7 @@
   add('bg', { cat: 'process', builtin: true, sum: '止めているジョブ（コマンド）を、裏で動かし続ける', given: ['止めているジョブ {*} を、裏で動かし続ける'], args: 'ジョブ*', opts: '' });
   add('disown', { cat: 'process', builtin: true, sum: 'ジョブ（裏で動いているコマンド）をシェルの管理から外す（シェルを終えても終わらないようにする）', args: 'ジョブ*', opts: '* -h | 管理から外さず、シェルが終わるときに SIGHUP を送らないようにする\n-a | すべてに対して行う\n-r | 動いているものだけに絞る' });
   add('wait', { cat: 'process', builtin: true, sum: 'ジョブ（裏で動いているコマンド）が終わるまで待つ', args: 'ジョブか番号*', opts: '-n | どれか 1 つが終わるまで待つ', say: (x) => (x.has('-n') ? `${x.args.length ? `${x.join(x.args)} のうち、` : '裏で動いているジョブのうち、'}どれか 1 つが終わるまで待つ` : x.args.length ? `${x.args.length === 1 && x.texts[0].text.replace(/"/g, '') === '$!' ? '最後に裏で動かしたコマンド' : `裏で動いているジョブ ${x.join(x.args)} `}が終わるまで待つ` : '裏で動いているジョブ（コマンド）が、すべて終わるまで待つ') });
-  add('sleep', { cat: 'process', sum: '決まった時間だけ待つ', args: '待つ時間:duration+', opts: '', say: (x) => `${x.args.map((_, k) => DURATION(x, x.rawArg(k), x.arg(k))).join('と ')}待つ` });
+  add('sleep', { cat: 'process', sum: '決まった時間だけ待つ', args: '待つ時間:duration+', opts: '', say: (x) => (x.args.length ? `${x.args.map((_, k) => DURATION(x, x.rawArg(k), x.arg(k))).join('と ')}待つ` : null) });
 
   // ---------- サービスと予定 ----------
 
@@ -789,7 +789,7 @@
     say: (x) => (x.arg(0) ? `${x.has('-r') ? 'システム用の' : ''}ユーザー ${x.arg(0)} を作る${[x.has('-m') && 'ホームディレクトリも作る', x.has('-G') && `グループ ${x.val('-G')} にも入れる`, x.has('-s') && `ログインしたときのシェルは ${x.val('-s')}`].filter(Boolean).map((t) => `。${t}`).join('')}` : null),
   });
   add('usermod', {
-    also: '-s -d -m -l -e -g -u -c -f -p',
+    also: '-s -d -m -e -g -u -c -f -p',
     cat: 'user',
     sum: 'ユーザーの設定を変える',
     args: 'ユーザー',
@@ -801,7 +801,7 @@
       * -U --unlock | -L を取り消す
       -g --gid =グループ | 主なグループを {v} にする
       -d --home =場所:path | ホームディレクトリの場所を {v} にする
-      -m --move-home | -d と一緒に使い、今のホームディレクトリの中身を移す
+      -m --move-home | 今のホームディレクトリの中身も、新しい場所に移す（-d と一緒に使う）
       -l --login =名前 | ユーザーの名前を {v} にする
       -u --uid =番号:num | ユーザーの番号を {v} にする
       -c --comment =説明 | 説明（氏名など）を {v} にする
@@ -826,6 +826,7 @@
       if (x.has('-G')) return `${u} が入るグループを ${x.val('-G')} だけにする（主なグループは変わらない）`;
       if (x.has('-L')) return `${u} が、パスワードでログインできないようにする`;
       if (x.has('-U')) return `${u} が、またパスワードでログインできるようにする`;
+      if (x.has('-l')) return `${u} の名前を ${x.val('-l')} に変える`;
       return null;
     },
   });
