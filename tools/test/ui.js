@@ -224,6 +224,9 @@ a.type('ls | xargs gzip');
 ok('xargs の中で書き換えるものは、変更あり', a.$('effect-badge').textContent === '変更あり' && /受け取った名前のファイルを gzip で圧縮/.test(a.$('summary').textContent));
 a.type('virsh net-start default');
 ok('要約に書いた変更を、2 回は出さない', a.$('effect').textContent.includes('下の「ひとことで」に書いた変更') && a.$('summary').textContent.includes('仮想ネットワーク default を動かす'));
+// 「組み立てる」の欄の見出し。「引数」のようにあいまいな名前は、書いてあるものから決める
+a.type('virsh net-start default');
+ok('引数の見出し', [...a.d.querySelectorAll('.field-name')].map((e) => e.textContent).includes('仮想ネットワークの名前') && a.d.querySelector('input[aria-label="仮想ネットワークの名前"]').value === 'default');
 a.type('ls && virsh net-start default');
 ok('変わることは、要約と同じ文にする', a.$('effect').querySelector('li').textContent === '仮想ネットワーク default を動かす');
 // zsh の書き方として読んだときだけ、そのことを出す

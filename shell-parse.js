@@ -1109,7 +1109,7 @@
           node.marks.push(span({ type: 'mark', text: kw }, i, i + kw.length));
           i += kw.length;
           skipBlank();
-          if (kw === 'time' && /^-p(?=\s)/.test(src.slice(i, i + 3))) { i += 2; skipBlank(); }
+          if (kw === 'time' && /^-p(?=\s)/.test(src.slice(i, i + 3))) { node.marks.push(span({ type: 'mark', text: '-p' }, i, i + 2)); i += 2; skipBlank(); }
           if (kw === 'coproc') {
             // 名前を付けられるのは、{ } や while などのまとまりのときだけ
             const m = /^([A-Za-z_]\w*)[ \t]+(?=(?:\{|\(|\[\[|(?:if|while|until|for|case|select)(?=\s)))/.exec(src.slice(i, i + 200));

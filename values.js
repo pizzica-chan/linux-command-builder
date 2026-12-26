@@ -472,6 +472,7 @@
     if ((m = /^\$([a-z]\w*)$/.exec(s))) return `${C(m[1])} 番目の列`;
     if ((m = /^\$\(NF-(\d+)\)$/.exec(s))) return `最後から ${Number(m[1]) + 1} 番目の列`;
     if (s === 'NR') return '行の番号';
+    if (s === 'FNR') return 'そのファイルの中での行の番号';
     if (s === 'NF') return '列の数';
     if (s === 'FILENAME') return 'ファイルの名前';
     if (s === 'length' || s === 'length()') return '行の文字の数';

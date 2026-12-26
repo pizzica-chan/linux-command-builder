@@ -609,7 +609,18 @@
   });
 
   add('make', { also: '-C -f', each: (v, code) => { const m = /^([\w.-]+)(?:[:?+]?=)([\s\S]*)$/.exec(v); return m ? `Makefile の変数 ${code(m[1])} を${m[2] ? ` ${code(m[2])} ` : '空'}にする` : null; }, cat: 'dev', noman: true, sum: 'Makefile に書いた手順で、プログラムなどを作る', args: '作るもの*', opts: '* -j --jobs [=数:num] | 同時に {v} 個まで動かす\n* -f --file --makefile =ファイル:path | Makefile として {v} を使う\n* -C --directory =場所:path | {v} に移ってから実行する\n* -n --just-print --dry-run --recon | 実行せずに、動かすコマンドを表示する\n-B --always-make | 変わっていなくても、すべて作り直す\n-k --keep-going | 失敗しても、できる所まで続ける\n-s --silent --quiet | 動かすコマンドを表示しない', shortOptional: ['-j'], valueNextNum: ['-j'], say: (x) => { const set = x.texts.filter((w) => /^[A-Za-z_]\w*[:+?]?=/.test(w.text)); const own = x.args.filter((_, k) => !set.includes(x.texts[k])); const vars = set.length ? `（変数 ${x.join(set.map((w) => x.code(w.text)))} を渡す）` : ''; return own.length ? `Makefile に書いた ${x.join(own)} の手順を${x.has('-n') ? '実行せずに表示する' : '実行する'}${vars}` : x.has('-n') ? `実行はせずに、Makefile に書いた手順で、動かすコマンドを表示する${vars}` : vars ? `Makefile に書いた手順で、プログラムなどを作る${vars}` : null; } });
-  add('strace', { longNames: true, say: (x) => { const at = x.vals('-p'); const save = x.has('-o') ? `、${x.val('-o')} に書き込む` : null; const what = `OS に頼んだ処理（システムコール）を${x.has('-c') ? '、回数と時間にまとめて' : ''}`; return at.length ? `動いているプロセス ${x.join(at)} が ${what}${save ? `調べて${save}` : '表示する'}`.replace('が OS', 'が、OS').replace('まとめて調べて', 'まとめて') : null; }, cat: 'dev', style: 'posix', nest: 0, sum: 'コマンドが OS に頼んだ処理（システムコール）を表示する', args: '調べるコマンド:cmd', opts: '* -f --follow-forks | 途中で作った子プロセスも調べる\n* -p --attach =番号 | 動いているプロセス {v} を調べる\n* -e =条件 | {v} に合うものだけを表示する\n* -o --output =ファイル:path | 結果を {v} に書き込む\n-c --summary-only | 1 つずつではなく、回数と時間をまとめて表示する\n-t | 時刻も表示する\n-T --syscall-times | かかった時間も表示する\n-s --string-limit =文字数:num | 文字を {v} 文字まで表示する\n-A --output-append-mode | -o のファイルに、消さずに書き足す\n-C | 普通の結果のあとに、-c のまとめも表示する\n-D | strace のほうを裏で動かす\n-d --debug | strace 自身のデバッグ用の表示も出す\n-E --env =名前=値 | 環境変数を {v} にして動かす（名前だけなら外す）\n-F | -f と同じ（古い書き方）\n-i --instruction-pointer | 呼び出した場所のアドレスも表示する\n-k --stack-trace | 呼び出しまでの道筋も表示する\n-n --syscall-number | 呼び出しの番号も表示する\n-P --trace-path =場所:path | {v} に触る呼び出しだけを表示する\n-q --quiet [=種類] | つないだことなどの知らせを表示しない\n-qq | つないだことと、終わったことの知らせを表示しない\n-r --relative-timestamps | 前の呼び出しからの時間も表示する\n-tt | 時刻を、マイクロ秒まで表示する\n-ttt | 時刻を、1970 年からの秒で、マイクロ秒まで表示する\n-S --summary-sort-by =項目 | -c の結果を {v} の順に並べる（time、calls など）\n-u --user =ユーザー | ユーザー {v} として動かす\n-v --no-abbrev | 構造の中身を、省略せずに表示する\n-w --summary-wall-clock | -c のとき、CPU を使った時間ではなく、実際にかかった時間を集計する\n-x | 画面に出せない文字を、16 進数で表示する\n-xx | 文字をすべて、16 進数で表示する\n-y --decode-fds [=種類] | 番号と一緒に、開いているファイルの名前も表示する\n-yy | ファイルの名前と、通信の相手なども表示する\n-z --successful-only | 成功した呼び出しだけを表示する\n-Z --failed-only | 失敗した呼び出しだけを表示する\n-a --columns =文字数:num | 結果の値を表示する位置を {v} 文字目にする\n--trace =種類 | {v} の呼び出しだけを調べる\n--signal =シグナル | {v} のシグナルだけを表示する\n--status =種類 | 結果が {v} の呼び出しだけを表示する（failed など）\n--inject =設定 | 呼び出しに、わざと失敗などを起こす（{v}）\n--fault =設定 | 呼び出しを、わざと失敗させる（{v}）\n--kill-on-exit | strace が終わるとき、調べていたプロセスも終わらせる' });
+  add('strace', { longNames: true, say: (x) => {
+    const at = x.vals('-p');
+    const save = x.has('-o') ? `、${x.val('-o')} に書き込む` : '';
+    // -e trace=openat や -e trace=network。種類の名前は、% を付けても付けなくてもよい
+    const KIND = { file: 'ファイル', network: '通信', process: 'プロセス', memory: 'メモリ', signal: 'シグナル', desc: '開いているファイル', ipc: 'プロセスどうしのやり取り' };
+    const m = /^(?:trace=)?(!?)([%\w,]+)$/.exec(x.raw('-e') || x.raw('--trace') || '');
+    const names = m ? m[2].split(',') : [];
+    const only = !m || m[2] === 'all' ? '' : names.every((n) => KIND[n.replace('%', '')]) ? `のうち、${names.map((n) => KIND[n.replace('%', '')]).join('と')}に関わるもの${m[1] ? '以外' : 'だけ'}` : `のうち、${x.code(m[2])} ${m[1] ? '以外' : 'だけ'}`;
+    const what = `OS に頼んだ処理（システムコール）${only}を${x.has('-c') ? '、回数と時間にまとめて' : ''}`;
+    const does = save ? `${x.has('-c') ? '' : '調べて'}${save}` : '表示する';
+    return at.length ? `動いているプロセス ${x.join(at)} が、${what}${does}` : x.nested ? `コマンドが、${what}${does}` : null;
+  }, cat: 'dev', style: 'posix', nest: 0, sum: 'コマンドが OS に頼んだ処理（システムコール）を表示する', args: '調べるコマンド:cmd', opts: '* -f --follow-forks | 途中で作った子プロセスも調べる\n* -p --attach =番号 | 動いているプロセス {v} を調べる\n* -e =条件 | {v} に合うものだけを表示する\n* -o --output =ファイル:path | 結果を {v} に書き込む\n-c --summary-only | 1 つずつではなく、回数と時間をまとめて表示する\n-t | 時刻も表示する\n-T --syscall-times | かかった時間も表示する\n-s --string-limit =文字数:num | 文字を {v} 文字まで表示する\n-A --output-append-mode | -o のファイルに、消さずに書き足す\n-C | 普通の結果のあとに、-c のまとめも表示する\n-D | strace のほうを裏で動かす\n-d --debug | strace 自身のデバッグ用の表示も出す\n-E --env =名前=値 | 環境変数を {v} にして動かす（名前だけなら外す）\n-F | -f と同じ（古い書き方）\n-i --instruction-pointer | 呼び出した場所のアドレスも表示する\n-k --stack-trace | 呼び出しまでの道筋も表示する\n-n --syscall-number | 呼び出しの番号も表示する\n-P --trace-path =場所:path | {v} に触る呼び出しだけを表示する\n-q --quiet [=種類] | つないだことなどの知らせを表示しない\n-qq | つないだことと、終わったことの知らせを表示しない\n-r --relative-timestamps | 前の呼び出しからの時間も表示する\n-tt | 時刻を、マイクロ秒まで表示する\n-ttt | 時刻を、1970 年からの秒で、マイクロ秒まで表示する\n-S --summary-sort-by =項目 | -c の結果を {v} の順に並べる（time、calls など）\n-u --user =ユーザー | ユーザー {v} として動かす\n-v --no-abbrev | 構造の中身を、省略せずに表示する\n-w --summary-wall-clock | -c のとき、CPU を使った時間ではなく、実際にかかった時間を集計する\n-x | 画面に出せない文字を、16 進数で表示する\n-xx | 文字をすべて、16 進数で表示する\n-y --decode-fds [=種類] | 番号と一緒に、開いているファイルの名前も表示する\n-yy | ファイルの名前と、通信の相手なども表示する\n-z --successful-only | 成功した呼び出しだけを表示する\n-Z --failed-only | 失敗した呼び出しだけを表示する\n-a --columns =文字数:num | 結果の値を表示する位置を {v} 文字目にする\n--trace =種類 | {v} の呼び出しだけを調べる\n--signal =シグナル | {v} のシグナルだけを表示する\n--status =種類 | 結果が {v} の呼び出しだけを表示する（failed など）\n--inject =設定 | 呼び出しに、わざと失敗などを起こす（{v}）\n--fault =設定 | 呼び出しを、わざと失敗させる（{v}）\n--kill-on-exit | strace が終わるとき、調べていたプロセスも終わらせる' });
 
   // ---------- シェルの機能 ----------
 
@@ -715,6 +726,14 @@
   add('clear', { cat: 'shell', noman: true, sum: '画面を消す', args: '', opts: '-x | さかのぼって見られる分は消さない' });
   // +%Y%m%d のような形で書くと、どう出るか。知らない記号があれば、例は出さない
   const SAMPLE = { Y: '2026', y: '26', m: '01', d: '31', e: '31', H: '09', I: '09', M: '05', S: '07', F: '2026-01-31', T: '09:05:07', R: '09:05', D: '01/31/26', j: '031', a: 'Sat', A: 'Saturday', b: 'Jan', B: 'January', p: 'AM', u: '6', w: '6', '%': '%' };
+  // -I や -R を付けたときの形の見本
+  /** @param {any} x */
+  const dateShape = (x) => {
+    const iso = { '': '2026-01-31', date: '2026-01-31', hours: '2026-01-31T09+09:00', minutes: '2026-01-31T09:05+09:00', seconds: '2026-01-31T09:05:07+09:00', ns: '2026-01-31T09:05:07,123456789+09:00' };
+    const pick = (/** @type {string} */ v) => iso[Object.keys(iso).find((k) => k && k.startsWith(v)) || ''];
+    const as = x.has('-I') ? pick(x.raw('-I') || 'date') : x.has('--rfc-3339') ? pick(x.raw('--rfc-3339') || 'date').replace('T', ' ').replace(',', '.') : x.has('-R') ? 'Sat, 31 Jan 2026 09:05:07 +0900' : '';
+    return as ? ` ${x.code(as)} のような形で` : '';
+  };
   const dateSample = (v) => {
     if (!/^\+/.test(v || '') || /[$`]/.test(v) || !/%/.test(v)) return '';
     let ok = true;
@@ -740,7 +759,7 @@
     --resolution | 時計の細かさを表示する
     `,
     shortOptional: ['-I'],
-    say: (x) => (x.has('-s') ? `マシンの日時を ${x.val('-s')} に変える` : x.args.length && /^\d/.test(x.rawArg(0) || '') ? `マシンの日時を ${x.arg(0)}（月日時分と年）に変える` : `${x.val('-d') ? `${x.val('-d')} の` : x.val('-r') ? `${x.val('-r')} を最後に更新した` : '今の'}日時を${x.args.length ? ` ${x.arg(0)} の形${dateSample(x.rawArg(0))}で` : ''}表示する`),
+    say: (x) => (x.has('-s') ? `マシンの日時を ${x.val('-s')} に変える` : x.args.length && /^\d/.test(x.rawArg(0) || '') ? `マシンの日時を ${x.arg(0)}（月日時分と年）に変える` : `${x.val('-d') ? `${x.val('-d')} の` : x.val('-r') ? `${x.val('-r')} を最後に更新した` : '今の'}日時を${x.args.length ? ` ${x.arg(0)} の形${dateSample(x.rawArg(0))}で` : dateShape(x)}表示する`),
   });
   add('cal', { cat: 'shell', noman: true, sum: 'カレンダーを表示する', given: ['{1} 年のカレンダーを表示する', '{2} 年 {1} 月のカレンダーを表示する', null], args: '月か年*', opts: '-3 | 前の月と次の月も表示する\n-y | 1 年分を表示する' });
   add('uname', { modes: '-a -r -m -s -n -o -v -p', cat: 'shell', sum: 'OS の名前や版などを表示する', args: '', opts: '* -a --all | カーネル、マシン、OS の名前や版をすべて表示する\n* -r --kernel-release | カーネルの版を表示する\n* -m --machine | CPU の種類を表示する\n-s --kernel-name | カーネルの名前を表示する\n-n --nodename | マシンの名前を表示する\n-o --operating-system | OS の名前を表示する\n-v --kernel-version | カーネルを作った日時などを表示する\n-p --processor | CPU の種類を表示する（分からないと unknown と出る）\n-i --hardware-platform | ハードウェアの種類を表示する（分からないことが多い）' });

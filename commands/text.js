@@ -263,7 +263,9 @@
       const cs = x.has('-i') ? '（大文字と小文字は区別しない）' : '';
       const w = x.has('-e', '-f', '-F', '-P', '-w', '-x') || x.rawArg(0) === undefined || x.texts[0].dynamic ? '' : x.rawArg(0);
       const easy = grepLines(w, x.has('-E') || x.name === 'egrep', x.code);
-      const line = easy ? `${easy}${x.has('-v') ? '以外' : ''}${cs}` : `${x.has('-v') ? cond.replace(/を含む$/, 'を含まない').replace(/合う$/, '合わない').replace(/と同じ$/, 'と同じではない') : cond}行${cs}`;
+      // 空のパターンは、どの行にも合う。grep -c '' は、行を数えるときの決まった書き方
+      const every = pat === x.code("''") || pat === x.code('""');
+      const line = every && !x.has('-v', '-x', '-w', '-f') ? 'すべての行' : easy ? `${easy}${x.has('-v') ? '以外' : ''}${cs}` : `${x.has('-v') ? cond.replace(/を含む$/, 'を含まない').replace(/合う$/, '合わない').replace(/と同じ$/, 'と同じではない') : cond}行${cs}`;
       if (x.has('-q')) return `${from}、${line}があるかだけを調べる（何も表示しない）`;
       if (x.has('-l')) return `${from}、${line}があるファイルを探して、そのファイルの名前を表示する`;
       if (x.has('-L')) return `${from}、${line}がないファイルを探して、そのファイルの名前を表示する`;
@@ -455,6 +457,10 @@
     say: (x) => {
       const from = `${x.input}受け取ったものの`;
       const not = x.has('-c') ? '以外の文字' : '';
+      // [:lower:] や a-z のような書き方は、よく使う形だけ、言葉でも書く
+      const NAMES = { '[:lower:]': '小文字', '[:upper:]': '大文字', 'a-z': '小文字', 'A-Z': '大文字', '[a-z]': '小文字', '[A-Z]': '大文字' };
+      const [a, b] = [NAMES[x.rawArg(0)], NAMES[x.rawArg(1)]];
+      if (a && b && a !== b && !not && !x.has('-d', '-s')) return `${from}${a}を${b}に変える（${x.arg(0)} を ${x.arg(1)} に置き換える）`;
       if (x.has('-d')) return `${from}うち、${x.arg(0) || '指定した文字'} ${not}を消す`.replace(' を', ' を');
       if (x.has('-s') && x.args.length < 2) return `${from}うち、続いている ${x.arg(0) || '同じ文字'} ${not}を 1 つにまとめる`;
       return `${from}${x.arg(0) || '指定した文字'} ${not}を ${x.arg(1) || '別の文字'} に置き換える（1 文字ずつ対応させる）${x.has('-s') ? '。続いたものは 1 つにまとめる' : ''}`;

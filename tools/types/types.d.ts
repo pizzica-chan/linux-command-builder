@@ -303,7 +303,7 @@ interface Window {
     lines(map: Map<string, string>): string;
   };
   CronApp: { start(): void; open(text: string): void; shown(): void };
-  CommandExplain: { looksCron(src: string): boolean; explain(src: string, options?: ExplainOptions): Explained; tidy(s: string): string };
+  CommandExplain: { looksCron(src: string): boolean; fieldName(info: CommandInfo, node: ShellSimple, word: ShellWord, role: string): string; explain(src: string, options?: ExplainOptions): Explained; tidy(s: string): string };
   CommandComplete: { complete(src: string, at: number, opts?: { aliases?: Map<string, string> }): { start: number; prefix: string; items: { text: string; show: string; desc: string; tail: string }[]; common: string; note: string } };
   CommandKinds: {
     kindAt(now: Explained, at: number): Kind | null;

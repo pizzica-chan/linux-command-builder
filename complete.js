@@ -114,15 +114,11 @@
     pods: 'コンテナをまとめた単位', deployments: 'Pod を決めた数だけ動かす設定', services: 'Pod への入り口', nodes: 'Pod を動かすマシン', namespaces: '名前を分ける区切り', configmaps: '設定の値', secrets: '隠しておく値', ingress: '外からの HTTP の入り口',
     jobs: '1 回だけ動かすもの', cronjobs: '決まった時刻に動かすもの', statefulsets: 'データを持つ Pod をまとめて動かす設定', daemonsets: 'すべてのマシンで 1 つずつ動かす設定', replicasets: 'Pod の数を保つもの', persistentvolumeclaims: 'データの置き場の要求', events: '最近起きたこと', all: '主な種類をまとめて',
   };
-  const IP = { show: '表示する', add: '加える', del: '消す', flush: 'まとめて消す' };
   /** @type {Record<string, Record<string, string>>} */
   const COMMON = {
     'ps -o': root.CommandDict.PS_COLUMNS,
     'curl -X': METHODS,
     'kubectl get': KINDS, 'kubectl describe': KINDS, 'kubectl delete': KINDS,
-    'ip address': IP, 'ip neighbour': IP,
-    'ip route': { ...IP, get: '相手までに使う経路を調べる', replace: '置き換える' },
-    'ip link': { show: '表示する', set: '設定を変える', add: '加える', delete: '消す' },
   };
   // コマンドの名前を引数に書くもの
   const NAMES = /^(?:man|which|type|whatis|whereis|command|info|tldr|hash|builtin)$/;

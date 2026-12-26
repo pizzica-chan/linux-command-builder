@@ -8,7 +8,8 @@
  *   呼び名      あれば、次の引数をそれで呼ぶ（次の引数は、言葉としては調べない）。2 つ目からは「 / 」で並べる。最後を * で終えると、残りのすべてに使う
  * 「種類/名前」と「種類,種類」のように 1 つにつないだ引数は、分けて調べる
  *
- * addOps(`…`) の 1 行は「コマンド: 操作の名前 …」。Tab キーの候補に出す。2 語の操作は + でつなぐ
+ * addOps(`…`) の 1 行は「コマンド: 操作の名前 …」。Tab キーの候補に出す。2 語の操作は + でつなぐ。
+ *   コマンドの後ろの ~ は、操作を短く書けるもの（ip a d）。同じ書き出しの操作は、本物が選ぶ順に並べる
  */
 (function (root) {
   'use strict';
@@ -72,12 +73,44 @@
     /^[\\d.]+\\/\\d+$|^[\\da-f:]+\\/\\d+$/ | IP アドレスと、ネットワークの長さ
     /^[\\d.]+$|^[\\da-f]*:[\\da-f:]+$/ | IP アドレス
   `;
-  addWords('ip address, ip link, ip neighbour', IP);
+  addWords('ip address', `${IP}
+    show,list | IP アドレスを表示する
+    add | IP アドレスを加える
+    change | IP アドレスの設定を変える
+    replace | IP アドレスの設定を置き換える。なければ加える
+    del,delete | IP アドレスを外す
+    flush | 条件に合う IP アドレスを、まとめて外す
+    save | IP アドレスの設定を、あとで restore で戻せる形で出力する
+    restore | save で出力した IP アドレスの設定に戻す
+  `);
+  addWords('ip link', `${IP}
+    show,list | ネットワークインターフェースの状態を表示する
+    set,change | ネットワークインターフェースの設定を変える
+    add | 仮のネットワークインターフェースを作る
+    replace | ネットワークインターフェースの設定を置き換える。なければ作る
+    del,delete | 仮のネットワークインターフェースを消す
+    property | ネットワークインターフェースの別名を、加えたり外したりする
+  `);
+  addWords('ip neighbour', `${IP}
+    show,list | 近くのマシンの IP アドレスと MAC アドレスの対応を表示する
+    add | 対応を加える | 相手の IP アドレス
+    change | 対応を変える | 相手の IP アドレス
+    replace | 対応を置き換える。なければ加える | 相手の IP アドレス
+    del,delete | 対応を消す | 相手の IP アドレス
+    get | 1 台の対応を調べる | 相手の IP アドレス
+    flush | 条件に合う対応を、まとめて消す
+  `);
   addWords('ip route', `${IP}
     show,list | 経路の一覧を表示する
     add | 経路を加える
     del,delete | 経路を消す
     replace | 経路を加える。もうあれば、置き換える
+    change | 今ある経路の設定を変える
+    append | 同じ宛先の経路があっても、その後ろに加える
+    prepend | 同じ宛先の経路があっても、その前に加える
+    test | 経路を加えられるかを、加えずに調べる
+    save | 経路の一覧を、あとで restore で戻せる形で出力する
+    restore | save で出力した経路の一覧に戻す
     flush | 条件に合う経路を、まとめて消す
     get | 相手に送るときに使われる経路を調べる | 調べる相手の IP アドレス
   `);
@@ -85,12 +118,18 @@
     show,list | 経路を選ぶルールの一覧を表示する
     add | 経路を選ぶルールを加える
     del,delete | 経路を選ぶルールを消す
+    flush | 条件に合うルールを、まとめて消す
+    save | 経路を選ぶルールを、あとで restore で戻せる形で出力する
+    restore | save で出力したルールに戻す
   `);
   addWords('ip netns', `
     exec | 名前空間の中で、後ろに書いたコマンドを動かす | 名前空間の名前
     add | 名前空間を作る | 作る名前空間の名前
     del,delete | 名前空間を消す | 消す名前空間の名前
-    list | 名前空間の一覧を表示する
+    list,show | 名前空間の一覧を表示する
+    set | 名前空間に番号を付ける | 名前空間の名前 / 番号
+    monitor | 名前空間が作られたり消されたりするのを、表示し続ける
+    attach | プロセスがいる名前空間に、名前を付ける | 付ける名前 / プロセスの番号
     pids | 名前空間の中で動いているプロセスの番号を表示する | 名前空間の名前
     identify | プロセスがいる名前空間を表示する | プロセスの番号
   `);
@@ -700,8 +739,13 @@
     parted: print mklabel mkpart rm resizepart name set unit align-check
     dnf history: list info undo redo rollback
     yum history: list info undo redo rollback
-    ip rule: show add del
-    ip netns: list add delete exec pids identify
+    chronyc: tracking sources sourcestats activity clients serverstats ntpdata makestep online offline burst waitsync
+    ip address~: add change replace delete show list flush save restore
+    ip link~: add set change replace delete show list property
+    ip route~: list show add change replace prepend append test delete get flush save restore
+    ip neighbour~: add change replace delete get show list flush
+    ip rule~: list show save restore add delete flush
+    ip netns~: list show add set identify pids delete exec monitor attach
     route: add del
     hostnamectl: status set-hostname set-chassis set-deployment set-location
     ufw: status allow deny reject limit delete insert enable disable reload reset default

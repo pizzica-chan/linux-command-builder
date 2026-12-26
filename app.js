@@ -482,10 +482,12 @@
     for (const { role, r } of shown) {
       const list = inRole(r);
       const inputs = [];
+      // 「引数」のような役割の名前では分からないとき、書いてあるものの呼び名を、1 つずつ見出しにする
+      const names = list.map((o) => window.CommandExplain.fieldName(info, cmd.node, o.word, role.name));
       const count = Math.max(1, list.length + (extra.has(`arg ${r}`) && list.length ? 1 : 0));
       for (let k = 0; k < count; k++) {
         const key = `arg ${r} ${k}`;
-        const label = `${role.name}${count > 1 ? ` ${k + 1}` : ''}`;
+        const label = names[k] || `${role.name}${count > 1 ? ` ${k + 1}` : ''}`;
         const lock = empty >= 0 && !list[k];
         const hint = `${role.optional ? '省略できます　' : ''}${role.kind === 'pattern' ? (/grep$/.test(info.name) ? '例: error' : '') : HINTS[role.kind] || ''}`;
         const input = valueInput({
@@ -506,10 +508,12 @@
         if (role.many && list.length > 1 && list[k]) {
           row.append(h('button', { type: 'button', class: 'icon-button', text: '✕', 'aria-label': `${label} を消す`, onclick: () => commit(B.removeOperand(inputEl.value, current, inRole(r)[k])) }));
         }
+        if (names[k]) inputs.push(h('span', { class: 'field-name', text: names[k] }));
+        else if (names.some(Boolean)) inputs.push(h('span', { class: 'field-name', text: label }));
         inputs.push(row);
       }
       rows.push(h('div', { class: 'field' },
-        h('span', { class: 'field-name', text: role.name }), inputs,
+        names.some(Boolean) ? null : h('span', { class: 'field-name', text: role.name }), inputs,
         role.many && list.length && !extra.has(`arg ${r}`) ? h('div', {}, h('button', { type: 'button', class: 'link-button', text: `＋ ${role.name}を加える`, 'data-key': `more ${r}`, onclick: () => { extra.add(`arg ${r}`); renderBuild(); focusKey(`arg ${r} ${list.length}`); } })) : null));
       if (!list.length && !role.optional) empty = r;
     }

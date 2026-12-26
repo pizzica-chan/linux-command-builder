@@ -165,8 +165,9 @@
     return calls.length && calls.every((n) => MONGO_READ.has(n) || n === 'aggregate') ? READ : maybe('実行する中身で決まる。find などで探すだけなら見るだけ、insert や delete などがあれば変わる');
   }
 
-  const SHOW = /^(?:s|sh|sho|show|l|li|lis|list|ls|g|ge|get)$/; // ip では短く書いてもよい
-  const ipSub = (x) => (x.args[0] === undefined || SHOW.test(x.args[0]) ? READ : change('ネットワークの設定を変える'));
+  // ip では操作を短く書ける。ip link s eth0 up の s は show ではなく set
+  const ipOp = (x, sub) => root.CommandDict.opName(root.CommandDict.get('ip').subMap.get(sub), x.args[0]);
+  const ipSub = (sub) => (x) => (x.args[0] === undefined || /^(?:show|list|get|save|test|identify|pids|monitor)$/.test(ipOp(x, sub)) ? READ : change('ネットワークの設定を変える'));
 
   const RULES = {
     ...all(READ, `ls, ll, la, factor, getopt, file, stat, du, df, basename, dirname, realpath, readlink, locate, which, whereis, zcat, cat, tac, nl, more, head, tail, wc,
@@ -703,8 +704,8 @@ return sedEffect(code);
     'ssh-keygen': (x) => (x.has('-l', '-F', '-y') ? READ : change(x.has('-R') ? 'known_hosts から消す' : x.has('-p') ? '鍵のパスフレーズを変える' : '鍵のファイルを作る')),
     'ssh-add': (x) => (x.has('-l', '-L') ? READ : change('認証エージェントの登録を変える')),
     rsync: (x) => (x.has('-n') ? READ : change('コピー先のファイルを作るか、置き換える', x.has('--delete', '--delete-after', '--delete-excluded') && 'コピー元にないファイルをコピー先から消す', x.has('--remove-source-files') && '元のファイルを消す')),
-    'ip address': ipSub, 'ip link': ipSub, 'ip route': ipSub, 'ip neighbour': ipSub, 'ip rule': ipSub,
-    'ip netns': (x) => (x.args[0] === 'exec' ? (x.nested ? PASS : maybe('中で動かすコマンドがすることで決まる')) : /^(?:list|ls|identify|pids|monitor)$/.test(x.args[0] || 'list') ? READ : change('ネットワークの設定を変える')),
+    'ip address': ipSub('address'), 'ip link': ipSub('link'), 'ip route': ipSub('route'), 'ip neighbour': ipSub('neighbour'), 'ip rule': ipSub('rule'),
+    'ip netns': (x) => (ipOp(x, 'netns') === 'exec' ? (x.nested ? PASS : maybe('中で動かすコマンドがすることで決まる')) : ipSub('netns')(x)),
     ss: (x) => (x.has('-K') ? change('合った接続を切る') : READ),
     ifconfig: (x) => (x.args.length > 1 ? change('ネットワークの設定を変える') : READ),
     nc: (x) => (x.has('-z') ? READ : maybe('やり取りする中身で決まる')),
@@ -1036,9 +1037,14 @@ return sedEffect(code);
     if (!spec) return maybe(/^(?:[.~]{0,2}|\$\w+)\//.test(info.nameWord.text) ? `${C(info.nameWord.text)} の中身で決まる。スクリプトなら、「スクリプト」のタブに中身を貼ると、することが分かる` : `${C(info.nameWord.text)} はこのツールの辞書にないので、判定できない。${C(`${info.nameWord.text} --help`)} や ${C(`man ${info.nameWord.text}`)} で確かめる必要がある`);
     const aws = awsVerb(info);
     if (aws) return aws;
+    if (info.unknownSub && info.unknownSub.text === 'help') return READ;
     if (info.unknownSub) return maybe(`${C(info.unknownSub.text)} はこのツールの辞書にないので、判定できない。${C(`${info.nameWord.text} --help`)} などで確かめる必要がある`);
     // 使い方や版を表示するだけのとき
     if (info.items.some((i) => i.type === 'unknown' && /^--(?:help|version)$/.test(i.name))) return READ;
+    // 辞書にない操作は、変わるとも、変わらないとも言い切れない
+    const strange = root.CommandDict.strangeOp(info);
+    if (strange && /^(?:help|version)$/.test(strange.text)) return READ;
+    if (strange) return maybe(`${C(strange.text)} はこのツールの辞書にないので、判定できない。${C(`${info.nameWord.text} --help`)} などで確かめる必要がある`);
     // zsh だけでオプションの違うコマンドは、そちらの決め方を使う
     const own = spec.does && root.CommandDict.ZSH.get(spec.name) === spec;
     const rule = own ? fromDoes(spec) : RULES[specPath(spec)];
@@ -1047,8 +1053,6 @@ return sedEffect(code);
     const act = root.CommandDict.actOf(spec, words) || root.CommandDict.actOf(spec, words, true);
     let r = act ? fromDoes(act) : typeof rule === 'function' ? rule(helper(cmd)) : rule;
     if (r === undefined) r = maybe('このコマンドは、まだ判定できない');
-    // 辞書にない操作は、変わるとは言い切れない。操作の一覧（words.js）のあるコマンドだけで調べる
-    if (r && r.level === 'change' && !act && /^[\w.-]+$/.test(words[0] || '') && spec.ops && info.operands[0].word.value === words[0] && !info.operands[0].word.dynamic && !spec.ops.some((/** @type {string} */ o) => o.startsWith(words[0])) && !spec.acts.some((/** @type {any} */ a) => a.words[0] === words[0])) return maybe(`${C(words[0])} はこのツールの辞書にないので、判定できない。${C(`${info.nameWord.text} --help`)} などで確かめる必要がある`);
     if (r && r.level === 'change' && !r.what.length) r = change(whatOf(cmd, spec));
     else if (r && r.level === 'change' && r.what.length === 1 && !r.what[0].includes('\u0001')) {
       // 「ファイアウォールの設定を変える」のような大まかな文より、要約のほうが、何をどう変えるかが分かる

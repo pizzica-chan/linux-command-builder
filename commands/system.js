@@ -212,7 +212,7 @@
       const raw = x.args.map((_, k) => x.rawArg(k));
       const groups = x.args.filter((_, k) => /^-\d+$/.test(raw[k]) && raw[k] !== '-1').map((a) => a.replace('-', ''));
       const ones = x.args.filter((_, k) => !/^-\d+$/.test(raw[k]));
-      const to = raw.includes('-1') ? '自分がシグナルを送れるすべてのプロセス' : [ones.length || !groups.length ? (ones.length === 1 && /\u0002 の出力$/.test(ones[0]) ? `${ones[0]}にある番号のプロセス` : `プロセス ${x.join(ones)}`) : '', groups.length ? `グループ ${x.join(groups)} のすべてのプロセス` : ''].filter(Boolean).join(' と、');
+      const to = raw.includes('-1') ? '自分がシグナルを送れるすべてのプロセス' : [ones.length || !groups.length ? (ones.length === 1 && /\u0002 の出力$/.test(ones[0]) ? `${ones[0]}にある番号のプロセス` : `${ones.every((a) => /^\u0001%/.test(a)) ? 'ジョブ' : 'プロセス'} ${x.join(ones)}`) : '', groups.length ? `グループ ${x.join(groups)} のすべてのプロセス` : ''].filter(Boolean).join(' と、');
       return x.has('-l', '-L') ? 'シグナルの名前を表示する' : x.raw('-n') && x.raw('-n') !== '0' ? `${to} に、${x.signalText(x.raw('-n'))}を送る` : x.raw('-n') === '0' || /何も送らず/.test(x.signal || '') ? `${to} が動いているかを確かめる（シグナルは送らない）` : `${to} に、${x.signal || '終了を求めるシグナル（TERM）'}を送る`;
     },
   });

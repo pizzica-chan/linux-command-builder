@@ -391,8 +391,8 @@
     snapshot-revert | 仮想マシン {2:名前} を、保存した状態 {3:名前} に戻す | change
     snapshot-delete | 仮想マシン {2:名前} の、保存した状態 {3:名前} を消す | change
     snapshot-info | 仮想マシン {2:名前} の、保存した状態の情報を表示する | read
-    setmem | 仮想マシン {2:名前} のメモリを {3:大きさ} にする | change
-    setmaxmem | 仮想マシン {2:名前} のメモリの上限を {3:大きさ} にする | change
+    setmem | 仮想マシン {2:名前} のメモリを {3:大きさ} にする（単位を書かなければ KiB） | change
+    setmaxmem | 仮想マシン {2:名前} のメモリの上限を {3:大きさ} にする（単位を書かなければ KiB） | change
     setvcpus | 仮想マシン {2:名前} の CPU の数を {3:数} にする | change
     vcpuinfo | 仮想マシン {2:名前} の CPU の情報を表示する | read
     vncdisplay | 仮想マシン {2:名前} の画面に、VNC でつなぐための番号を表示する | read

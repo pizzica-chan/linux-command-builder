@@ -490,7 +490,7 @@
   add('ssh-add', { modes: '-D -d -l -L', say: (x) => (x.rawArg(0) === '-' ? `${x.input}受け取った秘密鍵を、認証エージェント（鍵を覚えておくもの）に登録する` : null), cat: 'net', sum: '秘密鍵を、認証エージェント（鍵を覚えておくもの）に登録する', given: ['秘密鍵 {*} を、認証エージェント（鍵を覚えておくもの）に登録する'], args: '鍵:path*', opts: '* -l | 登録してある鍵の指紋を表示する\n* -d | 登録から外す\n* -D | すべての鍵を登録から外す\n-L | 登録してある公開鍵を表示する\n-t =時間 | {v} たったら登録から外す' });
 
   add('rsync', {
-    also: '--exclude -u --bwlimit',
+    also: '--exclude -u --bwlimit --link-dest --ignore-existing --existing -c --remove-source-files --files-from',
     cat: 'net',
     sum: '違う所だけを送って、ディレクトリやファイルを同じ内容にする',
     args: 'コピー元:remote+ コピー先:remote',
@@ -673,6 +673,8 @@
   add('traceroute', { say: (x) => (x.args.length ? `${x.arg(0)} までに通る機器を${x.has('-T') ? `、TCP の${x.has('-p') ? `ポート ${x.val('-p')} に送って` : 'データを送って'}` : x.has('-I') ? '、ICMP のデータを送って' : ''}順に表示する${x.has('-n') ? '（名前に変えず、アドレスのまま）' : ''}` : null), cat: 'net', sum: '相手のマシンまでに通る機器を順に表示する', args: '相手:host パケットの大きさ（バイト）?', man: 'traceroute.db traceroute', opts: '* -n | アドレスを名前に変えない（速くなる）\n* -m =数:num | {v} 台先まで調べる\n-I --icmp | ICMP を使う\n-T --tcp | TCP を使う\n-p =ポート:num | ポート {v} を使う\n-w =秒数 | 返事を {v} 秒まで待つ\n-q =回数:num | 1 台ごとに {v} 回送る' });
   add('tracepath', { cat: 'net', sum: '相手のマシンまでに通る機器を順に表示する（管理者でなくても使える）', args: '相手:host', opts: '* -n | アドレスを名前に変えない\n-m =数:num | {v} 台先まで調べる\n-b | 名前とアドレスの両方を表示する' });
 
+  // ip の操作。短く書いたものは、辞書の opName で元の名前にしてから探す
+  const VERBS = { show: '表示する', list: '表示する', add: '加える', delete: '消す', flush: 'すべて消す', change: '変える', replace: '置き換える。なければ加える', save: '、あとで restore で戻せる形で出力する', restore: '、save で出力した内容に戻す' };
   add('ip', {
     cat: 'net',
     sum: 'ネットワークの設定を表示する。または、変える',
@@ -696,21 +698,21 @@
       -a -all | すべての名前空間に対して行う
     `,
     subs: {
-      'address addr a ad': { sum: 'IP アドレス', restWords: true, args: '操作? その他*', verbs: { show: '表示する', list: '表示する', add: '加える', del: '消す', delete: '消す', flush: 'すべて消す', replace: '置き換える' } },
-      'link l li': { sum: 'ネットワークインターフェース（eth0 など、通信の出入り口）', restWords: true, args: '操作? その他*', verbs: { show: '表示する', list: '表示する', set: '設定を変える', add: '加える', delete: '消す', del: '消す' } },
-      'route r ro': { sum: '経路（どこへ送るか）', restWords: true, args: '操作? その他*', verbs: { show: '表示する', list: '表示する', add: '加える', del: '消す', delete: '消す', get: '調べる', flush: 'すべて消す', replace: '置き換える' } },
-      'neighbour neighbor neigh n': { sum: '近くのマシンの IP アドレスと MAC アドレスの対応', restWords: true, args: '操作? その他*', verbs: { show: '表示する', list: '表示する', flush: 'すべて消す', add: '加える', del: '消す', delete: '消す' } },
-      'rule ru': { sum: '経路を選ぶルール', restWords: true, args: '操作? その他*', verbs: { show: '表示する', list: '表示する', add: '加える', del: '消す', delete: '消す' } },
-      netns: { sum: 'ネットワークの名前空間', restWords: true, nest: (x) => (x.args[0] === 'exec' ? 2 : undefined), args: '操作? その他*', verbs: { list: '表示する', add: '作る', delete: '消す', del: '消す', exec: '中でコマンドを実行する' } },
+      'address addr a ad': { sum: 'IP アドレス', restWords: true, args: '操作? その他*', verbs: { ...VERBS } },
+      'link l li': { sum: 'ネットワークインターフェース（eth0 など、通信の出入り口）', restWords: true, args: '操作? その他*', verbs: { ...VERBS, set: '変える', change: '変える', add: '作る', replace: '置き換える。なければ作る' } },
+      'route r ro': { sum: '経路（どこへ送るか）', restWords: true, args: '操作? その他*', verbs: { ...VERBS, get: '調べる', append: '後ろに加える', prepend: '前に加える', test: '、加えられるか調べる' } },
+      'neighbour neighbor neigh n': { sum: '近くのマシンの IP アドレスと MAC アドレスの対応', restWords: true, args: '操作? その他*', verbs: { ...VERBS, get: '調べる' } },
+      'rule ru': { sum: '経路を選ぶルール', restWords: true, args: '操作? その他*', verbs: { ...VERBS } },
+      netns: { sum: 'ネットワークの名前空間', restWords: true, nest: (x) => (/^e(?:x(?:ec?)?)?$/.test(x.args[0] || '') ? 2 : undefined), args: '操作? その他*', verbs: { list: '表示する', show: '表示する', add: '作る', delete: '消す', exec: '中でコマンドを実行する' } },
       monitor: { sum: 'ネットワークの設定の変化', restWords: true, args: 'その他*', verbs: {}, base: '表示し続ける' },
     },
     say: (x) => {
       if (!x.sub) return null;
       if (x.nested) return `ネットワークの名前空間 ${x.arg(1)} の中で、次のコマンドを実行する`;
-      const v = x.sub.verbs[x.rawArg(0)];
-      const rest = x.args.slice(v ? 1 : 0);
       // よく使う形は、インターフェースやアドレスを文に入れる
-      const op = x.rawArg(0);
+      const op = root.CommandDict.opName(x.sub, x.rawArg(0));
+      const v = x.sub.verbs[op];
+      const rest = x.args.slice(v || x.sub.shortOps && op ? 1 : 0);
       const raw = x.texts.slice(1).map((w) => w.value);
       const after = (/** @type {string} */ k) => { const i = raw.indexOf(k); return i >= 0 && rest[i + 1] ? rest[i + 1] : ''; };
       const dev = after('dev');
@@ -745,10 +747,15 @@
         if (known && /^del/.test(op)) return `${to} への経路${how ? `（${how}もの）` : ''}を消す`;
         if (known && how) return `${to} への通信は、${how}ようにする`.replace('通すように', '通るように');
       }
+      if (x.sub.name === 'netns' && op === 'pids' && raw.length === 1) return `ネットワークの名前空間 ${rest[0]} で動いているプロセスの番号を表示する`;
+      if (x.sub.name === 'netns' && op === 'identify') return `${raw.length ? `プロセス ${rest[0]}` : 'このシェル'} が入っている、ネットワークの名前空間の名前を表示する`;
+      if (x.sub.name === 'netns' && op === 'monitor') return 'ネットワークの名前空間が作られたり消されたりするのを、表示し続ける（Ctrl+C で終わる）';
+      if (x.sub.name === 'netns' && op === 'set' && raw.length === 2) return `ネットワークの名前空間 ${rest[0]} に、番号 ${rest[1]} を付ける`;
+      if (x.sub.name === 'netns' && op === 'attach' && raw.length === 2) return `プロセス ${rest[1]} が入っているネットワークの名前空間に、${rest[0]} という名前を付ける`;
       if (x.sub.name === 'route' && op === 'get' && raw.length === 1) return `${rest[0]} に送るときに使われる経路を調べる`;
       if (x.sub.name === 'netns' && /^(?:add|del|delete)$/.test(op) && raw.length === 1) return `ネットワークの名前空間 ${rest[0]} を${v}`;
       if (x.sub.name === 'route' && /^(?:show|list|)$/.test(op || '') && raw.length === 2 && raw[0] === 'table') return raw[1] === 'all' ? 'すべての表の経路（どこへ送るか）を表示する' : `表 ${rest[1]} の経路（どこへ送るか）を表示する`;
-      const what = x.sub.name === 'route' && x.rawArg(0) === 'get' ? '相手に送るときに使われる経路' : x.sub.sum;
+      const what = x.sub.name === 'route' && op === 'get' ? '相手に送るときに使われる経路' : x.sub.sum;
       return `${what}を${v || x.sub.base || '表示する'}${rest.length ? `（${rest.join(' ')}）` : ''}`;
     },
   });
@@ -956,7 +963,7 @@
     return `${dest ? `${dest}への通信の経路を` : '通信の経路を'}${act}${gw ? `（${gw}）` : ''}`;
   };
   add('route', { cat: 'net', sum: '通信の経路の一覧を表示する。または、変える（古いコマンド。今は ip route を使う）', args: '操作? 設定*', opts: '* -n --numeric | 名前に直さず、数字のアドレスで表示する\n-e --extend | netstat と同じ形で表示する\n-v --verbose | 途中でしていることも表示する\n-V --version | 版を表示する', say: (x) => (x.args.length ? ROUTE(x) : `通信の経路の一覧を表示する${x.has('-n') ? '（数字のアドレスで）' : ''}`) });
-  add('hostname', { cat: 'net', sum: 'このマシンの名前を表示する。または、変える', args: '新しい名前?', opts: '* -I --all-ip-addresses | このマシンの IP アドレスをすべて表示する\n* -f --fqdn --long | ドメインまで含めた名前を表示する\n-s --short | 最初の . までの短い名前を表示する\n-d --domain | ドメインの名前を表示する\n-i --ip-address | ホスト名に当たる IP アドレスを表示する', say: (x) => (x.arg(0) ? `このマシンの名前を ${x.arg(0)} に変える` : x.has('-I') ? 'このマシンの IP アドレスをすべて表示する' : 'このマシンの名前を表示する') });
+  add('hostname', { cat: 'net', sum: 'このマシンの名前を表示する。または、変える', args: '新しい名前?', opts: '* -I --all-ip-addresses | このマシンの IP アドレスをすべて表示する\n* -f --fqdn --long | ドメインまで含めた名前を表示する\n-s --short | 最初の . までの短い名前を表示する\n-d --domain | ドメインの名前を表示する\n-i --ip-address | ホスト名に当たる IP アドレスを表示する', say: (x) => (x.arg(0) ? `このマシンの名前を ${x.arg(0)} に変える` : x.has('-I') ? 'このマシンの IP アドレスをすべて表示する' : x.has('-i') ? 'このマシンの名前に当たる IP アドレスを表示する' : x.has('-d') ? 'このマシンのドメインの名前を表示する' : `このマシンの名前を${x.has('-f') ? '、ドメインまで含めて' : x.has('-s') ? '、最初の . までの短い形で' : ''}表示する`) });
   add('hostnamectl', { say: (x) => (x.rawArg(0) === 'set-hostname' || x.rawArg(0) === 'hostname' ? (x.args.length > 1 ? `このマシンの名前を ${x.arg(1)} に変える` : 'このマシンの名前を表示する') : !x.args.length || x.rawArg(0) === 'status' ? 'このマシンの名前や OS などの情報を表示する' : null), cat: 'net', sum: 'このマシンの名前などを表示する。または、変える', args: '操作? 名前?', opts: '--static | 固定の名前に対して行う\n--pretty | 表示用の名前（空白や記号も使える）に対して行う\n--transient | 一時的な名前に対して行う' });
   // ufw allow のあとに書いた条件を、「…からの、ポート 22（TCP）への通信」のようにする
   const UFW_DO = /** @type {Record<string, string>} */ ({ allow: '通す', deny: '止める', reject: '断る', limit: '回数を限って通す' });
@@ -1087,9 +1094,10 @@
     if (x.has('-N')) return `${table}ルールをまとめるチェーン ${x.val('-N')} を作る`;
     if (x.has('-X')) return x.args.length || x.val('-X') ? `${table}空のチェーン ${x.val('-X') || x.arg(0)} を消す` : `${table}自分で作った空のチェーンを、すべて消す`;
     if (table) {
-      const nat = { MASQUERADE: '送り元を、このマシンのアドレスに書き換える', SNAT: `送り元を ${x.val('--to-source') || '指定したもの'} に書き換える`, DNAT: `送り先を ${x.val('--to-destination') || '指定したもの'} に書き換える`, REDIRECT: `このマシンの${x.has('--to-ports') ? `ポート ${x.val('--to-ports')}` : '別のポート'} に送る` }[x.raw('-j')];
+      const nat = { MASQUERADE: 'の送り元を、このマシンのアドレスに書き換える', SNAT: `の送り元を ${x.val('--to-source') || '指定したもの'} に書き換える`, DNAT: `の送り先を ${x.val('--to-destination') || '指定したもの'} に書き換える`, REDIRECT: `を、このマシンの${x.has('--to-ports') ? `ポート ${x.val('--to-ports')}` : '別のポート'} に送る` }[x.raw('-j')];
       const how = ['-A', '-I'].find((k) => x.has(k));
-      return nat && how ? `${x.has('-o') ? `${x.val('-o')} から出る通信の` : x.has('-i') ? `${x.val('-i')} から入る通信の` : '通信の'}${nat}（ルールを、nat の表の ${x.val(how)} の${how === '-A' ? '最後に加える' : '最初に入れる'}）` : null;
+      const line = [x.has('-s') && `送り元が ${x.val('-s')} `, x.has('-d') && `送り先が ${x.val('-d')} `, x.has('--dport') && `${{ tcp: 'TCP の', udp: 'UDP の' }[x.raw('-p')] || ''}送り先のポートが ${x.val('--dport')} `].filter(Boolean).join('、');
+      return nat && how ? `${x.has('-o') ? `${x.val('-o')} から出る通信` : x.has('-i') ? `${x.val('-i')} から入る通信` : '通信'}${line ? `（${line}のもの）` : ''}${nat}（ルールを、nat の表の ${x.val(how)} の${how === '-A' ? '最後に加える' : '最初に入れる'}）` : null;
     }
     if (x.has('-P')) { const act = ACT[x.rawArg(0)]; const ch = CH[x.raw('-P')]; return act && ch ? `${ch}のうち、どのルールにも合わないものを${act}` : null; }
     const op = ['-A', '-I', '-D'].find((k) => x.has(k));

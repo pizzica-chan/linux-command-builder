@@ -1,0 +1,450 @@
+/*
+ * 操作の名前ごとの文と判定のうち、使われることの少ないもの。書き方は commands/acts.js の先頭。
+ * よく使う操作は acts.js と、辞書の say にある
+ */
+(function (root) {
+  'use strict';
+  const { addActs, addTail } = root.CommandDict;
+
+  // ---------- ファイルとパッケージ ----------
+
+  addActs('7z', `
+    b | 圧縮と展開の速さを測る | read
+    h | ファイル {2*:ファイル} の中身から、確かめるための値（ハッシュ）を計算して表示する | read
+    i | 扱える形式の一覧を表示する | read
+    rn | アーカイブ {2:アーカイブ} の中の {3:今の名前} の名前を、{4:新しい名前} に変える | change
+  `);
+  addActs('unrar', `
+    lta | {2:RARのファイル} の中身を、種類や作った日時なども付けて、詳しく表示する | read
+    vta | {2:RARのファイル} の中身を、分けたファイルの続きも合わせて、すべての情報を付けて表示する | read
+  `);
+  addActs('dnf history, yum history', `
+    userinstalled | 自分で指定して入れたパッケージの一覧を表示する | read
+    store | {2:番号} 番の操作の内容を、transaction.json に書き出す | change
+    store | 最後の操作の内容を、transaction.json に書き出す | change
+    replay | {2:ファイル} に書き出した操作を、もう一度行う | change
+  `);
+  addActs('dnf group, yum group', `
+    mark install | パッケージの集まり {3*:名前} に、入れてある印を付ける（パッケージは入れない） | change
+    mark remove | パッケージの集まり {3*:名前} から、入れてある印を外す（パッケージは消さない） | change
+  `);
+  addActs('dnf module, yum module', `
+    repoquery | モジュール {2*:名前} に入っているパッケージの一覧を表示する | read
+  `);
+  addActs('npm config', `
+    fix | npm の設定ファイルの、おかしい所を直す | change
+    ls | npm の設定の一覧を表示する | read
+  `);
+  addActs('npm cache', `
+    npx list,npx ls | npx のキャッシュの一覧を表示する | read
+    npx rm | npx のキャッシュを消す | change
+  `);
+  addActs('gem', `
+    cert | gem に署名するための証明書を扱う | maybe:何をするかは、後ろに書くオプションで決まる
+    check | 入っているパッケージのファイルが、壊れていないかを調べる | read
+    generate_index | パッケージの置き場所の一覧を作る | change
+    lock | {2*:名前} と同じ版をそろえるための、必要なパッケージの一覧を表示する | read
+    open | パッケージ {2:名前} のソースを、エディターで開く | maybe:エディターで保存すると、中身が変わる
+    owner | パッケージ {2:名前} を公開できる人の一覧を表示する。--add か --remove を付けると、人を加えたり外したりする | maybe:--add か --remove を付けると、公開できる人が変わる
+    query | 入っているパッケージを探す（今は gem list か gem search を使う） | read
+    rdoc | パッケージ {2*:名前} の説明書を作る | change
+    signin | パッケージの公開先（RubyGems.org など）にログインする | change
+    signout | パッケージの公開先からログアウトする | change
+    stale | 入っているパッケージを、最後に使った日時と一緒に一覧で表示する | read
+    exec | パッケージ {2:名前} に入っているコマンドを、必要なら取ってきて動かす | maybe:中で動かすコマンドがすることで決まる
+  `);
+  addActs('bundle', `
+    cache,package | 必要なパッケージのファイルを、vendor/cache に集める | change
+    binstubs | パッケージ {2*:名前} のコマンドを、bin ディレクトリから動かせるようにする | change
+    console | パッケージを読み込んだ状態で、Ruby を対話しながら使う | maybe:このあとに打つ命令で決まる
+  `);
+  addActs('composer', `
+    about | Composer の短い紹介を表示する | read
+    archive | パッケージ {2:名前} を、1 つのアーカイブにまとめる | change
+    archive | 今のプロジェクトを、1 つのアーカイブにまとめる | change
+    browse,home | パッケージ {2*:名前} のページを、ブラウザで開く | read
+    bump | composer.json に書いた版の下限を、今入っている版に上げる | change
+    fund | 使っているパッケージの、寄付を受け付けている先を表示する | read
+    list | Composer の操作の一覧を表示する | read
+    reinstall | パッケージ {2*:名前} を、入れ直す | change
+    status | 入っているパッケージに、手元で変えた所があるかを調べる | read
+    suggests | 使っているパッケージが、一緒に使うとよいと勧めているパッケージの一覧を表示する | read
+    i | composer.lock のとおりに、パッケージを入れる | change
+    u,upgrade | パッケージ {2*:名前} を新しくして、composer.lock も書き換える | change
+    u,upgrade | パッケージを新しくして、composer.lock も書き換える | change
+  `);
+  addActs('ansible-galaxy', `
+    import | GitHub にある {3:リポジトリ} を、Ansible Galaxy に登録する | change
+    setup | GitHub などからの自動の取り込みを、Ansible Galaxy に設定する | change
+    delete | Ansible Galaxy に登録した {3:リポジトリ} を、登録から外す | change
+  `);
+
+  // ---------- git ----------
+
+  addActs('git submodule', `
+    set-branch | サブモジュール {2:場所} が追いかけるブランチを変える | change
+    set-url | サブモジュール {2:場所} の取得元を {3:URL} に変える | change
+    summary | サブモジュールの、記録されているコミットと今のコミットの違いを表示する | read
+    absorbgitdirs | サブモジュールの中にある .git を、親のリポジトリの .git の中に移す | change
+  `);
+  addActs('git notes', `
+    copy | コミット {2:元} に付けたメモを、{3:先} にも付ける | change
+    merge | メモの集まり {2:名前} を、今のメモに取り込む | change
+    prune | もうないコミットに付けたメモを消す | change
+    get-ref | メモを置いている場所の名前を表示する | read
+  `);
+  addActs('git sparse-checkout', `
+    check-rules | 標準入力から受け取った場所のうち、今の設定で出てくるものだけを表示する | read
+  `);
+  addActs('git lfs', `
+    logs last | Git LFS の、最後のエラーの記録を表示する | read
+    logs show | Git LFS のエラーの記録 {3:名前} を表示する | read
+    logs clear | Git LFS のエラーの記録を消す | change
+    logs | Git LFS のエラーの記録の一覧を表示する | read
+    clone | リポジトリ {2:URL} を、大きなファイルをまとめて取りながら写してくる（今は git clone で十分） | change
+    pointer | 大きなファイルの代わりに Git に入れる、短いファイル（ポインター）を作って表示する | read
+    update | このリポジトリの Git LFS のフック（自動で動く処理）を、新しくする | change
+  `);
+
+  // ---------- サーバー ----------
+
+  addActs('ufw', `
+    logging on | ファイアウォールの記録を取るようにする | change
+    logging off | ファイアウォールの記録を取るのをやめる | change
+    logging | ファイアウォールの記録の細かさを {2:細かさ} にする | change
+    show raw | ファイアウォールのルールを、iptables の形のまま、すべて表示する | read
+    show added | コマンドで加えたルールの一覧を表示する | read
+    show listening | 待ち受けているポートと、それに当たるルールを表示する | read
+    show | ファイアウォールの {2:種類} の情報を表示する | read
+    prepend | ルールの先頭に、{2~:ルール} を加える | change
+    route | このマシンを通り抜ける通信のルールとして、{2~:ルール} を加える | change
+    app list | ルールに名前で書ける、アプリの設定の一覧を表示する | read
+    app info | アプリの設定 {3:名前} が使うポートを表示する | read
+    app update | アプリの設定 {3:名前} のポートが変わった分を、ルールに反映する | change
+    app default | 新しいアプリの設定が加わったときの扱いを {3:扱い} にする | change
+  `);
+  addActs('mysqladmin', `
+    debug | 調査のための情報を、MySQL のサーバーのログに書き出させる | change
+    flush-hosts | つながった相手の記録を消す（失敗が続いて断られている相手も、またつなげる） | change
+    flush-status | 状態を表す数（ステータス変数）を 0 に戻す | change
+    flush-threads | 使い回すために残しているスレッドを消す | change
+    start-replica,start-slave | レプリカで、複製を始める | change
+    stop-replica,stop-slave | レプリカで、複製を止める | change
+  `);
+  addActs('lsnrctl', `
+    save_config | リスナーの今の設定を、listener.ora に書き込む | change
+    trace | リスナーの記録の細かさを {2:細かさ} にする | change
+    show | リスナーの設定 {2:項目} の値を表示する | read
+    show | 値を表示できる設定の一覧を表示する | read
+    set | リスナーの設定 {2:項目} を {3:値} にする | change
+    set | 値を変えられる設定の一覧を表示する | read
+    exit,quit | 対話を終わる | read
+  `);
+  addActs('apachectl', `
+    startssl | HTTPS を使えるようにして起動する（今の版では使えない） | maybe:今の版の Apache では使えない
+  `);
+  addActs('hostnamectl', `
+    hostname | このマシンの名前を表示する | read
+    icon-name,set-icon-name | 画面に出すときの、このマシンのアイコンの名前を {2:名前} にする | change
+    icon-name | 画面に出すときの、このマシンのアイコンの名前を表示する | read
+    chassis,set-chassis | このマシンの形を {2:種類} と記録する（desktop、laptop、server など） | change
+    chassis | このマシンの形（desktop、laptop、server など）を表示する | read
+    deployment,set-deployment | このマシンの使い道を {2:種類} と記録する（production、staging など） | change
+    deployment | このマシンの使い道の記録を表示する | read
+    location,set-location | このマシンの置き場所を {2:場所} と記録する | change
+    location | このマシンの置き場所の記録を表示する | read
+  `);
+  addActs('nft', `
+    destroy rule | ルール {3~:ルール} を消す（なくてもエラーにしない） | change
+    destroy table | ルールの表 {3~:名前} を、中身ごと消す（なくてもエラーにしない） | change
+    destroy chain | ルールの並び（チェーン）{3~:名前} を消す（なくてもエラーにしない） | change
+    rename chain | ルールの並び（チェーン）{3~:今の名前と新しい名前} の名前を変える | change
+  `);
+  addActs('cryptsetup', `
+    repair | 暗号化したディスク {2:デバイス} の、先頭にある情報が壊れているのを直そうとする | change
+    convert | 暗号化したディスク {2:デバイス} の、先頭にある情報の形式を変える | change
+    config | 暗号化したディスク {2:デバイス} の、名前（ラベル）や鍵の優先度などを変える | change
+    luksConvertKey | 暗号化したディスク {2:デバイス} の鍵を、新しい方式で保存し直す | change
+    tcryptDump | TrueCrypt か VeraCrypt で暗号化した {2:デバイス} の、先頭にある情報を表示する | read
+    remove | 開いてある、暗号化したディスク {2:名前} を閉じる（close の古い書き方） | change
+    plainOpen | 暗号化したディスク {2:デバイス} を、先頭に情報を持たない形として、{3:名前} という名前で開く | change
+  `);
+  addActs('chronyc', `
+    tracking | 時刻を合わせている先のサーバーと、今のずれの大きさを表示する | read
+    sources | 時刻を合わせる相手のサーバーの一覧を表示する | read
+    sourcestats | 時刻を合わせる相手ごとの、ずれの統計を表示する | read
+    sourcename | IP アドレス {2:アドレス} の相手の、設定に書いた名前を表示する | read
+    activity | 時刻を合わせる相手のうち、つながっているものの数を表示する | read
+    authdata | 時刻を合わせる相手ごとの、認証の状態を表示する | read
+    clients | このマシンに時刻を聞いてきた相手の一覧を表示する | read
+    accheck | {2:相手} から時刻を聞かれたときに、答える設定かを調べる | read
+    reselect | 時刻を合わせる相手を、選び直させる | change
+    minpoll | 相手 {2:アドレス} に時刻を聞く間隔の下限を変える | change
+    maxpoll | 相手 {2:アドレス} に時刻を聞く間隔の上限を変える | change
+    local | つながる相手がいなくても、このマシンの時刻を正しいものとして答えるようにする | change
+    smoothing | 時刻をなめらかに直しているときの状態を表示する | read
+    smoothtime | 時刻をなめらかに直す動きを、始め直すか、すぐに終わらせる | change
+    rekey | 認証の鍵のファイルを読み直す | change
+    cyclelogs | 記録のファイルを開き直す（ログを入れ替えたあとに使う） | change
+    trimrtc | マシンの中の時計（ハードウェアの時計）を、今の時刻に合わせる | change
+    writertc | マシンの中の時計のずれの記録を、ファイルに書き出す | change
+  `);
+  addActs('postfix', `
+    upgrade-configuration | Postfix の設定ファイルに、新しい版で必要になった項目を加える | change
+    logrotate | Postfix の記録のファイルを入れ替える | change
+  `);
+  addActs('dmsetup', `
+    targets | 使える仮のディスクの種類の一覧を表示する | read
+    load,reload | 仮のディスク {2:名前} の、新しい割り当てを読み込む（resume で切り替わる） | change
+    clear | 仮のディスク {2:名前} の、読み込んでまだ使っていない割り当てを消す | change
+    rename | 仮のディスク {2:今の名前} の名前を {3:新しい名前} に変える | change
+    message | 仮のディスク {2:名前} に、命令 {4~:命令} を送る | change
+    wait | 仮のディスク {2:名前} で、次に何かが起きるまで待つ | read
+    mknodes | /dev/mapper の中のファイルを、今ある仮のディスクに合わせて作り直す | change
+    splitname | 仮のディスクの名前 {2:名前} を、LVM のグループとボリュームの名前に分けて表示する | read
+    stats | 仮のディスクの読み書きの統計を扱う | maybe:何をするかは、後ろに書く操作で決まる
+    wipe_table | 仮のディスク {2:名前} を、読み書きがすべてエラーになるようにする | change
+  `);
+  addActs('brctl', `
+    hairpin | ブリッジ {2:名前} の {3:ポート} で、入ってきた口に送り返すことを許すかを {4:設定} にする | change
+    setageing | ブリッジ {2:名前} が、相手の場所を覚えておく時間を {3:秒数} 秒にする | change
+    setportprio | ブリッジ {2:名前} の {3:ポート} の優先度を {4:優先度} にする | change
+    showstp | ブリッジ {2:名前} の、輪になるのを防ぐ仕組み（STP）の状態を表示する | read
+  `);
+  addActs('rndc', `
+    loadkeys | ゾーン {2:名前} の署名に使う鍵を、読み直させる | change
+    managed-keys status | 自動で新しくする信頼の鍵の状態を表示する | read
+    modzone | 動いている DNS サーバーの、ゾーン {2:名前} の設定を変える | change
+    nta | {2:名前} について、署名の確認（DNSSEC）をしばらくやめる | change
+    scan | ネットワークインターフェースを調べ直させる | change
+    secroots | 署名を確かめるときに信頼する鍵の一覧を、ファイルに書き出させる | change
+    serve-stale status | 期限切れの答えを返す機能の状態を表示する | read
+    serve-stale | 期限切れの答えを返す機能を {2:設定} にする | change
+    showzone | ゾーン {2:名前} の設定を表示する | read
+    tsig-list | やり取りの認証に使う鍵（TSIG）の一覧を表示する | read
+  `);
+  addActs('xauth', `
+    nlist | グラフィカルな画面を使うための鍵の一覧を、数字の形で表示する | read
+    nextract | 画面 {3:画面} の鍵を、数字の形で {2:ファイル} に書き出す | change
+    nmerge | 数字の形で書いたファイル {2*:ファイル} の鍵を取り込む | change
+    source | ファイル {2:ファイル} に書いた命令を、順に行う | change
+    exit | 変えた内容を保存して終わる | change
+    quit | 変えた内容を保存せずに終わる | read
+  `);
+  addActs('fail2ban-client', `
+    flushlogs | 記録のファイルを開き直す（ログを入れ替えたあとに使う） | change
+  `);
+
+  // ---------- 仮想マシンとコンテナ ----------
+
+  addActs('virsh', `
+    desc | 仮想マシン {2:名前} の説明の文を、{3*:説明} にする | change
+    desc | 仮想マシン {2:名前} の説明の文を表示する | read
+    cpu-stats | 仮想マシン {2:名前} の、CPU ごとの使った時間を表示する | read
+    domid | 仮想マシン {2:名前} の番号を表示する | read
+    domname | 番号か UUID が {2:番号} の、仮想マシンの名前を表示する | read
+    domuuid | 仮想マシン {2:名前} の UUID を表示する | read
+    domtime | 仮想マシン {2:名前} の中の時刻を表示する | read
+    dom-fsfreeze | 仮想マシン {2:名前} の中のファイルシステムへの書き込みを、止めておく | change
+    dom-fsthaw | 仮想マシン {2:名前} の中のファイルシステムに、また書き込めるようにする | change
+    dom-fstrim | 仮想マシン {2:名前} の中のファイルシステムの、使っていない領域をディスクに知らせる | change
+    domblkstat | 仮想マシン {2:名前} のディスク {3:ディスク} の、読み書きの統計を表示する | read
+    domifstat | 仮想マシン {2:名前} のネットワークインターフェース {3:インターフェース} の、通信の統計を表示する | read
+    domif-getlink | 仮想マシン {2:名前} の、ネットワークの線 {3:インターフェース} がつながっているかを表示する | read
+    domif-setlink | 仮想マシン {2:名前} の、ネットワークの線 {3:インターフェース} を {4:状態} の状態にする（up か down） | change
+    domcontrol | 仮想マシン {2:名前} を管理する仕組みの状態を表示する | read
+    domfsinfo | 仮想マシン {2:名前} の中で使っている、ファイルシステムの一覧を表示する | read
+    domhostname | 仮想マシン {2:名前} の中で設定されている、マシンの名前を表示する | read
+    blkdeviotune | 仮想マシン {2:名前} のディスク {3:ディスク} の、読み書きの速さの上限を表示する。オプションを付けると、変える | maybe:速さのオプションを付けると変わる
+    blockcopy | 仮想マシン {2:名前} のディスク {3:ディスク} を、動かしたまま {4:場所} にコピーする | change
+    blockjob | 仮想マシン {2:名前} のディスク {3:ディスク} で動いている、コピーなどの処理の様子を表示する | maybe:--abort などを付けると、動いている処理が変わる
+    blockpull | 仮想マシン {2:名前} のディスク {3:ディスク} に、元になっているディスクの中身を取り込む | change
+    blockresize | 仮想マシン {2:名前} のディスク {3:ディスク} の大きさを {4:大きさ} に変える | change
+    change-media | 仮想マシン {2:名前} の {3:ドライブ} に入れるディスクを {4:ファイル} に入れ替える | change
+    change-media | 仮想マシン {2:名前} の {3:ドライブ} に入れるディスクを、入れ替えるか取り出す | change
+    schedinfo | 仮想マシン {2:名前} の、CPU の割り当て方を表示する | maybe:--set を付けると変わる
+    send-key | 仮想マシン {2:名前} に、キー {3*:キー} を押したことにして送る | change
+    vcpucount | 仮想マシン {2:名前} の、仮想の CPU の数を表示する | read
+    vcpupin | 仮想マシン {2:名前} の仮想の CPU {3:番号} を動かす、実際の CPU を {4:番号} に決める | change
+    vcpupin | 仮想マシン {2:名前} の仮想の CPU を、どの CPU で動かすかを表示する | read
+    dump | 仮想マシン {2:名前} のメモリの中身を、調査のために {3:ファイル} に書き出す | change
+    freecell | 空いているメモリの大きさを表示する | read
+    nodecpumap | このマシンの CPU の数と、使える CPU を表示する | read
+    sysinfo | このマシンの BIOS などの情報を表示する | read
+    net-name | UUID が {2:番号} の、仮想ネットワークの名前を表示する | read
+    net-uuid | 仮想ネットワーク {2:名前} の UUID を表示する | read
+    net-create | {2:ファイル} に書いた設定で、仮想ネットワークを作って動かす（止めると、設定は残らない） | change
+    net-update | 仮想ネットワーク {2:名前} の設定の一部を変える | change
+    iface-list | このマシンのネットワークインターフェースの一覧を表示する | read
+    pool-create | {2:ファイル} に書いた設定で、ディスクを置く場所を作って動かす（止めると、設定は残らない） | change
+    pool-define | {2:ファイル} に書いた設定で、ディスクを置く場所を登録する | change
+    pool-define-as | ディスクを置く場所を、{2:名前} という名前と {3:種類} の種類で登録する | change
+    pool-undefine | ディスクを置く場所 {2:名前} の登録を消す | change
+    pool-build | ディスクを置く場所 {2:名前} の、ディレクトリなどの実物を作る | change
+    pool-delete | ディスクを置く場所 {2:名前} の実物を、中身ごと消す | change
+    pool-dumpxml | ディスクを置く場所 {2:名前} の設定を、XML で表示する | read
+    pool-edit | ディスクを置く場所 {2:名前} の設定を、エディターで編集する | change
+    snapshot-current | 仮想マシン {2:名前} の、今の状態の元になっている、保存した状態を表示する | read
+    snapshot-parent | 仮想マシン {2:名前} の、今の状態の 1 つ前に保存した状態の名前を表示する | read
+    snapshot-dumpxml | 仮想マシン {2:名前} の、保存した状態 {3:名前} の設定を、XML で表示する | read
+    snapshot-edit | 仮想マシン {2:名前} の、保存した状態 {3:名前} の設定を、エディターで編集する | change
+    vol-create | {2:置く場所} に、{3:ファイル} に書いた設定でディスクを作る | change
+    vol-clone | ディスク {2:名前} を、{3:新しい名前} という名前でコピーする | change
+    vol-download | ディスク {2:名前} の中身を、手元の {3:ファイル} に書き出す | change
+    vol-upload | ディスク {2:名前} の中身を、手元の {3:ファイル} の内容で上書きする | change
+    vol-resize | ディスク {2:名前} の大きさを {3:大きさ} に変える | change
+    vol-wipe | ディスク {2:名前} の中身を、読めないように上書きして消す | change
+    vol-dumpxml | ディスク {2:名前} の設定を、XML で表示する | read
+    vol-path | ディスク {2:名前} のファイルの場所を表示する | read
+    vol-key | ディスク {2:名前} を見分けるためのキーを表示する | read
+    exit,quit | 対話を終わる | read
+  `);
+  addActs('vagrant', `
+    login | HashiCorp のアカウントにログインする | change
+    cloud | 公開されている仮想マシンのひな形（ボックス）を、探したり、公開したりする | maybe:何をするかは、後ろに書く操作で決まる
+    push | 設定ファイルに書いた公開先に、プロジェクトの中身を送る | change
+    rdp | 仮想マシンの画面を、リモートデスクトップで開く | read
+    serve | 仮想マシンのひな形などを配る、サーバーを動かす | change
+    winrm | Windows の仮想マシンの中で、コマンドを動かす | maybe:中で動かすコマンドがすることで決まる
+    powershell | Windows の仮想マシンに、PowerShell でつなぐ | maybe:つないだ先で打つ命令で決まる
+  `);
+  addActs('minikube', `
+    podman-env | Podman を、minikube の中のものにつなぐための設定を表示する（eval に渡して使う） | read
+    cache list | minikube に入れるイメージの一覧を表示する | read
+    cache add | イメージ {3*:名前} を、minikube に入れるものに加える | change
+    cache delete | イメージ {3*:名前} を、minikube に入れるものから外す | change
+    cache reload | minikube に、残してあるイメージを入れ直す | change
+    cp | {2:元} を、minikube のマシンの {3:先} にコピーする | change
+    ssh-key | minikube のマシンに入るための、鍵のファイルの場所を表示する | read
+    ssh-host | minikube のマシンの、SSH の公開鍵を表示する | read
+    options | どの操作にも付けられるオプションの一覧を表示する | read
+    license | 使っている部品のライセンスを、ファイルに書き出す | change
+  `);
+  addActs('skopeo', `
+    generate-sigstore-key | イメージに署名するための鍵を作る | change
+    standalone-sign | イメージの一覧のファイル {2:ファイル} に、手元だけで署名を付ける | change
+    standalone-verify | イメージの一覧のファイル {2:ファイル} の署名を、手元だけで確かめる | read
+  `);
+  addActs('pm2', `
+    ls,l,ps | 動かしているプログラムの一覧を表示する | read
+    id,pid | {2:名前} のプロセスの番号を表示する | read
+    pid | 動かしているプログラムの、プロセスの番号を表示する | read
+    uninstall,module:uninstall | PM2 の追加の部品 {2:名前} を消す | change
+    dump | 動かしているプログラムの一覧を保存する（あとで resurrect で戻せる） | change
+    set | PM2 の設定 {2:名前} を {3:値} にする | change
+    get | PM2 の設定 {2:名前} の値を表示する | read
+    conf,config | PM2 の設定の一覧を表示する | read
+    sendSignal | プログラム {3:名前} に、シグナル {2:シグナル} を送る | change
+    attach | プログラム {2:番号} の標準入力と標準出力につなぐ | maybe:つないだあとに打つものがすることで決まる
+    deploy | 設定ファイルに書いたサーバー（{2:環境}）に、プログラムを送って動かす | change
+  `);
+
+  // ---------- データの置き場所 ----------
+
+  addActs('etcdctl', `
+    txn | 条件と、することをまとめて、一度に行う（対話しながら書く） | maybe:条件のあとに書く操作で決まる
+    make-mirror | キーと値を、別の etcd {2:接続先} に写し続ける | change
+    elect | {2:名前} の代表を決める選挙に、{3:値} として加わる | change
+    elect | {2:名前} の代表を決める選挙に加わる。--listen を付けると、見るだけになる | maybe:--listen を付けると、見るだけになる
+  `);
+  addActs('vault', `
+    unwrap | 1 回だけ使えるトークン {2:トークン} に包まれた値を取り出す | change
+    unwrap | 今のトークンに包まれた値を取り出す（1 回だけ） | change
+    debug | 調査のための情報を集めて、ファイルにまとめる | change
+    events subscribe | 種類が {3:種類} の出来事の知らせを受け取り続ける | read
+    monitor | サーバーの記録を表示し続ける | read
+    namespace list | 名前空間（区切った区画）の一覧を表示する | read
+    namespace create | 名前空間（区切った区画）{3:名前} を作る | change
+    namespace delete | 名前空間（区切った区画）{3:名前} を、中身ごと消す | change
+    path-help | 場所 {2:場所} の使い方を表示する | read
+    plugin list | プラグインの一覧を表示する | read
+    plugin register | プラグイン {3~:種類と名前} を登録する | change
+    plugin deregister | プラグイン {3~:種類と名前} の登録を消す | change
+    print token | 今使っているトークンを表示する | read
+    proxy | アプリの代わりに認証して、Vault とのやり取りを受け持つプログラムを動かす | change
+    ssh | Vault が出した鍵やパスワードを使って、{2:相手} にログインする | maybe:ログインした先ですることで決まる
+  `);
+  addActs('rclone', `
+    authorize | ブラウザで {2:種類} にログインして、ほかのマシンで使うためのトークンを表示する | read
+    checksum | {4:場所} の中身を、一覧のファイル {3:ファイル} にある {2:種類} の値と比べて確かめる | read
+    cryptcheck | 元のファイル {2:元} と、暗号化して置いた {3:先} の中身が同じかを調べる | read
+    cryptdecode | 暗号化された名前 {3*:名前} を、元の名前に戻して表示する | read
+    gendocs | rclone の説明書を、ディレクトリ {2:場所} に書き出す | change
+    hashsum | {3:場所} のファイルごとに、{2:種類} の値を計算して表示する | read
+    obscure | パスワード {2:文字} を、設定ファイルに書くための読みにくい形に変えて表示する | read
+    rc | 動いている rclone に、命令 {2~:命令} を送る | maybe:送る命令で決まる
+    rcat | 標準入力から受け取った内容を、{2:場所} に保存する | change
+    rcd | 外から命令を受け取る rclone を動かす | change
+    settier | {3:場所} のファイルの保管の種類を {2:種類} に変える | change
+  `);
+  addActs('restic', `
+    cat | バックアップ先の中にある {2~:種類と番号} の中身を、そのまま表示する | read
+    generate | 説明書や、補完の設定のファイルを作る | change
+    list | バックアップ先の中にある、{2:種類} の番号の一覧を表示する | read
+    rebuild-index,repair index | バックアップ先の索引を作り直す | change
+    repair snapshots | 壊れた所を除いて、バックアップを読める形に直す | change
+    repair packs | 壊れたファイル {3*:番号} から、読める中身を取り出して保存し直す | change
+    recover | どのバックアップからも見えなくなった中身を集めて、新しいバックアップにする | change
+  `);
+
+  // ---------- 開発 ----------
+
+  addActs('direnv', `
+    permit,grant | {2:場所} の .envrc を読み込んでよいことにする | change
+    permit,grant | ここの .envrc を読み込んでよいことにする | change
+    block,revoke | {2:場所} の .envrc を読み込まないようにする | change
+    block,revoke | ここの .envrc を読み込まないようにする | change
+    fetchurl | {2:URL} の中身を取ってきて、direnv の中に保存する | change
+  `);
+  addActs('pyenv', `
+    commands | 使える操作の一覧を表示する | read
+    exec | 選んでいる版の {2~:コマンド} を動かす | maybe:中で動かすコマンドがすることで決まる
+    hooks | 操作 {2:操作} のときに動く、追加の処理の一覧を表示する | read
+    latest | {2:版} で始まる版のうち、いちばん新しいものを表示する | read
+    shims | 版を切り替えるために間に置いている、コマンドの一覧を表示する | read
+    version-file | 使う版を決めているファイルの場所を表示する | read
+    version-name | 使っている版の名前だけを表示する | read
+  `);
+  addActs('nvm', `
+    list-remote | 入れられる Node.js の版の一覧を表示する | read
+    version-remote | {2:版} に当たる、入れられる版の番号を表示する | read
+    install-latest-npm | npm を、今の Node.js で使えるいちばん新しい版にする | change
+    set-colors | nvm の一覧の色を {2:色} にする | change
+  `);
+  addActs('mlr', `
+    nidx | 列の名前の代わりに番号を付けて、空白で区切った形にする | read
+    decimate | 決まった件数ごとに、1 件だけを取り出す | read
+    histogram | 列の値を区切って、入る件数を数える | read
+    case | 列の名前や値の、大文字と小文字を変える | read
+    template | 列を、決めた並びにそろえる。ない列は、空で加える | read
+    sparsify | 値が空の列を取り除く | read
+  `);
+
+  // ---------- 要約の終わりに書き足すオプション ----------
+
+  addTail(`
+    cat: -A -E -T -v
+    cp: --parents
+    docker exec, docker container exec, docker run, docker container run, docker create, docker container create: -u
+    kubectl exec: -c
+    mysqldump: -R -E
+    fd: -H -I -d
+    rg: -i -F -w
+    pidof: -s
+    flock: -s
+    adduser: --disabled-password
+    sqlite3: -csv -json -box -line -column -header
+    psql: --csv -x -t
+    openssl pkcs8: -nocrypt
+    seq: -w -s
+    strace: -f -T -y -A -D
+    wget: -c
+    git push: -u
+    mail: -c
+    e2fsck: -y
+    terraform apply: -var
+    ffmpeg: -c:v -c:a -crf
+    restic: -t
+    http: -f -a
+  `);
+})(typeof window !== 'undefined' ? window : globalThis);

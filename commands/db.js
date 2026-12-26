@@ -440,7 +440,7 @@
     },
   });
   add('pg_dump', {
-    also: '-n -N -T -j -C -c --exclude-table-data -O -x',
+    also: '-F -n -N -T -j -C -c --exclude-table-data -O -x',
     cat: 'db',
     sum: 'PostgreSQL のデータベースを 1 つ、あとで戻せる形で書き出す',
     args: (x) => (x.has('-d') ? '' : 'データベース?'),

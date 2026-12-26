@@ -160,13 +160,13 @@
         acts.push({ words, say, does, need: Math.max(words.length, ...need) });
       }
     }
-    // 長い名前から調べる
-    acts.sort((a, b) => b.words.length - a.words.length);
     for (const path of paths.split(', ')) {
       const [name, ...rest] = path.split(' ');
       let spec = COMMANDS.get(name);
       for (const n of rest) spec = spec.subMap.get(n);
-      spec.acts = acts;
+      for (const a of acts) if ((spec.acts || []).some((/** @type {any} */ b) => b.need === a.need && b.words.join(' ') === a.words.join(' '))) throw new Error(`${path} の ${a.words.join(' ')} が 2 つあります`);
+      // 長い名前から調べる
+      spec.acts = [...(spec.acts || []), ...acts].sort((a, b) => b.words.length - a.words.length);
     }
   }
 
@@ -205,16 +205,57 @@
     }
   }
 
+  // 要約の文を say で作るコマンドで、文の終わりに説明を書き足すオプションを足す。1 行は「コマンド: オプション …」
+  /** @param {string} text */
+  function addTail(text) {
+    for (const line of text.split('\n').map((l) => l.trim()).filter(Boolean)) {
+      const [paths, names] = line.split(': ');
+      for (const path of paths.split(', ')) {
+        const [name, ...rest] = path.split(' ');
+        let spec = COMMANDS.get(name);
+        for (const n of rest) spec = spec.subMap.get(n);
+        spec.tail = names.split(' ').map((n) => {
+          const o = spec.optMap.get(n);
+          if (!o) throw new Error(`${path} に ${n} がありません`);
+          return o;
+        });
+      }
+    }
+  }
+
   // Tab キーで出す、操作の名前を足す
   /** @param {string} text */
   function addOps(text) {
     for (const line of text.split('\n').map((l) => l.trim()).filter(Boolean)) {
       const [path, names] = line.split(': ');
-      const [name, ...rest] = path.split(' ');
+      const [name, ...rest] = path.replace(/~$/, '').split(' ');
       let spec = COMMANDS.get(name);
       for (const n of rest) spec = spec.subMap.get(n);
       spec.ops = names.split(' ').map((n) => n.replace('+', ' '));
+      spec.shortOps = path.endsWith('~');
     }
+  }
+  // 短く書いた操作の、元の名前。`ip a d` の d は delete。同じ書き出しのものが 2 つ以上あれば、先に書いたほう（ip の決まり）
+  /** @param {any} spec @param {string} word */
+  function opName(spec, word) {
+    if (!spec || !spec.shortOps || !word) return word;
+    if (/^lst?$/.test(word)) return 'list';
+    return spec.ops.includes(word) ? word : spec.ops.find((/** @type {string} */ o) => o.startsWith(word)) || word;
+  }
+  // 操作の名前を書く所にある、辞書にない言葉。なければ null。変数で決まるものと、まだ分からないものは調べない
+  /** @param {CommandInfo} info @returns {ShellWord | null} */
+  function strangeOp(info) {
+    const spec = info.sub || info.spec;
+    // ar の rcs は、1 文字ずつが別の意味
+    if (!spec || info.unknownSub || spec.name === 'ar' || !(spec.ops || spec.acts) || !Array.isArray(spec.roles)) return null;
+    const own = info.operands.filter((o) => !/^-./.test(o.word.value));
+    const at = own.findIndex((o) => o.role && /^(?:操作|命令)$/.test(o.role.name));
+    if (at < 0 || own.slice(0, at + 1).some((o) => o.word.dynamic)) return null;
+    const v = own[at].word.value;
+    if (!/^[A-Za-z][\w.:-]*$/.test(v)) return null;
+    const known = [...(spec.ops || []), ...(spec.acts || []).map((/** @type {any} */ a) => a.words[0])];
+    if (known.some((n) => n.startsWith(opName(spec, v))) || spec.words && spec.words.map.has(v)) return null;
+    return own[at].word;
   }
 
   // 引数の並びに合う操作。all を付けると、引数の足りない行も選ぶ（判定で使う）
@@ -251,5 +292,5 @@
   /** @param {CommandSpec} spec */
   const sumOf = (spec) => (spec.zsh && !/zsh/.test(spec.sum) ? `${spec.sum}（zsh だけ）` : spec.sum);
 
-  root.CommandDict = { COMMANDS, CATEGORIES, descOf, sumOf, add, addSubs, addActs, addModes, addWords, addOps, actOf, addZsh, parseArgs, ZSH, get: (name) => COMMANDS.get(name) || null };
+  root.CommandDict = { COMMANDS, CATEGORIES, descOf, sumOf, add, addSubs, addActs, addModes, addWords, addOps, addTail, actOf, opName, strangeOp, addZsh, parseArgs, ZSH, get: (name) => COMMANDS.get(name) || null };
 })(typeof window !== 'undefined' ? window : globalThis);

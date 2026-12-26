@@ -210,13 +210,40 @@
     if (/\[[^\]]+\]/.test(t)) list.push(`${C('[ ]')} は中のどれか 1 文字`);
     return list.length ? `（${list.join('、')}）` : '';
   }
+  // {1..3} や {a,b} を広げたもの。入れ子や、多すぎるものは null
+  /** @param {string} text @returns {string[] | null} */
+  function braceList(text) {
+    let list = [''];
+    for (const part of text.split(/(\{[^{}\s]*\})/)) {
+      const m = /^\{(.*)\}$/.exec(part);
+      let own = [part];
+      if (m) {
+        const r = /^(-?\d+|[A-Za-z])\.\.(-?\d+|[A-Za-z])(?:\.\.-?(\d+))?$/.exec(m[1]);
+        if (r && /\d/.test(r[1]) === /\d/.test(r[2])) {
+          const num = /\d/.test(r[1]);
+          const [a, b] = [r[1], r[2]].map((v) => (num ? Number(v) : v.charCodeAt(0)));
+          const width = num && /^-?0\d/.test(`${r[1]}`) || num && /^-?0\d/.test(r[2]) ? Math.max(r[1].length, r[2].length) : 0;
+          const step = Math.max(1, Number(r[3] || 1));
+          if (Math.abs(b - a) / step > 1000) return null;
+          own = [];
+          for (let v = a; a <= b ? v <= b : v >= b; v += a <= b ? step : -step) own.push(num ? (v < 0 ? `-${String(-v).padStart(width - 1, '0')}` : String(v).padStart(width, '0')) : String.fromCharCode(v));
+        } else if (m[1].includes(',')) own = m[1].split(',');
+      } else if (/[{}'"\\$`]/.test(part)) return null;
+      if (list.length * own.length > 1000) return null;
+      list = list.flatMap((x) => own.map((y) => x + y));
+    }
+    return list;
+  }
   function braceText(w) {
+    // かっこが 2 つ以上あるときは、広げた結果を見せる
+    const all = (w.text.match(/\{/g) || []).length > 1 ? braceList(w.text) : null;
+    if (all && all.length > 1) return `${all.slice(0, 3).map(C).join('、')}${all.length > 4 ? ' … ' : all.length === 4 ? '、' : ''}${all.length > 3 ? C(all[all.length - 1]) : ''} の ${all.length} 個に広がる`;
     const m = /\{([^{}\s]*)\}/.exec(w.text);
     const body = m ? m[1] : '';
     const r = /^(-?\w+)\.\.(-?\w+)(?:\.\.(-?\d+))?$/.exec(body);
     const pre = w.text.slice(0, m ? m.index : 0);
     const post = m ? w.text.slice(m.index + m[0].length) : '';
-    if (r) return `${C(`${pre}${r[1]}${post}`)} から ${C(`${pre}${r[2]}${post}`)} まで${r[3] ? `、${r[3].replace('-', '')} つおきに` : ''}の並びに広がる`;
+    if (r) return `${C(`${pre}${r[1]}${post}`)} から ${C(`${pre}${r[2]}${post}`)} まで${r[3] ? `、${r[3].replace('-', '')} ずつ進む並び` : 'の並び'}に広がる`;
     const list = body.split(',');
     return `${list.slice(0, 4).map((x) => C(pre + x + post)).join(' と ')}${list.length > 4 ? ' など' : ''}に広がる`;
   }
@@ -250,7 +277,7 @@
   /** @param {any} ctx @param {ShellPipeline} p */
   function pipelineRows(ctx, p) {
     const rows = [];
-    for (const m of p.marks) rows.push(row(ctx, m.start, m.end, m.text === '!' ? '成功と失敗を逆にする' : m.text === 'coproc' ? 'コマンドを裏で動かし、その入力と出力をこのシェルにつなぐ' : 'かかった時間を表示する', { kind: 'op' }));
+    for (const m of p.marks) rows.push(row(ctx, m.start, m.end, m.text === '!' ? '成功と失敗を逆にする' : m.text === '-p' ? 'かかった時間を、決まった形（real、user、sys を 1 行ずつ、秒で）で表示する' : m.text === 'coproc' ? 'コマンドを裏で動かし、その入力と出力をこのシェルにつなぐ' : 'かかった時間を表示する', { kind: 'op' }));
     p.cmds.forEach((c, k) => {
       if (k) {
         const pipe = p.pipes[k - 1];
@@ -945,6 +972,7 @@
     const dry = trialText(info, node, text);
     if (dry) return dry;
     const listed = (/** @type {any} */ o) => {
+      if (use.tail && use.tail.includes(o.opt)) return true;
       for (let s = use; s; s = s.parent) if ((s === use || s.optList.includes(o.opt) || !s.optMap.has(o.key)) && ` ${s.also || ''} `.includes(` ${o.key} `)) return true;
       return false;
     };
@@ -1011,6 +1039,7 @@
     }
     const op = root.CommandEffect.awsOp(info);
     if (op) return `${C(info.nameWord.text)} の ${C(op === info.unknownSub.text ? op : `${info.unknownSub.text} ${op}`)} を実行する（この操作の説明はまだありません）`;
+    if (info.unknownSub && info.unknownSub.text === 'help') return `${C(info.nameWord.text)} の使い方を表示する`;
     if (info.unknownSub) return `${C(info.nameWord.text)} の ${C(info.unknownSub.text)} を実行する（このサブコマンドの説明はまだありません）`;
     if (info.name === '[' || info.name === 'test') { const t = testText(testWords(info), false); return t ? `${t}かを調べる`.replace('であるかを', 'かを') : info.spec.sum; }
     if (info.spec.style === 'find') return findSentence(info);
@@ -1023,6 +1052,10 @@
     const text = alone && pickGiven(alone, x.args, modes[0].missing ? blank(modes[0]) : modes[0].value === null ? '' : valueInfo(modes[0]).text);
     if (text) return text;
     if (modes.length) return `${x.args.length ? `${join(x.args)} について、` : ''}${modes.map((o) => optText(o).replace(/（[^（）]*）$/, '')).join('。')}`;
+    const strange = root.CommandDict.strangeOp(info);
+    const upto = [info.nameWord.text, ...info.items.filter((i) => i.type === 'sub').map((i) => i.word.text)].join(' ');
+    if (strange && /^(?:help|version)$/.test(strange.text)) return `${C(upto)} の${strange.text === 'help' ? '使い方' : '版'}を表示する`;
+    if (strange) return `${C(upto)} の ${C(strange.text)} を実行する（この操作の説明はまだありません）`;
     // サブコマンドに say がなければ、親の say を使う（systemctl など）
     for (let s = use; s; s = s.parent) {
       if (!s.say) continue;
@@ -1173,6 +1206,21 @@
     const verb = /^ ?という名前で([一-龠][ぁ-ん一-龠]*[うくすつぶむる])/.exec(after) || /^ ?を、?([一-龠]{1,2}[ぁ-ん]{0,3}[うくすつぶむる])(?:。|（|$)/.exec(after);
     return verb ? `${verb[1]}${role}` : /^ ?について/.test(after) ? `調べる${role}` : '';
   }
+  // 引数の呼び名か意味。辞書の役割の名前 role だけでは分かりにくいものは、前の言葉や要約の文から決める
+  /** @param {CommandInfo} info @param {ShellSimple} node @param {ShellWord} word @param {string} role @param {boolean} [plain] 要約の文は使わない @returns {string} */
+  function argName(info, node, word, role, plain) {
+    const own = info.operands;
+    const text = wordText(info, word, role) || eachOf(info) && !word.dynamic && eachOf(info)(word.value, C, own.findIndex((/** @type {any} */ o) => o.word === word), own.map((/** @type {any} */ o) => o.word.value)) || actRole(info, word) || role;
+    return !plain && (VAGUE_ROLE.test(text) || OP_ROLE.test(text)) && roleFromSentence(info, node, word, text) || text;
+  }
+  // 「組み立てる」の欄の、書いてある引数の見出し。役割の名前が「引数」のようにあいまいなときだけ、短い呼び名を返す
+  /** @param {CommandInfo} info @param {ShellSimple} node @param {ShellWord} word @param {string} role @returns {string} */
+  function fieldName(info, node, word, role) {
+    if (!VAGUE_ROLE.test(role)) return '';
+    const text = argName(info, node, word, role).replace(/（[^（）]*）$/, '');
+    // 「使えるようにする」のような、呼び名ではなく意味の文になるものは使わない
+    return text !== role && text.length <= 20 && !/[\u0001\u0002。、]|[うくすつぬぶむる]$/.test(text) ? text : '';
+  }
   /** @param {string} text @param {string[]} args @param {string} [value] オプションの値 */
   const fillGiven = (text, args, value = '') => text.replace(/\{(\d|\*|\+|v)\}/g, (_, k) => (k === '*' ? join(args) : k === '+' ? join(args.slice(1)) : k === 'v' ? value : args[+k - 1]));
   // 引数の数に合わせた文を選んで、引数を入れる。合うものがないときは空
@@ -1186,11 +1234,14 @@
   /** @param {any} spec @param {any} x */
   function actText(spec, x) {
     const own = x.args.map((/** @type {string} */ text, /** @type {number} */ k) => ({ text, value: x.rawArg(k) || '' })).filter((/** @type {any} */ a) => !/^-./.test(a.value));
-    const act = root.CommandDict.actOf(spec, own.map((/** @type {any} */ a) => a.value));
+    const values = own.map((/** @type {any} */ a) => a.value);
+    // 引数が足りないときは、いちばん少なくて済む行を使い、足りない所を〈大きさ〉のように出す
+    const act = root.CommandDict.actOf(spec, values) || (spec.acts || []).filter((/** @type {any} */ a) => a.words.every((/** @type {string} */ w, /** @type {number} */ k) => w === values[k])).sort((/** @type {any} */ a, /** @type {any} */ b) => b.words.length - a.words.length || a.need - b.need)[0];
     if (!act) return '';
     const from = (/** @type {number} */ k) => own.slice(k).map((/** @type {any} */ a) => a.text);
-    return act.say.replace(/\{(\d*)([*~]?):[^}]*\}/g, (/** @type {string} */ _, /** @type {string} */ k, /** @type {string} */ many) => {
+    return act.say.replace(/\{(\d*)([*~]?):([^}]*)\}/g, (/** @type {string} */ _, /** @type {string} */ k, /** @type {string} */ many, /** @type {string} */ name) => {
       const at = k ? Number(k) - 1 : act.words.length;
+      if (!own[at]) return `〈${name}〉`;
       return many === '~' ? x.words(from(at)) : many || !k ? join(from(at)) : own[at].text;
     });
   }
@@ -1277,6 +1328,8 @@
     const quit = tests.length > 1 && tests[tests.length - 1].key === '-quit' && !tests.some((x) => x.key === '-o' || x.key === '-or') && Boolean(tests.pop());
     let any = findGroups(tests);
     let without = '';
+    // \( -name x -prune \) のかっこは、なくても同じ意味
+    if (any) any = any.map((l) => (l.length === 1 && l[0].any && l[0].any.length === 1 && !l[0].not ? l[0].any[0] : l));
     // -path ./x -prune -o … は、x の中を調べない、という決まった書き方
     while (any && any.length > 1 && any[0].length > 1 && !any[0][any[0].length - 1].any && any[0][any[0].length - 1].it.key === '-prune' && !findActs(any[0].slice(0, -1))) {
       const skip = any[0].slice(0, -1);
@@ -1353,7 +1406,7 @@
     for (const it of info.items) {
       switch (it.type) {
         case 'sub': add(it, info.opts.some((o) => o.key === '--now') ? it.spec.sum.replace(/（今は(?:起動しない|止めない)）/, '') : it.spec.sum, { kind: 'sub' }); break;
-        case 'unknownsub': add(it, 'このサブコマンドの説明はまだありません。書き間違いか、このツールが知らないものです', { kind: 'unknown' }); break;
+        case 'unknownsub': add(it, it.word.text === 'help' ? '使い方を表示する' : 'このサブコマンドの説明はまだありません。書き間違いか、このツールが知らないものです', { kind: 'unknown' }); break;
         case 'opt': {
           const v = valueInfo(it);
           const w = it.valueWord;
@@ -1373,9 +1426,9 @@
           const role = it.role;
           let note = '';
           let text = role ? role.name : '引数';
+          if (it.word === root.CommandDict.strangeOp(info)) { add(it, it.word.text === 'help' ? '使い方を表示する' : it.word.text === 'version' ? '版を表示する' : 'この操作の説明はまだありません。書き間違いか、このツールが知らないものです', { kind: 'unknown' }); break; }
           if (it.reason) text = '引数';
-          else text = wordText(info, it.word, text) || eachOf(info) && !it.word.dynamic && eachOf(info)(it.word.value, C, info.operands.findIndex((/** @type {any} */ o) => o.word === it.word), info.operands.map((/** @type {any} */ o) => o.word.value)) || actRole(info, it.word) || text;
-          if (!it.reason && !it.note && (VAGUE_ROLE.test(text) || OP_ROLE.test(text))) text = roleFromSentence(info, node, it.word, text) || text;
+          else text = argName(info, node, it.word, text, Boolean(it.note));
           if (it.note) text = it.note;
           // cp a{,.bak} のように、1 つの語が 2 つの引数になるもの
           const two = /^(?:cp|mv|ln)$/.test(info.name) && info.operands.length === 1 ? bracePair(it.word) : null;
@@ -1721,6 +1774,9 @@
     }
     // 図では短く書く
     if (!ctx.script && /^(?:echo|printf|print)$/.test(info.name) && /と(?:表示|出力)する|の形式で/.test(s.text) && info.operands.some((o) => o.word.dynamic)) s.text = s.text.replace(/(と(?:表示|出力)する|の形式で[^。（]*表示する)/, `$1（${onlyTicks(info.operands) ? 'バッククォートの中は、そのコマンドの出力' : '$ の部分は、値'}に置き換わる）`);
+    // echo {1..3} は、広がったものを表示する
+    const wide = !ctx.script && /^(?:echo|print)$/.test(info.name) && info.operands.length === 1 && /と表示する$/.test(s.text) ? braceList(info.operands[0].word.text) : null;
+    if (wide && wide.length > 1) s.text = `${wide.slice(0, 3).map(C).join('、')}${wide.length > 4 ? ' … ' : wide.length === 4 ? '、' : ''}${wide.length > 3 ? C(wide[wide.length - 1]) : ''} の ${wide.length} 個を、空白で区切って表示する`;
     const note = info.nested.map((n) => expandNote(info, n)).filter(Boolean)[0];
     if (note) s.text += `（${note}）`;
     // 「管理者として、次のコマンドを実行する」は、中のコマンドが 1 つなら、1 つの文にまとめる
@@ -1922,5 +1978,5 @@
     return { tell, src, zsh, zshOnly: Boolean(top && top.zshOnly), asts, cron: table ? table.filter((x) => x.cron).map((x) => x.cron) : null, errors, comments, keywords, steps, rows, commands, warnings, subs };
   }
 
-  root.CommandExplain = { explain, plainText, fullText, UNARY, BINARY, opText, nextName, looksCron, tidy, TOO_DEEP };
+  root.CommandExplain = { explain, fieldName, plainText, fullText, UNARY, BINARY, opText, nextName, looksCron, tidy, TOO_DEEP };
 })(typeof window !== 'undefined' ? window : globalThis);
