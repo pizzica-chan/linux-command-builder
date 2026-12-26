@@ -296,7 +296,7 @@
 
       // サブコマンド
       if (spec.subMap && !count && !w.dynamic) {
-        const sub = spec.subMap.get(v);
+        const sub = root.CommandDict.subOf(spec, v);
         if (sub) {
           ctx.i++;
           info.path.push(sub);

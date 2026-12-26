@@ -210,34 +210,20 @@
     if (/\[[^\]]+\]/.test(t)) list.push(`${C('[ ]')} は中のどれか 1 文字`);
     return list.length ? `（${list.join('、')}）` : '';
   }
-  // {1..3} や {a,b} を広げたもの。入れ子や、多すぎるものは null
-  /** @param {string} text @returns {string[] | null} */
+  // {1..3} や {a,b} を広げたものを、「a、b、c … z の 26 個」のように書く。引用符や変数があるときは空
+  /** @param {string} text @returns {string} */
   function braceList(text) {
-    let list = [''];
-    for (const part of text.split(/(\{[^{}\s]*\})/)) {
-      const m = /^\{(.*)\}$/.exec(part);
-      let own = [part];
-      if (m) {
-        const r = /^(-?\d+|[A-Za-z])\.\.(-?\d+|[A-Za-z])(?:\.\.-?(\d+))?$/.exec(m[1]);
-        if (r && /\d/.test(r[1]) === /\d/.test(r[2])) {
-          const num = /\d/.test(r[1]);
-          const [a, b] = [r[1], r[2]].map((v) => (num ? Number(v) : v.charCodeAt(0)));
-          const width = num && /^-?0\d/.test(`${r[1]}`) || num && /^-?0\d/.test(r[2]) ? Math.max(r[1].length, r[2].length) : 0;
-          const step = Math.max(1, Number(r[3] || 1));
-          if (Math.abs(b - a) / step > 1000) return null;
-          own = [];
-          for (let v = a; a <= b ? v <= b : v >= b; v += a <= b ? step : -step) own.push(num ? (v < 0 ? `-${String(-v).padStart(width - 1, '0')}` : String(v).padStart(width, '0')) : String.fromCharCode(v));
-        } else if (m[1].includes(',')) own = m[1].split(',');
-      } else if (/[{}'"\\$`]/.test(part)) return null;
-      if (list.length * own.length > 1000) return null;
-      list = list.flatMap((x) => own.map((y) => x + y));
-    }
-    return list;
+    if (/['"\\$`]/.test(text)) return '';
+    const all = root.ShellParse.braces(text);
+    if (!all.wide) return '';
+    const few = all.n <= 4;
+    const first = Array.from({ length: Math.min(all.n, few ? 4 : 3) }, (_, k) => C(all.at(k))).join('、');
+    return `${first}${few ? '' : ` … ${C(all.at(all.n - 1))}`} の ${all.n} 個`;
   }
+  /** @param {ShellWord} w */
   function braceText(w) {
-    // かっこが 2 つ以上あるときは、広げた結果を見せる
-    const all = (w.text.match(/\{/g) || []).length > 1 ? braceList(w.text) : null;
-    if (all && all.length > 1) return `${all.slice(0, 3).map(C).join('、')}${all.length > 4 ? ' … ' : all.length === 4 ? '、' : ''}${all.length > 3 ? C(all[all.length - 1]) : ''} の ${all.length} 個に広がる`;
+    const all = braceList(w.text);
+    if (all) return `${all}に広がる`;
     const m = /\{([^{}\s]*)\}/.exec(w.text);
     const body = m ? m[1] : '';
     const r = /^(-?\w+)\.\.(-?\w+)(?:\.\.(-?\d+))?$/.exec(body);
@@ -772,7 +758,7 @@
       // +2 のように、+ で始まる引数（+ を除いたもの）
       plus: info.items.filter((i) => i.type === 'plus').map((i) => i.word.value.slice(1))[0] || '',
       arg: (k) => (own[k] ? word(own[k]) : ''),
-      rawArg: (k) => (own[k] ? own[k].word.value : undefined),
+      rawArg: (k) => root.CommandDict.opValue(info, own, k),
       role: (name) => info.operands.filter((o) => o.role && o.role.name === name).map(word),
       // オプションのあとに書いた引数と、前に書いた引数
       after: (key) => { const o = find([key])[0]; return o ? own.filter((p) => p.word.start > o.start).map(word) : []; },
@@ -797,7 +783,7 @@
       // いくつかの -e をつないだもの。変数などが入っていれば読まない
       sedText: (/** @type {ShellWord[]} */ list) => (list.some((w) => w.dynamic) ? null : V.explainSed(list.map((w) => w.value).join('\n'))),
       value: (w, off) => valueText(w, off),
-      awk: (w) => (w ? readWith(w, V.explainAwk) : null),
+      awk: (w) => { const t = w ? readWith(w, (/** @type {string} */ s) => { const list = V.awkParts(s); return list && list.join('\u0003'); }) : null; return t ? t.split('\u0003') : null; },
       stdin: Boolean(env.piped || stdinFile || node.redirs.some((r) => /^<</.test(r.op))),
       doc: node.redirs.some((r) => /^<<-?$/.test(r.op)),
       // ヒアドキュメントの中の変数やコマンドが、値に置き換わるとき
@@ -972,7 +958,7 @@
     const dry = trialText(info, node, text);
     if (dry) return dry;
     const listed = (/** @type {any} */ o) => {
-      if (use.tail && use.tail.includes(o.opt)) return true;
+      for (let s = use; s; s = s.parent) if (s.tail && s.tail.includes(o.opt)) return true;
       for (let s = use; s; s = s.parent) if ((s === use || s.optList.includes(o.opt) || !s.optMap.has(o.key)) && ` ${s.also || ''} `.includes(` ${o.key} `)) return true;
       return false;
     };
@@ -991,6 +977,8 @@
     const once = more.filter((o, k) => more.findIndex((p) => p.opt === o.opt) === k);
     const notes = once.map((o) => { const same = more.filter((p) => p.opt === o.opt); return same.length > 1 && o.opt.desc.includes('{v}') ? optText(o).replace(valueInfo(o).text, () => join(same.map((p) => valueInfo(p).text))) : optText(o); }).map((t) => t.replace(/（[^（）]*）$/, '').replace(/^（[^（）]*）/, '')).filter((t) => t && !/^\u0001[^\u0002]*\u0002$/.test(t));
     if (!notes.length) return text;
+    // 「…につなぐ（ポート 22 につなぐ）」のように、同じ言葉を繰り返さない
+    if (/につな(?:ぐ|いで)/.test(text)) notes.forEach((t, k) => { notes[k] = t.replace(/^(ポート \u0001[^\u0002]*\u0002) につなぐ$/, '$1').replace(/としてつなぐ$/, 'として'); });
     return /）$/.test(text) ? `${text.slice(0, -1)}。${notes.join('。')}）` : `${text}（${notes.join('。')}）`;
   }
   // 「表示する。または、変える」のような文は、このコマンドがする側だけにする
@@ -1171,7 +1159,8 @@
     const at = own.findIndex((o) => o.word === word);
     const act = root.CommandDict.actOf(spec, own.map((o) => o.word.value));
     if (OP_ROLE.test(role) && act && at < act.words.length - 1) return `操作の名前（後ろの ${C(act.words.slice(at + 1).join(' '))} と合わせて読む）`;
-    const said = plainText(info, node);
+    // mysqladmin ping status のように続けて書いた操作は、はじめの 1 つの文だけを使う
+    const said = OP_ROLE.test(role) ? plainText(info, node).split('。次に、')[0] : plainText(info, node);
     if (!said || at < 0 || said.includes('（対象は ') || said.startsWith(sideText(info, node, spec.sum))) return '';
     const code = C(word.text);
     if (OP_ROLE.test(role)) {
@@ -1234,7 +1223,7 @@
   /** @param {any} spec @param {any} x */
   function actText(spec, x) {
     const own = x.args.map((/** @type {string} */ text, /** @type {number} */ k) => ({ text, value: x.rawArg(k) || '' })).filter((/** @type {any} */ a) => !/^-./.test(a.value));
-    const values = own.map((/** @type {any} */ a) => a.value);
+    const values = root.CommandDict.fullArgs(spec, own.map((/** @type {any} */ a) => a.value));
     // 引数が足りないときは、いちばん少なくて済む行を使い、足りない所を〈大きさ〉のように出す
     const act = root.CommandDict.actOf(spec, values) || (spec.acts || []).filter((/** @type {any} */ a) => a.words.every((/** @type {string} */ w, /** @type {number} */ k) => w === values[k])).sort((/** @type {any} */ a, /** @type {any} */ b) => b.words.length - a.words.length || a.need - b.need)[0];
     if (!act) return '';
@@ -1775,8 +1764,8 @@
     // 図では短く書く
     if (!ctx.script && /^(?:echo|printf|print)$/.test(info.name) && /と(?:表示|出力)する|の形式で/.test(s.text) && info.operands.some((o) => o.word.dynamic)) s.text = s.text.replace(/(と(?:表示|出力)する|の形式で[^。（]*表示する)/, `$1（${onlyTicks(info.operands) ? 'バッククォートの中は、そのコマンドの出力' : '$ の部分は、値'}に置き換わる）`);
     // echo {1..3} は、広がったものを表示する
-    const wide = !ctx.script && /^(?:echo|print)$/.test(info.name) && info.operands.length === 1 && /と表示する$/.test(s.text) ? braceList(info.operands[0].word.text) : null;
-    if (wide && wide.length > 1) s.text = `${wide.slice(0, 3).map(C).join('、')}${wide.length > 4 ? ' … ' : wide.length === 4 ? '、' : ''}${wide.length > 3 ? C(wide[wide.length - 1]) : ''} の ${wide.length} 個を、空白で区切って表示する`;
+    const wide = !ctx.script && /^(?:echo|print)$/.test(info.name) && info.operands.length === 1 && info.operands[0].word.brace && /と表示する$/.test(s.text) ? braceList(info.operands[0].word.text) : '';
+    if (wide) s.text = `${wide}を、空白で区切って表示する`;
     const note = info.nested.map((n) => expandNote(info, n)).filter(Boolean)[0];
     if (note) s.text += `（${note}）`;
     // 「管理者として、次のコマンドを実行する」は、中のコマンドが 1 つなら、1 つの文にまとめる
@@ -1978,5 +1967,5 @@
     return { tell, src, zsh, zshOnly: Boolean(top && top.zshOnly), asts, cron: table ? table.filter((x) => x.cron).map((x) => x.cron) : null, errors, comments, keywords, steps, rows, commands, warnings, subs };
   }
 
-  root.CommandExplain = { explain, fieldName, plainText, fullText, UNARY, BINARY, opText, nextName, looksCron, tidy, TOO_DEEP };
+  root.CommandExplain = { explain, fieldName, plainText, fullText, sideText, UNARY, BINARY, opText, nextName, looksCron, tidy, TOO_DEEP };
 })(typeof window !== 'undefined' ? window : globalThis);

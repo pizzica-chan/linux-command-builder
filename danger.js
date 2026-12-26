@@ -60,7 +60,10 @@
       const verb = words[0] ? words[0].value : '';
       // 使い方や版を表示するだけのときは、何も起きない
       if (info.items.some((i) => i.type === 'unknown' && /^--(?:help|version)$/.test(i.name))) continue;
-      const viaXargs = c.parent && c.parent.info.name === 'xargs';
+      // xargs sudo rm のように、間に sudo などがあっても、xargs や find から呼ばれたものとして見る
+      let caller = c.parent;
+      while (caller && caller.parent && /^(?:sudo|doas|env|nice|ionice|nohup|time|command|busybox)$/.test(caller.info.name || '')) caller = caller.parent;
+      const viaXargs = caller && caller.info.name === 'xargs';
 
       if (name === 'rm') {
         const before = out.filter((w) => w.level === 'danger').length;
@@ -75,7 +78,7 @@
         const pure = words.filter((w) => w.value !== '{}');
         if (out.filter((w) => w.level === 'danger').length === before) {
           if (deep) add('danger', node, `ディレクトリを中身ごと消します。ごみ箱には入らず、元に戻せません${pure.length ? '。先に ls で、消えるものを確かめてください' : ''}`);
-          else if (viaXargs || (c.parent && c.parent.info.name === 'find')) add('danger', node, 'まとめて消します。元に戻せません。先に rm を ls に変えて、対象を確かめてください');
+          else if (viaXargs || (caller && caller.info.name === 'find')) add('danger', node, 'まとめて消します。元に戻せません。先に rm を ls に変えて、対象を確かめてください');
           else add('caution', node, '消したファイルはごみ箱に入らず、元に戻せません');
         }
       }
@@ -87,6 +90,8 @@
       // ls --all=x のように、値を取らないオプションに値を付けたもの
       for (const o of info.opts) if (o.extraValue !== undefined) add('pitfall', { start: o.start, end: o.word.end }, `${C(o.name)} は値を取らないオプションです。${C(`=${o.extraValue}`)} を付けると、エラーになることがあります`);
       if (name === 'lslogins' && /^-u\d/.test((node.words.find((/** @type {any} */ w) => /^-u\d/.test(w.value)) || { value: '' }).value)) add('pitfall', node, `${C('-u')} は値を取らないので、番号を続けて書くとエラーになります。1 人だけ調べるなら、${C('lslogins 1000')} のように、名前か番号だけを書きます`);
+      if (name === 'unshare') { const w = node.words.find((/** @type {any} */ y) => /^-[mnpuiCU]\//.test(y.value)); if (w) add('pitfall', w, `${C(w.value.slice(0, 2))} には、空白を空けずに場所を書いても渡せず、エラーになります。場所を渡すなら、${C(`--${{ m: 'mount', n: 'net', p: 'pid', u: 'uts', i: 'ipc', C: 'cgroup', U: 'user' }[w.value[1]]}=${w.value.slice(2)}`)} と書きます`); }
+      if (name === 'tmux' && /^kill-(?:server|session)$/.test(sub) && !has('-C')) add('caution', node, `${sub === 'kill-server' ? 'すべてのセッション' : has('-a') ? 'ほかのすべてのセッション' : 'そのセッション'}で動いているコマンドも、途中で終わります。${C('tmux ls')} で、動いているセッションを先に確かめてください`);
       if (name === 'ipcrm' && has('-a') && words.length) add('pitfall', words[0], `${C('-a')} のあとの種類は、空白を空けずに ${C(`-a${words[0].value}`)} と書きます。空けると、エラーになります`);
 
       // sudo や xargs のあと、bash -c の中などに書いた、登録したエイリアス
@@ -255,8 +260,8 @@
       if (name === 'usermod' && has('-G') && !has('-a') && !has('-r')) add('danger', node, '-a がないので、書いていないグループ（sudo など）から外れます。加えるだけなら -aG と書いてください');
       if ((name === 'kill' || name === 'pkill' || name === 'killall') && info.signal && /^(?:9|(?:SIG)?KILL)$/i.test(info.signal)) add('caution', node, '書きかけのデータを保存するなどの後始末をせずに終わるので、データが壊れることがあります。先に、番号なしの kill（TERM）を試してください');
       if (name === 'kill' && words.some((w) => w.value === '-1')) add('danger', node, '自分が止められるプロセスのすべてに、シグナルを送ります');
-      if (/^(?:shutdown|reboot|poweroff|halt)$/.test(name || '') && !has('-c') && !has('-k')) add('caution', node, 'マシンが止まるか、再起動します。使っている人がいないか確かめてください');
-      if (name === 'systemctl' && /^(?:poweroff|reboot|halt)$/.test(sub) && !has('--dry-run')) add('caution', node, 'マシンが止まるか、再起動します。使っている人がいないか確かめてください');
+      if (/^(?:shutdown|reboot|poweroff|halt)$/.test(name || '') && !has('-c') && !has('-k')) add('caution', node, stopNote(name === 'reboot' || has('-r', '--reboot') ? 'reboot' : (name === 'halt' && !has('-p')) || has('-H') ? 'halt' : 'off'));
+      if (name === 'systemctl' && /^(?:poweroff|reboot|halt)$/.test(sub) && !has('--dry-run')) add('caution', node, stopNote(sub === 'poweroff' ? 'off' : sub));
       if (name === 'systemctl' && /^(?:stop|disable|mask)$/.test(sub) && words.some((w) => /^(?:sshd?|network|NetworkManager|systemd-networkd|firewalld)(?:\.service)?$/.test(w.value))) add('danger', node, '離れた所からつないでいると、つながらなくなることがあります');
       if ((name === 'iptables' || name === 'ip6tables') && (has('-F') || has('-P'))) add('danger', node, '離れた所からつないでいると、つながらなくなることがあります');
       if (name === 'rsync' && info.opts.some((o) => /^--delete/.test(o.name)) && !has('-n')) add('caution', node, 'コピー元にないファイルはコピー先から消えます。先に -n を付けて、何が消えるか確かめてください');
@@ -418,9 +423,9 @@
       const arrays = new Set();
       for (const a of asts) root.ShellParse.eachSimple(a, (s) => { for (const w of [...s.assigns, ...s.words]) if (w.assign ? w.parts.some((p) => p.type === 'array') : false) arrays.add(w.assign.name); });
       for (const c of commands) for (const w of c.node.words) for (const p of w.parts.flatMap((/** @type {any} */ q) => (q.type === 'double' ? q.parts : [q]))) {
-        if (p.type !== 'param' || !arrays.has(p.name) || src[p.end - 1] === '}' || src[p.end] !== '[') continue;
+        if (p.type !== 'param' || src[p.end - 1] === '}' || src[p.end] !== '[') continue;
         const at = /^\[(?:\d+|[@*]|\$?\w+)\]/.exec(src.slice(p.end, p.end + 40));
-        if (at) add('pitfall', w, `bash では、配列の要素は ${C(`\${${p.name}${at[0]}}`)} と書きます。今の書き方だと、配列の 1 つ目の値のあとに、${C(at[0])} がそのまま付きます（zsh で動かすなら、今のままで合っています）`);
+        if (at && !arrays.has(p.name)) { if (/^\[(?:\d+|[@*])\]$/.test(at[0])) add('pitfall', w, `bash では、${C(`$${p.name}`)} の値のすぐ後ろに、${C(at[0])} という文字がそのまま付きます。配列の要素なら、${C(`\${${p.name}${at[0]}}`)} と書きます`); } else if (at) add('pitfall', w, `bash では、配列の要素は ${C(`\${${p.name}${at[0]}}`)} と書きます。今の書き方だと、配列の 1 つ目の値のあとに、${C(at[0])} がそのまま付きます（zsh で動かすなら、今のままで合っています）`);
       }
     }
 
@@ -542,6 +547,10 @@
     return [...found.values()].sort((a, b) => a.start - b.start);
   }
 
+  // マシンを止めるコマンドの注意。どうなるかは、コマンドによって違う
+  /** @param {string} how */
+  const stopNote = (how) => `マシンが${how === 'reboot' ? '再起動して' : '止まって'}、使っている人の作業も途中で切れます。先に ${C('who')} で、使っている人がいないかを確かめてください${how === 'reboot' ? '' : how === 'halt' ? '。電源は入ったままで、離れた所からは起動し直せないことがあります' : '。離れた所からは、電源を入れ直せないことがあります'}`;
+
   // Debian や Ubuntu の sh（dash）では動かない、bash だけの書き方。種類ごとに、はじめの 1 か所だけを返す
   /** @param {any[]} asts @param {FoundCommand[]} commands @param {string} src @param {(pos: number) => boolean} split @returns {{ start: number, end: number, what: string, then: string }[]} */
   function bashOnly(asts, commands, src, split) {
@@ -556,6 +565,7 @@
       if (p.type === 'procsub') hit(p, `${C('<( )')} `, SYNTAX);
       else if (p.type === 'array') hit(p, '配列', SYNTAX);
       else if (p.type === 'single' && p.ansi) hit(p, `${C("$'…'")} `, '、$ が文字として残ります');
+      else if (p.type === 'param' && !p.index && /^(?:RANDOM|SECONDS|EUID|UID|FUNCNAME|PIPESTATUS|BASH_SOURCE)$/.test(p.name) && !/^:?[-=]/.test(p.rest || '') && !new RegExp(`(?:^|[\\s;])${p.name}=`).test(src)) hit(p, `${C(`$${p.name}`)} `, '、値が入っていないので、空になります');
       else if (p.type === 'param' && p.braces) {
         const kind = p.index ? '配列の要素' : p.prefix === '!' ? `${C('!')} ` : /^\//.test(rest) ? '置き換え' : /^:(?![-=?+])/.test(rest) ? '切り出し' : /^[\^,@]/.test(rest) ? `${C(rest[0])} ` : '';
         if (kind) hit(p, `${C('${ }')} の中の${kind}`, '、エラーになって止まります');
@@ -572,6 +582,7 @@
     const go = (/** @type {any} */ n) => {
       if (!n || typeof n !== 'object') return;
       if (Array.isArray(n)) { n.forEach(go); return; }
+      if (n.coproc) hit(n, `${C('coproc')} `, MISSING);
       if (n.type === 'cond') hit(n, `${C('[[ ]]')} `, MISSING);
       else if (n.type === 'arithcmd') hit(n, `${C('(( ))')} `, '、計算にならず、中の文字がコマンドとして読まれます');
       else if (n.type === 'cfor') hit(n, `${C('for (( ))')} `, SYNTAX);

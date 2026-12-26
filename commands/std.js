@@ -15,7 +15,7 @@
   const pages = (x) => { const m = /^(\d+)(?::(\d+))?$/.exec(x.plus || x.raw('--pages')); return m ? ` の ${x.code(m[1])} ページ目から${m[2] ? ` ${x.code(m[2])} ページ目まで` : 'あと'}` : ' '; };
   add('pr', { cat: 'text', sum: '文を印刷しやすいように、見出しとページの区切りを付けて表示する', say: (x) => `${x.args.length ? x.join(x.args) : '標準入力から受け取ったもの'}${pages(x)}を${x.num ? ` ${x.num} 段に並べて、` : '、'}${x.has('-t', '-T') ? '見出しやページの余白を付けずに表示する' : '見出しとページの区切りを付けて表示する'}`, also: '-l -h -n -m -d', args: 'ファイル:path*', plus: (/** @type {string} */ v) => { const m = /^(\d+):(\d+)$/.exec(v); return m ? `${m[1]} ページ目から ${m[2]} ページ目までを表示する` : '{v} ページ目から表示する'; }, num: '{v} 段に並べて表示する', opts: '* -l --length =行数:num | 1 ページを {v} 行にする\n* -h --header =見出し | 見出しを {v} にする\n* -n --number-lines [=形式] | 行番号を付ける\n* -d --double-space | 1 行おきに空ける\n-t --omit-header | ページの見出しと余白を付けない\n-T --omit-pagination | ページの見出しと余白を付けず、入力にある改ページも取り除く\n--pages =範囲 | {v} のページだけを表示する（2:5 なら、2 ページ目から 5 ページ目まで）\n-w --width =文字数:num | 幅を {v} 文字にする\n-m --merge | ファイルを横に並べて表示する\n-a --across | 段に分けるとき、横の順に並べる\n-o --indent =文字数:num | 左を {v} 文字空ける\n-r --no-file-warnings | 開けないファイルがあっても知らせない', shortOptional: ['-n'] });
   add('tsort', { cat: 'text', sum: '「A は B より先」という組を読んで、その順番を守るように並べ替える', given: ['{1} の「A は B より先」という組を読んで、その順番を守るように並べ替える'], args: 'ファイル:path?', opts: '' });
-  add('ptx', { cat: 'text', sum: '文の中の語を見出しにして、前後の文と一緒に並べた索引を作る', given: ['{*} の言葉を、前後の文と一緒に並べた索引を作る'], args: 'ファイル:path*', opts: '* -f --ignore-case | 大文字と小文字を区別せずに並べる\n* -w --width =文字数:num | 幅を {v} 文字にする\n-i --ignore-file =ファイル:path | {v} に書いた語を除く\n-o --only-file =ファイル:path | {v} に書いた語だけに絞る\n-r --references | 行の先頭の語を、場所の名前とみなす\n-A --auto-reference | ファイルの名前と行番号も表示する' });
+  add('ptx', { cat: 'text', sum: '文の中の語を見出しにして、前後の文と一緒に並べた索引を作る', given: ['{*} の中の語を見出しにして、前後の文と一緒に並べた索引を作る'], args: 'ファイル:path*', opts: '* -f --ignore-case | 大文字と小文字を区別せずに並べる\n* -w --width =文字数:num | 幅を {v} 文字にする\n-i --ignore-file =ファイル:path | {v} に書いた語を除く\n-o --only-file =ファイル:path | {v} に書いた語だけに絞る\n-r --references | 行の先頭の語を、場所の名前とみなす\n-A --auto-reference | ファイルの名前と行番号も表示する' });
   add('look', { cat: 'text', sum: '並べ替えてあるファイルから、決まった文字で始まる行を探す（ファイルがなければ英単語の一覧から探す）', args: '始まりの文字 ファイル:path?', given: ['英単語の一覧から、{1} で始まる語を探す', '{2} から、{1} で始まる行を探す'], opts: '* -f --ignore-case | 大文字と小文字を区別しない\n-d --alphanum | 文字と数字と空白だけを比べる\n-t --terminate =文字 | {v} までの部分だけを比べる\n-a --alternative | もう 1 つの英単語の一覧を使う' });
   add('col', { cat: 'text', sum: '重ね書きや逆送りの制御文字を取り除いて、普通の文にする（man の出力を保存するときなど）', args: '', opts: '* -b --no-backspaces | 重ね書きをやめて、最後の文字だけを残す（man の結果をファイルに保存するときに使う）\n* -x --spaces | タブの代わりに空白を使う\n-f --fine | 半分だけ下に進む動きを残す\n-h --tabs | 空白の代わりにタブを使う', say: (x) => (x.has('-b') ? '受け取った文から、重ね書きのための制御文字を取り除く' : null) });
   add('colrm', { cat: 'text', sum: '受け取った行から、決まった位置の文字を取り除く', args: '始まりの位置:num? 終わりの位置:num?', given: ['受け取った行から、{1} 文字目よりあとを取り除く', '受け取った行から、{1} 文字目から {2} 文字目までを取り除く'], opts: '' });
@@ -199,7 +199,26 @@
   add('caller', { ...BUILTIN, sum: '今の関数を呼んだ場所（行番号とファイル）を表示する（スクリプトの不具合を調べるときに使う）', args: 'いくつ前の呼び出しか:num?', opts: '' });
   add('times', { ...BUILTIN, sum: 'シェルと、そこから動かしたコマンドが使った CPU の時間を表示する', args: '', opts: '' });
   add('suspend', { ...BUILTIN, sum: '今のシェルを一時的に止める（止めた側から fg で戻る）', args: '', opts: '-f | ログインしたシェルでも止める' });
-  add('bind', { ...BUILTIN, sum: 'キーを押したときの動きを決める。または、一覧を表示する', args: 'ルール*', given: ['キーの動き {*} を決める'], modes: '-p -P -l -v -V -s -S -f -q -u -r -x', opts: '* -p | キーと動きの一覧を、読み込める形で表示する\n* -P | キーと動きの一覧を表示する\n-l | 使える動きの名前の一覧を表示する\n-v | 設定の一覧を、読み込める形で表示する\n-V | 設定の一覧を表示する\n-s | 決めた文字を打つキーの一覧を、読み込める形で表示する\n-S | 決めた文字を打つキーの一覧を表示する\n* -x =ルール | キーを押したら、コマンドを実行するようにする\n* -f =ファイル:path | ルールを {v} から読む\n-q =動き | 動き {v} をどのキーで使うかを表示する\n-u =動き | 動き {v} をどのキーからも外す\n-r =キー | キー {v} のルールを消す\n-m =種類 | 種類が {v} のルールに対して行う' });
+  // "\C-l": clear-screen の形の、キーと動き
+  const keyName = (/** @type {string} */ k) => {
+    const arrow = /^\\e(?:\[|O)([ABCDHF])$/.exec(k);
+    if (arrow) return { A: '上の矢印キー', B: '下の矢印キー', C: '右の矢印キー', D: '左の矢印キー', H: 'Home キー', F: 'End キー' }[arrow[1]];
+    let m;
+    if ((m = /^\\C-(\S)$/.exec(k))) return `Ctrl+${m[1].toUpperCase()}`;
+    if ((m = /^\\(?:M-|e)([^\[\\O])$/.exec(k))) return `Alt+${m[1].toUpperCase()}`;
+    return '';
+  };
+  /** @param {any} x @param {string} rule */
+  const bindText = (x, rule) => {
+    const set = /^\s*set\s+(\S+)\s+(\S+)\s*$/.exec(rule);
+    if (set) return `文字を打つときの設定 ${x.code(set[1])} を ${x.code(set[2])} にする`;
+    const m = /^\s*"((?:\\.|[^"\\])+)"\s*:\s*(\S.*?)\s*$/.exec(rule);
+    if (!m) return null;
+    const keys = keyName(m[1]) || `${x.code(m[1])} のキー`;
+    const typed = /^"(.*)"$/.exec(m[2]);
+    return typed ? `${keys}を押すと、${x.code(typed[1])} と打ったことになるようにする` : `${keys}を押すと、動き ${x.code(m[2])} をするようにする`;
+  };
+  add('bind', { ...BUILTIN, sum: 'キーを押したときの動きを決める。または、一覧を表示する', args: 'ルール*', say: (x) => (x.args.length === 1 && !x.has('-x', '-r', '-u', '-q', '-f') ? bindText(x, x.rawArg(0) || '') : null), given: ['キーの動き {*} を決める'], modes: '-p -P -l -v -V -s -S -f -q -u -r -x', opts: '* -p | キーと動きの一覧を、読み込める形で表示する\n* -P | キーと動きの一覧を表示する\n-l | 使える動きの名前の一覧を表示する\n-v | 設定の一覧を、読み込める形で表示する\n-V | 設定の一覧を表示する\n-s | 決めた文字を打つキーの一覧を、読み込める形で表示する\n-S | 決めた文字を打つキーの一覧を表示する\n* -x =ルール | {v} のとおりに、キーを押したらコマンドを実行するようにする\n* -f =ファイル:path | ルールを {v} から読む\n-q =動き | 動き {v} をどのキーで使うかを表示する\n-u =動き | 動き {v} をどのキーからも外す\n-r =キー | キー {v} のルールを消す\n-m =種類 | 種類が {v} のルールに対して行う' });
   add('compopt', { ...BUILTIN, sum: 'Tab キーでの補い方の設定を変える', args: 'コマンド*', opts: '* -o =設定 | 設定 {v} を入れる\n* +o =設定 | 設定 {v} を切る\n-D | ルールのないコマンドの補い方に対して行う\n-E | 何も打っていないときの補い方に対して行う\n-I | はじめの語の補い方に対して行う' });
   add('runcon', { cat: 'user', style: 'posix', noman: true, sum: 'SELinux ラベル（アクセスの制限に使う情報）を変えて、コマンドを実行する', nest: (x) => (x.has('-t', '-u', '-r', '-l', '-c') ? 0 : 1), args: (x) => (x.has('-t', '-u', '-r', '-l', '-c') ? '実行するコマンド:cmd' : 'ラベル 実行するコマンド:cmd'), opts: '* -t --type =種類 | 種類を {v} にする\n-u --user =ユーザー | ユーザーを {v} にする\n-r --role =役割 | 役割を {v} にする\n-l --range =範囲 | 範囲を {v} にする\n-c --compute | ルールに合わせて、種類を自動で決める' });
   add('hostid', { cat: 'process', sum: 'このマシンに付いた番号を 16 進数で表示する', args: '', opts: '' });

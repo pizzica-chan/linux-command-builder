@@ -265,6 +265,7 @@ interface Window {
     signalName(v: string): { name: string; num: number; desc: string } | null;
     explainSed(code: string): string | null;
     explainAwk(code: string): string | null;
+    awkParts(code: string): string[] | null;
     octalMode(v: string): string | null;
     symbolicMode(v: string): string | null;
   };

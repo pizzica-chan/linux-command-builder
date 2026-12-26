@@ -214,11 +214,11 @@
         const [name, ...rest] = path.split(' ');
         let spec = COMMANDS.get(name);
         for (const n of rest) spec = spec.subMap.get(n);
-        spec.tail = names.split(' ').map((n) => {
+        spec.tail = [...(spec.tail || []), ...names.split(' ').map((n) => {
           const o = spec.optMap.get(n);
           if (!o) throw new Error(`${path} に ${n} がありません`);
           return o;
-        });
+        })];
       }
     }
   }
@@ -228,21 +228,60 @@
   function addOps(text) {
     for (const line of text.split('\n').map((l) => l.trim()).filter(Boolean)) {
       const [path, names] = line.split(': ');
-      const [name, ...rest] = path.replace(/~$/, '').split(' ');
+      const [name, ...rest] = path.replace(/[~=]$/, '').split(' ');
       let spec = COMMANDS.get(name);
       for (const n of rest) spec = spec.subMap.get(n);
       spec.ops = names.split(' ').map((n) => n.replace('+', ' '));
-      spec.shortOps = path.endsWith('~');
+      spec.shortOps = /[~=]$/.test(path) ? path.slice(-1) : '';
     }
   }
-  // 短く書いた操作の、元の名前。`ip a d` の d は delete。同じ書き出しのものが 2 つ以上あれば、先に書いたほう（ip の決まり）
+  // サブコマンドを短く書けるコマンド。同じ書き出しのものが 2 つ以上あれば、先に書いたほうになる
+  /** @param {string} text */
+  function addShort(text) {
+    for (const line of text.split('\n').map((l) => l.trim()).filter(Boolean)) {
+      const [path, names] = line.split(': ');
+      const [name, ...rest] = path.split(' ');
+      let spec = COMMANDS.get(name);
+      for (const n of rest) spec = spec.subMap.get(n);
+      spec.shortSubs = names.split(' ');
+    }
+  }
+  /** @param {any} spec @param {string} word */
+  function subOf(spec, word) {
+    const full = !spec.subMap.has(word) && word && (spec.shortSubs || []).find((/** @type {string} */ n) => n.startsWith(word));
+    return spec.subMap.get(full || word) || null;
+  }
+  /** @param {any} spec @returns {string[]} */
+  const opNames = (spec) => [...(spec.ops || []), ...(spec.acts || []).map((/** @type {any} */ a) => a.words.join(' '))];
+  // 短く書いた操作の、元の名前。`ip a d` の d は delete。
+  // 同じ書き出しのものが 2 つ以上あるときは、~ なら先に書いたほう（ip など）、= なら短く書けない（gem など）
   /** @param {any} spec @param {string} word */
   function opName(spec, word) {
     if (!spec || !spec.shortOps || !word) return word;
-    if (/^lst?$/.test(word)) return 'list';
-    return spec.ops.includes(word) ? word : spec.ops.find((/** @type {string} */ o) => o.startsWith(word)) || word;
+    if (spec.shortOps === '~' && /^lst?$/.test(word)) return 'list';
+    const names = [...new Set(opNames(spec).map((n) => n.split(' ')[0]))];
+    const near = names.includes(word) ? [word] : names.filter((n) => n.startsWith(word));
+    return near.length && (spec.shortOps === '~' || near.length === 1) ? near[0] : word;
   }
-  // 操作の名前を書く所にある、辞書にない言葉。なければ null。変数で決まるものと、まだ分からないものは調べない
+  // 短く書いた操作を元の名前にした、引数の並び。`ip xfrm s l` のように 2 語目も短く書ける
+  /** @param {any} spec @param {string[]} args */
+  function fullArgs(spec, args) {
+    if (!spec || !spec.shortOps || !args.length) return args;
+    const op = opName(spec, args[0]);
+    if (spec.shortOps !== '~' || !args[1]) return [op, ...args.slice(1)];
+    const second = (spec.acts || []).filter((/** @type {any} */ a) => a.words.length > 1 && a.words[0] === op).map((/** @type {any} */ a) => a.words[1]);
+    return [op, second.includes(args[1]) ? args[1] : second.find((/** @type {string} */ w) => w.startsWith(args[1])) || args[1], ...args.slice(2)];
+  }
+  // 引数 own の k 番目。操作の名前を短く書いていれば、元の名前にする
+  /** @param {CommandInfo} info @param {CommandInfo["operands"]} own @param {number} k @returns {string | undefined} */
+  function opValue(info, own, k) {
+    const o = own[k];
+    if (!o) return undefined;
+    const spec = info.sub || info.spec;
+    return spec && spec.shortOps && !o.word.dynamic && o.role && /^(?:操作|命令)$/.test(o.role.name) ? opName(spec, o.word.value) : o.word.value;
+  }
+  // 操作の名前を書く所にある、辞書にない言葉。なければ null。変数で決まるものと、まだ分からないものは調べない。
+  // kv foo のように、2 語の操作の 2 語目が辞書にないものは、2 語目を返す
   /** @param {CommandInfo} info @returns {ShellWord | null} */
   function strangeOp(info) {
     const spec = info.sub || info.spec;
@@ -253,14 +292,19 @@
     if (at < 0 || own.slice(0, at + 1).some((o) => o.word.dynamic)) return null;
     const v = own[at].word.value;
     if (!/^[A-Za-z][\w.:-]*$/.test(v)) return null;
-    const known = [...(spec.ops || []), ...(spec.acts || []).map((/** @type {any} */ a) => a.words[0])];
-    if (known.some((n) => n.startsWith(opName(spec, v))) || spec.words && spec.words.map.has(v)) return null;
-    return own[at].word;
+    const op = opName(spec, v);
+    const known = opNames(spec).filter((n) => n.split(' ')[0] === op);
+    if (!known.length) return spec.words && spec.words.map.has(v) ? null : own[at].word;
+    const next = own[at + 1];
+    if (!next || next.word.dynamic || known.includes(op) || !/^[A-Za-z][\w-]*$/.test(next.word.value)) return null;
+    const second = fullArgs(spec, [v, next.word.value])[1];
+    return known.some((n) => n.split(' ')[1] === second) ? null : next.word;
   }
 
   // 引数の並びに合う操作。all を付けると、引数の足りない行も選ぶ（判定で使う）
   /** @param {any} spec @param {string[]} args - で始まるものを除いた引数 @param {boolean} [all] */
   function actOf(spec, args, all) {
+    args = fullArgs(spec, args);
     return (spec && spec.acts || []).find((a) => a.words.every((w, k) => w === args[k]) && (all || a.need <= args.length)) || null;
   }
 
@@ -292,5 +336,5 @@
   /** @param {CommandSpec} spec */
   const sumOf = (spec) => (spec.zsh && !/zsh/.test(spec.sum) ? `${spec.sum}（zsh だけ）` : spec.sum);
 
-  root.CommandDict = { COMMANDS, CATEGORIES, descOf, sumOf, add, addSubs, addActs, addModes, addWords, addOps, addTail, actOf, opName, strangeOp, addZsh, parseArgs, ZSH, get: (name) => COMMANDS.get(name) || null };
+  root.CommandDict = { COMMANDS, CATEGORIES, descOf, sumOf, add, addSubs, addActs, addModes, addWords, addOps, addTail, addShort, subOf, actOf, opName, opValue, fullArgs, strangeOp, addZsh, parseArgs, ZSH, get: (name) => COMMANDS.get(name) || null };
 })(typeof window !== 'undefined' ? window : globalThis);

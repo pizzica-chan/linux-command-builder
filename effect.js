@@ -184,7 +184,7 @@
       systemd-analyze, systemd-analyze plot, systemd-analyze dot, systemd-analyze dump, systemd-analyze unit-paths, systemd-analyze unit-files, systemd-analyze cat-config, systemd-analyze timestamp, systemd-analyze timespan, systemd-analyze condition, systemd-analyze exit-status, systemd-analyze syscall-filter, systemd-analyze time, systemd-analyze blame, systemd-analyze critical-chain, systemd-analyze calendar, systemd-analyze verify, systemd-analyze security,
       timedatectl, timedatectl status, timedatectl show, timedatectl list-timezones, timedatectl timesync-status,
       loginctl, loginctl list-sessions, loginctl list-users, loginctl session-status, loginctl show-session, loginctl show-user, localectl, localectl status, localectl list-locales, localectl list-keymaps,
-      atq, runlevel, mtr, nmcli, nmcli connection, nmcli connection show, nmcli device, nmcli device status, nmcli device show,
+      atq, runlevel, mtr, nmcli, nmcli connection, nmcli connection show, nmcli connection monitor, nmcli device monitor, nmcli device, nmcli device status, nmcli device show,
       resolvectl, resolvectl monitor, resolvectl status, resolvectl query, resolvectl statistics, getent, ssh-keyscan, users, lastlog, lastb, sestatus, findmnt, pvs, vgs, lvs, lsattr,
       snap, snap find, snap info, snap list, snap services, apk, apk search, apk info, pip, pip list, pip freeze, pip show, pip check, dpkg-query, tnsping,
       docker context, docker context show, docker context ls, docker context inspect, docker compose ls, docker compose top, docker compose images,
@@ -224,7 +224,7 @@
       git init, git clone, git switch, git restore, git merge, git rebase, git revert, git cherry-pick, git stash, git stash push, git stash pop, git stash apply, git stash drop, git stash clear, git remote add, git remote remove, git remote set-url, git remote rename, git remote prune,
       install, mkfifo, fallocate, updatedb, unix2dos, csplit, renice, atrm, chsh, chcon, vgcreate, vgextend, pvcreate, lvcreate, lvextend, lvremove, chattr,
       timedatectl set-timezone, timedatectl set-time, timedatectl set-ntp, loginctl enable-linger, loginctl disable-linger, loginctl terminate-session, loginctl terminate-user, localectl set-locale, localectl set-keymap,
-      nmcli connection up, nmcli connection down, nmcli connection modify, nmcli connection add, nmcli connection delete, nmcli connection reload, nmcli device connect, nmcli device disconnect,
+      nmcli connection up, nmcli connection down, nmcli connection modify, nmcli connection add, nmcli connection delete, nmcli connection reload, nmcli connection load, nmcli connection edit, nmcli connection clone, nmcli connection import, nmcli device reapply, nmcli device modify, nmcli device delete, nmcli device set, nmcli device connect, nmcli device disconnect,
       resolvectl revert, resolvectl reset-statistics, resolvectl reset-server-features, resolvectl flush-caches, snap install, snap remove, snap revert, apk add, apk del, apk update, apk upgrade, pip uninstall, pip download, add-apt-repository, mysqlimport,
       docker update, docker context use, docker compose run, docker compose rm, docker compose kill, setenforce, createdb, dropdb,
       svn update, svn checkout, svn commit, svn add, svn delete, svn revert, svn switch, svn resolve, svn copy, svn move, svn export, svn cleanup,
@@ -234,6 +234,8 @@
       docker container run, docker container stop, docker container rm, docker container prune, docker image rm, docker image build, docker image prune, docker volume create, docker volume rm, docker volume prune,
       docker network create, docker network rm, docker network connect, docker network disconnect, docker network prune, docker system prune,
       docker compose up, docker compose down, docker compose build, docker compose stop, docker compose start, docker compose restart, docker compose pull`),
+    // u+t や u+ のように、どの指定も何も変えないもの
+    chmod: (x) => { const said = x.args.length > 1 && !x.has('--reference') && root.CommandValues.symbolicMode(x.args[0] || ''); return said && said.split('。').every((/** @type {string} */ t) => t.endsWith('何も変わらない')) ? READ : change(); },
     ...Object.fromEntries(['git add', 'git rm', 'git mv', 'git clean'].map((n) => [n, (x) => (x.has('-n') ? READ : change())])),
 
     // 説明の文だけでは、何を止めるのかなどが分からないもの
@@ -371,7 +373,7 @@
       if (x.has('--import-ownertrust', '--update-trustdb', '--check-trustdb')) return change('信用の度合いの記録を変える');
       if (x.has('--send-keys')) return change('鍵のサーバーに公開鍵を送る');
       if (x.has('--search-keys')) return maybe('見つけた鍵を選ぶと、取り込む');
-      return x.has('-d', '--verify', '-k', '-K', '--export', '--dearmor', '--fingerprint', '--show-keys', '--check-signatures', '--list-packets', '--export-secret-keys', '--export-secret-subkeys', '--export-ssh-key', '--export-ownertrust', '--print-md', '--card-status', '--generate-revocation') ? READ : x.has('--clear-sign', '--enarmor', '--store') ? change('結果のファイルを作る') : x.has('-c', '-e', '-s', '-b') ? change('結果のファイルを作る') : maybe('ファイルの中身で決まる');
+      return x.has('-d', '--verify', '-k', '-K', '--export', '--dearmor', '--fingerprint', '--show-keys', '--check-signatures', '--list-packets', '--export-secret-keys', '--export-secret-subkeys', '--export-ssh-key', '--export-ownertrust', '--print-md', '--card-status', '--generate-revocation') || (x.fed || x.piped) && !x.args.length && x.has('--clear-sign', '--enarmor', '--store', '-c', '-e', '-s', '-b') ? READ : x.has('--clear-sign', '--enarmor', '--store') ? change('結果のファイルを作る') : x.has('-c', '-e', '-s', '-b') ? change('結果のファイルを作る') : maybe('ファイルの中身で決まる');
     },
     mysqlbinlog: (x) => toFile(x.has('-r') && writes(x.val('-r'), x.raw('-r'))),
     mysqlcheck: (x) => (x.has('-a', '-o', '-r') ? change('テーブルや統計を作り直す') : READ),
@@ -403,6 +405,7 @@
     },
     ethtool: (x) => (x.has('-s') ? change('ネットワークインターフェースの設定を変える') : READ),
     'nmcli general': (x) => (x.args.length > 1 || x.args[0] === 'logging' && x.args.length > 1 ? change('ネットワークの設定を変える') : READ),
+    'nmcli connection export': (x) => (x.args[1] ? change('設定のファイルを作る') : READ),
     'nmcli networking': (x) => (/^(?:on|off)$/.test(x.args[0] || '') ? change('ネットワークを入れるか切る') : READ),
     'nmcli radio': (x) => (/^(?:on|off)$/.test(x.args[x.args.length - 1] || '') ? change('無線を入れるか切る') : READ),
     'nmcli device wifi': (x) => (/^(?:|list|show)$/.test(x.args[0] || '') ? READ : change('無線の接続を変える')),
@@ -477,7 +480,7 @@
     login: () => maybe('ログインしたあとに打つコマンドで決まる'),
     sg: (x) => (x.nested ? PASS : maybe('開いたシェルで打つコマンドで決まる。開くだけなら、何も変わらない')),
     // ! のあとは、シェルで動くコマンド（!< と !> と != は、数を比べる命令）
-    dc: (x) => ([...x.raws('-e'), x.doc || ''].some((v) => /!(?![<>=])/.test(v)) || x.has('-f') || x.args.length ? maybe('式の中の ! で、ほかのコマンドを動かせる') : READ),
+    dc: (x) => ([...x.raws('-e'), x.doc || ''].some((v) => /!(?![<>=])/.test(v)) || x.has('-f') || x.args.length ? maybe('式の中身で決まる。計算だけなら、何も変わらない。! で始まる命令があれば、ほかのコマンドも動く') : READ),
     m4: () => maybe('マクロの中で、ほかのコマンドを動かせる'),
     lpc: (x) => (/^(?:status|help|\?|)$/.test(x.args[0] || '') ? READ : change('プリンターの動きを変える')),
     sudoedit: () => maybe('エディターで保存すると、ファイルが変わる'),
@@ -699,12 +702,17 @@ return sedEffect(code);
       if (x.has('--spider') || (x.has('-O') && NOWHERE.test(x.raw('-O')))) return post || logs.length ? change(post, ...logs) : READ;
       return change(x.has('--delete-after') ? '取ってきたものをファイルに保存して、あとで消す' : '取ってきたものをファイルに保存する', post, ...logs);
     },
-    ssh: (x) => (x.nested ? PASS : x.has('-G', '-N') ? READ : maybe('つないだ先で打つコマンドで決まる。つなぐだけなら、何も変わらない')),
+    ssh: (x) => (x.nested ? PASS : x.has('-G', '-N') ? READ : maybe(x.fed || x.piped ? 'つないだ先で実行するコマンドで決まる' : 'つないだ先で打つコマンドで決まる。つなぐだけなら、何も変わらない')),
     sftp: () => maybe('つないだ先で打つコマンドで決まる。つなぐだけなら、何も変わらない'),
     'ssh-keygen': (x) => (x.has('-l', '-F', '-y') ? READ : change(x.has('-R') ? 'known_hosts から消す' : x.has('-p') ? '鍵のパスフレーズを変える' : '鍵のファイルを作る')),
     'ssh-add': (x) => (x.has('-l', '-L') ? READ : change('認証エージェントの登録を変える')),
     rsync: (x) => (x.has('-n') ? READ : change('コピー先のファイルを作るか、置き換える', x.has('--delete', '--delete-after', '--delete-excluded') && 'コピー元にないファイルをコピー先から消す', x.has('--remove-source-files') && '元のファイルを消す')),
     'ip address': ipSub('address'), 'ip link': ipSub('link'), 'ip route': ipSub('route'), 'ip neighbour': ipSub('neighbour'), 'ip rule': ipSub('rule'),
+    ...Object.fromEntries(['maddress', 'tunnel', 'tuntap', 'nexthop', 'mroute', 'mrule', 'addrlabel', 'token', 'ntable', 'tcp_metrics', 'netconf', 'stats', 'fou', 'ila'].map((n) => [`ip ${n}`, ipSub(n)])),
+    'ip macsec': (x) => (/^offload$/.test(ipOp(x, 'macsec')) || !/^(?:show|)$/.test(ipOp(x, 'macsec') || '') ? change('ネットワークの設定を変える') : READ),
+    'ip xfrm': READ, 'ip l2tp': READ, 'ip mptcp': READ,
+    'ip vrf': (x) => (ipOp(x, 'vrf') === 'exec' ? (x.nested ? PASS : maybe('中で動かすコマンドがすることで決まる')) : READ),
+    'ip sr': (x) => (x.args.some((a) => /^(?:add|del|set|flush)/.test(a)) ? change('ネットワークの設定を変える') : READ), 'ip ioam': (x) => (x.args.some((a) => /^(?:add|del|set|flush)/.test(a)) ? change('ネットワークの設定を変える') : READ),
     'ip netns': (x) => (ipOp(x, 'netns') === 'exec' ? (x.nested ? PASS : maybe('中で動かすコマンドがすることで決まる')) : ipSub('netns')(x)),
     ss: (x) => (x.has('-K') ? change('合った接続を切る') : READ),
     ifconfig: (x) => (x.args.length > 1 ? change('ネットワークの設定を変える') : READ),
@@ -765,7 +773,7 @@ return sedEffect(code);
     },
     'redis-cli': (x) => redisEffect(x, 'Redis'),
     'valkey-cli': (x) => redisEffect(x, 'Valkey'),
-    mysqladmin: (x) => (/^(?:status|extended-status|ping|processlist|proc|variables|version)$/.test(x.args[0] || '') || x.has('-V') ? READ : x.args.length ? change('サーバーの状態やデータベースを変える') : maybe('指定する操作で決まる')),
+    mysqladmin: (x) => (x.has('-V') || x.args.length && x.args.every((a) => /^(?:status|extended-status|ping|processlist|variables|version)$/.test(root.CommandDict.opName(root.CommandDict.get('mysqladmin'), a))) ? READ : x.args.length ? change('サーバーの状態やデータベースを変える') : maybe('指定する操作で決まる')),
     psql: (x) => {
       const out = x.has('-o') && writes(x.val('-o'), x.raw('-o'));
       const list = x.raws('-c');
@@ -842,7 +850,7 @@ return sedEffect(code);
 
     // ---- シェル ----
     source: () => maybe('スクリプトの中身で決まる。「スクリプト」のタブに中身を貼ると、することが分かる'),
-    bash: (x) => (x.has('-n') ? READ : x.nested ? PASS : maybe(x.args.length || x.has('-s') || x.piped ? 'スクリプトの中身で決まる。「スクリプト」のタブに中身を貼ると、することが分かる' : '開いたシェルで打つコマンドで決まる。開くだけなら、何も変わらない')),
+    bash: (x) => (x.has('-n') ? READ : x.nested ? PASS : maybe(x.args.length || x.has('-s') || x.piped || x.fed ? 'スクリプトの中身で決まる。「スクリプト」のタブに中身を貼ると、することが分かる' : '開いたシェルで打つコマンドで決まる。開くだけなら、何も変わらない')),
     eval: (x) => (x.nested && !x.dynamic ? PASS : maybe('実行する文字列の中身で決まる')),
     exec: (x) => (x.nested ? PASS : SHELL),
     env: (x) => (x.nested ? PASS : READ),
@@ -892,7 +900,7 @@ return sedEffect(code);
       raws: (key) => find([key]).filter((o) => o.value !== null).map((o) => o.value),
       val: (key) => (last(key) ? C(last(key).valueText || last(key).value) : ''),
       names: info.opts.map((o) => o.name),
-      args: own.map((o) => o.word.value),
+      args: own.map((_, k) => root.CommandDict.opValue(info, own, k)),
       arg: (k) => (own[k] ? code(own[k].word) : ''),
       words: (list) => C(list.join(' ')),
       word: (role) => { const o = own.find((x) => x.role && x.role.name === role); return o ? o.word.value : undefined; },
@@ -1040,7 +1048,7 @@ return sedEffect(code);
     if (info.unknownSub && info.unknownSub.text === 'help') return READ;
     if (info.unknownSub) return maybe(`${C(info.unknownSub.text)} はこのツールの辞書にないので、判定できない。${C(`${info.nameWord.text} --help`)} などで確かめる必要がある`);
     // 使い方や版を表示するだけのとき
-    if (info.items.some((i) => i.type === 'unknown' && /^--(?:help|version)$/.test(i.name))) return READ;
+    if (info.items.some((i) => i.type === 'unknown' && /^--(?:help|version)$/.test(i.name)) || info.opts.some((o) => o.opt && /^(?:版|使い方)を表示する$/.test(o.opt.desc))) return READ;
     // 辞書にない操作は、変わるとも、変わらないとも言い切れない
     const strange = root.CommandDict.strangeOp(info);
     if (strange && /^(?:help|version)$/.test(strange.text)) return READ;

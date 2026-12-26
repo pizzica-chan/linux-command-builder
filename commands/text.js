@@ -333,9 +333,18 @@
     say: (x) => {
       const files = x.role('読むファイル');
       const from = files.length ? x.join(files) : `${x.input}受け取ったもの`;
-      const prog = x.awk(x.word('プログラム'));
+      const list = x.awk(x.word('プログラム'));
       const file = x.vals('-f');
-      return `${from}${files.length ? ' ' : ''}の各行を、${x.val('-F') ? `${x.val('-F')} で` : '空白で'}列に分けて${prog ? '処理する' : file.length ? `、${x.join(file)} に書いたとおりに処理する` : '処理する'}${x.raw('-i') === 'inplace' ? '（結果で、元のファイルを書き換える）' : ''}${prog ? `: ${prog}` : ''}`;
+      const to = files.length ? ' ' : '';
+      const split = x.val('-F') ? `列は ${x.val('-F')} で分ける` : '列は空白で分ける';
+      const back = x.raw('-i') === 'inplace' ? '結果で、元のファイルを書き換える' : '';
+      if (!list) return `${from}${to}の各行を、${x.val('-F') ? `${x.val('-F')} で` : '空白で'}列に分けて${file.length ? `、${x.join(file)} に書いたとおりに` : ''}処理する${back && `（${back}）`}`;
+      // BEGIN だけなら、ファイルを読まない
+      if (list.length === 1 && /^読む前に、/.test(list[0])) return list[0].replace(/^読む前に、/, '');
+      const first = /^各行で、/.test(list[0]) ? `${from}${to}の${list[0]}` : /^読む前に、/.test(list[0]) ? `${from}${to}を${list[0]}` : /^すべて読み終えたら、/.test(list[0]) ? `${from}${to}を最後まで読んだら、${list[0].replace(/^[^、]*、/, '')}` : `${from}${to}の、${list[0].replace(/で、行全体を表示する$/, 'を表示する')}`;
+      const text = [first, ...list.slice(1)].join('。');
+      const notes = [!/読むときの列の区切りを/.test(text) && (x.has('-F') || /列目|番目の列|最後の列|列の数/.test(text)) && split, back].filter(Boolean);
+      return `${text}${notes.length ? `（${notes.join('。')}）` : ''}`;
     },
   });
 
@@ -511,7 +520,7 @@
       const files = x.args.filter((a) => !into.includes(a));
       if (!x.args.length) return `${x.input}受け取ったものを、そのまま出力する`;
       const how = [files.length ? `${x.join(files)} に${x.has('-a') ? '書き足し' : `書き込み${into.length ? '（元の中身は消える）' : ''}`}` : '', into.length ? `${into.length > 1 ? 'それぞれの' : '次の'}コマンドにも渡し` : ''].filter(Boolean).join('、');
-      return `${x.input}受け取ったものを、${how}ながら${files.length && !into.length && !x.has('-a') ? '（元の中身は消える）' : ''}、標準出力にもそのまま出す`;
+      return `${x.input}受け取ったものを、${how}ながら${files.length && !into.length && !x.has('-a') ? '（元の中身は消える）' : ''}、${x.redirected ? 'そのまま出力する' : '標準出力にもそのまま出す'}`;
     },
   });
   add('xargs', {

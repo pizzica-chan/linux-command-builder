@@ -45,7 +45,7 @@ Linux のコマンドを画面で組み立て、内容を日本語で説明す�
 
 ## 対応しているコマンド
 
-977 のコマンドと、1293 のサブコマンド（`git commit`、`docker run`、`kubectl get` など）です。coreutils、bash と zsh の組み込みコマンド、POSIX にあって今の Linux で使うもの、資格試験（LPIC と LinuC のレベル 1）の範囲のコマンドは、今の Linux で使わないものを除いて入っています。
+977 のコマンドと、1338 のサブコマンド（`git commit`、`docker run`、`kubectl get` など）です。coreutils、bash と zsh の組み込みコマンド、POSIX にあって今の Linux で使うもの、資格試験（LPIC と LinuC のレベル 1）の範囲のコマンドは、今の Linux で使わないものを除いて入っています。
 
 | 分類 | コマンド |
 |---|---|

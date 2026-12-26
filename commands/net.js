@@ -437,6 +437,8 @@
       if (x.nested) return `${hop}${h} につないで、次のコマンドを実行する`;
       if (x.has('-N')) return `${hop}${h} につないで、ポートの転送だけをする${x.vals('-L').length === 1 ? `（${x.val('-L')}）` : ''}`;
       const via = [x.has('-L') && `手元のポートを、つないだ先から見た場所へ転送する（${x.vals('-L').join('、')}）`, x.has('-R') && `つないだ先のポートを、手元から見た場所へ転送する（${x.vals('-R').join('、')}）`, x.has('-D') && `手元のポート ${x.val('-D')} を、つないだ先を通る SOCKS の入り口にする`].filter(Boolean);
+      if (x.from) return `${hop}${h} につないで、${x.from} に書いたコマンドを、つないだ先で上から順に実行する`;
+      if (x.stdin && !x.has('-t') && !via.length) return `${hop}${h} につないで、${x.input}受け取ったコマンドを、つないだ先で上から順に実行する`;
       return `${hop}${h} につないで、操作できるようにする${via.length ? `。つないでいる間、${via.join('。また、')}` : ''}`;
     },
   });
@@ -705,10 +707,33 @@
       'rule ru': { sum: '経路を選ぶルール', restWords: true, args: '操作? その他*', verbs: { ...VERBS } },
       netns: { sum: 'ネットワークの名前空間', restWords: true, nest: (x) => (/^e(?:x(?:ec?)?)?$/.test(x.args[0] || '') ? 2 : undefined), args: '操作? その他*', verbs: { list: '表示する', show: '表示する', add: '作る', delete: '消す', exec: '中でコマンドを実行する' } },
       monitor: { sum: 'ネットワークの設定の変化', restWords: true, args: 'その他*', verbs: {}, base: '表示し続ける' },
+      ...Object.fromEntries(Object.entries({
+        'maddress maddr': 'マルチキャスト（決まった相手の集まりに送る通信）のアドレス',
+        'tunnel tunl': 'トンネル（ほかのネットワークの中を通す、仮の線）',
+        'tuntap tap': 'VPN などで使う、仮のインターフェース（tun、tap）',
+        'nexthop': '経路の次の送り先（nexthop）',
+        'mroute': 'マルチキャストの経路',
+        'mrule': 'マルチキャストの経路を選ぶルール',
+        'addrlabel': 'IPv6 で自分のアドレスを選ぶときの目印',
+        'token': 'IPv6 アドレスの、自動で決まる後ろ半分',
+        'ntable ntbl': '近くのマシンの表の、覚えておく時間や数の設定',
+        'tcp_metrics tcpmetrics': '相手ごとに覚えている、TCP の速さや遅れの記録',
+        'netconf': 'インターフェースごとの、転送などの設定',
+        'stats': 'インターフェースの統計',
+      }).map(([names, sum]) => [names, { sum, restWords: true, args: '操作? その他*', verbs: { ...VERBS, get: '表示する', set: '変える', on: '取るようにする' } }])),
+      xfrm: { sum: 'IPsec（通信の暗号化）の鍵や規則', restWords: true, args: '操作? その他*', verbs: {} },
+      vrf: { sum: '仮のルーター（VRF）', restWords: true, nest: (x) => (/^e(?:x(?:ec?)?)?$/.test(x.args[0] || '') ? 2 : undefined), args: '操作? その他*', verbs: { show: '表示する', list: '表示する', identify: '表示する', pids: '表示する', exec: '中でコマンドを実行する' } },
+      l2tp: { sum: 'L2TP のトンネル', restWords: true, args: '操作? その他*', verbs: {} },
+      fou: { sum: 'UDP に包んで送る通信（FOU、GUE）の受け口', restWords: true, args: '操作? その他*', verbs: { ...VERBS } },
+      macsec: { sum: 'MACsec（線の上での暗号化）', restWords: true, args: '操作? その他*', verbs: { ...VERBS, set: '変える', offload: '機器に任せるかを決める' } },
+      mptcp: { sum: 'MPTCP（いくつかの経路を使う TCP）', restWords: true, args: '操作? その他*', verbs: {} },
+      sr: { sum: '経路を細かく決めて送る仕組み（SRv6）の設定', restWords: true, args: 'その他*', verbs: {}, base: '表示する。または、変える' },
+      ila: { sum: 'アドレスの付け替え（ILA）', restWords: true, args: '操作? その他*', verbs: { ...VERBS } },
+      ioam: { sum: '通り道の記録（IOAM）の設定', restWords: true, args: 'その他*', verbs: {}, base: '表示する。または、変える' },
     },
     say: (x) => {
       if (!x.sub) return null;
-      if (x.nested) return `ネットワークの名前空間 ${x.arg(1)} の中で、次のコマンドを実行する`;
+      if (x.nested) return `${x.sub.name === 'vrf' ? '仮のルーター（VRF）' : 'ネットワークの名前空間'} ${x.arg(1)} の中で、次のコマンドを実行する`;
       // よく使う形は、インターフェースやアドレスを文に入れる
       const op = root.CommandDict.opName(x.sub, x.rawArg(0));
       const v = x.sub.verbs[op];
@@ -755,6 +780,10 @@
       if (x.sub.name === 'route' && op === 'get' && raw.length === 1) return `${rest[0]} に送るときに使われる経路を調べる`;
       if (x.sub.name === 'netns' && /^(?:add|del|delete)$/.test(op) && raw.length === 1) return `ネットワークの名前空間 ${rest[0]} を${v}`;
       if (x.sub.name === 'route' && /^(?:show|list|)$/.test(op || '') && raw.length === 2 && raw[0] === 'table') return raw[1] === 'all' ? 'すべての表の経路（どこへ送るか）を表示する' : `表 ${rest[1]} の経路（どこへ送るか）を表示する`;
+      if (x.sub.name === 'vrf' && op === 'pids' && raw.length === 1) return `仮のルーター（VRF）${rest[0]} を使っているプロセスの番号を表示する`;
+      if (x.sub.name === 'vrf' && op === 'identify') return `${raw.length ? `プロセス ${rest[0]}` : 'このシェル'} が使っている、仮のルーター（VRF）の名前を表示する`;
+      if (x.sub.name === 'tunnel' && /^(?:add|change|del|delete)$/.test(op) && rest[0]) return `トンネル（ほかのネットワークの中を通す、仮の線）${rest[0]} を${{ add: '作る', change: '変える' }[op] || '消す'}${rest.length > 1 ? `（${rest.slice(1).join(' ')}）` : ''}`;
+      if (x.sub.acts && root.CommandDict.actOf(x.sub, x.texts.map((/** @type {any} */ w) => w.value))) return null;
       const what = x.sub.name === 'route' && op === 'get' ? '相手に送るときに使われる経路' : x.sub.sum;
       return `${what}を${v || x.sub.base || '表示する'}${rest.length ? `（${rest.join(' ')}）` : ''}`;
     },
@@ -968,13 +997,14 @@
   // ufw allow のあとに書いた条件を、「…からの、ポート 22（TCP）への通信」のようにする
   const UFW_DO = /** @type {Record<string, string>} */ ({ allow: '通す', deny: '止める', reject: '断る', limit: '回数を限って通す' });
   const UFW = (/** @type {any} */ x, /** @type {number} */ k) => {
+    if (!x.args[k]) return '〈ポートやサービス〉の通信';
     /** @type {Record<string, string>} */
     const got = {};
     let side = 'to', out = false, name = '';
     for (; k < x.args.length; k++) {
       const w = x.rawArg(k);
       if (w === 'in' || w === 'out') out = w === 'out';
-      else if (w === 'from' || w === 'to') { side = w; k++; if (x.rawArg(k) !== 'any' && x.args[k]) got[w] = x.arg(k); } else if (w === 'port' && x.args[k + 1]) got[`${side}Port`] = x.arg(++k);
+      else if (w === 'from' || w === 'to') { side = w; k++; if (!x.args[k]) got[w] = w === 'from' ? '〈送り元〉' : '〈宛先〉'; else if (x.rawArg(k) !== 'any') got[w] = x.arg(k); } else if (w === 'port') got[`${side}Port`] = x.arg(++k) || '〈番号〉';
       else if (/^(?:proto|on|comment|app)$/.test(w || '') && x.args[k + 1]) got[/** @type {string} */ (w)] = w === 'proto' ? String(x.rawArg(++k)).toUpperCase() : x.arg(++k);
       else if (!/^(?:log|log-all)$/.test(w || '')) name = x.arg(k);
     }

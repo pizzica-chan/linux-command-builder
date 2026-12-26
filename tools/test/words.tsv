@@ -50,7 +50,7 @@ nc -l 8080	8080 = ポート
 nc example.com 80	example.com = 相手（ホスト名か IP アドレス）	80 = ポート
 dnf history undo 5	undo = 〈番号〉の操作を取り消す（入れたものは消し、消したものは入れ直す）	5 = 操作の番号
 npm version patch	patch = 3 つ目の番号を上げる（不具合を直す変更）
-mysqladmin create app	create = MySQL のデータベースを作る	app = 作るデータベースの名前
+mysqladmin create app	create = データベースを作る	app = 作るデータベースの名前
 service nginx restart	nginx = サービス	restart = サービスを起動し直す
 git reflog main	main = 記録を見るブランチなど
 git reflog expire main	expire = ブランチの位置が変わった記録のうち、古いものを消す	main = 記録を見るブランチなど

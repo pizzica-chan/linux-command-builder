@@ -204,7 +204,7 @@
     },
   });
   add('npx', { cat: 'dev', noman: true, style: 'posix', sum: 'Node.js のパッケージのコマンドを動かす（入っていなければ、取ってきて動かす）', args: 'コマンド 渡す引数*', opts: '* -y --yes | 確認せずに取ってくる\n--no | 入っていなければ、取ってこずにやめる\n-p --package =パッケージ | パッケージ {v} を使う\n-c --call =コマンド | {v} をシェルで動かす', say: (x) => (x.args.length ? `Node.js のパッケージのコマンド ${x.words(x.args)} を動かす（入っていなければ、取ってきて動かす）` : null) });
-  add('node nodejs', { cat: 'dev', noman: true, style: 'posix', sum: 'Node.js で JavaScript を動かす', args: (x) => (x.has('-e', '-p') ? '渡す引数*' : 'スクリプト:path? 渡す引数*'), opts: '* -e --eval =コード:code | {v} を動かす\n* -p --print =コード:code | {v} を動かして、結果を表示する\n* -v --version | 版を表示する\n-c --check | 動かさずに、書き方の誤りだけを調べる\n-r --require =モジュール | はじめにモジュール {v} を読み込む\n--watch | ファイルが変わるたびに動かし直す\n--inspect | デバッガーをつなげるようにする\n--test | テストを動かす\n--max-old-space-size =大きさ:num | 使えるメモリの上限を {v} メガバイトにする', say: (x) => (x.has('-v') ? 'Node.js の版を表示する' : x.has('-e', '-p') ? `Node.js で ${x.has('-p') ? x.val('-p') : x.val('-e')} を動かす${x.has('-p') ? '。結果も表示する' : ''}` : x.has('-c') ? `${x.arg(0)} の書き方に誤りがないかを動かさずに調べる` : x.args.length ? `Node.js で ${x.arg(0)} を動かす${x.args.length > 1 ? `（引数は ${x.words(x.args.slice(1))}）` : ''}` : null) });
+  add('node nodejs', { cat: 'dev', noman: true, style: 'posix', sum: 'Node.js で JavaScript を動かす', args: (x) => (x.has('-e', '-p') ? '渡す引数*' : 'スクリプト:path? 渡す引数*'), opts: '* -e --eval =コード:code | {v} を動かす\n* -p --print =コード:code | {v} を動かして、結果を表示する\n* -v --version | 版を表示する\n-c --check | 動かさずに、書き方の誤りだけを調べる\n-r --require =モジュール | はじめにモジュール {v} を読み込む\n--watch | ファイルが変わるたびに動かし直す\n--inspect | デバッガーをつなげるようにする\n--test | テストを動かす\n--max-old-space-size =大きさ:num | 使えるメモリの上限を {v} メガバイトにする', say: (x) => (x.has('-v') ? 'Node.js の版を表示する' : x.has('-e', '-p') ? `Node.js で ${x.has('-p') ? x.val('-p') : x.val('-e')} を動かす${x.has('-p') ? '。結果も表示する' : ''}` : x.has('-c') ? `${x.arg(0)} の書き方に誤りがないかを動かさずに調べる` : x.args.length ? `Node.js で ${x.arg(0)} を動かす${x.args.length > 1 ? `（引数は ${x.words(x.args.slice(1))}）` : ''}` : x.stdin ? `${x.input}受け取った JavaScript のプログラムを、Node.js で動かす` : null) });
 
   // ---------- Subversion ----------
 
@@ -564,11 +564,11 @@
     } },
     run: { sum: 'ワークフロー（GitHub Actions の自動の処理）の実行を、調べたり、やり直したり、止めたりする', args: '', subs: {
       list: { sum: 'ワークフローの実行の一覧を表示する', args: '', opts: `* -L --limit =件数:num | {v} 件まで表示する\n* -w --workflow =名前 | {v} の処理だけを表示する\n* -b --branch =ブランチ | ブランチ {v} のものだけを表示する\n-s --status =状態 | 状態が {v} のものだけを表示する\n${GH_OUT}\n${GH_R}` },
-      view: { also: '-w', sum: 'ワークフローの結果を表示する', args: '番号?', opts: `* --log | ログをすべて表示する\n* --log-failed | 失敗した所のログだけを表示する\n-j --job =番号 | 作業 {v} だけを表示する\n--exit-status | 失敗していたら、このコマンドも失敗にする\n${GH_WEB}\n${GH_OUT}\n${GH_R}`, say: (x) => `ワークフロー${x.args.length ? ` ${x.arg(0)} ` : ''}の${x.has('--log-failed') ? '、失敗した所のログ' : x.has('--log') ? 'ログ' : '結果'}を表示する` },
-      watch: { sum: 'ワークフローが終わるまで、様子を表示し続ける', args: '番号?', opts: `--exit-status | 失敗したら、このコマンドも失敗にする\n-i --interval =秒数:num | {v} 秒ごとに調べる\n${GH_R}` },
-      rerun: { sum: 'ワークフローをもう 1 回動かす', args: '番号?', opts: `* --failed | 失敗した作業だけを動かす\n${GH_R}` },
-      cancel: { sum: 'ワークフローを途中で止める', args: '番号?', opts: GH_R },
-      download: { sum: 'ワークフローで作ったファイルを取ってくる', given: ['ワークフローの実行 {1} で作ったファイルを取ってくる'], args: '番号?', opts: `-n --name =名前 | {v} だけを取ってくる\n-D --dir =場所:path | {v} に置く\n${GH_R}` },
+      view: { also: '-w', sum: 'ワークフローの結果を表示する', args: '実行の番号?', opts: `* --log | ログをすべて表示する\n* --log-failed | 失敗した所のログだけを表示する\n-j --job =番号 | 作業 {v} だけを表示する\n--exit-status | 失敗していたら、このコマンドも失敗にする\n${GH_WEB}\n${GH_OUT}\n${GH_R}`, say: (x) => `ワークフロー${x.args.length ? `の実行 ${x.arg(0)} ` : ''}の${x.has('--log-failed') ? '、失敗した所のログ' : x.has('--log') ? 'ログ' : '結果'}を表示する` },
+      watch: { sum: 'ワークフローが終わるまで、様子を表示し続ける', given: ['ワークフローの実行 {1} が終わるまで、様子を表示し続ける'], args: '実行の番号?', opts: `--exit-status | 失敗したら、このコマンドも失敗にする\n-i --interval =秒数:num | {v} 秒ごとに調べる\n${GH_R}` },
+      rerun: { sum: 'ワークフローをもう 1 回動かす', args: '実行の番号?', given: ['ワークフローの実行 {1} を、もう 1 回動かす'], opts: `* --failed | 失敗した作業だけを動かす\n${GH_R}` },
+      cancel: { sum: 'ワークフローを途中で止める', args: '実行の番号?', given: ['ワークフローの実行 {1} を途中で止める'], opts: GH_R },
+      download: { sum: 'ワークフローで作ったファイルを取ってくる', given: ['ワークフローの実行 {1} で作ったファイルを取ってくる'], args: '実行の番号?', opts: `-n --name =名前 | {v} だけを取ってくる\n-D --dir =場所:path | {v} に置く\n${GH_R}` },
     } },
     workflow: { sum: 'ワークフロー（自動の処理）の一覧を調べたり、動かしたりする', args: '', subs: { list: { sum: '設定の一覧を表示する', args: '', opts: GH_R }, run: { sum: 'ワークフローを手動で始める', args: '名前?', opts: `-r --ref =ブランチ | ブランチ {v} で動かす\n-f --raw-field =名前=値 | 値 {v} を渡す\n${GH_R}` } } },
     release: { sum: 'リリース（配る版）を、調べたり、作ったり、取ってきたりする', args: '', subs: {

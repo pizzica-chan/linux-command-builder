@@ -352,7 +352,6 @@
   add('redis-cli', redisLike('Redis', ''));
   add('valkey-cli', redisLike('Valkey', '\n      --count =個数:num | --scan や --bigkeys のとき、1 回に調べる目安を {v} 個にする（指定しないと 10）'));
 
-  const MYSQLADMIN = { status: '動いている時間や、つながっている数を表示する', 'extended-status': '状態を表す値をすべて表示する', ping: 'サーバーが動いているかを調べる', processlist: '今つないでいる相手と、実行している処理の一覧を表示する', variables: '設定の値をすべて表示する', version: 'サーバーの版を表示する', create: 'データベースを作る', drop: 'データベースを中のデータごと消す', shutdown: 'サーバーを止める', kill: '指定した番号の接続を切る', password: 'パスワードを変える', 'flush-logs': 'ログのファイルを開き直す', 'flush-privileges': '権限の設定を読み直す', 'flush-tables': '開いているテーブルを閉じる', reload: '権限の設定を読み直す', refresh: 'テーブルを閉じて、ログのファイルを開き直す' };
   add('mysqladmin', {
     cat: 'db',
     sum: 'MySQL のサーバーの状態を調べたり、止めたり、データベースを作ったりする',
@@ -367,7 +366,20 @@
       -w --wait [=回数:num] | つながらないとき、やめずに待ってやり直す（{v} 回まで）
       -v --verbose | 途中でしていることも表示する
       -V --version | 版を表示する`,
-    say: (x) => (x.args.length === 2 && /^(?:create|drop|kill)$/.test(x.rawArg(0)) ? `${at(x)}MySQL の${{ create: `データベース ${x.arg(1)} を作る`, drop: `データベース ${x.arg(1)} を、中のデータごと消す`, kill: `番号 ${x.arg(1)} の接続を切る` }[x.rawArg(0)]}` : x.args.length === 2 && x.rawArg(0) === 'password' ? `${at(x)}MySQL の、自分のパスワードを ${x.arg(1)} に変える` : MYSQLADMIN[x.rawArg(0)] ? `${at(x)}MySQL の${MYSQLADMIN[x.rawArg(0)]}${x.args.length > 1 ? `（${x.join(x.args.slice(1))}）` : ''}` : null),
+    // ping status のように、操作を続けて書ける。操作ごとの文は、words.js にまとめてある
+    say: (x) => {
+      /** @type {string[]} */
+      const list = [];
+      const spec = root.CommandDict.get('mysqladmin');
+      for (let k = 0; k < x.args.length; k++) {
+        const op = root.CommandDict.opName(spec, x.rawArg(k) || '');
+        const own = /^(?:create|drop|kill|password)$/.test(op) && x.args[k + 1] ? x.arg(++k) : '';
+        const said = own ? { create: `データベース ${own} を作る`, drop: `データベース ${own} を、中のデータごと消す`, kill: `番号 ${own} の接続を切る`, password: `自分のパスワードを ${own} に変える` }[op] : (spec.words.map.get(op) || {}).desc;
+        if (!said && !k) return null;
+        list.push(said ? `${list.length ? '' : `${at(x)}MySQL で、`}${said}` : `${x.args[k]} を実行する`);
+      }
+      return list.join('。次に、') || null;
+    },
   });
 
   // ---------- PostgreSQL ----------

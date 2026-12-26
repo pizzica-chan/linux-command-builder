@@ -175,8 +175,8 @@
     if (o.arg.optional) return name.startsWith('--') || spec.eqOnly ? '' : ' ';
     return name.startsWith('--') && spec.eq ? '=' : ' ';
   }
-  /** @param {CommandInfo} info @param {string} prefix */
-  function optionItems(info, prefix) {
+  /** @param {CommandInfo} info @param {string} prefix @param {number} [start] 今打っている語の始まり */
+  function optionItems(info, prefix, start = 0) {
     const spec = info.sub || info.spec;
     const items = [];
     const names = [];
@@ -208,7 +208,10 @@
         items.push(item(m[1], '', m[2] === '=' && m[1].startsWith('--') && s.eq ? '=' : m[2] === '?' ? '' : ' '));
       }
     }
-    return { items, names };
+    // もう書いたオプションは、後ろに回す
+    const used = new Set(info.opts.flatMap((/** @type {any} */ o) => (o.start < start && o.opt ? o.opt.names : [])));
+    const late = (/** @type {any} */ x) => Number(used.has(x.text));
+    return { items: items.sort((a, b) => late(a) - late(b)), names };
   }
 
   // 1 段ずつ出す。/e なら /etc/、/etc/n なら /etc/nginx/ まで
@@ -404,9 +407,9 @@
     const sig = info.name === 'kill' && /^-[A-Z]*$/.test(prefix) && !info.operands.some((o) => o.word.end < start) ? Object.entries(SIGNALS).filter(([k]) => `-${k}`.startsWith(prefix)).map(([k, v]) => item(`-${k}`, `${k} シグナルを送る。${v[1]}`)) : [];
     const marked = /^[-+]/.test(prefix) || spec.style === 'dd';
     if (marked && !info.items.some((i) => i.type === 'end' && i.end < start)) {
-      const { items, names } = optionItems(info, prefix);
-      items.push(...sig);
-      names.push(...sig.map((x) => x.text));
+      const { items, names } = optionItems(info, prefix, start);
+      items.unshift(...sig);
+      names.unshift(...sig.map((x) => x.text));
       return answer(start, prefix, items, items.length ? '' : `「${prefix}」で始まるオプションは、このツールの一覧にはありません`, names);
     }
     const operand = info.operands.find((o) => o.word === word);
@@ -417,7 +420,7 @@
     if (r) return r;
     // まだ何も打っていないときは、書けるオプションを見せる
     if (!prefix) {
-      const { items, names } = optionItems(info, '');
+      const { items, names } = optionItems(info, '', start);
       if (items.length) return answer(start, prefix, items.filter((x) => /^[-+]/.test(x.text)), role ? `ここには「${role.name}」も書けます` : '', [...names, '']);
     }
     return none(say(role));

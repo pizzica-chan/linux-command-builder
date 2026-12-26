@@ -10,10 +10,12 @@
  *
  * addOps(`…`) の 1 行は「コマンド: 操作の名前 …」。Tab キーの候補に出す。2 語の操作は + でつなぐ。
  *   コマンドの後ろの ~ は、操作を短く書けるもの（ip a d）。同じ書き出しの操作は、本物が選ぶ順に並べる
+ *   = は、1 つに決まるときだけ短く書けるもの（gem inst）
+ * addShort(`…`) の 1 行は「コマンド: サブコマンドの名前 …」。短く書けるサブコマンド（ip m s）を、本物が選ぶ順に並べる
  */
 (function (root) {
   'use strict';
-  const { addWords, addOps, COMMANDS } = root.CommandDict;
+  const { addWords, addOps, addShort, COMMANDS } = root.CommandDict;
 
   // ---------- ネットワーク ----------
 
@@ -679,10 +681,30 @@
     --name | サブモジュールの名前を指定する | サブモジュールの名前
   `);
   addWords('mysqladmin', `
-    create | - | 作るデータベースの名前
-    drop | - | 消すデータベースの名前
-    password | - | 新しいパスワード
-    kill | - | 止める接続の番号
+    status | 動いている時間や、つながっている数を表示する
+    extended-status | 状態を表す値をすべて表示する
+    ping | サーバーが動いているかを調べる
+    processlist | 今つないでいる相手と、実行している処理の一覧を表示する
+    variables | 設定の値をすべて表示する
+    version | サーバーの版を表示する
+    create | データベースを作る | 作るデータベースの名前
+    drop | データベースを中のデータごと消す | 消すデータベースの名前
+    shutdown | サーバーを止める
+    kill | 指定した番号の接続を切る | 止める接続の番号
+    password | パスワードを変える | 新しいパスワード
+    flush-logs | ログのファイルを開き直す
+    flush-privileges | 権限の設定を読み直す
+    flush-tables | 開いているテーブルを閉じる
+    reload | 権限の設定を読み直す
+    refresh | テーブルを閉じて、ログのファイルを開き直す
+    debug | 調査のための情報を、MySQL のサーバーのログに書き出させる
+    flush-hosts | つながった相手の記録を消す（失敗が続いて断られている相手も、またつなげる）
+    flush-status | 状態を表す数（ステータス変数）を 0 に戻す
+    flush-threads | 使い回すために残しているスレッドを消す
+    start-replica | レプリカの複製を始める
+    start-slave | レプリカの複製を始める
+    stop-replica | レプリカの複製を止める
+    stop-slave | レプリカの複製を止める
   `);
   addWords('gem', `
     search | - | 探す言葉
@@ -736,7 +758,7 @@
   addOps(`
     7z: a x e l t u d
     service: start stop restart reload status
-    parted: print mklabel mkpart rm resizepart name set unit align-check
+    parted=: print mklabel mktable mkpart rm resizepart name set toggle type disk_set disk_toggle unit align-check rescue select quit help version
     dnf history: list info undo redo rollback
     yum history: list info undo redo rollback
     chronyc: tracking sources sourcestats activity clients serverstats ntpdata makestep online offline burst waitsync
@@ -746,6 +768,25 @@
     ip neighbour~: add change replace delete get show list flush
     ip rule~: list show save restore add delete flush
     ip netns~: list show add set identify pids delete exec monitor attach
+    ip maddress~: add delete show list
+    ip tunnel~: add change delete show list prl 6rd
+    ip tuntap~: add delete show list
+    ip nexthop~: add replace delete list show get flush bucket
+    ip mroute~: show list
+    ip mrule~: list show add delete flush
+    ip addrlabel~: list show add delete flush
+    ip token~: list set delete get
+    ip ntable~: change show list
+    ip tcp_metrics~: show list delete flush
+    ip netconf~: show list
+    ip stats~: show set
+    ip xfrm~: state policy monitor
+    ip vrf~: show list exec identify pids
+    ip l2tp~: add delete show
+    ip fou~: add delete show
+    ip macsec~: show add set delete offload
+    ip mptcp~: endpoint limits monitor
+    ip ila~: add delete list
     route: add del
     hostnamectl: status set-hostname set-chassis set-deployment set-location
     ufw: status allow deny reject limit delete insert enable disable reload reset default
@@ -756,30 +797,31 @@
     git maintenance: run start stop register unregister
     git rerere: status diff remaining clear forget gc
     git lfs: install track untrack pull fetch push ls-files status prune
-    mysqladmin: status ping processlist variables extended-status create drop password flush-logs shutdown
+    mysqladmin=: status ping processlist variables extended-status create drop password kill flush-logs flush-privileges flush-tables reload refresh version shutdown debug flush-hosts flush-status flush-threads start-replica start-slave stop-replica stop-slave
     lsnrctl: status start stop reload services version
     npm audit: fix
     npm config: list get set delete edit
     npm cache: verify clean add ls
-    apachectl: configtest start stop restart graceful graceful-stop status
-    nmcli device wifi: list connect hotspot
+    apachectl: configtest start stop restart graceful graceful-stop status fullstatus
+    nmcli general~: status hostname permissions logging
+    nmcli device wifi~: list connect hotspot rescan show-password
     nft: list
-    unrar: x e l lt lb v t p
+    unrar: x e l lt lb v t p vb
     update-rc.d: defaults enable disable remove
-    lpc: status start stop enable disable up down clean abort restart topq
-    postfix: start stop reload check status flush abort
+    lpc=: status start stop enable disable up down clean abort restart topq
+    postfix: start stop reload check status flush abort start-fg set-permissions
     dmsetup: ls info table status deps create remove suspend resume remove_all
-    brctl: show addbr delbr addif delif showmacs stp setpathcost setbridgeprio setfd
+    brctl: show addbr delbr addif delif showmacs stp setpathcost setbridgeprio setfd sethello setmaxage
     rndc: status reload reconfig flush stop halt querylog stats dumpdb freeze thaw
-    xauth: list add remove generate merge extract info
+    xauth: list add remove generate merge extract info info
     virsh: list start shutdown destroy reboot suspend resume define undefine create edit console dominfo domstate dumpxml domiflist domblklist domifaddr autostart nodeinfo net-list pool-list snapshot-list
     fail2ban-client: status start stop restart reload ping unban set
     direnv: allow deny edit reload status
     pyenv: install uninstall versions version global local shell rehash which
     nvm: install uninstall use ls ls-remote current alias
-    gem: install uninstall list update search
-    bundle: install exec update
-    composer: install update require remove dump-autoload show
+    gem=: install uninstall list update search
+    bundle=: install exec update
+    composer=: install update require remove dump-autoload show
     ansible-vault: encrypt decrypt view edit create rekey
     vagrant: up halt destroy ssh status reload provision suspend resume init
     minikube: start stop delete status dashboard ip tunnel
@@ -792,5 +834,19 @@
     wg-quick: up down save strip
     rclone: copy sync move ls lsd lsl delete purge check config mount
     restic: init backup snapshots restore forget prune check ls
+  `);
+  // ip の、使われることの少ない対象。操作の意味は、要約と同じ言葉で書く
+  for (const n of ['maddress', 'tunnel', 'tuntap', 'nexthop', 'mroute', 'mrule', 'addrlabel', 'token', 'ntable', 'tcp_metrics', 'netconf', 'stats', 'fou', 'macsec', 'ila', 'vrf']) {
+    const sub = COMMANDS.get('ip').subMap.get(n);
+    /** @type {Record<string, string>} */
+    const more = { prl: '、つなぐ相手の候補を変える', '6rd': '、IPv6 を通すための設定を変える', bucket: '振り分けの表を表示する' };
+    addWords(`ip ${n}`, `${IP}\n${sub.ops.map((/** @type {string} */ o) => `${o} | ${more[o] && n === 'nexthop' ? more[o] : sub.sum + (more[o] || `${/^、/.test(sub.verbs[o] || '') ? '' : 'を'}${sub.verbs[o] || '扱う'}`)}`).join('\n')}`);
+  }
+  // 同じ書き出しのサブコマンドが 2 つ以上あるときに、先に選ばれる順
+  addShort(`
+    ip: address addrlabel maddress route rule neighbour neighbor ntable ntbl link l2tp fou ila macsec tunnel tunl tuntap tap token tcpmetrics tcp_metrics monitor xfrm mroute mrule netns netconf vrf sr nexthop mptcp ioam stats
+    nmcli: general monitor networking radio connection device agent
+    nmcli connection: show up down add edit delete reload load modify clone import export monitor
+    nmcli device: status show connect reapply modify disconnect delete monitor wifi
   `);
 })(typeof window !== 'undefined' ? window : globalThis);

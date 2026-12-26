@@ -216,12 +216,12 @@
       for (const w of node.assigns) assign(w);
       for (const r of node.redirs) redir(r);
       const info = now.tell.info(node);
-      if (info.nameWord) items(info);
+      if (info.nameWord) items(info, node);
     }
-    /** @param {CommandInfo} info */
-    function items(info) {
+    /** @param {CommandInfo} info @param {any} node */
+    function items(info, node) {
       const n = /** @type {ShellWord} */ (info.nameWord);
-      word(n, info.alias ? 'alias' : info.func ? 'func' : 'cmd', info.spec && !info.alias && !hasRow(n, /^cmd$/) ? root.CommandDict.sumOf(info.spec) : '');
+      word(n, info.alias ? 'alias' : info.func ? 'func' : 'cmd', info.spec && !info.alias && !hasRow(n, /^cmd$/) ? root.CommandExplain.sideText(info, node) : '');
       const isTest = info.name === '[' || info.name === 'test';
       if (isTest) {
         const list = info.items.filter((x) => x.type === 'testword').map((x) => x.word);

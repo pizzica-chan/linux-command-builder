@@ -628,7 +628,7 @@
       const word = { type: 'word', parts, value, dynamic, quoted, text: src.slice(start, end) };
       // 引用符の外にあって、シェルがファイル名などに広げる書き方
       word.glob = /[*?]|\[[^\]]+\]/.test(plain);
-      word.brace = /\{[^{}\s]*(?:,|\.\.)[^{}\s]*\}/.test(plain);
+      word.brace = plain.includes('{') && braces(plain).wide;
       if (zsh) zshWord(word, plain);
       word.tilde = /^~(?:$|\/|[A-Za-z_][\w-]*(?:$|\/)|[+-](?:$|\/))/.test(plain);
       return span(word, start, end);
@@ -1220,7 +1220,9 @@
     for (const doc of pendingHeredocs) {
       error(`ヒアドキュメントの中身と、終わりの行「${doc.target.value}」がありません`, doc.start - base, doc.end - base, true);
     }
-    return { ast, errors, comments, keywords, zsh, zshOnly };
+    // 途中で読むのをやめたときは、そのせいで出る「対応する ) がありません」を並べない
+    const deep = errors.find((x) => x.message.startsWith('入れ子が深すぎる'));
+    return { ast, errors: deep ? [deep] : errors, comments, keywords, zsh, zshOnly };
   }
 
   // zsh の <1-10>（数の範囲）、予約語、強制的に書き込むリダイレクト、ファイル名の条件
@@ -1275,5 +1277,61 @@
     for (const k of ['items', 'node', 'cmds', 'body', 'clauses', 'cond', 'otherwise', 'always']) eachFunction(node[k], fn);
   }
 
-  root.ShellParse = { parse, within, isZsh: () => dialect === true, eachSimple, eachFunction };
+  // {a,b} や {1..3} が広がったもの。n は個数、at(k) は k 番目。{aa..az} や {a} のように広がらないものは、文字のまま（wide が false）。
+  // 個数が多いことがあるので、並べた一覧は作らない
+  /** @param {string} text @returns {{ n: number, wide: boolean, at: (k: number) => string }} */
+  function braces(text) {
+    /** @type {{ n: number, at: (k: number) => string }[]} */
+    const list = [];
+    let plain = '';
+    let wide = false;
+    const flush = () => { const s = plain; if (s) list.push({ n: 1, at: () => s }); plain = ''; };
+    for (let i = 0; i < text.length; i++) {
+      if (text[i] !== '{') { plain += text[i]; continue; }
+      let depth = 0;
+      let end = -1;
+      const cut = [i];
+      for (let j = i; j < text.length && end < 0; j++) {
+        if (text[j] === '{') depth++;
+        else if (text[j] === '}' && !--depth) end = j;
+        else if (text[j] === ',' && depth === 1) cut.push(j);
+      }
+      const run = end > 0 && cut.length === 1 ? sequence(text.slice(i + 1, end)) : null;
+      if (end < 0 || cut.length === 1 && !run) { plain += '{'; continue; }
+      flush();
+      wide = true;
+      if (run) list.push(run);
+      else {
+        const each = cut.map((c, k) => braces(text.slice(c + 1, k + 1 < cut.length ? cut[k + 1] : end)));
+        list.push({ n: each.reduce((a, x) => a + x.n, 0), at: (k) => { let m = 0; while (k >= each[m].n) k -= each[m++].n; return each[m].at(k); } });
+      }
+      i = end;
+    }
+    flush();
+    return {
+      n: list.reduce((a, x) => a * x.n, 1),
+      wide,
+      at: (k) => { let s = ''; for (let m = list.length - 1; m >= 0; m--) { s = list[m].at(k % list[m].n) + s; k = Math.floor(k / list[m].n); } return s; },
+    };
+  }
+  // 1..10 や a..z、1..10..2
+  /** @param {string} body @returns {{ n: number, at: (k: number) => string } | null} */
+  function sequence(body) {
+    const r = /^(?:([-+]?\d+)\.\.([-+]?\d+)|([A-Za-z])\.\.([A-Za-z]))(?:\.\.([-+]?\d+))?$/.exec(body);
+    if (!r) return null;
+    const num = r[1] !== undefined;
+    const from = num ? Number(r[1]) : r[3].charCodeAt(0);
+    const to = num ? Number(r[2]) : r[4].charCodeAt(0);
+    const step = Math.abs(Number(r[5] || 1)) || 1;
+    const zero = num && (/^-?0\d/.test(r[1]) || /^-?0\d/.test(r[2])) ? Math.max(r[1].length, r[2].length) : 0;
+    return {
+      n: Math.floor(Math.abs(to - from) / step) + 1,
+      at: (k) => {
+        const v = from <= to ? from + k * step : from - k * step;
+        return !num ? String.fromCharCode(v) : v < 0 ? `-${String(-v).padStart(zero - 1, '0')}` : String(v).padStart(zero, '0');
+      },
+    };
+  }
+
+  root.ShellParse = { parse, braces, within, isZsh: () => dialect === true, eachSimple, eachFunction };
 })(typeof window !== 'undefined' ? window : globalThis);
