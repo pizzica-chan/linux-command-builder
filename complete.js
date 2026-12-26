@@ -11,7 +11,7 @@
 (function (root) {
   'use strict';
 
-  const { explain } = root.CommandExplain;
+  const { explain, opText, nextName } = root.CommandExplain;
   const { COMMANDS, descOf, sumOf } = root.CommandDict;
   const { specPath } = root.CommandAnalyze;
   const { SIGNALS } = root.CommandValues;
@@ -245,6 +245,30 @@
     return list.length ? answer(start + cut, p, list) : null;
   }
 
+  // 操作の名前（acts と ops）と、決まった言葉（words）
+  /** @param {CommandInfo} info @param {ShellWord} word @param {any} role @param {number} start @param {string} prefix */
+  function wordItems(info, word, role, start, prefix) {
+    const spec = /** @type {any} */ (info.sub || info.spec);
+    if (!spec.acts && !spec.ops && !spec.words) return null;
+    const own = [];
+    for (const o of info.operands) { if (o.word === word) break; if (!/^-./.test(o.word.value)) own.push(o.word.value); }
+    const roles = Array.isArray(spec.roles) ? spec.roles : [];
+    const at = Math.max(0, roles.findIndex((/** @type {any} */ r) => /^(?:操作|命令)/.test(r.name)));
+    const base = `${specPath(spec)}${' x'.repeat(at)}`;
+    const found = new Map();
+    const put = (/** @type {string} */ name, /** @type {() => string} */ desc) => { if (name.startsWith(prefix) && !found.has(name)) found.set(name, item(name, desc())); };
+    if (own.length === at) for (const n of [...(spec.ops || []), ...new Set((spec.acts || []).map((/** @type {any} */ a) => a.words[0]))]) put(n.split(' ')[0], () => opText(base, spec, n.split(' ')[0]));
+    // snapshot save の save
+    if (own.length === at + 1) for (const n of spec.ops || []) if (n.startsWith(`${own[at]} `)) put(n.split(' ')[1], () => opText(base, spec, n));
+    for (const a of spec.acts || []) if (own.length && a.words.length > own.length && own.every((w, k) => w === a.words[k])) put(a.words[own.length], () => a.say.replace(/ ?\{\d*[*~]?:([^}]*)\} ?/g, '〈$1〉'));
+    // 決まった言葉。pod、pods、po のように同じ意味のものは、1 つだけ出す
+    if (spec.words && (own.length > at ? !found.size : !spec.ops) && (!spec.words.role || spec.words.role.test(role && role.name || ''))) {
+      const seen = new Set();
+      for (const [n, note] of spec.words.map) if (note.desc && /^[a-z]/i.test(n) && n.startsWith(prefix) && !seen.has(note) && !(spec.ops || []).includes(n)) { seen.add(note); put(n, () => note.desc); }
+    }
+    return found.size ? answer(start, prefix, [...found.values()]) : null;
+  }
+
   /** @param {any} role @param {number} start @param {string} prefix @param {string} src @param {Map<string, string>} aliases */
   function valueItems(role, start, prefix, src, aliases) {
     if (role && role.choices) {
@@ -329,9 +353,10 @@
       return answer(start, prefix, items, items.length ? '' : `「${prefix}」で始まるオプションは、このツールの一覧にはありません`, names);
     }
     const operand = info.operands.find((o) => o.word === word);
-    const role = operand && operand.role;
+    const next = operand ? nextName(info, word) : '';
+    const role = next ? { ...operand.role, name: next } : operand && operand.role;
     const first = operand && info.operands[0] === operand;
-    const r = (first && commonItems(specPath(spec), start, prefix)) || valueItems(NAMES.test(info.name) && prefix ? { ...role, kind: 'cmd' } : role, start, prefix, src, aliases);
+    const r = (first && commonItems(specPath(spec), start, prefix)) || (operand && !next && wordItems(info, word, role, start, prefix)) || valueItems(NAMES.test(info.name) && prefix ? { ...role, kind: 'cmd' } : role, start, prefix, src, aliases);
     if (r) return r;
     // まだ何も打っていないときは、書けるオプションを見せる
     if (!prefix) {

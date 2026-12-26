@@ -200,7 +200,7 @@ one("history -c", "打ったコマンドの履歴をすべて消す");
 one("ssh-add -D", "すべての鍵を登録から外す");
 one("uname -m", "CPU の種類を表示する");
 one("git revert -n a", "コミット a の変更を打ち消す（コミットはしない）");
-one("mount -o remount,rw /", "/ を外さずに、設定 remount,rw でマウントし直す");
+one("mount -o remount,rw /", "/ を外さずに、書き込めるように、設定 remount,rw でマウントし直す");
 one("chown -R app: /data", "/data の所有者を app に、グループを app がログインしたときのグループに、中身もすべてたどって変える");
 one("alias ll='ls -la'", "ls -la に、ll という別名を付ける");
 one('cp a "b_$(date +%F)"', 'a を "b_$(date +%F)" へコピーする', '[$(date +%F) は] 今の日時を +%F の形（例: 2026-01-31）で表示する');

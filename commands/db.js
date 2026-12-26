@@ -367,7 +367,7 @@
       -w --wait [=回数:num] | つながらないとき、やめずに待ってやり直す（{v} 回まで）
       -v --verbose | 途中でしていることも表示する
       -V --version | 版を表示する`,
-    say: (x) => (MYSQLADMIN[x.rawArg(0)] ? `${at(x)}MySQL の${MYSQLADMIN[x.rawArg(0)]}${x.args.length > 1 ? `（${x.join(x.args.slice(1))}）` : ''}` : null),
+    say: (x) => (x.args.length === 2 && /^(?:create|drop|kill)$/.test(x.rawArg(0)) ? `${at(x)}MySQL の${{ create: `データベース ${x.arg(1)} を作る`, drop: `データベース ${x.arg(1)} を、中のデータごと消す`, kill: `番号 ${x.arg(1)} の接続を切る` }[x.rawArg(0)]}` : x.args.length === 2 && x.rawArg(0) === 'password' ? `${at(x)}MySQL の、自分のパスワードを ${x.arg(1)} に変える` : MYSQLADMIN[x.rawArg(0)] ? `${at(x)}MySQL の${MYSQLADMIN[x.rawArg(0)]}${x.args.length > 1 ? `（${x.join(x.args.slice(1))}）` : ''}` : null),
   });
 
   // ---------- PostgreSQL ----------
@@ -536,6 +536,8 @@
       const dot = LITE_DOT.find(([re]) => re.test(x.rawArg(1) || ''));
       const save = /^\.backup\s+(?:main\s+)?(\S+)$/.exec(x.rawArg(1) || '');
       if (save) return `${file} のバックアップを、${x.code(save[1].replace(/^['"]|['"]$/g, ''))} に書き出す`;
+      const table = /^\.(dump|schema)\s+([\w%]+)$/.exec(x.rawArg(1) || '');
+      if (table) return `${file} の、テーブル ${x.code(table[2])} の${table[1] === 'dump' ? '中身を、元に戻すための SQL として書き出す' : '定義を表示する'}`;
       if (dot) return `${file} の${dot[1]}`;
       if (x.args.length > 1) return `${file} で ${x.join(x.args.slice(1))} を実行する`;
       if (x.stdin) return `${x.input}受け取った SQL を ${file} で実行する`;
@@ -645,7 +647,7 @@
       * -q --query =条件 | 条件 {v} に合うものだけを書き出す（-c も必要）
       --excludeCollection =コレクション | コレクション {v} を除く
       --oplog | 書き出す間の変更も記録し、終わった時点の内容にそろえる`,
-    say: (x) => `${x.has('--host') ? `サーバー ${x.val('--host')} の ` : ''}MongoDB の${x.has('-d') ? `データベース ${x.val('-d')}` : 'すべてのデータベース'}${x.has('-c') ? ` のコレクション ${x.val('-c')}` : ''} を${x.has('--archive') ? `${x.val('--archive') || '標準出力'} に` : x.has('-o') ? `${x.val('-o')} に` : 'ディレクトリ dump に'}書き出す`,
+    say: (x) => `${x.has('--host') ? `サーバー ${x.val('--host')} の ` : ''}MongoDB の${x.has('-d') ? `データベース ${x.val('-d')}` : /^mongodb(?:\+srv)?:\/\/[^/]+\/([\w-]+)/.test(x.raw('--uri') || x.rawArg(0) || '') ? `データベース ${x.code((/^mongodb(?:\+srv)?:\/\/[^/]+\/([\w-]+)/.exec(x.raw('--uri') || x.rawArg(0) || '') || [])[1])}` : 'すべてのデータベース'}${x.has('-c') ? ` のコレクション ${x.val('-c')}` : ''} を${x.has('--archive') ? `${x.val('--archive') || '標準出力'} に` : x.has('-o') ? `${x.val('-o')} に` : 'ディレクトリ dump に'}書き出す`,
   });
   const MONGO_WHERE = (/** @type {any} */ x) => `${x.has('--host') ? `サーバー ${x.val('--host')} の ` : ''}MongoDB の${x.has('-d') ? `データベース ${x.val('-d')} の` : ''}`;
   add('mongoexport', {

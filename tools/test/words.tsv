@@ -1,0 +1,62 @@
+ufw allow from 10.0.0.0/8 to any port 22 proto tcp	allow = 通信を通す	from = 送り元を指定する	10.0.0.0/8 = 送り元	to = 宛先を指定する	any = 宛先（すべて）	port = ポートを指定する	22 = ポート	proto = 通信の種類を指定する	tcp = 通信の種類
+ufw delete allow 80/tcp	delete = ルールを消す（番号か、消すルールそのものを書く）	allow = 通信を通す	80/tcp = ポートと、通信の種類
+ip addr add 192.168.1.10/24 dev eth0	add = ネットワークインターフェースに、IP アドレスを加える	192.168.1.10/24 = IP アドレスと、ネットワークの長さ	dev = ネットワークインターフェースを指定する	eth0 = ネットワークインターフェース
+ip route add default via 192.168.1.1 dev eth0 metric 100	add = 経路を加える	default = ほかに合うものがない宛先	via = 通す機器を指定する	192.168.1.1 = 通す機器（ルーター）の IP アドレス	dev = ネットワークインターフェースを指定する	eth0 = ネットワークインターフェース	metric = 優先度を指定する	100 = 優先度（小さいほうを先に使う）
+ip route get 8.8.8.8	get = 相手に送るときに使われる経路を調べる	8.8.8.8 = 調べる相手の IP アドレス
+ip link set eth0 up	set = ネットワークインターフェースを使えるようにする（up）	eth0 = ネットワークインターフェース	up = 使えるようにする。または、使えるものだけに絞る
+ip netns exec blue ping 10.0.0.1	exec = 名前空間の中で、後ろに書いたコマンドを動かす	blue = 名前空間の名前	10.0.0.1 = 相手（ホスト名か IP アドレス）
+ip rule add from 10.0.0.0/8 table 100	add = 経路を選ぶルールを加える	from = 送り元を指定する	10.0.0.0/8 = 送り元	table = 経路の表を指定する	100 = 経路の表
+tc qdisc add dev eth0 root netem delay 100ms	qdisc = 送る順番のルール（qdisc）	add = 〈ネットワークインターフェース〉の、送る順番のルールを加える	dev = ネットワークインターフェースを指定する	eth0 = ネットワークインターフェース	root = いちばん上に付ける	netem = 遅れや抜けのあるネットワークをまねる	delay = 遅らせる時間を指定する	100ms = 遅らせる時間
+ss state established dport = :443	state = 接続の状態を指定する	established = 接続の状態	dport = 相手のポート	= = 同じもの	:443 = ポート
+nft add rule inet filter input tcp dport 22 accept	add = 操作の名前（後ろの `rule` と合わせて読む）	rule = ルールを、いちばん後ろに加える	inet = IPv4 と IPv6 の両方	filter = テーブルの名前	input = チェーンなどの名前	tcp = TCP の通信	dport = 宛先のポートを指定する	22 = 宛先のポート	accept = 通す
+tcpdump host 10.0.0.1 and port 443	host = 相手を指定する	10.0.0.1 = 相手	and = 前と後ろの、両方に合うもの	port = ポートを指定する	443 = ポート
+nmcli device wifi connect home password abc	connect = 無線の接続先につなぐ	home = 接続先の名前	password = 無線のパスワードを指定する	abc = 無線のパスワード
+parted /dev/sda mkpart primary ext4 1MiB 100%	/dev/sda = デバイス	mkpart = パーティションを作る（種類か名前、始まり、終わりの順に書く）	primary = パーティションの種類か名前	ext4 = 入れる予定のファイルシステム	1MiB = 位置（始まりか終わり）	100% = 位置（始まりか終わり）
+kubectl get deploy,svc	deploy,svc = Deployment（同じ Pod を、決めた数だけ動かし続けるもの）と、Service（Pod につなぐための窓口）
+kubectl rollout restart deploy/web	deploy/web = Deployment の `web`
+kubectl taint nodes node1 key=value:NoSchedule	nodes = ノード（Pod を動かすマシン）	node1 = ノード	key=value:NoSchedule = 付ける印（名前=値:避け方）
+virsh start web01	start = 仮想マシンを起動する	web01 = 仮想マシン
+virsh snapshot-create-as web01 before	snapshot-create-as = 仮想マシンの今の状態を、〈名前〉という名前で保存する	web01 = 仮想マシンの名前	before = 保存する名前
+vault kv get secret/app	kv = キーと値を入れる場所を操作する	get = 値を表示する	secret/app = 値の場所
+etcdctl put /app/name web	put = キーの値を〈値〉にする	/app/name = キー	web = 値
+fail2ban-client set sshd banip 192.0.2.1	set = 次に書いた監視の、設定を変える	sshd = 監視の名前（ログインの失敗などを見張る設定）	banip = 次に書いた相手を締め出す	192.0.2.1 = 締め出す相手
+wg set wg0 peer abc= allowed-ips 10.0.0.2/32	set = 〈ネットワークインターフェース〉の設定を変える	wg0 = ネットワークインターフェース	peer = つなぐ相手を指定する	abc= = 相手の公開鍵	allowed-ips = 相手に使ってよい IP アドレスを指定する	10.0.0.2/32 = 相手に使ってよい IP アドレス
+rclone copy /data s3:backup	copy = 〈コピー元〉を〈コピー先〉へコピーする	/data = コピー元	s3:backup = コピー先
+skopeo copy docker://nginx:latest dir:/tmp/nginx	copy = イメージを〈コピー先〉へコピーする	docker://nginx:latest = コピー元	dir:/tmp/nginx = コピー先
+restic restore latest	restore = バックアップを元に戻す	latest = バックアップの番号（latest なら、いちばん新しいもの）
+pm2 scale web 4	scale = 〈プログラムの名前〉を動かす数を〈動かす数〉にする	web = プログラムの名前	4 = 動かす数
+git config user.name taro	user.name = 設定	taro = 値
+git submodule add https://example.com/lib.git lib	add = 別のリポジトリを、サブモジュールとして中に入れる	https://example.com/lib.git = リポジトリの場所	lib = 置く場所
+git rev-parse HEAD	HEAD = 今のコミット
+svn copy trunk tags/v1	trunk = コピー元	tags/v1 = コピー先
+aws s3 cp a.txt s3://bucket/a.txt	a.txt = コピー元	s3://bucket/a.txt = コピー先
+kubectl cp web:/tmp/a.txt a.txt	web:/tmp/a.txt = コピー元	a.txt = コピー先
+helm install web bitnami/nginx	web = 入れるアプリに付ける名前	bitnami/nginx = チャート
+docker inspect web	web = コンテナやイメージなどの、名前か番号
+terraform state mv a.b c.d	a.b = 今の名前	c.d = 新しい名前
+getent passwd taro	passwd = ユーザー	taro = 調べる名前か番号
+ipcrm shm 5	shm = 共有メモリ	5 = 消すものの番号
+seq 1 2 9	1 = 始まり	2 = 増やす数	9 = 終わり
+kill 1234	1234 = プロセスの番号
+killall nginx	nginx = プログラムの名前
+printf '%s\n' a b	'%s\n' = 書式	a = 書式の % の所に、順に入れる値	b = 書式の % の所に、順に入れる値
+update-alternatives --set editor /usr/bin/vim.basic	/usr/bin/vim.basic = 実際に使うファイル
+hostnamectl set-hostname web1	set-hostname = このマシンの名前を〈新しい名前〉に変える	web1 = 新しい名前
+date +%F	+%F = 日時の形
+tput setaf 1	setaf = 文字の色を変える	1 = 色の番号（0 黒、1 赤、2 緑、3 黄、4 青、5 紫、6 水色、7 白）
+limit coredumpsize 0	coredumpsize = 異常終了のときに残すファイル（コアダンプ）の大きさ	0 = 上限
+stty -echo	-echo = 打った文字を画面に出さない（パスワードなどを打つとき）
+nc -l 8080	8080 = ポート
+nc example.com 80	example.com = 相手（ホスト名か IP アドレス）	80 = ポート
+dnf history undo 5	undo = 〈番号〉の操作を取り消す（入れたものは消し、消したものは入れ直す）	5 = 操作の番号
+npm version patch	patch = 3 つ目の番号を上げる（不具合を直す変更）
+mysqladmin create app	create = MySQL のデータベースを作る	app = 作るデータベースの名前
+service nginx restart	nginx = サービス	restart = サービスを起動し直す
+git reflog main	main = 記録を見るブランチなど
+git reflog expire main	expire = ブランチの位置が変わった記録のうち、古いものを消す	main = 記録を見るブランチなど
+localectl set-locale LANG=ja_JP.UTF-8	LANG=ja_JP.UTF-8 = 設定
+dnf group install web	install = パッケージの集まりを、まとめて入れる	web = パッケージの集まりの名前
+git lfs track "*.psd"	track = `*.psd` に合うファイルを、Git LFS で管理する	"*.psd" = ファイルの名前の形
+zoxide add /tmp	add = よく行くディレクトリとして、〈場所〉を覚えさせる	/tmp = 場所
+xset r rate 200 30	r = キーを押し続けたときの繰り返し	rate = 繰り返しの速さ（続く数字は、始まるまでのミリ秒と、1 秒の回数）	200 = 秒数か回数	30 = 秒数か回数
+openssl ciphers HIGH	HIGH = 表示する暗号方式の条件

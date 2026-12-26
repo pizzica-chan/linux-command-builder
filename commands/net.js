@@ -4,7 +4,7 @@
   const { add } = root.CommandDict;
 
   add('curl', {
-   also: '-f -i -Q --etag-compare',
+   also: '-f -i -Q --etag-compare --resolve --connect-to',
     modes: '-M',
     cat: 'net',
     sum: 'URL のデータを取ってくる。または、送る',
@@ -51,7 +51,7 @@
       --json =データ | {v} を JSON として送る
       --connect-timeout =秒数:num | {v} 秒でつながらなければやめる
       --retry =回数:num | 一時的なエラーのとき、{v} 回までやり直す
-      --resolve =ホスト:ポート:アドレス | 名前を引く代わりに {v} を使う
+      --resolve =ホスト:ポート:アドレス | DNS で調べる代わりに、つなぐ先を {v} と決める
       --compressed | 圧縮して送ってもらい、展開して受け取る
       --create-dirs | -o のとき、足りないディレクトリも作る
       --limit-rate =速さ | 速さを {v} までにする
@@ -229,7 +229,7 @@
   });
 
   add('wget', {
-   also: '-N -b --delete-after',
+   also: '-N -b --delete-after -A -R',
     cat: 'net',
     sum: 'URL のファイルをダウンロードする',
     args: 'URL:url*',
@@ -255,8 +255,8 @@
       -t --tries =回数 | {v} 回までやり直す
       -T --timeout =秒数 | {v} 秒で待つのをやめる
       -w --wait =秒数 | 1 つ取るごとに {v} 秒待つ
-      -A --accept =一覧:pattern | {v} に合うものだけを取る
-      -R --reject =一覧:pattern | {v} に合うものを取らない
+      -A --accept =一覧:pattern | 名前の終わりなどが {v} に合うファイルだけを取る
+      -R --reject =一覧:pattern | 名前の終わりなどが {v} に合うファイルは取らない
       -U --user-agent =名前 | 自分のソフトの名前を {v} と伝える
       -S --server-response | サーバーの応答のヘッダーを表示する
       --user =ユーザー | ユーザー名を {v} にする
@@ -484,7 +484,7 @@
       -m =形式 | 鍵のファイルの形式を {v} にする
       -E =方式 | 指紋の計算の方式を {v} にする
     `,
-    say: (x) => (x.has('-R') ? `known_hosts に記録した、${x.val('-R')} の鍵を消す` : x.has('-F') ? `known_hosts に記録した、${x.val('-F')} の鍵を探して表示する` : x.has('-l') ? `${x.val('-f') || '鍵'} の指紋を表示する` : x.has('-p') ? `${x.val('-f') || '秘密鍵'} のパスフレーズを変える` : x.has('-y') ? '秘密鍵から、公開鍵を作って表示する' : x.has('-t') || x.has('-f') ? `ssh で使う${x.has('-t') ? ` ${x.val('-t')} の` : ''}鍵の組（秘密鍵と公開鍵）を${x.has('-f') ? ` ${x.val('-f')} に` : ''}作る` : null),
+    say: (x) => (x.has('-R') ? `known_hosts に記録した、${x.val('-R')} の鍵を消す` : x.has('-F') ? `known_hosts に記録した、${x.val('-F')} の鍵を探して表示する` : x.has('-l') ? `${x.val('-f') || '鍵'} の指紋を表示する` : x.has('-p') ? `${x.val('-f') || '秘密鍵'} のパスフレーズを変える` : x.has('-y') ? '秘密鍵から、公開鍵を作って表示する' : x.has('-t') || x.has('-f') ? `ssh で使う${x.has('-t') ? ` ${x.val('-t')} の` : ''}鍵の組（秘密鍵と公開鍵）を${x.has('-f') ? ` ${x.val('-f')} に` : ''}作る${x.has('-N') ? (/^(?:''|"")?$/.test(x.raw('-N') || '') ? '（パスフレーズは付けない）' : '（パスフレーズも決める）') : ''}` : null),
   });
   add('ssh-copy-id', { say: (x) => (x.args.length ? `公開鍵${x.val('-i') ? ` ${x.val('-i')} ` : ''}を ${x.arg(0)} に登録する（次からパスワードなしでつなげる）` : null), cat: 'net', sum: '自分の公開鍵を別のマシンに登録する（次からパスワードなしでつなげる）', args: '接続先:host', opts: '* -i [=鍵:path] | 公開鍵 {v} を登録する\n* -p =ポート:num | ポート {v} につなぐ\n-f | もう登録してあるかを確かめない\n-n | 実際には登録せず、登録するはずの鍵を表示する\n-o =設定 | ssh の設定 {v} を指定する', valueNext: ['-i'] });
   add('ssh-add', { modes: '-D -d -l -L', say: (x) => (x.rawArg(0) === '-' ? `${x.input}受け取った秘密鍵を、認証エージェント（鍵を覚えておくもの）に登録する` : null), cat: 'net', sum: '秘密鍵を、認証エージェント（鍵を覚えておくもの）に登録する', given: ['秘密鍵 {*} を、認証エージェント（鍵を覚えておくもの）に登録する'], args: '鍵:path*', opts: '* -l | 登録してある鍵の指紋を表示する\n* -d | 登録から外す\n* -D | すべての鍵を登録から外す\n-L | 登録してある公開鍵を表示する\n-t =時間 | {v} たったら登録から外す' });
@@ -721,8 +721,19 @@
         if (list.length === 1 && list[0] === 'up') return `${name} を使えるようにする（up）`;
         if (list.length === 1 && list[0] === 'down') return `${name} を使えないようにする（down）`;
         if (list.length === 2 && list[0] === 'mtu') return `${name} で 1 回に送れる大きさ（MTU）を ${rest[at + 2]} バイトにする`;
+        if (list.length === 2 && list[0] === 'netns') return `${name} を、名前空間 ${rest[at + 2]} に移す`;
+        if (list.length === 2 && list[0] === 'master') return `${name} を、ブリッジなどの ${rest[at + 2]} に入れる`;
+        if (list.length === 1 && list[0] === 'nomaster') return `${name} を、入れてあるブリッジなどから外す`;
+        if (list.length === 2 && list[0] === 'name') return `${name} の名前を ${rest[at + 2]} に変える`;
         if (rest.length > at + 1) return `${name} の設定を変える（${rest.slice(at + 1).join(' ')}）`;
       }
+      if (x.sub.name === 'link' && op === 'add' && after('type')) {
+        const name = raw[0] === 'name' ? rest[1] : raw[0] === 'link' ? after('name') || rest[2] : rest[0];
+        const kind = { veth: '2 つで 1 組の、仮のケーブルのようなもの', bridge: 'ブリッジ（仮のスイッチ）', vlan: '1 本の線を、番号で分けて使うもの', dummy: '何もつながっていない、仮のもの', bond: 'いくつかをまとめて 1 つにしたもの', wireguard: 'WireGuard', tun: 'VPN などで使う仮のもの' }[raw[raw.indexOf('type') + 1]];
+        const peer = raw.includes('peer') ? rest[raw.indexOf('name', raw.indexOf('peer')) + 1] : '';
+        return `ネットワークインターフェース ${name}${peer ? ` と、その相手の ${peer}` : ''} を作る（種類は ${after('type')}${kind ? `。${kind}` : ''}）`;
+      }
+      if (x.sub.name === 'link' && /^(?:del|delete)$/.test(op) && (raw.length === 1 || raw.length === 2 && dev)) return `ネットワークインターフェース ${dev || rest[0]} を消す`;
       if (x.sub.name === 'address' && /^(?:add|del|delete)$/.test(op) && dev && raw.length === 3 && raw[1] === 'dev') return `ネットワークインターフェース ${dev} ${op === 'add' ? 'に、IP アドレス' : 'から、IP アドレス'} ${rest[0]} を${op === 'add' ? '加える' : '外す'}`;
       if (x.sub.name === 'address' && op === 'flush' && dev && raw.length === 2) return `ネットワークインターフェース ${dev} の IP アドレスを、すべて外す`;
       if (/^(?:address|link)$/.test(x.sub.name) && /^(?:show|list)$/.test(op) && raw.length && raw.length <= 2 && (raw.length === 1 || dev)) return `ネットワークインターフェース ${dev || rest[0]} の${x.sub.name === 'address' ? ' IP アドレス' : '状態'}を表示する`;
@@ -736,6 +747,7 @@
       }
       if (x.sub.name === 'route' && op === 'get' && raw.length === 1) return `${rest[0]} に送るときに使われる経路を調べる`;
       if (x.sub.name === 'netns' && /^(?:add|del|delete)$/.test(op) && raw.length === 1) return `ネットワークの名前空間 ${rest[0]} を${v}`;
+      if (x.sub.name === 'route' && /^(?:show|list|)$/.test(op || '') && raw.length === 2 && raw[0] === 'table') return raw[1] === 'all' ? 'すべての表の経路（どこへ送るか）を表示する' : `表 ${rest[1]} の経路（どこへ送るか）を表示する`;
       const what = x.sub.name === 'route' && x.rawArg(0) === 'get' ? '相手に送るときに使われる経路' : x.sub.sum;
       return `${what}を${v || x.sub.base || '表示する'}${rest.length ? `（${rest.join(' ')}）` : ''}`;
     },
@@ -964,7 +976,7 @@
     const parts = [got.on && `${got.on} を通る`, at('from') && `${at('from')}${at('to') ? '' : proto} からの`, at('to') && `${at('to')}${proto || ' '}への`, (name || got.app) && `${name || got.app} の`].filter(Boolean);
     return `${out ? 'このマシンから外へ出る' : ''}${parts.length ? `${out ? '、' : ''}${parts.join('、')}` : out ? '' : 'すべての'}${parts.length || !proto ? '' : proto}通信`.replace('） からの', '）からの');
   };
-  add('ufw', { cat: 'net', noman: true, sum: 'ファイアウォール（通信を通すか止めるかの設定）のルールを、加えたり消したりする', args: '操作 その他*', opts: '--dry-run | 実際には変えずに、変わる所を表示する\n--force | 確かめずに進める', say: (x) => ({ status: 'ファイアウォールの設定を表示する', enable: 'ファイアウォールを有効にする', disable: 'ファイアウォールを止める', reload: 'ファイアウォールの設定を読み直す', allow: `${UFW(x, 1)}を通す`, deny: `${UFW(x, 1)}を止める`, reject: `${UFW(x, 1)}を断る（相手に知らせる）`, limit: `${UFW(x, 1)}を通す。ただし、短い間に何度もつないでくる相手は止める`, delete: /^\d+$/.test(x.rawArg(1) || '') ? `番号 ${x.arg(1)} のルールを消す` : `${UFW(x, 2)}を${UFW_DO[x.rawArg(1)] || '扱う'}ルールを消す`, insert: `${UFW(x, 3)}を${UFW_DO[x.rawArg(2)] || '扱う'}ルールを、${x.arg(1)} 番目に加える`, reset: 'ルールをすべて消して、ファイアウォールを止める（入れたばかりの状態に戻す）', default: `ルールに当てはまらないとき、${{ incoming: '外から入る', outgoing: '外へ出る', routed: 'このマシンを通り抜ける' }[x.rawArg(2)] || '外から入る'}通信を、${{ allow: '通す', deny: '止める', reject: '断る（相手に知らせる）' }[x.rawArg(1)] || `${x.arg(1)} にする`}` }[x.rawArg(0)] || null) });
+  add('ufw', { cat: 'net', noman: true, sum: 'ファイアウォール（通信を通すか止めるかの設定）のルールを、加えたり消したりする', args: '操作 その他*', opts: '--dry-run | 実際には変えずに、変わる所を表示する\n--force | 確かめずに進める', say: (x) => ({ status: `ファイアウォールの設定を${{ numbered: '、ルールに番号を付けて', verbose: '、細かく' }[x.rawArg(1)] || ''}表示する`, enable: 'ファイアウォールを有効にする', disable: 'ファイアウォールを止める', reload: 'ファイアウォールの設定を読み直す', allow: `${UFW(x, 1)}を通す`, deny: `${UFW(x, 1)}を止める`, reject: `${UFW(x, 1)}を断る（相手に知らせる）`, limit: `${UFW(x, 1)}を通す。ただし、短い間に何度もつないでくる相手は止める`, delete: /^\d+$/.test(x.rawArg(1) || '') ? `番号 ${x.arg(1)} のルールを消す` : `${UFW(x, 2)}を${UFW_DO[x.rawArg(1)] || '扱う'}ルールを消す`, insert: `${UFW(x, 3)}を${UFW_DO[x.rawArg(2)] || '扱う'}ルールを、${x.arg(1)} 番目に加える`, reset: 'ルールをすべて消して、ファイアウォールを止める（入れたばかりの状態に戻す）', default: `ルールに当てはまらない、${{ incoming: '外から入る', outgoing: '外へ出る', routed: 'このマシンを通り抜ける' }[x.rawArg(2)] || '外から入る'}通信を${{ allow: '通す', deny: '止める', reject: '断る（相手に知らせる）' }[x.rawArg(1)] || `${x.arg(1)} に`}ようにする` }[x.rawArg(0)] || null) });
   add('firewall-cmd', { modes: '--list-all --add-port --add-service --remove-port --remove-service --reload --state --list-ports --list-services --get-active-zones --get-default-zone --add-rich-rule --add-source --complete-reload --runtime-to-permanent --check-config --reset-to-defaults --set-default-zone --get-zones --get-services --get-zone-of-interface --get-zone-of-source --list-all-zones --list-interfaces --list-sources --list-rich-rules --list-forward-ports --list-protocols --list-source-ports --list-icmp-blocks --info-zone --info-service --new-zone --delete-zone --new-service --delete-service --add-interface --change-interface --remove-interface --query-interface --change-source --remove-source --query-source --query-port --query-service --remove-rich-rule --query-rich-rule --add-forward-port --remove-forward-port --query-forward-port --add-masquerade --remove-masquerade --query-masquerade --add-protocol --remove-protocol --add-icmp-block --remove-icmp-block --get-icmptypes --get-log-denied --set-log-denied --panic-on --panic-off --query-panic',
    also: '--permanent --zone --service --timeout',
     cat: 'net',
@@ -1098,6 +1110,11 @@
   };
   add('iptables', { say: ruleSay, cat: 'net', sum: 'Linux のファイアウォールの、通信を通すか止めるかのルールを、調べたり変えたりする', args: '番号など:raw*', opts: IPT, extraOpts: { '--dport': '送り先のポートが {v} のものに対して行う', '--sport': '送り元のポートが {v} のものに対して行う', '--state': '接続の状態が {v} のものに対して行う', '--ctstate': '接続の状態が {v} のものに対して行う', '--dports': '送り先のポートが {v} のどれかのものに対して行う', '--to-destination': '送り先を {v} に書き換える', '--to-source': '送り元を {v} に書き換える', '--to-ports': 'ポート {v} に送る', '--limit': '{v} の速さまでの通信に合わせる', '--limit-burst': '続けて {v} 個までは、速さの制限より多くても合わせる', '--comment': 'ルールに、説明 {v} を付ける', '--icmp-type': 'ICMP の種類が {v} のものに対して行う', '--reject-with': '断るときに、{v} を返す', '--log-prefix': '記録の先頭に {v} を付ける', '--mac-source': '送り元の MAC アドレスが {v} のものに対して行う' } });
   add('ip6tables', { say: ruleSay, cat: 'net', man: 'iptables', sum: 'Linux の IPv6 のファイアウォールのルールを、調べたり変えたりする', args: '番号など:raw*', opts: IPT, extraOpts: { '--dport': '送り先のポートが {v} のものに対して行う', '--sport': '送り元のポートが {v} のものに対して行う', '--to-destination': '送り先を {v} に書き換える', '--to-source': '送り元を {v} に書き換える', '--to-ports': 'ポート {v} に送る', '--limit': '{v} の速さまでの通信に合わせる', '--limit-burst': '続けて {v} 個までは、速さの制限より多くても合わせる', '--comment': 'ルールに、説明 {v} を付ける', '--icmp-type': 'ICMP の種類が {v} のものに対して行う', '--reject-with': '断るときに、{v} を返す', '--log-prefix': '記録の先頭に {v} を付ける', '--mac-source': '送り元の MAC アドレスが {v} のものに対して行う' } });
+  for (const [v, name] of [['4', 'iptables'], ['6', 'ip6tables']]) {
+    const what = `Linux の${v === '6' ? ' IPv6 の' : ''}ファイアウォールのルール`;
+    add(`${name}-save`, { cat: 'net', sum: `${what}を、あとで戻せる形で表示する`, args: '', opts: '* -t --table =表 | 表 {v} のものだけを表示する\n-c --counters | 通ったパケットの数も表示する\n-f --file =ファイル:path | {v} に書き込む' , does: (x) => (x.has('-f') ? 'change:ルールをファイルに書き込む' : 'read') });
+    add(`${name}-restore`, { cat: 'net', sum: `${what}を、${name}-save で書き出したものに置き換える（標準入力から読む）`, given: [`${what}を、{1} に書いてあるものに置き換える`], args: 'ファイル:path?', say: (x) => (x.has('-n') && !x.has('-t') ? `${what}に、${x.args.length ? x.arg(0) : `${x.input}受け取った内容`} に書いてあるものを加える（今のルールは消さない）`.replace('内容 に', '内容に') : null), opts: '* -n --noflush | 今のルールを消さずに、加える\n* -t --test | 実際には変えずに、書き方の誤りを調べる\n-T --table =表 | 表 {v} のものだけを戻す\n-c --counters | 通ったパケットの数も戻す\n-v --verbose | 途中でしていることも表示する\n-w --wait [=秒数:num] | ほかの iptables が終わるまで待つ', also: '-T', does: (x) => (x.has('-t') ? 'read' : 'change') });
+  }
   add('whois', { cat: 'net', sum: 'ドメインや IP アドレスの登録の情報を調べる', given: ['{*} の登録の情報を調べる'], args: '調べるもの+', opts: '-h =サーバー:host | {v} に問い合わせる' });
 
   add('mail mailx', { cat: 'net', noman: true, sum: 'このマシンに届いたメールを読む。宛先を書くと、メールを送る', args: '宛先*', opts: '* -s =件名 | 件名を {v} にする\n* -c =宛先 | Cc で {v} にも送る\n-b =宛先 | Bcc で {v} にも送る（ほかの宛先の人には見えない）\n-u =ユーザー | ユーザー {v} に届いたメールを読む\n-a =内容 | ヘッダーを加える。版によってはファイルを付ける', say: (x) => (x.args.length ? `${x.input}受け取った文を ${x.join(x.args)} にメールで送る${x.has('-s') ? `（件名は ${x.val('-s')}）` : ''}` : x.has('-u') ? `ユーザー ${x.val('-u')} に届いたメールを読む` : 'このマシンに届いたメールを読む') });

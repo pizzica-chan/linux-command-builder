@@ -185,6 +185,38 @@
     }
   }
 
+  // 引数に書く決まった言葉の意味を足す。書き方は commands/words.js の先頭
+  /** @param {string} paths @param {string} text @param {RegExp} [role] この呼び名の引数だけで調べる */
+  function addWords(paths, text, role) {
+    /** @type {{ map: Map<string, { desc: string, next: string[] }>, tests: { re: RegExp, note: { desc: string, next: string[] } }[], role?: RegExp }} */
+    const words = { map: new Map(), tests: [], role };
+    for (const line of text.split('\n').map((l) => l.trim()).filter(Boolean)) {
+      const [names, desc, next = ''] = line.split(/ \| /);
+      if (!desc) throw new Error(`言葉の書き方が違います: ${line}`);
+      const note = { desc: desc === '-' ? '' : desc, next: next ? next.split(' / ') : [] };
+      if (/^\/.+\/$/.test(names)) words.tests.push({ re: new RegExp(names.slice(1, -1)), note });
+      else for (const n of names.split(',')) { if (words.map.has(n)) throw new Error(`${paths} の ${n} が 2 つあります`); words.map.set(n, note); }
+    }
+    for (const path of paths.split(', ')) {
+      const [name, ...rest] = path.split(' ');
+      let spec = COMMANDS.get(name);
+      for (const n of rest) spec = spec.subMap.get(n);
+      spec.words = words;
+    }
+  }
+
+  // Tab キーで出す、操作の名前を足す
+  /** @param {string} text */
+  function addOps(text) {
+    for (const line of text.split('\n').map((l) => l.trim()).filter(Boolean)) {
+      const [path, names] = line.split(': ');
+      const [name, ...rest] = path.split(' ');
+      let spec = COMMANDS.get(name);
+      for (const n of rest) spec = spec.subMap.get(n);
+      spec.ops = names.split(' ').map((n) => n.replace('+', ' '));
+    }
+  }
+
   // 引数の並びに合う操作。all を付けると、引数の足りない行も選ぶ（判定で使う）
   /** @param {any} spec @param {string[]} args - で始まるものを除いた引数 @param {boolean} [all] */
   function actOf(spec, args, all) {
@@ -219,5 +251,5 @@
   /** @param {CommandSpec} spec */
   const sumOf = (spec) => (spec.zsh && !/zsh/.test(spec.sum) ? `${spec.sum}（zsh だけ）` : spec.sum);
 
-  root.CommandDict = { COMMANDS, CATEGORIES, descOf, sumOf, add, addSubs, addActs, addModes, actOf, addZsh, parseArgs, ZSH, get: (name) => COMMANDS.get(name) || null };
+  root.CommandDict = { COMMANDS, CATEGORIES, descOf, sumOf, add, addSubs, addActs, addModes, addWords, addOps, actOf, addZsh, parseArgs, ZSH, get: (name) => COMMANDS.get(name) || null };
 })(typeof window !== 'undefined' ? window : globalThis);

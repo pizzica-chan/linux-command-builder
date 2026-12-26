@@ -286,7 +286,8 @@
     logging | NetworkManager が、どのくらい詳しくログを残すかを表示する | read
   `);
   addActs('nmcli radio', `
-    wifi | 無線 LAN を {2:on か off} にする（on で使う、off で切る） | change
+    wifi on | 無線 LAN を使うようにする | change
+    wifi off | 無線 LAN を使わないようにする | change
     wifi | 無線 LAN を使う設定かを表示する | read
     wwan | 携帯電話の回線を {2:on か off} にする（on で使う、off で切る） | change
     wwan | 携帯電話の回線を使う設定かを表示する | read
@@ -470,7 +471,7 @@
     image ls | 手元の Kubernetes に入っているイメージの一覧を表示する | read
     image build | 手元の Kubernetes の中で、イメージを作る | change
     image rm | 手元の Kubernetes から、イメージ {3*:イメージ} を消す | change
-    kubectl | 手元の Kubernetes に合う版の kubectl で、{2~:引数} を動かす | maybe:渡した引数による
+    kubectl | 手元の Kubernetes に合う版の kubectl で、{2~:kubectl の引数} を動かす | maybe:渡した引数による
     logs | 手元の Kubernetes のログを表示する | read
     pause | 手元の Kubernetes を一時的に止める | change
     unpause | 一時的に止めた、手元の Kubernetes を再開する | change
@@ -513,6 +514,7 @@
     endpoint health | etcd のサーバーが動いているかを調べる | read
     endpoint status | etcd のサーバーの、版やデータの大きさなどを表示する | read
     endpoint hashkv | etcd のサーバーどうしで、中身が同じかを確かめるための値を表示する | read
+    snapshot save | etcd の中身を、{3:ファイル} に保存する | change
     snapshot restore | {3:ファイル} に保存した中身から、etcd のデータを作る | change
     snapshot status | {3:ファイル} に保存した中身の、大きさや件数を表示する | read
     user list | etcd のユーザーの一覧を表示する | read

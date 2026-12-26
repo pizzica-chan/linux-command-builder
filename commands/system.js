@@ -294,7 +294,7 @@
     `,
   });
   add('free', {
-   also: '-s',
+   also: '-s -c',
     cat: 'process',
     sum: 'メモリの使用量と空きを表示する',
     args: '',
@@ -302,7 +302,7 @@
       * -h --human | 1.5Gi のような読みやすい単位で表示する
       * -m --mebi | MiB 単位で表示する
       * -g --gibi | GiB 単位で表示する
-      * -s --seconds =秒数:num | {v} 秒ごとに表示し続ける
+      * -s --seconds =秒数:num | {v} 秒ごとに、表示を繰り返す
       -c --count =回数:num | {v} 回表示したら終わる
       -t --total | 合計の行も表示する
       -w --wide | 項目を分けて、幅を広く表示する
@@ -833,7 +833,7 @@
   add('groupadd', { cat: 'user', sum: 'グループを作る', args: 'グループ', opts: '* -g --gid =番号:num | グループの番号を {v} にする\n-r --system | システム用のグループにする\n-f --force | もうあるときも、エラーにしない\n-K --key =名前=値 | 既定の設定の代わりに {v} を、この 1 回だけ使う\n-o --non-unique | 番号が重なっても作る\n-p --password =値 | 暗号化したパスワードを {v} にする\n-U --users =ユーザー | はじめから入れるユーザーを {v} にする\n-R --root =場所:path | {v} の中のファイルに対して行う\n-P --prefix =場所:path | {v} の下のファイルに対して行う' });
   add('groupdel', { cat: 'user', sum: 'グループを消す', args: 'グループ', opts: '' });
   add('passwd', { say: (x) => { const who = x.args.length ? `ユーザー ${x.arg(0)}` : '自分'; return x.has('-l') ? `${who} が、パスワードでログインできないようにする` : x.has('-u') ? `${who} が、またパスワードでログインできるようにする` : x.has('-e') ? `${who} が、次のログインでパスワードを変えるようにする` : x.has('-d') ? `${who} のパスワードをなくす` : x.has('-S') ? `${x.has('-a') ? 'すべてのユーザー' : who} のパスワードの状態を表示する` : x.has('-n', '-x', '-w', '-i') ? `${who} のパスワードの期限の設定を変える（${[['-n', '次に変えられるまで'], ['-x', '使えるのは'], ['-w', '知らせるのは期限の'], ['-i', '期限が切れてから使えなくなるまで']].filter(([o]) => x.has(o)).map(([o, t]) => `${t} ${x.val(o)} 日${o === '-w' ? '前から' : ''}`).join('、')}）` : `${who} のパスワードを変える`; }, cat: 'user', sum: 'パスワードを変える（ユーザーを書かないと自分の）', args: 'ユーザー?', opts: '* -l --lock | パスワードでログインできないようにする\n* -u --unlock | -l を取り消す\n* -e --expire | 次のログインで、パスワードを変えさせる\n* -S --status | パスワードの状態を表示する\n-d --delete | パスワードをなくす\n-a --all | -S と使って、すべてのユーザーを表示する\n-i --inactive =日数:num | パスワードの期限が切れて {v} 日たったら、使えなくする\n-k --keep-tokens | 期限の切れたパスワードだけを変える\n-n --mindays =日数:num | 次に変えられるまでの日数を {v} 日にする\n-x --maxdays =日数:num | パスワードを使える日数を {v} 日にする\n-w --warndays =日数:num | 期限の {v} 日前から知らせる\n-q --quiet | 途中の知らせを表示しない\n-r --repository =種類 | {v} に登録したパスワードを変える\n-R --root =場所:path | {v} の中のファイルに対して行う' });
-  add('chage', { also: '-M -m -W -E -d -I', cat: 'user', sum: 'パスワードの期限を表示する。または、変える', args: 'ユーザー', opts: '* -l --list | 今の期限の設定を表示する\n* -M --maxdays =日数:num | パスワードを使える日数を {v} 日までにする\n-m --mindays =日数:num | 次に変えられるまでの日数を {v} 日にする\n-W --warndays =日数:num | 期限の {v} 日前から知らせる\n-E --expiredate =日付 | {v} で、このユーザーを使えなくする\n-d --lastday =日付 | 最後にパスワードを変えた日を {v} にする（0 なら、次のログインで変えさせる）\n-I --inactive =日数:num | パスワードの期限が切れてから {v} 日で使えなくする', say: (x) => (x.has('-l') ? `ユーザー ${x.arg(0) || ''} のパスワードの期限を表示する` : x.arg(0) ? `ユーザー ${x.arg(0)} のパスワードの期限を変える` : null) });
+  add('chage', { also: '-M -m -W -E -d -I', cat: 'user', sum: 'パスワードの期限を表示する。または、変える', args: 'ユーザー', opts: '* -l --list | 今の期限の設定を表示する\n* -M --maxdays =日数:num | パスワードを使える日数を {v} 日までにする\n-m --mindays =日数:num | 次に変えられるまでの日数を {v} 日にする\n-W --warndays =日数:num | 期限の {v} 日前から知らせる\n-E --expiredate =日付 | {v} で、このユーザーを使えなくする\n-d --lastday =日付 | 最後にパスワードを変えた日を {v} にする（0 なら、次のログインで変えさせる）\n-I --inactive =日数:num | パスワードの期限が切れてから {v} 日で使えなくする', say: (x) => (x.has('-l') ? `ユーザー ${x.arg(0) || ''} のパスワードの期限を表示する` : x.arg(0) && x.raw('-d') === '0' ? `ユーザー ${x.arg(0)} が、次のログインでパスワードを変えなければならないようにする` : x.arg(0) ? `ユーザー ${x.arg(0)} のパスワードの期限を変える` : null) });
   add('id', { say: (x) => { const who = x.args.length ? `ユーザー ${x.join(x.args)}` : '自分'; return x.has('-G') ? `${who} が入っているグループの${x.has('-n') ? '名前' : '番号'}をすべて表示する` : x.has('-g') ? `${who} の主なグループの${x.has('-n') ? '名前' : '番号'}を表示する` : x.has('-u') ? `${who} の${x.has('-n') ? '名前' : 'ユーザー番号'}を表示する` : `${who} の、ユーザーとグループの番号と名前を表示する`; }, cat: 'user', sum: 'ユーザーとグループの番号と名前を表示する', args: 'ユーザー*', opts: '* -u --user | ユーザーの番号だけを表示する\n* -g --group | 主なグループの番号だけを表示する\n* -G --groups | 入っているグループの番号をすべて表示する\n* -n --name | 番号の代わりに名前を表示する（-u、-g、-G と一緒に使う）\n-r --real | 実効ではなく実際の番号を表示する\n-Z --context | SELinux のラベルだけを表示する\n-z --zero | 値の区切りを、空白の代わりにヌル文字にする\n-a | 何もしない（ほかの版に合わせるために残してある）' });
   add('getenforce', { cat: 'user', sum: 'SELinux（アクセスを厳しく制限する仕組み）が、有効になっているかを表示する', args: '', opts: '' });
   add('setenforce', { cat: 'user', sum: 'SELinux の制限を次に起動するまで切り替える（1 で制限する、0 で記録だけにする）', given: ['SELinux の制限を {1} にする（1 で制限する、0 で記録だけにする。次に起動するまで）'], args: '制限するか', opts: '' });
@@ -846,10 +846,11 @@
     if (!x.args.length) return null;
     const files = x.join(x.args);
     if (x.has('-b')) return `${files} に加えた細かい権限（ACL）をすべて消す`;
-    const m = /^(?:d(?:efault)?:)?([ug]):([^:,]+):([rwxX-]+)$/.exec(x.raw('-m') || '');
-    if (!m) return `${files} の細かい権限（ACL）を${x.has('-m') ? `${x.val('-m')} に変える` : x.has('-x') ? `消す（${x.val('-x')}）` : '変える'}`;
-    const can = /** @type {[RegExp, string][]} */ ([[/r/, '読み'], [/w/, '書き'], [/x/i, '実行']]).filter(([re]) => re.test(m[3])).map(([, t]) => t).join('と');
-    return `${files} に、${m[1] === 'u' ? 'ユーザー' : 'グループ'} ${x.code(m[2])} の権限（${can || 'なし'}）を加える`;
+    const each = (x.raw('-m') || '').split(',').map((/** @type {string} */ e) => /^(d(?:efault)?:)?([ug]):([^:]+):([rwxX-]+)$/.exec(e));
+    if (!each.every(Boolean)) return `${files} の細かい権限（ACL）を${x.has('-m') ? `${x.val('-m')} に変える` : x.has('-x') ? `消す（${x.val('-x')}）` : '変える'}`;
+    // d: で始まるものは、ディレクトリの中に新しく作るファイルに付く権限
+    const has = (/** @type {any} */ m) => `${m[1] ? '中に新しく作るファイルに付く、' : ''}${m[2] === 'u' ? 'ユーザー' : 'グループ'} ${x.code(m[3])} の権限（${/** @type {[RegExp, string][]} */ ([[/r/, '読み'], [/w/, '書き'], [/x/i, '実行']]).filter(([re]) => re.test(m[4])).map(([, t]) => t).join('と') || 'なし'}）`;
+    return `${files} に、${each.map(has).join('と、')}を加える`;
   } });
   add('getfacl', { cat: 'user', sum: 'ファイルに付いている細かい権限（ACL）を表示する', args: 'ファイル:path+', opts: '-R --recursive | ディレクトリの中身もすべてたどって表示する\n-p --absolute-names | 先頭の / を取り除かずに表示する' });
 
@@ -889,7 +890,7 @@
     --onlyonce | もうマウントしてあれば、マウントしない
     --options-mode =方式 | /etc/fstab の設定との合わせ方を {v} にする
     `,
-    say: (x) => (/(?:^|,)remount(?:,|$)/.test(x.raw('-o') || '') && x.args.length ? `${x.arg(x.args.length - 1)} を外さずに、設定 ${x.val('-o')} でマウントし直す` : x.has('-a') ? '/etc/fstab に書いてあるものをすべてマウントする' : x.args.length === 2 ? `${x.arg(0)} を ${x.arg(1)} にマウントして、使えるようにする` : x.has('--source', '--target') ? `${x.val('--source') || (x.args.length && x.has('--target') ? x.arg(0) : 'ディスクなど')} を${x.has('--target') || x.args.length ? ` ${x.val('--target') || x.arg(0)} にマウントして、使えるようにする` : '、/etc/fstab の設定に従ってマウントする'}` : x.has('-L', '-U') ? `${x.has('-L') ? `名前が ${x.val('-L')} ` : `番号（UUID）が ${x.val('-U')} `}のディスクを${x.args.length ? ` ${x.arg(0)} にマウントして、使えるようにする` : '、/etc/fstab の設定に従ってマウントする'}` : x.args.length ? `${x.arg(0)} を、/etc/fstab の設定に従ってマウントする` : '今マウントしてあるファイルシステムの一覧を表示する'),
+    say: (x) => (/(?:^|,)remount(?:,|$)/.test(x.raw('-o') || '') && x.args.length ? `${x.arg(x.args.length - 1)} を外さずに、${/^(?:remount,rw|rw,remount)$/.test(x.raw('-o') || '') ? '書き込めるように、' : /^(?:remount,ro|ro,remount)$/.test(x.raw('-o') || '') ? '読むだけにするように、' : ''}設定 ${x.val('-o')} でマウントし直す` : x.has('-a') ? '/etc/fstab に書いてあるものをすべてマウントする' : x.args.length === 2 ? `${x.arg(0)} を ${x.arg(1)} にマウントして、使えるようにする` : x.has('--source', '--target') ? `${x.val('--source') || (x.args.length && x.has('--target') ? x.arg(0) : 'ディスクなど')} を${x.has('--target') || x.args.length ? ` ${x.val('--target') || x.arg(0)} にマウントして、使えるようにする` : '、/etc/fstab の設定に従ってマウントする'}` : x.has('-L', '-U') ? `${x.has('-L') ? `名前が ${x.val('-L')} ` : `番号（UUID）が ${x.val('-U')} `}のディスクを${x.args.length ? ` ${x.arg(0)} にマウントして、使えるようにする` : '、/etc/fstab の設定に従ってマウントする'}` : x.args.length ? `${x.arg(0)} を、/etc/fstab の設定に従ってマウントする` : '今マウントしてあるファイルシステムの一覧を表示する'),
   });
   add('umount', { say: (x) => (x.has('-a') ? 'マウントしてあるものを、すべて外す' : x.args.length ? `${x.join(x.args)} にマウントしたディスクなどを外す${x.has('-l') ? '（使っているものがなくなってから）' : x.has('-f') ? '（応答がなくても無理に）' : ''}` : null), cat: 'disk', sum: 'マウントしたディスクなどを外す', args: 'デバイスか場所:path*', opts: '* -l --lazy | 今すぐ見えなくして、使っているものがなくなってから外す\n* -f --force | 応答しない NFS などを無理に外す\n-a --all | マウントしてあるものをすべて外す\n-R --recursive | その下にマウントしてあるものも外す\n-v --verbose | 途中でしていることも表示する' });
   add('lsblk', { also: '-a -d -J -b', say: (x) => `${x.args.length ? `${x.join(x.args)} の` : 'ディスクと'}パーティションの一覧を${x.has('-f') ? '、ファイルシステムの種類や UUID も付けて' : x.has('-o') ? `、項目 ${x.val('-o')} だけで` : ''}表示する`, cat: 'disk', sum: 'ディスクとパーティションの一覧を表示する', args: 'デバイス:path*', opts: '* -f --fs | ファイルシステムの種類や UUID を表示する\n* -o --output =項目 | 表示する項目を {v} にする\n* -p --paths | 名前を /dev/ から始まる形で表示する\n-a --all | 空のデバイスなども表示する\n-d --nodeps | パーティションを表示しない\n-l --list | 木の形ではなく、一覧の形式で表示する\n-n --noheadings | 見出しを表示しない\n-b --bytes | 大きさをバイトで表示する\n-J --json | JSON 形式で表示する\n-m --perms | 所有者や権限を表示する\n-P --pairs | 名前="値" の形式で表示する' });
@@ -927,7 +928,7 @@
   add('fsck', { cat: 'disk', sum: 'ファイルシステムを調べて直す（マウントしたまま使わない）', args: 'デバイス:path*', say: (x) => { const t = x.args.length ? `ファイルシステム ${x.join(x.args)}` : x.has('-A') ? '/etc/fstab に書いてあるファイルシステム' : ''; return !t || x.has('-N') ? null : x.has('-n') ? `${t} に誤りがないかを、直さずに調べる` : `${t} を調べて、誤りがあれば直す（マウントしたまま使わない）`; }, opts: '* -A | /etc/fstab に書いてあるものをすべて調べる\n* -N | 調べずに、何をするかだけを表示する\n* -n | 直さずに、誤りがないかを調べる（ext4 などの検査で使える）\n-t =種類 | 種類が {v} のものを調べる\n-y | 質問にすべて「はい」と答える（多くのファイルシステムの検査で使える）\n-p -a | 安全に直せるものを自動で直す（ext4 などの検査で使える）\n-f | 問題がなさそうでも調べる（ext4 などの検査で使える）\n-M | マウントしてあるものは調べない\n-R | -A のとき、/ は調べない\n-V | 動かすコマンドも表示する' });
   add('sync', { cat: 'disk', sum: 'メモリにためてある書き込みをディスクに書き終える', given: ['{*} の書き込みを、ディスクに書き終える'], args: 'ファイル:path*', opts: '-d --data | 中身だけを書き終える\n-f --file-system | そのファイルがあるファイルシステム全体を書き終える' });
   const PARTED = { mklabel: '新しいパーティションの表を作る（今あるパーティションは使えなくなる）', mktable: '新しいパーティションの表を作る（今あるパーティションは使えなくなる）', mkpart: 'パーティションを作る', rm: 'パーティションを消す', resizepart: 'パーティションの終わりの位置を変える（中のファイルシステムの大きさは変わらない）', name: 'パーティションに名前を付ける', set: 'パーティションのフラグ（boot など）を変える', toggle: 'パーティションのフラグ（boot など）を切り替える', type: 'パーティションの種類を変える', disk_set: 'ディスクのフラグを変える', disk_toggle: 'ディスクのフラグを切り替える', print: 'パーティションの一覧を表示する', p: 'パーティションの一覧を表示する', 'align-check': 'パーティションの位置が、速く読み書きできる所にそろっているかを調べる', rescue: '消えたパーティションを探す', unit: '大きさを表示する単位を決める', help: '使い方を表示する', version: 'バージョンを表示する' };
-  add('parted', { modes: '-l', cat: 'disk', sum: 'ディスクのパーティションを変える', args: 'デバイス:path? 操作*', opts: '* -l --list | パーティションの一覧を表示する\n* -s --script | 質問をしない', say: (x) => { if (x.has('-l')) return 'ディスクごとに、パーティションの一覧を表示する'; const ops = x.args.slice(1).map((_, k) => x.rawArg(k + 1)).filter((a) => a && Object.prototype.hasOwnProperty.call(PARTED, a)).map((a) => PARTED[a]); const mk = x.args.map((_, k) => x.rawArg(k)).indexOf('mkpart'); const span = mk > 0 && x.args.length > mk + 3 ? x.args.slice(-2) : null; return span && ops.length === 1 ? `ディスク ${x.arg(0)} に、${span[0]} から ${span[1]} までのパーティションを作る` : ops.length ? `ディスク ${x.arg(0)} の、${[...new Set(ops)].join('。次に、')}` : x.args.length ? `ディスク ${x.arg(0)} のパーティションを、対話しながら変える` : null; } });
+  add('parted', { modes: '-l', cat: 'disk', sum: 'ディスクのパーティションを変える', args: 'デバイス:path? 操作*', opts: '* -l --list | パーティションの一覧を表示する\n* -s --script | 質問をしない', say: (x) => { if (x.has('-l')) return 'ディスクごとに、パーティションの一覧を表示する'; const ops = x.args.slice(1).map((_, k) => x.rawArg(k + 1)).filter((a) => a && Object.prototype.hasOwnProperty.call(PARTED, a)).map((a) => PARTED[a]); const mk = x.args.map((_, k) => x.rawArg(k)).lastIndexOf('mkpart'); const span = mk > 0 && x.args.length > mk + 3 && x.args.length < mk + 6 ? x.args.slice(-2) : null; if (span && ops.length > 1 && ops.indexOf(PARTED.mkpart) === ops.length - 1) ops[ops.length - 1] = `${span[0]} から ${span[1]} までのパーティションを作る`; return span && ops.length === 1 ? `ディスク ${x.arg(0)} に、${span[0]} から ${span[1]} までのパーティションを作る` : ops.length ? `ディスク ${x.arg(0)} の、${[...new Set(ops)].join('。次に、')}` : x.args.length ? `ディスク ${x.arg(0)} のパーティションを、対話しながら変える` : null; } });
   add('wipefs', { say: (x) => (x.has('-a') && !x.has('-n') && x.args.length ? `ディスク ${x.join(x.args)} に残っている、ファイルシステムなどの署名（種類を見分ける情報）をすべて消す` : x.has('-a') && x.args.length ? `ディスク ${x.join(x.args)} の、ファイルシステムなどの署名（種類を見分ける情報）を消したときに何が起きるかを、実際には消さずに試す` : null), cat: 'disk', sum: 'ディスクに残っている、ファイルシステムなどの署名（種類を見分けるための情報）を表示する。または、消す', args: 'デバイス:path+', opts: '* -a --all | 見つけた印をすべて消す\n* -n --no-act | 書き込まずに、試すだけにする\n-f --force | 使っているディスクでも進める\n-t --types =種類 | 種類が {v} のものだけに絞る\n-o --offset =位置 | {v} の位置にある印だけを消す\n-b --backup | 消す前に、印のバックアップをホームディレクトリに残す\n-q --quiet | 消したあとの表示を出さない\n-J --json | JSON で表示する\n-i --noheadings | 見出しを付けない\n-p --parsable | プログラムで扱いやすい形で表示する\n-O --output =項目 | {v} の項目を表示する\n--lock [=方式] | 作業の間、ほかのプログラムが使えないようにする' });
 
   // ---------- ソフトウェアの導入 ----------
@@ -1283,7 +1284,7 @@
       const p = x.join(x.args) || 'パッケージ';
       const ask = x.has('-q') ? ASK.filter(([k]) => x.has(k)) : [];
       if (ask.length) return ask.map(([k, t]) => t.replace('{v}', x.val(k) || (x.has('-a') ? '入っているすべてのパッケージ' : p))).join('。');
-      if (x.has('-q')) return x.has('-a') ? '入っているパッケージの一覧を表示する' : x.has('-f') ? `${p} を含むパッケージを調べる` : x.has('-l') ? `${p} に含まれるファイルの一覧を表示する` : x.has('-i') ? `${p} の詳しい情報を表示する` : `${p} が入っているかと、その版を調べる`;
+      if (x.has('-q')) return x.has('-a') ? `入っているパッケージの一覧を${x.has('--last') ? '、入れた日時の新しい順に' : ''}表示する` : x.has('-f') ? `${p} を含むパッケージを調べる` : x.has('-l') ? `${p} に含まれるファイルの一覧を表示する` : x.has('-i') ? `${p} の詳しい情報を表示する` : `${p} が入っているかと、その版を調べる`;
       for (const [k, t] of [['-F', 'を、もう入っているときだけ新しくする'], ['-V', 'が入れたファイルが、入れたときから変わっていないかを調べる'], ['-K', 'の署名と、壊れていないかを確かめる'], ['--import', 'を、パッケージの署名を確かめるための鍵として取り込む']]) if (x.has(k)) return x.has('-V') && x.has('-a') ? `入っているすべてのパッケージ${t}` : `${p} ${t}`;
       if (x.has('-E')) return `マクロ ${x.val('-E')} を展開した結果を表示する`;
       if (x.has('--showrc')) return 'rpm の設定を表示する';

@@ -164,6 +164,13 @@
       if (name === 'pvcreate' && !has('-t')) add('danger', node, 'ディスクに入っているデータが使えなくなります。機器の名前が合っているか確かめてください');
       if (name === 'mdadm' && has('-C')) add('danger', node, 'ディスクに入っているデータが使えなくなります。機器の名前が合っているか確かめてください');
       if (name === 'cryptsetup' && words[0] && words[0].value === 'luksFormat') add('danger', node, '入っているデータが消えて、元に戻せません。機器の名前が合っているか確かめてください');
+      if (name === 'zpool' && /^(?:create|add|attach|replace)$/.test(sub) && !has('-n')) add('danger', node, 'ディスクに入っているデータが使えなくなります。機器の名前が合っているか確かめてください');
+      if (name === 'zpool' && sub === 'destroy') add('danger', node, 'プールの中のデータ（領域とスナップショットのすべて）が消えます。名前が合っているか、先に zfs list で確かめてください');
+      if (name === 'zfs' && sub === 'destroy' && !has('-n')) add('danger', node, `中のデータは元に戻せません。先に ${C('-nv')} を付けて、消えるものを確かめてください`);
+      if (name === 'zfs' && sub === 'rollback') add('danger', node, 'スナップショットを取ったあとの変更は、すべて消えて、元に戻せません');
+      if (name === 'zfs' && sub === 'receive' && has('-F') && !has('-n')) add('danger', node, '受け取る側だけにある変更やスナップショットは消えます');
+      if (name === 'borg' && /^(?:delete|prune)$/.test(sub) && !has('-n')) add('danger', node, `消したバックアップは元に戻せません。先に ${C('--dry-run --list')} を付けて、消えるものを確かめてください`);
+      if (name === 'dotnet' && sub === 'ef' && words[0] && words[0].value === 'database' && words[1] && words[1].value === 'drop') add('danger', node, 'データベースのデータは元に戻せません。先にバックアップがあるか確かめてください');
       if (name === 'resize2fs' && has('-M')) add('caution', node, 'マウントを外してから進めてください。小さくする前に、バックアップを取ってください');
       if (name === 'keytool' && has('-storepass')) add('caution', node, 'パスワードをコマンドに書くと、履歴に残り、同じマシンのほかの人から見えることがあります');
       if (name === 'sshpass' && has('-p')) add('caution', node, 'パスワードをコマンドに書くと、履歴に残り、同じマシンのほかの人から見えることがあります。鍵を使うほうが安全です');
