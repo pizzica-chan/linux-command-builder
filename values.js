@@ -59,8 +59,10 @@
       const who = m[1] ? (m[1].includes('a') || new Set(m[1]).size === 3 ? '全員' : [...new Set(m[1])].map((c) => WHO[c]).join('と')) : '全員（umask で外す権限を除く）';
       for (const a of m[2].match(/[-+=][^-+=]*/g)) {
         const p = a.slice(1);
-        const perm = /^[ugo]$/.test(p) ? `${WHO[p]}と同じ権限` : p ? [...p].map((c) => (c === 's' && /^[ug]$/.test(m[1]) ? { u: 'setuid（所有者として実行される）', g: 'setgid（グループとして実行される）' }[m[1]] : PERM[c])).join('と') : 'すべての権限';
-        if (p === 's' && /^[ug]$/.test(m[1]) && a[0] !== '=') out.push(`${perm}を${a[0] === '+' ? '付ける' : '外す'}`);
+        const perm = /^[ugo]$/.test(p) ? `${WHO[p]}と同じ権限` : p ? [...p].map((c) => (c === 's' && /^[ug]$/.test(m[1]) ? { u: 'setuid（所有者として実行される）', g: 'setgid（グループとして実行される）' }[m[1]] : PERM[c])).join('と') : '';
+        // chmod u+ は、エラーにならずに、何も変えない
+        if (!p && a[0] !== '=') out.push(`${who}${a[0] === '+' ? 'に加える' : 'から外す'}権限が書かれていないので、何も変わらない`);
+        else if (p === 's' && /^[ug]$/.test(m[1]) && a[0] !== '=') out.push(`${perm}を${a[0] === '+' ? '付ける' : '外す'}`);
         else if (p === 't' && a[0] !== '=') out.push(`スティッキービット（ディレクトリの中のものを、持ち主しか消せない）を${a[0] === '+' ? '付ける' : '外す'}`);
         else if (a[0] === '+') out.push(`${who}に${perm}${/権限$|^[^と]*(?:ビット|setgid)$/.test(perm) ? '' : 'の権限'}を加える`);
         else if (a[0] === '-') out.push(`${who}から${perm}${/権限$|^[^と]*(?:ビット|setgid)$/.test(perm) ? '' : 'の権限'}を外す`);
