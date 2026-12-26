@@ -298,7 +298,24 @@
     const next = own[at + 1];
     if (!next || next.word.dynamic || known.includes(op) || !/^[A-Za-z][\w-]*$/.test(next.word.value)) return null;
     const second = fullArgs(spec, [v, next.word.value])[1];
-    return known.some((n) => n.split(' ')[1] === second) ? null : next.word;
+    const same = known.filter((n) => n.split(' ')[1] === second);
+    if (!same.length) return next.word;
+    // operator raft foo のように、3 語の操作の 3 語目が辞書にないもの
+    const third = own[at + 2];
+    if (!third || third.word.dynamic || same.some((n) => n.split(' ').length < 3) || !/^[A-Za-z][\w-]*$/.test(third.word.value)) return null;
+    return same.some((n) => n.split(' ')[2] === third.word.value) ? null : third.word;
+  }
+
+  // vault operator のように、2 語以上の操作の途中までしか書いていないとき、次に書ける言葉。ほかは空
+  /** @param {CommandInfo} info @returns {string[]} */
+  function lackOp(info) {
+    const spec = info.sub || info.spec;
+    if (!spec || info.unknownSub || !(spec.ops || spec.acts) || !Array.isArray(spec.roles)) return [];
+    const own = info.operands.filter((o) => !/^-./.test(o.word.value));
+    if (!own.length || own.length > 3 || !own[0].role || !/^(?:操作|命令)$/.test(own[0].role.name) || own.some((o) => o.word.dynamic)) return [];
+    const args = fullArgs(spec, own.map((o) => o.word.value));
+    const known = opNames(spec).map((n) => n.split(' ')).filter((w) => args.every((a, k) => a === w[k]));
+    return known.length && known.every((w) => w.length > args.length) ? [...new Set(known.map((w) => w[args.length]))] : [];
   }
 
   // 引数の並びに合う操作。all を付けると、引数の足りない行も選ぶ（判定で使う）
@@ -337,5 +354,5 @@
   /** @param {CommandSpec} spec */
   const sumOf = (spec) => (spec.zsh && !/zsh/.test(spec.sum) ? `${spec.sum}（zsh だけ）` : spec.sum);
 
-  root.CommandDict = { COMMANDS, CATEGORIES, descOf, sumOf, add, addSubs, addActs, addModes, addWords, addOps, addTail, addShort, subOf, actOf, opName, opValue, fullArgs, strangeOp, addZsh, parseArgs, ZSH, get: (name) => COMMANDS.get(name) || null };
+  root.CommandDict = { COMMANDS, CATEGORIES, descOf, sumOf, add, addSubs, addActs, addModes, addWords, addOps, addTail, addShort, subOf, actOf, opName, opValue, fullArgs, lackOp, strangeOp, addZsh, parseArgs, ZSH, get: (name) => COMMANDS.get(name) || null };
 })(typeof window !== 'undefined' ? window : globalThis);

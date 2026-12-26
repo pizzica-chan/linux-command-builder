@@ -124,6 +124,43 @@
     save | 経路を選ぶルールを、あとで restore で戻せる形で出力する
     restore | save で出力したルールに戻す
   `);
+  addWords('ip monitor', `
+    all | すべての変化を表示する
+    address | IP アドレスの変化を表示する
+    link | ネットワークインターフェースの変化を表示する
+    mroute | マルチキャストの経路の変化を表示する
+    neigh,neighbour | 近くのマシンの、IP アドレスと MAC アドレスの対応の変化を表示する
+    netconf | インターフェースごとの設定の変化を表示する
+    nexthop | 経路の次の送り先の変化を表示する
+    nsid | 名前空間の番号の変化を表示する
+    prefix | IPv6 アドレスの前半の変化を表示する
+    route | 経路の変化を表示する
+    rule | 経路を選ぶルールの変化を表示する
+    stats | 統計の変化を表示する
+    label | 何の変化かを、行の頭に付ける
+    all-nsid | ほかの名前空間のものも表示する
+    dev | 次に書くインターフェースのものだけにする | インターフェース
+    file | 次に書くファイルに残した記録から読む | ファイル
+  `);
+  addWords('ip sr', `
+    hmac | 確かめるための鍵を扱う
+    tunsrc | 包んで送るときの、送り元のアドレスを扱う
+    show | 表示する
+    set | 決める
+  `);
+  addWords('ip ioam', `
+    namespace | 名前空間を扱う
+    schema | 記録の決まり（スキーマ）を扱う
+    show | 表示する
+    add | 作る | 番号
+    del | 消す | 番号
+    set | 決める | 番号
+    data | 記録に入れる値（32 ビット）を決める | 値
+    wide | 記録に入れる値（64 ビット）を決める | 値
+  `);
+  addWords('dotnet build-server', `
+    shutdown | 動いているサーバーを止める
+  `);
   addWords('ip netns', `
     exec | 名前空間の中で、後ろに書いたコマンドを動かす | 名前空間の名前
     add | 名前空間を作る | 作る名前空間の名前
@@ -710,6 +747,7 @@
     search | - | 探す言葉
   `);
   addWords('fail2ban-client', `
+    status | - | 監視の名前
     banip | 次に書いた相手を締め出す | 締め出す相手
     set | 次に書いた監視の、設定を変える | 監視の名前（ログインの失敗などを見張る設定）
     unban | 締め出しを取り消す | また通す相手
@@ -763,7 +801,7 @@
     yum history: list info undo redo rollback
     chronyc: tracking sources sourcestats activity clients serverstats ntpdata makestep online offline burst waitsync
     ip address~: add change replace delete show list flush save restore
-    ip link~: add set change replace delete show list property
+    ip link~: add set change replace delete show list property+add property+del
     ip route~: list show add change replace prepend append test delete get flush save restore
     ip neighbour~: add change replace delete get show list flush
     ip rule~: list show save restore add delete flush
@@ -814,7 +852,7 @@
     brctl: show addbr delbr addif delif showmacs stp setpathcost setbridgeprio setfd sethello setmaxage
     rndc: status reload reconfig flush stop halt querylog stats dumpdb freeze thaw
     xauth: list add remove generate merge extract info info
-    virsh: list start shutdown destroy reboot suspend resume define undefine create edit console dominfo domstate dumpxml domiflist domblklist domifaddr autostart nodeinfo net-list pool-list snapshot-list
+    virsh: list start shutdown destroy reboot suspend resume define undefine create edit console dominfo domstate dumpxml domiflist domblklist domifaddr autostart nodeinfo net-list pool-list snapshot-list numatune
     fail2ban-client: status start stop restart reload ping unban set
     direnv: allow deny edit reload status
     pyenv: install uninstall versions version global local shell rehash which
@@ -827,13 +865,23 @@
     minikube: start stop delete status dashboard ip tunnel
     kind: create+cluster delete+cluster get+clusters load+docker-image
     skopeo: inspect copy list-tags delete
+    dotnet nuget: push delete locals add+source remove+source update+source enable+source disable+source list+source sign trust verify why
+    dotnet tool: install uninstall update list run search restore
+    dotnet workload: install uninstall update list search restore repair clean config elevate history
+    dotnet user-secrets: init set remove clear list
+    dotnet build-server: shutdown
+    dotnet dev-certs: https
+    nmcli agent~: secret polkit all
+    ip sr=: hmac+show hmac+set tunsrc+show tunsrc+set
+    ip ioam=: namespace+show namespace+add namespace+del namespace+set schema+show schema+add schema+del
+    ip monitor~: all address link mroute neigh neighbour netconf nexthop nsid prefix route rule stats label all-nsid dev file
     pm2: start stop restart reload delete list status logs monit save startup
     etcdctl: get put del watch
     vault: status login kv+get kv+put kv+list kv+delete read write delete list
     wg: show set genkey pubkey genpsk
     wg-quick: up down save strip
     rclone: copy sync move ls lsd lsl delete purge check config mount
-    restic: init backup snapshots restore forget prune check ls
+    restic: init backup snapshots restore forget prune check ls cache
   `);
   // ip の、使われることの少ない対象。操作の意味は、要約と同じ言葉で書く
   for (const n of ['maddress', 'tunnel', 'tuntap', 'nexthop', 'mroute', 'mrule', 'addrlabel', 'token', 'ntable', 'tcp_metrics', 'netconf', 'stats', 'fou', 'macsec', 'ila', 'vrf']) {

@@ -432,7 +432,13 @@
     -V | 版を表示する
     `,
     say: (x) => {
+      const LIST = { cipher: '暗号化の方式', 'cipher-auth': '改ざんも確かめられる、暗号化の方式', mac: '改ざんを確かめる方式', kex: '鍵を交換する方式', key: '鍵の種類', 'key-cert': '証明書を使う、鍵の種類', 'key-plain': '証明書を使わない、鍵の種類', 'key-sig': '署名の方式', sig: '署名の方式', 'protocol-version': '通信の決まりの版', compression: '圧縮の方式', help: '-Q に書ける名前' };
+      if (x.has('-Q')) return `この ssh で使える${LIST[x.raw('-Q') || ''] || `方式（${x.val('-Q')}）`}の一覧を表示する（どこにもつながない）`;
+      if (x.has('-G')) return `${x.args.length ? `${x.arg(0)} につなぐときに使われる` : '使われる'}設定を、すべて表示する（つながない）`;
       const h = x.arg(0) || '別のマシン';
+      const ASK = { check: '動いているかを調べる', forward: 'ポートの転送を加える', cancel: 'ポートの転送をやめる', exit: '終わらせる', stop: '新しくは使い回せないようにする' };
+      if (x.has('-O') && ASK[x.raw('-O') || '']) return `${h} への、使い回している接続${/^(?:forward|cancel)$/.test(x.raw('-O') || '') ? 'で、' : /^(?:exit|check)$/.test(x.raw('-O') || '') ? (x.raw('-O') === 'exit' ? 'を' : 'が') : 'を、'}${ASK[x.raw('-O') || '']}`;
+      if (x.has('-W')) return `${x.has('-J') ? `${x.val('-J')} を経由して、` : ''}${h} につないで、標準入力と標準出力を、つないだ先から ${x.val('-W')} へつなぐ`;
       const hop = x.has('-J') ? `${x.val('-J')} を経由して、` : '';
       if (x.nested) return `${hop}${h} につないで、次のコマンドを実行する`;
       if (x.has('-N')) return `${hop}${h} につないで、ポートの転送だけをする${x.vals('-L').length === 1 ? `（${x.val('-L')}）` : ''}`;
@@ -707,7 +713,7 @@
       'neighbour neighbor neigh n': { sum: '近くのマシンの IP アドレスと MAC アドレスの対応', restWords: true, args: '操作? その他*', verbs: { ...VERBS, get: '調べる' } },
       'rule ru': { sum: '経路を選ぶルール', restWords: true, args: '操作? その他*', verbs: { ...VERBS } },
       netns: { sum: 'ネットワークの名前空間', restWords: true, nest: (x) => (/^e(?:x(?:ec?)?)?$/.test(x.args[0] || '') ? 2 : undefined), args: '操作? その他*', verbs: { list: '表示する', show: '表示する', add: '作る', delete: '消す', exec: '中でコマンドを実行する' } },
-      monitor: { sum: 'ネットワークの設定の変化', restWords: true, args: 'その他*', verbs: {}, base: '表示し続ける' },
+      monitor: { sum: 'ネットワークの設定の変化', restWords: true, args: '操作? その他*', verbs: {}, base: '表示し続ける' },
       ...Object.fromEntries(Object.entries({
         'maddress maddr': 'マルチキャスト（決まった相手の集まりに送る通信）のアドレス',
         'tunnel tunl': 'トンネル（ほかのネットワークの中を通す、仮の線）',
@@ -728,9 +734,9 @@
       fou: { sum: 'UDP に包んで送る通信（FOU、GUE）の受け口', restWords: true, args: '操作? その他*', verbs: { ...VERBS } },
       macsec: { sum: 'MACsec（線の上での暗号化）', restWords: true, args: '操作? その他*', verbs: { ...VERBS, set: '変える', offload: '機器に任せるかを決める' } },
       mptcp: { sum: 'MPTCP（いくつかの経路を使う TCP）', restWords: true, args: '操作? その他*', verbs: {} },
-      sr: { sum: '経路を細かく決めて送る仕組み（SRv6）の設定', restWords: true, args: 'その他*', verbs: {}, base: '表示する。または、変える' },
+      sr: { sum: '経路を細かく決めて送る仕組み（SRv6）の設定', restWords: true, args: '操作? その他*', verbs: {}, base: '表示する。または、変える' },
       ila: { sum: 'アドレスの付け替え（ILA）', restWords: true, args: '操作? その他*', verbs: { ...VERBS } },
-      ioam: { sum: '通り道の記録（IOAM）の設定', restWords: true, args: 'その他*', verbs: {}, base: '表示する。または、変える' },
+      ioam: { sum: '通り道の記録（IOAM）の設定', restWords: true, args: '操作? その他*', verbs: {}, base: '表示する。または、変える' },
     },
     say: (x) => {
       if (!x.sub) return x.has('-b') ? `${x.val('-b')} に書いた ip の操作を上から順にする` : null;
@@ -785,6 +791,15 @@
         if (known && /^del/.test(op)) return `${to} への経路${how ? `（${how}もの）` : ''}を消す`;
         if (known && how) return `${to} への通信は、${how}ようにする`.replace('通すように', '通るように');
       }
+      if (x.sub.name === 'monitor' && raw.length + 1 && x.args.length) {
+        const KIND = { address: 'IP アドレス', link: 'ネットワークインターフェース', mroute: 'マルチキャストの経路', neigh: '近くのマシンの対応', neighbour: '近くのマシンの対応', netconf: 'インターフェースごとの設定', nexthop: '経路の次の送り先', nsid: '名前空間の番号', prefix: 'IPv6 アドレスの前半', route: '経路', rule: '経路を選ぶルール', stats: '統計' };
+        const list = x.texts.map((w) => root.CommandDict.opName(x.sub, w.value));
+        const at = list.findIndex((v) => !KIND[v]);
+        const kinds = (at < 0 ? list : list.slice(0, at)).map((v) => KIND[v]);
+        const more = [dev && `インターフェース ${dev} のものだけ`, list.includes('label') && '何の変化かを、行の頭に付ける', list.includes('all-nsid') && 'ほかの名前空間のものも出す', after('file') && `${after('file')} に残した記録から読む`].filter(Boolean);
+        return `ネットワークの設定${kinds.length ? `のうち、${x.join(kinds)}` : ''}の変化を${after('file') ? '表示する' : '、表示し続ける'}${more.length ? `（${more.join('。')}）` : ''}`;
+      }
+      if (x.sub.name === 'link' && op === 'property' && /^(?:add|del)/.test(raw[0] || '') && raw.includes('altname') && dev) return `ネットワークインターフェース ${dev} ${raw[0] === 'add' ? 'に、' : 'から、'}別名 ${x.join(rest.slice(raw.indexOf('altname') + 1).filter((_, k) => raw[raw.indexOf('altname') + 1 + k] !== 'altname'))} を${raw[0] === 'add' ? '付ける' : '外す'}`;
       if (x.sub.name === 'netns' && op === 'pids' && raw.length === 1) return `ネットワークの名前空間 ${rest[0]} で動いているプロセスの番号を表示する`;
       if (x.sub.name === 'netns' && op === 'identify') return `${raw.length ? `プロセス ${rest[0]}` : 'このシェル'} が入っている、ネットワークの名前空間の名前を表示する`;
       if (x.sub.name === 'netns' && op === 'monitor') return 'ネットワークの名前空間が作られたり消されたりするのを、表示し続ける（Ctrl+C で終わる）';
@@ -807,9 +822,10 @@
         'nexthop bucket': '経路の次の送り先（nexthop）のグループの、送り分けの枠を表示する',
       }[`${x.sub.name} ${op}`];
       // SRv6 と IOAM は、2 語目が操作
+      if (/^(?:sr|ioam)$/.test(x.sub.name) && x.args.length === 1 || x.sub.name === 'link' && op === 'property' && !raw.length) return null;
       if (/^(?:sr|ioam)$/.test(x.sub.name) && x.args.length) {
-        const kind = { hmac: '確かめるための鍵', tunsrc: '包んで送るときの送り元のアドレス', namespace: '名前空間', schema: '記録の決まり（スキーマ）' }[x.rawArg(0)];
-        const verb = { show: '表示する', list: '表示する', set: '決める', add: '作る', del: '消す', delete: '消す' }[x.rawArg(1) || 'show'];
+        const kind = { hmac: '確かめるための鍵', tunsrc: '包んで送るときの送り元のアドレス', namespace: '名前空間', schema: '記録の決まり（スキーマ）' }[op];
+        const verb = { show: '表示する', list: '表示する', set: '決める', add: '作る', del: '消す', delete: '消す' }[x.rawArg(1) || ''];
         if (kind && verb) return `${x.sub.sum.replace(/の設定$/, '')}の、${kind}を${verb}${x.args.length > 2 ? `（${x.args.slice(2).join(' ')}）` : ''}`;
       }
       if (other) return `${other}${rest.length ? `（${rest.join(' ')}）` : ''}`;

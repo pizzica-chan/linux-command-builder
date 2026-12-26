@@ -9,7 +9,7 @@
   'use strict';
 
   const { parse } = root.ShellParse;
-  const { analyze, wrapAt } = root.CommandAnalyze;
+  const { analyze, read, pieces, wrapAt } = root.CommandAnalyze;
   const V = root.CommandValues;
   const { C } = V;
   const Z = root.ZshText;
@@ -210,38 +210,24 @@
     if (/\[[^\]]+\]/.test(t)) list.push(`${C('[ ]')} は中のどれか 1 文字`);
     return list.length ? `（${list.join('、')}）` : '';
   }
-  // {1..3} や {a,b} を広げたものを、「a、b、c … z の 26 個」のように書く。引用符や変数があるときは空
-  /** @param {string} text @returns {string} */
-  function braceList(text) {
-    const x = braceItems(text);
-    return x ? x.n ? `${x.first.map(C).join('、')}${x.last === null ? '' : ` … ${C(x.last)}`} の ${x.n} 個` : '何も渡さない形' : '';
-  }
-  // {1..100} を広げたものの、個数と、はじめのいくつかと、最後の 1 つ（すべて見せるときは null）
-  /** @param {string} text @returns {{ n: number, first: string[], last: string | null } | null} */
-  function braceItems(text) {
-    if (/['"\\$`]/.test(text)) return null;
-    const all = root.ShellParse.braces(text);
-    if (!all.wide) return null;
-    const n = all.n - all.empty;
-    const want = n <= 4 ? n : 3;
-    const first = [];
-    for (let k = 0; k < all.n && first.length < want; k++) { const s = all.at(k); if (s) first.push(s); }
-    let last = null;
-    if (n > 4) for (let k = all.n - 1; !last; k--) last = all.at(k);
-    return { n, first, last };
+  // 波括弧を広げたものを、「a、b、c … z の 26 個」のように書く
+  /** @param {{ n: number, first: ShellWord[], last: ShellWord | null }} x @returns {string} */
+  function runText(x) {
+    // 京は 1 のあとに 0 が 16 個付く数。そこまで多いと、1 つの単位までは数えられない
+    const n = x.n < 1e16 ? ` ${x.n} ` : `約 ${Math.round(x.n / 1e16)} 京`;
+    return `${x.first.map(shown).join('、')}${x.last === null ? '' : ` … ${shown(x.last)}`} の${n}個`;
   }
   /** @param {ShellWord} w */
   function braceText(w) {
-    const all = braceList(w.text);
-    if (all) return `${all}に広がる`;
+    const all = pieces(w);
+    if (all) return all.n ? `${runText(all)}に広がる` : '広がると、何も残らない';
     const m = /\{([^{}\s]*)\}/.exec(w.text);
     const body = m ? m[1] : '';
     const r = /^(-?\w+)\.\.(-?\w+)(?:\.\.(-?\d+))?$/.exec(body);
     const pre = w.text.slice(0, m ? m.index : 0);
     const post = m ? w.text.slice(m.index + m[0].length) : '';
     if (r) return `${C(`${pre}${r[1]}${post}`)} から ${C(`${pre}${r[2]}${post}`)} まで${r[3] ? `、${r[3].replace('-', '')} ずつ進む並び` : 'の並び'}に広がる`;
-    const list = body.split(',');
-    return `${list.slice(0, 4).map((x) => C(pre + x + post)).join(' と ')}${list.length > 4 ? ' など' : ''}に広がる`;
+    return `${C('{ }')} の中を、${C(',')} で分けた 1 つずつに広がる`;
   }
 
   // ---------- 「詳しく」の行 ----------
@@ -591,6 +577,8 @@
   }
   /** @param {{ redirs?: ShellRedir[] }} node */
   function redirSummary(node) {
+    const broken = node.redirs.find((r) => r.broken);
+    if (broken) return [`ただし、${/^</.test(broken.op) ? '読むファイル' : '出力先'}の ${C(broken.target.text)} が ${broken.broken} つに広がるので、エラーになり、何も実行しない`];
     const mixed = redirMixed(node);
     if (mixed) return mixed;
     const out = [];
@@ -600,7 +588,7 @@
     let toFile = null;
     for (const r of node.redirs) {
       if (!r.target) continue;
-      const t = C(r.target.text);
+      const t = r.target.brace ? meant(r.target) : C(r.target.text);
       const nul = r.target.value === '/dev/null';
       const fd = r.fd === null ? 1 : r.fd;
       if (r.fd !== null && r.fd > 2 && /^(?:>|>>|>\||<|<>|[<>]&)$/.test(r.op)) {
@@ -628,18 +616,17 @@
   // ---------- 1 つのコマンド ----------
 
   // 引用符で囲んだだけの値は引用符を外して見せる。変数などを含むときは、書いたまま見せる
-  const shown = (w) => C(w.quoted && !w.dynamic && !w.parts.some((p) => p.type === 'text') && w.value ? w.value : w.text);
+  const shown = (w) => (w.run ? runText(w.run) : C(w.quoted && !w.dynamic && !w.parts.some((p) => p.type === 'text') && w.value || /^(?:[^\\'"$`]|\\[{},])*\\[{},]/.test(w.text) && !w.dynamic && !/\\(?![{},])/.test(w.text) ? w.value : w.text));
 
   // コマンドに実際に渡るものが分かるように、広がるものと置き換わるものを言葉で書く
   /** @param {ShellWord} w @returns {string} */
   function meant(w) {
+    if (w.run) return runText(w.run);
     const p = w.parts.length === 1 ? w.parts[0] : null;
     if (p && p.type === 'procsub' && p.dir === '<' && p.body) { const code = w.text.replace(/^<\(\s*|\s*\)$/g, ''); return code.includes('\n') || code.length > 60 ? '中のコマンドの出力' : `${C(code)} の出力`; }
     if (w.glob && !w.dynamic && !w.brace) return `${C(w.text)} に合うファイル`;
-    if (w.brace && !w.dynamic && !w.glob && !w.quoted) {
-      const all = braceItems(w.text);
-      if (all && all.n) return all.last === null ? all.first.map(C).join(' と ') : braceList(w.text);
-    }
+    const all = w.brace ? pieces(w) : null;
+    if (all && all.n) return all.last === null ? all.first.map(shown).join(' と ') : runText(all);
     return outputOnly(w) ? tested(w) : shown(w);
   }
 
@@ -780,14 +767,13 @@
       hole: env.hole || '',
       // $(date) や ${x:-y} だけの引数を、中身が分かる言葉にしたもの。ほかの文字も混じるときは空
       said: (/** @type {number} */ k) => (own[k] ? saidValue(own[k].word) : ''),
-      // cp a{,.bak} のように、1 つの語が 2 つに広がるときの、その 2 つ
-      pair: own.length === 1 ? bracePair(own[0].word) : null,
       // 引数を書いたままの形式で見るとき（変数の代入の並びなど）
       texts: own.map((o) => o.word),
       // 続けて書いた引数を 1 つのコードとして見せる
       // 権限の書き方を文にする
       mode: (v) => (v ? V.octalMode(v) || V.symbolicMode(v) : ''),
-      words: (l) => C(l.map(V.uncode).join(' ')),
+      modeError: V.modeError,
+      words: (l) => (l.some((/** @type {string} */ t) => /個$/.test(t)) ? join(l) : C(l.map(V.uncode).join(' '))),
       sed: (w) => (w ? readWith(w, V.explainSed) : null),
       // いくつかの -e をつないだもの。変数などが入っていれば読まない
       sedText: (/** @type {ShellWord[]} */ list) => (list.some((w) => w.dynamic) ? null : V.explainSed(list.map((w) => w.value).join('\n'))),
@@ -847,11 +833,6 @@
     const x = holes(w);
     const t = x && read(x.src);
     return t ? x.back(t) : null;
-  }
-  /** @param {ShellWord} w */
-  function bracePair(w) {
-    const m = w.brace && /^([^{}]*)\{([^{},]*),([^{},]*)\}([^{}]*)$/.exec(w.text.replace(/\$\{(\w+)\}/g, '$$$1'));
-    return m ? [C(m[1] + m[2] + m[4]), C(m[1] + m[3] + m[4])] : null;
   }
   function signalText(s) {
     const x = V.signalName(s);
@@ -972,7 +953,7 @@
       return false;
     };
     // apt list -y の -y や、gpg -d -r の -r のように、付けても何も変わらないもの
-    const idle = (/** @type {any} */ o) => use.idle && use.idle[o.key] && (typeof use.idle[o.key] === 'function' ? use.idle[o.key](info) : info.opts.some((p) => ` ${use.idle[o.key]} `.includes(` ${p.key} `))) || /「はい」/.test(o.opt.desc) && root.CommandEffect.of({ info, node, prev: null }).level === 'read';
+    const idle = (/** @type {any} */ o) => use.idle && use.idle[o.key] && (typeof use.idle[o.key] === 'function' ? use.idle[o.key](info) : info.opts.some((p) => ` ${use.idle[o.key]} `.includes(` ${p.key} `))) || /「はい」|^(?:確認|質問を)せずに進める/.test(o.opt.desc) && root.CommandEffect.of({ info, node, prev: null }).level === 'read';
     // よく使うものを書き足してよいか
     const auto = !info.said && use.also === undefined;
     const main = modeOpts(info);
@@ -1060,7 +1041,10 @@
     const strange = root.CommandDict.strangeOp(info);
     const upto = [info.nameWord.text, ...info.items.filter((i) => i.type === 'sub').map((i) => i.word.text)].join(' ');
     if (strange && /^(?:help|version)$/.test(strange.text)) return `${C(upto)} の${strange.text === 'help' ? '使い方' : '版'}を表示する`;
-    if (strange) return `${C(upto)} の ${C(strange.text)} を実行する（この操作の説明はまだありません）`;
+    // operator raft foo のように、前の語までが分かっているときは、そこまでをコマンドの名前に入れる
+    const at = info.operands.findIndex((o) => o.role && /^(?:操作|命令)$/.test(o.role.name));
+    const before = strange && at >= 0 ? info.operands.slice(at, info.operands.findIndex((o) => o.word === strange)).map((o) => o.word.text).filter((t) => !/^-./.test(t)) : [];
+    if (strange) return `${C([upto, ...before].join(' '))} の ${C(strange.text)} を実行する（この操作の説明はまだありません）`;
     // サブコマンドに say がなければ、親の say を使う（systemctl など）
     for (let s = use; s; s = s.parent) {
       if (!s.say) continue;
@@ -1071,6 +1055,8 @@
     const args = x.args;
     const act = actText(use, x);
     if (act) return act;
+    const lack = root.CommandDict.lackOp(info);
+    if (lack.length) return `${C([upto, ...info.operands.map((o) => o.word.text)].join(' '))} の操作（${lack.slice(0, 3).map(C).join('、')}${lack.length > 3 ? 'など' : ''}）を、まだ書いていない`;
     if (info.nested.length) return `${use.sum}`;
     // 「表示する。または、変える」のような文は、このコマンドがする側だけにする
     const sum = sideText(info, node, use.sum);
@@ -1167,11 +1153,24 @@
     if (by) noun = by[1] + noun;
     return /(?:[一-龠ァ-ヶーA-Za-z\d]|）|集まり)$/.test(noun) && !/^（/.test(noun) ? noun : '';
   }
+  // 辞書に呼び名のない引数を、前の言葉と、書いてある値の形から呼ぶ。決められなければ空
+  /** @param {CommandInfo["operands"][number]} o @param {string} before @returns {string} */
+  function guessName(o, before) {
+    const v = o.word.value;
+    if (/種類[はが] ?$/.test(before)) return '種類';
+    if (o.word.dynamic) return '';
+    if (/^\d+(?:\.\d+){3}$/.test(v)) return 'IP アドレス';
+    if (/^\d+$/.test(v)) return '数';
+    if (/^(?:[~.]{0,2}\/|[\w-]+\.(?:xml|json|ya?ml|conf|txt|sh|img)$)/.test(v)) return 'ファイル';
+    return o.role && /^(?:名前|名前や設定|名前や値|名前と設定|設定と値|番号)$/.test(o.role.name) ? o.role.name : '';
+  }
   // 引数の呼び名を、要約の文から決める。`virsh start web01` の start は「仮想マシンを起動する」、web01 は「仮想マシンの名前」になる
   /** @param {CommandInfo} info @param {ShellSimple} node @param {ShellWord} word @param {string} role @returns {string} */
   function roleFromSentence(info, node, word, role) {
     const spec = info.sub || info.spec;
     if (info.nested.length || word.dynamic && OP_ROLE.test(role)) return '';
+    // 2 語の操作の、2 語目が辞書にないとき
+    if (OP_ROLE.test(role) && root.CommandDict.strangeOp(info)) return '操作の名前（後ろの言葉と合わせて読む）';
     const own = info.operands.filter((o) => !/^-./.test(o.word.value));
     const at = own.findIndex((o) => o.word === word);
     const act = root.CommandDict.actOf(spec, own.map((o) => o.word.value));
@@ -1193,7 +1192,7 @@
         const next = all.slice(pos + 2 + n.length + a.length + b.length);
         if (noun && !/(?:名前|番号)$/.test(noun) && !/^と ?\u0003/.test(next)) return b && /^[A-Za-z]/.test(next) ? ' ' : '';
         const o = rest[+n];
-        const name = /(?:名前|番号)$/.test(noun) ? noun.replace(/^.*の/, '') : nextName(info, o.word) || actRole(info, o.word) || (o.role && !VAGUE_ROLE.test(o.role.name) && !OP_ROLE.test(o.role.name) ? o.role.name : '');
+        const name = /(?:名前|番号)$/.test(noun) ? noun.replace(/^.*の/, '') : nextName(info, o.word) || actRole(info, o.word) || (o.role && !VAGUE_ROLE.test(o.role.name) && !OP_ROLE.test(o.role.name) ? o.role.name : '') || guessName(o, all.slice(0, pos));
         if (!name && !plain.includes(+n)) plain.push(+n);
         return `〈${name.replace(/（.*）$/, '') || `\u0003${n}`}〉`;
       });
@@ -1279,6 +1278,7 @@
   // -name a -o -name b のように、同じ条件の値だけが違うときは、1 つの文にまとめる
   /** @param {any[][]} any @returns {string} */
   function findAny(any) {
+    if (any.length === 1) return findAll(any[0].map(findCond));
     const one = any.map((l) => (l.length === 1 && !l[0].any && !l[0].not ? l[0].it : null));
     if (one.every((x) => x && x.key === one[0].key && x.valueText) && /^-(?:i?name|i?path|user|group)$/.test(one[0].key)) {
       const texts = one.map((x) => findCond({ it: x, not: false }));
@@ -1308,12 +1308,17 @@
     return `${conds.slice(0, -1).map((c) => (/合うもの$/.test(c) ? c.replace(/合うもの$/, '合い') : `${c}で`)).join('、')}${conds.length > 1 ? '、' : ''}${/(?:もの|ファイル|ディレクトリ|リンク)(?:（[^（）]*）)?$/.test(last) ? last : `${last}の${noun}`}`;
   }
 
+  // 見つけたものにすることを、順につなげる
+  const acting = (/** @type {string[]} */ list) => list.map((a, i) => (i < list.length - 1 ? a.replace(/（[^）]*）$/, '').replace(/する$/, 'して').replace(/書き込む$/, '書き込んで').replace(/消す$/, '消して') : a)).join('、');
   /** @param {CommandInfo} info */
   function findSentence(info) {
     const where = info.operands.length ? join(info.operands.map((o) => shown(o.word))) : '今いるディレクトリ';
     /** @type {string[]} */
     const conds = [];
+    /** @type {string[]} */
     const acts = [];
+    // 書いたことそれぞれの文
+    const saidAct = new Map();
     let depth = '';
     const tests = [];
     for (const it of info.items) {
@@ -1323,12 +1328,14 @@
       if (k === '-a' || k === '-and' || /^-[HLPOD]$/.test(k) || k === '-regextype' || k === '-depth' || k === '-d' || k === '-xdev' || k === '-mount' || k === '-daystart' || k === '-noleaf' || k === '-follow' || k === '-mindepth') continue;
       if (k === '-maxdepth') { depth = `（${it.value === '0' ? 'その場所だけ' : it.value === '1' ? 'すぐ下だけ' : `${it.missing ? blank(it) : it.value} 段の深さまで`}）`; continue; }
       tests.push(it);
+      const size = acts.length;
       if (/^-(?:exec|execdir|ok|okdir)$/.test(k)) { const end = info.items.find((x) => x.type === 'execend' && x.start > it.start); acts.push(`見つけたもの（${C('{}')} の所に入る）${end && end.batch ? 'をまとめて渡して' : 'ごとに 1 回'}、次のコマンドを実行する${/^-ok/.test(k) ? '（1 回ずつ確認する）' : ''}`); }
       else if (k === '-delete') acts.push('消す（元に戻せない）');
       else if (k === '-ls') acts.push('詳しい情報を表示する');
       else if (k === '-printf') acts.push(`${valueShown(it)} の形式で表示する`);
       else if (k === '-fprintf') acts.push(`${it.form ? `${C(it.form.text)} の形式で ` : ''}${valueShown(it)} に書き込む`);
       else if (k === '-print' || k === '-print0' || k === '-fprint' || k === '-fprint0' || k === '-fls') acts.push(k === '-fls' ? `詳しい情報を ${valueShown(it)} に書き込む` : k === '-fprint' || k === '-fprint0' ? `名前を ${valueShown(it)} に書き込む` : k === '-print0' ? '名前を、空白が入っていても区切りを間違えないように、ヌル文字（名前には使えない文字）で区切って表示する' : '名前を表示する');
+      if (acts.length > size && !/^-(?:exec|ok)/.test(k)) saidAct.set(it, acts[size]);
     }
     // 最後の -quit は、1 つ見つけたら終わるという決まった書き方
     const quit = tests.length > 1 && tests[tests.length - 1].key === '-quit' && !tests.some((x) => x.key === '-o' || x.key === '-or') && Boolean(tests.pop());
@@ -1357,8 +1364,17 @@
     }
     const plain = any && !any.some((l) => l.some((x) => (x.any ? x.any.some(findActs) : /^-(?:prune|quit)$/.test(x.it.key)))) && (any.length === 1 || !any.some(findActs));
     if (plain && any) conds.push(...(any.length > 1 ? [findAny(any)] : any[0].filter((x) => x.any || !FIND_ACT.test(x.it.key)).map(findCond)));
+    // \( 条件 -print \) -o \( 条件 -delete \) のように、条件ごとにすることが違うもの
+    if (!plain && any && any.length > 1) {
+      const each = any.map((l) => {
+        const own = l.length === 1 && l[0].any && l[0].any.length === 1 && !l[0].not ? l[0].any[0] : l;
+        const n = own.findIndex((/** @type {any} */ x) => !x.any && saidAct.has(x.it));
+        return n > 0 && !findActs(own.slice(0, n)) && own.slice(n).every((/** @type {any} */ x) => !x.any && !x.not && saidAct.has(x.it)) ? `${findAll(own.slice(0, n).map(findCond))}は、${acting(own.slice(n).map((/** @type {any} */ x) => saidAct.get(x.it)))}` : '';
+      });
+      if (each.every(Boolean)) return `${where} の中${depth}を調べる。${without}${each.join('。')}`;
+    }
     const done = [...new Set(acts)];
-    const act = !done.length ? '名前を表示する' : done.map((a, i) => (i < done.length - 1 ? a.replace(/（[^）]*）$/, '').replace(/する$/, 'して').replace(/書き込む$/, '書き込んで').replace(/消す$/, '消して') : a)).join('、');
+    const act = !done.length ? '名前を表示する' : acting(done);
     if (!plain) return `${where} の中${depth}から、${without}書いてある条件に合うものを探して、${act}`;
     return `${where} の中${depth}から、${without}${findAll(conds)}を探して、${act}${quit ? '（1 つ見つけたら終わる）' : ''}${idle}`;
   }
@@ -1373,7 +1389,7 @@
       rows.push(row(ctx, a.start, a.end, text, { kind: 'assign', kids: wordRows(ctx, a, { quoteNote: false, names: false }) }));
     }
     if (info.nameWord) {
-      const kids = itemRows(ctx, info, node, env);
+      const kids = gather(ctx, itemRows(ctx, info, node, env));
       const n = info.nameWord;
       let text;
       let kind = 'cmd';
@@ -1392,7 +1408,7 @@
         text = SELF.test(n.text) ? 'このスクリプト自身' : outputOnly(n) ? '中のコマンドの出力を、コマンドとして実行する' : info.prefix ? '入っている値を、次のコマンドの前に付ける（空なら、何も付けない）' : n.dynamic ? `${C(n.text)} に入っているコマンド` : n.value.includes('/') ? 'ファイルをプログラムやスクリプトとして実行する' : 'このコマンドの説明はまだありません。書き間違いか、このツールが知らないコマンドです';
         if (!n.dynamic && !n.value.includes('/')) kind = 'unknown';
       } else text = sideText(info, node);
-      const name = row(ctx, n.start, n.end, text, { kind, kids: [...(n.dynamic ? wordRows(ctx, n, { split: false }) : []), ...kids] });
+      const name = row(ctx, n.start, n.end, n.from ? about(n, tidy(text)) : text, { kind, kids: [...(n.dynamic ? wordRows(ctx, n, { split: false }) : []), ...kids] });
       rows.push(name);
       name.kids.push(...node.redirs.map((r) => redirRow(ctx, r, node.redirs)));
       // [ a > b ] や ls > f a のように、途中に書いた > も書いた順に並べる
@@ -1412,10 +1428,31 @@
     return `${C(it.name)} の説明はまだありません`;
   }
 
+  // 広げた語のうちの、どれについての説明なのかを付ける
+  /** @param {ShellWord} w @param {string} text */
+  const about = (w, text) => `${w.run ? runText(w.run) : `${shown(w)} `}は「${text}」`;
+  // {a,b} を広げて読んだ行を、もとの 1 つの語の行にまとめる。a と b の役割が違えば、「a は「パターン」、b は「調べるファイル」」のように書く
+  /** @param {any} ctx @param {any[]} rows */
+  function gather(ctx, rows) {
+    for (const w of new Set(rows.filter((r) => r.el).map((r) => r.el.from))) {
+      const own = rows.filter((r) => r.el && r.el.from === w);
+      const first = own[0];
+      const all = pieces(w);
+      const count = own.reduce((n, r) => n + (r.el.run ? r.el.run.n : 1), 0);
+      // オプションの値や、中で動くコマンドの名前になったものがあれば、数が合わない
+      if (!all || count !== all.n || own.some((r) => r.text !== first.text)) {
+        const texts = [...new Set(own.map((r) => r.text))];
+        first.text = tidy(texts.map((t) => own.filter((r) => r.text === t)).map((l) => (l.length > 1 && l.every((r) => !r.el.run) ? `${join(l.map((r) => shown(r.el)))} は「${l[0].text}」` : l.map((r) => about(r.el, r.text)).join('、'))).join('、'));
+      }
+      Object.assign(first, { start: w.start, end: w.end, src: row(ctx, w.start, w.end, '', {}).src, note: own.length > 1 ? '' : first.note, kids: wordRows(ctx, w) });
+      for (const r of own.slice(1)) rows.splice(rows.indexOf(r), 1);
+    }
+    return rows;
+  }
   /** @param {any} ctx @param {CommandInfo} info @param {any} env */
   function itemRows(ctx, info, node, env) {
     const rows = [];
-    const add = (it, text, extra) => rows.push(row(ctx, it.start, it.end, text, extra));
+    const add = (it, text, extra) => rows.push(row(ctx, it.start, it.end, text, { ...extra, ...(it.word && it.word.from ? { el: it.word } : {}) }));
     if (info.name === '[' || info.name === 'test') {
       rows.push(...testRows(ctx, testWords(info), false));
       const last = info.items[info.items.length - 1];
@@ -1434,7 +1471,7 @@
           // 値がすぐあとに続いていれば、1 行にまとめて見せる
           const near = it.valueSpan && !ctx.detached && it.valueSpan.start >= it.end && it.valueSpan.start - it.end <= 1 && !isScript;
           const text = it.missing ? `${optText(it)}（値がまだありません）` : it.off ? `「${optText(it)}」を、しないようにする` : it.extraValue ? `${optText(it)}（値を取らないオプションなので、${C(`=${it.extraValue}`)} は要りません）` : optText(it);
-          add({ start: it.start, end: it.off || it.extraValue ? it.word.end : near ? it.valueSpan.end : it.end }, text, { kind: 'opt', note: tidy(v.note || ''), kids });
+          add({ word: it.word && it.word.from && (!it.valueWord || it.attached) ? it.word : null, start: it.start, end: it.off || it.extraValue ? it.word.end : near ? it.valueSpan.end : it.end }, text, { kind: 'opt', note: tidy(v.note || ''), kids });
           // -ltn のようにまとめて書いたものも 1 つずつ - を付けて見せる
           const last = rows[rows.length - 1];
           if (it.bundle && /^-/.test(it.word.value) && !/^-/.test(last.src)) last.src = `-${last.src}`;
@@ -1448,10 +1485,8 @@
           if (it.word === root.CommandDict.strangeOp(info)) { add(it, it.word.text === 'help' ? '使い方を表示する' : it.word.text === 'version' ? '版を表示する' : 'この操作の説明はまだありません。書き間違いか、このツールが知らないものです', { kind: 'unknown' }); break; }
           if (it.reason) text = '引数';
           else text = argName(info, node, it.word, text, Boolean(it.note));
+          if (text === '引数' && !it.reason && /[^\d]/.test(it.word.value)) text = guessName(/** @type {CommandInfo["operands"][number]} */ (it), '') || text;
           if (it.note) text = it.note;
-          // cp a{,.bak} のように、1 つの語が 2 つの引数になるもの
-          const two = /^(?:cp|mv|ln)$/.test(info.name) && info.operands.length === 1 ? bracePair(it.word) : null;
-          if (two) text = { cp: `コピー元 ${two[0]} と、コピー先 ${two[1]}`, mv: `移動元 ${two[0]} と、移動先 ${two[1]}`, ln: `元のファイル ${two[0]} と、作るリンク ${two[1]}` }[info.name];
           if (/^(?:sh|bash|dash|zsh|ksh)$/.test(info.name) && info.opts.some((o) => o.key === '-c')) { const k = info.operands.findIndex((o) => o.word === it.word); text = `コマンドの中で ${C(`$${k}`)} になる${k ? '引数' : '名前（1 つ目の引数ではない）'}`; }
           if (info.name === 'eval' && it.word.dynamic) text = '値に置き換えてから、もう一度コマンドとして読む文字列';
           if (role && role.kind === 'script') break;
@@ -1539,7 +1574,7 @@
   function infoOf(ctx, node) {
     let info = ctx.infos.get(node);
     if (!info) {
-      info = aliasInfo(ctx, node) || analyze(node, ctx.funcs);
+      info = aliasInfo(ctx, node) || read(node, ctx.funcs);
       ctx.infos.set(node, info);
     }
     return info;
@@ -1793,16 +1828,11 @@
     }
     // 図では短く書く
     if (!ctx.script && /^(?:echo|printf|print)$/.test(info.name) && /と(?:表示|出力)する|の形式で/.test(s.text) && info.operands.some((o) => o.word.dynamic)) s.text = s.text.replace(/(と(?:表示|出力)する|の形式で[^。（]*表示する)/, `$1（${onlyTicks(info.operands) ? 'バッククォートの中は、そのコマンドの出力' : '$ の部分は、値'}に置き換わる）`);
-    // echo {1..3} は、広がったものを表示する
-    const wide = !ctx.script && /^(?:echo|print)$/.test(info.name) && info.operands.length === 1 && info.operands[0].word.brace && /と表示する$/.test(s.text) ? braceList(info.operands[0].word.text) : '';
-    if (wide) s.text = wide === '何も渡さない形' ? '空の行を表示する' : / の 1 個$/.test(wide) ? `${wide.replace(/ の 1 個$/, '')} と表示する` : `${wide}を、空白で区切って表示する`;
-    // echo {1..3} x は、ほかの引数と同じように、空白で並べて書く
-    else if (!ctx.script && /^(?:echo|print)$/.test(info.name) && info.operands.length > 1) {
-      for (const o of info.operands) {
-        const all = o.word.brace && !o.word.quoted ? braceItems(o.word.text) : null;
-        if (all) s.text = s.text.replace(all.n ? meant(o.word) : C(o.word.text), () => `${all.first.map(C).join(' ')}${all.last === null ? '' : ` … ${C(all.last)}`}`);
-      }
-      s.text = s.text.replace(/\u0002と表示する/, '\u0002 と表示する');
+    // echo {1..100} x は、「の 100 個」を付けずに、ほかの引数と同じように空白で並べて書く
+    if (!ctx.script && /^(?:echo|print)$/.test(info.name)) for (const o of info.operands) if (o.word.run) {
+      const list = `${o.word.run.first.map(shown).join(' ')} … ${shown(o.word.run.last)}`;
+      s.text = s.text.replace(runText(o.word.run), () => list).replace(`${list}と`, () => `${list} と`);
+      if (info.operands.length === 1) s.text += `（${runText({ ...o.word.run, first: [], last: null }).replace(/^ の ?/, '')}）`;
     }
     const note = info.nested.map((n) => expandNote(info, n)).filter(Boolean)[0];
     if (note) s.text += `（${note}）`;
@@ -1941,6 +1971,8 @@
           for (const x of i.nested) {
             if (x.type === 'command') {
               ctx.infos.set(x.node, x.info);
+              // 広げた語が入っていれば、もとの語に戻した形でも読んでおく
+              if (x.node.words.some((/** @type {ShellWord} */ w) => w.from)) x.info.raw = analyze({ ...x.node, words: x.node.words.map((/** @type {ShellWord} */ w) => w.from || w).filter((/** @type {ShellWord} */ w, /** @type {number} */ k, /** @type {ShellWord[]} */ l) => w !== l[k - 1]) }, ctx.funcs);
               const c = { node: x.node, info: x.info, parent: p, detached, escaped: p.escaped, prev: null, next: p.next, group: [], pipedFrom: p.pipedFrom };
               commands.push(c);
               nest(x.info, c);
@@ -1998,11 +2030,15 @@
       insideCond: (sc) => wordSteps(ctx, condWords(sc)),
       test: (node) => testOf(ctx, node),
       info: (node) => infoOf(ctx, node),
+      // 波括弧を広げずに、書いたままの形で読んだもの
+      raw: (node) => infoOf(ctx, node).raw || infoOf(ctx, node),
       redirs: (node) => redirSummary(node),
       param: (p) => varText(p, true),
       opposite,
     };
-    return { tell, src, zsh, zshOnly: Boolean(top && top.zshOnly), asts, cron: table ? table.filter((x) => x.cron).map((x) => x.cron) : null, errors, comments, keywords, steps, rows, commands, warnings, subs };
+    // 「組み立てる」の欄で書き換えるときに使う、書いたままの形で読んだもの
+    const forms = commands.map((c) => (c.info.raw ? { ...c, info: c.info.raw } : c));
+    return { tell, forms, src, zsh, zshOnly: Boolean(top && top.zshOnly), asts, cron: table ? table.filter((x) => x.cron).map((x) => x.cron) : null, errors, comments, keywords, steps, rows, commands, warnings, subs };
   }
 
   root.CommandExplain = { explain, meant, fieldName, plainText, fullText, sideText, UNARY, BINARY, opText, nextName, looksCron, tidy, TOO_DEEP };

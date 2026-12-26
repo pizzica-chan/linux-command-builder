@@ -215,7 +215,7 @@
     function simple(node) {
       for (const w of node.assigns) assign(w);
       for (const r of node.redirs) redir(r);
-      const info = now.tell.info(node);
+      const info = now.tell.raw(node);
       if (info.nameWord) items(info, node);
     }
     /** @param {CommandInfo} info @param {any} node */

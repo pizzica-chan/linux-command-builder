@@ -318,7 +318,7 @@
       if (x.has('-n') && !x.has('-i', '-f') && /^\s*1!\s*G\s*;\s*h\s*;\s*\$\s*p\s*$/.test(code)) return `${from} の行の順番を上下逆にして表示する`;
       const prints = root.CommandValues.sedPrints(code);
       if (x.has('-n') && !x.has('-i', '-f') && prog && !prints && !/[wW]\s+\S/.test(code)) return `${from} を読むが、何も表示しない（-n を付けると、p で選んだ行だけが出るのに、p がない）`;
-      if (!x.has('-i')) return `${from} の各行を編集して出力する${files.length ? '（元のファイルは変えない）' : ''}${prog ? `: ${prog}` : ''}`;
+      if (!x.has('-i')) return `${from} の各行を編集${x.has('-n') && prog && !prints ? `する（何も表示しない${files.length ? '。元のファイルは変えない' : ''}）` : `して${x.has('-n') && prog ? '、表示すると決めた所だけを' : ''}出力する${files.length ? '（元のファイルは変えない）' : ''}`}${prog ? `: ${x.has('-n') ? prog.replace(/まで表示したら終わる/g, 'まで読んだら終わる') : prog}` : ''}`;
       return `${from} の各行を編集する${prog ? `: ${prog}` : ''}${x.has('-i') ? `。結果でファイルを直接書き換える${x.val('-i') ? `（元のファイルは名前の終わりに ${x.val('-i')} を付けて残す）` : ''}` : ''}`;
     },
   });
@@ -338,17 +338,23 @@
     say: (x) => {
       const files = x.role('読むファイル');
       const from = files.length ? x.join(files) : `${x.input}受け取ったもの`;
-      const list = x.awk(x.word('プログラム'));
+      const code = x.word('プログラム');
+      const list = x.awk(code);
       const file = x.vals('-f');
       const to = files.length ? ' ' : '';
-      const split = x.val('-F') ? `列は ${x.val('-F')} で分ける` : '列は空白で分ける';
+      const given = (/** @type {string} */ name) => x.opts('-v').map((/** @type {any} */ o) => (typeof o.value === 'string' ? o.value : o.value.value)).filter((/** @type {string} */ v) => v.startsWith(`${name}=`)).map((/** @type {string} */ v) => v.slice(name.length + 1))[0];
+      const sep = given('FS') ? x.code(given('FS')) : x.val('-F');
+      const split = sep ? `列は ${sep} で分ける` : '列は空白で分ける';
+      // -v OFS=, は、print に , で並べた値の間に入る文字
+      const comma = given('OFS');
       const back = x.raw('-i') === 'inplace' ? '結果で、元のファイルを書き換える' : '';
+      if (code && !code.dynamic && !code.value.trim()) return `プログラムが空なので、${from}${to}を読まずに、何もしないで終わる`;
       if (!list) return `${from}${to}の各行を、${x.val('-F') ? `${x.val('-F')} で` : '空白で'}列に分けて${file.length ? `、${x.join(file)} に書いたとおりに` : ''}処理する${back && `（${back}）`}`;
       // BEGIN だけなら、ファイルを読まない
       if (list.length === 1 && /^読む前に、/.test(list[0])) return list[0].replace(/^読む前に、/, '');
-      const first = /^各行で、/.test(list[0]) ? `${from}${to}の${list[0]}` : /^読む前に、/.test(list[0]) ? `${from}${to}を${list[0]}` : /^すべて読み終えたら、/.test(list[0]) ? `${from}${to}を最後まで読んだら、${list[0].replace(/^[^、]*、/, '')}` : `${from}${to}の、${list[0].replace(/で、行全体を表示する$/, 'を表示する')}`;
+      const first = /^ファイルを/.test(list[0]) ? `${from}${to}を読み、${list[0]}` : /^各行で、/.test(list[0]) ? `${from}${to}の${list[0]}` : /^読む前に、/.test(list[0]) ? `${from}${to}を${list[0]}` : /^すべて読み終えたら、/.test(list[0]) ? `${from}${to}を最後まで読んだら、${list[0].replace(/^[^、]*、/, '')}` : `${from}${to}の、${list[0].replace(/で、行全体を表示する$/, 'を表示する')}`;
       const text = [first, ...list.slice(1)].join('。');
-      const notes = [!/読むときの列の区切りを/.test(text) && (x.has('-F') || /列目|番目の列|最後の列|列の数/.test(text)) && split, back].filter(Boolean);
+      const notes = [!/読むときの列の区切りを/.test(text) && (x.has('-F') || given('FS') || /列目|番目の列|最後の列|列の数/.test(text)) && split, comma && `表示するときの列の区切りは ${x.code(comma)}`, back].filter(Boolean);
       return `${text}${notes.length ? `（${notes.join('。')}）` : ''}`;
     },
   });

@@ -553,3 +553,25 @@ Tab キーでの補完：
 - `bind '"\C-x\C-r": …'` は「Ctrl+X、続けて Ctrl+R を押すと」と書く
 - 補完で、語の途中にカーソルがあるとき、後ろの文字が残って `git checkout kout` のようになっていた。後ろの文字が候補の終わりと同じなら、置き換える
 - 見送り: 詳しい説明の行の「表示する。または、変える」の形のうち、引数がなくてどちらとも決まらないもの
+
+## 36 回目（74a3a47 へのレビュー。波括弧のあとの引数の役割、エラーになる書き方、辞書にない操作、awk と sed の残り）
+
+- 波括弧を、要約に入れるときだけ広げていたので、広げたあとの引数の役割がずれていた。`python3 {a,b}.py` は「両方を動かす」、`ssh {h1,h2}` は「両方につなぐ」と出ていた。`analyze.js` の `read` で、広げてからオプションと引数に分ける形に変えた。個数の多いものは、役割の同じものを 1 つにまとめる（`word.run`）
+- 広げずに読んだものは `info.raw` に残す。「組み立てる」の欄は、書いたままの `{a,b}` を 1 つの値として直すので、こちらを使う（`explain` の戻り値の `forms`）。判定と説明は、広げたほう（`commands`）を使う
+- `echo x > {a,b}` は、書き込まずにエラーになる（bash）。`redir.broken` に広がる数を入れ、「エラーになり、何も実行しない」と書いて「参照のみ」にし、`tee` を使うように注意を出す。zsh では両方に書き込むので、付けない
+- 広がる個数と終わりの値は BigInt で計算する。64 ビットに入らない数は、bash と同じく広げない。`{a\,b,c}`、`{"a,b",c}`、`\{1..3\}` も bash と同じに読む
+- `chmod u+q`、`chmod 888` のような誤った指定は、理由を書いて「エラーになり、何も変わらない」とする（`values.js` の `modeError`）。35 回目の前に直したつもりで、直っていなかった
+- `dotnet publish App` などのサブコマンドが「説明はまだありません」と出ていた。親の `say` は、サブコマンドに `say` がなければ使われる。サブコマンドのないときだけの文には、`!x.sub` を付ける
+- `vault kv` のように、2 語以上の操作の途中までのものは「操作（get、put など）を、まだ書いていない」と書く（`base.js` の `lackOp`）。`vault operator raft foo` のように、3 語目が辞書にないものも見分ける
+- `vault`、`dotnet`、`nmcli`、`cryptsetup`、`ip monitor` などに操作を約 60 個足した。`dotnet sln a.sln` のように操作のないものは、エラーになると書く
+- 指摘のうち、`virsh freemem`、`virsh wait`、`cryptsetup suspend`、`resume`、`veracryptOpen`、`veracryptDump` は、libvirt 10.0 と cryptsetup 2.7.0 のマニュアルにない。`ip link property show` は iproute2 6.1.0 でエラーになる。`vault logout` と `vault wrap` もないので、足していない
+- `virsh --nodeset` などに「マニュアルにありません」と出ていた。オプションが操作ごとの書式にしか書いていないマニュアルを、`check.py` が読めていなかった。`virsh` は書式からも、`cryptsetup` は操作ごとに分かれたマニュアルからも集める
+- `tmux` で、ペインの大きさや並びを変えるもの、置き場所（バッファ）に入れるものは「変更あり」にした。使うペインを切り替えるだけのものは「参照のみ」のまま
+- `ssh -G` と `ssh -Q` はつながない。`ssh -O` は使い回している接続を扱う。それぞれの文にした
+- awk の `print /a>b/`、`BEGINFILE`、`ENDFILE`、`getline`、`close`、`|&`、`do … while`、`strftime`、`-v OFS=,`、空のプログラムを読む。`> "/dev/stderr"` は、ファイルへの書き込みとは見ない
+- `sedPrints` は、正規表現で削る形をやめて、命令を 1 つずつ読む形にした。`\%apple%d` や `y/ap/pa/` の中の文字を、命令と読み違えない。`-n` を付けたときは「表示すると決めた所だけを出力する」と書く。`e` も読む
+- 確認を省くだけのオプション（`--noconfirm` など）は、表示だけのコマンドの要約には書かない
+- `sh <<EOF` の中の bash だけの書き方と、`$BASH_VERSION` にも注意を出す。`[ -n "$BASH_VERSION" ]` のように、どのシェルかを調べている所には出さない
+- `find \( … -print \) -o \( … -delete \)` は、条件ごとに、することを書く
+- `bind` の動きの名前とキーの名前、`systemd-run --on-calendar=daily` の時刻、`dd conv=` の意味を文に入れる
+- 見送り: `find` で条件ごとに違うコマンドを `-exec` するもの（中のコマンドは、下に順に出る）。`mkdir -m` と `install -m` の誤った指定。`zypper search -y`（`zypper` の `search` に `-y` はない）

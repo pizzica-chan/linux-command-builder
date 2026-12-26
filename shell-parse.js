@@ -668,6 +668,8 @@
         return span(redir, start, opEnd);
       }
       redir.target = readWord();
+      // > {a,b} のように 2 つ以上に広がると、bash ではエラーになる。zsh では、どちらにも書き込む
+      if (!zsh && redir.target && redir.target.brace && !/^<<[<-]?$/.test(redir.op)) { const all = braces(redir.target.text); if (all.n - all.empty !== 1) redir.broken = all.n - all.empty; }
       span(redir, start, i);
       if (redir.op === '<<' || redir.op === '<<-') pendingHeredocs.push(redir);
       return redir;
@@ -1277,22 +1279,26 @@
     for (const k of ['items', 'node', 'cmds', 'body', 'clauses', 'cond', 'otherwise', 'always']) eachFunction(node[k], fn);
   }
 
-  // {a,b} や {1..3} が広がったもの。n は個数、at(k) は k 番目。{aa..az} や {a} のように広がらないものは、文字のまま（wide が false）。
-  // 個数が多いことがあるので、並べた一覧は作らない
-  /** @param {string} text @returns {{ n: number, empty: number, wide: boolean, at: (k: number) => string }} */
+  // {a,b} や {1..3} が広がったもの。n は個数、at(k) は k 番目、last は最後の 1 つ。{aa..az} や {a} のように広がらないものは、文字のまま（wide が false）。
+  // 引用符と \ と ${ } と $( ) の中の { や , は、区切りとして見ない。個数が多いことがあるので、並べた一覧は作らない
+  /** @param {string} text @returns {{ n: number, empty: number, wide: boolean, at: (k: number) => string, last: string }} */
   function braces(text) {
-    /** @type {{ n: number, at: (k: number) => string, empty?: number }[]} */
+    /** @type {{ n: number, at: (k: number) => string, last: string, empty?: number }[]} */
     const list = [];
     let plain = '';
     let wide = false;
-    const flush = () => { const s = plain; if (s) list.push({ n: 1, at: () => s }); plain = ''; };
+    const flush = () => { const s = plain; if (s) list.push({ n: 1, at: () => s, last: s }); plain = ''; };
     for (let i = 0; i < text.length; i++) {
+      const past = solid(text, i);
+      if (past > i) { plain += text.slice(i, past); i = past - 1; continue; }
       if (text[i] !== '{') { plain += text[i]; continue; }
       let depth = 0;
       let end = -1;
       const cut = [i];
       for (let j = i; j < text.length && end < 0; j++) {
-        if (text[j] === '{') depth++;
+        const next = solid(text, j);
+        if (next > j) j = next - 1;
+        else if (text[j] === '{') depth++;
         else if (text[j] === '}' && !--depth) end = j;
         else if (text[j] === ',' && depth === 1) cut.push(j);
       }
@@ -1303,7 +1309,7 @@
       if (run) list.push(run);
       else {
         const each = cut.map((c, k) => braces(text.slice(c + 1, k + 1 < cut.length ? cut[k + 1] : end)));
-        list.push({ n: each.reduce((a, x) => a + x.n, 0), empty: each.reduce((a, x) => a + x.empty, 0), at: (k) => { let m = 0; while (k >= each[m].n) k -= each[m++].n; return each[m].at(k); } });
+        list.push({ n: each.reduce((a, x) => a + x.n, 0), empty: each.reduce((a, x) => a + x.empty, 0), last: each[each.length - 1].last, at: (k) => { let m = 0; while (k >= each[m].n) k -= each[m++].n; return each[m].at(k); } });
       }
       i = end;
     }
@@ -1314,26 +1320,60 @@
       empty: list.reduce((a, x) => a * (x.empty || 0), 1),
       wide,
       at: (k) => { let s = ''; for (let m = list.length - 1; m >= 0; m--) { s = list[m].at(k % list[m].n) + s; k = Math.floor(k / list[m].n); } return s; },
+      last: list.map((x) => x.last).join(''),
     };
   }
+  // i から、\ や引用符、${ }、$( )、` ` のように、ひとまとまりで読むものが始まっていれば、その終わりの位置。なければ i
+  /** @param {string} text @param {number} i @returns {number} */
+  function solid(text, i) {
+    const c = text[i];
+    if (c === '\\') return Math.min(i + 2, text.length);
+    if (c === "'") { const k = text.indexOf("'", i + 1); return k < 0 ? i : k + 1; }
+    if (c === '"' || c === '`') {
+      for (let k = i + 1; k < text.length; k++) { if (text[k] === '\\') k++; else if (text[k] === c) return k + 1; }
+      return i;
+    }
+    const close = c === '$' ? { '{': '}', '(': ')' }[text[i + 1]] : '';
+    if (!close) return i;
+    let depth = 0;
+    for (let k = i + 1; k < text.length; k++) {
+      const next = solid(text, k);
+      if (next > k) k = next - 1;
+      else if (text[k] === text[i + 1]) depth++;
+      else if (text[k] === close && !--depth) return k + 1;
+    }
+    return i;
+  }
   // 1..10 や a..z、1..10..2
-  /** @param {string} body @returns {{ n: number, at: (k: number) => string } | null} */
+  /** @param {string} body @returns {{ n: number, at: (k: number) => string, last: string } | null} */
   function sequence(body) {
     const r = /^(?:([-+]?\d+)\.\.([-+]?\d+)|([A-Za-z])\.\.([A-Za-z]))(?:\.\.([-+]?\d+))?$/.exec(body);
     if (!r) return null;
     const num = r[1] !== undefined;
-    const from = num ? Number(r[1]) : r[3].charCodeAt(0);
-    const to = num ? Number(r[2]) : r[4].charCodeAt(0);
-    const step = Math.abs(Number(r[5] || 1)) || 1;
+    // 桁の多い数も正しく数えるために、BigInt で計算する。64 ビットに入らない数だと、bash は広げない
+    const big = (/** @type {string} */ s) => BigInt(s.replace(/^\+/, ''));
+    const from = num ? big(r[1]) : BigInt(r[3].charCodeAt(0));
+    const to = num ? big(r[2]) : BigInt(r[4].charCodeAt(0));
+    if ([from, to].some((v) => BigInt.asIntN(64, v) !== v)) return null;
+    const abs = (/** @type {bigint} */ v) => (v < 0 ? -v : v);
+    const step = abs(big(r[5] || '1')) || BigInt(1);
     const zero = num && (/^-?0\d/.test(r[1]) || /^-?0\d/.test(r[2])) ? Math.max(r[1].length, r[2].length) : 0;
-    return {
-      n: Math.floor(Math.abs(to - from) / step) + 1,
-      at: (k) => {
-        const v = from <= to ? from + k * step : from - k * step;
-        return !num ? String.fromCharCode(v) : v < 0 ? `-${String(-v).padStart(zero - 1, '0')}` : String(v).padStart(zero, '0');
-      },
+    const steps = abs(to - from) / step;
+    const text = (/** @type {bigint} */ k) => {
+      const v = from <= to ? from + k * step : from - k * step;
+      return !num ? String.fromCharCode(Number(v)) : v < 0 ? `-${String(-v).padStart(zero - 1, '0')}` : String(v).padStart(zero, '0');
     };
+    return { n: Number(steps) + 1, at: (k) => text(BigInt(k)), last: text(steps) };
+  }
+  // 波括弧を広げた、1 つ 1 つの語。位置は、もとの語の位置にして、from にもとの語を入れる
+  /** @param {ShellWord} w @param {string} text @returns {ShellWord} */
+  function wordOf(w, text) {
+    const base = w.start - 2;
+    const line = /^[\w./:=@%+,-]+$/.test(text) ? null : parse(`x ${text}`, base, dialect === true);
+    const cmd = /** @type {any} */ (line && !line.errors.length && line.ast.items.length === 1 && line.ast.items[0].node.cmds[0]);
+    const read = cmd && cmd.type === 'simple' && cmd.words.length === 2 ? cmd.words[1] : { type: 'word', parts: [{ type: 'text', value: text, start: w.start, end: w.start + text.length }], value: text, text, dynamic: false, quoted: false, glob: false, tilde: false };
+    return { ...read, start: w.start, end: w.end, brace: false, from: w };
   }
 
-  root.ShellParse = { parse, braces, within, isZsh: () => dialect === true, eachSimple, eachFunction };
+  root.ShellParse = { parse, braces, wordOf, within, isZsh: () => dialect === true, eachSimple, eachFunction };
 })(typeof window !== 'undefined' ? window : globalThis);

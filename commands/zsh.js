@@ -211,6 +211,9 @@
       if (m && x.has('-g')) return `${x.code(m[1])} と書くと、行のどこでも ${x.code(m[2])} に置き換わるようにする`;
       if (x.has('-g') && x.texts.length > 1) return `${x.join(x.args)} という、行のどこに書いても置き換わる別名を付ける`;
       if (x.has('-s') && m) return `${x.code(`.${m[1]}`)} で終わるファイルの名前だけを打ったら、${x.code(m[2])} で開くようにする`;
+      // alias -s {jpg,png}=open のように、いくつかの拡張子をまとめて決めたもの
+      const each = x.has('-s') && x.texts.length > 1 ? x.texts.map((/** @type {ShellWord} */ w) => (w.dynamic ? null : /^([^=]+)=([^]+)$/.exec(w.value))) : [];
+      if (each.length && each.every((e) => e && e[2] === each[0][2])) return `${x.join(each.map((e) => x.code(`.${e[1]}`)))} で終わるファイルの名前だけを打ったら、${x.code(each[0][2])} で開くようにする`;
       const base = get('alias').say;
       return base ? base(x) : null;
     },

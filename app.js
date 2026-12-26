@@ -24,7 +24,7 @@
 
   let now = explain(''); // 今のコマンドを解析したもの
   let cronLine = false; // 入力が、シェルに打つコマンドではなく、cron の設定に書く行のとき
-  let current = null; // 組み立てる欄で選んでいるコマンド（now.commands の 1 つ）
+  let current = null; // 組み立てる欄で選んでいるコマンド（now.forms の 1 つ）
   let picker = null; // コマンドを選ぶ欄を開いているとき { mode, query, cat }
   let hover = null; // 説明の項目に対応する範囲
 
@@ -235,11 +235,11 @@
   function update() {
     // 前の知らせの「元に戻す」が残っていると、何を戻すのかが分からなくなる
     for (const b of document.querySelectorAll('.toast button')) b.parentElement.remove();
-    const k = current ? now.commands.indexOf(current) : -1;
+    const k = current ? now.forms.indexOf(current) : -1;
     cronLine = looksCron(inputEl.value);
     now = read(inputEl.value);
     setSubs('command', [now]);
-    current = now.commands[k] && !now.commands[k].detached && !now.commands[k].escaped ? now.commands[k] : editableCommands()[0] || null;
+    current = now.forms[k] && !now.forms[k].detached && !now.forms[k].escaped ? now.forms[k] : editableCommands()[0] || null;
     hover = null;
     renderView();
     autosize();
@@ -258,7 +258,7 @@
     return window.CommandAliases.read(inputEl.value).filter((x) => known.get(x.name) !== x.text && !window.CommandAliases.problem(x.name, x.text));
   }
 
-  const editableCommands = () => now.commands.filter((c) => !c.detached && !c.escaped && c.info.nameWord);
+  const editableCommands = () => now.forms.filter((c) => !c.detached && !c.escaped && c.info.nameWord && !(c.info.nameWord.brace && c.parent));
 
   // 位置 at にあるコマンドのうち、いちばん内側のものを選ぶ
   function selectAt(at) {
@@ -320,7 +320,7 @@
     const range = key && a.matches('input[type="text"], input[type="search"]') ? [a.selectionStart, a.selectionEnd] : null;
     const spec = current && B.specOf(current.info);
     // 同じ名前のコマンドが 2 つあるときに、もう片方へ持ち越さない
-    const place = current ? now.commands.indexOf(current) : -1;
+    const place = current ? now.forms.indexOf(current) : -1;
     if (spec !== lastSpec || place !== lastPlace) { waiting.clear(); extra.clear(); custom.clear(); lastSpec = spec; lastPlace = place; }
     const list = editableCommands();
     buildEl.replaceChildren(...(picker || !list.length ? [pickerPanel(list)] : [chainPanel(list), commandPanel(current), linkPanel(current)]).filter(Boolean));
@@ -602,9 +602,9 @@
   function removeAll(opt) {
     let text = inputEl.value;
     let at = inputEl.selectionStart;
-    const k = now.commands.indexOf(current);
+    const k = now.forms.indexOf(current);
     for (;;) {
-      const c = explain(text).commands[k];
+      const c = explain(text).forms[k];
       const items = c ? c.info.opts.filter((o) => o.opt === opt) : [];
       if (!items.length) break;
       const r = B.removeOption(text, c, items);

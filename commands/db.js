@@ -354,6 +354,7 @@
 
   add('mysqladmin', {
     cat: 'db',
+    also: '-i -c',
     sum: 'MySQL のサーバーの状態を調べたり、止めたり、データベースを作ったりする',
     args: '操作 引数*',
     shortOptional: ['-p', '-w'],
@@ -378,7 +379,7 @@
         if (!said && !k) return null;
         list.push(said ? `${list.length ? '' : `${at(x)}MySQL で、`}${said}` : `${x.args[k]} を実行する`);
       }
-      return list.join('。次に、') || null;
+      return list.join('。次に、').replace(/MySQL で、サーバー(?=[がをの])/, 'MySQL ') || null;
     },
   });
 

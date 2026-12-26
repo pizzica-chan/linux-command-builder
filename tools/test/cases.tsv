@@ -982,7 +982,6 @@ echo `date`	read	`date` の出力を表示する
 echo $((1+2))	read	`1+2` の計算の結果を表示する	
 echo ${x:-default}	read	変数 `x` の値（なければ `default`）を表示する	
 ls *.log	read	`*.log` に合うファイルの一覧を表示する	
-touch {a,b}.txt	change	`a.txt` と `b.txt` の日時を今にする（ファイルがなければ、空のファイルを作る）	
 find . -name '*.tmp' -exec rm {} \;	change	`.` の中から、名前が `*.tmp` に合うものを探して、見つけたもの（`{}` の所に入る）ごとに 1 回、次のコマンドを実行する	danger まとめて消します。元に戻せません。先に rm を ls に変えて、対象を確かめてください
 find . -exec ls -lh {} +	read	`.` の中から、すべてのものを探して、見つけたもの（`{}` の所に入る）をまとめて渡して、次のコマンドを実行する	
 ls | xargs -I {} mv {} b/	change	今いるディレクトリの一覧を表示する | ファイルの一覧を、1 行ずつ `{}` の所に入れて、次のコマンドを実行する	
@@ -1323,7 +1322,6 @@ while read -r l; do print -r -- $l; done < a.txt	shell	`a.txt` を 1 行ずつ�
 curl -s $url | jq . | less	read	`$url` の中身を取ってくる | 受け取った JSON を読みやすく整えて表示する | 取り出した結果を、1 画面ずつ見る（q で終わる）	
 local x=${1:?usage}	shell	関数の中だけで使う変数 `x` を 1 番目の引数（なければ、エラーを出して終わる）にする	
 alias -g L='| less' H='| head'	shell	`L='| less'`、`H='| head'` という、行のどこに書いても置き換わる別名を付ける	
-alias -s {jpg,png}=open	shell	`.{jpg,png}` で終わるファイルの名前だけを打ったら、`open` で開くようにする	
 unsetopt BG_NICE	shell	zsh の設定 `BG_NICE` を無効にする（裏で動かすものの優先度を下げるのをやめる）	
 set -o vi	shell	vi と同じキーで行を編集するようにする	
 set -o extendedglob	shell	設定 `extendedglob` を使うようにする	
@@ -1455,24 +1453,18 @@ ls | xargs docker rm	change	今いるディレクトリの一覧を表示する 
 ls | xargs kubectl delete pod	change	今いるディレクトリの一覧を表示する | ファイルの一覧を、できるだけまとめて引数にして、次のコマンドを実行する	caution 接続先が合っているか、先に `kubectl config current-context` で確かめてください	> Kubernetes の受け取った名前の Pod を消す
 ls | xargs apt install	change	今いるディレクトリの一覧を表示する | ファイルの一覧を、できるだけまとめて引数にして、次のコマンドを実行する		> 受け取った名前のパッケージを入れる（もう入っていれば新しくする）
 ls | xargs source	maybe	今いるディレクトリの一覧を表示する | ファイルの一覧を、できるだけまとめて引数にして、次のコマンドを実行する		> 受け取った名前のファイルに書いたコマンドを、別のシェルを始めずに、今のシェルで実行する（中で決めた変数や設定が残る）
-sed -n '/x/w out' f	change	`f` の各行を編集して出力する（元のファイルは変えない）: `x` に合う行を、ファイル `out` にも書き込む	
 sed '/^#/d;/^$/d' f	read	`f` の各行を編集して出力する（元のファイルは変えない）: `^#` に合う行を消す。続けて、`^$` に合う行を消す	
 sed ':a;N;$!ba;s/\\n/,/g' f	read	`f` の各行を編集して出力する（元のファイルは変えない）: すべての行をつないで、間の改行を `,` に置き換える	
 sed ':a;N;$!ba;s/\\n//g' f	read	`f` の各行を編集して出力する（元のファイルは変えない）: すべての行をつないで、間の改行を消す	
 sed '/foo/{s/a/b/;s/c/d/g}' f	read	`f` の各行を編集して出力する（元のファイルは変えない）: `foo` に合う行に、次の 2 つを順に行う（`a` に合う部分を `b` に置き換える（1 行の中で最初の 1 つだけ）、そのあと、`c` に合う部分を `d` に置き換える（1 行の中ですべて））	
-sed -n '/x/{n;p}' f	read	`f` の各行を編集して出力する（元のファイルは変えない）: `x` に合う行に、次の 2 つを順に行う（選んだ行を読んだら、次の行に進む、そのあと、その行を表示する）	
 sed -e '/x/{' -e 's/a/b/' -e '}' f	read	`f` の各行を編集して出力する（元のファイルは変えない）: `x` に合う行で、`a` に合う部分を `b` に置き換える（1 行の中で最初の 1 つだけ）	
 sed 'N;s/\\n/ /' f	read	`f` の各行を編集して出力する（元のファイルは変えない）: すべての行に、次の行を改行でつなげる。続けて、`\n` に合う部分を空白に置き換える（1 行の中で最初の 1 つだけ）	
 sed G f	read	`f` の各行を編集して出力する（元のファイルは変えない）: すべての行の後ろに、空の行を足す	
-sed -n '/a/{=;p}' f	read	`f` の各行を編集して出力する（元のファイルは変えない）: `a` に合う行に、次の 2 つを順に行う（選んだ行の行番号を表示する、そのあと、選んだ行を表示する）	
 sed '/^server/r add.conf' f	read	`f` の各行を編集して出力する（元のファイルは変えない）: `^server` に合う行の後ろに、ファイル `add.conf` の中身を入れる	
-sed -n '/err/w err.log' f	change	`f` の各行を編集して出力する（元のファイルは変えない）: `err` に合う行を、ファイル `err.log` にも書き込む	
 sed '2{a hi\ns/2/9/}' f	read	`f` の各行を編集して出力する（元のファイルは変えない）: 2 行目に、次の 2 つを順に行う（選んだ行の後ろに `hi` の行を加える、そのあと、`2` に合う部分を `9` に置き換える（1 行の中で最初の 1 つだけ））	
 sed '/a/i before\\ntwo' f	read	`f` の各行を編集して出力する（元のファイルは変えない）: `a` に合う行の前に `before\ntwo` の行を加える	
-sed -n '5q;p' f	read	`f` の各行を編集して出力する（元のファイルは変えない）: 5 行目まで表示したら終わる。続けて、すべての行を表示する	
 sed '/END/Q' f	read	`f` の各行を編集して出力する（元のファイルは変えない）: `END` に合う行の前まで表示したら終わる	
 sed ':x;s/^\( *\) /\1_/;tx' f	read	`f` の各行を編集して出力する（元のファイルは変えない）: ここに `x` という印を付ける。続けて、`^\( *\) ` に合う部分を `\1_` に置き換える（1 行の中で最初の 1 つだけ）。続けて、置き換えができていれば、印 `x` の所に移る	
-sed -n '2{p;q}' f	read	`f` の各行を編集して出力する（元のファイルは変えない）: 2 行目に、次の 2 つを順に行う（選んだ行を表示する、そのあと、残りの行を読まずに終わる）	
 sed '{s/a/b/}' f	read	`f` の各行を編集して出力する（元のファイルは変えない）: `a` に合う部分を `b` に置き換える（1 行の中で最初の 1 つだけ）	
 sed '/a/{s/a/b/' f	read	`f` の各行を編集して出力する（元のファイルは変えない）	
 ls | xargs -n1 basename	read	今いるディレクトリの一覧を表示する | ファイルの一覧を、`1` 個ずつ引数にして、次のコマンドを実行する		> 受け取った名前のファイルから、ファイル名の部分だけを取り出す
@@ -1516,7 +1508,6 @@ tmux capture-pane -p -t work -S -100 > out.txt	change	`work` のペインに出�
 tmux split-window -v \; select-pane -t 0 \; attach	maybe	画面を上下に分けて、新しいペインを作る		> 続けて、使うペインを `0` に切り替える | > 続けて、動いているセッションにつなぎ直す
 tmux set -g mouse on	shell	tmux の設定 `mouse` を `on` にする（すべてのセッション）	
 tmux has-session -t work 2>/dev/null || tmux new -d -s work	maybe	セッション `work` があるかを調べる（終了コードで返す）。エラーは表示しない | 新しいセッションを `work` の名前で始める（つながずに、裏で動かす）	
-tmux select-layout tiled	read	ペインを、縦と横に、同じ大きさで並べる	
 tmux bind r source-file ~/.tmux.conf	shell	キー `r` に、tmux の操作 `source-file ~/.tmux.conf` を割り当てる	
 tmux foo	maybe	`tmux` の `foo` を実行する（このサブコマンドの説明はまだありません）	
 tmux run-shell 'rm -rf /tmp/a'	change	画面を開かずに、`/tmp/a` を、ディレクトリなら中身ごと、確認せずに消す（元に戻せない）	danger ディレクトリを中身ごと消します。ごみ箱には入らず、元に戻せません。先に ls で、消えるものを確かめてください
@@ -2089,7 +2080,6 @@ vault operator unseal	change	HashiCorp Vault を使えるように、鍵のか�
 vault operator init	change	HashiCorp Vault を、初めて使う準備をする（鍵と、最初のトークンが表示される）	
 vault token lookup	read	HashiCorp Vault のトークン（ログインしている印）の情報を表示する	
 vault policy list	read	HashiCorp Vault の、権限の決まり（ポリシー）の一覧を表示する	
-vault server -dev	change	HashiCorp Vault のサーバーを動かす	
 vault secrets enable kv	change	HashiCorp Vault に、値の入れ物を `kv` の種類で加える	
 vault auth list	read	HashiCorp Vault の、ログインのしかたの一覧を表示する	
 vault kv list secret/	read	HashiCorp Vault の `secret/` の中の一覧を表示する	
@@ -2464,7 +2454,6 @@ journalctl --disk-usage	read	ログが使っているディスクの量を表示
 journalctl -f -u nginx -o json-pretty	read	systemd が集めたログのうち、サービス `nginx` のものを表示する。そのあとも、新しく出たログを表示し続ける（Ctrl+C で終わる）	
 systemd-analyze blame	read	起動に時間がかかったサービスを長い順に表示する	
 systemd-analyze security nginx	read	サービス `nginx` の守りの強さを調べる	
-systemd-run --on-calendar=daily ./a.sh	maybe	`daily` になったら、次のコマンドを、systemd のサービスとして裏で実行する		> `./a.sh` を実行する
 systemd-run --scope -p MemoryMax=1G ./a.sh	maybe	次のコマンドを、systemd に使う量などを管理させながら、今の端末で実行する（使えるメモリを 1G までにする。超えると、強制的に終わらせる）		> `./a.sh` を実行する
 loginctl list-sessions	read	ログインの一覧を表示する	
 loginctl terminate-user bob	change	ユーザー `bob` のログインをすべて終わらせる	
@@ -2698,7 +2687,6 @@ lvcreate -s -n snap -L 5G /dev/vg0/root	change	論理ボリューム `/dev/vg0/r
 pvcreate /dev/sdb && vgextend vg0 /dev/sdb	change	ディスク `/dev/sdb` を LVM で使えるようにする | LVM のボリュームグループ `vg0` に、`/dev/sdb` を加える	danger ディスクに入っているデータが使えなくなります。機器の名前が合っているか確かめてください
 mdadm --create /dev/md0 --level=1 --raid-devices=2 /dev/sdb1 /dev/sdc1	change	ディスク `/dev/sdb1`、`/dev/sdc1` から、`/dev/md0` という RAID を作る	danger ディスクに入っているデータが使えなくなります。機器の名前が合っているか確かめてください
 dd if=/dev/zero of=test.img bs=1M count=100 oflag=direct status=progress	change	`/dev/zero` から読んで、`test.img` にそのまま書き込む（`1M` ずつ、`100` 回分）	
-dd if=/dev/sda of=/mnt/backup/sda.img bs=4M conv=sync,noerror	change	`/dev/sda` から読んで、`/mnt/backup/sda.img` にそのまま書き込む	
 apt-mark hold linux-image-generic	change	パッケージ `linux-image-generic` に、今の版のままにする（hold）指定を付ける（まとめて新しくするときも変えない）	
 dpkg -S /usr/bin/ls	read	`/usr/bin/ls` を入れたパッケージを探す	
 yum provides '*/semanage'	read	`*/semanage` を含むパッケージを探す	
@@ -2769,7 +2757,6 @@ ip route show table 100	read	表 `100` の経路（どこへ送るか）を表�
 ip route list	read	経路（どこへ送るか）を表示する	
 rpm -qa	read	入っているパッケージの一覧を表示する	
 virsh edit web01	change	仮想マシン `web01` の設定を、エディターで開いて変える	
-vault login -method=userpass username=taro	change	HashiCorp Vault にログインする	
 vault kv put secret/app user=taro pass=x	change	HashiCorp Vault の `secret/app` に値を書き込む	
 etcdctl --endpoints=http://a:2379 get / --prefix --keys-only	read	`/` で始まるキーの名前だけをすべて表示する	
 ufw default deny incoming	change	ルールに当てはまらない、外から入る通信を止めるようにする	
@@ -2967,15 +2954,12 @@ lslogins -u1000	maybe	このマシンのユーザーの一覧と、最後にロ�
 sed '/x/{s/a/b/w out\n}' f	change	`f` の各行を編集して出力する（元のファイルは変えない）: `x` に合う行で、`a` に合う部分を `b` に置き換える（1 行の中で最初の 1 つだけ。置き換えた行を、ファイル `out` にも書き込む）	
 apachectl graceful	change	Apache を止めずに、設定を読み直させる（今の要求は、終わるまで続ける）	
 virsh migrate --live a qemu+ssh://b/system	change	仮想マシン `a` を、別のマシン `qemu+ssh://b/system` に移す（動いているものに対して行う）	
-virsh shutdown web01 --mode acpi	change	仮想マシン `web01` に、終了するように頼む（終了を頼むのに、電源ボタン（`acpi`）を使う）	
 kubectl delete pod a --dry-run=client -o yaml	read	実際にはせずに、Kubernetes の Pod `a` を消すとどうなるかを調べる	
 renice 5 1234	change	動いているプロセス `1234` の優先度を `5` にする	
 renice -n 5 -p 1234	change	動いているプロセス `1234` の優先度を `5` にする	
 renice -n 5 1234 5678	change	動いているプロセス `1234`、`5678` の優先度を `5` にする	
 renice +5 -u taro	change	動いているユーザー `taro` のプロセスの優先度を `+5` にする	
 renice 5 -g 100	change	動いているプロセスグループ `100` の優先度を `5` にする	
-virsh undefine vm1 --nvram	change	仮想マシン `vm1` の設定を消す（UEFI の設定のファイル（NVRAM）も消す）	
-virsh shutdown vm1 --mode agent	change	仮想マシン `vm1` に、終了するように頼む（終了を頼むのに、中で動いている専用のプログラム（`agent`）を使う）	
 virsh migrate --live vm1 qemu+ssh://h/system	change	仮想マシン `vm1` を、別のマシン `qemu+ssh://h/system` に移す（動いているものに対して行う）	
 echo $(( $(date +%s) + 1 ))	read	`$(date +%s) + 1` の計算の結果を表示する		> 今の日時を `+%s` の形（1970 年からの秒数）で表示する
 for ((i=$(date +%s); i<10; i++)); do echo $i; done	read	`i=$(date +%s); i<10; i++` の計算に従って、次を繰り返す		> 今の日時を `+%s` の形（1970 年からの秒数）で表示する | > 変数 `i` の値を表示する
@@ -2992,7 +2976,6 @@ head -c	read	標準入力から受け取ったものの最初の〈量〉を表�
 echo a | tee >(wc -l)	read	`a` と表示する | その文字列を、次のコマンドにも渡しながら、標準出力にもそのまま出す		> その文字列の行の数を数える
 tee >(gzip > a.gz) < b	change	`b` の中身を、次のコマンドにも渡しながら、標準出力にもそのまま出す		> 標準入力を gzip で圧縮して、標準出力に出す。出力は `a.gz` に書き込む（元の中身は消える）
 sed 's/a/b/w out.txt' a	change	`a` の各行を編集して出力する（元のファイルは変えない）: `a` に合う部分を `b` に置き換える（1 行の中で最初の 1 つだけ。置き換えた行を、ファイル `out.txt` にも書き込む）	
-sed -n 's/a/b/pw out.txt' a	change	`a` の各行を編集して出力する（元のファイルは変えない）: `a` に合う部分を `b` に置き換える（1 行の中で最初の 1 つだけ。置き換えた行を表示する。置き換えた行を、ファイル `out.txt` にも書き込む）	
 nc -l 8080	maybe	ポート `8080` で待ち受けて、受け取ったものを表示する	
 socat TCP-LISTEN:80,fork TCP:h:80	maybe	TCP のポート `80` で待ち受けて、つないできた相手と、`h` のポート `80` との間でデータを流す（つながるたびに、別々に受け持つ）	
 taskset -c 0 ls	read	CPU `0` だけを使って、今いるディレクトリの一覧を表示する	
@@ -3067,7 +3050,6 @@ cat <<EOF\nbad: $(if ) ) $( `\nEOF	read	下に書いた文を、中の変数な�
 echo $((1+2)) $((a * (b + 1))) $[1+2]	read	`1+2` の計算の結果と、`a * (b + 1)` の計算の結果と、`1+2` の計算の結果を表示する	
 echo $(( `nproc` * 2 ))	read	``nproc` * 2` の計算の結果を表示する		> 使える CPU の数を表示する
 #!/bin/bash\necho $BASH_VERSION\nsetopt a\necho $ZSH_VERSION	shell	変数 `BASH_VERSION` の値を表示する | zsh の設定 `a` を有効にする | 変数 `ZSH_VERSION` の値を表示する	pitfall `setopt` は zsh のコマンドで、bash にはありません
-#!/bin/sh\necho $BASH_VERSION\n[[ a == b ]]	read	変数 `BASH_VERSION` の値を表示する | `a` が `b` と同じ文字かを調べる	pitfall `[[ ]]` は bash の書き方です。1 行目が sh なので、Debian や Ubuntu などでは、コマンドが見つからないというエラーになります。1 行目を `#!/bin/bash` に変えると動きます
 #!/bin/sh\nif [ -n "$BASH_VERSION" ]; then [[ a == b ]]; fi	read	条件によって、することを分ける		> `"$BASH_VERSION"` が空の文字ではないとき | >> `a` が `b` と同じ文字かを調べる
 #!/bin/sh\n[ -z "$BASH_VERSION" ] && exec bash "$0"\n[[ a == b ]]	maybe	`"$BASH_VERSION"` が空の文字かを調べる | 今のシェルを次のコマンドに置き換える（終わっても、元のシェルには戻らない） | `a` が `b` と同じ文字かを調べる		> スクリプト `"$0"` を実行する
 #!/bin/sh\ncd "$(dirname "${BASH_SOURCE[0]}")"	shell	このスクリプトがあるディレクトリに移る	pitfall `${ }` の中の配列の要素は bash の書き方です。1 行目が sh なので、Debian や Ubuntu などでは、エラーになって止まります。1 行目を `#!/bin/bash` に変えると動きます
@@ -3082,7 +3064,6 @@ strace -tt -ff -o f ls	change	コマンドが、OS に頼んだ処理（シス�
 ansible all -m ping	read	`all` のマシンで、Ansible を使えるか（つながって、Python が動くか）を調べる	
 date -Iseconds	read	今の日時を `2026-01-31T09:05:07+09:00` のような形で表示する	
 grep '' a	read	`a` から、すべての行を選んで表示する	
-echo a{1..3}b{x,y}	read	`a1bx`、`a1by`、`a2bx` … `a3by` の 6 個を、空白で区切って表示する	
 strace -f -e trace=openat,connect -p 1234 -o /tmp/st.log	change	動いているプロセス `1234` が、OS に頼んだ処理（システムコール）のうち、`openat,connect` だけを調べて、`/tmp/st.log` に書き込む（途中で作った子プロセスも調べる）	
 mysqldump --single-transaction --routines --set-gtid-purged=OFF appdb | gzip > appdb-$(date +%F).sql.gz	change	データベース `appdb` を、SQL として書き出す（書き出す間もほかの処理を止めずに、始めた時点の内容で書き出す。ストアドプロシージャとファンクションも書き出す） | 前のコマンドの出力を gzip で圧縮して、標準出力に出す。出力は `appdb-$(date +%F).sql.gz` に書き込む（元の中身は消える）	
 mysqldump --single-transaction --routines app | gzip -c > app.sql.gz	change	データベース `app` を、SQL として書き出す（書き出す間もほかの処理を止めずに、始めた時点の内容で書き出す。ストアドプロシージャとファンクションも書き出す） | 前のコマンドの出力を gzip で圧縮して、標準出力に出す。出力は `app.sql.gz` に書き込む（元の中身は消える）	
@@ -3126,14 +3107,12 @@ systemctl status foo	read	サービス `foo` の今の状態と、最近のロ�
 7z q a.7z	maybe	`7z` の `q` を実行する（この操作の説明はまだありません）	
 mysqladmin foo	maybe	`mysqladmin` の `foo` を実行する（この操作の説明はまだありません）	
 git submodule foo	maybe	`git submodule` の `foo` を実行する（この操作の説明はまだありません）	
-ip monitor route	read	ネットワークの設定の変化を表示し続ける（`route`）	
 ip addr flush dev eth0	change	ネットワークインターフェース `eth0` の IP アドレスを、すべて外す	
 ip addr del 10.0.0.1/24 dev eth0	change	ネットワークインターフェース `eth0` から、IP アドレス `10.0.0.1/24` を外す	
 ip link delete veth0	change	ネットワークインターフェース `veth0` を消す	
 ip netns del ns1	change	ネットワークの名前空間 `ns1` を消す	
 virsh foo help	maybe	`virsh` の `foo` を実行する（この操作の説明はまだありません）	
 virsh help	read	`virsh` の使い方を表示する	
-vault kv	change	HashiCorp Vault（パスワードなどの保管庫）の値を、読んだり、書いたり、消したりする（対象は `kv`）	
 rclone copyto a	change	`a` を、〈先〉の名前でコピーする	
 composer require	change	PHP のパッケージを加える	
 ip help	read	`ip` の使い方を表示する	
@@ -3209,7 +3188,6 @@ trap 'rm -f "$tmp"' EXIT INT	change	シェルやスクリプトが終わると�
 while read -r l; do echo "${l%%,*}"; done < a.csv	shell	`a.csv` を 1 行ずつ変数 `l` に入れて、次を繰り返す		> 変数 `l` の値から、終わりの `,*` に合う最も長い部分を除いたものを表示する
 for f in *.jpg; do mv "$f" "${f%.jpg}.jpeg"; done	change	`*.jpg` に合うファイルを 1 つずつ変数 `f` に入れて、次を繰り返す		> `"$f"` を `"${f%.jpg}.jpeg"` へ移動する（移動先が今ないなら、その名前に変える）
 [[ $x =~ ^[0-9]+$ ]] && echo num	read	`$x` が、正規表現 `^[0-9]+$` に合うかを調べる | `num` と表示する	
-echo {01..12}-{a,b}	read	`01-a`、`01-b`、`02-a` … `12-b` の 24 個を、空白で区切って表示する	
 printf '%05.2f\n' 3.14159	read	書式 `%05.2f\n` に、`3.14159` を当てはめて表示する	
 date -d @1700000000 '+%F %T'	read	`@1700000000` の日時を `+%F %T` の形（例: 2026-01-31 09:05:07）で表示する	
 ls -lt | sed -n '2,6p'	read	今いるディレクトリの一覧を、権限や大きさなどの詳しい情報付きで、更新日時の新しい順に表示する | ファイルの一覧の、2 行目から 6 行目までを表示する	
@@ -3330,10 +3308,6 @@ dmesg -T | tail	read	カーネルのメッセージを表示する | ログの�
 lspci -k	read	つながっている PCI の機器（グラフィックやネットワークの部品など）の一覧を表示する（使っているドライバーも表示する）	
 lsusb -t	read	つながっている USB の機器の一覧を表示する（つながりを木の形で表示する）	
 hostnamectl	read	このマシンの名前や OS などの情報を表示する	
-echo {a,b}	read	`a`、`b` の 2 個を、空白で区切って表示する	
-echo {1..5}	read	`1`、`2`、`3` … `5` の 5 個を、空白で区切って表示する	
-echo {1..10..3}	read	`1`、`4`、`7`、`10` の 4 個を、空白で区切って表示する	
-echo {c..a}	read	`c`、`b`、`a` の 3 個を、空白で区切って表示する	
 echo "{1..5}"	read	`{1..5}` と表示する	
 echo {a}	read	`{a}` と表示する	
 strace -e trace=network,file -o a.log ./a	change	コマンドが、OS に頼んだ処理（システムコール）のうち、通信とファイルに関わるものだけを調べて、`a.log` に書き込む		> `./a` を実行する
@@ -3736,7 +3710,6 @@ tar tvf a.tar | awk '{s+=$3} END {print s}'	read	`a.tar` を取り出さずに�
 awk -F: '$3 >= 1000 {print $1, $6}' /etc/passwd	read	`/etc/passwd` の、3 列目が 1000 以上の行で、1 列目と 6 列目を表示する（列は `:` で分ける）	
 awk 'NR==FNR{a[$1];next} $1 in a' f1 f2	read	`f1`、`f2` の、1 つ目のファイルの行で、`a` に、1 列目を覚える。次に、次の行に進む。1 列目が、`a` に覚えた値の中にある行で、行全体を表示する（列は空白で分ける）	
 awk '{c[$1]++} END{for(k in c) print c[k],k}' access.log | sort -rn | head	read	`access.log` の各行で、1 列目の値ごとに、回数を `c` に数える。すべて読み終えたら、`c` に集めたものを 1 つずつ `k` に入れて、`c[k]` と `k` を表示する（列は空白で分ける） | 処理した結果の行を、数の大きさで、大きい順に並べ替える | 並べ替えた行の最初の 10 行を表示する	
-dotnet new webapi -n Api	change	`dotnet` の `webapi` を実行する（このサブコマンドの説明はまだありません。名前を `Api` にする）	
 dpkg -l | awk '/^rc/{print $2}' | xargs sudo dpkg --purge	change	入っているパッケージの一覧を表示する | 前のコマンドの出力の、`^rc` に合う行で、2 列目を表示する（列は空白で分ける） | 処理した結果を、できるだけまとめて引数にして、次のコマンドを実行する		> 管理者（root）として、受け取った名前のパッケージを、設定ファイルも含めて消す
 cat a | awk '{print $1}'	read	`a` の中身を出力する | その中身の各行で、1 列目を表示する（列は空白で分ける）	
 awk '{s+=$1} END{print s}' a	read	`a` の各行で、`s` に 1 列目を足していく。すべて読み終えたら、`s` を表示する（列は空白で分ける）	
@@ -3839,9 +3812,7 @@ tmux kill-session -t work	change	セッション `work` を終える（中で動
 tmux kill-server	change	すべてのセッションを終える（中で動いているコマンドも終わる）	caution すべてのセッションで動いているコマンドも、途中で終わります。`tmux ls` で、動いているセッションを先に確かめてください
 docker load < a.tar	change	save で書き出した `a.tar` から、イメージを読み込む	
 mysqladmin -u root -p status	read	MySQL で、動いている時間や、つながっている数を表示する	
-mysqladmin ping	read	MySQL で、サーバーが動いているかを調べる	
 mysqladmin processlist	read	MySQL で、今つないでいる相手と、実行している処理の一覧を表示する	
-mysqladmin shutdown	change	MySQL で、サーバーを止める	
 mysqladmin variables	read	MySQL で、設定の値をすべて表示する	
 mysqladmin extended-status	read	MySQL で、状態を表す値をすべて表示する	
 mysqladmin flush-logs	change	MySQL で、ログのファイルを開き直す	
@@ -3857,7 +3828,6 @@ shutdown -h +10 "maintenance"	change	マシンの電源を切る（10 分後）	
 virsh undefine vm1 --remove-all-storage	change	仮想マシン `vm1` の設定と、つないでいるディスクを、中身ごと消す	danger 仮想マシンの設定だけでなく、ディスクも中身ごと消します。元に戻せません。先に virsh domblklist で、消えるディスクを確かめてください
 gpg -d < secret.gpg	read	`secret.gpg` の中身の暗号を元に戻し、標準出力に出す	
 gpg -e < a	read	`a` の中身を相手の公開鍵で暗号化し、標準出力に出す	
-virsh undefine vm1 --remove-all-storage --nvram --snapshots-metadata	change	仮想マシン `vm1` の設定と、つないでいるディスクを、中身ごと消す（UEFI の設定のファイル（NVRAM）も消す。保存した状態の記録も消す）	danger 仮想マシンの設定だけでなく、ディスクも中身ごと消します。元に戻せません。先に virsh domblklist で、消えるディスクを確かめてください
 cat a.gpg | gpg -d	read	`a.gpg` の中身を出力する | その中身の暗号を元に戻し、標準出力に出す	
 cat a | gpg -c > b	change	`a` の中身を出力する | その中身をパスワードで暗号化し、標準出力に出す。出力は `b` に書き込む（元の中身は消える）	
 gpg -e -r bob < a > b	change	`a` の中身を `bob` の公開鍵で暗号化し、標準出力に出す。出力は `b` に書き込む（元の中身は消える）	
@@ -3875,7 +3845,6 @@ mysqladmin flush-threads	change	MySQL で、使い回すために残している
 mysqladmin flush-tables	change	MySQL で、開いているテーブルを閉じる	
 mysqladmin flush-privileges	change	MySQL で、権限の設定を読み直す	
 mysqladmin refresh	change	MySQL で、テーブルを閉じて、ログのファイルを開き直す	
-mysqladmin version	read	MySQL で、サーバーの版を表示する	
 ls | xargs sudo rm	change	今いるディレクトリの一覧を表示する | ファイルの一覧を、できるだけまとめて引数にして、次のコマンドを実行する	danger まとめて消します。元に戻せません。先に rm を ls に変えて、対象を確かめてください	> 管理者（root）として、受け取った名前のものを消す（元に戻せない）
 find . -name x -exec sudo rm {} \;	change	`.` の中から、名前が `x` に合うものを探して、見つけたもの（`{}` の所に入る）ごとに 1 回、次のコマンドを実行する	danger まとめて消します。元に戻せません。先に rm を ls に変えて、対象を確かめてください	> 管理者（root）として、見つけたものを消す（元に戻せない）
 [ -n "$a" ] && echo $a[1]	read	`"$a"` が空の文字ではないかを調べる | `$a[1]` と表示する（$ の部分は、値に置き換わる）	pitfall bash では、`$a` の値のすぐ後ろに、`[1]` という文字がそのまま付きます。配列の要素なら、`${a[1]}` と書きます
@@ -3895,8 +3864,6 @@ halt	change	OS を止める（電源は切らず、入ったままにする）	c
 shutdown -H now	change	マシンを止める（今すぐ）	caution マシンが止まって、使っている人の作業も途中で切れます。先に `who` で、使っている人がいないかを確かめてください。電源は入ったままで、離れた所からは起動し直せないことがあります
 unshare -n/tmp/ns ls	maybe	名前空間（プロセスやネットワークを、ほかから見えないように分ける仕組み）を新しく作って、その中でコマンドを実行する（ネットワークを分ける）	pitfall `-n` には、空白を空けずに場所を書いても渡せず、エラーになります。場所を渡すなら、`--net=/tmp/ns` と書きます	> 今いるディレクトリの一覧を表示する
 chkconfig httpd off	change	サービス `httpd` を、マシンの起動のときに自動で起動しないようにする（古いコマンド。今は systemctl を使う）	
-bind '"\e[A": history-search-backward'	shell	上の矢印キーを押すと、動き `history-search-backward` をするようにする	
-bind '"\C-l": clear-screen'	shell	Ctrl+L を押すと、動き `clear-screen` をするようにする	
 bind 'set completion-ignore-case on'	shell	文字を打つときの設定 `completion-ignore-case` を `on` にする	
 bind '"\C-g": "git status\n"'	shell	キーの動き `"\C-g": "git status\n"` を決める	
 sed 'n;d' f	read	`f` の各行を編集して出力する（元のファイルは変えない）: 偶数番目の行を消す（奇数番目の行だけが残る）	
@@ -3907,8 +3874,6 @@ sed '2z' f	read	`f` の各行を編集して出力する（元のファイルは
 gpg -d < a.gpg	read	`a.gpg` の中身の暗号を元に戻し、標準出力に出す	
 #!/bin/sh\necho $RANDOM\ncoproc cat	read	0 から 32767 までのランダムな数（`$RANDOM`）を表示する | 裏で動かし、その出力を `COPROC[0]` から、入力を `COPROC[1]` へ、このシェルとやり取りできるようにする。標準入力から受け取ったものを、そのまま出力する	pitfall `$RANDOM` は bash の書き方です。1 行目が sh なので、Debian や Ubuntu などでは、値が入っていないので、空になります。1 行目を `#!/bin/bash` に変えると動きます | pitfall `coproc` も bash の書き方です。sh では、コマンドが見つからないというエラーになります
 #!/bin/sh\nUID=3\necho $UID ${EUID:-1}	read	変数 `UID` を `3` にする | 自分のユーザーの番号（`$UID`）と、変数 `EUID` の値（なければ `1`）を表示する	
-echo {1..100000}	read	`1`、`2`、`3` … `100000` の 100000 個を、空白で区切って表示する	
-echo {a,{b,c}}	read	`a`、`b`、`c` の 3 個を、空白で区切って表示する	
 echo {aa..az}	read	`{aa..az}` と表示する	
 awk '{print $1}' f	read	`f` の各行で、1 列目を表示する（列は空白で分ける）	
 awk -F: '{print $1, $3}' /etc/passwd	read	`/etc/passwd` の各行で、1 列目と 3 列目を表示する（列は `:` で分ける）	
@@ -3961,7 +3926,6 @@ chmod u+s a	change	`a` の権限を `u+s` に変える（setuid（プログラ�
 sed -n '$!{h;d}' f	read	`f` を読むが、何も表示しない（-n を付けると、p で選んだ行だけが出るのに、p がない）	
 nft list table inet filter	read	テーブル `filter`（種類は `inet`）のルールを表示する	
 docker compose -f a.yml -f b.yml up -d --build --remove-orphans	change	コンテナを作って、まとめて動かす（設定ファイルとして `a.yml`、`b.yml` を使う。裏で動かす。動かす前に、イメージを作る。設定ファイルにないコンテナを消す）	
-printf '%05d\\n' {1..3}	read	書式 `%05d\n` に、`1` と `2` と `3` を当てはめて表示する	
 notify-send done	read	デスクトップに、`done` というお知らせを出す	
 notify-send -u critical "disk" "almost full"	read	デスクトップに、`disk` という題名で、`almost full` というお知らせを出す（重要さは高い）	
 dotnet tool install -g dotnet-ef	change	.NET の道具 `dotnet-ef` を、どこからでも使えるように入れる	
@@ -3969,7 +3933,6 @@ chmod g+s d	change	`d` の権限を `g+s` に変える（setgid（プログラ�
 chmod u+rws a	change	`a` の権限を `u+rws` に変える（所有者に読みと書きと setuid（プログラムが所有者として実行される）の権限を加える）	caution setuid を付けると、誰が動かしても、所有者の権限で動きます。所有者が root のプログラムに付けると、誰でも管理者の権限で動かせます
 virsh attach-disk vm1	change	仮想マシン `vm1` に、ディスク〈ファイル〉を〈仮想マシンの中での名前〉としてつなぐ	
 echo {1..5} b	read	`1` `2` `3` … `5` `b` と表示する	
-mkdir -p app/{src,test}/{a,b}	change	ディレクトリ `app/src/a` と `app/src/b` と `app/test/a` と `app/test/b` を、途中のディレクトリも含めて作る	
 hostnamectl hostname x1	change	このマシンの名前を `x1` に変える	
 chronyc smoothtime	change	時刻をなめらかに直す動きを始めるか、やめる	
 dd < in.img > out.img	change	`in.img` から読んで、そのまま出力する。出力は `out.img` に書き込む（元の中身は消える）	
@@ -3978,8 +3941,6 @@ ip -b cmds.txt	maybe	`cmds.txt` に書いた ip の操作を上から順にす�
 bridge -batch x	maybe	`x` に書いた bridge の操作を上から順にする	
 tc -batch x	maybe	`x` に書いた tc の操作を上から順にする	
 echo {1..3} x	read	`1` `2` `3` `x` と表示する	
-ls {1..3}.txt	read	`1.txt` と `2.txt` と `3.txt` の一覧を表示する	
-touch {1..3}.txt	change	`1.txt` と `2.txt` と `3.txt` の日時を今にする（ファイルがなければ、空のファイルを作る）	
 echo {a,b} x	read	`a` `b` `x` と表示する	
 echo {a,b} {c,d}	read	`a` `b` `c` `d` と表示する	
 rm -f {1..100}.log	change	`1.log`、`2.log`、`3.log` … `100.log` の 100 個を、確認せずに消す（元に戻せない）	caution 消したファイルはごみ箱に入らず、元に戻せません
@@ -3995,9 +3956,7 @@ awk 'BEGIN{while(i<3){i++; print i}}'	read	`i` が 3 より小さい間、「`i`
 awk 'function f(x){return x*2} {print f($1)}' f	read	`f` の各行で、関数 `f` に 1 列目を渡した結果を表示する。関数 `f` がすることは、プログラムの中に書いてある（列は空白で分ける）	
 sh -c 'echo $RANDOM; [[ -n a ]]'	read	新しいシェルで、次のコマンドを実行する	pitfall `$RANDOM` は bash の書き方です。`sh -c` で動かすので、Debian や Ubuntu などでは、値が入っていないので、空になります。`bash -c` に変えると動きます | pitfall `[[ ]]` も bash の書き方です。sh では、コマンドが見つからないというエラーになります	> 0 から 32767 までのランダムな数（`$RANDOM`）を表示する | > `a` が空の文字ではないかを調べる
 dd < a > b	change	`a` から読んで、そのまま出力する。出力は `b` に書き込む（元の中身は消える）	
-bind '"\C-x\C-r": re-read-init-file'	shell	Ctrl+X、続けて Ctrl+R を押すと、動き `re-read-init-file` をするようにする	
 systemd-run ls	read	次のコマンドを、systemd のサービスとして裏で実行する		> 今いるディレクトリの一覧を表示する
-systemd-run --on-active=30 --unit=a ls	read	今から `30` 秒たったら、次のコマンドを、systemd のサービスとして裏で実行する		> 今いるディレクトリの一覧を表示する
 chronyc local off	change	つながる相手がいないときは、時刻を聞かれても、正しいものとしては答えないようにする	
 chronyc local stratum 10	change	つながる相手がいなくても、このマシンの時刻を正しいものとして答えるようにする	
 chronyc smoothing activate	read	時刻をなめらかに直しているときの状態を表示する	
@@ -4007,7 +3966,6 @@ nmcli g hostname a	change	このマシンの名前を `a` に変える
 nmcli g hostname	read	このマシンの名前を表示する	
 echo {a,}	read	`a` と表示する	
 echo {,}	read	空の行を表示する	
-echo a{,b}	read	`a`、`ab` の 2 個を、空白で区切って表示する	
 echo {,,}	read	空の行を表示する	
 gpg -r bob -d a.gpg	read	`a.gpg` の暗号を元に戻して、出力する	
 jq -r .a f	read	`f` の JSON から、`.a` の結果を取り出す（文字列を、" を付けずに表示する）	
@@ -4029,13 +3987,11 @@ mysqladmin status	read	MySQL で、動いている時間や、つながってい
 mysqladmin password x	change	MySQL で、自分のパスワードを `x` に変える	
 mysqladmin kill 3	change	MySQL で、番号 `3` の接続を切る	
 mysqladmin reload	change	MySQL で、権限の設定を読み直す	
-mysqladmin ping status	read	MySQL で、サーバーが動いているかを調べる。次に、動いている時間や、つながっている数を表示する	
 mysqladmin foo status	maybe	`mysqladmin` の `foo` を実行する（この操作の説明はまだありません）	
 mysqladmin status foo	maybe	MySQL で、動いている時間や、つながっている数を表示する。次に、`foo` を実行する	
 mysqladmin	maybe	MySQL のサーバーの状態を調べたり、止めたり、データベースを作ったりする	
 systemd-run --on-boot=5min ls	read	マシンが起動してから `5min`（5 分）たったら、次のコマンドを、systemd のサービスとして裏で実行する		> 今いるディレクトリの一覧を表示する
 systemd-run --on-active=1h30m ls	read	今から `1h30m`（1 時間 30 分）たったら、次のコマンドを、systemd のサービスとして裏で実行する		> 今いるディレクトリの一覧を表示する
-systemd-run --on-calendar=daily ls	read	`daily` になったら、次のコマンドを、systemd のサービスとして裏で実行する		> 今いるディレクトリの一覧を表示する
 systemd-run -t bash	maybe	次のコマンドを、systemd のサービスとして動かし、今の端末から操作できるようにする		> 新しいシェルを動かす
 tar -czvf a.tgz --exclude x --exclude-vcs --one-file-system -C /a b	change	`/a` に移ってから、`b` を `a.tgz` にまとめる（gzip で圧縮する。`x` に合うものを除く）	
 curl -L -k -s -H a -u b -A c -b d -x e https://a/	read	`https://a/` の中身を取ってくる（別の URL への移動（リダイレクト）を指示されたら、その先を取りに行く。サーバーの証明書を確かめない。ヘッダー `a` を付けて送る。`b` で認証する。ほかに 3 つのオプションも付ける）	caution サーバーの証明書を確かめないので、相手が偽物でも気づけません
@@ -4044,11 +4000,8 @@ docker run -d -p 80:80 -v a:/b -e A=1 --name x --restart always --network n -u 1
 touch {1..5}.txt	change	`1.txt`、`2.txt`、`3.txt` … `5.txt` の 5 個の日時を今にする（ファイルがなければ、空のファイルを作る）	
 echo {a,b} x {1..100}	read	`a` `b` `x` `1` `2` `3` … `100` と表示する	
 echo {a,} x	read	`a` `x` と表示する	
-mkdir -p a/{b,c}/{d,e}	change	ディレクトリ `a/b/d` と `a/b/e` と `a/c/d` と `a/c/e` を、途中のディレクトリも含めて作る	
-cp {a,b}.txt dir	change	`a.txt` と `b.txt` を `dir` へコピーする	
 cp a{,.bak}	change	`a` を `a.bak` へコピーする	
 mv f.{txt,md}	change	`f.txt` を `f.md` へ移動する（移動先が今ないなら、その名前に変える）	
-mkdir {1..3}	change	ディレクトリ `1` と `2` と `3` を作る	
 awk '/a>b/{print}' f	read	`f` の、`a>b` に合う行を表示する	
 awk '{print | "sort"}' f	maybe	`f` の各行で、行全体を、コマンド `sort` に渡す	
 awk '{print $1 | cmd}' f	maybe	`f` の各行で、1 列目を、コマンド `cmd` に渡す（列は空白で分ける）	
@@ -4061,7 +4014,6 @@ virsh desc	read	仮想マシン〈名前〉の説明の文を表示する
 hostnamectl set-hostname	change	このマシンの名前を〈新しい名前〉に変える	
 sh -c "echo $RANDOM"	read	新しいシェルで、0 から 32767 までのランダムな数（`$RANDOM`）を表示する（`$RANDOM` は、先に今のシェルで置き換えてから渡す）	pitfall `$RANDOM` は bash の書き方です。`sh -c` で動かすので、Debian や Ubuntu などでは、値が入っていないので、空になります。`bash -c` に変えると動きます
 bridge -b f	maybe	`f` に書いた bridge の操作を上から順にする	
-ip link property add dev eth0 altname x	change	ネットワークインターフェースの別名（altname）を付ける（`add` `dev` `eth0` `altname` `x`）	
 ip netns set a	change	ネットワークの名前空間に、番号を付ける（`a`）	
 ip l2tp add tunnel	change	L2TP のトンネルを作る（〈設定〉）	
 ip l2tp add tunnel tunnel_id 1	change	L2TP のトンネルを作る（`tunnel_id 1`）	
@@ -4076,21 +4028,15 @@ dd if=a > b	change	`a` から読んで、そのまま出力する。出力は `b
 dd if=a of=b	change	`a` から読んで、`b` にそのまま書き込む	
 sed -n '1!G;h;$p' f	read	`f` の行の順番を上下逆にして表示する	
 sed -n 's/a/b/' f	read	`f` を読むが、何も表示しない（-n を付けると、p で選んだ行だけが出るのに、p がない）	
-sed -n 's/a/b/p' f	read	`f` の各行を編集して出力する（元のファイルは変えない）: `a` に合う部分を `b` に置き換える（1 行の中で最初の 1 つだけ。置き換えた行を表示する）	
 sed -n '/x/p' f	read	`f` の、`x` に合う行を表示する	
 sed -n '/p/d' f	read	`f` を読むが、何も表示しない（-n を付けると、p で選んだ行だけが出るのに、p がない）	
-sed -n '1,3{=;p}' f	read	`f` の各行を編集して出力する（元のファイルは変えない）: 1 行目から 3 行目までに、次の 2 つを順に行う（選んだ行の行番号を表示する、そのあと、選んだ行を表示する）	
 awk '{print f($1,$2), g()}' f	read	`f` の各行で、関数 `f` に 1 列目と 2 列目を渡した結果と、関数 `g` の結果を表示する（列は空白で分ける）	
 awk 'BEGIN{while((getline line < "f") > 0) print line}'	read	ファイル `f` を 1 行ずつ `line` に読んで、終わりまで「`line` を表示する」を繰り返す	
 systemd-run --on-active="1h 30min" ls	read	今から `1h 30min`（1 時間 30 分）たったら、次のコマンドを、systemd のサービスとして裏で実行する		> 今いるディレクトリの一覧を表示する
 bind '"jj": vi-movement-mode'	shell	j、続けて j を押すと、動き `vi-movement-mode` をするようにする	
-sed -n '/p/{p;q}' f	read	`f` の各行を編集して出力する（元のファイルは変えない）: `p` に合う行に、次の 2 つを順に行う（選んだ行を表示する、そのあと、残りの行を読まずに終わる）	
-sed -n ':a;N;$!ba;s/\\n/,/gp' f	read	`f` の各行を編集して出力する（元のファイルは変えない）: ここに `a` という印を付ける。続けて、すべての行に、次の行を改行でつなげる。続けて、最後の行以外なら、印 `a` の所に移る。続けて、`\n` に合う部分を `,` に置き換える（1 行の中ですべて。置き換えた行を表示する）	
-sed -n 'w out' f	change	`f` の各行を編集して出力する（元のファイルは変えない）: すべての行を、ファイル `out` にも書き込む	
 sed -n '$=' f	read	`f` の、最後の行の行番号を表示する	
 sed -n -e 1p -e 3p f	read	`f` の、1 行目と、3 行目を表示する	
 awk 'BEGIN{while((getline < "f") > 0) n++; print n}'	read	ファイル `f` を 1 行ずつ読んで、終わりまで「`n` を 1 増やす」を繰り返す。次に、`n` を表示する	
-chmod u+q a.sh	change	`a.sh` の権限を `u+q` に変える	
 dotnet tool list -g	read	どこからでも使えるように入れた .NET の道具の一覧を表示する	
 pytest --collect-only	read	Python のテストの一覧を表示する（テストは動かさない）	
 pytest --cov=src	maybe	Python のテストを動かす（テストがソースのどれだけを通ったかも表示する）	
@@ -4147,14 +4093,12 @@ dotnet tool uninstall -g x	change	どこからでも使えるように入れた 
 curl -sSL -k -H a -u b -X POST https://a/	change	`https://a/` に `POST` の要求を送る（別の URL への移動（リダイレクト）を指示されたら、その先を取りに行く。サーバーの証明書を確かめない。ヘッダー `a` を付けて送る。`b` で認証する）	caution サーバーの証明書を確かめないので、相手が偽物でも気づけません
 curl -s -S -L -k -H a -u b -v -o f https://a/	change	`https://a/` の中身を取ってくる。結果は `f` に保存する（別の URL への移動（リダイレクト）を指示されたら、その先を取りに行く。サーバーの証明書を確かめない。ヘッダー `a` を付けて送る。`b` で認証する）	caution サーバーの証明書を確かめないので、相手が偽物でも気づけません
 touch {1..100}.txt	change	`1.txt`、`2.txt`、`3.txt` … `100.txt` の 100 個の日時を今にする（ファイルがなければ、空のファイルを作る）	
-rm f{1,2}.txt	change	`f1.txt` と `f2.txt` を消す（元に戻せない）	caution 消したファイルはごみ箱に入らず、元に戻せません
 cp a.txt{,.bak}	change	`a.txt` を `a.txt.bak` へコピーする	
 rm -rf {a,b,c,d,e,f}	change	`a`、`b`、`c` … `f` の 6 個を、ディレクトリなら中身ごと、確認せずに消す（元に戻せない）	danger ディレクトリを中身ごと消します。ごみ箱には入らず、元に戻せません。先に ls で、消えるものを確かめてください
 for i in {1..3}; do echo $i; done	read	`1` から `3` までの数を 1 つずつ変数 `i` に入れて、次を繰り返す		> 変数 `i` の値を表示する
 grep x {1..20}.log	read	`1.log`、`2.log`、`3.log` … `20.log` の 20 個から、`x` を含む行を選んで表示する	
 chmod 644 {1..9}.txt	change	`1.txt`、`2.txt`、`3.txt` … `9.txt` の 9 個の権限を `644` に変える（所有者は読みと書き、グループとそのほかの人は読み）	
 kill {100..120}	change	プロセス `100`、`101`、`102` … `120` の 21 個に、終了を求めるシグナル（TERM）を送る	
-echo {a,}{b,}	read	`ab`、`a`、`b` の 3 個を、空白で区切って表示する	
 printf '%s\n' {a..e}	read	書式 `%s\n` に、`a`、`b`、`c` … `e` の 5 個を当てはめて表示する	
 awk '{i=1; while(i<=NF){print $i; i++}}' f	read	`f` の各行で、`i` を 1 にする。次に、`i` が列の数以下の間、「`i` 番目の列を表示する。次に、`i` を 1 増やす」を繰り返す（列は空白で分ける）	
 awk '{while($0 ~ /x/) sub(/x/,"")}' f	read	`f` の各行で、行全体が `x` に合う間、「行の中の `x` に合う部分を、最初の 1 つだけ消す」を繰り返す	
@@ -4167,10 +4111,459 @@ awk '{print length($1), toupper($2)}' f	read	`f` の各行で、1 列目の文�
 awk -F, '{n=split($1,a,":"); print a[1], n}' f	read	`f` の各行で、1 列目を `:` で分けて、`a` に順に入れ、分けた数を `n` に入れる。次に、`a[1]` と `n` を表示する（列は `,` で分ける）	
 awk 'function max(a,b){return a>b?a:b} {m=max(m,$1)} END{print m}' f	read	`f` の各行で、`m` を関数 `max` に `m` と 1 列目を渡した結果にする。すべて読み終えたら、`m` を表示する。関数 `max` がすることは、プログラムの中に書いてある（列は空白で分ける）	
 awk '{print f}' f	read	`f` の各行で、`f` を表示する	
-awk '{do {i++} while(i<3)}' f	read	`f` の各行を、空白で列に分けて処理する	
 awk '{x=0; y = -1; z=NR; n=n+1}' f	read	`f` の各行で、`x` を 0 にする。次に、`y` を -1 にする。次に、`z` を行の番号にする。次に、`n` を `n+1` の計算の結果にする	
 awk '{x=(a==b)?1:2}' f	read	`f` の各行で、`x` を、`a` と `b` が同じときは 1、そうでないときは 2 にする	
 awk '$NF' f	read	`f` の、最後の列が空でも 0 でもない行を表示する（列は空白で分ける）	
 awk '{if($1) print}' f	read	`f` の各行で、1 列目が空でも 0 でもないときは、行全体を表示する（列は空白で分ける）	
 awk '{if(!$2) next; print}' f	read	`f` の各行で、2 列目が、空か 0 のときは、次の行に進む。次に、行全体を表示する（列は空白で分ける）	
 awk '{s=$1>5?"big":$2; print s}' f	read	`f` の各行で、`s` を、1 列目が 5 より大きいときは `big`、そうでないときは 2 列目にする。次に、`s` を表示する（列は空白で分ける）	
+touch {a,b}.txt	change	`a.txt`、`b.txt` の日時を今にする（ファイルがなければ、空のファイルを作る）	
+alias -s {jpg,png}=open	shell	`.jpg`、`.png` で終わるファイルの名前だけを打ったら、`open` で開くようにする	
+sed -n '/x/w out' f	change	`f` の各行を編集する（何も表示しない。元のファイルは変えない）: `x` に合う行を、ファイル `out` にも書き込む	
+sed -n '/x/{n;p}' f	read	`f` の各行を編集して、表示すると決めた所だけを出力する（元のファイルは変えない）: `x` に合う行に、次の 2 つを順に行う（選んだ行を読んだら、次の行に進む、そのあと、その行を表示する）	
+sed -n '/a/{=;p}' f	read	`f` の各行を編集して、表示すると決めた所だけを出力する（元のファイルは変えない）: `a` に合う行に、次の 2 つを順に行う（選んだ行の行番号を表示する、そのあと、選んだ行を表示する）	
+sed -n '/err/w err.log' f	change	`f` の各行を編集する（何も表示しない。元のファイルは変えない）: `err` に合う行を、ファイル `err.log` にも書き込む	
+sed -n '5q;p' f	read	`f` の各行を編集して、表示すると決めた所だけを出力する（元のファイルは変えない）: 5 行目まで読んだら終わる。続けて、すべての行を表示する	
+sed -n '2{p;q}' f	read	`f` の各行を編集して、表示すると決めた所だけを出力する（元のファイルは変えない）: 2 行目に、次の 2 つを順に行う（選んだ行を表示する、そのあと、残りの行を読まずに終わる）	
+tmux select-layout tiled	change	ペインを、縦と横に、同じ大きさで並べる	
+vault server -dev	change	HashiCorp Vault のサーバーを動かす（練習用のサーバーとして動かす）	
+systemd-run --on-calendar=daily ./a.sh	maybe	`daily`（毎日 0 時）になったら、次のコマンドを、systemd のサービスとして裏で実行する		> `./a.sh` を実行する
+dd if=/dev/sda of=/mnt/backup/sda.img bs=4M conv=sync,noerror	change	`/dev/sda` から読んで、`/mnt/backup/sda.img` にそのまま書き込む（足りない分はヌル文字で埋める。読めない所があっても続ける）	
+vault login -method=userpass username=taro	change	HashiCorp Vault にログインする（`userpass` の方法で行う）	
+virsh shutdown web01 --mode acpi	change	仮想マシン `web01` に、終了するように頼む（電源ボタンを押したときと同じ方法（`acpi`）で行う）	
+virsh undefine vm1 --nvram	change	仮想マシン `vm1` の設定と、UEFI の設定のファイル（NVRAM）を消す	
+virsh shutdown vm1 --mode agent	change	仮想マシン `vm1` に、終了するように頼む（中で動いている専用のプログラムに頼む方法（`agent`）で行う）	
+sed -n 's/a/b/pw out.txt' a	change	`a` の各行を編集して、表示すると決めた所だけを出力する（元のファイルは変えない）: `a` に合う部分を `b` に置き換える（1 行の中で最初の 1 つだけ。置き換えた行を表示する。置き換えた行を、ファイル `out.txt` にも書き込む）	
+#!/bin/sh\necho $BASH_VERSION\n[[ a == b ]]	read	変数 `BASH_VERSION` の値を表示する | `a` が `b` と同じ文字かを調べる	pitfall `$BASH_VERSION` は bash の書き方です。1 行目が sh なので、Debian や Ubuntu などでは、値が入っていないので、空になります。1 行目を `#!/bin/bash` に変えると動きます | pitfall `[[ ]]` も bash の書き方です。sh では、コマンドが見つからないというエラーになります
+echo a{1..3}b{x,y}	read	`a1bx` `a1by` `a2bx` … `a3by` と表示する（6 個）	
+ip monitor route	read	ネットワークの設定のうち、経路の変化を、表示し続ける	
+vault kv	maybe	`vault kv` の操作（`get`、`put`、`list` など）を、まだ書いていない	
+echo {01..12}-{a,b}	read	`01-a` `01-b` `02-a` … `12-b` と表示する（24 個）	
+echo {a,b}	read	`a` `b` と表示する	
+echo {1..5}	read	`1` `2` `3` … `5` と表示する（5 個）	
+echo {1..10..3}	read	`1` `4` `7` `10` と表示する	
+echo {c..a}	read	`c` `b` `a` と表示する	
+dotnet new webapi -n Api	change	ひな形 `webapi` から、新しいプロジェクトを作る（名前を `Api` にする）	
+mysqladmin ping	read	MySQL が動いているかを調べる	
+mysqladmin shutdown	change	MySQL を止める	
+virsh undefine vm1 --remove-all-storage --nvram --snapshots-metadata	change	仮想マシン `vm1` の設定、UEFI の設定のファイル（NVRAM）と、つないでいるディスクを、中身ごと消す（保存した状態の記録も消す）	danger 仮想マシンの設定だけでなく、ディスクも中身ごと消します。元に戻せません。先に virsh domblklist で、消えるディスクを確かめてください
+mysqladmin version	read	MySQL の版を表示する	
+bind '"\e[A": history-search-backward'	shell	上の矢印キーを押すと、打った文字で始まるものを、履歴をさかのぼって探す（`history-search-backward`）ようにする	
+bind '"\C-l": clear-screen'	shell	Ctrl+L を押すと、画面を消す（`clear-screen`）ようにする	
+echo {1..100000}	read	`1` `2` `3` … `100000` と表示する（100000 個）	
+echo {a,{b,c}}	read	`a` `b` `c` と表示する	
+printf '%05d\\n' {1..3}	read	書式 `%05d\n` に、`1`、`2`、`3` を当てはめて表示する	
+mkdir -p app/{src,test}/{a,b}	change	ディレクトリ `app/src/a`、`app/src/b`、`app/test/a`、`app/test/b` を、途中のディレクトリも含めて作る	
+ls {1..3}.txt	read	`1.txt`、`2.txt`、`3.txt` の一覧を表示する	
+touch {1..3}.txt	change	`1.txt`、`2.txt`、`3.txt` の日時を今にする（ファイルがなければ、空のファイルを作る）	
+bind '"\C-x\C-r": re-read-init-file'	shell	Ctrl+X、続けて Ctrl+R を押すと、設定のファイル（~/.inputrc）を読み直す（`re-read-init-file`）ようにする	
+systemd-run --on-active=30 --unit=a ls	read	今から `30` 秒たったら、次のコマンドを、systemd のサービスとして裏で実行する（サービスの名前を `a` にする）		> 今いるディレクトリの一覧を表示する
+echo a{,b}	read	`a` `ab` と表示する	
+mysqladmin ping status	read	MySQL が動いているかを調べる。次に、動いている時間や、つながっている数を表示する	
+systemd-run --on-calendar=daily ls	read	`daily`（毎日 0 時）になったら、次のコマンドを、systemd のサービスとして裏で実行する		> 今いるディレクトリの一覧を表示する
+mkdir -p a/{b,c}/{d,e}	change	ディレクトリ `a/b/d`、`a/b/e`、`a/c/d`、`a/c/e` を、途中のディレクトリも含めて作る	
+cp {a,b}.txt dir	change	`a.txt`、`b.txt` を `dir` へコピーする	
+mkdir {1..3}	change	ディレクトリ `1`、`2`、`3` を作る	
+ip link property add dev eth0 altname x	change	ネットワークインターフェース `eth0` に、別名 `x` を付ける	
+sed -n 's/a/b/p' f	read	`f` の各行を編集して、表示すると決めた所だけを出力する（元のファイルは変えない）: `a` に合う部分を `b` に置き換える（1 行の中で最初の 1 つだけ。置き換えた行を表示する）	
+sed -n '1,3{=;p}' f	read	`f` の各行を編集して、表示すると決めた所だけを出力する（元のファイルは変えない）: 1 行目から 3 行目までに、次の 2 つを順に行う（選んだ行の行番号を表示する、そのあと、選んだ行を表示する）	
+sed -n '/p/{p;q}' f	read	`f` の各行を編集して、表示すると決めた所だけを出力する（元のファイルは変えない）: `p` に合う行に、次の 2 つを順に行う（選んだ行を表示する、そのあと、残りの行を読まずに終わる）	
+sed -n ':a;N;$!ba;s/\\n/,/gp' f	read	`f` の各行を編集して、表示すると決めた所だけを出力する（元のファイルは変えない）: ここに `a` という印を付ける。続けて、すべての行に、次の行を改行でつなげる。続けて、最後の行以外なら、印 `a` の所に移る。続けて、`\n` に合う部分を `,` に置き換える（1 行の中ですべて。置き換えた行を表示する）	
+sed -n 'w out' f	change	`f` の各行を編集する（何も表示しない。元のファイルは変えない）: すべての行を、ファイル `out` にも書き込む	
+chmod u+q a.sh	read	`a.sh` の権限を変えようとするが、権限を表す文字に、`q` はないので、エラーになり、何も変わらない	
+rm f{1,2}.txt	change	`f1.txt`、`f2.txt` を消す（元に戻せない）	caution 消したファイルはごみ箱に入らず、元に戻せません
+echo {a,}{b,}	read	`ab` `a` `b` と表示する	
+awk '{do {i++} while(i<3)}' f	read	`f` の各行で、「`i` を 1 増やす」を 1 回して、そのあとも、`i` が 3 より小さい間は繰り返す	
+awk '{print /a>b/}' f	read	`f` の各行で、行が `a>b` に合うか（合えば 1、違えば 0）を表示する	
+awk '{print "system(1)"}' f	read	`f` の各行で、文字 `system(1)` を表示する	
+ip nexthop bucket list	read	経路の次の送り先（nexthop）のグループの、送り分けの枠を表示する（`list`）	
+vault kv get -mount=secret foo	read	HashiCorp Vault の値の入れ物 `secret` の中の `foo` の値を表示する	
+dotnet nuget foo	maybe	`dotnet nuget` の `foo` を実行する（この操作の説明はまだありません）	
+dotnet workload foo	maybe	`dotnet workload` の `foo` を実行する（この操作の説明はまだありません）	
+dotnet tool foo	maybe	`dotnet tool` の `foo` を実行する（この操作の説明はまだありません）	
+dotnet sln foo	read	まとめ（ソリューション）`foo` にする操作（add、remove、list など）が書かれていないので、エラーになり、何も変わらない	
+dotnet build-server shutdown	change	裏で動いている、ビルドのためのサーバーを止める	
+dotnet help build	read	`build` の使い方を表示する	
+ip sr foo	maybe	`ip sr` の `foo` を実行する（この操作の説明はまだありません）	
+ip ioam foo	maybe	`ip ioam` の `foo` を実行する（この操作の説明はまだありません）	
+ip monitor foo	maybe	`ip monitor` の `foo` を実行する（この操作の説明はまだありません）	
+echo \{1..3\}	read	`{1..3}` と表示する	
+echo {a\,b,c}	read	`a,b` `c` と表示する	
+echo {"a,b",c}	read	`a,b` `c` と表示する	
+echo {0..18446744073709551615}	read	`{0..18446744073709551615}` と表示する	
+virsh numatune vm1 --mode strict	change	仮想マシン `vm1` の、どのメモリを使うか（NUMA）の設定を変える（決めた所のメモリだけを使う方法（`strict`）で行う）	
+ssh -G host	read	`host` につなぐときに使われる設定を、すべて表示する（つながない）	
+ssh -Q cipher	read	この ssh で使える暗号化の方式の一覧を表示する（どこにもつながない）	
+awk 'BEGINFILE{print FILENAME}' f	read	`f` を読み、ファイルを読み始めるたびに、ファイルの名前を表示する	
+awk 'ENDFILE{print FNR}' f	read	`f` を読み、ファイルを 1 つ読み終えるたびに、そのファイルの行の数を表示する	
+awk '{close("f")}' f	read	`f` の各行で、`f` とのやり取りを終える（次に使うときは、はじめからになる）	
+awk '{print |& "cat"}' f	maybe	`f` の各行で、行全体を、コマンド `cat` に渡す（結果をあとで読めるように、つないだままにする）	
+awk -v OFS=, '{print $1,$2}' f	read	`f` の各行で、1 列目と 2 列目を表示する（列は空白で分ける。表示するときの列の区切りは `,`）	
+awk '' f	read	プログラムが空なので、`f` を読まずに、何もしないで終わる	
+awk '{print > "/dev/stderr"}' f	read	`f` の各行で、行全体を、エラー出力に出す	
+pacman -Q --noconfirm	read	入っているパッケージの一覧を表示する	
+pacman -Ss --noconfirm x	read	パッケージを `x` で探す	
+zypper search -y x	maybe	`x` に合うパッケージを探す	
+zypper -y search x	maybe	`x` に合うパッケージを探す	
+aptitude search -y x	read	`x` に合うパッケージを探す	
+gpg -s -r bob a	change	`a` に署名する	
+gpg --export -r bob	read	公開鍵を取り出す	
+gpg --gen-key -r bob	change	鍵を作る	
+exportfs -v	read	NFS で共有しているディレクトリの一覧を表示する	
+exportfs -av	change	設定のファイル（/etc/exports）にあるものをすべて共有する	
+virsh freemem	maybe	`virsh` の `freemem` を実行する（この操作の説明はまだありません）	
+virsh wait vm1	maybe	`virsh` の `wait` を実行する（この操作の説明はまだありません）	
+cryptsetup suspend a	maybe	`cryptsetup` の `suspend` を実行する（この操作の説明はまだありません）	
+cryptsetup resume a	maybe	`cryptsetup` の `resume` を実行する（この操作の説明はまだありません）	
+cryptsetup veracryptOpen a b	maybe	`cryptsetup` の `veracryptOpen` を実行する（この操作の説明はまだありません）	
+cryptsetup veracryptDump a	maybe	`cryptsetup` の `veracryptDump` を実行する（この操作の説明はまだありません）	
+dotnet store	change	よく使うライブラリを、いくつものプログラムで共有する置き場所に入れておく	
+dotnet fsi	maybe	F# を 1 行ずつ打って、すぐに動かす	
+dotnet fsi a.fsx	maybe	F# のスクリプト `a.fsx` を動かす	
+nmcli agent	maybe	パスワードなどを聞かれたときに、この端末で答えられるようにする	
+nmcli agent secret	maybe	接続のパスワードなどを NetworkManager から聞かれたときに、この端末で答えられるようにする（止めるまで待ち続ける）	
+nmcli agent polkit	maybe	管理者のパスワードなどを聞かれたときに、この端末で答えられるようにする（止めるまで待ち続ける）	
+nmcli agent all	maybe	接続のパスワードや、管理者のパスワードなどを聞かれたときに、この端末で答えられるようにする（止めるまで待ち続ける）	
+nmcli monitor	read	NetworkManager の状態の変化を、表示し続ける	
+vault logout	maybe	`vault` の `logout` を実行する（この操作の説明はまだありません）	
+vault unwrap x	change	1 回だけ使えるトークン `x` に包まれた値を取り出す	
+vault wrap	maybe	`vault` の `wrap` を実行する（この操作の説明はまだありません）	
+vault lease lookup x	read	HashiCorp Vault が貸し出した値 `x` の、期限などを表示する	
+vault token capabilities secret/foo	read	今のトークンで、HashiCorp Vault の `secret/foo` に対してできることを表示する	
+vault auth tune -default-lease-ttl=1h github/	change	HashiCorp Vault の、ログインのしかた `github/` の設定（期限など）を変える（貸し出す値の、ふだんの期限を `1h` にする）	
+vault policy fmt a.hcl	change	権限の決まり（ポリシー）のファイル `a.hcl` の書き方をそろえて、書き直す	
+vault secrets move a b	change	HashiCorp Vault の、値の入れ物 `a` を `b` に移す	
+vault secrets tune -max-lease-ttl=1h a/	change	HashiCorp Vault の、値の入れ物 `a/` の設定（期限など）を変える（貸し出す値の、いちばん長い期限を `1h` にする）	
+vault operator raft list-peers	read	HashiCorp Vault を組んでいるサーバーの一覧を表示する	
+vault operator rekey	change	HashiCorp Vault を開くための、鍵のかけらを作り直す	
+vault operator rotate	change	HashiCorp Vault が保存するデータの暗号化に使う鍵を、新しいものに替える（前の鍵で保存したものも、そのまま読める）	
+vault operator step-down	change	HashiCorp Vault の主なサーバーを、ほかのサーバーに代わらせる	
+vault operator generate-root	change	HashiCorp Vault の、何でもできるトークン（root）を新しく作る	
+vault operator key-status	read	HashiCorp Vault が今使っている、暗号化の鍵の番号と作った日時を表示する	
+vault operator diagnose	read	HashiCorp Vault のサーバーが起動できない原因を調べる	
+vault operator migrate -config a	change	HashiCorp Vault のデータを、設定のファイルに書いた別の保存先にコピーする（サーバーを止めて行う。設定を `a` から読む）	
+vault operator members	read	HashiCorp Vault を組んでいるサーバーの一覧を、状態と一緒に表示する	
+vault operator usage	read	HashiCorp Vault を使っている相手の数を、期間ごとに表示する	
+vault operator raft join http://a	change	このサーバーを、`http://a` が率いている HashiCorp Vault の集まりに加える	
+vault operator raft snapshot save a	change	HashiCorp Vault の中身を `a` に保存する	
+vault operator raft remove-peer a	change	HashiCorp Vault を組んでいるサーバーから、`a` を外す	
+vault audit disable file	change	HashiCorp Vault の操作を、`file` に記録するのをやめる	
+vault plugin info auth a	read	プラグイン `auth a` の情報を表示する	
+vault plugin reload -plugin a	change	指定したプラグインを、動かし直す（プラグイン `a` を対象にする）	
+vault plugin register -sha256=a auth b	change	プラグイン `auth b` を登録する	
+vault plugin deregister auth b	change	プラグイン `auth b` の登録を消す	
+ip token show	read	IPv6 アドレスの、自動で決まる後ろ半分を表示する	
+python3 {a,b}.py	maybe	Python のプログラム `a.py` を動かす（引数は `b.py`）	
+ssh {host1,host2}	maybe	`host1` につないで、`host2` を実行する（このコマンドの説明はまだありません）	
+ssh {host1,host2} uptime	maybe	`host1` につないで、`host2` を実行する（引数は `uptime`。このコマンドの説明はまだありません）	
+grep -e {a,b} file	read	`b`、`file` から、`a` を含む行を選んで表示する	
+curl -o {a,b}.txt https://x/	change	`b.txt`、`https://x/` の中身を取ってくる。結果は `a.txt` に保存する	
+grep {a,b} file	read	`b`、`file` から、`a` を含む行を選んで表示する	
+echo x > {a,b}	read	`x` と出力する。ただし、出力先の `{a,b}` が 2 つに広がるので、エラーになり、何も実行しない	pitfall `{a,b}` は 2 つに広がりますが、`>` の後ろに書けるファイルは 1 つだけなので、エラーになります。いくつものファイルに書くときは、`| tee {a,b}` を使ってください
+echo x > {1..3}.txt	read	`x` と出力する。ただし、出力先の `{1..3}.txt` が 3 つに広がるので、エラーになり、何も実行しない	pitfall `{1..3}.txt` は 3 つに広がりますが、`>` の後ろに書けるファイルは 1 つだけなので、エラーになります。いくつものファイルに書くときは、`| tee {1..3}.txt` を使ってください
+echo x > a{b}	change	`x` と出力する。出力は `a{b}` に書き込む（元の中身は消える）	
+cat < {a,b}	read	`{a,b}` の中身を、そのまま出力する。ただし、読むファイルの `{a,b}` が 2 つに広がるので、エラーになり、何も実行しない	pitfall `{a,b}` は 2 つに広がりますが、`<` の後ろに書けるファイルは 1 つだけなので、エラーになります。`cat` でつないで渡してください
+sed -n '\%apple%d' f	read	`f` を読むが、何も表示しない（-n を付けると、p で選んだ行だけが出るのに、p がない）	
+sed -n 'e date' f	maybe	`f` の各行を編集して、表示すると決めた所だけを出力する（元のファイルは変えない）: すべての行の前に、コマンド `date` を実行した結果を出力する	
+sed -n '\%apple%p' f	read	`f` の、`apple` に合う行を表示する	
+sed -n 's/a/b/e' f	maybe	`f` の各行を編集して、表示すると決めた所だけを出力する（元のファイルは変えない）: `a` に合う部分を `b` に置き換える（1 行の中で最初の 1 つだけ。置き換えたあとの文字を、コマンドとして実行し、その出力に入れ替える）	
+http -f GET a.com q==1	read	`a.com` の中身を取ってきて、見やすく表示する	
+http -f GET a.com X-A:1	read	`a.com` の中身を取ってきて、見やすく表示する	
+restic cache	read	手元に残している控えの一覧を表示する	
+restic cache --cleanup	change	手元に残している控えのうち、長く使っていないものを消す	
+tmux resize-pane -R 5	change	ペインの大きさを `5` だけ変える（境目を右に動かす）	
+tmux load-buffer a	change	ファイル `a` の中身を、tmux の置き場所（バッファ）に入れる	
+tmux set-buffer a	change	文字 `a` を、tmux の置き場所（バッファ）に入れる	
+tmux paste-buffer	maybe	tmux でコピーした文字を、ペインに貼り付ける	
+tmux select-pane -t 1	read	使うペインを `1` に切り替える	
+tmux select-window -t 1	read	使うウィンドウを `1` に切り替える	
+systemd-run --scope ls	read	次のコマンドを、systemd に使う量などを管理させながら、今の端末で実行する		> 今いるディレクトリの一覧を表示する
+find . \( -name a -o -name b \) -a -type f -print	read	`.` の中から、名前が `a` か `b` に合うファイルを探して、名前を表示する	
+mysqladmin -u root ping	read	MySQL が動いているかを調べる	
+virsh start vm1 --nvram a	change	仮想マシン `vm1` を起動する（UEFI の設定のファイル（NVRAM）も消す）	
+git checkout -b {a,b}	change	ブランチ `a` を作って、切り替える（`b` から作る）	
+cp {a,b} dir	change	`a`、`b` を `dir` へコピーする	
+mv {a,b}	change	`a` を `b` へ移動する（移動先が今ないなら、その名前に変える）	
+tar czf {a,b}.tgz d	change	`b.tgz`、`d` を `a.tgz` にまとめる（gzip で圧縮する）	
+kill -{9,15} 1	change	プロセス `1` と、グループ `15` のすべてのプロセスに、KILL シグナル（強制的に終わらせる。相手は後始末ができない）を送る	caution 書きかけのデータを保存するなどの後始末をせずに終わるので、データが壊れることがあります。先に、番号なしの kill（TERM）を試してください
+docker run {a,b}	change	イメージ `a` から新しいコンテナを作って、動かす。中で実行するのは次のコマンド		> コンテナに `b` を渡す（コンテナの中のコマンドか、イメージが決めているプログラムの引数）
+scp a {h1,h2}:/tmp	change	`a`、`h1:/tmp` を `h2:/tmp` へ、ネットワーク越しにコピーする	
+python3 {1..100}.py	maybe	Python のプログラム `1.py` を動かす（引数は `2.py`、`3.py`、`4.py` … `100.py` の 99 個）	
+ln -s {1..9} dir	change	`1`、`2`、`3` … `9` の 9 個を指すシンボリックリンクを `dir` に作る	
+ln -s a{,.bak}	change	`a` を指すシンボリックリンクを `a.bak` に作る	
+cp $f{,.bak}	change	`$f` を `$f.bak` へコピーする	
+cp {1..9}.txt dir	change	`1.txt`、`2.txt`、`3.txt` … `9.txt` の 9 個を `dir` へコピーする	
+cp {1..9}.txt	change	`1.txt`、`2.txt`、`3.txt` … `8.txt` の 8 個を `9.txt` へコピーする	
+rm {a,b}	change	`a`、`b` を消す（元に戻せない）	caution 消したファイルはごみ箱に入らず、元に戻せません
+rm {1..100}.log	change	`1.log`、`2.log`、`3.log` … `100.log` の 100 個を消す（元に戻せない）	caution 消したファイルはごみ箱に入らず、元に戻せません
+echo {1..100}	read	`1` `2` `3` … `100` と表示する（100 個）	
+echo {1..100} x	read	`1` `2` `3` … `100` `x` と表示する	
+echo x {a,}	read	`x` `a` と表示する	
+echo {0..9223372036854775807}	read	`0` `1` `2` … `9223372036854775807` と表示する（約 922 京個）	
+echo $HOME/{a,b}	read	`$HOME/a` `$HOME/b` と表示する（$ の部分は、値に置き換わる）	
+sudo rm {a,b}	change	管理者（root）として、`a`、`b` を消す（元に戻せない）	caution 消したファイルはごみ箱に入らず、元に戻せません
+{echo,hi} there	read	`hi` `there` と表示する	
+printf '%s\n' {1..3}	read	書式 `%s\n` に、`1`、`2`、`3` を当てはめて表示する	
+foo {a,b} c	maybe	`foo` を実行する（引数は `a`、`b`、`c`。このコマンドの説明はまだありません）	
+tar --exclude={a,b} -cf x.tar d	change	`d` を `x.tar` にまとめる（圧縮はしない。`a`、`b` に合うものを除く）	
+tar --exclude={1..30} -cf x.tar d	change	`d` を `x.tar` にまとめる（圧縮はしない。`{1..30}` に合うものを除く）	
+ls *.{js,ts}	read	`*.js` に合うファイル、`*.ts` に合うファイルの一覧を表示する	
+find {a,b} -name x	read	`a`、`b` の中から、名前が `x` に合うものを探して、名前を表示する	
+sed -n {1,2}p f	read	`2p`、`f` の、1 行目を表示する	
+mv {a,b} c d	change	`a`、`b`、`c` を `d` へ移動する	
+diff {a,b}/x	read	`a/x` と `b/x` を比べて、違う行を表示する	
+echo x > {a,}	change	`x` と出力する。出力は `a` に書き込む（元の中身は消える）	
+ls 2> {e,f}	read	今いるディレクトリの一覧を表示する。ただし、出力先の `{e,f}` が 2 つに広がるので、エラーになり、何も実行しない	pitfall `{e,f}` は 2 つに広がりますが、`>` の後ろに書けるファイルは 1 つだけなので、エラーになります。いくつものファイルに書くときは、`| tee {e,f}` を使ってください
+ln a b c	change	`a`、`b` を指すハードリンク（同じ中身を指す別の名前）を `c` の中に作る	
+sudo sh -c 'echo x > {a,b}'	read	管理者（root）として、新しいシェルで、`x` と出力する。ただし、出力先の `{a,b}` が 2 つに広がるので、エラーになり、何も実行しない	pitfall `{a,b}` は 2 つに広がりますが、`>` の後ろに書けるファイルは 1 つだけなので、エラーになります。いくつものファイルに書くときは、`| tee {a,b}` を使ってください | pitfall `{1..3}` や `{a,b}` の形は bash の書き方です。`sh -c` で動かすので、Debian や Ubuntu などでは、広がらずに、書いた文字のまま渡されます。`bash -c` に変えると動きます
+mysqladmin create db1	change	MySQL で、データベース `db1` を作る	
+mysqladmin drop db1	change	MySQL で、データベース `db1` を、中のデータごと消す	danger データベースのデータは元に戻せません。先にバックアップがあるか確かめてください
+mysqladmin -f drop db1	change	MySQL で、データベース `db1` を、中のデータごと消す	danger データベースのデータは元に戻せません。先にバックアップがあるか確かめてください
+find . \( -name a -o -name b \) -a \( -type f -o -type l \)	read	`.` の中から、名前が `a` か `b` に合い、「すべてのファイル」か「すべてのシンボリックリンク」のどちらかのものを探して、名前を表示する	
+find . \( -type f -name a \) -o \( -type d -name b \) -print	read	`.` の中から、名前が `b` に合うディレクトリを探して、名前を表示する（名前が `a` に合うファイルには、何もしない）	pitfall `-print` は、`-o` の後ろの条件に合うものだけにします。前の条件に合うものにもするなら、条件全体を `\( … \)` で囲んでください
+find . \( -type f -a -name a \) -o \( -type l \)	read	`.` の中から、「名前が `a` に合うファイル」か「すべてのシンボリックリンク」のどちらかのものを探して、名前を表示する	
+find . -type f \( -name '*.js' -o -name '*.ts' \) ! -path './node_modules/*' -print	read	`.` の中から、名前が `*.js` か `*.ts` に合い、「探す場所から始まるパス全体が `./node_modules/*` に合うもの」ではないファイルを探して、名前を表示する	
+find . \( \( -name a -o -name b \) -type f \) -o -type l	read	`.` の中から、「名前が `a` か `b` に合うファイル」か「すべてのシンボリックリンク」のどちらかのものを探して、名前を表示する	
+find . ! \( -type f -name a \) -print	read	`.` の中から、「名前が `a` に合うファイル」ではないものを探して、名前を表示する	
+find . \( -type f -name a -print \) -o \( -type l -delete \)	change	`.` の中を調べる。名前が `a` に合うファイルは、名前を表示する。すべてのシンボリックリンクは、消す（元に戻せない）	danger 見つけたものを消します。元に戻せません。先に `-delete` を外して、対象を確かめてください
+bind -x '"\C-x\C-r": ls'	shell	Ctrl+X、続けて Ctrl+R を押すと、コマンド `ls` を実行するようにする	
+bind '"\C-xr": x'	shell	Ctrl+X、続けて r を押すと、動き `x` をするようにする	
+bind '"\M-x\C-a": x'	shell	Alt+X、続けて Ctrl+A を押すと、動き `x` をするようにする	
+bind '\C-x: abort'	shell	キーの動き `\C-x: abort` を決める	
+bind '"\eOA": x'	shell	上の矢印キーを押すと、動き `x` をするようにする	
+systemd-run --on-calendar='*-*-* 03:00:00' ls	read	`*-*-* 03:00:00` になったら、次のコマンドを、systemd のサービスとして裏で実行する		> 今いるディレクトリの一覧を表示する
+systemd-run --on-calendar=hourly ls	read	`hourly`（毎時 0 分）になったら、次のコマンドを、systemd のサービスとして裏で実行する		> 今いるディレクトリの一覧を表示する
+systemd-run --on-unit-active=10m --unit=a ls	read	前に動かしてから `10m`（10 分）たったら、次のコマンドを、systemd のサービスとして裏で実行する（サービスの名前を `a` にする）		> 今いるディレクトリの一覧を表示する
+systemd-run --user --scope -p MemoryMax=1G ls	read	次のコマンドを、systemd に使う量などを管理させながら、今の端末で実行する（使えるメモリを 1G までにする。超えると、強制的に終わらせる。自分のユーザーの systemd で動かす）		> 今いるディレクトリの一覧を表示する
+dd of=b < a	change	`a` から読んで、`b` にそのまま書き込む	
+dd bs=1M < a | cat	read	`a` から読んで、そのまま出力する | 前のコマンドの出力を、そのまま出力する	
+dd if=/dev/zero bs=1M count=1 > b	change	`/dev/zero` から読んで、そのまま出力する（`1M` ずつ、`1` 回分）。出力は `b` に書き込む（元の中身は消える）	
+dd if=a | gzip > b	change	`a` から読んで、そのまま出力する | 前のコマンドの出力を gzip で圧縮して、標準出力に出す。出力は `b` に書き込む（元の中身は消える）	
+sh -c 'arr=(1 2); echo ${arr[0]}'	read	新しいシェルで、次のコマンドを実行する	pitfall 配列は bash の書き方です。`sh -c` で動かすので、Debian や Ubuntu などでは、書き方の誤りになって止まります。`bash -c` に変えると動きます | pitfall `${ }` の中の配列の要素も bash の書き方です。sh では、エラーになって止まります	> 配列 `arr` を `(1 2)` にする | > `${arr[0]}` と表示する（$ の部分は、値に置き換わる）
+sh -c "[[ -n a ]] && echo b"	read	新しいシェルで、次のコマンドを実行する	pitfall `[[ ]]` は bash の書き方です。`sh -c` で動かすので、Debian や Ubuntu などでは、コマンドが見つからないというエラーになります。`bash -c` に変えると動きます	> `a` が空の文字ではないかを調べる | > `b` と表示する
+bash -c 'sh -c "echo $RANDOM"'	read	新しいシェルで、新しいシェルで、0 から 32767 までのランダムな数（`$RANDOM`）を表示する（`$RANDOM` は、先に今のシェルで置き換えてから渡す）	pitfall `$RANDOM` は bash の書き方です。`sh -c` で動かすので、Debian や Ubuntu などでは、値が入っていないので、空になります。`bash -c` に変えると動きます
+sudo sh -c 'echo {1..3}'	read	管理者（root）として、新しいシェルで、`1` `2` `3` と表示する	pitfall `{1..3}` や `{a,b}` の形は bash の書き方です。`sh -c` で動かすので、Debian や Ubuntu などでは、広がらずに、書いた文字のまま渡されます。`bash -c` に変えると動きます
+env sh -c 'source a'	maybe	今の環境変数のまま、新しいシェルで、`a` に書いたコマンドを、別のシェルを始めずに、今のシェルで実行する（中で決めた変数や設定が残る）	pitfall `source` は bash の書き方です。`sh -c` で動かすので、Debian や Ubuntu などでは、コマンドが見つからないというエラーになります（代わりに `.` と書けます）。`bash -c` に変えると動きます
+sh <<'EOF'\necho $RANDOM\nEOF	read	新しいシェルで、0 から 32767 までのランダムな数（`$RANDOM`）を表示する	pitfall `$RANDOM` は bash の書き方です。`sh` で動かすので、Debian や Ubuntu などでは、値が入っていないので、空になります。`bash` に変えると動きます
+chmod u+rg a.sh	read	`a.sh` の権限を変えようとするが、`u+rg` のように、`u`、`g`、`o` の権限を写す文字を、ほかの文字と一緒には書けないので、エラーになり、何も変わらない	
+chmod 888 a.sh	read	`a.sh` の権限を変えようとするが、権限の数に使えるのは 0 から 7 までなので、エラーになり、何も変わらない	
+chmod 0999 a.sh	read	`a.sh` の権限を変えようとするが、権限の数に使えるのは 0 から 7 までなので、エラーになり、何も変わらない	
+chmod q a.sh	read	`a.sh` の権限を変えようとするが、権限の指定 `q` に、`+`、`-`、`=` のどれもないので、エラーになり、何も変わらない	
+chmod z+x a.sh	read	`a.sh` の権限を変えようとするが、だれの権限かを表す文字に、`z` はないので、エラーになり、何も変わらない	
+chmod +x a.sh	change	`a.sh` を、所有者も、グループも、そのほかの人も、実行できるようにする	
+chmod $m a.sh	change	`a.sh` の権限を `$m` に変える	
+chmod u+rw,g+q a.sh	read	`a.sh` の権限を変えようとするが、権限を表す文字に、`q` はないので、エラーになり、何も変わらない	
+chmod a.sh	change	ファイルの権限を `a.sh` に変える	
+chmod -x a.sh	change	`a.sh` の権限を `-x` に変える（全員（umask で外す権限を除く）から実行の権限を外す）	
+chmod -R u+q a	read	`a` の権限を変えようとするが、権限を表す文字に、`q` はないので、エラーになり、何も変わらない	
+find . -exec chmod u+q {} +	read	`.` の中から、すべてのものを探して、見つけたもの（`{}` の所に入る）をまとめて渡して、次のコマンドを実行する		> 見つけたものの権限を変えようとするが、権限を表す文字に、`q` はないので、エラーになり、何も変わらない
+mkdir -m u+q a	change	ディレクトリ `a` を作る（作るディレクトリの権限を `u+q` にする）	
+umask u+q	shell	これから作るファイルとディレクトリの権限を `u+q` のとおりに変えるように、umask を決め直す	
+install -m u+q a b	change	`a` を `b` にコピーする（権限を `u+q` にする）	
+chmod 77777 a	read	`a` の権限を変えようとするが、権限の数が大きすぎるので、エラーになり、何も変わらない	
+chmod u=rwx,go=rx a	change	`a` の権限を `u=rwx,go=rx` に変える（所有者の権限を読みと書きと実行だけにする。グループとそのほかの人の権限を読みと実行だけにする）	
+chmod u a	read	`a` の権限を変えようとするが、権限の指定 `u` に、`+`、`-`、`=` のどれもないので、エラーになり、何も変わらない	
+chmod ur+x a	read	`a` の権限を変えようとするが、権限 `r` が、`+` の前に書いてあるので、エラーになり、何も変わらない	
+virsh numatune vm1	read	仮想マシン `vm1` の、どのメモリを使うか（NUMA）の設定を表示する	
+virsh numatune vm1 --mode strict --nodeset 0-1	change	仮想マシン `vm1` の、どのメモリを使うか（NUMA）の設定を変える（決めた所のメモリだけを使う方法（`strict`）で行う。メモリを使う所（NUMA ノード）を `0-1` にする）	
+ssh -G -p 22 host	read	`host` につなぐときに使われる設定を、すべて表示する（つながない。ポート `22`）	
+ssh -Q help	read	この ssh で使える-Q に書ける名前の一覧を表示する（どこにもつながない）	
+ssh -O exit h	change	`h` への、使い回している接続を終わらせる	
+ssh -W a:1 h	maybe	`h` につないで、標準入力と標準出力を、つないだ先から `a:1` へつなぐ	
+virsh define --validate a.xml	change	`a.xml` から仮想マシンを登録する	
+ssh -V	read	`ssh` の版を表示する	
+dotnet build foo	change	`foo` の .NET のプログラムを作る（ビルドする）	
+dotnet publish App -c Release	change	`App` の .NET のプログラムを、配れる形にまとめる（`Release` の設定で作る）	
+dotnet nuget add source http://a -n b	change	パッケージを取ってくる先に `http://a` を加える	
+dotnet nuget list source	read	パッケージを取ってくる先の一覧を表示する	
+dotnet nuget add foo	maybe	`dotnet nuget add` の `foo` を実行する（この操作の説明はまだありません）	
+dotnet nuget locals all --clear	change	手元に残したパッケージの置き場所（`all`）の中身を消す	
+dotnet nuget why p	read	パッケージ `p` がなぜ使われているのかを表示する	
+dotnet nuget push a.nupkg	change	パッケージ `a.nupkg` を公開する	
+dotnet tool run x	maybe	このディレクトリ用に入れた .NET の道具 `x` を動かす	
+dotnet tool search x	read	入れられる .NET の道具を `x` で探す	
+dotnet tool restore	change	決めてある .NET の道具を入れる	
+dotnet workload clean	change	使われなくなった追加の部品を消す	
+dotnet workload config --update-mode manifests	change	追加の部品の、新しくするときの決まりを表示する。または、変える	
+dotnet workload history	read	追加の部品を入れたり消したりした記録を表示する	
+dotnet sln a.sln add b	change	まとめ（ソリューション）に、プロジェクト `b` を加える	
+dotnet sln a.sln migrate	change	まとめ（ソリューション）のファイルを、新しい形（.slnx）に作り直す	
+dotnet sln list	read	まとめ（ソリューション）に入っているプロジェクトの一覧を表示する	
+dotnet user-secrets foo	maybe	`dotnet user-secrets` の `foo` を実行する（この操作の説明はまだありません）	
+dotnet dev-certs https --trust	change	開発で使う HTTPS の証明書を作って、このマシンで信頼する	
+dotnet help	read	使い方を表示する	
+ip monitor address route	read	ネットワークの設定のうち、IP アドレス、経路の変化を、表示し続ける	
+ip monitor	read	ネットワークの設定の変化を表示し続ける	
+ip monitor all	read	ネットワークの設定の変化を、表示し続ける	
+ip sr tunsrc set ::1	change	経路を細かく決めて送る仕組み（SRv6）の、包んで送るときの送り元のアドレスを決める（`::1`）	
+ip sr hmac show	read	経路を細かく決めて送る仕組み（SRv6）の、確かめるための鍵を表示する	
+vault operator rotate-keys	maybe	`vault operator` の `rotate-keys` を実行する（この操作の説明はまだありません）	
+vault operator raft foo	maybe	`vault operator raft` の `foo` を実行する（この操作の説明はまだありません）	
+vault kv get -mount=secret -version=3 -field=a foo	read	HashiCorp Vault の値の入れ物 `secret` の中の `foo` の値を表示する（版 `3` の値を対象にする。`a` の値だけを表示する）	
+vault kv put -mount=secret foo a=b	change	HashiCorp Vault の値の入れ物 `secret` の中の `foo` に値を書き込む	
+vault write -f auth/x/y	change	HashiCorp Vault の `auth/x/y` に値を書き込む	
+vault write -wrap-ttl=60s auth/a x=1	change	HashiCorp Vault の `auth/a` に値を書き込む（結果を、`60s` の間に 1 回だけ取り出せるトークンに包んで表示する）	
+vault login -method=github	change	HashiCorp Vault にログインする（`github` の方法で行う）	
+vault kv get -output-curl-string secret/a	read	HashiCorp Vault の `secret/a` の値を表示する	
+vault token create -policy=a -ttl=1h	change	HashiCorp Vault のトークン（ログインしている印）を新しく作る（権限の決まり（ポリシー）`a` を付ける。使える時間を `1h` にする）	
+vault token create -orphan	change	HashiCorp Vault のトークン（ログインしている印）を新しく作る（元のトークンが使えなくなっても、使えるままにする）	
+vault operator init -key-shares=1 -key-threshold=1	change	HashiCorp Vault を、初めて使う準備をする（鍵と、最初のトークンが表示される。鍵を `1` 個のかけらに分ける。かけらが `1` 個そろったら、開けるようにする）	
+vault read -format=json a	read	HashiCorp Vault の `a` の値を表示する	
+vault plugin runtime list	read	プラグインを動かす仕組みの一覧を表示する	
+vault patch a b=1	change	HashiCorp Vault の `a` の値のうち、書いたものだけを変える	
+ssh -O forward -L 1:a:2 h	change	`h` への、使い回している接続で、ポートの転送を加える	
+ssh -O stop h	change	`h` への、使い回している接続を、新しくは使い回せないようにする	
+ssh -O check h	read	`h` への、使い回している接続が動いているかを調べる	
+ssh -J b -W a:1 h	maybe	`b` を経由して、`h` につないで、標準入力と標準出力を、つないだ先から `a:1` へつなぐ	
+ssh -Q	read	この ssh で使える方式（〈種類〉）の一覧を表示する（どこにもつながない）	
+ssh -Q foo	read	この ssh で使える方式（`foo`）の一覧を表示する（どこにもつながない）	
+ssh -G -p 2 h ls	read	`h` につなぐときに使われる設定を、すべて表示する（つながない。ポート `2`）		> 今いるディレクトリの一覧を表示する
+cryptsetup token	maybe	暗号化したディスクの、鍵の取り出し方の情報（トークン）を扱う（後ろに add や remove などの操作が要る）	
+cryptsetup fvault2Open a b	change	FileVault2 で暗号化したディスク `a` を、`b` という名前で開く	
+cryptsetup luksFormat --type luks2 --pbkdf argon2id a	change	`a` を暗号化して使えるように準備する（中のデータは消える。「LUKS の新しい版（`luks2`）」として扱う）	danger 入っているデータが消えて、元に戻せません。機器の名前が合っているか確かめてください
+cryptsetup open --token-only a b	change	暗号化した `a` を、パスワードなどで開いて、/dev/mapper の `b` として使えるようにする	
+aptitude show x	read	パッケージ `x` の情報を表示する	
+pacman -S --noconfirm vim	change	パッケージ `vim` を入れる（確認せずに進める）	
+vault operator raft snapshot foo	change	HashiCorp Vault（パスワードなどの保管庫）の値を、読んだり、書いたり、消したりする（対象は `operator`、`raft`、`snapshot`、`foo`）	
+vault operator raft	maybe	`vault operator raft` の操作（`snapshot`、`autopilot`、`list-peers` など）を、まだ書いていない	
+vault operator	maybe	`vault operator` の操作（`raft`、`unseal`、`init` など）を、まだ書いていない	
+vault kv metadata foo x	maybe	`vault kv metadata` の `foo` を実行する（この操作の説明はまだありません）	
+vault kv metadata get -mount=a b	read	HashiCorp Vault の `b` の、版ごとの作った日時などを表示する	
+kubectl config set-context foo	change	接続先 `foo` の設定を変える	
+gpg -se -r bob a	change	`a` に署名する（相手の公開鍵で暗号化する。`bob` の鍵を使う）	
+gpg -r bob a	maybe	`a` の中身を見て、暗号なら元に戻し、署名なら正しいかを確かめる（`bob` の鍵を使う）	
+gpg -d -r bob a	read	`a` の暗号を元に戻して、出力する	
+dotnet nuget why a b	read	`a` で、パッケージ `b` がなぜ使われているのかを表示する	
+dotnet nuget trust list	read	信頼する署名者の一覧を表示する	
+zypper search x	read	`x` に合うパッケージを探す	
+zypper install -y x	change	パッケージ `x` を入れる（確認せずに進める）	
+dnf history foo	maybe	`dnf history` の `foo` を実行する（この操作の説明はまだありません）	
+aws s3 foo	maybe	`aws` の `foo` を実行する（このサブコマンドの説明はまだありません）	
+etcdctl role grant-permission a	change	etcd の役割 `a` に、権限を付ける	
+etcdctl user role foo	maybe	`etcdctl user` の `role` を実行する（この操作の説明はまだありません）	
+openssl foo	maybe	`openssl` の `foo` を実行する（このサブコマンドの説明はまだありません）	
+zfs foo	maybe	`zfs` の `foo` を実行する（このサブコマンドの説明はまだありません）	
+sed 'e date' f	maybe	`f` の各行を編集して出力する（元のファイルは変えない）: すべての行の前に、コマンド `date` を実行した結果を出力する	
+sed '1e date' f	maybe	`f` の各行を編集して出力する（元のファイルは変えない）: 1 行目の前に、コマンド `date` を実行した結果を出力する	
+sed 's/^/echo /e' f	maybe	`f` の各行を編集して出力する（元のファイルは変えない）: `^` に合う部分を `echo ` に置き換える（1 行の中で最初の 1 つだけ。置き換えたあとの文字を、コマンドとして実行し、その出力に入れ替える）	
+sed 'e' f	maybe	`f` の各行を編集して出力する（元のファイルは変えない）: すべての行を、コマンドとして実行した結果に置き換える	
+sed -n '\,a,{d;p}' f	read	`f` の各行を編集して、表示すると決めた所だけを出力する（元のファイルは変えない）: `a` に合う行に、次の 2 つを順に行う（選んだ行を消す、そのあと、選んだ行を表示する）	
+sed -n '10q' f	read	`f` を読むが、何も表示しない（-n を付けると、p で選んだ行だけが出るのに、p がない）	
+sed -n '/a/p;10q' f	read	`f` の各行を編集して、表示すると決めた所だけを出力する（元のファイルは変えない）: `a` に合う行を表示する。続けて、10 行目まで読んだら終わる	
+sed -n 's/a/b/gp' f	read	`f` の各行を編集して、表示すると決めた所だけを出力する（元のファイルは変えない）: `a` に合う部分を `b` に置き換える（1 行の中ですべて。置き換えた行を表示する）	
+sed -n 's/a/b/w out' f	change	`f` の各行を編集する（何も表示しない。元のファイルは変えない）: `a` に合う部分を `b` に置き換える（1 行の中で最初の 1 つだけ。置き換えた行を、ファイル `out` にも書き込む）	
+sed -n 's/p/e/;y/ap/pa/' f	read	`f` を読むが、何も表示しない（-n を付けると、p で選んだ行だけが出るのに、p がない）	
+sed -n ':p;N;bp' f	read	`f` を読むが、何も表示しない（-n を付けると、p で選んだ行だけが出るのに、p がない）	
+sed -n '/p/!d' f	read	`f` を読むが、何も表示しない（-n を付けると、p で選んだ行だけが出るのに、p がない）	
+sed -n '1~2d' f	read	`f` を読むが、何も表示しない（-n を付けると、p で選んだ行だけが出るのに、p がない）	
+sed -n '/a/,/b/{h;d}' f	read	`f` を読むが、何も表示しない（-n を付けると、p で選んだ行だけが出るのに、p がない）	
+sed -n '/a/,+3p' f	read	`f` の、`a` に合う行と、そのあとの 3 行を表示する	
+sed -n 'w /dev/stdout' f	change	`f` の各行を編集して、表示すると決めた所だけを出力する（元のファイルは変えない）: すべての行を、ファイル `/dev/stdout` にも書き込む	
+sed -n 'n;e' f	maybe	`f` の各行を編集して、表示すると決めた所だけを出力する（元のファイルは変えない）: すべての行を読んだら、次の行に進む。続けて、その行を、コマンドとして実行した結果に置き換える	
+sed -n '#p' f	read	`f` の各行を編集して出力する（元のファイルは変えない）	
+sed -n '/[/]p/d' f	read	`f` の各行を編集して出力する（元のファイルは変えない）	
+sed -n "$x" f	maybe	`f` の各行を編集して出力する（元のファイルは変えない）	
+awk '{print "x" > "/dev/stdout"}' f	read	`f` の各行で、文字 `x` を表示する	
+awk '{print $1 >> "/dev/null"}' f	read	`f` の各行で、1 列目を、`/dev/null` に捨てる（列は空白で分ける）	
+awk '{print $1 > "out"}' f	change	`f` の各行で、1 列目を、ファイル `out` に書き込む（列は空白で分ける）	
+awk '{print > $1".txt"}' f	change	`f` の各行で、行全体を、1 列目、文字 `.txt` をつなげたものを名前にしたファイルに書き込む（列は空白で分ける）	
+awk '{return /a>b/}' f	read	`f` の各行で、`return /a>b/` を行う	
+awk '{x = $1 / 2; print x > "o"}' f	change	`f` の各行で、`x` を `$1 / 2` の計算の結果にする。次に、`x` を、ファイル `o` に書き込む	
+awk '{print $1/2 > "o/a"}' f	change	`f` の各行で、`$1/2` の計算の結果を、ファイル `o/a` に書き込む	
+awk '{print $1/2, $2/3}' f	read	`f` の各行で、`$1/2` の計算の結果と `$2/3` の計算の結果を表示する	
+awk 'ENDFILE{print FNR}' f g	read	`f`、`g` を読み、ファイルを 1 つ読み終えるたびに、そのファイルの行の数を表示する	
+awk 'BEGIN{x=1} BEGINFILE{print FILENAME} {print} ENDFILE{print FNR}' f g	read	`f`、`g` を読む前に、`x` を 1 にする。ファイルを読み始めるたびに、ファイルの名前を表示する。各行で、行全体を表示する。ファイルを 1 つ読み終えるたびに、そのファイルの行の数を表示する	
+awk '{print > "f"; close("f")}' f	change	`f` の各行で、行全体を、ファイル `f` に書き込む。次に、`f` とのやり取りを終える（次に使うときは、はじめからになる）	
+awk '{print | "sort"} END{close("sort")}' f	maybe	`f` の各行で、行全体を、コマンド `sort` に渡す。すべて読み終えたら、`sort` とのやり取りを終える（次に使うときは、はじめからになる）	
+awk '{fflush()} 1' f	read	`f` の各行で、ためてある出力を、すぐに書き出す。すべての行で、行全体を表示する	
+awk 'BEGIN{"date" | getline d; print d}'	maybe	コマンド `date` の出力を 1 行読んで、`d` に入れる。次に、`d` を表示する	
+awk 'BEGIN{while ((getline line < "f") > 0) print line}'	read	ファイル `f` を 1 行ずつ `line` に読んで、終わりまで「`line` を表示する」を繰り返す	
+awk 'BEGIN{while (("ls" | getline x) > 0) n++; print n}'	maybe	コマンド `ls` の出力を 1 行ずつ `x` に読んで、終わりまで「`n` を 1 増やす」を繰り返す。次に、`n` を表示する	
+awk '{getline; print}' f	read	`f` の各行で、次の行を読んで、今の行と入れ替える。次に、行全体を表示する	
+awk '{getline x; print x}' f	read	`f` の各行で、次の行を読んで、`x` に入れる。次に、`x` を表示する	
+awk -v FS=: -v OFS='\t' '{print $1,$2}' f	read	`f` の各行で、1 列目と 2 列目を表示する（列は `:` で分ける。表示するときの列の区切りは `\t`）	
+awk -v n=3 'NR==n' f	read	`f` の、n 行目を表示する	
+awk 'BEGIN{OFS=","} {print $1,$2}' f	read	`f` を読む前に、表示するときの列の区切りを `,` にする。各行で、1 列目と 2 列目を表示する（列は空白で分ける）	
+awk ' ' f	read	プログラムが空なので、`f` を読まずに、何もしないで終わる	
+awk 'BEGIN{i=0; do { print i; i++ } while (i<3)}'	read	`i` を 0 にする。次に、「`i` を表示する。次に、`i` を 1 増やす」を 1 回して、そのあとも、`i` が 3 より小さい間は繰り返す	
+awk '{i=1; do {print $i; i++} while (i<=NF)}' f	read	`f` の各行で、`i` を 1 にする。次に、「`i` 番目の列を表示する。次に、`i` を 1 増やす」を 1 回して、そのあとも、`i` が列の数以下の間は繰り返す（列は空白で分ける）	
+awk '{do i++; while (i<3)}' f	read	`f` の各行で、「`i` を 1 増やす」を 1 回して、そのあとも、`i` が 3 より小さい間は繰り返す	
+awk '{delete a[$1]}' f	read	`f` の各行で、`a` から `$1` の分を消す	
+awk '{exit 1}' f	read	`f` の各行で、終了コードを `1` にして終わる	
+awk '{next}' f	read	`f` の各行で、次の行に進む	
+awk '{nextfile}' f	read	`f` の各行で、残りの行を読まずに、次のファイルに進む	
+awk '$1 ~ /a|b/ {print $2}' f	read	`f` の、1 列目が `a|b` に合う行で、2 列目を表示する（列は空白で分ける）	
+awk '{print ($1 ~ /a>b/)}' f	read	`f` の各行で、1 列目が `a>b` に合うか（成り立てば 1、違えば 0）を表示する（列は空白で分ける）	
+awk '{ print toupper(substr($0,1,1)) }' f	read	`f` の各行で、行全体の 1 文字目から 1 文字を大文字にしたものを表示する	
+awk '{print strftime("%F")}' f	read	`f` の各行で、今の日時を `%F` の形にしたものを表示する	
+awk '{print match($0,/a/)}' f	read	`f` の各行で、行全体の中で、`a` に合う所が始まる位置（なければ 0）を表示する	
+awk '{print -$1}' f	read	`f` の各行で、1 列目の、プラスとマイナスを逆にした数を表示する（列は空白で分ける）	
+awk '{print !x}' f	read	`f` の各行で、`x` が空か 0 か（そうなら 1、違えば 0）を表示する	
+awk -v FS=, '{print $2}' f	read	`f` の各行で、2 列目を表示する（列は `,` で分ける）	
+awk '{print toupper(tolower($1)) (NR)}' f	read	`f` の各行で、`print toupper(tolower($1)) (NR)` を行う	
+awk '{print length(substr($1,2))}' f	read	`f` の各行で、1 列目の 2 文字目からあとの文字の数を表示する（列は空白で分ける）	
+awk '{print f(g($1), 2)}' f	read	`f` の各行で、関数 `f` に関数 `g` に 1 列目を渡した結果と、2 を渡した結果を表示する（列は空白で分ける）	
+awk '{print ")" > "x"}' f	change	`f` の各行で、文字 `)` を、ファイル `x` に書き込む	
+awk '/"/{print $1}' f	read	`f` の、`"` に合う行で、1 列目を表示する（列は空白で分ける）	
+awk '{ if (/"/) print }' f	read	`f` の各行で、`"` に合うときは、行全体を表示する	
+awk '{print sprintf("%05d", $1)}' f	read	`f` の各行で、1 列目を `%05d` の形にした文字を表示する（列は空白で分ける）	
+awk '{x=int($1/2); print x}' f	read	`f` の各行で、`x` を `$1/2` の計算の結果の、小数点より下を切り捨てた数にする。次に、`x` を表示する	
+virsh attach-interface vm1 bridge br0	change	仮想マシン `vm1` に、ネットワークの部品を加える（種類は `bridge`、つなぐ先は `br0`）	
+virsh pool-start p	change	ディスクを置く場所 `p` を使えるようにする	
+virsh snapshot-create-as vm1 s1	change	仮想マシン `vm1` の今の状態を、`s1` という名前で保存する	
+virsh migrate vm1 qemu+ssh://h/system	change	仮想マシン `vm1` を、別のマシン `qemu+ssh://h/system` に移す	
+virsh setvcpus vm1 4	change	仮想マシン `vm1` の CPU の数を `4` にする	
+virsh setmem vm1 4G	change	仮想マシン `vm1` のメモリを `4G` にする（単位を書かなければ KiB）	
+helm upgrade myapp	change	入れたアプリを新しくする（対象は `myapp`）	
+mysqladmin -u root password newpw	change	MySQL で、自分のパスワードを `newpw` に変える	
+mysqladmin password	change	MySQL で、パスワードを変える	
+mysqladmin -h db ping	read	サーバー `db` の MySQL が動いているかを調べる	
+mysqladmin kill 5,6	change	MySQL で、番号 `5,6` の接続を切る	
+mysqladmin -i 5 status	read	MySQL で、動いている時間や、つながっている数を表示する（`5` 秒ごとに繰り返す）	
+mysqladmin -i 5 -c 3 extended-status	read	MySQL で、状態を表す値をすべて表示する（`5` 秒ごとに繰り返す。`3` 回だけ繰り返す）	
+systemd-run --on-boot=5min --unit=x /usr/bin/a.sh	maybe	マシンが起動してから `5min`（5 分）たったら、次のコマンドを、systemd のサービスとして裏で実行する（サービスの名前を `x` にする）		> `/usr/bin/a.sh` を実行する
+systemd-run --user --unit=x --wait make	maybe	次のコマンドを、systemd のサービスとして裏で実行する（自分のユーザーの systemd で動かす。サービスの名前を `x` にする。終わるまで待つ）		> Makefile に書いた手順で、プログラムなどを作る
+systemd-run --on-calendar='Mon..Fri *-*-* 09:00' ls	read	`Mon..Fri *-*-* 09:00` になったら、次のコマンドを、systemd のサービスとして裏で実行する		> 今いるディレクトリの一覧を表示する
+systemd-run --uid=app ls	read	次のコマンドを、systemd のサービスとして裏で実行する（ユーザー `app` として動かす）		> 今いるディレクトリの一覧を表示する
+bind -p	read	キーと動きの一覧を、読み込める形で表示する	
+bind -l	read	使える動きの名前の一覧を表示する	
+bind -r "\C-x"	shell	Ctrl+X を押したときの動きを、なくす	
+bind -f ~/.inputrc	shell	ルールを `~/.inputrc` から読む	
+bind '"\e[1;5C": forward-word'	shell	Ctrl+右の矢印キーを押すと、1 語先に進む（`forward-word`）ようにする	
+bind '"\C-x\C-e": edit-and-execute-command'	shell	Ctrl+X、続けて Ctrl+E を押すと、打っている行をエディターで開いて、閉じたら実行する（`edit-and-execute-command`）ようにする	
+bind '"\t": menu-complete'	shell	Tab を押すと、補える名前を、押すたびに 1 つずつ順に入れる（`menu-complete`）ようにする	
+bind TAB:menu-complete	shell	Tab を押すと、補える名前を、押すたびに 1 つずつ順に入れる（`menu-complete`）ようにする	
+bind -x '"\C-t": "ls"'	shell	Ctrl+T を押すと、コマンド `ls` を実行するようにする	
+dd if=in.img > out.img	change	`in.img` から読んで、そのまま出力する。出力は `out.img` に書き込む（元の中身は消える）	
+dd < a of=b	change	`a` から読んで、`b` にそのまま書き込む	
+dd if=a | dd of=b	change	`a` から読んで、そのまま出力する | 前のコマンドの出力を、`b` にそのまま書き込む	
+dd if=/dev/sda bs=1M | gzip -c > a.gz	change	`/dev/sda` から読んで、そのまま出力する | 前のコマンドの出力を gzip で圧縮して、標準出力に出す。出力は `a.gz` に書き込む（元の中身は消える）	
+dd if=a of=b conv=notrunc seek=1	change	`a` から読んで、`b` にそのまま書き込む（書く側は、最初の `1` 回分を飛ばす。書く前に空にしない）	
+dd of=/dev/sdb	change	標準入力から読んで、`/dev/sdb` にそのまま書き込む	danger ディスク `/dev/sdb` に直接書き込みます。中のデータはすべて失われます。lsblk で、相手が正しいか確かめてください
+echo a | dd of=b	change	`a` と表示する | 前のコマンドの出力を、`b` にそのまま書き込む	
+bind Control-l:clear-screen	shell	Ctrl+L を押すと、画面を消す（`clear-screen`）ようにする	
+bind '"\e[3~": delete-char'	shell	Delete キーを押すと、カーソルの所の 1 文字を消す（`delete-char`）ようにする	
+bind '"\eOA": history-search-backward'	shell	上の矢印キーを押すと、打った文字で始まるものを、履歴をさかのぼって探す（`history-search-backward`）ようにする	
+sh -s <<'EOF'\n[[ a ]] && echo b\nEOF	read	新しいシェルで、次のコマンドを実行する	pitfall `[[ ]]` は bash の書き方です。`sh` で動かすので、Debian や Ubuntu などでは、コマンドが見つからないというエラーになります。`bash` に変えると動きます	> `a` が空の文字ではないかを調べる | > `b` と表示する
+bash <<'EOF'\necho $RANDOM\nEOF	read	新しいシェルで、0 から 32767 までのランダムな数（`$RANDOM`）を表示する	
+dd if=a of=b conv=noerror,sync bs=4k	change	`a` から読んで、`b` にそのまま書き込む（読めない所があっても続ける。足りない分はヌル文字で埋める）	
+cat a | dd of=b	change	`a` の中身を出力する | 前のコマンドの出力を、`b` にそのまま書き込む	
+systemd-run --on-calendar=daily --unit=b /opt/b.sh	maybe	`daily`（毎日 0 時）になったら、次のコマンドを、systemd のサービスとして裏で実行する（サービスの名前を `b` にする）		> `/opt/b.sh` を実行する
+mysqladmin -h db shutdown	change	サーバー `db` の MySQL を止める	
+find . -name a -print -o -name b -delete	change	`.` の中を調べる。名前が `a` に合うものは、名前を表示する。名前が `b` に合うものは、消す（元に戻せない）	danger 見つけたものを消します。元に戻せません。先に `-delete` を外して、対象を確かめてください
+find . -name .git -prune -o -type f -print	read	`.` の中から、名前が `.git` に合うものの中は調べずに、すべてのファイルを探して、名前を表示する	
+find . \( -name .git -prune \) -o \( -type f -print \)	read	`.` の中から、名前が `.git` に合うものの中は調べずに、すべてのファイルを探して、名前を表示する	
+find . -type d -exec chmod 755 {} + -o -type f -exec chmod 644 {} +	change	`.` の中から、書いてある条件に合うものを探して、見つけたもの（`{}` の所に入る）をまとめて渡して、次のコマンドを実行する		> 見つけたものの権限を `755` に変える（所有者は読みと書きと実行、グループとそのほかの人は読みと実行） | > 見つけたものの権限を `644` に変える（所有者は読みと書き、グループとそのほかの人は読み）
+find . -name a -printf '%p\n' -o -name b -ls	read	`.` の中を調べる。名前が `a` に合うものは、`'%p\n'` の形式で表示する。名前が `b` に合うものは、詳しい情報を表示する	
+find . -mindepth 1 -maxdepth 1 -name a -fprint x -o -empty -delete	change	`.` の中（すぐ下だけ）を調べる。名前が `a` に合うものは、名前を `x` に書き込む。空のファイルか、空のディレクトリは、消す（元に戻せない）	danger 見つけたものを消します。元に戻せません。先に `-delete` を外して、対象を確かめてください
+systemd-run --unit=b ls	read	次のコマンドを、systemd のサービスとして裏で実行する（サービスの名前を `b` にする）		> 今いるディレクトリの一覧を表示する
+brctl sethello x1 5	change	ブリッジ `x1` が、ほかのブリッジに知らせる間隔を `5` 秒にする	
+zpool status a	read	ZFS のプール `a` の状態と、エラーがないかを表示する	
+ip sr hmac a	maybe	`ip sr hmac` の `a` を実行する（この操作の説明はまだありません）	
+ip sr hmac	maybe	`ip sr hmac` の操作（`show`、`set`）を、まだ書いていない	
+ip ioam namespace show	read	通り道の記録（IOAM）の、名前空間を表示する	
+ip ioam namespace del 1	change	通り道の記録（IOAM）の、名前空間を消す（`1`）	
+ip ioam namespace set 1 schema 2	change	通り道の記録（IOAM）の、名前空間を決める（`1` `schema` `2`）	
+ip sr h show	read	経路を細かく決めて送る仕組み（SRv6）の、確かめるための鍵を表示する	
+ip ioam schema foo	maybe	`ip ioam schema` の `foo` を実行する（この操作の説明はまだありません）	
+etcdctl member foo	maybe	`etcdctl member` の `foo` を実行する（この操作の説明はまだありません）	

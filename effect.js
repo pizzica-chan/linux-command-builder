@@ -237,7 +237,8 @@
       docker network create, docker network rm, docker network connect, docker network disconnect, docker network prune, docker system prune,
       docker compose up, docker compose down, docker compose build, docker compose stop, docker compose start, docker compose restart, docker compose pull`),
     // u+t や u+ のように、どの指定も何も変えないもの
-    chmod: (x) => { const said = x.args.length > 1 && !x.has('--reference') && root.CommandValues.symbolicMode(x.args[0] || ''); return said && said.split('。').every((/** @type {string} */ t) => t.endsWith('何も変わらない')) ? READ : change(); },
+    // 書き方が誤っていれば、エラーになるだけで、何も変えない
+    chmod: (x) => { const mode = x.word('権限'); if (mode && x.args.length > 1 && !x.loose('権限') && root.CommandValues.modeError(mode)) return READ; const said = x.args.length > 1 && !x.has('--reference') && root.CommandValues.symbolicMode(x.args[0] || ''); return said && said.split('。').every((/** @type {string} */ t) => t.endsWith('何も変わらない')) ? READ : change(); },
     ...Object.fromEntries(['git add', 'git rm', 'git mv', 'git clean'].map((n) => [n, (x) => (x.has('-n') ? READ : change())])),
 
     // 説明の文だけでは、何を止めるのかなどが分からないもの
@@ -569,7 +570,7 @@
     cmake: (x) => change(x.has('--install') ? 'できたものを、使う場所に入れる' : x.has('--build') ? 'プログラムを作る' : 'プログラムを作る手順のファイルを作る'),
     msgfmt: (x) => (NOWHERE.test(x.raw('-o') || '') ? READ : change(writes(x.has('-o') ? x.val('-o') : 'messages.mo', x.raw('-o') || 'messages.mo'))),
     xgettext: (x) => (NOWHERE.test(x.raw('-o') || '') ? READ : change('訳の一覧のファイルを作る')),
-    virsh: (x) => (x.has('-r') || /^(?:list|dominfo|domstate|dumpxml|domiflist|domblklist|domifaddr|nodeinfo|version|\w+-(?:list|info|dumpxml))$/.test(x.args[0] || '') ? READ : !x.args.length || x.args[0] === 'console' ? maybe('このあとに打つ命令で決まる') : change('仮想マシンの状態や設定を変える')),
+    virsh: (x) => (x.args[0] === 'numatune' ? (x.has('--mode', '--nodeset') ? change() : READ) : x.has('-r') || /^(?:list|dominfo|domstate|dumpxml|domiflist|domblklist|domifaddr|nodeinfo|version|\w+-(?:list|info|dumpxml))$/.test(x.args[0] || '') ? READ : !x.args.length || x.args[0] === 'console' ? maybe('このあとに打つ命令で決まる') : change('仮想マシンの状態や設定を変える')),
     semanage: () => maybe('操作の種類で決まる。一覧や表示なら見るだけ、追加、変更、削除なら変わる'),
     ...Object.fromEntries(['port', 'fcontext', 'boolean', 'login', 'user', 'permissive'].map((n) => [`semanage ${n}`, (x) => (x.has('-l') || !(x.args.length || x.has('-D')) ? READ : change('SELinux のポリシーを変える'))])),
     auditctl: (x) => (x.has('-l', '-s') ? READ : change('監査のルールを変える')),
@@ -607,7 +608,7 @@
       const plain = x.texts('-e', '編集の内容').every((t) => /^"s([^\w\s\\"$])(?:(?!\1)[^\n])*\1(?:(?!\1)[^\n])*\1[gIip\d]*"$/.test(t) || !/[$`]/.test(t));
       if (x.has('-f') || (x.loose('-e', '編集の内容') && !plain)) return maybe('編集の中身で決まる');
       if (plain && x.loose('-e', '編集の内容')) return READ;
-return sedEffect(code);
+      return sedEffect(code);
     },
     awk: (x) => {
       if (x.has('-i') && x.raw('-i') === 'inplace') return change('ファイルを書き換える');
@@ -615,7 +616,7 @@ return sedEffect(code);
       // 文字列と正規表現の中は見ない。比べる > と書き込む > を見分けるため、print のあとだけを調べる
       if (x.has('-f') || x.loose('プログラム')) return maybe('プログラムの中身で決まる。ファイルへの書き込み、通信、ほかのコマンドの実行があれば、変わることがある');
       // 文字列、正規表現、( ) の中の > は、書き込む印ではない
-      let bare = code.replace(/"(?:\\[\s\S]|[^"\\])*"|((?:^|[(,~!&|{;=])\s*)\/(?:\\.|[^/\\\n])+\//g, (_, before) => (before === undefined ? '""' : `${before}0`));
+      let bare = code.replace(/"(?:\\[\s\S]|[^"\\])*"|((?:^|[(,~!&|{;=]|\b(?:printf?|return|in)\b)\s*)\/(?:\\.|[^/\\\n])+\//g, (all, before) => (before !== undefined ? `${before}0` : /^"\/dev\/(?:std(?:out|err)|null|tty)"$/.test(all) ? '"-"' : '""')).replace(/>>?\s*"-"/g, '');
       if (/\bsystem\s*\(|\|\s*(?:"|getline|&)|"\s*\|\s*getline/.test(bare)) return maybe('プログラムの中で、別のコマンドを動かす');
       for (let was = ''; was !== bare;) { was = bare; bare = bare.replace(/\([^()]*\)/g, ' 0 '); }
       if (/\bprintf?\b[^;}\n]*[^|]\|[^|]/.test(bare)) return maybe('プログラムの中で、別のコマンドを動かす');
@@ -708,7 +709,7 @@ return sedEffect(code);
       if (x.has('--spider') || (x.has('-O') && NOWHERE.test(x.raw('-O')))) return post || logs.length ? change(post, ...logs) : READ;
       return change(x.has('--delete-after') ? '取ってきたものをファイルに保存して、あとで消す' : '取ってきたものをファイルに保存する', post, ...logs);
     },
-    ssh: (x) => (x.nested ? PASS : x.has('-G', '-N') ? READ : maybe(x.fed || x.piped ? 'つないだ先で実行するコマンドで決まる' : 'つないだ先で打つコマンドで決まる。つなぐだけなら、何も変わらない')),
+    ssh: (x) => (x.has('-G', '-Q') || x.has('-O') && x.raw('-O') === 'check' ? READ : x.has('-O') ? change('使い回している接続を変える') : x.nested ? PASS : x.has('-N') ? READ : maybe(x.fed || x.piped ? 'つないだ先で実行するコマンドで決まる' : 'つないだ先で打つコマンドで決まる。つなぐだけなら、何も変わらない')),
     sftp: () => maybe('つないだ先で打つコマンドで決まる。つなぐだけなら、何も変わらない'),
     'ssh-keygen': (x) => (x.has('-l', '-F', '-y') ? READ : change(x.has('-R') ? 'known_hosts から消す' : x.has('-p') ? '鍵のパスフレーズを変える' : '鍵のファイルを作る')),
     'ssh-add': (x) => (x.has('-l', '-L') ? READ : change('認証エージェントの登録を変える')),
@@ -909,7 +910,7 @@ return sedEffect(code);
     const { info, node } = cmd;
     const find = (keys) => info.opts.filter((o) => keys.includes(o.key) || keys.some((k) => o.opt.names.includes(k)));
     const own = info.operands.filter((o) => !o.fixedRole);
-    const code = (w) => (w.hole ? HOLE : w.brace && !w.dynamic ? root.CommandExplain.meant(w) : C(w.value === undefined ? '' : w.text));
+    const code = (w) => (w.hole ? HOLE : w.run ? root.CommandExplain.meant(w) : C(w.value === undefined ? '' : w.text));
     const pick = (keys) => [...find(keys).map((o) => o.valueWord).filter(Boolean), ...own.filter((o) => o.role && keys.includes(o.role.name)).map((o) => o.word)];
     const last = (key) => { const l = find([key]).filter((o) => o.value !== null); return l[l.length - 1]; };
     return {
@@ -998,7 +999,7 @@ return sedEffect(code);
   /** @param {any} cmd @param {any} spec */
   function whatOf(cmd, spec) {
     const { info } = cmd;
-    const code = (/** @type {any} */ o) => (o.word.hole ? HOLE : o.word.brace && !o.word.dynamic ? root.CommandExplain.meant(o.word) : C(o.word.text));
+    const code = (/** @type {any} */ o) => (o.word.hole ? HOLE : o.word.run ? root.CommandExplain.meant(o.word) : C(o.word.text));
     const words = info.operands.filter((/** @type {any} */ o) => !o.fixedRole).map(code);
     const x = helper(cmd);
     const own = spec === info.spec && Object.prototype.hasOwnProperty.call(WHAT, spec.name) && WHAT[spec.name];
@@ -1071,6 +1072,7 @@ return sedEffect(code);
     const strange = root.CommandDict.strangeOp(info);
     if (strange && /^(?:help|version)$/.test(strange.text)) return READ;
     if (strange) return maybe(`${C(strange.text)} はこのツールの辞書にないので、判定できない。${C(`${info.nameWord.text} --help`)} などで確かめる必要がある`);
+    if (root.CommandDict.lackOp(info).length && !(spec.say && !/まだ書いていない$/.test(plainOf(cmd)))) return maybe('このあとに書く操作で決まる');
     // zsh だけでオプションの違うコマンドは、そちらの決め方を使う
     const own = spec.does && root.CommandDict.ZSH.get(spec.name) === spec;
     const rule = own ? fromDoes(spec) : RULES[specPath(spec)];
@@ -1102,11 +1104,12 @@ return sedEffect(code);
   /** @param {ShellRedir[] | undefined} redirs */
   function redirEffect(redirs) {
     const list = [];
+    if ((redirs || []).some((r) => r.broken)) return list;
     for (const r of redirs || []) {
       // >&file は &>file と同じで、出力もエラーも書き込む。番号（>&2）や、変数に入れた番号は書き込みではない
       const both = r.op === '>&' && r.target && !/^(?:\d+-?|-)$/.test(r.target.value) && !/^"?\$(?:\w+|\{\w+(?:\[\w+\])?\})"?$/.test(r.target.text);
       if (!r.target || !(both || /^(?:>|>>|>\||&>|&>>|<>)$/.test(r.op)) || NOWHERE.test(r.target.value) || /^>\(/.test(r.target.text)) continue;
-      list.push(`${C(r.target.text)} ${/>>/.test(r.op) ? 'に書き足す' : 'に書き込む'}`);
+      list.push(`${r.target.brace ? root.CommandExplain.meant(r.target) : C(r.target.text)} ${/>>/.test(r.op) ? 'に書き足す' : 'に書き込む'}`);
     }
     return list;
   }
@@ -1129,6 +1132,8 @@ return sedEffect(code);
   // 1 つのコマンドと、その > などを合わせた判定
   /** @param {FoundCommand} cmd @returns {EffectResult | null} */
   function ofCommand(cmd) {
+    // > {a,b} のように、出力先が決まらずにエラーになるものは、コマンドも動かない
+    for (let c = /** @type {any} */ (cmd); c; c = c.parent) if (c.node.redirs.some((/** @type {any} */ r) => r.broken)) return READ;
     const own = of(cmd);
     const files = redirEffect(cmd.node.redirs);
     if (!files.length) return own;

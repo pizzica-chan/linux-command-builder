@@ -116,6 +116,22 @@ def options(text):
     return table
 
 
+# オプションが一覧の形ではなく、操作ごとの書式（[--mode 方式] など）にしか書いていないマニュアル
+IN_SYNTAX = {'virsh'}
+# 操作ごとに分かれているマニュアル。中のオプションも、元のコマンドのものとして調べる
+SPLIT = {'cryptsetup'}
+
+
+def syntax_options(text):
+    """書式と文の中にある、長い名前のオプション。{名前: (値の有無, '')}"""
+    table = {}
+    for m in re.finditer(r'(?<![\w-])(--[a-z][a-z0-9-]*[a-z0-9])(?: ([a-z][\w-]*|<[^>]+>)(?=\]))?', text):
+        name, value = m.groups()
+        if name not in table or value:
+            table[name] = ('=' if value else '', '')
+    return table
+
+
 def main():
     root = sys.argv[1]
     compare = sys.argv[sys.argv.index('--compare') + 1:] if '--compare' in sys.argv else None
@@ -135,6 +151,13 @@ def main():
         for t in texts:
             for k, v in options(t).items():
                 table.setdefault(k, v)
+            if spec['path'] in IN_SYNTAX:
+                for k, v in syntax_options(t).items():
+                    table.setdefault(k, v)
+        if spec['path'] in SPLIT:
+            for page in sorted(glob.glob(f"{root}/usr/share/man/man8/{spec['path']}-*.8.gz")):
+                for k, v in options(man_text(root, os.path.basename(page)[:-5])).items():
+                    table.setdefault(k, v)
         if compare is not None:
             if compare and spec['path'].split()[0] not in compare:
                 continue

@@ -14,7 +14,7 @@ const B = globalThis.CommandBuilder;
 let bad = 0;
 let count = 0;
 const fail = (what, ...rest) => { if (bad++ < 40) console.log(`違う: ${what}`, ...rest.map((x) => JSON.stringify(x))); };
-const only = (src, path) => { const e = explain(src); return e.commands.find((c) => (c.info.path.length ? c.info.sub : c.info.spec) === path) || e.commands[0]; };
+const only = (src, path) => { const e = explain(src); return e.forms.find((c) => (c.info.path.length ? c.info.sub : c.info.spec) === path) || e.forms[0]; };
 
 const SAMPLE = { num: '5', mode: '644', perm: '644', signal: 'TERM', duration: '10s', cmd: 'echo', script: 'echo hi', tailnum: '5', headnum: '5', days: '+7', minutes: '+7', fsize: '+10M', cutlist: '1,3' };
 const VALUES = ['abc', "it's", 'a b', '日本 語'];
@@ -39,7 +39,7 @@ for (const spec of new Set(COMMANDS.values())) {
         const r = B.addOption(src, before, s, opt, value);
         if (!r) { fail('加えられない', src, opt.names, value); continue; }
         const e = explain(r.text);
-        const c = e.commands.find((x) => (x.info.sub || x.info.spec) === s);
+        const c = e.forms.find((x) => (x.info.sub || x.info.spec) === s);
         const got = c && c.info.opts.filter((o) => o.opt === opt);
         if (!c || !got.length || e.errors.length) { fail('加えたものが読めない', r.text, opt.names); continue; }
         if (value !== null && kind !== 'cmd' && got[got.length - 1].value !== value) { fail('値が違う', r.text, got[got.length - 1].value, value); continue; }
@@ -48,11 +48,11 @@ for (const spec of new Set(COMMANDS.values())) {
           const next = SAMPLE[kind] || 'x y';
           const r2 = B.setOptionValue(r.text, c, got[got.length - 1], next);
           const e2 = r2 && explain(r2.text);
-          const g2 = e2 && e2.commands.find((x) => (x.info.sub || x.info.spec) === s).info.opts.filter((o) => o.opt === opt);
+          const g2 = e2 && e2.forms.find((x) => (x.info.sub || x.info.spec) === s).info.opts.filter((o) => o.opt === opt);
           if (!g2 || !g2.length || g2[g2.length - 1].value !== next) fail('値を変えられない', r.text, r2 && r2.text);
         } else if (opt.arg && opt.arg.optional && !SAMPLE[kind]) {
           const r2 = B.setOptionValue(r.text, c, got[0], opt.arg.choices ? opt.arg.choices[0].value : 'zz');
-          const g2 = r2 && explain(r2.text).commands.find((x) => (x.info.sub || x.info.spec) === s).info.opts.filter((o) => o.opt === opt);
+          const g2 = r2 && explain(r2.text).forms.find((x) => (x.info.sub || x.info.spec) === s).info.opts.filter((o) => o.opt === opt);
           if (!g2 || !g2.length || g2[0].value === null) fail('省いた値を足せない', r.text, r2 && r2.text);
         }
         const back = B.removeOption(r.text, c, got);
@@ -80,13 +80,20 @@ for (const kind of ['pattern', 'text']) {
 console.log(`引用符: ${quotes} 通り`);
 
 // ---------- 決まった書き換え ----------
-const act = (src, name, f) => { const e = explain(src); const c = e.commands.find((x) => x.info.name === name); const r = f(c, e, c.info.sub || c.info.spec); return r && r.text; };
+const act = (src, name, f) => { const e = explain(src); const c = e.forms.find((x) => x.info.name === name); const r = f(c, e, c.info.sub || c.info.spec); return r && r.text; };
 const add = (name, value = null) => (c, e, s) => B.addOption(e.src, c, s, s.optMap.get(name), value);
 const del = (name) => (c, e, s) => B.removeOption(e.src, c, c.info.opts.filter((o) => o.opt === s.optMap.get(name)));
 const val = (name, value) => (c, e, s) => { const l = c.info.opts.filter((o) => o.opt === s.optMap.get(name)); return B.setOptionValue(e.src, c, l[l.length - 1], value); };
 const arg = (k, value) => (c, e) => { const l = B.operandsOf(c.info); return l[k] ? B.setOperand(e.src, c, l[k], value) : null; };
 const put = (role, value) => (c, e) => B.addOperand(e.src, c, role, value);
 const CASES = [
+  // 波括弧は、組み立てる欄では書いたままの 1 語として扱う
+  ['cp {a,b} dir', 'cp', add('-v'), 'cp -v {a,b} dir'],
+  ['cp {a,b} dir', 'cp', arg(1, 'e'), 'cp {a,b} e'],
+  ['cp {a,b} dir', 'cp', arg(0, 'e'), 'cp e dir'],
+  ['ssh {h1,h2} ls', 'ssh', add('-p', '22'), 'ssh -p 22 {h1,h2} ls'],
+  ['grep -e {a,b} f', 'grep', val('-e', 'c'), 'grep -e c f'],
+  ['grep -{i,n} a f', 'grep', add('-v'), 'grep -{i,n} -v a f'],
   ['ls', 'ls', add('-l'), 'ls -l'],
   ['ls -l dir', 'ls', add('-a'), 'ls -la dir'],
   ['ls -la dir', 'ls', del('-l'), 'ls -a dir'],

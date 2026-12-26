@@ -124,6 +124,84 @@
     return info;
   }
 
+  // 波括弧を広げたもの。数が多ければ、はじめの 3 つと最後の 1 つだけを入れる（すべて入れたときは、last が null）。広がらなければ null
+  /** @param {ShellWord} w @param {number} [most] @returns {{ n: number, first: ShellWord[], last: ShellWord | null } | null} */
+  function pieces(w, most = 4) {
+    if (!w.brace) return null;
+    const { braces, wordOf } = root.ShellParse;
+    const all = braces(w.text);
+    if (!all.wide) return null;
+    const n = all.n - all.empty;
+    const want = n <= most ? n : 3;
+    const first = [];
+    for (let k = 0; k < all.n && k < 5000 && first.length < want; k++) { const s = all.at(k); if (s) first.push(wordOf(w, s)); }
+    if (first.length < want) return null;
+    let last = n > most ? all.last : null;
+    for (let k = all.n - 2; last === '' && k > all.n - 5000; k--) last = all.at(k);
+    return last === '' ? null : { n, first, last: last === null ? null : wordOf(w, last) };
+  }
+  // 波括弧を広げてから読む。シェルは、広げたものを別々の引数としてコマンドに渡すので、{a,b} の a と b の役割が違うことがある
+  // （ssh {a,b} の b は、つなぐ先ではなく、つないだ先で動かすコマンド）。raw は、書いたままの形で読んだもの。書き換えるときに使う
+  /** @param {ShellSimple} node @param {Map<string, number | null>} [funcs] @returns {CommandInfo} */
+  function read(node, funcs) {
+    if (!node.words.some((w) => w.brace)) return analyze(node, funcs);
+    /** @type {Map<ShellWord, any>} */
+    const wide = new Map();
+    for (const w of node.words) {
+      const p = pieces(w, /^-/.test(w.text) ? 12 : 4);
+      // --exclude={1..100} のように、数の多いオプションは、広げずに読む
+      if (p && !(p.last && /^-/.test(p.first[0].text))) wide.set(w, p);
+    }
+    // cut は、まとまりの切れ目。[1, 1] なら、はじめと、間と、最後の 3 つに分ける。[0, 1] なら、最後だけを分ける
+    /** @param {Map<ShellWord, number[]>} cuts */
+    const made = (cuts) => analyze({ ...node, words: node.words.flatMap((w) => {
+      const p = wide.get(w);
+      if (!p) return [w];
+      if (!p.last) return p.first;
+      const [head, tail] = cuts.get(w) || [1, 1];
+      return [...(head ? [p.first[0]] : []), part(w, p.n, head, p.n - tail), ...(tail ? [p.last] : [])];
+    }) }, funcs);
+    let info = made(new Map());
+    // 数の多いものは、同じ役割の引数なら、「1、2、3 … 100 の 100 個」のように 1 つにまとめる
+    const many = [...wide].filter(([, p]) => p.last).map(([w]) => w);
+    if (many.length) {
+      const before = rolesOf(info);
+      const cuts = new Map();
+      for (const w of many) { const r = before.get(w) || []; if (r.length === 3 && r[1]) cuts.set(w, [r[0] === r[1] ? 0 : 1, r[2] === r[1] ? 0 : 1]); }
+      if (cuts.size) {
+        const next = made(cuts);
+        const after = rolesOf(next);
+        // まとめたことで、ほかの引数の役割まで変わるなら、まとめない
+        if ([...cuts].every(([w, [head, tail]]) => { const r = before.get(w) || []; return (after.get(w) || []).join('/') === [...(head ? [r[0]] : []), r[1], ...(tail ? [r[2]] : [])].join('/'); })) info = next;
+      }
+    }
+    info.raw = analyze(node, funcs);
+    return info;
+  }
+  // 波括弧を広げたもののうち、from 番目から to 番目の手前までを、1 つの語として扱う。run に、はじめの 3 つと最後の 1 つを入れる
+  /** @param {ShellWord} w @param {number} n @param {number} from @param {number} to @returns {ShellWord} */
+  function part(w, n, from, to) {
+    const { braces, wordOf } = root.ShellParse;
+    const all = braces(w.text);
+    const first = [];
+    for (let k = 0, skip = from; k < 5000 && first.length < (to - from > 4 ? 3 : to - from); k++) { const s = all.at(k); if (s && skip-- <= 0) first.push(wordOf(w, s)); }
+    // 最後のほうは、終わりから数える
+    let last = null;
+    if (to - from > 4) for (let k = 0, skip = n - to; !last && k < 5000; k++) { const s = k ? all.at(all.n - 1 - k) : all.last; if (s && skip-- <= 0) last = wordOf(w, s); }
+    return /** @type {any} */ ({ ...first[0], text: w.text, run: { n: to - from, first, last } });
+  }
+  // もとの語ごとの、広げたものの役割。オプションの値になったものなどは入らない
+  /** @param {CommandInfo} info @returns {Map<ShellWord, any[]>} */
+  function rolesOf(info) {
+    const out = new Map();
+    const go = (/** @type {any} */ i) => {
+      for (const o of i.operands) if (o.word.from) out.set(o.word.from, [...(out.get(o.word.from) || []), o.role ? o.role.name : i.spec ? '' : 'command']);
+      for (const n of i.nested) if (n.type === 'command') go(n.info);
+    };
+    go(info);
+    return out;
+  }
+
   // xargs の中のコマンドは、書いた引数の後ろに、受け取った値も渡される。その形で読んだものを given に入れて、説明と判定に使う
   let giving = false;
   /** @param {CommandInfo} info @param {Map<string, number | null>} [funcs] */
@@ -733,5 +811,5 @@
     for (const o of info.operands) if (o.role && o.role.kind === 'script' && !/^-?$/.test(o.word.value)) nestScript({ info }, o.word, { note: '' });
   }
 
-  root.CommandAnalyze = { analyze, wrapAt, commandName, specPath, lookupName };
+  root.CommandAnalyze = { analyze, read, pieces, wrapAt, commandName, specPath, lookupName };
 })(typeof window !== 'undefined' ? window : globalThis);

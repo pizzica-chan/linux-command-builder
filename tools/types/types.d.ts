@@ -23,6 +23,10 @@ interface ShellWord extends Span {
   quoted: boolean;
   glob?: boolean;
   brace?: boolean;
+  /** 波括弧を広げたもののとき、もとの語 */
+  from?: ShellWord;
+  /** 波括弧を広げた、いくつかをまとめたもの */
+  run?: { n: number; first: ShellWord[]; last: ShellWord | null };
   tilde?: boolean;
   symbol?: boolean;
   /** zsh の *(.) の ( ) の中 */
@@ -37,6 +41,8 @@ interface ShellRedir extends Span {
   fd: number | null;
   fdVar: string | null;
   target: ShellWord | null;
+  /** 出力先が 2 つ以上に広がって、エラーになるときの数 */
+  broken?: number;
   body?: Span & { text: string; inner?: ShellPart[] };
   bodyEnd?: number;
 }
@@ -94,6 +100,8 @@ interface CommandSpec {
 
 interface InfoItem extends Span { type: string; key?: string; name?: string; opt?: OptSpec; value?: string | null; valueText?: string; valueSpan?: Span | null; valueWord?: ShellWord | null; word?: ShellWord; reason?: string; role?: any; [more: string]: any }
 interface CommandInfo {
+  /** 波括弧を広げずに、書いたままの形で読んだもの */
+  raw?: CommandInfo;
   /** 辞書の say が要約の文を作ったか */
   said?: boolean;
   name: string;
@@ -145,6 +153,8 @@ interface Explained {
   steps: Step[];
   rows: Row[];
   commands: FoundCommand[];
+  /** 組み立ての欄で使う、波括弧を広げずに読んだもの */
+  forms: FoundCommand[];
   warnings: Warning[];
   subs: SubRange[];
   tell: {
@@ -157,6 +167,8 @@ interface Explained {
     value(word: ShellWord): string;
     test(node: ShellCommand): string | null;
     info(node: ShellCommand): CommandInfo;
+    /** 波括弧を広げずに読んだもの */
+    raw(node: ShellCommand): CommandInfo;
     redirs(node: ShellCommand): string[];
     param(p: { name: string; prefix: string; index: string; rest: string }): string;
     opposite(text: string): string | null;

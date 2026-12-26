@@ -924,7 +924,17 @@
       iflag =設定 | 読み方の設定を {v} にする
       oflag =設定 | 書き方の設定を {v} にする（direct はキャッシュを使わない）
     `,
-    say: (x) => `${x.val('if') || x.from || '標準入力'} から読んで、${x.has('of') ? `${x.val('of')} にそのまま書き込む` : x.redirected ? 'そのまま出力する' : '標準出力にそのまま書き込む'}${x.has('count') ? `（${x.has('bs') ? `${x.val('bs')} ずつ、` : ''}${x.val('count')} 回分）` : ''}`,
+    say: (x) => {
+      const CONV = { notrunc: '書く前に空にしない', noerror: '読めない所があっても続ける', sync: '足りない分はヌル文字で埋める', fsync: '最後に、ディスクへ書き終えるまで待つ', fdatasync: '最後に、中身をディスクへ書き終えるまで待つ', ucase: '小文字を大文字に変える', lcase: '大文字を小文字に変える', swab: '2 バイトずつ、前後を入れ替える', sparse: '中身がヌル文字だけの所は、書かずに飛ばす', excl: 'もうあるファイルには書かない', nocreat: 'ないファイルは作らない' };
+      const conv = (x.raw('conv') || '').split(',').filter(Boolean);
+      const notes = [
+        x.has('count') && `${x.has('bs') ? `${x.val('bs')} ずつ、` : ''}${x.val('count')} 回分`,
+        x.has('skip') && `読む側は、最初の ${x.val('skip')} 回分を飛ばす`, x.has('seek') && `書く側は、最初の ${x.val('seek')} 回分を飛ばす`,
+        ...(conv.every((v) => CONV[v]) ? conv.map((v) => CONV[v]) : []),
+      ].filter(Boolean);
+      const from = x.val('if') || x.from;
+      return `${from || !x.stdin ? `${from || '標準入力'} から読んで、` : '前のコマンドの出力を、'}${x.has('of') ? `${x.val('of')} にそのまま書き込む` : 'そのまま出力する'}${notes.length ? `（${notes.join('。')}）` : ''}`;
+    },
   });
   add('fsck', { cat: 'disk', sum: 'ファイルシステムを調べて直す（マウントしたまま使わない）', args: 'デバイス:path*', say: (x) => { const t = x.args.length ? `ファイルシステム ${x.join(x.args)}` : x.has('-A') ? '/etc/fstab に書いてあるファイルシステム' : ''; return !t || x.has('-N') ? null : x.has('-n') ? `${t} に誤りがないかを、直さずに調べる` : `${t} を調べて、誤りがあれば直す（マウントしたまま使わない）`; }, opts: '* -A | /etc/fstab に書いてあるものをすべて調べる\n* -N | 調べずに、何をするかだけを表示する\n* -n | 直さずに、誤りがないかを調べる（ext4 などの検査で使える）\n-t =種類 | 種類が {v} のものを調べる\n-y | 質問にすべて「はい」と答える（多くのファイルシステムの検査で使える）\n-p -a | 安全に直せるものを自動で直す（ext4 などの検査で使える）\n-f | 問題がなさそうでも調べる（ext4 などの検査で使える）\n-M | マウントしてあるものは調べない\n-R | -A のとき、/ は調べない\n-V | 動かすコマンドも表示する' });
   add('sync', { cat: 'disk', sum: 'メモリにためてある書き込みをディスクに書き終える', given: ['{*} の書き込みを、ディスクに書き終える'], args: 'ファイル:path*', opts: '-d --data | 中身だけを書き終える\n-f --file-system | そのファイルがあるファイルシステム全体を書き終える' });

@@ -271,7 +271,6 @@
     tag | バックアップに付けた印（タグ）を変える | change
     rewrite | バックアップから、いらないファイルを除いて作り直す | change
     migrate | 置き場所を、新しい形に直す | change
-    cache | 手元に残している控えを調べる。または、片付ける | change
     self-update | restic そのものを新しくする | change
     version | restic の版を表示する | read
   `);
@@ -571,7 +570,33 @@
     auth disable | HashiCorp Vault から、ログインのしかた {3:場所} を外す | change
     lease revoke | HashiCorp Vault が貸し出した値 {3:番号} を、使えなくする | change
     lease renew | HashiCorp Vault が貸し出した値 {3:番号} の期限を延ばす | change
+    lease lookup | HashiCorp Vault が貸し出した値 {3:番号} の、期限などを表示する | read
+    token capabilities | HashiCorp Vault のトークン {3:トークン} で、{4:場所} に対してできることを表示する | read
+    token capabilities | 今のトークンで、HashiCorp Vault の {3:場所} に対してできることを表示する | read
+    policy fmt | 権限の決まり（ポリシー）のファイル {3:ファイル} の書き方をそろえて、書き直す | change
+    secrets move | HashiCorp Vault の、値の入れ物 {3:場所} を {4:場所} に移す | change
+    secrets tune | HashiCorp Vault の、値の入れ物 {3:場所} の設定（期限など）を変える | change
+    auth move | HashiCorp Vault の、ログインのしかた {3:場所} を {4:場所} に移す | change
+    auth tune | HashiCorp Vault の、ログインのしかた {3:場所} の設定（期限など）を変える | change
+    auth help | HashiCorp Vault の、ログインのしかた {3:種類} の使い方を表示する | read
+    operator raft join | このサーバーを、{4:相手} が率いている HashiCorp Vault の集まりに加える | change
+    operator raft join | このサーバーを、HashiCorp Vault の集まりに加える | change
+    operator raft remove-peer | HashiCorp Vault を組んでいるサーバーから、{4:番号} を外す | change
+    operator raft snapshot restore | HashiCorp Vault の中身を、{5:ファイル} に保存したものに戻す（今の中身は置き換わる） | change
+    operator raft snapshot inspect | 保存してある HashiCorp Vault の中身 {5:ファイル} の、大きさや版を表示する | read
+    operator raft autopilot state | HashiCorp Vault を組んでいるサーバーの、調子を表示する | read
+    operator raft autopilot get-config | HashiCorp Vault の、調子の悪いサーバーを自動で外す設定を表示する | read
+    operator raft autopilot set-config | HashiCorp Vault の、調子の悪いサーバーを自動で外す設定を変える | change
+    operator rekey | HashiCorp Vault を開くための、鍵のかけらを作り直す | change
+    operator rotate | HashiCorp Vault が保存するデータの暗号化に使う鍵を、新しいものに替える（前の鍵で保存したものも、そのまま読める） | change
+    operator generate-root | HashiCorp Vault の、何でもできるトークン（root）を新しく作る | change
+    operator key-status | HashiCorp Vault が今使っている、暗号化の鍵の番号と作った日時を表示する | read
+    operator diagnose | HashiCorp Vault のサーバーが起動できない原因を調べる | read
+    operator migrate | HashiCorp Vault のデータを、設定のファイルに書いた別の保存先にコピーする（サーバーを止めて行う） | change
+    operator members | HashiCorp Vault を組んでいるサーバーの一覧を、状態と一緒に表示する | read
+    operator usage | HashiCorp Vault を使っている相手の数を、期間ごとに表示する | read
     audit list | HashiCorp Vault の、操作の記録先の一覧を表示する | read
+    audit disable | HashiCorp Vault の操作を、{3:場所} に記録するのをやめる | change
     audit enable | HashiCorp Vault の操作を、{3:種類} に記録するようにする | change
     version | HashiCorp Vault の版を表示する | read
   `);

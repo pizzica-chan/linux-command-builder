@@ -227,6 +227,11 @@ ok('要約に書いた変更を、2 回は出さない', a.$('effect').textConte
 // 「組み立てる」の欄の見出し。「引数」のようにあいまいな名前は、書いてあるものから決める
 a.type('virsh net-start default');
 ok('引数の見出し', [...a.d.querySelectorAll('.field-name')].map((e) => e.textContent).includes('仮想ネットワークの名前') && a.d.querySelector('input[aria-label="仮想ネットワークの名前"]').value === 'default');
+// 波括弧は、説明では広げて読み、欄では書いたままの 1 つにする
+a.type('ln -s {a,b} dir');
+ok('波括弧の欄は、書いたまま', [...a.d.querySelectorAll('.field input')].some((e) => e.value === '{a,b}') && a.$('summary').textContent.includes('a、b を指すシンボリックリンクを dir の中に作る'));
+a.type('echo x > {a,b}');
+ok('2 つに広がる出力先', a.$('effect-badge').textContent === '参照のみ' && a.$('summary').textContent.includes('エラーになり、何も実行しない'));
 a.type('ls && virsh net-start default');
 ok('変わることは、要約と同じ文にする', a.$('effect').querySelector('li').textContent === '仮想ネットワーク default を動かす');
 // zsh の書き方として読んだときだけ、そのことを出す

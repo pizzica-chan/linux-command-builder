@@ -202,26 +202,53 @@
   // "\C-l": clear-screen の形の、キーと動き
   const keyName = (/** @type {string} */ k) => {
     const arrow = /^\\e(?:\[|O)([ABCDHF])$/.exec(k);
+    const NAMES = { '\\t': 'Tab', '\\r': 'Enter', '\\n': 'Ctrl+J', '\\d': 'Backspace', '\\e[Z': 'Shift+Tab', '\\e[1~': 'Home キー', '\\e[2~': 'Insert キー', '\\e[3~': 'Delete キー', '\\e[4~': 'End キー', '\\e[5~': 'Page Up キー', '\\e[6~': 'Page Down キー' };
+    if (NAMES[k]) return NAMES[k];
+    const both = /^\\e\[1;([2356])([ABCDHF])$/.exec(k);
+    if (both) return `${{ 2: 'Shift', 3: 'Alt', 5: 'Ctrl', 6: 'Ctrl+Shift' }[both[1]]}+${keyName(`\\e[${both[2]}`)}`;
     if (arrow) return { A: '上の矢印キー', B: '下の矢印キー', C: '右の矢印キー', D: '左の矢印キー', H: 'Home キー', F: 'End キー' }[arrow[1]];
     let m;
     if ((m = /^\\C-(\S)$/.exec(k))) return `Ctrl+${m[1].toUpperCase()}`;
     if ((m = /^\\(?:M-|e)([^\[\\O])$/.exec(k))) return `Alt+${m[1].toUpperCase()}`;
     return '';
   };
+  // readline の動きの名前
+  const MOVES = {
+    'clear-screen': '画面を消す', 'beginning-of-line': '行の始めに移る', 'end-of-line': '行の終わりに移る', 'forward-char': '1 文字先に進む', 'backward-char': '1 文字戻る', 'forward-word': '1 語先に進む', 'backward-word': '1 語戻る',
+    'previous-history': '1 つ前の履歴を出す', 'next-history': '1 つあとの履歴を出す', 'history-search-backward': '打った文字で始まるものを、履歴をさかのぼって探す', 'history-search-forward': '打った文字で始まるものを、履歴の新しいほうへ探す', 'history-substring-search-backward': '打った文字を含むものを、履歴をさかのぼって探す', 'reverse-search-history': '打つたびに、履歴をさかのぼって探す', 'forward-search-history': '打つたびに、履歴の新しいほうへ探す',
+    'kill-line': 'カーソルから行の終わりまでを消す', 'unix-line-discard': 'カーソルより前をすべて消す', 'kill-whole-line': '行をすべて消す', 'kill-word': 'カーソルのあとの 1 語を消す', 'backward-kill-word': 'カーソルの前の 1 語を消す', 'unix-word-rubout': 'カーソルの前の、空白までを消す', 'delete-char': 'カーソルの所の 1 文字を消す', 'backward-delete-char': 'カーソルの前の 1 文字を消す', yank: '最後に消したものを貼り付ける', undo: '最後の変更を取り消す',
+    complete: '名前を補う', 'menu-complete': '補える名前を、押すたびに 1 つずつ順に入れる', 'menu-complete-backward': '補える名前を、押すたびに 1 つずつ逆の順に入れる', 'possible-completions': '補える名前の一覧を出す', 'accept-line': '打った行を実行する', abort: '今している操作をやめる', 'self-insert': 'そのキーの文字を入れる', 'edit-and-execute-command': '打っている行をエディターで開いて、閉じたら実行する', 're-read-init-file': '設定のファイル（~/.inputrc）を読み直す', 'yank-last-arg': '前のコマンドの、最後の引数を入れる',
+  };
+  // "\C-x\C-r" のように続けて打つものを、「Ctrl+X、続けて Ctrl+R」にする
+  /** @param {any} x @param {string} seq */
+  const keyText = (x, seq) => {
+    const each = seq.match(/\\(?:M-|C-)\S|\\e\[\d+(?:;\d)?[A-Z~]|\\e(?:\[|O)[A-Z]|\\[trnd]|\\e.|[^\\]/g) || [];
+    const names = each.map((k) => keyName(k) || (/^[A-Za-z0-9]$/.test(k) ? k : ''));
+    return each.join('') === seq && names.every(Boolean) ? names.join('、続けて ') : `${x.code(seq)} のキー`;
+  };
+  // bind -x '"\C-t": ls' と、bind -r "\C-t"
+  /** @param {any} x */
+  const bindMore = (x) => {
+    const m = /^\s*"((?:\\.|[^"\\])+)"\s*:\s*(\S.*?)\s*$/.exec(x.raw('-x') || '');
+    if (m) return `${keyText(x, m[1])}を押すと、コマンド ${x.code(m[2].replace(/^"(.*)"$/, '$1'))} を実行するようにする`;
+    return x.has('-x') ? `${x.val('-x')} のとおりに、キーを押したらコマンドを実行するようにする` : x.raw('-r') ? `${keyText(x, x.raw('-r'))}を押したときの動きを、なくす` : null;
+  };
   /** @param {any} x @param {string} rule */
   const bindText = (x, rule) => {
     const set = /^\s*set\s+(\S+)\s+(\S+)\s*$/.exec(rule);
     if (set) return `文字を打つときの設定 ${x.code(set[1])} を ${x.code(set[2])} にする`;
     const m = /^\s*"((?:\\.|[^"\\])+)"\s*:\s*(\S.*?)\s*$/.exec(rule);
-    if (!m) return null;
-    // \C-x\C-r のように続けて打つもの
-    const each = m[1].match(/\\(?:M-|C-)\S|\\e(?:\[|O)[A-Z]|\\e.|[^\\]/g) || [];
-    const names = each.map((k) => keyName(k) || (/^[A-Za-z0-9]$/.test(k) ? k : ''));
-    const keys = each.join('') === m[1] && names.every(Boolean) ? names.join('、続けて ') : `${x.code(m[1])} のキー`;
-    const typed = /^"(.*)"$/.exec(m[2]);
-    return typed ? `${keys}を押すと、${x.code(typed[1])} と打ったことになるようにする` : `${keys}を押すと、動き ${x.code(m[2])} をするようにする`;
+    // TAB: complete や Control-l: clear-screen のように、キーの名前で書いたもの
+    const named = !m && /^\s*((?:(?:control|c|meta|m)-)*)(\w+|\S)\s*:\s*(\S.*?)\s*$/i.exec(rule);
+    const KEY = { tab: 'Tab', ret: 'Enter', return: 'Enter', newline: 'Enter', lfd: 'Enter', esc: 'Esc', escape: 'Esc', del: 'Backspace', rubout: 'Backspace', space: 'スペースキー', spc: 'スペースキー' };
+    const key = named && (KEY[named[2].toLowerCase()] || (named[2].length === 1 ? named[2].toUpperCase() : ''));
+    if (!m && !key) return null;
+    const keys = m ? keyText(x, m[1]) : `${(named[1].match(/[a-z]+/gi) || []).map((/** @type {string} */ t) => (/^c/i.test(t) ? 'Ctrl+' : 'Alt+')).join('')}${key}`;
+    const act = m ? m[2] : named[3];
+    const typed = /^"(.*)"$/.exec(act);
+    return typed ? `${keys}を押すと、${x.code(typed[1])} と打ったことになるようにする` : MOVES[act] ? `${keys}を押すと、${MOVES[act]}（${x.code(act)}）ようにする` : `${keys}を押すと、動き ${x.code(act)} をするようにする`;
   };
-  add('bind', { ...BUILTIN, sum: 'キーを押したときの動きを決める。または、一覧を表示する', args: 'ルール*', say: (x) => (x.args.length === 1 && !x.has('-x', '-r', '-u', '-q', '-f') ? bindText(x, x.rawArg(0) || '') : null), given: ['キーの動き {*} を決める'], modes: '-p -P -l -v -V -s -S -f -q -u -r -x', opts: '* -p | キーと動きの一覧を、読み込める形で表示する\n* -P | キーと動きの一覧を表示する\n-l | 使える動きの名前の一覧を表示する\n-v | 設定の一覧を、読み込める形で表示する\n-V | 設定の一覧を表示する\n-s | 決めた文字を打つキーの一覧を、読み込める形で表示する\n-S | 決めた文字を打つキーの一覧を表示する\n* -x =ルール | {v} のとおりに、キーを押したらコマンドを実行するようにする\n* -f =ファイル:path | ルールを {v} から読む\n-q =動き | 動き {v} をどのキーで使うかを表示する\n-u =動き | 動き {v} をどのキーからも外す\n-r =キー | キー {v} のルールを消す\n-m =種類 | 種類が {v} のルールに対して行う' });
+  add('bind', { ...BUILTIN, sum: 'キーを押したときの動きを決める。または、一覧を表示する', args: 'ルール*', say: (x) => (x.has('-x', '-r') ? bindMore(x) : x.args.length === 1 && !x.has('-u', '-q', '-f') ? bindText(x, x.rawArg(0) || '') : null), given: ['キーの動き {*} を決める'], modes: '-p -P -l -v -V -s -S -f -q -u', also: '', opts: '* -p | キーと動きの一覧を、読み込める形で表示する\n* -P | キーと動きの一覧を表示する\n-l | 使える動きの名前の一覧を表示する\n-v | 設定の一覧を、読み込める形で表示する\n-V | 設定の一覧を表示する\n-s | 決めた文字を打つキーの一覧を、読み込める形で表示する\n-S | 決めた文字を打つキーの一覧を表示する\n* -x =ルール | {v} のとおりに、キーを押したらコマンドを実行するようにする\n* -f =ファイル:path | ルールを {v} から読む\n-q =動き | 動き {v} をどのキーで使うかを表示する\n-u =動き | 動き {v} をどのキーからも外す\n-r =キー | キー {v} のルールを消す\n-m =種類 | 種類が {v} のルールに対して行う' });
   add('compopt', { ...BUILTIN, sum: 'Tab キーでの補い方の設定を変える', args: 'コマンド*', opts: '* -o =設定 | 設定 {v} を入れる\n* +o =設定 | 設定 {v} を切る\n-D | ルールのないコマンドの補い方に対して行う\n-E | 何も打っていないときの補い方に対して行う\n-I | はじめの語の補い方に対して行う' });
   add('runcon', { cat: 'user', style: 'posix', noman: true, sum: 'SELinux ラベル（アクセスの制限に使う情報）を変えて、コマンドを実行する', nest: (x) => (x.has('-t', '-u', '-r', '-l', '-c') ? 0 : 1), args: (x) => (x.has('-t', '-u', '-r', '-l', '-c') ? '実行するコマンド:cmd' : 'ラベル 実行するコマンド:cmd'), opts: '* -t --type =種類 | 種類を {v} にする\n-u --user =ユーザー | ユーザーを {v} にする\n-r --role =役割 | 役割を {v} にする\n-l --range =範囲 | 範囲を {v} にする\n-c --compute | ルールに合わせて、種類を自動で決める' });
   add('hostid', { cat: 'process', sum: 'このマシンに付いた番号を 16 進数で表示する', args: '', opts: '' });

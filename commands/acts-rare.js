@@ -177,6 +177,8 @@
     tcryptOpen | TrueCrypt か VeraCrypt で暗号化したディスク {2:デバイス} を、{3:名前} という名前で開く | change
     bitlkOpen | BitLocker で暗号化したディスク {2:デバイス} を、{3:名前} という名前で開く | change
     bitlkDump | BitLocker で暗号化した {2:デバイス} の、先頭にある情報を表示する | read
+    token | 暗号化したディスクの、鍵の取り出し方の情報（トークン）を扱う（後ろに add や remove などの操作が要る） | maybe:後ろに書く操作で決まる
+    fvault2Open | FileVault2 で暗号化したディスク {2:デバイス} を、{3:名前} という名前で開く | change
     fvault2Dump | FileVault2 で暗号化した {2:デバイス} の、先頭にある情報を表示する | read
   `);
   addActs('chronyc', `
@@ -416,7 +418,6 @@
     managedsave-dumpxml | 仮想マシン {2:名前} の、保存しておいた動いている状態の設定を、XML で表示する | read
     managedsave-define | 仮想マシン {2:名前} の、保存しておいた動いている状態の設定を、{3:ファイル} の内容にする | change
     memtune | 仮想マシン {2:名前} の、使えるメモリの上限を表示する。値を付けると、変える | maybe:値を付けると、変わる
-    numatune | 仮想マシン {2:名前} の、どのメモリを使うか（NUMA）の設定を表示する。値を付けると、変える | maybe:値を付けると、変わる
     perf | 仮想マシン {2:名前} の、性能の計測の設定を表示する。オプションを付けると、変える | maybe:値を変えるオプションがあれば、変わる
     metadata | 仮想マシン {2:名前} の設定に付けた、追加の情報を表示する。オプションを付けると、変える | maybe:付けるオプションで決まる
     migrate-setmaxdowntime | 仮想マシン {2:名前} を移すときに、止まってよい時間を {3:ミリ秒} ミリ秒までにする | change
@@ -592,6 +593,14 @@
     elect | {2:名前} の代表を決める選挙に加わる。--listen を付けると、見るだけになる | maybe:--listen を付けると、見るだけになる
     migrate | 古い形（v2）のデータを、新しい形（v3）に移す | change
   `);
+  addActs('dotnet nuget', `
+    why | {2:プロジェクト} で、パッケージ {3:名前} がなぜ使われているのかを表示する | read
+    why | パッケージ {2:名前} がなぜ使われているのかを表示する | read
+    sign | パッケージ {2:ファイル} に署名する | change
+    verify | パッケージ {2:ファイル} の署名を確かめる | read
+    trust list | 信頼する署名者の一覧を表示する | read
+    trust | 信頼する署名者を変える | change
+  `);
   addActs('vault', `
     unwrap | 1 回だけ使えるトークン {2:トークン} に包まれた値を取り出す | change
     unwrap | 今のトークンに包まれた値を取り出す（1 回だけ） | change
@@ -603,6 +612,14 @@
     namespace delete | 名前空間（区切った区画）{3:名前} を、中身ごと消す | change
     path-help | 場所 {2:場所} の使い方を表示する | read
     plugin list | プラグインの一覧を表示する | read
+    plugin info | プラグイン {3~:種類と名前} の情報を表示する | read
+    plugin reload | 指定したプラグインを、動かし直す | change
+    plugin reload-status | プラグインの動かし直し {3:番号} が、済んだかを表示する | read
+    plugin runtime list | プラグインを動かす仕組みの一覧を表示する | read
+    plugin runtime info | プラグインを動かす仕組み {4:名前} の情報を表示する | read
+    plugin runtime register | プラグインを動かす仕組み {4:名前} を登録する | change
+    plugin runtime deregister | プラグインを動かす仕組み {4:名前} の登録を消す | change
+    patch | HashiCorp Vault の {2:場所} の値のうち、書いたものだけを変える | change
     plugin register | プラグイン {3~:種類と名前} を登録する | change
     plugin deregister | プラグイン {3~:種類と名前} の登録を消す | change
     print token | 今使っているトークンを表示する | read
@@ -750,7 +767,6 @@
     eslint: --ext -c --cache --cache-location
     tsc: -p
     yt-dlp: -o -f
-    exportfs: -v
     sshpass: -e -f
     ansible, ansible-playbook: -K
   `);

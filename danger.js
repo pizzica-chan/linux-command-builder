@@ -343,6 +343,7 @@
       const outs = node.redirs.filter((r) => /^>[>|]?$/.test(r.op) && r.target && !/^\/dev\//.test(r.target.value));
       const twice = outs.find((r) => r.fd === 2 && outs.some((q) => q !== r && (q.fd === null || q.fd === 1) && q.target.text === r.target.text && !(q.op === '>>' && r.op === '>>')));
       if (twice) add('pitfall', twice, `出力とエラーが、同じファイルを別々に開くので、書いたものが重なって消えることがあります。${C(`${outs.every((q) => q.op !== '>>') ? '>' : '>>'} ${twice.target.text} 2>&1`)} と書いてください`);
+      for (const r of node.redirs) if (r.broken) add('pitfall', r, `${C(r.target.text)} は ${r.broken} つに広がりますが、${C(r.op)} の後ろに書けるファイルは 1 つだけなので、エラーになります。${/^</.test(r.op) ? `${C('cat')} でつないで渡してください` : `いくつものファイルに書くときは、${C(`| tee ${r.target.text}`)} を使ってください`}`);
       // 2>&1 の順番
       const both = node.redirs.findIndex((r) => r.op === '>&' && r.fd === 2 && r.target && r.target.value === '1');
       const file = node.redirs.findIndex((r) => /^>>?$/.test(r.op) && (r.fd === null || r.fd === 1));
@@ -438,12 +439,13 @@
 
     // sh -c '…' の中に、bash だけの書き方を使っているもの
     for (const c of commands) {
-      if (!/^(?:sh|dash)$/.test(c.info.name || '') || !c.info.opts.some((o) => o.key === '-c')) continue;
+      const text = c.info.opts.some((o) => o.key === '-c');
+      if (!/^(?:sh|dash)$/.test(c.info.name || '') || !text && !c.node.redirs.some((r) => /^<<-?$/.test(r.op) && r.body)) continue;
       for (const n of c.info.nested) {
         const box = /** @type {any} */ (n);
         if (!box.ast) continue;
         const at = c.node.words[c.node.words.length - 1];
-        bashOnly([box.ast], commands, box.source || src, split).forEach((x, k) => add('pitfall', box.detached ? at : x, k ? `${x.what}も bash の書き方です。sh では${x.then}` : `${x.what}は bash の書き方です。${C(`${c.info.name} -c`)} で動かすので、Debian や Ubuntu などでは${x.then}。${C('bash -c')} に変えると動きます`));
+        bashOnly([box.ast], commands, box.source || src, split).forEach((x, k) => add('pitfall', box.detached ? at : x, k ? `${x.what}も bash の書き方です。sh では${x.then}` : `${x.what}は bash の書き方です。${C(`${c.info.name}${text ? ' -c' : ''}`)} で動かすので、Debian や Ubuntu などでは${x.then}。${C(text ? 'bash -c' : 'bash')} に変えると動きます`));
       }
     }
 
@@ -578,7 +580,7 @@
       if (p.type === 'procsub') hit(p, `${C('<( )')} `, SYNTAX);
       else if (p.type === 'array') hit(p, '配列', SYNTAX);
       else if (p.type === 'single' && p.ansi) hit(p, `${C("$'…'")} `, '、$ が文字として残ります');
-      else if (p.type === 'param' && !p.index && /^(?:RANDOM|SECONDS|EUID|UID|GROUPS|HOSTNAME|HOSTTYPE|OSTYPE|MACHTYPE|BASHPID|FUNCNAME|PIPESTATUS|BASH_SOURCE)$/.test(p.name) && !/^:?[-=]/.test(p.rest || '') && !new RegExp(`(?:^|[\\s;])${p.name}=`).test(src)) hit(p, `${C(`$${p.name}`)} `, '、値が入っていないので、空になります');
+      else if (p.type === 'param' && !p.index && /^(?:RANDOM|SECONDS|EUID|UID|GROUPS|HOSTNAME|HOSTTYPE|OSTYPE|MACHTYPE|BASHPID|FUNCNAME|PIPESTATUS|BASH_SOURCE|BASH_VERSION)$/.test(p.name) && !(p.name === 'BASH_VERSION' && /(?:\[|\btest)\s+(?:!\s+)?(?:-[nz]\s+)?["']?$/.test(src.slice(0, p.start))) && !/^:?[-=]/.test(p.rest || '') && !new RegExp(`(?:^|[\\s;])${p.name}=`).test(src)) hit(p, `${C(`$${p.name}`)} `, '、値が入っていないので、空になります');
       else if (p.type === 'param' && p.braces) {
         const kind = p.index ? '配列の要素' : p.prefix === '!' ? `${C('!')} ` : /^\//.test(rest) ? '置き換え' : /^:(?![-=?+])/.test(rest) ? '切り出し' : /^[\^,@]/.test(rest) ? `${C(rest[0])} ` : '';
         if (kind) hit(p, `${C('${ }')} の中の${kind}`, '、エラーになって止まります');

@@ -130,7 +130,6 @@
     --debug | どうコピーしたかを、詳しく表示する
     `,
     say: (x) => {
-      if (x.pair) return `${x.pair[0]} を${x.has('-a', '-r') ? '、中身ごと' : ''} ${x.pair[1]} へコピーする`;
       const to = x.val('-t') || x.role('コピー先')[0];
       const link = x.has('-l') ? 'のハードリンクを作る' : x.has('-s') ? 'のシンボリックリンクを作る' : '';
       const how = `${x.has('-a') ? '中身ごと、権限や日時なども保って' : x.has('-r') ? '中身ごと' : ''}`;
@@ -160,7 +159,7 @@
     --no-copy | 別のファイルシステムへは、コピーして移すことになるので、移さずにエラーにする
     --debug | どう移したかを、詳しく表示する
     `,
-    say: (x) => (x.pair ? `${x.pair[0]} を ${x.pair[1]} へ移動する（移動先が今ないなら、その名前に変える）` : `${x.join(x.role('移動元')) || 'ファイル'} を ${x.val('-t') || x.role('移動先')[0] || '指定した場所'} へ移動する${x.has('-t') || x.args.length > 2 || /\/$|^\.{1,2}$/.test(x.rawArg(1) || '') || /[*?]/.test(x.rawArg(0) || '') ? '' : '（移動先が今ないなら、その名前に変える）'}`),
+    say: (x) => (`${x.join(x.role('移動元')) || 'ファイル'} を ${x.val('-t') || x.role('移動先')[0] || '指定した場所'} へ移動する${x.has('-t') || x.args.length > 2 || /\/$|^\.{1,2}$/.test(x.rawArg(1) || '') || /[*?]/.test(x.rawArg(0) || '') ? '' : '（移動先が今ないなら、その名前に変える）'}`),
   });
 
   add('rm', {
@@ -212,7 +211,7 @@
   add('ln', {
     cat: 'file',
     sum: 'ファイルを指すリンクを作る',
-    args: (x) => (x.has('-t') ? 'リンク先:path+' : 'リンク先:path 作るリンク:path?'),
+    args: (x) => (x.has('-t') ? 'リンク先:path+' : x.count > 2 ? 'リンク先:path+ リンクを作る場所:path' : 'リンク先:path 作るリンク:path?'),
     opts: `
       * -s --symbolic | シンボリックリンク（別の場所を指す、ショートカットのようなもの）を作る。付けないとハードリンクになる
       * -f --force | 作る場所に同じ名前のファイルがあれば、消してから作る
@@ -332,6 +331,8 @@
       const t = w && !w.dynamic && x.mode(w.value);
       const deep = x.has('-R') ? '、中身もすべてたどって' : '';
       const what = x.join(x.role('対象')) || 'ファイル';
+      const bad = w && !w.dynamic && w.value && x.role('対象').length && x.modeError(w.value);
+      if (bad) return `${what} の権限を変えようとするが、${bad}、エラーになり、何も変わらない`;
       if (w && /^[ugoa]*\+x$/.test(w.value)) return `${what} を${deep ? `${deep}、` : ''}${/^(?:a|ugo)?\+/.test(w.value) ? '、所有者も、グループも、そのほかの人も、' : w.value[0] === 'u' ? '所有者が' : ''}実行できるようにする`.replace('を、中身', 'の中身').replace('たどって、', 'たどって');
       return `${what} の権限を${deep} ${x.role('権限')[0] || `${x.val('--reference')} と同じ`} に変える${t ? `（${t}）` : ''}`;
     },
