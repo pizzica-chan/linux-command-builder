@@ -574,10 +574,10 @@
   addWords('printf', `
     * | 書式の % の所に、順に入れる値
   `);
-  addWords('helm install, helm upgrade, helm template', `
+  addWords('helm install, helm template', `
     * | 入れるアプリに付ける名前
   `);
-  addWords('helm uninstall, helm rollback, helm status, helm history, helm get', `
+  addWords('helm upgrade, helm uninstall, helm rollback, helm status, helm history, helm get', `
     * | 入れたアプリの名前
   `);
   addWords('svn proplist, svn propget, svn propedit, svn propdel, svn lock, svn unlock, svn commit, svn revert, svn add, svn delete', PATHS);
@@ -775,11 +775,11 @@
     ip mroute~: show list
     ip mrule~: list show add delete flush
     ip addrlabel~: list show add delete flush
-    ip token~: list set delete get
+    ip token~: list show set delete get
     ip ntable~: change show list
     ip tcp_metrics~: show list delete flush
     ip netconf~: show list
-    ip stats~: show set
+    ip stats: show set
     ip xfrm~: state policy monitor
     ip vrf~: show list exec identify pids
     ip l2tp~: add delete show

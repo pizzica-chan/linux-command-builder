@@ -1279,9 +1279,9 @@
 
   // {a,b} や {1..3} が広がったもの。n は個数、at(k) は k 番目。{aa..az} や {a} のように広がらないものは、文字のまま（wide が false）。
   // 個数が多いことがあるので、並べた一覧は作らない
-  /** @param {string} text @returns {{ n: number, wide: boolean, at: (k: number) => string }} */
+  /** @param {string} text @returns {{ n: number, empty: number, wide: boolean, at: (k: number) => string }} */
   function braces(text) {
-    /** @type {{ n: number, at: (k: number) => string }[]} */
+    /** @type {{ n: number, at: (k: number) => string, empty?: number }[]} */
     const list = [];
     let plain = '';
     let wide = false;
@@ -1303,13 +1303,15 @@
       if (run) list.push(run);
       else {
         const each = cut.map((c, k) => braces(text.slice(c + 1, k + 1 < cut.length ? cut[k + 1] : end)));
-        list.push({ n: each.reduce((a, x) => a + x.n, 0), at: (k) => { let m = 0; while (k >= each[m].n) k -= each[m++].n; return each[m].at(k); } });
+        list.push({ n: each.reduce((a, x) => a + x.n, 0), empty: each.reduce((a, x) => a + x.empty, 0), at: (k) => { let m = 0; while (k >= each[m].n) k -= each[m++].n; return each[m].at(k); } });
       }
       i = end;
     }
     flush();
     return {
       n: list.reduce((a, x) => a * x.n, 1),
+      // {a,} のように、何も書いていない分の数。引用符で囲んでいないので、引数としては渡らない
+      empty: list.reduce((a, x) => a * (x.empty || 0), 1),
       wide,
       at: (k) => { let s = ''; for (let m = list.length - 1; m >= 0; m--) { s = list[m].at(k % list[m].n) + s; k = Math.floor(k / list[m].n); } return s; },
     };

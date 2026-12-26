@@ -213,12 +213,22 @@
   // {1..3} や {a,b} を広げたものを、「a、b、c … z の 26 個」のように書く。引用符や変数があるときは空
   /** @param {string} text @returns {string} */
   function braceList(text) {
-    if (/['"\\$`]/.test(text)) return '';
+    const x = braceItems(text);
+    return x ? x.n ? `${x.first.map(C).join('、')}${x.last === null ? '' : ` … ${C(x.last)}`} の ${x.n} 個` : '何も渡さない形' : '';
+  }
+  // {1..100} を広げたものの、個数と、はじめのいくつかと、最後の 1 つ（すべて見せるときは null）
+  /** @param {string} text @returns {{ n: number, first: string[], last: string | null } | null} */
+  function braceItems(text) {
+    if (/['"\\$`]/.test(text)) return null;
     const all = root.ShellParse.braces(text);
-    if (!all.wide) return '';
-    const few = all.n <= 4;
-    const first = Array.from({ length: Math.min(all.n, few ? 4 : 3) }, (_, k) => C(all.at(k))).join('、');
-    return `${first}${few ? '' : ` … ${C(all.at(all.n - 1))}`} の ${all.n} 個`;
+    if (!all.wide) return null;
+    const n = all.n - all.empty;
+    const want = n <= 4 ? n : 3;
+    const first = [];
+    for (let k = 0; k < all.n && first.length < want; k++) { const s = all.at(k); if (s) first.push(s); }
+    let last = null;
+    if (n > 4) for (let k = all.n - 1; !last; k--) last = all.at(k);
+    return { n, first, last };
   }
   /** @param {ShellWord} w */
   function braceText(w) {
@@ -627,9 +637,8 @@
     if (p && p.type === 'procsub' && p.dir === '<' && p.body) { const code = w.text.replace(/^<\(\s*|\s*\)$/g, ''); return code.includes('\n') || code.length > 60 ? '中のコマンドの出力' : `${C(code)} の出力`; }
     if (w.glob && !w.dynamic && !w.brace) return `${C(w.text)} に合うファイル`;
     if (w.brace && !w.dynamic && !w.glob && !w.quoted) {
-      const m = /^([^{}]*)\{([^{}\s]*)\}([^{}]*)$/.exec(w.text);
-      const list = m && !/\.\./.test(m[2]) ? m[2].split(',') : [];
-      if (list.length > 1 && list.length < 5) return list.map((x) => C(m[1] + x + m[3])).join(' と ');
+      const all = braceItems(w.text);
+      if (all && all.n) return all.last === null ? all.first.map(C).join(' と ') : braceList(w.text);
     }
     return outputOnly(w) ? tested(w) : shown(w);
   }
@@ -962,21 +971,29 @@
       for (let s = use; s; s = s.parent) if ((s === use || s.optList.includes(o.opt) || !s.optMap.has(o.key)) && ` ${s.also || ''} `.includes(` ${o.key} `)) return true;
       return false;
     };
+    // apt list -y の -y や、gpg -d -r の -r のように、付けても何も変わらないもの
+    const idle = (/** @type {any} */ o) => use.idle && use.idle[o.key] && (typeof use.idle[o.key] === 'function' ? use.idle[o.key](info) : info.opts.some((p) => ` ${use.idle[o.key]} `.includes(` ${p.key} `))) || /「はい」/.test(o.opt.desc) && root.CommandEffect.of({ info, node, prev: null }).level === 'read';
     // よく使うものを書き足してよいか
     const auto = !info.said && use.also === undefined;
     const main = modeOpts(info);
     const seen = new Set();
     // 結果を書き込むファイル。書き込むことは、よく使うものでなくても書き足す
     const wrote = info.opts.filter((o) => o.opt && o.opt.arg && o.value && !/^(?:-|\/dev\/(?:null|stdout|stderr|tty))$/.test(o.value) && !main.includes(o) && /\{v\} に(?:も)?書(?:き込む|き足す|き出す|く)/.test(o.opt.desc) && !['に', 'を作る', 'と、'].some((t) => text.includes(`${valueInfo(o).text} ${t}`)));
-    const fits = info.opts.filter((o) => o.opt && !main.includes(o) && !seen.has(`${o.key} ${o.value || ''}`) && seen.add(`${o.key} ${o.value || ''}`) && (listed(o) || auto && !MINOR.test(o.opt.desc) && use.optList.includes(o.opt)));
+    const fits = info.opts.filter((o) => o.opt && !main.includes(o) && !seen.has(`${o.key} ${o.value || ''}`) && seen.add(`${o.key} ${o.value || ''}`) && !idle(o) && (listed(o) || auto && !MINOR.test(o.opt.desc) && use.optList.includes(o.opt)));
     const known = fits.filter((o) => listed(o) || o.opt.common);
     // よく使うものがひとつもないときは、ほかのオプションを 2 つまで書く
     const more = (known.length || main.length ? known : fits.slice(0, 2))
-      .filter((o) => !wrote.includes(o) && (!o.opt.arg || o.opt.arg.optional || o.value !== null && !text.includes(valueInfo(o).text))).slice(0, 4).concat(wrote);
+      .filter((o) => !wrote.includes(o) && (!o.opt.arg || o.opt.arg.optional || o.value !== null && !text.includes(valueInfo(o).text)));
+    // 長くなりすぎないように、6 種類以上なら 4 種類まで書いて、残りは数を書く
+    const sorts = [...new Set(more.map((o) => o.opt))];
+    const left = sorts.length > 5 ? sorts.length - 4 : 0;
+    if (left) more.splice(0, more.length, ...more.filter((o) => sorts.indexOf(o.opt) < 4));
+    more.push(...wrote);
     // -f a.yml -f b.yml のように、2 回以上書いたものは、値をまとめて 1 つの文にする
     const once = more.filter((o, k) => more.findIndex((p) => p.opt === o.opt) === k);
     const notes = once.map((o) => { const same = more.filter((p) => p.opt === o.opt); return same.length > 1 && o.opt.desc.includes('{v}') ? optText(o).replace(valueInfo(o).text, () => join(same.map((p) => valueInfo(p).text))) : optText(o); }).map((t) => t.replace(/（[^（）]*）$/, '').replace(/^（[^（）]*）/, '')).filter((t) => t && !/^\u0001[^\u0002]*\u0002$/.test(t));
     if (!notes.length) return text;
+    if (left) notes.push(`ほかに ${left} つのオプションも付ける`);
     // 「…につなぐ（ポート 22 につなぐ）」のように、同じ言葉を繰り返さない
     if (/につな(?:ぐ|いで)/.test(text)) notes.forEach((t, k) => { notes[k] = t.replace(/^(ポート \u0001[^\u0002]*\u0002) につなぐ$/, '$1').replace(/としてつなぐ$/, 'として'); });
     return /）$/.test(text) ? `${text.slice(0, -1)}。${notes.join('。')}）` : `${text}（${notes.join('。')}）`;
@@ -1225,7 +1242,7 @@
     const own = x.args.map((/** @type {string} */ text, /** @type {number} */ k) => ({ text, value: x.rawArg(k) || '' })).filter((/** @type {any} */ a) => !/^-./.test(a.value));
     const values = root.CommandDict.fullArgs(spec, own.map((/** @type {any} */ a) => a.value));
     // 引数が足りないときは、いちばん少なくて済む行を使い、足りない所を〈大きさ〉のように出す
-    const act = root.CommandDict.actOf(spec, values) || (spec.acts || []).filter((/** @type {any} */ a) => a.words.every((/** @type {string} */ w, /** @type {number} */ k) => w === values[k])).sort((/** @type {any} */ a, /** @type {any} */ b) => b.words.length - a.words.length || a.need - b.need)[0];
+    const act = root.CommandDict.actOf(spec, values) || root.CommandDict.actOf(spec, values, true);
     if (!act) return '';
     const from = (/** @type {number} */ k) => own.slice(k).map((/** @type {any} */ a) => a.text);
     return act.say.replace(/\{(\d*)([*~]?):([^}]*)\}/g, (/** @type {string} */ _, /** @type {string} */ k, /** @type {string} */ many, /** @type {string} */ name) => {
@@ -1325,12 +1342,25 @@
       without += `${skip.length === 1 && !skip[0].any && !skip[0].not && /^-(?:path|wholename)$/.test(skip[0].it.key) ? C(skip[0].it.valueText) : findAll(skip.map(findCond))} の中は調べずに、`;
       any = any.slice(1);
     }
+    // A -o B -print は、B に合うものだけを表示する。A に合うものには何もしない
+    let idle = '';
+    if (any && any.length > 1 && !any.slice(0, -1).some(findActs)) {
+      const end = any[any.length - 1];
+      const n = end.findIndex((x) => !x.any && FIND_ACT.test(x.it.key));
+      if (n > 0 && end.slice(n).every((x) => !x.any && !x.not && FIND_ACT.test(x.it.key) && !/^-(?:prune|quit)$/.test(x.it.key)) && !findActs(end.slice(0, n))) {
+        // かっこの中に条件の並びが 1 つだけなら、かっこを外して読む
+        const flat = (/** @type {any[]} */ l) => (l.length === 1 && l[0].any && l[0].any.length === 1 && !l[0].not ? l[0].any[0] : l);
+        const before = any.slice(0, -1).map(flat);
+        idle = `（${before.length > 1 ? findAny(before) : findAll(before[0].map(findCond))}には、何もしない）`;
+        any = [[...flat(end.slice(0, n)), ...end.slice(n)]];
+      }
+    }
     const plain = any && !any.some((l) => l.some((x) => (x.any ? x.any.some(findActs) : /^-(?:prune|quit)$/.test(x.it.key)))) && (any.length === 1 || !any.some(findActs));
     if (plain && any) conds.push(...(any.length > 1 ? [findAny(any)] : any[0].filter((x) => x.any || !FIND_ACT.test(x.it.key)).map(findCond)));
     const done = [...new Set(acts)];
     const act = !done.length ? '名前を表示する' : done.map((a, i) => (i < done.length - 1 ? a.replace(/（[^）]*）$/, '').replace(/する$/, 'して').replace(/書き込む$/, '書き込んで').replace(/消す$/, '消して') : a)).join('、');
     if (!plain) return `${where} の中${depth}から、${without}書いてある条件に合うものを探して、${act}`;
-    return `${where} の中${depth}から、${without}${findAll(conds)}を探して、${act}${quit ? '（1 つ見つけたら終わる）' : ''}`;
+    return `${where} の中${depth}から、${without}${findAll(conds)}を探して、${act}${quit ? '（1 つ見つけたら終わる）' : ''}${idle}`;
   }
 
   // 使っている部品の説明
@@ -1765,7 +1795,15 @@
     if (!ctx.script && /^(?:echo|printf|print)$/.test(info.name) && /と(?:表示|出力)する|の形式で/.test(s.text) && info.operands.some((o) => o.word.dynamic)) s.text = s.text.replace(/(と(?:表示|出力)する|の形式で[^。（]*表示する)/, `$1（${onlyTicks(info.operands) ? 'バッククォートの中は、そのコマンドの出力' : '$ の部分は、値'}に置き換わる）`);
     // echo {1..3} は、広がったものを表示する
     const wide = !ctx.script && /^(?:echo|print)$/.test(info.name) && info.operands.length === 1 && info.operands[0].word.brace && /と表示する$/.test(s.text) ? braceList(info.operands[0].word.text) : '';
-    if (wide) s.text = `${wide}を、空白で区切って表示する`;
+    if (wide) s.text = wide === '何も渡さない形' ? '空の行を表示する' : / の 1 個$/.test(wide) ? `${wide.replace(/ の 1 個$/, '')} と表示する` : `${wide}を、空白で区切って表示する`;
+    // echo {1..3} x は、ほかの引数と同じように、空白で並べて書く
+    else if (!ctx.script && /^(?:echo|print)$/.test(info.name) && info.operands.length > 1) {
+      for (const o of info.operands) {
+        const all = o.word.brace && !o.word.quoted ? braceItems(o.word.text) : null;
+        if (all) s.text = s.text.replace(all.n ? meant(o.word) : C(o.word.text), () => `${all.first.map(C).join(' ')}${all.last === null ? '' : ` … ${C(all.last)}`}`);
+      }
+      s.text = s.text.replace(/\u0002と表示する/, '\u0002 と表示する');
+    }
     const note = info.nested.map((n) => expandNote(info, n)).filter(Boolean)[0];
     if (note) s.text += `（${note}）`;
     // 「管理者として、次のコマンドを実行する」は、中のコマンドが 1 つなら、1 つの文にまとめる
@@ -1967,5 +2005,5 @@
     return { tell, src, zsh, zshOnly: Boolean(top && top.zshOnly), asts, cron: table ? table.filter((x) => x.cron).map((x) => x.cron) : null, errors, comments, keywords, steps, rows, commands, warnings, subs };
   }
 
-  root.CommandExplain = { explain, fieldName, plainText, fullText, sideText, UNARY, BINARY, opText, nextName, looksCron, tidy, TOO_DEEP };
+  root.CommandExplain = { explain, meant, fieldName, plainText, fullText, sideText, UNARY, BINARY, opText, nextName, looksCron, tidy, TOO_DEEP };
 })(typeof window !== 'undefined' ? window : globalThis);

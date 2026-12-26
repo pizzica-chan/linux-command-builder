@@ -167,7 +167,9 @@
 
   // ip では操作を短く書ける。ip link s eth0 up の s は show ではなく set
   const ipOp = (x, sub) => root.CommandDict.opName(root.CommandDict.get('ip').subMap.get(sub), x.args[0]);
-  const ipSub = (sub) => (x) => (x.args[0] === undefined || /^(?:show|list|get|save|test|identify|pids|monitor)$/.test(ipOp(x, sub)) ? READ : change('ネットワークの設定を変える'));
+  // ファイルに書いた操作を動かすもの
+  const batch = (/** @type {any} */ x) => maybe(`${x.val('-b') || 'ファイル'} に書いた操作で決まる。表示だけなら、何も変わらない`);
+  const ipSub = (sub) => (x) => (x.args[0] === undefined || sub === 'nexthop' && ipOp(x, sub) === 'bucket' || /^(?:show|list|get|save|test|identify|pids|monitor)$/.test(ipOp(x, sub)) ? READ : change('ネットワークの設定を変える'));
 
   const RULES = {
     ...all(READ, `ls, ll, la, factor, getopt, file, stat, du, df, basename, dirname, realpath, readlink, locate, which, whereis, zcat, cat, tac, nl, more, head, tail, wc,
@@ -176,7 +178,7 @@
       ping, traceroute, tracepath, netstat, dig, nslookup, host, whois, pwd, printenv, test, [, true, false, type, man, clear, cal, uname, nproc, yes, expr, bc,
       apt search, apt show, apt list, apt depends, apt rdepends, apt policy, apt-get check, apt-cache, apt-cache search, apt-cache show, apt-cache policy, apt-cache depends, apt-cache rdepends,
       systemctl, systemctl list-sockets, systemctl list-jobs, systemctl is-system-running, systemctl show-environment, systemctl help, systemctl status, systemctl is-active, systemctl is-enabled, systemctl is-failed, systemctl list-units, systemctl list-unit-files, systemctl list-timers, systemctl list-dependencies, systemctl cat, systemctl show, systemctl get-default,
-      ip, ip monitor,
+      ip monitor,
       git, git bisect, git bisect log, git bisect visualize, git bisect terms, git cherry, git difftool, git name-rev, git verify-commit, git verify-tag, git stripspace, git var, git help, git cat-file, git for-each-ref, git show-ref, git merge-base, git rev-list, git ls-remote, git check-ignore, git count-objects, git status, git blame, git grep, git rev-parse, git describe, git ls-files, git shortlog, git stash list, git remote, git remote show, git remote get-url,
       expand, unexpand, fmt, strings, hexdump, cksum, sha224sum, numfmt, envsubst, diff3, zdiff, rg, zless, bzcat, xzcat, pv,
       whatis, apropos, info, arch, tty, logname, tput, reset, ldd,
@@ -336,7 +338,7 @@
     pigz: packer('圧縮したファイルを作る'),
     lz4: (x) => (x.has('-t') || !x.args.length ? READ : x.has('-c') ? (x.has('--rm') ? change('元のファイルを消す') : READ) : change('ファイルを作る', x.has('--rm') && '元のファイルを消す')),
     unrar: (x) => (/^[xe]$/.test(x.args[0] || '') ? change('展開したファイルを作る') : /^[lvtpi]/.test(x.args[0] || '') ? READ : maybe('操作の種類で決まる。一覧や表示なら見るだけ、追加、変更、削除なら変わる')),
-    ar: (x) => (/^-?[a-z]*[tp]/i.test(x.args[0] || '') ? READ : x.args.length ? change('ファイルを作るか、書き換える') : maybe('操作の種類で決まる。一覧や表示なら見るだけ、追加、変更、削除なら変わる')),
+    ar: (x) => (/^-?[a-z]*[tp]/i.test(x.args[0] || '') ? READ : x.args.length && !/^-?[a-z]*[rqdxms]/i.test(x.args[0]) ? maybe(`${C(x.args[0])} はこのツールの辞書にないので、判定できない。${C('ar --help')} などで確かめる必要がある`) : x.args.length ? change('ファイルを作るか、書き換える') : maybe('操作の種類で決まる。一覧や表示なら見るだけ、追加、変更、削除なら変わる')),
     'dpkg-deb': (x) => (x.has('-b') ? change('.deb のファイルを作る') : x.has('-x', '-X', '-e', '-R') ? change('ファイルを取り出す') : READ),
 
     ...Object.fromEntries(['pvcreate', 'vgcreate', 'vgextend', 'lvcreate', 'lvextend', 'lvremove'].map((n) => [n, (x) => (x.has('-t') ? READ : change())])),
@@ -404,7 +406,7 @@
       return x.has('--script-updatedb') ? change('確認用のスクリプトの一覧を書き直す') : key === '-oA' ? change(`名前が ${x.val(key)} で始まるファイルに書き込む`) : key === '--resume' ? change('結果のファイルに書き足す') : toFile(key && writes(x.val(key), x.raw(key)));
     },
     ethtool: (x) => (x.has('-s') ? change('ネットワークインターフェースの設定を変える') : READ),
-    'nmcli general': (x) => (x.args.length > 1 || x.args[0] === 'logging' && x.args.length > 1 ? change('ネットワークの設定を変える') : READ),
+    'nmcli general': (x) => (x.args.length > 1 ? change('ネットワークの設定を変える') : READ),
     'nmcli connection export': (x) => (x.args[1] ? change('設定のファイルを作る') : READ),
     'nmcli networking': (x) => (/^(?:on|off)$/.test(x.args[0] || '') ? change('ネットワークを入れるか切る') : READ),
     'nmcli radio': (x) => (/^(?:on|off)$/.test(x.args[x.args.length - 1] || '') ? change('無線を入れるか切る') : READ),
@@ -542,8 +544,8 @@
     ifup: (x) => (x.has('-n') ? READ : change()),
     ifdown: (x) => (x.has('-n') ? READ : change()),
     nmtui: () => maybe('開いた画面でする操作で決まる。開くだけなら、何も変わらない'),
-    tc: (x) => (/^(?:|show|list|ls|get)$/.test(x.args[1] || '') ? READ : change('通信の速さや順番のルールを変える')),
-    bridge: (x) => (/^(?:|show|list|ls|get)$/.test(x.args[1] || '') || x.args[0] === 'monitor' ? READ : change('ブリッジの設定を変える')),
+    tc: (x) => (x.has('-b') ? batch(x) : /^(?:|show|list|ls|get)$/.test(x.args[1] || '') ? READ : change('通信の速さや順番のルールを変える')),
+    bridge: (x) => (x.has('-b') ? batch(x) : /^(?:|show|list|ls|get)$/.test(x.args[1] || '') || x.args[0] === 'monitor' ? READ : change('ブリッジの設定を変える')),
     brctl: (x) => (/^show/.test(x.args[0] || '') ? READ : change('ブリッジの設定を変える')),
     'named-checkzone': (x) => toFile(x.has('-o') && writes(x.val('-o'), x.raw('-o'))),
     rndc: (x) => (/^(?:status|zonestatus)$/.test(x.args[0] || '') ? READ : change('DNS サーバーの動きを変える')),
@@ -612,8 +614,12 @@ return sedEffect(code);
       const code = x.word('プログラム') || '';
       // 文字列と正規表現の中は見ない。比べる > と書き込む > を見分けるため、print のあとだけを調べる
       if (x.has('-f') || x.loose('プログラム')) return maybe('プログラムの中身で決まる。ファイルへの書き込み、通信、ほかのコマンドの実行があれば、変わることがある');
-      if (/\bsystem\s*\(|\|\s*(?:"|getline|&)|"\s*\|\s*getline/.test(code)) return maybe('プログラムの中で、別のコマンドを動かす');
-      return /\bprintf?\b[^;}\n]*>/.test(code) ? change('プログラムの中で、ファイルに書き込む') : READ;
+      // 文字列、正規表現、( ) の中の > は、書き込む印ではない
+      let bare = code.replace(/"(?:\\[\s\S]|[^"\\])*"|((?:^|[(,~!&|{;=])\s*)\/(?:\\.|[^/\\\n])+\//g, (_, before) => (before === undefined ? '""' : `${before}0`));
+      if (/\bsystem\s*\(|\|\s*(?:"|getline|&)|"\s*\|\s*getline/.test(bare)) return maybe('プログラムの中で、別のコマンドを動かす');
+      for (let was = ''; was !== bare;) { was = bare; bare = bare.replace(/\([^()]*\)/g, ' 0 '); }
+      if (/\bprintf?\b[^;}\n]*[^|]\|[^|]/.test(bare)) return maybe('プログラムの中で、別のコマンドを動かす');
+      return /\bprintf?\b[^;}\n]*>/.test(bare) ? change('プログラムの中で、ファイルに書き込む') : READ;
     },
     sort: (x) => toFile(x.has('-o') && writes(x.val('-o'), x.raw('-o'))),
     uniq: (x) => toFile(x.args.length > 1 && writes(x.arg(1), x.args[1])),
@@ -707,6 +713,7 @@ return sedEffect(code);
     'ssh-keygen': (x) => (x.has('-l', '-F', '-y') ? READ : change(x.has('-R') ? 'known_hosts から消す' : x.has('-p') ? '鍵のパスフレーズを変える' : '鍵のファイルを作る')),
     'ssh-add': (x) => (x.has('-l', '-L') ? READ : change('認証エージェントの登録を変える')),
     rsync: (x) => (x.has('-n') ? READ : change('コピー先のファイルを作るか、置き換える', x.has('--delete', '--delete-after', '--delete-excluded') && 'コピー元にないファイルをコピー先から消す', x.has('--remove-source-files') && '元のファイルを消す')),
+    ip: (x) => (x.has('-b') ? batch(x) : READ),
     'ip address': ipSub('address'), 'ip link': ipSub('link'), 'ip route': ipSub('route'), 'ip neighbour': ipSub('neighbour'), 'ip rule': ipSub('rule'),
     ...Object.fromEntries(['maddress', 'tunnel', 'tuntap', 'nexthop', 'mroute', 'mrule', 'addrlabel', 'token', 'ntable', 'tcp_metrics', 'netconf', 'stats', 'fou', 'ila'].map((n) => [`ip ${n}`, ipSub(n)])),
     'ip macsec': (x) => (/^offload$/.test(ipOp(x, 'macsec')) || !/^(?:show|)$/.test(ipOp(x, 'macsec') || '') ? change('ネットワークの設定を変える') : READ),
@@ -773,7 +780,18 @@ return sedEffect(code);
     },
     'redis-cli': (x) => redisEffect(x, 'Redis'),
     'valkey-cli': (x) => redisEffect(x, 'Valkey'),
-    mysqladmin: (x) => (x.has('-V') || x.args.length && x.args.every((a) => /^(?:status|extended-status|ping|processlist|variables|version)$/.test(root.CommandDict.opName(root.CommandDict.get('mysqladmin'), a))) ? READ : x.args.length ? change('サーバーの状態やデータベースを変える') : maybe('指定する操作で決まる')),
+    mysqladmin: (x) => {
+      if (x.has('-V')) return READ;
+      const spec = root.CommandDict.get('mysqladmin');
+      let what = x.args.length ? READ : maybe('指定する操作で決まる');
+      for (let k = 0; k < x.args.length; k++) {
+        const op = root.CommandDict.opName(spec, x.args[k]);
+        if (!spec.words.map.has(op)) return maybe(`${x.arg(k)} はこのツールの辞書にないので、判定できない。${C('mysqladmin --help')} などで確かめる必要がある`);
+        if (!/^(?:status|extended-status|ping|processlist|variables|version)$/.test(op)) what = change('サーバーの状態やデータベースを変える');
+        if (/^(?:create|drop|kill|password)$/.test(op)) k++;
+      }
+      return what;
+    },
     psql: (x) => {
       const out = x.has('-o') && writes(x.val('-o'), x.raw('-o'));
       const list = x.raws('-c');
@@ -891,7 +909,7 @@ return sedEffect(code);
     const { info, node } = cmd;
     const find = (keys) => info.opts.filter((o) => keys.includes(o.key) || keys.some((k) => o.opt.names.includes(k)));
     const own = info.operands.filter((o) => !o.fixedRole);
-    const code = (w) => (w.hole ? HOLE : C(w.value === undefined ? '' : w.text));
+    const code = (w) => (w.hole ? HOLE : w.brace && !w.dynamic ? root.CommandExplain.meant(w) : C(w.value === undefined ? '' : w.text));
     const pick = (keys) => [...find(keys).map((o) => o.valueWord).filter(Boolean), ...own.filter((o) => o.role && keys.includes(o.role.name)).map((o) => o.word)];
     const last = (key) => { const l = find([key]).filter((o) => o.value !== null); return l[l.length - 1]; };
     return {
@@ -980,13 +998,13 @@ return sedEffect(code);
   /** @param {any} cmd @param {any} spec */
   function whatOf(cmd, spec) {
     const { info } = cmd;
-    const code = (/** @type {any} */ o) => (o.word.hole ? HOLE : C(o.word.text));
+    const code = (/** @type {any} */ o) => (o.word.hole ? HOLE : o.word.brace && !o.word.dynamic ? root.CommandExplain.meant(o.word) : C(o.word.text));
     const words = info.operands.filter((/** @type {any} */ o) => !o.fixedRole).map(code);
     const x = helper(cmd);
     const own = spec === info.spec && Object.prototype.hasOwnProperty.call(WHAT, spec.name) && WHAT[spec.name];
     if (own && words.length) {
       const said = own((spec.name === 'mv' && !x.has('-t') ? words.slice(0, -1) : words).join('、'), words[words.length - 1], x);
-      if (said) return said;
+      if (said) return said.replace(/個 (?=[のがをにへ])/g, '個');
     }
     const same = plainOf(cmd);
     if (same) return same;

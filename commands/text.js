@@ -313,6 +313,11 @@
       const from = files.length ? x.join(files) : `${x.input}受け取ったもの`;
       // -n と p だけなら、選んだ行を表示するだけ
       if (x.has('-n') && !x.has('-i', '-f') && prog && prog.split('。続けて、').every((/** @type {string} */ t) => /^[^。]*を表示する$/.test(t))) return `${from} の、${prog.replace(/を表示する。続けて、/g, 'と、')}`;
+      // -n を付けて、p などの表示する命令がないと、何も出ない
+      const code = x.has('-e') ? x.opts('-e').map((/** @type {any} */ o) => (typeof o.value === 'string' ? o.value : o.value.value)).join('\n') : (x.word('編集の内容') || { value: '' }).value || '';
+      if (x.has('-n') && !x.has('-i', '-f') && /^\s*1!\s*G\s*;\s*h\s*;\s*\$\s*p\s*$/.test(code)) return `${from} の行の順番を上下逆にして表示する`;
+      const prints = root.CommandValues.sedPrints(code);
+      if (x.has('-n') && !x.has('-i', '-f') && prog && !prints && !/[wW]\s+\S/.test(code)) return `${from} を読むが、何も表示しない（-n を付けると、p で選んだ行だけが出るのに、p がない）`;
       if (!x.has('-i')) return `${from} の各行を編集して出力する${files.length ? '（元のファイルは変えない）' : ''}${prog ? `: ${prog}` : ''}`;
       return `${from} の各行を編集する${prog ? `: ${prog}` : ''}${x.has('-i') ? `。結果でファイルを直接書き換える${x.val('-i') ? `（元のファイルは名前の終わりに ${x.val('-i')} を付けて残す）` : ''}` : ''}`;
     },
@@ -712,7 +717,7 @@
       // .a.b = 値、del(.a) のような、書き換え
       const edit = !x.has('-f') && x.texts[0] ? /^(['"]?)(?:(\.[\w.[\]]+) *(\|?=) *([^=|;][^|;]*)|del\((\.[\w.[\]"-]+)\))\1$/.exec(x.texts[0].text) : null;
       if (edit) return `${files.length ? `${x.join(files)} の` : `${x.input}受け取った`} JSON の、${x.code(edit[2] || edit[5])} ${edit[5] ? 'を消して' : edit[3] === '=' ? `を ${x.code(edit[4])} に変えて` : `に ${x.code(edit[4])} をした結果に変えて`}表示する${files.length ? '（元のファイルは変わらない）' : ''}`;
-      return `${files.length ? `${x.join(files)} の` : `${x.input}受け取った`} JSON ${x.texts[0] && /^(['"]?)\.\1$/.test(x.texts[0].text) && !x.has('-f') ? `を${x.has('-c') ? ' 1 行に縮めて' : '読みやすく整えて'}表示する` : `から、${x.role('フィルター')[0] || 'フィルター'} の結果を取り出す`}`;
+      return `${files.length ? `${x.join(files)} の` : `${x.input}受け取った`} JSON ${x.texts[0] && /^(['"]?)\.\1$/.test(x.texts[0].text) && !x.has('-f') ? `を${x.has('-c') ? '' : '読みやすく整えて'}表示する` : `から、${x.role('フィルター')[0] || 'フィルター'} の結果を取り出す`}`;
     },
   });
   add('printf', { cat: 'shell', sum: '書式（%s など）に値を当てはめて表示する（最後に改行は付かない）', args: '書式 値*', raw: true, style: 'posix', opts: '-v =変数 | （bash の機能）表示する代わりに、変数 {v} に入れる', say: (x) => (x.has('-v') ? `${x.args.length > 1 ? `${x.join(x.args.slice(1))} を書式 ${x.arg(0)} に当てはめた文字列` : `文字 ${x.arg(0) || ''} `}を、変数 ${x.val('-v')} に入れる` : '') || (x.args.length === 1 && !/%|\$/.test(x.rawArg(0)) ? `${x.arg(0)} を表示する` : x.args.length === 2 && /^%#?[xXo](?:\\n)?$/.test(x.rawArg(0)) ? `${x.arg(1)} を ${/o/.test(x.rawArg(0)) ? 8 : 16} 進数に変えて表示する` : x.args.length > 1 ? `書式 ${x.arg(0)} に、${x.join(x.args.slice(1))} を当てはめて表示する` : `書式 ${x.arg(0) || ''} のとおりに表示する`) });

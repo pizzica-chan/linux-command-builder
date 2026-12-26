@@ -141,6 +141,7 @@
     startssl | HTTPS を使えるようにして起動する（今の版では使えない） | maybe:今の版の Apache では使えない
   `);
   addActs('hostnamectl', `
+    hostname | このマシンの名前を {2:新しい名前} に変える | change
     hostname | このマシンの名前を表示する | read
     icon-name,set-icon-name | 画面に出すときの、このマシンのアイコンの名前を {2:名前} にする | change
     icon-name | 画面に出すときの、このマシンのアイコンの名前を表示する | read
@@ -190,9 +191,12 @@
     reselect | 時刻を合わせる相手を、選び直させる | change
     minpoll | 相手 {2:アドレス} に時刻を聞く間隔の下限を変える | change
     maxpoll | 相手 {2:アドレス} に時刻を聞く間隔の上限を変える | change
+    local off | つながる相手がいないときは、時刻を聞かれても、正しいものとしては答えないようにする | change
     local | つながる相手がいなくても、このマシンの時刻を正しいものとして答えるようにする | change
     smoothing | 時刻をなめらかに直しているときの状態を表示する | read
-    smoothtime | 時刻をなめらかに直す動きを、始め直すか、すぐに終わらせる | change
+    smoothtime activate | 時刻をなめらかに直す動きを始める | change
+    smoothtime reset | 時刻をなめらかに直しているのをやめて、残りのずれをすぐに直す | change
+    smoothtime | 時刻をなめらかに直す動きを始めるか、やめる | change
     rekey | 認証の鍵のファイルを読み直す | change
     cyclelogs | 記録のファイルを開き直す（ログを入れ替えたあとに使う） | change
     trimrtc | マシンの中の時計（ハードウェアの時計）を、今の時刻に合わせる | change
@@ -335,6 +339,7 @@
     domif-getlink | 仮想マシン {2:名前} の、ネットワークの線 {3:インターフェース} がつながっているかを表示する | read
     domif-setlink | 仮想マシン {2:名前} の、ネットワークの線 {3:インターフェース} を {4:状態} の状態にする（up か down） | change
     domcontrol | 仮想マシン {2:名前} を管理する仕組みの状態を表示する | read
+    dom-fd-associate | 仮想マシン {2:名前} に、開いてあるファイルを、名前 {3:名前} で渡せるようにする | change
     domfsinfo | 仮想マシン {2:名前} の中で使っている、ファイルシステムの一覧を表示する | read
     domhostname | 仮想マシン {2:名前} の中で設定されている、マシンの名前を表示する | read
     blkdeviotune | 仮想マシン {2:名前} のディスク {3:ディスク} の、読み書きの速さの上限を表示する。オプションを付けると、変える | maybe:速さのオプションを付けると変わる

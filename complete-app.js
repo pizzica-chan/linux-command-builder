@@ -66,12 +66,19 @@
       input.dispatchEvent(new CustomEvent('input', { detail: 'complete' }));
       writing = false;
     }
+    // 語の途中で補完するとき、カーソルの後ろの文字が、入れる文字の終わりと同じなら、重ねずに置き換える
+    /** @param {any} r @param {number} at @param {string} text */
+    function until(r, at, text) {
+      const rest = (/^[^\s;|&()<>'"`]+/.exec(input.value.slice(at)) || [''])[0];
+      return rest && text.endsWith(rest) && text.length - rest.length >= at - r.start ? at + rest.length : at;
+    }
     // 候補の 1 つを入れる
     /** @param {any} r @param {number} at @param {any} x */
     function put(r, at, x) {
       // すぐ後ろに空白があるときは、足さずに、その先へ進む
-      const skip = x.tail === ' ' && input.value[at] === ' ' ? 1 : 0;
-      write(r.start, at, x.text + (skip ? '' : x.tail));
+      const end = until(r, at, x.text);
+      const skip = x.tail === ' ' && input.value[end] === ' ' ? 1 : 0;
+      write(r.start, end, x.text + (skip ? '' : x.tail));
       if (skip) input.setSelectionRange(input.selectionStart + 1, input.selectionStart + 1);
     }
     /** @param {number} k */
@@ -88,7 +95,7 @@
       const r = look();
       if (r.items.length === 1) { put(r, at, r.items[0]); return; }
       if (r.common.length > r.prefix.length) {
-        write(r.start, at, r.common);
+        write(r.start, until(r, at, r.common), r.common);
         show(look(), input.selectionStart);
       } else show(r, at);
     }

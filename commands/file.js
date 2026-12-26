@@ -79,7 +79,9 @@
       if (x.name === 'll' || x.has('-l', '-n', '-g', '-o', '--full-time')) extra.push('権限や大きさなどの詳しい情報付きで');
       const back = x.has('-r');
       const order = x.has('-t') ? (back ? '更新日時の古い順に' : '更新日時の新しい順に') : x.has('-S') ? (back ? '小さい順に' : '大きい順に') : x.has('-v') ? `名前の中の数を、数の大きさで比べた${back ? '逆の' : ''}順に` : x.has('-X') ? '拡張子の順に' : x.has('-U') ? '並べ替えずに' : back ? '名前の逆の順に' : '';
-      if (order) extra.push(order);
+      const by = x.raw('--sort');
+      const sorted = { none: '並べ替えずに', size: back ? '小さい順に' : '大きい順に', time: back ? '更新日時の古い順に' : '更新日時の新しい順に', version: `名前の中の数を、数の大きさで比べた${back ? '逆の' : ''}順に`, extension: '拡張子の順に', width: back ? '名前の長い順に' : '名前の短い順に' }[by || ''] || order;
+      if (sorted) extra.push(sorted);
       return `${where}${what}を、${extra.join('、')}${extra.length ? '' : ''}表示する`.replace('を、表示', 'を表示');
     },
   };

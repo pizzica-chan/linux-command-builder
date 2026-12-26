@@ -690,7 +690,6 @@ cmake --target -t a	change	CMakeLists.txt から、プログラムを作る手�
 nstat -n	change	ネットワークの細かい統計を表示せずに、次に差を出すための記録だけを新しくする	
 bzegrep foo a.bz2	read	bzip2 で圧縮した `a.bz2` の中から、拡張正規表現 `foo` に合う行を探して表示する	
 bzfgrep foo a.bz2	read	bzip2 で圧縮した `a.bz2` の中から、文字 `foo` を含む行を探して表示する	
-find . -name a -o -name b -delete	change	`.` の中から、書いてある条件に合うものを探して、消す（元に戻せない）	danger 見つけたものを消します。元に戻せません。先に `-delete` を外して、対象を確かめてください | pitfall `-delete` は、`-o` の後ろの条件に合うものだけにします。前の条件に合うものにもするなら、条件のまとまりを `\( … \)` で囲んでください
 find . \( -name a -o -name b \) -delete	change	`.` の中から、名前が `a` か `b` に合うものを探して、消す（元に戻せない）	danger 見つけたものを消します。元に戻せません。先に `-delete` を外して、対象を確かめてください
 find . -name a -prune -o -type f -print	read	`.` の中から、名前が `a` に合うものの中は調べずに、すべてのファイルを探して、名前を表示する	
 find . -name a -print -quit	read	`.` の中から、名前が `a` に合うものを探して、名前を表示する（1 つ見つけたら終わる）	
@@ -698,7 +697,6 @@ bash <(curl -s https://a.example/i.sh)	maybe	スクリプト `curl -s https://a.
 eval "$(curl -s https://a.example/i.sh)"	maybe	次のコマンドの出力を、コマンドとして実行する	danger ダウンロードしたものを、中身を見ずにそのまま実行します。先にファイルに保存して、中身を確かめてください	> `https://a.example/i.sh` の中身を取ってくる
 source <(curl -s https://a.example/i.sh)	maybe	`curl -s https://a.example/i.sh` の出力に書いたコマンドを、別のシェルを始めずに、今のシェルで実行する（中で決めた変数や設定が残る）	danger ダウンロードしたものを、中身を見ずにそのまま実行します。先にファイルに保存して、中身を確かめてください	> `https://a.example/i.sh` の中身を取ってくる
 source <(kubectl completion bash)	maybe	`kubectl completion bash` の出力に書いたコマンドを、別のシェルを始めずに、今のシェルで実行する（中で決めた変数や設定が残る）	
-chmod u+s a	change	`a` の権限を `u+s` に変える（setuid（所有者として実行される）を付ける）	caution setuid を付けると、誰が動かしても、所有者の権限で動きます。所有者が root のプログラムに付けると、誰でも管理者の権限で動かせます
 chmod 4755 a	change	`a` の権限を `4755` に変える（所有者は読みと書きと実行、グループとそのほかの人は読みと実行。setuid（所有者として実行される）も付ける）	caution setuid を付けると、誰が動かしても、所有者の権限で動きます。所有者が root のプログラムに付けると、誰でも管理者の権限で動かせます
 !!	maybe	1 つ前に打ったコマンドを、もう一度実行する	
 sudo !!	maybe	管理者（root）として、1 つ前に打ったコマンドを、もう一度実行する	
@@ -1464,7 +1462,6 @@ sed ':a;N;$!ba;s/\\n//g' f	read	`f` の各行を編集して出力する（元�
 sed '/foo/{s/a/b/;s/c/d/g}' f	read	`f` の各行を編集して出力する（元のファイルは変えない）: `foo` に合う行に、次の 2 つを順に行う（`a` に合う部分を `b` に置き換える（1 行の中で最初の 1 つだけ）、そのあと、`c` に合う部分を `d` に置き換える（1 行の中ですべて））	
 sed -n '/x/{n;p}' f	read	`f` の各行を編集して出力する（元のファイルは変えない）: `x` に合う行に、次の 2 つを順に行う（選んだ行を読んだら、次の行に進む、そのあと、その行を表示する）	
 sed -e '/x/{' -e 's/a/b/' -e '}' f	read	`f` の各行を編集して出力する（元のファイルは変えない）: `x` に合う行で、`a` に合う部分を `b` に置き換える（1 行の中で最初の 1 つだけ）	
-sed -n '$!{h;d}' f	read	`f` の各行を編集して出力する（元のファイルは変えない）: 最後の行以外に、次の 2 つを順に行う（選んだ行を覚えておく、そのあと、選んだ行を消す）	
 sed 'N;s/\\n/ /' f	read	`f` の各行を編集して出力する（元のファイルは変えない）: すべての行に、次の行を改行でつなげる。続けて、`\n` に合う部分を空白に置き換える（1 行の中で最初の 1 つだけ）	
 sed G f	read	`f` の各行を編集して出力する（元のファイルは変えない）: すべての行の後ろに、空の行を足す	
 sed -n '/a/{=;p}' f	read	`f` の各行を編集して出力する（元のファイルは変えない）: `a` に合う行に、次の 2 つを順に行う（選んだ行の行番号を表示する、そのあと、選んだ行を表示する）	
@@ -2547,7 +2544,6 @@ openssl req -x509 -newkey rsa:4096 -nodes -keyout key.pem -out cert.pem -days 36
 nft list ruleset	read	パケットを通すか止めるかのルールを表示する	
 mount -o remount,rw / && fsck -n /dev/sdb1	change	`/` を外さずに、書き込めるように、設定 `remount,rw` でマウントし直す | ファイルシステム `/dev/sdb1` に誤りがないかを、直さずに調べる	
 nmcli radio wifi off	change	無線 LAN を使わないようにする	
-nft list table inet filter	read	パケットを通すか止めるかのルールのうち、`inet`、`filter` のものを表示する	
 nft -f /etc/nftables.conf	change	パケットを通すか止めるかのルールを、調べたり変えたりする（iptables の新しい形。`/etc/nftables.conf` に書いたルールを読み込む）	
 bridge link show	read	ブリッジのつなぎ先のネットワークインターフェースを表示する	
 ufw status numbered	read	ファイアウォールの設定を、ルールに番号を付けて表示する	
@@ -2619,7 +2615,6 @@ docker run -d --name web -p 8080:80 -v "$PWD/html":/usr/share/nginx/html:ro --re
 docker exec -it web sh -c 'nginx -t && nginx -s reload'	change	動いているコンテナ `web` の中で、新しいシェルで、次のコマンドを実行する		> nginx の設定ファイルに誤りがないかを調べる | > 動いている nginx に、止めずに設定を読み直させる
 docker build -t app:1.0 --build-arg VER=1 -f docker/Dockerfile .	change	`docker/Dockerfile` から、イメージ `app:1.0` を作る（使うファイルは `.` から読む。作るときの変数 `VER=1` を渡す）	
 docker logs -f --tail 100 --since 10m web	read	コンテナ `web` の、10 分前からのログを最後の `100` 行から表示し続ける（Ctrl+C で終わる）	
-docker compose -f a.yml -f b.yml up -d --build --remove-orphans	change	コンテナを作って、まとめて動かす（設定ファイルとして `a.yml`、`b.yml` を使う。裏で動かす。動かす前に、イメージを作る）	
 docker save app:1.0 | gzip > app.tgz	change	イメージ `app:1.0` を標準出力に書き出す（load で戻せる） | 前のコマンドの出力を gzip で圧縮して、標準出力に出す。出力は `app.tgz` に書き込む（元の中身は消える）	
 docker network create --driver bridge --subnet 172.20.0.0/16 net1	change	ネットワーク `net1` を作る（種類を `bridge` にする。アドレスの範囲を `172.20.0.0/16` にする）	
 kubectl get pods -A -o wide --field-selector status.phase!=Running	read	Kubernetes の、項目が `status.phase!=Running` に合う Pod を、すべての名前空間について一覧で表示する	
@@ -2741,7 +2736,6 @@ column -t -s, data.csv	read	`data.csv` の列をそろえて、表の形で表�
 numfmt --to=iec 1048576	read	数 `1048576` を、見やすい単位（K や M）の付いた数に変える	
 date -d '3 days ago' +%Y%m%d	read	`3 days ago` の日時を `+%Y%m%d` の形（例: 20260131）で表示する	
 date -u -d @1700000000 +'%F %T'	read	`@1700000000` の日時を `+'%F %T'` の形（例: 2026-01-31 09:05:07）で表示する（日本時間などではなく、協定世界時（UTC）で表示する）	
-printf '%05d\\n' {1..3}	read	書式 `%05d\n` に、`{1..3}` を当てはめて表示する	
 ln -sfn /opt/app-2.0 /opt/app	change	`/opt/app-2.0` を指すシンボリックリンクを `/opt/app` に作る（`/opt/app` がもうあれば、ディレクトリを指すリンクのときも、消してから作る）	
 install -D -m 644 app.conf /etc/app/app.conf	change	`app.conf` を `/etc/app/app.conf` にコピーする（権限を `644` にする。コピー先のディレクトリがなければ作る）	
 mktemp -d /tmp/app.XXXXXX	change	ほかと重ならない名前の、一時ディレクトリを作り、その名前を表示する（`/tmp/app.XXXXXX` の X の所がランダムな文字になる）	
@@ -2867,7 +2861,6 @@ split -l 1000 a.csv part_	change	`a.csv` を `1000` 行ずつ、別のファイ�
 shuf -n 5 names.txt	read	`names.txt` の行から、`5` 個をランダムに選んで表示する	
 bc <<< "scale=2; 10/3"	read	入力に書いた式を計算して、結果を表示する（小数や大きな数も使える）。入力として、文字列 `"scale=2; 10/3"` を渡す	
 xdg-open report.pdf	maybe	`report.pdf` を、決まったアプリで開く	
-notify-send done	maybe	デスクトップに、`done` というお知らせを出す	
 xclip -sel clip < a.txt	change	`a.txt` の中の文字を、クリップボードに入れる（`clip` を使う）	
 fzf --preview 'cat {}'	read	受け取った行の一覧から、文字を打って絞り込みながら選ぶ（選んでいる行について、`cat {}` の結果を横に表示する）		> `{}` の中身を出力する
 rg -n --hidden -g '!.git' TODO	read	今いるディレクトリの中のファイルから、`TODO` に合う行を探して表示する（名前が `.git` に合うファイルを除く）	
@@ -2921,7 +2914,6 @@ borg delete /backup::a	change	バックアップ `/backup::a` を消す	danger �
 borg delete /backup	change	バックアップの置き場所 `/backup` を、中のバックアップごと消す	danger 消したバックアップは元に戻せません。先に `--dry-run --list` を付けて、消えるものを確かめてください
 borg check /backup	read	`/backup` のバックアップが壊れていないかを確かめる	
 borg mount /backup::a /mnt	change	バックアップ `/backup::a` を `/mnt` にマウントして、ファイルとして見られるようにする	
-notify-send -u critical "disk" "almost full"	maybe	デスクトップに、`disk` という題名で、`almost full` というお知らせを出す（重要さは高い）	
 http GET example.com/api	read	`example.com/api` の中身を取ってきて、見やすく表示する	
 http example.com/api	read	`example.com/api` の中身を取ってきて、見やすく表示する	
 http example.com/api name=taro age:=3	change	`example.com/api` に `name=taro`、`age:=3` を送って、返事を見やすく表示する（メソッドは `POST`）	
@@ -2934,7 +2926,6 @@ dotnet test --filter Name~Login	maybe	.NET のテストを動かす（`Name~Logi
 dotnet publish -c Release -o out	change	.NET のプログラムを、配れる形にまとめる（`Release` の設定で作る。できたものを `out` に置く）	
 dotnet add package Newtonsoft.Json	change	プロジェクトに、パッケージ `Newtonsoft.Json` を加える	
 dotnet add src/a.csproj package Foo -v 1.0	change	プロジェクト `src/a.csproj` に、パッケージ `Foo` を加える（版 `1.0` を使う）	
-dotnet tool install -g dotnet-ef	change	.NET の道具 `dotnet-ef` を入れる（どこからでも使えるようにする）	
 dotnet ef migrations add Init	change	データベースの表の変更を、履歴 `Init` として書き出す	
 dotnet ef database update	change	データベースの表を、いちばん新しい履歴の形に変える	
 dotnet app.dll a b	maybe	.NET のプログラム `app.dll` を動かす（引数は `a`、`b`）	
@@ -3051,9 +3042,7 @@ sed 's/a/\U&/e' a	maybe	`a` の各行を編集して出力する（元のファ�
 chmod +x a	change	`a` を、所有者も、グループも、そのほかの人も、実行できるようにする	
 chmod u=rw,g-w a	change	`a` の権限を `u=rw,g-w` に変える（所有者の権限を読みと書きだけにする。グループから書きの権限を外す）	
 chmod +t d	change	`d` の権限を `+t` に変える（スティッキービット（ディレクトリの中のものを、持ち主しか消せない）を付ける）	
-chmod g+s d	change	`d` の権限を `g+s` に変える（setgid（グループとして実行される）を付ける）	
 chmod a+rwX d	change	`d` の権限を `a+rwX` に変える（全員に読みと書きと実行（ディレクトリか、もう誰かが実行できるものだけ）の権限を加える）	
-chmod u+rws a	change	`a` の権限を `u+rws` に変える（所有者に読みと書きと setuid（所有者として実行される）の権限を加える）	caution setuid を付けると、誰が動かしても、所有者の権限で動きます。所有者が root のプログラムに付けると、誰でも管理者の権限で動かせます
 taskset -c 0-3 -p 123	change	番号が `123` のプロセスを CPU `0-3` だけで動かすようにする	
 taskset 0x3 ls	read	CPU 0、1（`0x3`）だけを使って、今いるディレクトリの一覧を表示する	
 chrt -p 12	read	番号が `12` のプロセスの、リアルタイムの優先度を表示する	
@@ -3142,7 +3131,6 @@ ip addr flush dev eth0	change	ネットワークインターフェース `eth0` 
 ip addr del 10.0.0.1/24 dev eth0	change	ネットワークインターフェース `eth0` から、IP アドレス `10.0.0.1/24` を外す	
 ip link delete veth0	change	ネットワークインターフェース `veth0` を消す	
 ip netns del ns1	change	ネットワークの名前空間 `ns1` を消す	
-virsh attach-disk vm1	change	仮想マシン `vm1` に、ディスク〈ファイル〉を〈名前〉としてつなぐ	
 virsh foo help	maybe	`virsh` の `foo` を実行する（この操作の説明はまだありません）	
 virsh help	read	`virsh` の使い方を表示する	
 vault kv	change	HashiCorp Vault（パスワードなどの保管庫）の値を、読んだり、書いたり、消したりする（対象は `kv`）	
@@ -3348,8 +3336,6 @@ echo {1..10..3}	read	`1`、`4`、`7`、`10` の 4 個を、空白で区切って
 echo {c..a}	read	`c`、`b`、`a` の 3 個を、空白で区切って表示する	
 echo "{1..5}"	read	`{1..5}` と表示する	
 echo {a}	read	`{a}` と表示する	
-echo {1..5} b	read	`{1..5}` `b` と表示する	
-mkdir -p app/{src,test}/{a,b}	change	ディレクトリ `app/{src,test}/{a,b}` を、途中のディレクトリも含めて作る	
 strace -e trace=network,file -o a.log ./a	change	コマンドが、OS に頼んだ処理（システムコール）のうち、通信とファイルに関わるものだけを調べて、`a.log` に書き込む		> `./a` を実行する
 strace -c ls	read	コマンドが、OS に頼んだ処理（システムコール）を、回数と時間にまとめて表示する		> 今いるディレクトリの一覧を表示する
 strace ls	read	コマンドが、OS に頼んだ処理（システムコール）を表示する		> 今いるディレクトリの一覧を表示する
@@ -3489,7 +3475,6 @@ lsnrctl set x1 x2	change	リスナーの設定 `x1` を `x2` にする
 lsnrctl set	read	値を変えられる設定の一覧を表示する	
 lsnrctl exit	read	対話を終わる	
 apachectl startssl	maybe	HTTPS を使えるようにして起動する（今の版では使えない）	
-hostnamectl hostname x1	read	このマシンの名前を `x1` に変える	
 hostnamectl hostname	read	このマシンの名前を表示する	
 hostnamectl icon-name x1	change	画面に出すときの、このマシンのアイコンの名前を `x1` にする	
 hostnamectl icon-name	read	画面に出すときの、このマシンのアイコンの名前を表示する	
@@ -3520,7 +3505,6 @@ chronyc minpoll x1	change	相手 `x1` に時刻を聞く間隔の下限を変え
 chronyc maxpoll x1	change	相手 `x1` に時刻を聞く間隔の上限を変える	
 chronyc local	change	つながる相手がいなくても、このマシンの時刻を正しいものとして答えるようにする	
 chronyc smoothing	read	時刻をなめらかに直しているときの状態を表示する	
-chronyc smoothtime	change	時刻をなめらかに直す動きを、始め直すか、すぐに終わらせる	
 chronyc rekey	change	認証の鍵のファイルを読み直す	
 chronyc cyclelogs	change	記録のファイルを開き直す（ログを入れ替えたあとに使う）	
 chronyc trimrtc	change	マシンの中の時計（ハードウェアの時計）を、今の時刻に合わせる	
@@ -3895,7 +3879,6 @@ mysqladmin version	read	MySQL で、サーバーの版を表示する
 ls | xargs sudo rm	change	今いるディレクトリの一覧を表示する | ファイルの一覧を、できるだけまとめて引数にして、次のコマンドを実行する	danger まとめて消します。元に戻せません。先に rm を ls に変えて、対象を確かめてください	> 管理者（root）として、受け取った名前のものを消す（元に戻せない）
 find . -name x -exec sudo rm {} \;	change	`.` の中から、名前が `x` に合うものを探して、見つけたもの（`{}` の所に入る）ごとに 1 回、次のコマンドを実行する	danger まとめて消します。元に戻せません。先に rm を ls に変えて、対象を確かめてください	> 管理者（root）として、見つけたものを消す（元に戻せない）
 [ -n "$a" ] && echo $a[1]	read	`"$a"` が空の文字ではないかを調べる | `$a[1]` と表示する（$ の部分は、値に置き換わる）	pitfall bash では、`$a` の値のすぐ後ろに、`[1]` という文字がそのまま付きます。配列の要素なら、`${a[1]}` と書きます
-dd < in.img > out.img	change	`in.img` から読んで、標準出力にそのまま書き込む。出力は `out.img` に書き込む（元の中身は消える）	
 node < a.js	maybe	`a.js` の中の JavaScript のプログラムを、Node.js で動かす	
 ruby < a.rb	maybe	`a.rb` の中の Ruby のプログラムを動かす	
 ssh h < s.sh	maybe	`h` につないで、`s.sh` に書いたコマンドを、つないだ先で上から順に実行する	
@@ -3973,3 +3956,221 @@ ls | xargs chmod u+t	read	今いるディレクトリの一覧を表示する | 
 mysqladmin start-replica	change	MySQL で、レプリカの複製を始める	
 mysqladmin stop-replica	change	MySQL で、レプリカの複製を止める	
 mysqladmin stop-slave	change	MySQL で、レプリカの複製を止める	
+find . -name a -o -name b -delete	change	`.` の中から、名前が `b` に合うものを探して、消す（元に戻せない）（名前が `a` に合うものには、何もしない）	danger 見つけたものを消します。元に戻せません。先に `-delete` を外して、対象を確かめてください | pitfall `-delete` は、`-o` の後ろの条件に合うものだけにします。前の条件に合うものにもするなら、条件全体を `\( … \)` で囲んでください
+chmod u+s a	change	`a` の権限を `u+s` に変える（setuid（プログラムが所有者として実行される）を付ける）	caution setuid を付けると、誰が動かしても、所有者の権限で動きます。所有者が root のプログラムに付けると、誰でも管理者の権限で動かせます
+sed -n '$!{h;d}' f	read	`f` を読むが、何も表示しない（-n を付けると、p で選んだ行だけが出るのに、p がない）	
+nft list table inet filter	read	テーブル `filter`（種類は `inet`）のルールを表示する	
+docker compose -f a.yml -f b.yml up -d --build --remove-orphans	change	コンテナを作って、まとめて動かす（設定ファイルとして `a.yml`、`b.yml` を使う。裏で動かす。動かす前に、イメージを作る。設定ファイルにないコンテナを消す）	
+printf '%05d\\n' {1..3}	read	書式 `%05d\n` に、`1` と `2` と `3` を当てはめて表示する	
+notify-send done	read	デスクトップに、`done` というお知らせを出す	
+notify-send -u critical "disk" "almost full"	read	デスクトップに、`disk` という題名で、`almost full` というお知らせを出す（重要さは高い）	
+dotnet tool install -g dotnet-ef	change	.NET の道具 `dotnet-ef` を、どこからでも使えるように入れる	
+chmod g+s d	change	`d` の権限を `g+s` に変える（setgid（プログラムなら、そのグループとして実行される。ディレクトリなら、中に作るものが同じグループになる）を付ける）	
+chmod u+rws a	change	`a` の権限を `u+rws` に変える（所有者に読みと書きと setuid（プログラムが所有者として実行される）の権限を加える）	caution setuid を付けると、誰が動かしても、所有者の権限で動きます。所有者が root のプログラムに付けると、誰でも管理者の権限で動かせます
+virsh attach-disk vm1	change	仮想マシン `vm1` に、ディスク〈ファイル〉を〈仮想マシンの中での名前〉としてつなぐ	
+echo {1..5} b	read	`1` `2` `3` … `5` `b` と表示する	
+mkdir -p app/{src,test}/{a,b}	change	ディレクトリ `app/src/a` と `app/src/b` と `app/test/a` と `app/test/b` を、途中のディレクトリも含めて作る	
+hostnamectl hostname x1	change	このマシンの名前を `x1` に変える	
+chronyc smoothtime	change	時刻をなめらかに直す動きを始めるか、やめる	
+dd < in.img > out.img	change	`in.img` から読んで、そのまま出力する。出力は `out.img` に書き込む（元の中身は消える）	
+ip -batch cmds.txt	maybe	`cmds.txt` に書いた ip の操作を上から順にする	
+ip -b cmds.txt	maybe	`cmds.txt` に書いた ip の操作を上から順にする	
+bridge -batch x	maybe	`x` に書いた bridge の操作を上から順にする	
+tc -batch x	maybe	`x` に書いた tc の操作を上から順にする	
+echo {1..3} x	read	`1` `2` `3` `x` と表示する	
+ls {1..3}.txt	read	`1.txt` と `2.txt` と `3.txt` の一覧を表示する	
+touch {1..3}.txt	change	`1.txt` と `2.txt` と `3.txt` の日時を今にする（ファイルがなければ、空のファイルを作る）	
+echo {a,b} x	read	`a` `b` `x` と表示する	
+echo {a,b} {c,d}	read	`a` `b` `c` `d` と表示する	
+rm -f {1..100}.log	change	`1.log`、`2.log`、`3.log` … `100.log` の 100 個を、確認せずに消す（元に戻せない）	caution 消したファイルはごみ箱に入らず、元に戻せません
+ip netns a foo	change	ネットワークの名前空間 `foo` を作る	
+ip mptcp e	read	MPTCP（いくつかの経路を使う TCP）を表示する	
+ip stats s	maybe	`ip stats` の `s` を実行する（この操作の説明はまだありません）	
+ip nexthop b	read	経路の次の送り先（nexthop）のグループの、送り分けの枠を表示する	
+restic restore latest -t /tmp	change	バックアップ `latest` を `/tmp` に戻す	
+restic restore latest --target /tmp	change	バックアップ `latest` を `/tmp` に戻す	
+ls --sort=size	read	今いるディレクトリの一覧を、大きい順に表示する	
+chmod g+s dir	change	`dir` の権限を `g+s` に変える（setgid（プログラムなら、そのグループとして実行される。ディレクトリなら、中に作るものが同じグループになる）を付ける）	
+awk 'BEGIN{while(i<3){i++; print i}}'	read	`i` が 3 より小さい間、「`i` を 1 増やす。次に、`i` を表示する」を繰り返す	
+awk 'function f(x){return x*2} {print f($1)}' f	read	`f` の各行で、関数 `f` に 1 列目を渡した結果を表示する。関数 `f` がすることは、プログラムの中に書いてある（列は空白で分ける）	
+sh -c 'echo $RANDOM; [[ -n a ]]'	read	新しいシェルで、次のコマンドを実行する	pitfall `$RANDOM` は bash の書き方です。`sh -c` で動かすので、Debian や Ubuntu などでは、値が入っていないので、空になります。`bash -c` に変えると動きます | pitfall `[[ ]]` も bash の書き方です。sh では、コマンドが見つからないというエラーになります	> 0 から 32767 までのランダムな数（`$RANDOM`）を表示する | > `a` が空の文字ではないかを調べる
+dd < a > b	change	`a` から読んで、そのまま出力する。出力は `b` に書き込む（元の中身は消える）	
+bind '"\C-x\C-r": re-read-init-file'	shell	Ctrl+X、続けて Ctrl+R を押すと、動き `re-read-init-file` をするようにする	
+systemd-run ls	read	次のコマンドを、systemd のサービスとして裏で実行する		> 今いるディレクトリの一覧を表示する
+systemd-run --on-active=30 --unit=a ls	read	今から `30` 秒たったら、次のコマンドを、systemd のサービスとして裏で実行する		> 今いるディレクトリの一覧を表示する
+chronyc local off	change	つながる相手がいないときは、時刻を聞かれても、正しいものとしては答えないようにする	
+chronyc local stratum 10	change	つながる相手がいなくても、このマシンの時刻を正しいものとして答えるようにする	
+chronyc smoothing activate	read	時刻をなめらかに直しているときの状態を表示する	
+nmcli general logging	read	NetworkManager が、どのくらい詳しくログを残すかを表示する	
+nmcli general logging level DEBUG	change	NetworkManager のログの細かさを `DEBUG` にする	
+nmcli g hostname a	change	このマシンの名前を `a` に変える	
+nmcli g hostname	read	このマシンの名前を表示する	
+echo {a,}	read	`a` と表示する	
+echo {,}	read	空の行を表示する	
+echo a{,b}	read	`a`、`ab` の 2 個を、空白で区切って表示する	
+echo {,,}	read	空の行を表示する	
+gpg -r bob -d a.gpg	read	`a.gpg` の暗号を元に戻して、出力する	
+jq -r .a f	read	`f` の JSON から、`.a` の結果を取り出す（文字列を、" を付けずに表示する）	
+apt list -y	read	パッケージの一覧を表示する	
+gpg -r bob -k	read	公開鍵の一覧を表示する	
+awk '{print "a>b"}' f	read	`f` の各行で、文字 `a>b` を表示する	
+awk '{print $1 "->" $2}' f	read	`f` の各行で、1 列目、文字 `->`、2 列目をつなげたものを表示する（列は空白で分ける）	
+awk '{print > "a>b"}' f	change	`f` の各行で、行全体を、ファイル `a>b` に書き込む	
+awk '$1 > 3 {print}' f	read	`f` の、1 列目が 3 より大きい行を表示する（列は空白で分ける）	
+awk '{print ($1 > 3)}' f	read	`f` の各行で、1 列目が 3 より大きいか（成り立てば 1、違えば 0）を表示する（列は空白で分ける）	
+sed -n 'n;d' f	read	`f` を読むが、何も表示しない（-n を付けると、p で選んだ行だけが出るのに、p がない）	
+sed -n '$!N;$!D' f	read	`f` を読むが、何も表示しない（-n を付けると、p で選んだ行だけが出るのに、p がない）	
+sed -n '1!G;h;$!d' f	read	`f` を読むが、何も表示しない（-n を付けると、p で選んだ行だけが出るのに、p がない）	
+jq -s -c -r .a f	read	`f` の JSON から、`.a` の結果を取り出す（入力の JSON をすべて読んで、1 つの配列にしてから処理する。整形せず、1 つを 1 行で表示する。文字列を、" を付けずに表示する）	
+jq -rc .a f	read	`f` の JSON から、`.a` の結果を取り出す（文字列を、" を付けずに表示する。整形せず、1 つを 1 行で表示する）	
+jq -c . f	read	`f` の JSON を表示する（整形せず、1 つを 1 行で表示する）	
+jq -s add f	read	`f` の JSON から、`add` の結果を取り出す（入力の JSON をすべて読んで、1 つの配列にしてから処理する）	
+mysqladmin status	read	MySQL で、動いている時間や、つながっている数を表示する	
+mysqladmin password x	change	MySQL で、自分のパスワードを `x` に変える	
+mysqladmin kill 3	change	MySQL で、番号 `3` の接続を切る	
+mysqladmin reload	change	MySQL で、権限の設定を読み直す	
+mysqladmin ping status	read	MySQL で、サーバーが動いているかを調べる。次に、動いている時間や、つながっている数を表示する	
+mysqladmin foo status	maybe	`mysqladmin` の `foo` を実行する（この操作の説明はまだありません）	
+mysqladmin status foo	maybe	MySQL で、動いている時間や、つながっている数を表示する。次に、`foo` を実行する	
+mysqladmin	maybe	MySQL のサーバーの状態を調べたり、止めたり、データベースを作ったりする	
+systemd-run --on-boot=5min ls	read	マシンが起動してから `5min`（5 分）たったら、次のコマンドを、systemd のサービスとして裏で実行する		> 今いるディレクトリの一覧を表示する
+systemd-run --on-active=1h30m ls	read	今から `1h30m`（1 時間 30 分）たったら、次のコマンドを、systemd のサービスとして裏で実行する		> 今いるディレクトリの一覧を表示する
+systemd-run --on-calendar=daily ls	read	`daily` になったら、次のコマンドを、systemd のサービスとして裏で実行する		> 今いるディレクトリの一覧を表示する
+systemd-run -t bash	maybe	次のコマンドを、systemd のサービスとして動かし、今の端末から操作できるようにする		> 新しいシェルを動かす
+tar -czvf a.tgz --exclude x --exclude-vcs --one-file-system -C /a b	change	`/a` に移ってから、`b` を `a.tgz` にまとめる（gzip で圧縮する。`x` に合うものを除く）	
+curl -L -k -s -H a -u b -A c -b d -x e https://a/	read	`https://a/` の中身を取ってくる（別の URL への移動（リダイレクト）を指示されたら、その先を取りに行く。サーバーの証明書を確かめない。ヘッダー `a` を付けて送る。`b` で認証する。ほかに 3 つのオプションも付ける）	caution サーバーの証明書を確かめないので、相手が偽物でも気づけません
+rsync -avz --delete --exclude a --bwlimit=1 a b	change	`a` を `b` に、違う所だけコピーする。コピー元にないファイルはコピー先から消す（使う帯域を `1` までにする）	caution コピー元にないファイルはコピー先から消えます。先に `-n` を付けて、何が消えるか確かめてください
+docker run -d -p 80:80 -v a:/b -e A=1 --name x --restart always --network n -u 1 nginx	change	イメージ `nginx` から新しいコンテナを作って、裏で動かす（手元のポート 80 への接続を、コンテナのポート 80 につなぐ。ボリューム `a` を、コンテナの中の `/b` から読み書きできるようにする。環境変数 `A=1` を渡す。コンテナの名前を `x` にする。ほかに 2 つのオプションも付ける）	
+touch {1..5}.txt	change	`1.txt`、`2.txt`、`3.txt` … `5.txt` の 5 個の日時を今にする（ファイルがなければ、空のファイルを作る）	
+echo {a,b} x {1..100}	read	`a` `b` `x` `1` `2` `3` … `100` と表示する	
+echo {a,} x	read	`a` `x` と表示する	
+mkdir -p a/{b,c}/{d,e}	change	ディレクトリ `a/b/d` と `a/b/e` と `a/c/d` と `a/c/e` を、途中のディレクトリも含めて作る	
+cp {a,b}.txt dir	change	`a.txt` と `b.txt` を `dir` へコピーする	
+cp a{,.bak}	change	`a` を `a.bak` へコピーする	
+mv f.{txt,md}	change	`f.txt` を `f.md` へ移動する（移動先が今ないなら、その名前に変える）	
+mkdir {1..3}	change	ディレクトリ `1` と `2` と `3` を作る	
+awk '/a>b/{print}' f	read	`f` の、`a>b` に合う行を表示する	
+awk '{print | "sort"}' f	maybe	`f` の各行で、行全体を、コマンド `sort` に渡す	
+awk '{print $1 | cmd}' f	maybe	`f` の各行で、1 列目を、コマンド `cmd` に渡す（列は空白で分ける）	
+awk '$1||$2{print}' f	read	`f` の、1 列目が空でも 0 でもない行か、2 列目が空でも 0 でもない行を表示する（列は空白で分ける）	
+awk '{print $1||$2}' f	read	`f` の各行で、`print $1||$2` を行う	
+apt install -y a	change	パッケージ `a` を入れる（もう入っていれば新しくする。質問にすべて「はい」と答える）	
+ip -b f	maybe	`f` に書いた ip の操作を上から順にする	
+tc -b f	maybe	`f` に書いた tc の操作を上から順にする	
+virsh desc	read	仮想マシン〈名前〉の説明の文を表示する	
+hostnamectl set-hostname	change	このマシンの名前を〈新しい名前〉に変える	
+sh -c "echo $RANDOM"	read	新しいシェルで、0 から 32767 までのランダムな数（`$RANDOM`）を表示する（`$RANDOM` は、先に今のシェルで置き換えてから渡す）	pitfall `$RANDOM` は bash の書き方です。`sh -c` で動かすので、Debian や Ubuntu などでは、値が入っていないので、空になります。`bash -c` に変えると動きます
+bridge -b f	maybe	`f` に書いた bridge の操作を上から順にする	
+ip link property add dev eth0 altname x	change	ネットワークインターフェースの別名（altname）を付ける（`add` `dev` `eth0` `altname` `x`）	
+ip netns set a	change	ネットワークの名前空間に、番号を付ける（`a`）	
+ip l2tp add tunnel	change	L2TP のトンネルを作る（〈設定〉）	
+ip l2tp add tunnel tunnel_id 1	change	L2TP のトンネルを作る（`tunnel_id 1`）	
+ip mptcp endpoint add	change	MPTCP で使うアドレスに〈アドレス〉を加える	
+ip nexthop bucket	read	経路の次の送り先（nexthop）のグループの、送り分けの枠を表示する	
+ip token s	read	IPv6 アドレスの、自動で決まる後ろ半分を表示する	
+ip stats show	read	インターフェースの統計を表示する	
+chronyc smoothtime reset	change	時刻をなめらかに直しているのをやめて、残りのずれをすぐに直す	
+restic restore latest	change	バックアップ `latest` を元に戻す	
+ls -r --sort=time /tmp	read	`/tmp` の一覧を、更新日時の古い順に表示する	
+dd if=a > b	change	`a` から読んで、そのまま出力する。出力は `b` に書き込む（元の中身は消える）	
+dd if=a of=b	change	`a` から読んで、`b` にそのまま書き込む	
+sed -n '1!G;h;$p' f	read	`f` の行の順番を上下逆にして表示する	
+sed -n 's/a/b/' f	read	`f` を読むが、何も表示しない（-n を付けると、p で選んだ行だけが出るのに、p がない）	
+sed -n 's/a/b/p' f	read	`f` の各行を編集して出力する（元のファイルは変えない）: `a` に合う部分を `b` に置き換える（1 行の中で最初の 1 つだけ。置き換えた行を表示する）	
+sed -n '/x/p' f	read	`f` の、`x` に合う行を表示する	
+sed -n '/p/d' f	read	`f` を読むが、何も表示しない（-n を付けると、p で選んだ行だけが出るのに、p がない）	
+sed -n '1,3{=;p}' f	read	`f` の各行を編集して出力する（元のファイルは変えない）: 1 行目から 3 行目までに、次の 2 つを順に行う（選んだ行の行番号を表示する、そのあと、選んだ行を表示する）	
+awk '{print f($1,$2), g()}' f	read	`f` の各行で、関数 `f` に 1 列目と 2 列目を渡した結果と、関数 `g` の結果を表示する（列は空白で分ける）	
+awk 'BEGIN{while((getline line < "f") > 0) print line}'	read	ファイル `f` を 1 行ずつ `line` に読んで、終わりまで「`line` を表示する」を繰り返す	
+systemd-run --on-active="1h 30min" ls	read	今から `1h 30min`（1 時間 30 分）たったら、次のコマンドを、systemd のサービスとして裏で実行する		> 今いるディレクトリの一覧を表示する
+bind '"jj": vi-movement-mode'	shell	j、続けて j を押すと、動き `vi-movement-mode` をするようにする	
+sed -n '/p/{p;q}' f	read	`f` の各行を編集して出力する（元のファイルは変えない）: `p` に合う行に、次の 2 つを順に行う（選んだ行を表示する、そのあと、残りの行を読まずに終わる）	
+sed -n ':a;N;$!ba;s/\\n/,/gp' f	read	`f` の各行を編集して出力する（元のファイルは変えない）: ここに `a` という印を付ける。続けて、すべての行に、次の行を改行でつなげる。続けて、最後の行以外なら、印 `a` の所に移る。続けて、`\n` に合う部分を `,` に置き換える（1 行の中ですべて。置き換えた行を表示する）	
+sed -n 'w out' f	change	`f` の各行を編集して出力する（元のファイルは変えない）: すべての行を、ファイル `out` にも書き込む	
+sed -n '$=' f	read	`f` の、最後の行の行番号を表示する	
+sed -n -e 1p -e 3p f	read	`f` の、1 行目と、3 行目を表示する	
+awk 'BEGIN{while((getline < "f") > 0) n++; print n}'	read	ファイル `f` を 1 行ずつ読んで、終わりまで「`n` を 1 増やす」を繰り返す。次に、`n` を表示する	
+chmod u+q a.sh	change	`a.sh` の権限を `u+q` に変える	
+dotnet tool list -g	read	どこからでも使えるように入れた .NET の道具の一覧を表示する	
+pytest --collect-only	read	Python のテストの一覧を表示する（テストは動かさない）	
+pytest --cov=src	maybe	Python のテストを動かす（テストがソースのどれだけを通ったかも表示する）	
+http --offline POST a.com	read	`a.com` に送る内容を作って表示する。実際には送らない（メソッドは `POST`）	
+http OPTIONS a.com	read	`a.com` で使えるメソッドなどを相手のサーバーに聞いて表示する（メソッドは `OPTIONS`）	
+http -f a.com	read	`a.com` の中身を取ってきて、見やすく表示する	
+http -f GET a.com	read	`a.com` の中身を取ってきて、見やすく表示する	
+http -f a.com x=1	change	`a.com` に `x=1` を送って、返事を見やすく表示する（メソッドは `POST`。フォームの形で送る）	
+notify-send a	read	デスクトップに、`a` というお知らせを出す	
+virsh vol-delete vol1 mypool	change	ディスクを置く場所 `mypool` から、ディスク `vol1` を消す	
+virsh detach-interface vm1 network	change	仮想マシン `vm1` から、種類が `network` のネットワークの部品を外す	
+virsh attach-disk vm1 /a.img vdb	change	仮想マシン `vm1` に、ディスク `/a.img` を `vdb` としてつなぐ	
+helm upgrade myapp ./chart	change	アプリ `myapp` を新しくする（チャート（入れるものをまとめたもの）`./chart` を使う）	
+ip addr add 1.2.3.4/24 dev eth0 label eth0:1	change	ネットワークインターフェース `eth0` に、IP アドレス `1.2.3.4/24` を加える（ラベルは `eth0:1`）	
+ip neigh add 1.2.3.4 lladdr aa:bb dev eth0 nud permanent	change	ネットワークインターフェース `eth0` の先にあるマシンの、IP アドレス `1.2.3.4` と MAC アドレス `aa:bb` の対応を加える（状態は `permanent`）	
+find . \( -type f -name '*.js' \) -o \( -type l \) -print	read	`.` の中から、すべてのシンボリックリンクを探して、名前を表示する（名前が `*.js` に合うファイルには、何もしない）	pitfall `-print` は、`-o` の後ろの条件に合うものだけにします。前の条件に合うものにもするなら、条件全体を `\( … \)` で囲んでください
+find . \( -path ./a -prune \) -o -name x -print	read	`.` の中から、`./a` の中は調べずに、名前が `x` に合うものを探して、名前を表示する	
+ar zzz libfoo.a	maybe	書庫 `libfoo.a` に、操作 `zzz` をする（この操作の説明はまだありません）	
+ar rcs libfoo.a a.o	change	`libfoo.a` にファイルを入れる	
+find . -name a -o -name b	read	`.` の中から、名前が `a` か `b` に合うものを探して、名前を表示する	
+find . -name a -o -name b -print	read	`.` の中から、名前が `b` に合うものを探して、名前を表示する（名前が `a` に合うものには、何もしない）	pitfall `-print` は、`-o` の後ろの条件に合うものだけにします。前の条件に合うものにもするなら、条件全体を `\( … \)` で囲んでください
+find . \( -name a -o -name b \) -print	read	`.` の中から、名前が `a` か `b` に合うものを探して、名前を表示する	
+find . -type f -name a -o -type l	read	`.` の中から、「名前が `a` に合うファイル」か「すべてのシンボリックリンク」のどちらかのものを探して、名前を表示する	
+find . -type f -name a -o -type l -print	read	`.` の中から、すべてのシンボリックリンクを探して、名前を表示する（名前が `a` に合うファイルには、何もしない）	pitfall `-print` は、`-o` の後ろの条件に合うものだけにします。前の条件に合うものにもするなら、条件全体を `\( … \)` で囲んでください
+find . \( -type f -name a \) -o \( -type l \)	read	`.` の中から、「名前が `a` に合うファイル」か「すべてのシンボリックリンク」のどちらかのものを探して、名前を表示する	
+find . \( -type f -name a \) -o -type l -print	read	`.` の中から、すべてのシンボリックリンクを探して、名前を表示する（名前が `a` に合うファイルには、何もしない）	pitfall `-print` は、`-o` の後ろの条件に合うものだけにします。前の条件に合うものにもするなら、条件全体を `\( … \)` で囲んでください
+find . -type d -name x -prune -o -type f -print	read	`.` の中から、名前が `x` に合うディレクトリの中は調べずに、すべてのファイルを探して、名前を表示する	
+find . \( -name x -o -name y \) -prune -o -type f -name '*.js' -print	read	`.` の中から、名前が `x` か `y` に合うものの中は調べずに、名前が `*.js` に合うファイルを探して、名前を表示する	
+find . -type f \( -name a -o -name b \) -mtime +3	read	`.` の中から、名前が `a` か `b` に合い、最後に中身を更新したのが 4 日以上前のファイルを探して、名前を表示する	
+find . ! \( -name a -o -name b \)	read	`.` の中から、「名前が `a` か `b` に合うもの」ではないものを探して、名前を表示する	
+hostnamectl hostname a	change	このマシンの名前を `a` に変える	
+hostnamectl hostname a --static	change	このマシンの名前を `a` に変える	
+xfs_admin a	read	`a` の、XFS のファイルシステムのラベルなどを変える	
+flatpak mask	read	新しくしないようにしているアプリの一覧を表示する	
+kubectl set	read	設定の一部を変える	
+dotnet user-secrets	read	開発で使う秘密の設定を、ソースコードの外に保存する	
+ip sr tunsrc show	read	経路を細かく決めて送る仕組み（SRv6）の、包んで送るときの送り元のアドレスを表示する	
+ip sr tunsrc set a	change	経路を細かく決めて送る仕組み（SRv6）の、包んで送るときの送り元のアドレスを決める（`a`）	
+ip sr	read	経路を細かく決めて送る仕組み（SRv6）の設定を表示する。または、変える	
+ip ioam namespace add 1	change	通り道の記録（IOAM）の、名前空間を作る（`1`）	
+git bundle verify	read	〈ファイル〉が使えるかを調べる	
+ip addr add 1.2.3.4/24 brd + dev eth0	change	ネットワークインターフェース `eth0` に、IP アドレス `1.2.3.4/24` を加える（全員あての宛先は `+`）	
+ip addr del 1.2.3.4/24 dev eth0 label eth0:1	change	ネットワークインターフェース `eth0` から、IP アドレス `1.2.3.4/24` を外す（ラベルは `eth0:1`）	
+ip neigh del 1.2.3.4 dev eth0	change	ネットワークインターフェース `eth0` の先にあるマシンの、IP アドレス `1.2.3.4` の対応を消す	
+ip neigh add 1.2.3.4 lladdr aa:bb dev eth0	change	ネットワークインターフェース `eth0` の先にあるマシンの、IP アドレス `1.2.3.4` と MAC アドレス `aa:bb` の対応を加える	
+virsh attach-interface vm1 network default	change	仮想マシン `vm1` に、ネットワークの部品を加える（種類は `network`、つなぐ先は `default`）	
+nft list chain inet filter input	read	テーブル `filter` の中の、チェーン `input`（種類は `inet`）のルールを表示する	
+nft list set filter black	read	テーブル `filter` の中の、集まり `black` の中身を表示する	
+nft list tables ip	read	パケットを通すか止めるかのルールのうち、`ip` のものを表示する	
+dotnet tool install -g x	change	.NET の道具 `x` を、どこからでも使えるように入れる	
+http -f POST a.com	change	`a.com` に送って、返事を見やすく表示する（メソッドは `POST`）	
+find . \( -name a -o -name b \) -o -name c -ls	read	`.` の中から、名前が `c` に合うものを探して、詳しい情報を表示する（名前が `a` か `b` に合うものには、何もしない）	pitfall `-ls` は、`-o` の後ろの条件に合うものだけにします。前の条件に合うものにもするなら、条件全体を `\( … \)` で囲んでください
+dotnet tool uninstall -g x	change	どこからでも使えるように入れた .NET の道具 `x` を消す	
+curl -sSL -k -H a -u b -X POST https://a/	change	`https://a/` に `POST` の要求を送る（別の URL への移動（リダイレクト）を指示されたら、その先を取りに行く。サーバーの証明書を確かめない。ヘッダー `a` を付けて送る。`b` で認証する）	caution サーバーの証明書を確かめないので、相手が偽物でも気づけません
+curl -s -S -L -k -H a -u b -v -o f https://a/	change	`https://a/` の中身を取ってくる。結果は `f` に保存する（別の URL への移動（リダイレクト）を指示されたら、その先を取りに行く。サーバーの証明書を確かめない。ヘッダー `a` を付けて送る。`b` で認証する）	caution サーバーの証明書を確かめないので、相手が偽物でも気づけません
+touch {1..100}.txt	change	`1.txt`、`2.txt`、`3.txt` … `100.txt` の 100 個の日時を今にする（ファイルがなければ、空のファイルを作る）	
+rm f{1,2}.txt	change	`f1.txt` と `f2.txt` を消す（元に戻せない）	caution 消したファイルはごみ箱に入らず、元に戻せません
+cp a.txt{,.bak}	change	`a.txt` を `a.txt.bak` へコピーする	
+rm -rf {a,b,c,d,e,f}	change	`a`、`b`、`c` … `f` の 6 個を、ディレクトリなら中身ごと、確認せずに消す（元に戻せない）	danger ディレクトリを中身ごと消します。ごみ箱には入らず、元に戻せません。先に ls で、消えるものを確かめてください
+for i in {1..3}; do echo $i; done	read	`1` から `3` までの数を 1 つずつ変数 `i` に入れて、次を繰り返す		> 変数 `i` の値を表示する
+grep x {1..20}.log	read	`1.log`、`2.log`、`3.log` … `20.log` の 20 個から、`x` を含む行を選んで表示する	
+chmod 644 {1..9}.txt	change	`1.txt`、`2.txt`、`3.txt` … `9.txt` の 9 個の権限を `644` に変える（所有者は読みと書き、グループとそのほかの人は読み）	
+kill {100..120}	change	プロセス `100`、`101`、`102` … `120` の 21 個に、終了を求めるシグナル（TERM）を送る	
+echo {a,}{b,}	read	`ab`、`a`、`b` の 3 個を、空白で区切って表示する	
+printf '%s\n' {a..e}	read	書式 `%s\n` に、`a`、`b`、`c` … `e` の 5 個を当てはめて表示する	
+awk '{i=1; while(i<=NF){print $i; i++}}' f	read	`f` の各行で、`i` を 1 にする。次に、`i` が列の数以下の間、「`i` 番目の列を表示する。次に、`i` を 1 増やす」を繰り返す（列は空白で分ける）	
+awk '{while($0 ~ /x/) sub(/x/,"")}' f	read	`f` の各行で、行全体が `x` に合う間、「行の中の `x` に合う部分を、最初の 1 つだけ消す」を繰り返す	
+awk '{while(match($0,/x/)) print}' f	read	`f` の各行で、`match($0,/x/)` が成り立つ間、「行全体を表示する」を繰り返す	
+awk '$1||$2' f	read	`f` の、1 列目が空でも 0 でもない行か、2 列目が空でも 0 でもない行を表示する（列は空白で分ける）	
+awk '$1 && $2 {print}' f	read	`f` の、1 列目が空でも 0 でもない行のうち、2 列目が空でも 0 でもない行を表示する（列は空白で分ける）	
+awk '!$1' f	read	`f` の、1 列目が、空か 0 の行を表示する（列は空白で分ける）	
+awk '{x=($1>3)?"a":"b"; print x}' f	read	`f` の各行で、`x` を、1 列目が 3 より大きいときは `a`、そうでないときは `b` にする。次に、`x` を表示する（列は空白で分ける）	
+awk '{print length($1), toupper($2)}' f	read	`f` の各行で、1 列目の文字の数と、2 列目を大文字にしたものを表示する（列は空白で分ける）	
+awk -F, '{n=split($1,a,":"); print a[1], n}' f	read	`f` の各行で、1 列目を `:` で分けて、`a` に順に入れ、分けた数を `n` に入れる。次に、`a[1]` と `n` を表示する（列は `,` で分ける）	
+awk 'function max(a,b){return a>b?a:b} {m=max(m,$1)} END{print m}' f	read	`f` の各行で、`m` を関数 `max` に `m` と 1 列目を渡した結果にする。すべて読み終えたら、`m` を表示する。関数 `max` がすることは、プログラムの中に書いてある（列は空白で分ける）	
+awk '{print f}' f	read	`f` の各行で、`f` を表示する	
+awk '{do {i++} while(i<3)}' f	read	`f` の各行を、空白で列に分けて処理する	
+awk '{x=0; y = -1; z=NR; n=n+1}' f	read	`f` の各行で、`x` を 0 にする。次に、`y` を -1 にする。次に、`z` を行の番号にする。次に、`n` を `n+1` の計算の結果にする	
+awk '{x=(a==b)?1:2}' f	read	`f` の各行で、`x` を、`a` と `b` が同じときは 1、そうでないときは 2 にする	
+awk '$NF' f	read	`f` の、最後の列が空でも 0 でもない行を表示する（列は空白で分ける）	
+awk '{if($1) print}' f	read	`f` の各行で、1 列目が空でも 0 でもないときは、行全体を表示する（列は空白で分ける）	
+awk '{if(!$2) next; print}' f	read	`f` の各行で、2 列目が、空か 0 のときは、次の行に進む。次に、行全体を表示する（列は空白で分ける）	
+awk '{s=$1>5?"big":$2; print s}' f	read	`f` の各行で、`s` を、1 列目が 5 より大きいときは `big`、そうでないときは 2 列目にする。次に、`s` を表示する（列は空白で分ける）	

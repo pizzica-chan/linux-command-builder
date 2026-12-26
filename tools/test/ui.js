@@ -424,6 +424,11 @@ is('置換でない $( )', colored(a.d.body, '.edge'), []);
   is('Tab と Shift+Tab で動く', [tab(), tab({ shiftKey: true }), key('ArrowDown'), box().querySelector('[aria-selected="true"] code').textContent], [true, true, true, 'checkout']);
   is('選んでいるものを伝える', x.$(t.getAttribute('aria-activedescendant')).querySelector('code').textContent, 'checkout');
   is('Enter で入れる', [key('Enter'), x.cmd(), rows()], [true, 'git checkout ', null]);
+  // 語の途中で補ったときは、カーソルの後ろの同じ文字を重ねない
+  x.type('git checkout main'); x.caret(9);
+  is('語の途中で、候補を選ぶ', [tab(), key('ArrowDown'), key('ArrowDown'), key('Enter'), x.cmd(), t.selectionStart], [true, true, true, true, 'git checkout main', 13]);
+  x.type('grep a'); x.caret(3);
+  is('語の途中で、1 つに決まる', [tab(), x.cmd(), t.selectionStart], [true, 'grep a', 5]);
   x.type('git ch'); tab();
   x.type('git chec');
   is('続けて打つと絞り込む', rows(), ['check-ignore', 'checkout', 'checkout-index']);

@@ -694,7 +694,8 @@
       -j -json | JSON 形式で表示する
       -p -pretty | JSON などを読みやすい形にする
       -n -netns =名前 | ネットワークの名前空間 {v} の中で行う
-      -b -batch =ファイル:path | {v} に書いた操作を、順にする
+      -b -batch =ファイル:path | {v} に書いた操作を順にする
+      -force | -batch のとき、途中で失敗しても、残りの操作を続ける
       -r -resolve | 番号の代わりに、名前で表示する
       -N -Numeric | 名前を引かずに、番号で表示する
       -a -all | すべての名前空間に対して行う
@@ -732,7 +733,7 @@
       ioam: { sum: '通り道の記録（IOAM）の設定', restWords: true, args: 'その他*', verbs: {}, base: '表示する。または、変える' },
     },
     say: (x) => {
-      if (!x.sub) return null;
+      if (!x.sub) return x.has('-b') ? `${x.val('-b')} に書いた ip の操作を上から順にする` : null;
       if (x.nested) return `${x.sub.name === 'vrf' ? '仮のルーター（VRF）' : 'ネットワークの名前空間'} ${x.arg(1)} の中で、次のコマンドを実行する`;
       // よく使う形は、インターフェースやアドレスを文に入れる
       const op = root.CommandDict.opName(x.sub, x.rawArg(0));
@@ -762,6 +763,18 @@
       }
       if (x.sub.name === 'link' && /^(?:del|delete)$/.test(op) && (raw.length === 1 || raw.length === 2 && dev)) return `ネットワークインターフェース ${dev || rest[0]} を消す`;
       if (x.sub.name === 'address' && /^(?:add|del|delete)$/.test(op) && dev && raw.length === 3 && raw[1] === 'dev') return `ネットワークインターフェース ${dev} ${op === 'add' ? 'に、IP アドレス' : 'から、IP アドレス'} ${rest[0]} を${op === 'add' ? '加える' : '外す'}`;
+      // ラベルなどを付けたとき、近くのマシンの対応を加えるとき。「名前 値」の組だけでできた形を読む
+      if (/^(?:address|neighbour)$/.test(x.sub.name) && /^(?:add|change|replace|del|delete)$/.test(op) && dev && raw.length % 2) {
+        const pairs = raw.slice(1).filter((_, k) => k % 2 === 0);
+        const LABEL = { label: 'ラベル', broadcast: '全員あての宛先', brd: '全員あての宛先', scope: '使える範囲', valid_lft: '使える時間', preferred_lft: '優先して使う時間', metric: '優先度', nud: '状態' };
+        if (pairs.every((k) => k === 'dev' || k === 'lladdr' && x.sub.name !== 'address' || LABEL[k])) {
+          const add = !/^del/.test(op);
+          const more = pairs.filter((k) => LABEL[k]).map((k) => `${LABEL[k]}は ${after(k)}`);
+          const to = `ネットワークインターフェース ${dev} `;
+          const what = x.sub.name === 'address' ? `${to}${add ? 'に、' : 'から、'}IP アドレス ${rest[0]} を` : `${to}の先にあるマシンの、IP アドレス ${rest[0]}${after('lladdr') ? ` と MAC アドレス ${after('lladdr')}` : ''} の対応を`;
+          return `${what}${v === '消す' && x.sub.name === 'address' ? '外す' : v}${more.length ? `（${more.join('、')}）` : ''}`;
+        }
+      }
       if (x.sub.name === 'address' && op === 'flush' && dev && raw.length === 2) return `ネットワークインターフェース ${dev} の IP アドレスを、すべて外す`;
       if (/^(?:address|link)$/.test(x.sub.name) && /^(?:show|list)$/.test(op) && raw.length && raw.length <= 2 && (raw.length === 1 || dev)) return `ネットワークインターフェース ${dev || rest[0]} の${x.sub.name === 'address' ? ' IP アドレス' : '状態'}を表示する`;
       if (x.sub.name === 'route' && /^(?:add|replace|del|delete)$/.test(op) && raw.length) {
@@ -783,7 +796,23 @@
       if (x.sub.name === 'vrf' && op === 'pids' && raw.length === 1) return `仮のルーター（VRF）${rest[0]} を使っているプロセスの番号を表示する`;
       if (x.sub.name === 'vrf' && op === 'identify') return `${raw.length ? `プロセス ${rest[0]}` : 'このシェル'} が使っている、仮のルーター（VRF）の名前を表示する`;
       if (x.sub.name === 'tunnel' && /^(?:add|change|del|delete)$/.test(op) && rest[0]) return `トンネル（ほかのネットワークの中を通す、仮の線）${rest[0]} を${{ add: '作る', change: '変える' }[op] || '消す'}${rest.length > 1 ? `（${rest.slice(1).join(' ')}）` : ''}`;
-      if (x.sub.acts && root.CommandDict.actOf(x.sub, x.texts.map((/** @type {any} */ w) => w.value))) return null;
+      if (x.sub.acts && root.CommandDict.actOf(x.sub, x.texts.map((/** @type {any} */ w) => w.value), true)) return null;
+      // 1 語では「…を表示する」の形に入らない操作
+      const other = {
+        'link property': `ネットワークインターフェースの別名（altname）を${/^a/.test(raw[0] || '') ? '付ける' : /^d/.test(raw[0] || '') ? '外す' : '変える'}`,
+        'netns set': 'ネットワークの名前空間に、番号を付ける',
+        'netns attach': 'プロセスが入っているネットワークの名前空間に、名前を付ける',
+        'tunnel prl': 'トンネル（ISATAP）の、信頼するルーターの一覧を変える',
+        'tunnel 6rd': 'トンネル（6rd）の、IPv6 のアドレスの割り当て方を変える',
+        'nexthop bucket': '経路の次の送り先（nexthop）のグループの、送り分けの枠を表示する',
+      }[`${x.sub.name} ${op}`];
+      // SRv6 と IOAM は、2 語目が操作
+      if (/^(?:sr|ioam)$/.test(x.sub.name) && x.args.length) {
+        const kind = { hmac: '確かめるための鍵', tunsrc: '包んで送るときの送り元のアドレス', namespace: '名前空間', schema: '記録の決まり（スキーマ）' }[x.rawArg(0)];
+        const verb = { show: '表示する', list: '表示する', set: '決める', add: '作る', del: '消す', delete: '消す' }[x.rawArg(1) || 'show'];
+        if (kind && verb) return `${x.sub.sum.replace(/の設定$/, '')}の、${kind}を${verb}${x.args.length > 2 ? `（${x.args.slice(2).join(' ')}）` : ''}`;
+      }
+      if (other) return `${other}${rest.length ? `（${rest.join(' ')}）` : ''}`;
       const what = x.sub.name === 'route' && op === 'get' ? '相手に送るときに使われる経路' : x.sub.sum;
       return `${what}を${v || x.sub.base || '表示する'}${rest.length ? `（${rest.join(' ')}）` : ''}`;
     },
@@ -993,7 +1022,7 @@
   };
   add('route', { cat: 'net', sum: '通信の経路の一覧を表示する。または、変える（古いコマンド。今は ip route を使う）', args: '操作? 設定*', opts: '* -n --numeric | 名前に直さず、数字のアドレスで表示する\n-e --extend | netstat と同じ形で表示する\n-v --verbose | 途中でしていることも表示する\n-V --version | 版を表示する', say: (x) => (x.args.length ? ROUTE(x) : `通信の経路の一覧を表示する${x.has('-n') ? '（数字のアドレスで）' : ''}`) });
   add('hostname', { cat: 'net', sum: 'このマシンの名前を表示する。または、変える', args: '新しい名前?', opts: '* -I --all-ip-addresses | このマシンの IP アドレスをすべて表示する\n* -f --fqdn --long | ドメインまで含めた名前を表示する\n-s --short | 最初の . までの短い名前を表示する\n-d --domain | ドメインの名前を表示する\n-i --ip-address | ホスト名に当たる IP アドレスを表示する', say: (x) => (x.arg(0) ? `このマシンの名前を ${x.arg(0)} に変える` : x.has('-I') ? 'このマシンの IP アドレスをすべて表示する' : x.has('-i') ? 'このマシンの名前に当たる IP アドレスを表示する' : x.has('-d') ? 'このマシンのドメインの名前を表示する' : `このマシンの名前を${x.has('-f') ? '、ドメインまで含めて' : x.has('-s') ? '、最初の . までの短い形で' : ''}表示する`) });
-  add('hostnamectl', { say: (x) => (x.rawArg(0) === 'set-hostname' || x.rawArg(0) === 'hostname' ? (x.args.length > 1 ? `このマシンの名前を ${x.arg(1)} に変える` : 'このマシンの名前を表示する') : !x.args.length || x.rawArg(0) === 'status' ? 'このマシンの名前や OS などの情報を表示する' : null), cat: 'net', sum: 'このマシンの名前などを表示する。または、変える', args: '操作? 名前?', opts: '--static | 固定の名前に対して行う\n--pretty | 表示用の名前（空白や記号も使える）に対して行う\n--transient | 一時的な名前に対して行う' });
+  add('hostnamectl', { say: (x) => (x.rawArg(0) === 'set-hostname' || x.rawArg(0) === 'hostname' ? (x.args.length > 1 ? `このマシンの名前を ${x.arg(1)} に変える` : x.rawArg(0) === 'hostname' ? 'このマシンの名前を表示する' : 'このマシンの名前を〈新しい名前〉に変える') : !x.args.length || x.rawArg(0) === 'status' ? 'このマシンの名前や OS などの情報を表示する' : null), cat: 'net', sum: 'このマシンの名前などを表示する。または、変える', args: '操作? 名前?', opts: '--static | 固定の名前に対して行う\n--pretty | 表示用の名前（空白や記号も使える）に対して行う\n--transient | 一時的な名前に対して行う' });
   // ufw allow のあとに書いた条件を、「…からの、ポート 22（TCP）への通信」のようにする
   const UFW_DO = /** @type {Record<string, string>} */ ({ allow: '通す', deny: '止める', reject: '断る', limit: '回数を限って通す' });
   const UFW = (/** @type {any} */ x, /** @type {number} */ k) => {

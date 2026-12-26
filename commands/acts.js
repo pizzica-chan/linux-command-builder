@@ -283,6 +283,8 @@
     hostname | このマシンの名前を {2:名前} に変える | change
     hostname | このマシンの名前を表示する | read
     permissions | 自分が、ネットワークのどの操作をしてよいかを表示する | read
+    logging level | NetworkManager のログの細かさを {3:細かさ} にする | change
+    logging domains | NetworkManager が、どの種類（{3:種類}）のログを残すかを変える | change
     logging | NetworkManager が、どのくらい詳しくログを残すかを表示する | read
   `);
   addActs('nmcli radio', `
@@ -403,7 +405,9 @@
     domrename | 仮想マシン {2:名前} の名前を、{3:新しい名前} に変える | change
     vol-list | ディスクを置く場所 {2:名前} にある、ディスクの一覧を表示する | read
     vol-create-as | ディスクを置く場所 {2:名前} に、大きさ {4:大きさ} のディスク {3:名前} を作る | change
+    vol-delete | ディスクを置く場所 {3:置く場所の名前} から、ディスク {2:名前} を消す | change
     vol-delete | ディスク {2:名前} を消す | change
+    vol-info | ディスクを置く場所 {3:置く場所の名前} にある、ディスク {2:名前} の情報を表示する | read
     vol-info | ディスク {2:名前} の情報を表示する | read
     pool-info | ディスクを置く場所 {2:名前} の情報を表示する | read
     pool-start | ディスクを置く場所 {2:名前} を使えるようにする | change
@@ -411,9 +415,11 @@
     pool-refresh | ディスクを置く場所 {2:名前} の中身を調べ直す | change
     pool-autostart | ディスクを置く場所 {2:名前} を、自動で使えるようにする | change
     migrate | 仮想マシン {2:名前} を、別のマシン {3:相手} に移す | change
-    attach-disk | 仮想マシン {2:名前} に、ディスク {3:ファイル} を {4:名前} としてつなぐ | change
+    attach-disk | 仮想マシン {2:名前} に、ディスク {3:ファイル} を {4:仮想マシンの中での名前} としてつなぐ | change
     detach-disk | 仮想マシン {2:名前} から、ディスク {3:名前} を外す | change
+    attach-interface | 仮想マシン {2:名前} に、ネットワークの部品を加える（種類は {3:種類}、つなぐ先は {4:つなぐ先}） | change
     attach-interface | 仮想マシン {2:名前} に、ネットワークの部品を加える | change
+    detach-interface | 仮想マシン {2:名前} から、種類が {3:種類} のネットワークの部品を外す | change
     detach-interface | 仮想マシン {2:名前} から、ネットワークの部品を外す | change
     attach-device | 仮想マシン {2:名前} に、{3:ファイル} に書いた部品を加える | change
     detach-device | 仮想マシン {2:名前} から、{3:ファイル} に書いた部品を外す | change

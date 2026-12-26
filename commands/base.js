@@ -305,7 +305,8 @@
   /** @param {any} spec @param {string[]} args - で始まるものを除いた引数 @param {boolean} [all] */
   function actOf(spec, args, all) {
     args = fullArgs(spec, args);
-    return (spec && spec.acts || []).find((a) => a.words.every((w, k) => w === args[k]) && (all || a.need <= args.length)) || null;
+    const fit = (spec && spec.acts || []).filter((a) => a.words.every((w, k) => w === args[k]));
+    return (all ? fit.sort((a, b) => b.words.length - a.words.length || a.need - b.need)[0] : fit.find((a) => a.need <= args.length)) || null;
   }
 
   // zsh の書き方として読むときだけ使う、同じ名前のコマンド。オプションなどが bash と違うもの

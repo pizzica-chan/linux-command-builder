@@ -214,7 +214,10 @@
     if (set) return `文字を打つときの設定 ${x.code(set[1])} を ${x.code(set[2])} にする`;
     const m = /^\s*"((?:\\.|[^"\\])+)"\s*:\s*(\S.*?)\s*$/.exec(rule);
     if (!m) return null;
-    const keys = keyName(m[1]) || `${x.code(m[1])} のキー`;
+    // \C-x\C-r のように続けて打つもの
+    const each = m[1].match(/\\(?:M-|C-)\S|\\e(?:\[|O)[A-Z]|\\e.|[^\\]/g) || [];
+    const names = each.map((k) => keyName(k) || (/^[A-Za-z0-9]$/.test(k) ? k : ''));
+    const keys = each.join('') === m[1] && names.every(Boolean) ? names.join('、続けて ') : `${x.code(m[1])} のキー`;
     const typed = /^"(.*)"$/.exec(m[2]);
     return typed ? `${keys}を押すと、${x.code(typed[1])} と打ったことになるようにする` : `${keys}を押すと、動き ${x.code(m[2])} をするようにする`;
   };

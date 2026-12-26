@@ -352,10 +352,12 @@
       if (name === 'find') {
         const items = info.items.filter((/** @type {any} */ i) => i.type === 'findsym' || i.type === 'opt');
         const act = (/** @type {any} */ i) => /^-(?:exec|execdir|ok|okdir|delete|ls|print0?|printf|fprint0?|fprintf|fls|prune|quit)$/.test(i.key || '');
-        const last = items.map((/** @type {any} */ i) => /^-or?$/.test(i.key || '')).lastIndexOf(true);
-        if (last > 0 && !items.some((/** @type {any} */ i) => i.type === 'findsym' && /[()]/.test(i.word.value)) && !items.slice(0, last).some(act)) {
+        // かっこの中の -o は、かっこの外にすることがあれば、どちらの条件にも付くので数えない
+        let depth = 0;
+        const last = items.map((/** @type {any} */ i) => { if (i.type === 'findsym') depth += /\(/.test(i.word.value) ? 1 : /\)/.test(i.word.value) ? -1 : 0; return depth === 0 && /^-or?$/.test(i.key || ''); }).lastIndexOf(true);
+        if (last > 0 && !items.slice(0, last).some(act)) {
           const hit = items.slice(last).find(act);
-          if (hit) add('pitfall', hit, `${C(hit.word.text)} は、-o の後ろの条件に合うものだけにします。前の条件に合うものにもするなら、条件のまとまりを ${C('\\( … \\)')} で囲んでください`);
+          if (hit) add('pitfall', hit, `${C(hit.word.text)} は、-o の後ろの条件に合うものだけにします。前の条件に合うものにもするなら、条件全体を ${C('\\( … \\)')} で囲んでください`);
         }
       }
       if (name === 'eval' && words.some((w) => w.dynamic && /(^|[^\\])\$(?!\()/.test(w.text)) && !words.some((w) => /\$\(/.test(w.text))) add('pitfall', node, '変数の中身も、もう一度コマンドとして読まれます。外から受け取った値が入ると、思わぬコマンドが動くことがあります');
@@ -432,6 +434,17 @@
     // sh で動かすのに、bash だけの書き方を使っているもの
     if (/^#!\s*(?:\S*\/env\s+)?(?:\S*\/)?(?:sh|dash)\b/.test(src)) {
       bashOnly(asts, commands, src, split).forEach((x, k) => add('pitfall', x, k ? `${x.what}も bash の書き方です。sh では${x.then}` : `${x.what}は bash の書き方です。1 行目が sh なので、Debian や Ubuntu などでは${x.then}。1 行目を ${C('#!/bin/bash')} に変えると動きます`));
+    }
+
+    // sh -c '…' の中に、bash だけの書き方を使っているもの
+    for (const c of commands) {
+      if (!/^(?:sh|dash)$/.test(c.info.name || '') || !c.info.opts.some((o) => o.key === '-c')) continue;
+      for (const n of c.info.nested) {
+        const box = /** @type {any} */ (n);
+        if (!box.ast) continue;
+        const at = c.node.words[c.node.words.length - 1];
+        bashOnly([box.ast], commands, box.source || src, split).forEach((x, k) => add('pitfall', box.detached ? at : x, k ? `${x.what}も bash の書き方です。sh では${x.then}` : `${x.what}は bash の書き方です。${C(`${c.info.name} -c`)} で動かすので、Debian や Ubuntu などでは${x.then}。${C('bash -c')} に変えると動きます`));
+      }
     }
 
     // bash や sh で動かすのに、zsh だけの書き方を使っているもの
@@ -565,7 +578,7 @@
       if (p.type === 'procsub') hit(p, `${C('<( )')} `, SYNTAX);
       else if (p.type === 'array') hit(p, '配列', SYNTAX);
       else if (p.type === 'single' && p.ansi) hit(p, `${C("$'…'")} `, '、$ が文字として残ります');
-      else if (p.type === 'param' && !p.index && /^(?:RANDOM|SECONDS|EUID|UID|FUNCNAME|PIPESTATUS|BASH_SOURCE)$/.test(p.name) && !/^:?[-=]/.test(p.rest || '') && !new RegExp(`(?:^|[\\s;])${p.name}=`).test(src)) hit(p, `${C(`$${p.name}`)} `, '、値が入っていないので、空になります');
+      else if (p.type === 'param' && !p.index && /^(?:RANDOM|SECONDS|EUID|UID|GROUPS|HOSTNAME|HOSTTYPE|OSTYPE|MACHTYPE|BASHPID|FUNCNAME|PIPESTATUS|BASH_SOURCE)$/.test(p.name) && !/^:?[-=]/.test(p.rest || '') && !new RegExp(`(?:^|[\\s;])${p.name}=`).test(src)) hit(p, `${C(`$${p.name}`)} `, '、値が入っていないので、空になります');
       else if (p.type === 'param' && p.braces) {
         const kind = p.index ? '配列の要素' : p.prefix === '!' ? `${C('!')} ` : /^\//.test(rest) ? '置き換え' : /^:(?![-=?+])/.test(rest) ? '切り出し' : /^[\^,@]/.test(rest) ? `${C(rest[0])} ` : '';
         if (kind) hit(p, `${C('${ }')} の中の${kind}`, '、エラーになって止まります');
