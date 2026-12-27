@@ -447,6 +447,16 @@
   const AWS_S3 = '* --dryrun | 実際にはせずに、することだけを表示する\n* --exclude =パターン:pattern | {v} に合うものを除く\n* --include =パターン:pattern | 除いたもののうち、{v} に合うものは含める\n--acl =ルール | 見える範囲を {v} にする（public-read で、誰でも読める）\n--storage-class =種類 | 保存の種類を {v} にする\n--sse =方式 | {v} で暗号化して保存する\n--content-type =種類 | 中身の種類を {v} とする\n--cache-control =ルール | キャッシュのルールを {v} にする\n--quiet | 表示しない\n--only-show-errors | エラーだけを表示する\n--no-progress | 進み具合を表示しない\n--no-follow-symlinks | シンボリックリンクの先をたどらない';
   const ec2 = (x, verb) => (x.has('--instance-ids') ? `仮想マシン ${x.join([x.val('--instance-ids'), ...x.args])} を${verb}` : null);
   const s3Where = (x, i) => x.rawArg(i) === '-' ? (i ? '標準出力' : '標準入力') : `${/^s3:/.test(x.rawArg(i) || '') ? 'S3 の ' : ''}${x.arg(i)}`;
+  // aws ssm start-session で、ポートの転送をするもの。値は host=a,portNumber=80 の形か、JSON で書く
+  const ssmForward = (/** @type {any} */ x) => {
+    const doc = /^AWS-StartPortForwardingSession(ToRemoteHost)?$/.exec(x.raw('--document-name'));
+    if (!doc || !x.has('--target')) return null;
+    const get = (/** @type {string} */ key) => { const m = new RegExp(`(?:^|[{,\\s"'])${key}["']?\\s*[=:]\\s*\\[?\\s*["']?([^"',\\]\\s}]+)`).exec(x.raw('--parameters')); return m ? x.code(m[1]) : ''; };
+    const port = get('portNumber'), local = get('localPortNumber');
+    const from = local ? `手元のポート ${local}` : '手元の空いているポート';
+    if (!port) return null;
+    return doc[1] ? (get('host') ? `${from} を、${x.val('--target')} を通して、${get('host')} のポート ${port} につなぐ（Ctrl+C で終わる）` : null) : `${from} を、${x.val('--target')} のポート ${port} につなぐ（Ctrl+C で終わる）`;
+  };
   add('aws', { also: '--dryrun --exclude --include --profile --region --query', cat: 'dev', noman: true, globalAnywhere: true, sum: 'Amazon Web Services（AWS）のサーバーやファイルなどを、調べたり、作ったり、変えたりする', args: '', opts: AWS_G, subs: {
     configure: { sum: 'つなぐための設定（キーや地域）を決める', args: '', subs: { list: '今の設定を表示する', 'list-profiles': '設定の名前の一覧を表示する', sso: 'SSO でログインするための設定を決める' } },
     sso: { sum: 'SSO でログインしたり、ログアウトしたりする', args: '', subs: { login: 'ブラウザで SSO にログインする', logout: 'SSO からログアウトする' } },
@@ -470,7 +480,7 @@
       'describe-security-groups': { many: ['--filters', '--group-ids'], sum: 'セキュリティグループ（通信を許すルール）を表示する', args: '', opts: '* --group-ids =番号 | {v} だけを表示する' },
     } },
     ssm: { sum: 'Systems Manager で、マシンにつないだり、設定の値を調べたり、変えたりする', args: '', subs: {
-      'start-session': { sum: 'SSH を使わずに、仮想マシンにつないで操作できるようにする', args: '', opts: '* --target =番号 | {v} につなぐ\n--document-name =名前 | {v} のルールでつなぐ（ポートの転送など）\n--parameters =値 | つなぐときの設定を {v} にする', say: (x) => (x.has('--target') ? `SSH を使わずに、${x.val('--target')} につないで${x.has('--document-name') ? `、${x.val('--document-name')} のルールで使えるようにする` : '操作できるようにする'}` : null) },
+      'start-session': { sum: 'SSH を使わずに、仮想マシンにつないで操作できるようにする', args: '', opts: '* --target =番号 | {v} につなぐ\n--document-name =名前 | {v} のルールでつなぐ（ポートの転送など）\n--parameters =値 | つなぐときの設定を {v} にする', say: (x) => (ssmForward(x) || (x.has('--target') ? `SSH を使わずに、${x.val('--target')} につないで${x.has('--document-name') ? `、${x.val('--document-name')} のルールで使えるようにする` : '操作できるようにする'}` : null)) },
       'get-parameter': { sum: '保存した設定の値を表示する', args: '', opts: '* --name =名前 | {v} の値を表示する\n* --with-decryption | 暗号化した値を、元に戻して表示する' },
       'put-parameter': { sum: '設定の値を保存する', args: '', opts: '* --name =名前 | 名前を {v} にする\n* --value =値 | 値を {v} にする\n* --type =種類{String:文字;SecureString:暗号化する文字;StringList:一覧} | 種類を {v} にする\n* --overwrite | 今の値を置き換える' },
     } },

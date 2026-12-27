@@ -308,7 +308,7 @@
     ...Object.fromEntries(['set image', 'set env', 'set resources', 'run', 'expose', 'label', 'annotate', 'patch', 'drain'].map((n) => [`kubectl ${n}`, (x) => ((x.has('--dry-run') && x.raw('--dry-run') !== 'none') || x.has('--list') ? READ : change())])),
     ...Object.fromEntries(['install', 'upgrade', 'uninstall', 'rollback'].map((n) => [`helm ${n}`, (x) => (x.has('--dry-run') ? READ : change())])),
     ...Object.fromEntries(['cp', 'mv', 'sync', 'rm'].map((n) => [`aws s3 ${n}`, (x) => (x.has('--dryrun') || (n === 'cp' && x.args[1] && x.args[1] === '-') ? READ : change({ cp: 'ファイルをコピーする', mv: 'ファイルを移動する', sync: 'ファイルをコピーする', rm: 'S3 のファイルを消す' }[n], x.has('--delete') && '元にないファイルを先から消す'))])),
-    'aws ssm start-session': () => maybe('つないだ先で打つコマンドで決まる。つなぐだけなら、何も変わらない'),
+    'aws ssm start-session': (x) => maybe(`${/^AWS-StartPortForwardingSession/.test(x.raw('--document-name')) ? 'つないだあとの操作' : 'つないだ先で打つコマンド'}で決まる。つなぐだけなら、何も変わらない`),
     'aws lambda invoke': () => maybe('動かす関数の中身で決まる'),
     'terraform plan': (x) => (x.has('-out') || x.has('-generate-config-out') ? toFile(writes(x.val('-out') || x.val('-generate-config-out'), x.raw('-out') || x.raw('-generate-config-out'))) : READ),
     'terraform apply': (x) => change(x.has('-destroy') ? '作ったものをすべて消す' : '環境を変える'),

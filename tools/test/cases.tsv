@@ -5571,3 +5571,10 @@ aws ecs describe-services --services a b --cluster c	read	サービスの詳し�
 aws ecs wait services-stable --cluster c --services a b	read	サービス `a`、`b` の入れ替えが終わって落ち着くまで待つ（10 分たっても終わらなければ、失敗になる）	
 aws ecs wait services-stable --cluster c --services web --region ap-northeast-1	read	サービス `web` の入れ替えが終わって落ち着くまで待つ（10 分たっても終わらなければ、失敗になる。地域（リージョン）`ap-northeast-1` の中で行う）	
 aws ecs wait	read	決めた状態になるまで待つ	
+aws ssm start-session --target i-1 --document-name AWS-StartPortForwardingSessionToRemoteHost --parameters host=db,portNumber=5432,localPortNumber=15432	maybe	手元のポート `15432` を、`i-1` を通して、`db` のポート `5432` につなぐ（Ctrl+C で終わる）	
+aws ssm start-session --target i-1 --document-name AWS-StartPortForwardingSessionToRemoteHost --parameters '{"host":["db"],"portNumber":["5432"],"localPortNumber":["15432"]}'	maybe	手元のポート `15432` を、`i-1` を通して、`db` のポート `5432` につなぐ（Ctrl+C で終わる）	
+aws ssm start-session --target i-1 --document-name AWS-StartPortForwardingSession --parameters '{"portNumber":["80"],"localPortNumber":["8080"]}'	maybe	手元のポート `8080` を、`i-1` のポート `80` につなぐ（Ctrl+C で終わる）	
+aws ssm start-session --target i-1 --document-name AWS-StartPortForwardingSession --parameters portNumber=80	maybe	手元の空いているポートを、`i-1` のポート `80` につなぐ（Ctrl+C で終わる）	
+aws ssm start-session --target "$T" --document-name AWS-StartPortForwardingSessionToRemoteHost --parameters "host=$DB_HOST,portNumber=$P,localPortNumber=$L"	maybe	手元のポート `$L` を、`"$T"` を通して、`$DB_HOST` のポート `$P` につなぐ（Ctrl+C で終わる）	
+aws ssm start-session --target i-1 --document-name AWS-StartPortForwardingSession --parameters file://p.json	maybe	SSH を使わずに、`i-1` につないで、`AWS-StartPortForwardingSession` のルールで使えるようにする	
+aws ssm start-session --target i-1 --document-name AWS-StartPortForwardingSessionToRemoteHost	maybe	SSH を使わずに、`i-1` につないで、`AWS-StartPortForwardingSessionToRemoteHost` のルールで使えるようにする	
