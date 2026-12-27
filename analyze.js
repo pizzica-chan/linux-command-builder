@@ -324,17 +324,21 @@
   // 長い名前のオプションを、ほかと区別できる所まで縮めて書けるコマンド（GNU の getopt_long を使うもの）
   const SHORTEN = new Set('ncat ls cp mv rm mkdir rmdir ln touch cat head tail sort uniq cut wc tr tee stat df du date install chmod chown chgrp mktemp readlink realpath split paste join comm fold nl od tac seq truncate shred sync basename dirname env nice timeout grep egrep fgrep sed tar gzip gunzip diff cmp patch find xargs file wget cpio mount umount lsblk findmnt useradd usermod userdel groupadd'.split(' '));
   const flip = (/** @type {string} */ n) => (n.startsWith('--no-') ? `--${n.slice(5)}` : `--no-${n.slice(2)}`);
+  // マニュアルにある名前（option-names.js）
+  const manLongs = (/** @type {any} */ spec) => ((root.OptionNames || {})[specPath(spec)] || '').split(' ').map((n) => n.replace(/[=?]$/, ''));
   // git の --no-force のように、辞書にあるオプションに no- を付けて（外して）取り消すもの。取り消せないものは、辞書の negate に書く
   /** @param {any} spec @param {string} name */
   function negated(spec, name) {
     if (!name.startsWith('--')) return null;
     const other = flip(name);
     const f = spec.optMap.has(other) ? { full: other } : shortened(spec, other);
+    // log の仲間の --no-full-diff のように、マニュアルに元の名前があっても、no- を付けた形はないもの（あるものは、辞書の loose）
+    if (!f && spec.whole && name.startsWith('--no-') && !(spec.loose || '').includes(` ${name} `) && manLongs(spec).includes(other) && !manLongs(spec).includes(name)) return { none: true };
     if (!f) return null;
     // --no-hard のような、ないオプション
     if (spec.negate.includes(` ${f.full} `)) {
       // ls-files の --no-exclude のように、別の名前（--no-exclude-per-directory）の始まりになるものは、エラーにならない
-      const names = [...spec.optMap.keys(), ...((root.OptionNames || {})[specPath(spec)] || '').split(' ').map((n) => n.replace(/[=?]$/, ''))];
+      const names = [...spec.optMap.keys(), ...manLongs(spec)];
       return !spec.whole && names.some((n) => n.startsWith('--') && !spec.negate.includes(` ${n} `) && flip(n).startsWith(name)) ? null : { none: true };
     }
     if (spec.keeps && spec.keeps.includes(` ${f.full} `)) return null;
@@ -360,13 +364,20 @@
     if (known.size !== 1 || others.length) return null;
     // git では、--no- を付けた形（外した形）も、同じ名前の始まりとして数える
     if (spec.negate) {
-      const names = [...spec.optMap.keys(), ...((root.OptionNames || {})[specPath(spec)] || '').split(' ').map((n) => n.replace(/[=?]$/, ''))].filter((n) => n.startsWith('--') && !spec.negate.includes(` ${n} `));
+      const names = [...spec.optMap.keys(), ...manLongs(spec)].filter((n) => n.startsWith('--') && !spec.negate.includes(` ${n} `));
       if (names.some((n) => !spec.optMap.has(flip(n)) && flip(n).startsWith(name) && !known.has(spec.optMap.get(n)))) return null;
     }
     const [opt] = known;
     return { opt, spec, full: opt.names.find((n) => n.startsWith(name)) };
   }
 
+  // git log の --onelin のように、名前を短く書けない操作で、短く書いたもの。元の名前を返す
+  /** @param {any} spec @param {string} name */
+  function cut(spec, name) {
+    // --merge のように、マニュアルのページにはなくても、本当にある名前は除く
+    if (!spec.exact || name.length < 4 || name.startsWith('--no') || /^--(?:merge|default|skip|abbrev|relative)$/.test(name)) return '';
+    return [...spec.optMap.keys(), ...manLongs(spec)].find((n) => n.startsWith(name)) || '';
+  }
   // git の --forc のように、いくつかの名前の始まりになっていて、エラーになるもの。はじめの 2 つを返す
   /** @param {any} spec @param {string} name */
   function vague(spec, name) {
@@ -622,7 +633,7 @@
         const no = spec.negate && negated(spec, name);
         if (no && !no.none) { undo(info, push(info, makeOpt(spec, no, name, w.start, w.end, w))); return; }
         const n = table && table.named.includes(name.slice(2)) ? { known: true, arg: true } : lookupName(spec, name);
-        const item = { type: 'unknown', reason: 'opt', name, start: w.start, end: w.end, word: w, spec, man: n, none: Boolean(no), vague: spec.negate ? vague(spec, name) : null };
+        const item = { type: 'unknown', reason: 'opt', name, start: w.start, end: w.end, word: w, spec, man: n, none: Boolean(no), cut: spec.negate && !no && !(n && n.known) ? cut(spec, name) : '', vague: spec.negate ? vague(spec, name) : null };
         info.items.push(item);
         if (n && n.arg && eq < 0 && ctx.words[ctx.i]) unknownValue(ctx, item);
         return;

@@ -1156,7 +1156,7 @@
   add('nc netcat', {
     longFrom: 'ncat',
     fail: ncFail,
-    also: '-u',
+    also: '-u -g -G',
     cat: 'net',
     sum: 'TCP や UDP で、つないだり待ち受けたりして、データをやり取りする',
     man: 'nc_openbsd nc',

@@ -74,7 +74,7 @@
     // どの代入も $(mktemp …) だけの変数か
     /** @type {Map<string, boolean>} */
     const temps = new Map();
-    for (const c of commands) for (const a of [...c.node.assigns, ...c.node.words]) if (a.assign) temps.set(a.assign.name, temps.get(a.assign.name) !== false && !a.assign.append && /^"?\$\(mktemp(?:\s+(?:-d|-t|--directory|--tmpdir|[\w.-]*X{3,}[\w.-]*))*\)"?$/.test(a.text.slice(a.assign.valueStart - a.start)));
+    for (const c of commands) for (const a of [...c.node.assigns, ...c.node.words]) if (a.assign) temps.set(a.assign.name, temps.get(a.assign.name) !== false && !a.assign.append && /^"?\$\(\s*mktemp(?:\s+[^\s;|&()`<>]+)*\s*\)"?$/.test(a.text.slice(a.assign.valueStart - a.start)));
     // read や for などで、中身が変わるものは除く
     const isTemp = (/** @type {string} */ v) => temps.get(v) === true && !new RegExp(`\\b(?:read|mapfile|readarray|unset|getopts|select|for|printf)\\b[^\\n;|&]*(?<![\\w$\\{])${v}\\b`).test(src);
 
@@ -151,7 +151,7 @@
       const viaXargs = caller && caller.info.name === 'xargs';
 
       // mktemp で作った一時的な場所を消すのは、後始末なので、注意しない
-      const cleanup = words.length && words.every((w) => { const v = /^"?\$(?:(\w+)|\{(\w+)\})"?$/.exec(w.text); return v && isTemp(v[1] || v[2]); });
+      const cleanup = words.length && words.every((w) => { const v = /^"?\$(?:(\w+)|\{(\w+)(?::?\?[^{}$`]*)?\})"?$/.exec(w.text); return v && isTemp(v[1] || v[2]); });
       if (name === 'rm' && !cleanup) {
         const before = out.filter((w) => w.level === 'danger').length;
         const deep = has('-r');

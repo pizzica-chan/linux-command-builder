@@ -2391,7 +2391,7 @@ aws s3 cp a.txt s3://b/ --acl public-read	change	`a.txt` を S3 の `s3://b/` �
 aws s3 sync ./dist s3://b --delete	change	`./dist` から S3 の `s3://b` へ、違うファイルだけをコピーする。元にないファイルは先から消す	caution 元にないファイルは先から消えます。先に `--dryrun` を付けて、何が起きるか確かめてください
 aws s3 rm s3://b/x --recursive	change	S3 の `s3://b/x` の中身をすべて消す	danger 中のファイルがすべて消えます。先に `--dryrun` を付けて、何が起きるか確かめてください
 aws s3 mb s3://b	change	S3 のバケット `s3://b` を作る	
-aws ec2 describe-instances --filters Name=tag:Name,Values=web --query 'Reservations[].Instances[].InstanceId' --output text	read	仮想マシンの一覧と詳しい情報を表示する（`Name=tag:Name,Values=web` に合うものだけを表示する。結果から `Reservations[].Instances[].InstanceId` の部分だけを取り出す）	
+aws ec2 describe-instances --filters Name=tag:Name,Values=web --query 'Reservations[].Instances[].InstanceId' --output text	read	仮想マシンの一覧と詳しい情報を表示する（`Name=tag:Name,Values=web` に合うものだけを表示する。結果から `Reservations[].Instances[].InstanceId` の部分だけを取り出す。タブで区切った文字（`text`）の形式で表示する）	
 aws ec2 stop-instances --instance-ids i-1	change	仮想マシン `i-1` を止める	caution 止めている間は使えません。起動し直すと、公開の IP アドレスが変わることがあり、一時的なディスク（インスタンスストア）の中身は消えます
 aws sts get-caller-identity	read	今、どのアカウントの誰としてつないでいるかを表示する	
 aws ecs update-service --cluster c --service s --force-new-deployment	change	サービス `s` を、設定はそのままで新しく動かし直す（クラスター `c` の中で行う）	
@@ -2700,7 +2700,7 @@ sqlite3 app.db '.dump users' > users.sql	change	SQLite のファイル `app.db` 
 redis-cli -n 1 --scan --pattern 'sess:*' | xargs redis-cli -n 1 del	change	Redis の、`sess:*` に合うキーの一覧を表示する | 前のコマンドの出力を、できるだけまとめて引数にして、次のコマンドを実行する		> Redis で、受け取った名前のキーを消す
 mongodump --uri="mongodb://localhost/shop" --gzip --archive=shop.gz	change	MongoDB のデータベース `shop` を `shop.gz` に書き出す（gzip の圧縮を使う）	
 aws s3 sync ./dist s3://bucket --delete --exclude '*.map'	change	`./dist` から S3 の `s3://bucket` へ、違うファイルだけをコピーする。元にないファイルは先から消す（`*.map` に合うものを除く）	caution 元にないファイルは先から消えます。先に `--dryrun` を付けて、何が起きるか確かめてください
-aws ec2 describe-instances --query 'Reservations[].Instances[].InstanceId' --output text	read	仮想マシンの一覧と詳しい情報を表示する（結果から `Reservations[].Instances[].InstanceId` の部分だけを取り出す）	
+aws ec2 describe-instances --query 'Reservations[].Instances[].InstanceId' --output text	read	仮想マシンの一覧と詳しい情報を表示する（結果から `Reservations[].Instances[].InstanceId` の部分だけを取り出す。タブで区切った文字（`text`）の形式で表示する）	
 terraform plan -out=tf.plan -var-file=prod.tfvars	change	実際には変えずに、何が変わるかを表示する（変える内容（プラン）を `tf.plan` に保存する。変数の値を `prod.tfvars` から読む）	
 terraform apply -auto-approve tf.plan	change	`tf.plan` に保存した計画のとおりに、確かめずに環境を変える	caution 確かめる所がないので、思わぬものが消えたり作り直されたりしても止められません。先に plan の結果を確かめてください
 ansible-playbook -i inv site.yml --limit web --tags deploy --check --diff	read	実際にはせずに、手順書 `site.yml` に書いたとおりに、マシンを設定するとどうなるかを調べる	
@@ -5564,10 +5564,10 @@ virsh setvcpus --count 2 --domain a	change	仮想マシン `a` の CPU の数を
 ncat -h	read	`ncat` の使い方を表示する	
 nc -h	read	`nc` の使い方を表示する	
 ncat -h h 80	read	`ncat` の使い方を表示する	
-aws ec2 describe-instances --filters Name=tag:Env,Values=dev Name=instance-state-name,Values=running --output text	read	仮想マシンの一覧と詳しい情報を表示する（`Name=tag:Env,Values=dev`、`Name=instance-state-name,Values=running` に合うものだけを表示する）	
+aws ec2 describe-instances --filters Name=tag:Env,Values=dev Name=instance-state-name,Values=running --output text	read	仮想マシンの一覧と詳しい情報を表示する（`Name=tag:Env,Values=dev`、`Name=instance-state-name,Values=running` に合うものだけを表示する。タブで区切った文字（`text`）の形式で表示する）	
 aws ec2 describe-instances --instance-ids i-1 i-2	read	仮想マシンの一覧と詳しい情報を表示する（`i-1`、`i-2` だけを表示する）	
 aws ec2 describe-security-groups --group-ids a b --filters x y	read	セキュリティグループ（通信を許すルール）を表示する（`a`、`b` だけを表示する。`x`、`y` に合うものだけに絞る）	
-aws ecs describe-services --services a b --cluster c	read	サービスの詳しい情報を表示する（サービス `a`、`b` を表示する。クラスター `c` の中で行う）	
+aws ecs describe-services --services a b --cluster c	read	サービス `a`、`b` の詳しい情報を表示する（クラスター `c` の中で行う）	
 aws ecs wait services-stable --cluster c --services a b	read	サービス `a`、`b` の入れ替えが終わって落ち着くまで待つ（10 分たっても終わらなければ、失敗になる。クラスター `c` の中で行う）	
 aws ecs wait services-stable --cluster c --services web --region ap-northeast-1	read	サービス `web` の入れ替えが終わって落ち着くまで待つ（10 分たっても終わらなければ、失敗になる。クラスター `c` の中で行う。地域（リージョン）`ap-northeast-1` の中で行う）	
 aws ecs wait	read	決めた状態になるまで待つ	
@@ -5602,7 +5602,7 @@ aws s3 cp a s3://b/a --storage-class STANDARD_IA --content-type text/html	change
 aws ecs wait services-stable --cluster c --services s	read	サービス `s` の入れ替えが終わって落ち着くまで待つ（10 分たっても終わらなければ、失敗になる。クラスター `c` の中で行う）	
 aws ssm start-session --target i-1 --document-name AWS-StartPortForwardingSessionToRemoteHost --parameters "host=${DB_HOST},portNumber=${P},localPortNumber=${L:-1}"	maybe	手元のポート `${L:-1}` を、`i-1` を通して、`${DB_HOST}` のポート `${P}` につなぐ（Ctrl+C で終わる）	
 aws ecs describe-services --services --cluster c	read	`--services` の値がないので、エラーになり、何もしない	
-aws ec2 describe-instances --instance-ids --output text	read	仮想マシンの一覧と詳しい情報を表示する	
+aws ec2 describe-instances --instance-ids --output text	read	仮想マシンの一覧と詳しい情報を表示する（タブで区切った文字（`text`）の形式で表示する）	
 aws ec2 stop-instances --instance-ids --region x	read	`--instance-ids` の値がないので、エラーになり、何もしない	
 aws ec2 describe-security-groups --filters x y	read	セキュリティグループ（通信を許すルール）を表示する（`x`、`y` に合うものだけに絞る）	
 aws rds describe-db-instances --db-instance-identifier --output text	read	`--db-instance-identifier` の値がないので、エラーになり、何もしない	
@@ -5634,7 +5634,7 @@ git stash push -a --staged	change	作業中の変更のうち、ステージし�
 virsh net-desc n --title a	change	仮想ネットワーク `n` の題名を、`a` にする	
 virsh desc d --title	read	仮想マシン `d` の題名を表示する	
 virsh desc d	read	仮想マシン `d` の説明の文を表示する	
-nc -g 1.2.3.4 h 80	maybe	`h` のポート `80` につないで、データをやり取りする	
+nc -g 1.2.3.4 h 80	maybe	`h` のポート `80` につないで、データをやり取りする（途中で通る所を `1.2.3.4` にする）	
 git clone --refere a b	read	`--refere` は、`--reference` とも `--reference-if-able` とも読めるので、エラーになり、何もしない	
 git clone --reference /a b	change	リポジトリ `b` を手元にコピーする	
 git ls-files --no-exclude	maybe	管理しているファイルの一覧を表示する	
@@ -5648,3 +5648,53 @@ aws ec2 describe-instances --query "-x y"	read	仮想マシンの一覧と詳し
 aws s3 sync . s3://b --cache-control no-store --sse AES256	change	`.` から S3 の `s3://b` へ、違うファイルだけをコピーする（キャッシュのルールを、どこにも残さない形（`no-store`）にする。`AES256` で暗号化して保存する）	
 aws ecs list-services --cluster c	read	サービスの一覧を表示する（クラスター `c` の中で行う）	
 #!/bin/bash\n# フォルダを 1 つのファイルにまとめて、S3 に保存する\n# 使い方: s3-backup.sh まとめるフォルダ\n\nset -euo pipefail\n\nSRC="${1:?まとめるフォルダを指定してください}"\n# バケットの名前（例）。自分のものに変える\nBUCKET=s3://example-backup\nNAME="$(hostname)_$(date +%Y%m%d_%H%M%S).tar.gz"\nTMP="$(mktemp -d)"\n\n# 途中で失敗しても、手元の一時ファイルは消す\ntrap 'rm -rf "$TMP"' EXIT\n\ntar -czf "$TMP/$NAME" "$SRC"\naws s3 cp "$TMP/$NAME" "$BUCKET/daily/$NAME"\n\n# 保存できたかを確かめる（なければ失敗になり、ここで終わる）\naws s3 ls "$BUCKET/daily/$NAME" --human-readable\necho "保存しました: $BUCKET/daily/$NAME"	change	どこかで失敗したら、そこで終わる。決めていない変数を使ったら、エラーにする。パイプのどれかが失敗したら、全体を失敗とみなすようにする | 変数 `SRC` を、1 番目の引数（なければ、エラーを出して終わる）にする | 変数 `BUCKET` を `s3://example-backup` にする | 変数 `NAME` を `"$(hostname)_$(date +%Y%m%d_%H%M%S).tar.gz"` にする | 変数 `TMP` を `mktemp -d` の出力にする | シェルやスクリプトが終わるときに、次のコマンドを実行するようにする | `"$SRC"` を `"$TMP/$NAME"` にまとめる（gzip で圧縮する） | `"$TMP/$NAME"` を `"$BUCKET/daily/$NAME"` へコピーする | `"$BUCKET/daily/$NAME"` の中の一覧を表示する（見やすい単位で表示する） | `"保存しました: $BUCKET/daily/$NAME"` と表示する（$ の部分は、値に置き換わる）		> このマシンの名前を表示する | > 今の日時を `+%Y%m%d_%H%M%S` の形（例: 20260131_090507）で表示する | > ほかと重ならない名前の、一時ディレクトリを作り、その名前を表示する | > `"$TMP"` を、ディレクトリなら中身ごと、確認せずに消す（元に戻せない）
+git log --no-full-diff	read	`--no-full-diff` というオプションはないので、エラーになり、何もしない	
+git log --no-indent-heuristic	read	コミットの履歴を表示する	
+git log --indent-heuristic	read	コミットの履歴を表示する	
+git diff --no-indent-heuristic	read	まだステージしていない（git add していない）変更の中身を表示する	
+nc -G 4 h 80	maybe	`h` のポート `80` につないで、データをやり取りする（-g で書いた所の、どこまで進んだかを `4` にする）	
+git push --force-if-includes	change	手元のコミットをリモートに送る	
+git push --force-if	change	手元のコミットをリモートに送る	
+git push --force-with-lease --force-if-includes	change	手元のコミットをリモートに送る（自分が最後に見たときから変わっていなくて、リモートの新しいコミットも手元に取り込んであれば、リモートの履歴を手元のもので置き換える）	
+aws ec2 describe-instances --output text	read	仮想マシンの一覧と詳しい情報を表示する（タブで区切った文字（`text`）の形式で表示する）	
+aws s3 sync . s3://b --exclude "*" --include "*.html"	change	`.` から S3 の `s3://b` へ、違うファイルだけをコピーする（`*` に合うものを除く。除いたもののうち、`*.html` に合うものは含める）	
+aws ecs wait tasks-stopped --cluster c --tasks t	read	タスク `t` が止まるまで待つ（10 分たっても終わらなければ、失敗になる。クラスター `c` の中で行う）	
+aws ssm start-session --target i-1 --document-name AWS-StartPortForwardingSessionToRemoteHostX --parameters host=a,portNumber=1,localPortNumber=2	maybe	SSH を使わずに、`i-1` につないで、`AWS-StartPortForwardingSessionToRemoteHostX` のルールで使えるようにする	
+aws ssm start-session --target i-1 --document-name arn:aws:ssm:us-east-1::document/AWS-StartPortForwardingSession --parameters portNumber=80,localPortNumber=8080	maybe	手元のポート `8080` を、`i-1` のポート `80` につなぐ（Ctrl+C で終わる）	
+git log --onelin	read	`--onelin` というオプションはないので、エラーになり、何もしない（`--oneline` は、短く書けない）	
+git log --merg	read	`--merg` というオプションはないので、エラーになり、何もしない（`--merges` は、短く書けない）	
+git log --no-merg	maybe	コミットの履歴を表示する	
+git log --no-follo	maybe	コミットの履歴を表示する	
+git diff --sta	read	`--sta` というオプションはないので、エラーになり、何もしない（`--staged` は、短く書けない）	
+git rev-list --no-progress HEAD	maybe	`HEAD` のコミットの番号の一覧を表示する	
+git push --force-with-lease=main:abc --force-if-includes	change	手元のコミットをリモートに送る（自分が最後に見たときから変わっていなければ、リモートの履歴を手元のもので置き換える）	
+aws ssm start-session --target i-1 --document-name AWS-StartPortForwardingSession --parameters file://x,portNumber=80	maybe	SSH を使わずに、`i-1` につないで、`AWS-StartPortForwardingSession` のルールで使えるようにする	
+aws ssm start-session --target i-1 --document-name AWS-StartPortForwardingSessionToRemoteHost --parameters '{"note":["host=evil"],"host":["db"],"portNumber":["5432"],"localPortNumber":["1"]}'	maybe	手元のポート `1` を、`i-1` を通して、`db` のポート `5432` につなぐ（Ctrl+C で終わる）	
+aws ssm start-session --target i-1 --document-name AWS-StartPortForwardingSessionToRemoteHost --parameters "{\"host\":[\"${H}\"],\"portNumber\":[$P]}"	maybe	手元の空いているポートを、`i-1` を通して、`${H}` のポート `$P` につなぐ（Ctrl+C で終わる）	
+aws ssm start-session --target i-1 --document-name AWS-StartPortForwardingSession --parameters portNumber=99999	read	ポートの番号は `1` から `65535` までなので、`99999` はエラーになり、つながない	
+aws ssm start-session --target i-1 --document-name AWS-StartPortForwardingSession --parameters portNumber=80,localPortNumber=abc	read	ポートの番号は `0` から `65535` までなので、`abc` はエラーになり、つながない	
+aws ssm start-session --target i-1 --document-name AWS-StartPortForwardingSession --parameters 'portNumber=["80"],localPortNumber=["$(f a,b)"]'	maybe	手元のポート `$(f a,b)` を、`i-1` のポート `80` につなぐ（Ctrl+C で終わる）	
+aws ecs describe-services --cluster c --services s --include TAGS	read	サービス `s` の詳しい情報を表示する（クラスター `c` の中で行う。タグ（`TAGS`）も表示する）	
+aws ec2 wait instance-stopped --instance-ids i-1 i-2	read	仮想マシン `i-1`、`i-2` が止まるまで待つ（10 分たっても終わらなければ、失敗になる）	
+aws ec2 wait instance-running	read	仮想マシンが動き出すまで待つ（10 分たっても終わらなければ、失敗になる）	
+aws ecs list-tasks --cluster c --service-name web --desired-status STOPPED	read	タスク（コンテナの組）の一覧を表示する（クラスター `c` の中で行う。サービス `web` のものだけを表示する。止まったもの（`STOPPED`）だけを表示する）	
+aws ecs describe-tasks --cluster c --tasks a b	read	タスク `a`、`b` の詳しい情報を表示する（クラスター `c` の中で行う）	
+aws sts get-caller-identity --query Account --output text	read	今、どのアカウントの誰としてつないでいるかを表示する（結果から `Account` の部分だけを取り出す。タブで区切った文字（`text`）の形式で表示する）	
+git log --mergeX	maybe	コミットの履歴を表示する	
+git log --merge	maybe	コミットの履歴を表示する	
+git log --no-expand-tabs	maybe	コミットの履歴を表示する	
+git diff --no-stat	read	`--no-stat` というオプションはないので、エラーになり、何もしない	
+git show --no-full-diff	maybe	今のコミットの説明と、変更の中身を表示する	
+git blame --no-incremental f	maybe	`f` の各行を、最後に変えたコミットと人を付けて表示する	
+aws ec2 wait instance-status-ok --instance-ids i-1	read	仮想マシン `i-1` が動作の検査に通るまで待つ（10 分たっても終わらなければ、失敗になる）	
+aws ecs wait services-inactive --services a	read	サービス `a` が消えるまで待つ（10 分たっても終わらなければ、失敗になる）	
+T="$(mktemp -d /tmp/foo.XXXXXX)"\nrm -rf "$T"	change	変数 `T` を `mktemp -d /tmp/foo.XXXXXX` の出力にする | `"$T"` を、ディレクトリなら中身ごと、確認せずに消す（元に戻せない）		> ほかと重ならない名前の、一時ディレクトリを作り、その名前を表示する（`/tmp/foo.XXXXXX` の X の所がランダムな文字になる）
+T="$(mktemp -d)"\ntrap 'rm -rf "${T:?}"' EXIT	change	変数 `T` を `mktemp -d` の出力にする | シェルやスクリプトが終わるときに、次のコマンドを実行するようにする		> ほかと重ならない名前の、一時ディレクトリを作り、その名前を表示する | > `"${T:?}"` を、ディレクトリなら中身ごと、確認せずに消す（元に戻せない）
+T="$(mktemp -d)"\nrm -rf "${T:?no dir}"	change	変数 `T` を `mktemp -d` の出力にする | `"${T:?no dir}"` を、ディレクトリなら中身ごと、確認せずに消す（元に戻せない）		> ほかと重ならない名前の、一時ディレクトリを作り、その名前を表示する
+T=$(mktemp -d "${TMPDIR:-/tmp}/foo.XXXXXX")\nrm -rf "$T"	change	変数 `T` を `mktemp -d "${TMPDIR:-/tmp}/foo.XXXXXX"` の出力にする | `"$T"` を、ディレクトリなら中身ごと、確認せずに消す（元に戻せない）		> ほかと重ならない名前の、一時ディレクトリを作り、その名前を表示する（`"${TMPDIR:-/tmp}/foo.XXXXXX"` の X の所がランダムな文字になる）
+T="$(mktemp -d || echo /srv/a)"\nrm -rf "$T"	change	変数 `T` を `mktemp -d || echo /srv/a` の出力にする | `"$T"` を、ディレクトリなら中身ごと、確認せずに消す（元に戻せない）	danger ディレクトリを中身ごと消します。ごみ箱には入らず、元に戻せません。先に ls で、消えるものを確かめてください	> ほかと重ならない名前の、一時ディレクトリを作り、その名前を表示する | > `/srv/a` と表示する
+T="$(mktemp -d)"\nT=/srv/a\nrm -rf "$T"	change	変数 `T` を `mktemp -d` の出力にする | 変数 `T` を `/srv/a` にする | `"$T"` を、ディレクトリなら中身ごと、確認せずに消す（元に戻せない）	danger ディレクトリを中身ごと消します。ごみ箱には入らず、元に戻せません。先に ls で、消えるものを確かめてください	> ほかと重ならない名前の、一時ディレクトリを作り、その名前を表示する
+T="$(mktemp -d)"\nread -r T\nrm -rf "$T"	change	変数 `T` を `mktemp -d` の出力にする | 入力を 1 行読んで、変数 `T` に入れる | `"$T"` を、ディレクトリなら中身ごと、確認せずに消す（元に戻せない）	danger ディレクトリを中身ごと消します。ごみ箱には入らず、元に戻せません。先に ls で、消えるものを確かめてください	> ほかと重ならない名前の、一時ディレクトリを作り、その名前を表示する
+T="$(mktemp -d)"\nfor T in /srv/*; do rm -rf "$T"; done	change	変数 `T` を `mktemp -d` の出力にする | `/srv/*` に合うファイルを 1 つずつ変数 `T` に入れて、次を繰り返す	danger ディレクトリを中身ごと消します。ごみ箱には入らず、元に戻せません。先に ls で、消えるものを確かめてください	> ほかと重ならない名前の、一時ディレクトリを作り、その名前を表示する | > `"$T"` を、ディレクトリなら中身ごと、確認せずに消す（元に戻せない）
+T="$(mktemp -d)"\nrm -rf "$T" /srv/a	change	変数 `T` を `mktemp -d` の出力にする | `"$T"`、`/srv/a` を、ディレクトリなら中身ごと、確認せずに消す（元に戻せない）	danger ディレクトリを中身ごと消します。ごみ箱には入らず、元に戻せません。先に ls で、消えるものを確かめてください	> ほかと重ならない名前の、一時ディレクトリを作り、その名前を表示する
+T="$(mktemp -d)"\nrm -rf "${T:-/srv/a}"	change	変数 `T` を `mktemp -d` の出力にする | `"${T:-/srv/a}"` を、ディレクトリなら中身ごと、確認せずに消す（元に戻せない）	danger ディレクトリを中身ごと消します。ごみ箱には入らず、元に戻せません。先に ls で、消えるものを確かめてください	> ほかと重ならない名前の、一時ディレクトリを作り、その名前を表示する

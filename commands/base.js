@@ -328,8 +328,8 @@
     if (info.foreign && info.spec) return `${root.CommandValues.C(info.spec.name)} は bash や sh にないので、エラーになり、何もしない`;
     const C = root.CommandValues.C;
     // --no-hard のようにないオプションや、--forc のようにどれのことか決まらないもの（analyze.js が見分ける）
-    const bad = info.items.find((i) => i.none || i.vague);
-    if (bad) return bad.none ? `${C(bad.name)} というオプションはないので、エラーになり、何もしない` : `${C(bad.name)} は、${C(bad.vague[0])} とも ${C(bad.vague[1])} とも読めるので、エラーになり、何もしない`;
+    const bad = info.items.find((i) => i.none || i.vague || i.cut);
+    if (bad) return bad.cut ? `${C(bad.name)} というオプションはないので、エラーになり、何もしない（${C(bad.cut)} は、短く書けない）` : bad.none ? `${C(bad.name)} というオプションはないので、エラーになり、何もしない` : `${C(bad.name)} は、${C(bad.vague[0])} とも ${C(bad.vague[1])} とも読めるので、エラーになり、何もしない`;
     let spec = /** @type {any} */ (info.sub || info.spec);
     while (spec && !spec.fail) spec = spec.parent;
     return spec && !info.unknownSub ? spec.fail(info, root.CommandValues.C) || '' : '';

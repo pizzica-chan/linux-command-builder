@@ -67,6 +67,8 @@
     --patience | 目印になる行をそろえる方式で比べる（読みやすくなることがある）
     --histogram | 目印になる行をそろえる方式を、広げた方式で比べる
     --minimal | 時間をかけて、違いをいちばん小さくする
+    --indent-heuristic | 変更のまとまりの区切りを、字下げに合わせて読みやすい所にする（書かなくても同じ）
+    --no-indent-heuristic | 変更のまとまりの区切りを、字下げに合わせて動かさない
     --diff-algorithm =方式 | 比べる方式を {v} にする（myers、patience、histogram など）
     --anchored =文字 | {v} で始まる行を、動かさずにそろえて比べる
     --relative [=場所:path] | 今いるディレクトリ（または {v}）の中だけを対象にし、そこからの名前で表示する
@@ -319,7 +321,7 @@
         --no-status | 説明を編集する画面に、変更したファイルの一覧を出さない
         -u --untracked-files [=方式]{no:表示しない;normal:ディレクトリはまとめて表示する;all:1 つずつ表示する} | まだ追跡していない（git add したことのない）ファイルの表示を「{v}」にする（書かないと、すべて 1 つずつ表示する）
       `, say: (x) => (x.has('--amend') ? `直前のコミットを作り直して置き換える${x.has('-m') ? `（説明は ${x.val('-m')}）` : x.has('--no-edit') ? '（説明はそのまま）' : ''}` : `${x.has('-a') ? '管理しているファイルの変更をすべて' : x.args.length ? (x.has('-i', '--include') ? `入れておいた変更と、${x.join(x.args)} の変更を` : `${x.join(x.args)} の変更だけを（git add したほかの変更は入れずに）`) : '入れておいた変更を'}、1 つの記録（コミット）にする${x.has('-m') ? `。説明は ${x.val('-m')}` : ''}`) },
-      push: { also: '--follow-tags --no-verify --prune --atomic -o', sum: '手元のコミットをリモート（GitHub など）に送る', args: 'リモート? ブランチ*', opts: `
+      push: { idle: { '--force-if-includes': (/** @type {any} */ info) => !info.opts.some((/** @type {any} */ o) => o.key === '--force-with-lease' && !/:/.test(o.value || '')) }, also: '--follow-tags --no-verify --prune --atomic -o', sum: '手元のコミットをリモート（GitHub など）に送る', args: 'リモート? ブランチ*', opts: `
         * -u --set-upstream | 送ったブランチを次から省略したときの相手として覚える
         * -f --force | リモートの履歴を手元のもので置き換える（ほかの人のコミットが消えることがある）
         * --force-with-lease [=相手] | 自分が最後に見たときから、リモートが変わっていないときだけ置き換える
@@ -333,7 +335,7 @@
         --mirror | 手元のブランチやタグをすべて、そのままの形で送る（手元にないものはリモートから消える）
         --atomic | すべて送れるときだけ送り、1 つでも断られたら何も変えない
         --prune | 手元にないブランチを、リモートから消す
-        --force-if-includes | リモートの新しいコミットを手元に取り込んであるときだけ、置き換える
+        --force-if-includes | リモートの新しいコミットを手元に取り込んであるときだけ、置き換える（--force-with-lease と一緒に使う）
         -o --push-option =値 | 相手のサーバーに {v} を伝える
         --signed [=方式] | 送ることに電子署名を付ける
         --recurse-submodules =方式 | サブモジュールの扱いを {v} にする（check、on-demand など）
@@ -346,7 +348,7 @@
         --thin | 相手にあるものとの違いだけを送る（書かなくても同じ）
         -4 --ipv4 | IPv4 だけを使う
         -6 --ipv6 | IPv6 だけを使う
-      `, say: (x) => (x.has('-d') ? `${x.arg(0) || 'リモート'} のブランチ ${x.join(x.args.slice(1))} を消す` : `${pushRefs(x)}${x.has('-f') ? '（リモートの履歴を、手元のもので置き換える）' : x.has('--force-with-lease') ? '（自分が最後に見たときから変わっていなければ、リモートの履歴を手元のもので置き換える）' : ''}`) },
+      `, say: (x) => (x.has('-d') ? `${x.arg(0) || 'リモート'} のブランチ ${x.join(x.args.slice(1))} を消す` : `${pushRefs(x)}${x.has('-f') ? '（リモートの履歴を、手元のもので置き換える）' : x.has('--force-with-lease') ? `（自分が最後に見たときから変わっていな${x.has('--force-if-includes') && !/:/.test(x.raw('--force-with-lease') || '') ? 'くて、リモートの新しいコミットも手元に取り込んであれば' : 'ければ'}、リモートの履歴を手元のもので置き換える）` : ''}`) },
       pull: { also: '--no-ff --squash --autostash --no-commit --allow-unrelated-histories', say: (x) => { const from = x.args.length > 1 ? `${x.arg(0)} の ${x.join(x.args.slice(1))} の新しいコミット` : x.args.length ? `${x.arg(0)} の新しいコミット` : 'リモートの新しいコミット'; return x.has('-r') ? `${from}を取ってきて、手元のコミットをその後ろに付け直す` : `${from}を取ってきて、今のブランチに合わせる${x.has('--ff-only') ? '（そのまま進められるときだけ）' : ''}`; }, sum: 'リモートの新しいコミットを取ってきて、今のブランチに合わせる', args: 'リモート? ブランチ*', opts: '* -r --rebase [=方式] | 手元のコミットを、取ってきたものの後ろに付け直す\n* --ff-only | そのまま進められるときだけ合わせる\n--no-rebase | 付け直さずに、マージする\n--autostash | 作業中の変更をスタッシュに退避して、あとで戻す\n-p --prune | リモートで消えたブランチの記録を消す\n-q --quiet | 途中の知らせを表示しない\n--ff | そのまま進められるときは、マージのコミットを作らない（書かなくても同じ）\n--no-ff | いつも、マージしたことを示すコミットを作る\n--squash | 変更を 1 つにまとめる（コミットは自分でする）\n--commit | 合わせた結果をコミットする（書かなくても同じ）\n--no-commit | 合わせたあとで、コミットせずに止まる\n-e --edit | マージのコミットの説明を編集する\n--no-edit | 説明を編集しない\n--stat | 変えたファイルと行数を表示する\n-n --no-stat | 変えたファイルと行数を表示しない\n--signoff | マージのコミットの説明に、自分の署名の行を付ける\n--no-verify | マージの前の検査（フック）を動かさない\n-S --gpg-sign [=鍵] | マージのコミットに電子署名を付ける\n-s --strategy =方式 | マージの方式を {v} にする\n-X --strategy-option =方式 | ぶつかったときの扱いを {v} にする（ours、theirs など）\n--allow-unrelated-histories | 共通の祖先のない履歴どうしでもマージする\n--no-autostash | 作業中の変更を退避しない\n--all | すべてのリモートから取る\n-a --append | 取ってきたものの記録（FETCH_HEAD）に書き足す\n-f --force | 手元のブランチを上書きすることを許す\n-t --tags | すべてのタグも取る\n--no-tags | タグを取らない\n-j --jobs =数:num | 同時に {v} 個ずつ取る\n--dry-run | 実際には変えずに、することだけを表示する\n-k --keep | 取ってきたパックファイル（コミットなどをまとめて圧縮したもの）を残す\n--depth =数:num | 新しい {v} 件の履歴だけを取る\n--deepen =数:num | 取る履歴を、今より {v} 件増やす\n--unshallow | 一部だけ取っていた履歴をすべて取る\n--recurse-submodules [=方式] | サブモジュールも取ってきて、そろえる\n--set-upstream | 取ってきた相手を、次から省略したときの相手として覚える\n--verify-signatures | 電子署名の正しいコミットだけをマージする\n-v --verbose | 途中でしていることも表示する\n--progress | 画面でなくても、進み具合を表示する\n-4 --ipv4 | IPv4 だけを使う\n-6 --ipv6 | IPv6 だけを使う' },
       fetch: { say: (x) => `${x.has('--all') ? 'すべてのリモート' : x.args.length ? x.arg(0) : 'リモート'}${x.args.length || !x.has('--all') ? '' : ''} の${x.args.length > 1 ? ` ${x.join(x.args.slice(1))} の` : ''}新しいコミット${x.has('-t') ? 'とタグ' : ''}を取ってくる（今のブランチは変えない）${x.has('-p') ? '。リモートで消えたブランチの記録も消す' : ''}`, sum: 'リモートの新しいコミットを取ってくる（今のブランチは変えない）', args: 'リモート? ブランチ*', opts: '* -p --prune | リモートで消えたブランチの記録を消す\n* --all | すべてのリモートから取る\n* -t --tags | すべてのタグも取る\n--depth =数:num | 新しい {v} 件の履歴だけを取る\n--unshallow | 一部だけ取っていた履歴をすべて取る\n-f --force | 手元のブランチを上書きすることを許す\n-n --no-tags | タグを取らない\n-P --prune-tags | リモートで消えたタグも、手元から消す\n-a --append | 取ってきたものの記録（FETCH_HEAD）に書き足す\n--atomic | すべて取り込めるときだけ、手元の記録を変える\n-m --multiple | リモートをいくつも並べて指定する\n-j --jobs =数:num | 同時に {v} 個ずつ取る\n--recurse-submodules [=方式] | サブモジュールの新しいコミットも取る\n--no-recurse-submodules | サブモジュールは取らない\n--dry-run | 実際には変えずに、することだけを表示する\n--porcelain | ほかのプログラムで読みやすい形で表示する\n-k --keep | 取ってきたパックファイル（コミットなどをまとめて圧縮したもの）を残す\n-u --update-head-ok | 今のブランチを変えることも許す\n--deepen =数:num | 取る履歴を、今より {v} 件増やす\n--shallow-since =日時 | {v} より新しい履歴だけを取る\n--shallow-exclude =ブランチ | {v} からたどれる履歴を取らない\n--refetch | 手元にあるものも含めて、すべて取り直す\n--filter =条件 | {v} に当てはまる中身を、必要になるまで取らない\n--set-upstream | 取ってきた相手を、次から省略したときの相手として覚える\n--refmap =対応 | 手元の記録の付け方を {v} にする\n-q --quiet | 途中の知らせを表示しない\n-v --verbose | 途中でしていることも表示する\n--progress | 画面でなくても、進み具合を表示する\n-4 --ipv4 | IPv4 だけを使う\n-6 --ipv6 | IPv6 だけを使う' },
       checkout: { sum: 'ブランチを切り替える。または、ファイルを元に戻す', args: 'ブランチかファイル:path*', fail: switchFail, shortOptional: ['-t'], opts: '* -b =ブランチ | ブランチ {v} を新しく作って切り替える\n-B =ブランチ | ブランチ {v} を作って（あれば作り直して）切り替える\n-f --force | 作業中の変更を捨てて切り替える\n-t --track [=方式]{direct:その名前のもの;inherit:元のブランチと同じもの} | リモートのブランチを相手として覚える\n-d --detach | ブランチではなく、コミットそのものに切り替える\n-2 --ours | ぶつかったファイルを今のブランチの側にする\n-3 --theirs | ぶつかったファイルを相手のブランチの側にする\n-p --patch | 戻す変更を、1 つずつ選ぶ\n-m --merge | 作業中の変更を、切り替え先に合わせ直しながら切り替える\n--orphan =ブランチ | 履歴のない、新しいブランチ {v} を作って切り替える\n--conflict =形式 | ぶつかった所の目印（<<<<<<< など）の付け方を {v} にする（merge、diff3 など）\n--no-track | リモートのブランチを相手として覚えない\n--guess | 手元にない名前なら、リモートの同じ名前のブランチから作る（書かなくても同じ）\n--no-guess | リモートの同じ名前のブランチから、自動で作らない\n--overlay | 指定したコミットにないファイルを消さない（書かなくても同じ）\n--no-overlay | 指定したコミットにないファイルは消す\n--ignore-other-worktrees | ほかの作業する場所で使っているブランチにも切り替える\n--recurse-submodules | サブモジュールも合わせて変える\n--no-recurse-submodules | サブモジュールは変えない\n--pathspec-from-file =ファイル:path | 対象の一覧を {v} から読む\n-l | ブランチの位置が変わった記録を作る\n-q --quiet | 途中の知らせを表示しない\n--progress | 画面でなくても、進み具合を表示する', say: checkoutSay },
@@ -542,7 +544,7 @@
     for (const n of names.split(' ')) gitOp(n).negate = `${firm} `;
   }
   // blame には、短く書けない名前（--date など、log と同じもの）が混じっている
-  gitOp('blame').whole = true;
+  Object.assign(gitOp('blame'), { whole: true, loose: ' --no-incremental --no-score-debug --no-show-stats --no-contents ' });
   // -a と -u は、どちらを含めるかを決める同じ設定なので、あとに書いたほうになる
   for (const n of ['stash', 'stash/push']) gitOp(n).twins = ['--all', '--include-untracked'];
   // log や diff の仲間。--merges --no-merges のように、no- を付けた形が取り消しにならないもの（keeps）もある
@@ -552,6 +554,13 @@
     'invert-grep irreversible-delete keep-subject left-right line-prefix max-count merge-base minimal name-only name-status not numstat objects oneline only-untracked output output-directory parents ' +
     'patch-with-stat patience perl-regexp pickaxe-all pickaxe-regex pretty raw reflog regexp-ignore-case relative-date remotes reverse root shortstat simplify-by-decoration since skip src-prefix ' +
     'staged stdin subject-prefix submodule tags topo-order unified until walk-reflogs word-diff word-diff-regex ws-error-highlight').split(' ');
+  /** @type {Record<string, string>} */
+  const LOOSE = {
+    'rev-list': '--no-graph --no-show-signature --no-progress --no-filter --no-object-names --no-commit-header',
+    'diff-tree': '--no-quiet --no-show-signature --no-abbrev-commit',
+    'stash/show': '--no-quiet',
+    'format-patch': '--no-filename-max-length --no-description-file --no-creation-factor --no-cover-from-description --no-progress --no-force-in-body-from',
+  };
   for (const line of `
     log show whatchanged: binary cc committer left-only right-only stat summary
     rev-list: committer left-only right-only
@@ -566,6 +575,10 @@
         negate: ` ${[...NO_NEG, ...more.split(' ').filter(Boolean)].map((w) => `--${w}`).join(' ')} `,
         keeps: ' --color-moved-ws --commit-id --committer --compact-summary --find-copies --group --interdiff --merges --prefix --renames --stat --walk ',
         whole: true,
+        // 名前を短く書くとエラーになる。range-diff と shortlog は、短く書けるものが混じる
+        exact: !/^(?:range-diff|shortlog)$/.test(n),
+        // 辞書にないもののうち、no- を付けた形があるもの
+        loose: ` --no-rename-empty --no-standard-notes --no-expand-tabs --no-notes ${LOOSE[n] || ''} `,
       });
     }
   }
