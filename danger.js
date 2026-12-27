@@ -17,8 +17,8 @@
   // 文の中のオプション名もコードの書体にする。ハイフンの所で行が分かれるのも防ぐ
   const markOptions = (text) => text.replace(/\u0001[^\u0002]*\u0002|(^|[^\w-])(--?[A-Za-z0-9][\w-]*)/g, (m, before, name) => (name ? before + C(name) : m));
 
-  /** @param {{ asts: ShellScript[], src: string, cron: any, commands: FoundCommand[], infoOf: (node: any) => CommandInfo, script?: boolean, zsh?: boolean, aliases?: Map<string, string> }} input @returns {Warning[]} */
-  function check({ asts, src, cron, commands, infoOf, script = false, aliases, zsh = false }) {
+  /** @param {{ asts: ShellScript[], src: string, cron: any, commands: FoundCommand[], infoOf: (node: any) => CommandInfo, blocks?: { start: number, redir: ShellRedir }[], script?: boolean, zsh?: boolean, aliases?: Map<string, string> }} input @returns {Warning[]} */
+  function check({ asts, src, cron, commands, infoOf, blocks = [], script = false, aliases, zsh = false }) {
     const out = [];
     /** @type {Set<string>} */
     const seen = new Set();
@@ -48,10 +48,29 @@
     };
 
     const split = shellSplit(asts, src);
+    // > {a,b} は、書くファイルが 1 つに決まらないので、エラーになる
+    /** @param {ShellRedir} r */
+    const broken = (r) => {
+      const op = `${r.fd === null ? '' : r.fd}${r.op}`;
+      const t = r.target ? r.target.text : '';
+      const tee = `tee ${/>>/.test(r.op) ? '-a ' : ''}${t}`;
+      const way = r.op[0] === '<' ? `${C('cat')} でつないで渡してください` : r.fd !== null && r.fd !== 1 ? '書き込むファイルを 1 つにしてください' : `いくつものファイルに書くときは、${C(`${r.op[0] === '&' || r.op === '>&' ? '2>&1 ' : ''}| ${tee}`)} を使ってください`;
+      add('pitfall', r, `${C(t)} は ${r.broken} つに広がりますが、${C(op)} の後ろに書けるファイルは 1 つだけなので、エラーになります。${way}`);
+    };
+    // > *.txt は、合うファイルの数で、することが変わる
+    /** @param {ShellRedir} r */
+    const wild = (r) => {
+      if (zsh || !r.target || !r.target.glob || r.target.brace || /^<<|^[<>]&$/.test(r.op)) return;
+      add('pitfall', r, `${C(r.target.text)} に合うファイルが 2 つ以上あると、エラーになり、何も実行しません。${r.op === '<' ? '1 つもないときも、エラーになります' : `1 つもないと、${C(r.target.text)} という名前のファイルを作ります`}。ファイルの名前をそのまま書いてください`);
+    };
+    for (const b of blocks) if (b.redir.broken) broken(b.redir); else wild(b.redir);
 
     for (const c of commands) {
       const { info, node } = c;
       now = c;
+      for (const r of node.redirs) if (r.broken) broken(r);
+      // 実行しても動かないものに、ほかの注意は要らない
+      if (c.dead) continue;
       const has = (...keys) => info.opts.some((o) => keys.some((k) => o.name === k || o.opt.names.includes(k)));
       const words = info.operands.map((o) => o.word);
       const sub = info.path.map((s) => s.name).join(' ');
@@ -104,7 +123,10 @@
       if (name === 'find') {
         const i = info.opts.findIndex((o) => o.key === '-delete');
         if (i >= 0) {
-          const after = info.opts.slice(i + 1).find((o) => /^-(?:i?name|type|[mca]?(?:time|min)|size|i?path|i?regex|user|group|perm|newer|empty)$/.test(o.key));
+          // -o や ) より後ろは、別の条件
+          const all = info.items.slice(info.items.indexOf(info.opts[i]) + 1);
+          const stop = all.findIndex((/** @type {any} */ x) => x.type === 'findsym' && /^(?:\)|,)$/.test(x.word.value) || /^-or?$/.test(x.key || ''));
+          const after = (stop < 0 ? all : all.slice(0, stop)).filter((/** @type {any} */ x) => x.type === 'opt').find((/** @type {any} */ o) => /^-(?:i?name|type|[mca]?(?:time|min)|size|i?path|i?regex|user|group|perm|newer|empty)$/.test(o.key));
           const before = info.opts.slice(0, i).some((o) => /^-(?:i?name|type|[mca](?:time|min)|size|i?path|i?regex|user|group|perm|newer|empty|nouser|links|samefile)$/.test(o.key));
           if (after) add('danger', info.opts[i], `-delete より後ろの条件（${C(after.name)}）は、消したあとに調べるので効きません。-delete は最後に書いてください`);
           else if (!before) add('danger', info.opts[i], '条件がないので、中身をすべて消します');
@@ -224,7 +246,7 @@
           else if (/\b(?:deleteMany|remove|updateMany)\s*\(\s*\{\s*\}/.test(o.value)) add('danger', o, `条件がないので、コレクションのすべてのデータが${/updateMany/.test(o.value) ? '書き換わります' : '消えます'}。先に find で、対象のデータを確かめてください`);
         }
       }
-      if (name === 'dropdb' || (name === 'mysqladmin' && words[0] && words[0].value === 'drop')) add('danger', node, 'データベースのデータは元に戻せません。先にバックアップがあるか確かめてください');
+      if (name === 'dropdb' || (name === 'mysqladmin' && info.spec.steps(words.map((w) => w.value)).includes('drop'))) add('danger', node, 'データベースのデータは元に戻せません。先にバックアップがあるか確かめてください');
       if (name === 'pg_restore' && has('-c') && has('-d')) add('danger', node, '今あるテーブルなどを消してから戻します。接続先が合っているか確かめてください');
       if (/^mongo(?:restore|import)$/.test(name || '') && has('--drop') && !has('--dryRun')) add('danger', node, `今あるコレクションを消してから${name === 'mongoimport' ? '入れます' : '戻します'}。接続先が合っているか確かめてください`);
       if (name === 'sqlplus' && words[0] && /^[^/@]+\/[^@]/.test(words[0].value)) add('caution', words[0], `パスワードをコマンドに書くと、履歴に残り、同じマシンのほかの人から見えることがあります。${C(words[0].value.replace(/\/[^@]*/, ''))} のように省くと、聞いてくれます`);
@@ -343,7 +365,7 @@
       const outs = node.redirs.filter((r) => /^>[>|]?$/.test(r.op) && r.target && !/^\/dev\//.test(r.target.value));
       const twice = outs.find((r) => r.fd === 2 && outs.some((q) => q !== r && (q.fd === null || q.fd === 1) && q.target.text === r.target.text && !(q.op === '>>' && r.op === '>>')));
       if (twice) add('pitfall', twice, `出力とエラーが、同じファイルを別々に開くので、書いたものが重なって消えることがあります。${C(`${outs.every((q) => q.op !== '>>') ? '>' : '>>'} ${twice.target.text} 2>&1`)} と書いてください`);
-      for (const r of node.redirs) if (r.broken) add('pitfall', r, `${C(r.target.text)} は ${r.broken} つに広がりますが、${C(r.op)} の後ろに書けるファイルは 1 つだけなので、エラーになります。${/^</.test(r.op) ? `${C('cat')} でつないで渡してください` : `いくつものファイルに書くときは、${C(`| tee ${r.target.text}`)} を使ってください`}`);
+      for (const r of node.redirs) wild(r);
       // 2>&1 の順番
       const both = node.redirs.findIndex((r) => r.op === '>&' && r.fd === 2 && r.target && r.target.value === '1');
       const file = node.redirs.findIndex((r) => /^>>?$/.test(r.op) && (r.fd === null || r.fd === 1));

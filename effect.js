@@ -695,7 +695,8 @@
       const body = x.has('-d', '--data-raw', '--data-binary', '--data-urlencode', '--json', '-F', '-T') && !x.has('-G');
       const list = [];
       if (body || (m && !/^(?:GET|HEAD|OPTIONS)$/.test(m))) list.push(`サーバーに ${C(m || (x.has('-T') ? 'PUT' : 'POST'))} の要求を送る（相手のデータが変わることがある）`);
-      if (x.has('-o')) list.push(writes(x.val('-o'), x.raw('-o')));
+      // -o は、URL の 1 つ 1 つに、書いた順に付く
+      if (x.has('-o')) list.push(...x.raws('-o').slice(0, Math.max(x.args.length, 1)).map((/** @type {string} */ v) => writes(C(v), v)));
       if (x.has('-O')) list.push('取ってきたものをファイルに保存する');
       for (const o of ['-c', '-D', '--trace', '--trace-ascii', '--stderr', '--libcurl', '--etag-save', '--hsts', '--alt-svc']) if (x.has(o) && x.raw(o)) list.push(writes(x.val(o), x.raw(o)));
       if (x.has('-Q')) list.push('サーバーに命令を送る');
@@ -784,12 +785,10 @@
     mysqladmin: (x) => {
       if (x.has('-V')) return READ;
       const spec = root.CommandDict.get('mysqladmin');
-      let what = x.args.length ? READ : maybe('指定する操作で決まる');
-      for (let k = 0; k < x.args.length; k++) {
-        const op = root.CommandDict.opName(spec, x.args[k]);
-        if (!spec.words.map.has(op)) return maybe(`${x.arg(k)} はこのツールの辞書にないので、判定できない。${C('mysqladmin --help')} などで確かめる必要がある`);
+      let what = x.args.length ? READ : maybe('操作の種類で決まる。状態の表示なら見るだけ、作成、削除、停止なら変わる');
+      for (const op of spec.steps(x.args)) {
+        if (!spec.words.map.has(op)) return maybe(`${C(op)} はこのツールの辞書にないので、判定できない。${C('mysqladmin --help')} などで確かめる必要がある`);
         if (!/^(?:status|extended-status|ping|processlist|variables|version)$/.test(op)) what = change('サーバーの状態やデータベースを変える');
-        if (/^(?:create|drop|kill|password)$/.test(op)) k++;
       }
       return what;
     },
@@ -1109,7 +1108,7 @@
       // >&file は &>file と同じで、出力もエラーも書き込む。番号（>&2）や、変数に入れた番号は書き込みではない
       const both = r.op === '>&' && r.target && !/^(?:\d+-?|-)$/.test(r.target.value) && !/^"?\$(?:\w+|\{\w+(?:\[\w+\])?\})"?$/.test(r.target.text);
       if (!r.target || !(both || /^(?:>|>>|>\||&>|&>>|<>)$/.test(r.op)) || NOWHERE.test(r.target.value) || /^>\(/.test(r.target.text)) continue;
-      list.push(`${r.target.brace ? root.CommandExplain.meant(r.target) : C(r.target.text)} ${/>>/.test(r.op) ? 'に書き足す' : 'に書き込む'}`);
+      list.push(`${r.target.brace || r.target.glob ? root.CommandExplain.meant(r.target) : C(r.target.text)} ${/>>/.test(r.op) ? 'に書き足す' : 'に書き込む'}`.replace('ファイル に', 'ファイルに'));
     }
     return list;
   }
@@ -1133,8 +1132,8 @@
   /** @param {FoundCommand} cmd @returns {EffectResult | null} */
   function ofCommand(cmd) {
     // > {a,b} のように、出力先が決まらずにエラーになるものは、コマンドも動かない
-    for (let c = /** @type {any} */ (cmd); c; c = c.parent) if (c.node.redirs.some((/** @type {any} */ r) => r.broken)) return READ;
-    const own = of(cmd);
+    if (cmd.dead === 'redir') return READ;
+    const own = cmd.dead ? READ : of(cmd);
     const files = redirEffect(cmd.node.redirs);
     if (!files.length) return own;
     return { level: 'change', what: [...(own && own.level === 'change' ? own.what : []), ...files] };

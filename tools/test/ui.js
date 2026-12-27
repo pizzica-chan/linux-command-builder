@@ -434,6 +434,15 @@ is('置換でない $( )', colored(a.d.body, '.edge'), []);
   is('語の途中で、候補を選ぶ', [tab(), key('ArrowDown'), key('ArrowDown'), key('Enter'), x.cmd(), t.selectionStart], [true, true, true, true, 'git checkout main', 13]);
   x.type('grep a'); x.caret(3);
   is('語の途中で、1 つに決まる', [tab(), x.cmd(), t.selectionStart], [true, 'grep a', 5]);
+  // | の所で Tab を押し、候補が 2 つ以上あれば name を選んだときの、欄の文字とカーソルの位置
+  const at = (/** @type {string} */ text, /** @type {string} */ name) => {
+    x.type(text.replace('|', '')); x.caret(text.indexOf('|')); tab();
+    const li = name && rows() && [...box().querySelectorAll('li')].find((r) => r.querySelector('code').textContent.split(/[ 、]/).includes(name));
+    if (li) li.click();
+    return `${x.cmd().slice(0, t.selectionStart)}|${x.cmd().slice(t.selectionStart)}`;
+  };
+  is('続けて書いたオプションの途中', ['ls -l|a', 'ls -|la', 'ls -|h', 'ls -l|a /tmp'].map((s) => at(s, '-l')), ['ls -la|', 'ls -la|', 'ls -lh|', 'ls -la| /tmp']);
+  is('選んだものと違う文字が、後ろにあるとき', [at('git sta|sh', 'status'), at('git che|ck-ignore x', 'checkout'), at('ls --col|or=auto', ''), at('echo ${HO|ME}', 'HOME'), at('cat /et|c/hosts', ''), at('gre|file', '')], ['git status |', 'git checkout |x', 'ls --color|=auto', 'echo ${HOME}|', 'cat /etc/|hosts', 'grep|file']);
   x.type('git ch'); tab();
   x.type('git chec');
   is('続けて打つと絞り込む', rows(), ['check-ignore', 'checkout', 'checkout-index']);

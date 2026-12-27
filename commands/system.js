@@ -924,6 +924,11 @@
       iflag =設定 | 読み方の設定を {v} にする
       oflag =設定 | 書き方の設定を {v} にする（direct はキャッシュを使わない）
     `,
+    // b.img のように、= のない語は受け付けない
+    fail: (/** @type {any} */ info, /** @type {(v: string) => string} */ C) => {
+      const bad = info.items.find((/** @type {any} */ i) => i.type === 'unknown' && !i.word.dynamic && !/[-=]/.test(i.name));
+      return bad ? `${C(bad.name)} は ${C('if=')} や ${C('of=')} のような形になっていないので、エラーになり、何もしない` : '';
+    },
     say: (x) => {
       const CONV = { notrunc: '書く前に空にしない', noerror: '読めない所があっても続ける', sync: '足りない分はヌル文字で埋める', fsync: '最後に、ディスクへ書き終えるまで待つ', fdatasync: '最後に、中身をディスクへ書き終えるまで待つ', ucase: '小文字を大文字に変える', lcase: '大文字を小文字に変える', swab: '2 バイトずつ、前後を入れ替える', sparse: '中身がヌル文字だけの所は、書かずに飛ばす', excl: 'もうあるファイルには書かない', nocreat: 'ないファイルは作らない' };
       const conv = (x.raw('conv') || '').split(',').filter(Boolean);
@@ -933,6 +938,9 @@
         ...(conv.every((v) => CONV[v]) ? conv.map((v) => CONV[v]) : []),
       ].filter(Boolean);
       const from = x.val('if') || x.from;
+      // if=a if=b では、最後のものだけを読む
+      const past = x.vals('if').slice(0, -1);
+      if (past.length) notes.push(`先に書いた ${x.join(past)} は読まない`);
       return `${from || !x.stdin ? `${from || '標準入力'} から読んで、` : '前のコマンドの出力を、'}${x.has('of') ? `${x.val('of')} にそのまま書き込む` : 'そのまま出力する'}${notes.length ? `（${notes.join('。')}）` : ''}`;
     },
   });

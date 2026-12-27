@@ -352,6 +352,8 @@
   add('redis-cli', redisLike('Redis', ''));
   add('valkey-cli', redisLike('Valkey', '\n      --count =個数:num | --scan や --bigkeys のとき、1 回に調べる目安を {v} 個にする（指定しないと 10）'));
 
+  // mysqladmin の、後ろに値を 1 つ取る操作
+  const WITH_ARG = /^(?:create|drop|kill|password)$/;
   add('mysqladmin', {
     cat: 'db',
     also: '-i -c',
@@ -367,14 +369,22 @@
       -w --wait [=回数:num] | つながらないとき、やめずに待ってやり直す（{v} 回まで）
       -v --verbose | 途中でしていることも表示する
       -V --version | 版を表示する`,
-    // ping status のように、操作を続けて書ける。操作ごとの文は、words.js にまとめてある
+    // ping status のように、操作を続けて書ける。書いてある操作の名前
+    steps: (/** @type {string[]} */ words) => {
+      const spec = root.CommandDict.get('mysqladmin');
+      /** @type {string[]} */
+      const list = [];
+      for (let k = 0; k < words.length; k++) { list.push(root.CommandDict.opName(spec, words[k])); if (WITH_ARG.test(list[list.length - 1])) k++; }
+      return list;
+    },
+    // 操作ごとの文は、words.js にまとめてある
     say: (x) => {
       /** @type {string[]} */
       const list = [];
       const spec = root.CommandDict.get('mysqladmin');
       for (let k = 0; k < x.args.length; k++) {
         const op = root.CommandDict.opName(spec, x.rawArg(k) || '');
-        const own = /^(?:create|drop|kill|password)$/.test(op) && x.args[k + 1] ? x.arg(++k) : '';
+        const own = WITH_ARG.test(op) && x.args[k + 1] ? x.arg(++k) : '';
         const said = own ? { create: `データベース ${own} を作る`, drop: `データベース ${own} を、中のデータごと消す`, kill: `番号 ${own} の接続を切る`, password: `自分のパスワードを ${own} に変える` }[op] : (spec.words.map.get(op) || {}).desc;
         if (!said && !k) return null;
         list.push(said ? `${list.length ? '' : `${at(x)}MySQL で、`}${said}` : `${x.args[k]} を実行する`);

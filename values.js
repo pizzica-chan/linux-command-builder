@@ -380,6 +380,7 @@
         if (c === 's' && flags.includes('w') && /^\/dev\/std(?:out|err)$/.test(line())) return true;
       } else if (/[wW]/.test(c)) { if (/^\/dev\/std(?:out|err)$/.test(line())) return true; }
       else if (/[:btT]/.test(c)) i += (/^\s*[^\s;}]*/.exec(src.slice(i)) || [''])[0].length;
+      else if (c === 'v') i += (/^[^;\n]*/.exec(src.slice(i)) || [''])[0].length;
       else if (/[qQ]/.test(c)) i += (/^\s*\d*/.exec(src.slice(i)) || [''])[0].length;
       else if (c === '#') line();
     }
@@ -460,6 +461,8 @@
         const put = (/** @type {string} */ t) => { out.push({ t, target }); };
         // 改行までを読む（ファイルの名前や、加える文）
         const rest = () => { const m = /^[^\n]*/.exec(src.slice(i)); i += m[0].length; return m[0].trim(); };
+        // v 4.0 は、版を確かめるだけ
+        if (c === 'v') { i += (/^[^;\n}]*/.exec(src.slice(i)) || [''])[0].length; continue; }
         if (c === 's') {
           const d = src[i++];
           if (!d || d === '\n' || d === '\\') return null;

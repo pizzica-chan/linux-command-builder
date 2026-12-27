@@ -547,7 +547,7 @@ rm -r *	change	`*` に合うファイルを、ディレクトリなら中身ご�
 rm -rf ./build	change	`./build` を、ディレクトリなら中身ごと、確認せずに消す（元に戻せない）	danger ディレクトリを中身ごと消します。ごみ箱には入らず、元に戻せません。先に ls で、消えるものを確かめてください
 rm a.txt	change	`a.txt` を消す（元に戻せない）	caution 消したファイルはごみ箱に入らず、元に戻せません
 find . -name '*.log' | xargs rm	change	`.` の中から、名前が `*.log` に合うものを探して、名前を表示する | 見つけたファイルの一覧を、できるだけまとめて引数にして、次のコマンドを実行する	danger まとめて消します。元に戻せません。先に rm を ls に変えて、対象を確かめてください | pitfall 名前に空白のあるファイルが別々に分かれて渡されます。find に `-print0`、xargs に `-0` を付けてください
-find . -delete -name '*.log'	change	`.` の中から、名前が `*.log` に合うものを探して、消す（元に戻せない）	danger `-delete` より後ろの条件（`-name`）は、消したあとに調べるので効きません。`-delete` は最後に書いてください
+find . -delete -name '*.log'	change	`.` の中を調べる。どれも、消す（元に戻せない）	danger `-delete` より後ろの条件（`-name`）は、消したあとに調べるので効きません。`-delete` は最後に書いてください
 find . -delete	change	`.` の中から、すべてのものを探して、消す（元に戻せない）	danger 条件がないので、中身をすべて消します
 find . -name *.log	read	`.` の中から、名前が `*.log` に合うものを探して、名前を表示する	pitfall パターンを引用符で囲んでいないので、今いるディレクトリに合うファイルがあると、find に渡る前に置き換わります。`-name '*.log'` と書いてください
 dd if=a.iso of=/dev/sda	change	`a.iso` から読んで、`/dev/sda` にそのまま書き込む	danger ディスク `/dev/sda` に直接書き込みます。中のデータはすべて失われます。lsblk で、相手が正しいか確かめてください
@@ -938,7 +938,7 @@ mysqldump a | gzip > b || die	change	データベース `a` を、SQL として�
 mysqldump a | gzip > b	change	データベース `a` を、SQL として書き出す | 前のコマンドの出力を gzip で圧縮して、標準出力に出す。出力は `b` に書き込む（元の中身は消える）	
 set -o pipefail; mysqldump a | gzip > b || die	change	パイプのどれかが失敗したら、全体を失敗とみなすようにする | データベース `a` を、SQL として書き出す | 前のコマンドの出力を gzip で圧縮して、標準出力に出す。出力は `b` に書き込む（元の中身は消える） | `die` を実行する（このコマンドの説明はまだありません）	
 if pg_dump a | gzip > b; then echo ok; fi	change	条件によって、することを分ける	pitfall `pg_dump` が失敗しても、パイプの最後の `gzip` が成功すれば、成功したことになります。bash なら、先に `set -o pipefail` と書いてください
-tar cf - a | ssh h 'cat > b' && rm -rf a	change	`a` を 1 つにまとめて、標準出力に出す（圧縮はしない） | `h` につないで、標準入力から受け取ったものを、そのまま出力する。出力は `b` に書き込む（元の中身は消える） | `a` を、ディレクトリなら中身ごと、確認せずに消す（元に戻せない）	danger ディレクトリを中身ごと消します。ごみ箱には入らず、元に戻せません。先に ls で、消えるものを確かめてください | pitfall `tar` が失敗しても、パイプの最後の `ssh` が成功すれば、成功したことになります。bash なら、先に `set -o pipefail` と書いてください
+tar cf - a | ssh h 'cat > b' && rm -rf a	change	`a` を 1 つにまとめて、標準出力に出す（圧縮はしない） | `h` につないで、標準入力から受け取ったものを、そのまま `b` に書き込む（元の中身は消える） | `a` を、ディレクトリなら中身ごと、確認せずに消す（元に戻せない）	danger ディレクトリを中身ごと消します。ごみ箱には入らず、元に戻せません。先に ls で、消えるものを確かめてください | pitfall `tar` が失敗しても、パイプの最後の `ssh` が成功すれば、成功したことになります。bash なら、先に `set -o pipefail` と書いてください
 f() { pg_dump a | gzip > b || return 1; }	change	関数 `f` を作る（名前を打つと、次が動く）	pitfall `pg_dump` が失敗しても、パイプの最後の `gzip` が成功すれば、成功したことになります。bash なら、先に `set -o pipefail` と書いてください
 curl a | grep b || die	maybe	`a` の中身を取ってくる | 取ってきたデータから、`b` を含む行を選んで表示する | `die` を実行する（このコマンドの説明はまだありません）	
 if ! mysqldump a | gzip > b; then exit 1; fi	change	条件によって、することを分ける	pitfall `mysqldump` が失敗しても、パイプの最後の `gzip` が成功すれば、成功したことになります。bash なら、先に `set -o pipefail` と書いてください
@@ -1659,7 +1659,7 @@ psql < a.sql	maybe	`a.sql` の中の SQL を PostgreSQL で実行する
 gzip < <(ls) > a	change	コマンド `ls` の出力を gzip で圧縮して、標準出力に出す。出力は `a` に書き込む（元の中身は消える）		> 今いるディレクトリの一覧を表示する
 cat < a	read	`a` の中身を、そのまま出力する	
 tee b < a	change	`a` の中身を、`b` に書き込みながら（元の中身は消える）、標準出力にもそのまま出す	
-ssh h 'cat > x' < y	change	`h` につないで、標準入力から受け取ったものを、そのまま出力する。出力は `x` に書き込む（元の中身は消える）。入力は `y` から読む	
+ssh h 'cat > x' < y	change	`h` につないで、標準入力から受け取ったものを、そのまま `x` に書き込む（元の中身は消える）。入力は `y` から読む	
 patch -p1 < a.patch	change	パッチ `a.patch` を、中に書いてあるファイルに当てはめる	
 python3 < a.py	maybe	`a.py` の中の Python のプログラムを動かす	
 crontab < a	change	`a` の中身を自分の cron の予定にする（今の予定は置き換わる）	
@@ -1684,7 +1684,7 @@ redis-cli < a	maybe	Redis につなぐ。入力は `a` から読む
 base64 < a	read	`a` の中身を Base64 の文字に変える	
 tac < a; rev < a; nl < a; less < a; paste -s < a; strings < a; hexdump -C < a; od < a	read	`a` の中身を最後の行から逆の順に表示する | `a` の中身の、各行の文字を逆の順にする | `a` の中身に行番号を付けて表示する | `a` の中身を、1 画面ずつ見る（q で終わる） | `a` の中身のすべての行を、タブでつなげて 1 行にする | `a` から、読める文字だけを取り出して表示する | `a` の中身を 16 進数で表示する（16 進数と文字を並べて表示する） | `a` の中身を、2 バイトずつ 8 進数で表示する	
 sponge a < b; ts < a; parallel echo < a	change	入力をすべて読み終わってから、`a` に書き込む（元の中身は消える）。入力は `b` から読む | `a` の中の行の先頭に、日時を付ける | `a` の中の行ごとに、コマンドを同時にいくつも動かす		> 空の行を表示する
-cat <<E > a\nx\nE	change	下に書いた文をそのまま出力する。出力は `a` に書き込む（元の中身は消える）	
+cat <<E > a\nx\nE	change	下に書いた文をそのまま `a` に書き込む（元の中身は消える）	
 bash <<'E'\nls\nE	read	新しいシェルで、今いるディレクトリの一覧を表示する	
 psql <<E\nselect 1;\nE	read	下に書いた文（ヒアドキュメント）の SQL を PostgreSQL で実行する	
 grep a <<E\nb\nE	read	下に書いた文（ヒアドキュメント）から、`a` を含む行を選んで表示する	
@@ -2454,7 +2454,7 @@ journalctl --disk-usage	read	ログが使っているディスクの量を表示
 journalctl -f -u nginx -o json-pretty	read	systemd が集めたログのうち、サービス `nginx` のものを表示する。そのあとも、新しく出たログを表示し続ける（Ctrl+C で終わる）	
 systemd-analyze blame	read	起動に時間がかかったサービスを長い順に表示する	
 systemd-analyze security nginx	read	サービス `nginx` の守りの強さを調べる	
-systemd-run --scope -p MemoryMax=1G ./a.sh	maybe	次のコマンドを、systemd に使う量などを管理させながら、今の端末で実行する（使えるメモリを 1G までにする。超えると、強制的に終わらせる）		> `./a.sh` を実行する
+systemd-run --scope -p MemoryMax=1G ./a.sh	maybe	次のコマンドを、今の端末で実行する。使うメモリや CPU の量は、systemd がまとめて管理する（使えるメモリを 1G までにする。超えると、強制的に終わらせる）		> `./a.sh` を実行する
 loginctl list-sessions	read	ログインの一覧を表示する	
 loginctl terminate-user bob	change	ユーザー `bob` のログインをすべて終わらせる	
 timedatectl set-timezone Asia/Tokyo	change	タイムゾーンを `Asia/Tokyo` に変える	
@@ -2585,7 +2585,7 @@ rsync -aP --bwlimit=1000 --partial-dir=.p big.iso host:/data/	change	`big.iso` �
 rsync -avn --itemize-changes a/ b/	read	実際にはコピーせずに、`a/` を `b/` に、違う所だけコピーするとどうなるかを試す	
 tar --exclude='node_modules' -cJvf app.tar.xz app/	change	`app/` を `app.tar.xz` にまとめる（xz で圧縮する。`node_modules` に合うものを除く）	
 tar xzf a.tgz --strip-components=1 -C /opt/app	change	`a.tgz` の中身を `/opt/app` に、名前の先頭のディレクトリを `1` 段除いて取り出す（同じ名前のファイルは置き換える）	
-tar czf - dir | ssh host 'cat > /backup/dir.tgz'	change	`dir` を 1 つにまとめて、標準出力に出す（gzip で圧縮する） | `host` につないで、標準入力から受け取ったものを、そのまま出力する。出力は `/backup/dir.tgz` に書き込む（元の中身は消える）	
+tar czf - dir | ssh host 'cat > /backup/dir.tgz'	change	`dir` を 1 つにまとめて、標準出力に出す（gzip で圧縮する） | `host` につないで、標準入力から受け取ったものを、そのまま `/backup/dir.tgz` に書き込む（元の中身は消える）	
 sed -i.bak -E 's/^(#?)Port .*/Port 2222/' /etc/ssh/sshd_config	change	`/etc/ssh/sshd_config` の各行を編集する: `^(#?)Port .*` に合う部分を `Port 2222` に置き換える（1 行の中で最初の 1 つだけ）。結果でファイルを直接書き換える（元のファイルは名前の終わりに `.bak` を付けて残す）	
 sed -n '/BEGIN/,/END/p' cert.pem	read	`cert.pem` の、`BEGIN` に合う行から `END` に合う行までを表示する	
 sed '/^\s*#/d;/^\s*$/d' nginx.conf	read	`nginx.conf` の各行を編集して出力する（元のファイルは変えない）: `^\s*#` に合う行を消す。続けて、`^\s*$` に合う行を消す	
@@ -3045,7 +3045,7 @@ socat -u FILE:a EXEC:"ls -l"	maybe	ファイル `a` からコマンド `ls -l` �
 (( $(nproc) > 4 )) && echo many	read	`$(nproc) > 4` が成り立つかを調べる | `many` と表示する		> 使える CPU の数を表示する
 x=$(( $(wc -l < a.txt) * 2 ))	read	変数 `x` を `$(wc -l < a.txt) * 2` の計算の結果にする		> `a.txt` の中身の行の数を数える
 cat <<EOF > a.conf\ndate: $(date)\nuser: ${USER:-$(whoami)}\nn: `nproc`\nEOF	change	下に書いた文を、中の変数などを値に置き換えて出力する。出力は `a.conf` に書き込む（元の中身は消える）		> 今の日時を表示する | > 今のユーザーの名前を表示する | > 使える CPU の数を表示する
-cat <<'EOF' > a.conf\ndate: $(date)\nEOF	change	下に書いた文をそのまま出力する。出力は `a.conf` に書き込む（元の中身は消える）	
+cat <<'EOF' > a.conf\ndate: $(date)\nEOF	change	下に書いた文をそのまま `a.conf` に書き込む（元の中身は消える）	
 cat <<EOF\nbad: $(if ) ) $( `\nEOF	read	下に書いた文を、中の変数などを値に置き換えて出力する	
 echo $((1+2)) $((a * (b + 1))) $[1+2]	read	`1+2` の計算の結果と、`a * (b + 1)` の計算の結果と、`1+2` の計算の結果を表示する	
 echo $(( `nproc` * 2 ))	read	``nproc` * 2` の計算の結果を表示する		> 使える CPU の数を表示する
@@ -3128,7 +3128,7 @@ find . -name '*.js' -not -path './node_modules/*' -exec grep -l TODO {} +	read	`
 find . -empty -type d -print0 | xargs -0 rmdir	change	`.` の中から、空のディレクトリを探して、名前を、空白が入っていても区切りを間違えないように、ヌル文字（名前には使えない文字）で区切って表示する | 見つけたファイルの一覧を、できるだけまとめて引数にして、次のコマンドを実行する		> 空のディレクトリ受け取った名前のディレクトリを消す（中身があると消さない）
 grep -rn --include='*.py' -e import -e from src | cut -d: -f1 | sort -u	read	`src` の中の、名前が `*.py` に合うファイルから、`import` か `from` を含む行を選んで、行番号付きで表示する | 選んだ行の各行から、`:` で区切った 1 列目を取り出す | 取り出した列の行を並べ替える（同じ行は 1 つだけにする）	
 sed -i.bak 's/^#\(PermitRootLogin\).*/\1 no/' /etc/ssh/sshd_config	change	`/etc/ssh/sshd_config` の各行を編集する: `^#\(PermitRootLogin\).*` に合う部分を `\1 no` に置き換える（1 行の中で最初の 1 つだけ）。結果でファイルを直接書き換える（元のファイルは名前の終わりに `.bak` を付けて残す）	
-tar -C /srv -czf - www | ssh backup 'cat > /backup/www.tgz'	change	`/srv` に移ってから、`www` を 1 つにまとめて、標準出力に出す（gzip で圧縮する） | `backup` につないで、標準入力から受け取ったものを、そのまま出力する。出力は `/backup/www.tgz` に書き込む（元の中身は消える）	
+tar -C /srv -czf - www | ssh backup 'cat > /backup/www.tgz'	change	`/srv` に移ってから、`www` を 1 つにまとめて、標準出力に出す（gzip で圧縮する） | `backup` につないで、標準入力から受け取ったものを、そのまま `/backup/www.tgz` に書き込む（元の中身は消える）	
 rsync -avz --delete --exclude='.git' ./ deploy@web1:/srv/app/	change	`./` を `deploy@web1:/srv/app/` に、違う所だけコピーする。コピー元にないファイルはコピー先から消す（`.git` に合うものを除く）	caution コピー元にないファイルはコピー先から消えます。先に `-n` を付けて、何が消えるか確かめてください
 rsync -a --link-dest=/backup/latest /home/ /backup/$(date +%F)/	change	`/home/` を `/backup/$(date +%F)/` に、違う所だけコピーする（`/backup/latest` と同じファイルはコピーせずにハードリンクにする）		> 今の日時を `+%F` の形（例: 2026-01-31）で表示する
 curl -s -o /dev/null -w '%{http_code}\n' https://example.com	read	`https://example.com` の中身を取ってくる。結果は捨てる。終わったあとに `%{http_code}\n` の形式で情報を表示する	
@@ -3804,7 +3804,7 @@ ssh -i ~/.ssh/k -p 2222 u@h	maybe	`u@h` につないで、操作できるよう�
 systemctl --when=23:00 reboot	change	マシンを再起動する（`23:00` になってから、電源の操作をする）	caution マシンが再起動して、使っている人の作業も途中で切れます。先に `who` で、使っている人がいないかを確かめてください
 shutdown -h now	change	マシンの電源を切る（今すぐ）	caution マシンが止まって、使っている人の作業も途中で切れます。先に `who` で、使っている人がいないかを確かめてください。離れた所からは、電源を入れ直せないことがあります
 reboot	change	マシンを再起動する	caution マシンが再起動して、使っている人の作業も途中で切れます。先に `who` で、使っている人がいないかを確かめてください
-tee >(gzip > a.gz) > b.txt	change	標準入力から受け取ったものを、次のコマンドにも渡しながら、そのまま出力する。出力は `b.txt` に書き込む（元の中身は消える）		> 標準入力を gzip で圧縮して、標準出力に出す。出力は `a.gz` に書き込む（元の中身は消える）
+tee >(gzip > a.gz) > b.txt	change	標準入力から受け取ったものを、次のコマンドにも渡しながら、そのまま `b.txt` に書き込む（元の中身は消える）		> 標準入力を gzip で圧縮して、標準出力に出す。出力は `a.gz` に書き込む（元の中身は消える）
 unshare -m/tmp/ns ls	maybe	名前空間（プロセスやネットワークを、ほかから見えないように分ける仕組み）を新しく作って、その中でコマンドを実行する（マウント（ファイルの見え方）を分ける）	pitfall `-m` には、空白を空けずに場所を書いても渡せず、エラーになります。場所を渡すなら、`--mount=/tmp/ns` と書きます	> 今いるディレクトリの一覧を表示する
 sed '1!G;h;$!d' f	read	`f` の各行を編集して出力する（元のファイルは変えない）: 行の順番を、上下逆にする	
 find . -name '*.log' | xargs grep -l ERROR | xargs sudo rm -f	change	`.` の中から、名前が `*.log` に合うものを探して、名前を表示する | 見つけたファイルの一覧を、できるだけまとめて引数にして、次のコマンドを実行する | 前のコマンドの出力を、できるだけまとめて引数にして、次のコマンドを実行する	danger まとめて消します。元に戻せません。先に rm を ls に変えて、対象を確かめてください | pitfall 名前に空白のあるファイルが別々に分かれて渡されます。find に `-print0`、xargs に `-0` を付けてください	> 受け取った名前のファイルから、`ERROR` を含む行があるファイルを探して、そのファイルの名前を表示する | > 管理者（root）として、受け取った名前のものを、確認せずに消す（元に戻せない）
@@ -3935,7 +3935,7 @@ virsh attach-disk vm1	change	仮想マシン `vm1` に、ディスク〈ファ�
 echo {1..5} b	read	`1` `2` `3` … `5` `b` と表示する	
 hostnamectl hostname x1	change	このマシンの名前を `x1` に変える	
 chronyc smoothtime	change	時刻をなめらかに直す動きを始めるか、やめる	
-dd < in.img > out.img	change	`in.img` から読んで、そのまま出力する。出力は `out.img` に書き込む（元の中身は消える）	
+dd < in.img > out.img	change	`in.img` から読んで、そのまま `out.img` に書き込む（元の中身は消える）	
 ip -batch cmds.txt	maybe	`cmds.txt` に書いた ip の操作を上から順にする	
 ip -b cmds.txt	maybe	`cmds.txt` に書いた ip の操作を上から順にする	
 bridge -batch x	maybe	`x` に書いた bridge の操作を上から順にする	
@@ -3955,7 +3955,7 @@ chmod g+s dir	change	`dir` の権限を `g+s` に変える（setgid（プログ�
 awk 'BEGIN{while(i<3){i++; print i}}'	read	`i` が 3 より小さい間、「`i` を 1 増やす。次に、`i` を表示する」を繰り返す	
 awk 'function f(x){return x*2} {print f($1)}' f	read	`f` の各行で、関数 `f` に 1 列目を渡した結果を表示する。関数 `f` がすることは、プログラムの中に書いてある（列は空白で分ける）	
 sh -c 'echo $RANDOM; [[ -n a ]]'	read	新しいシェルで、次のコマンドを実行する	pitfall `$RANDOM` は bash の書き方です。`sh -c` で動かすので、Debian や Ubuntu などでは、値が入っていないので、空になります。`bash -c` に変えると動きます | pitfall `[[ ]]` も bash の書き方です。sh では、コマンドが見つからないというエラーになります	> 0 から 32767 までのランダムな数（`$RANDOM`）を表示する | > `a` が空の文字ではないかを調べる
-dd < a > b	change	`a` から読んで、そのまま出力する。出力は `b` に書き込む（元の中身は消える）	
+dd < a > b	change	`a` から読んで、そのまま `b` に書き込む（元の中身は消える）	
 systemd-run ls	read	次のコマンドを、systemd のサービスとして裏で実行する		> 今いるディレクトリの一覧を表示する
 chronyc local off	change	つながる相手がいないときは、時刻を聞かれても、正しいものとしては答えないようにする	
 chronyc local stratum 10	change	つながる相手がいなくても、このマシンの時刻を正しいものとして答えるようにする	
@@ -4024,7 +4024,7 @@ ip stats show	read	インターフェースの統計を表示する
 chronyc smoothtime reset	change	時刻をなめらかに直しているのをやめて、残りのずれをすぐに直す	
 restic restore latest	change	バックアップ `latest` を元に戻す	
 ls -r --sort=time /tmp	read	`/tmp` の一覧を、更新日時の古い順に表示する	
-dd if=a > b	change	`a` から読んで、そのまま出力する。出力は `b` に書き込む（元の中身は消える）	
+dd if=a > b	change	`a` から読んで、そのまま `b` に書き込む（元の中身は消える）	
 dd if=a of=b	change	`a` から読んで、`b` にそのまま書き込む	
 sed -n '1!G;h;$p' f	read	`f` の行の順番を上下逆にして表示する	
 sed -n 's/a/b/' f	read	`f` を読むが、何も表示しない（-n を付けると、p で選んだ行だけが出るのに、p がない）	
@@ -4075,7 +4075,7 @@ kubectl set	read	設定の一部を変える
 dotnet user-secrets	read	開発で使う秘密の設定を、ソースコードの外に保存する	
 ip sr tunsrc show	read	経路を細かく決めて送る仕組み（SRv6）の、包んで送るときの送り元のアドレスを表示する	
 ip sr tunsrc set a	change	経路を細かく決めて送る仕組み（SRv6）の、包んで送るときの送り元のアドレスを決める（`a`）	
-ip sr	read	経路を細かく決めて送る仕組み（SRv6）の設定を表示する。または、変える	
+ip sr	read	`ip sr` の使い方を表示する	
 ip ioam namespace add 1	change	通り道の記録（IOAM）の、名前空間を作る（`1`）	
 git bundle verify	read	〈ファイル〉が使えるかを調べる	
 ip addr add 1.2.3.4/24 brd + dev eth0	change	ネットワークインターフェース `eth0` に、IP アドレス `1.2.3.4/24` を加える（全員あての宛先は `+`）	
@@ -4119,10 +4119,10 @@ awk '{if(!$2) next; print}' f	read	`f` の各行で、2 列目が、空か 0 の
 awk '{s=$1>5?"big":$2; print s}' f	read	`f` の各行で、`s` を、1 列目が 5 より大きいときは `big`、そうでないときは 2 列目にする。次に、`s` を表示する（列は空白で分ける）	
 touch {a,b}.txt	change	`a.txt`、`b.txt` の日時を今にする（ファイルがなければ、空のファイルを作る）	
 alias -s {jpg,png}=open	shell	`.jpg`、`.png` で終わるファイルの名前だけを打ったら、`open` で開くようにする	
-sed -n '/x/w out' f	change	`f` の各行を編集する（何も表示しない。元のファイルは変えない）: `x` に合う行を、ファイル `out` にも書き込む	
+sed -n '/x/w out' f	change	`f` の各行を編集する（何も表示しない。元のファイルは変えない）: `x` に合う行を、ファイル `out` に書き込む	
 sed -n '/x/{n;p}' f	read	`f` の各行を編集して、表示すると決めた所だけを出力する（元のファイルは変えない）: `x` に合う行に、次の 2 つを順に行う（選んだ行を読んだら、次の行に進む、そのあと、その行を表示する）	
 sed -n '/a/{=;p}' f	read	`f` の各行を編集して、表示すると決めた所だけを出力する（元のファイルは変えない）: `a` に合う行に、次の 2 つを順に行う（選んだ行の行番号を表示する、そのあと、選んだ行を表示する）	
-sed -n '/err/w err.log' f	change	`f` の各行を編集する（何も表示しない。元のファイルは変えない）: `err` に合う行を、ファイル `err.log` にも書き込む	
+sed -n '/err/w err.log' f	change	`f` の各行を編集する（何も表示しない。元のファイルは変えない）: `err` に合う行を、ファイル `err.log` に書き込む	
 sed -n '5q;p' f	read	`f` の各行を編集して、表示すると決めた所だけを出力する（元のファイルは変えない）: 5 行目まで読んだら終わる。続けて、すべての行を表示する	
 sed -n '2{p;q}' f	read	`f` の各行を編集して、表示すると決めた所だけを出力する（元のファイルは変えない）: 2 行目に、次の 2 つを順に行う（選んだ行を表示する、そのあと、残りの行を読まずに終わる）	
 tmux select-layout tiled	change	ペインを、縦と横に、同じ大きさで並べる	
@@ -4169,7 +4169,7 @@ sed -n 's/a/b/p' f	read	`f` の各行を編集して、表示すると決めた�
 sed -n '1,3{=;p}' f	read	`f` の各行を編集して、表示すると決めた所だけを出力する（元のファイルは変えない）: 1 行目から 3 行目までに、次の 2 つを順に行う（選んだ行の行番号を表示する、そのあと、選んだ行を表示する）	
 sed -n '/p/{p;q}' f	read	`f` の各行を編集して、表示すると決めた所だけを出力する（元のファイルは変えない）: `p` に合う行に、次の 2 つを順に行う（選んだ行を表示する、そのあと、残りの行を読まずに終わる）	
 sed -n ':a;N;$!ba;s/\\n/,/gp' f	read	`f` の各行を編集して、表示すると決めた所だけを出力する（元のファイルは変えない）: ここに `a` という印を付ける。続けて、すべての行に、次の行を改行でつなげる。続けて、最後の行以外なら、印 `a` の所に移る。続けて、`\n` に合う部分を `,` に置き換える（1 行の中ですべて。置き換えた行を表示する）	
-sed -n 'w out' f	change	`f` の各行を編集する（何も表示しない。元のファイルは変えない）: すべての行を、ファイル `out` にも書き込む	
+sed -n 'w out' f	change	`f` の各行を編集する（何も表示しない。元のファイルは変えない）: すべての行を、ファイル `out` に書き込む	
 chmod u+q a.sh	read	`a.sh` の権限を変えようとするが、権限を表す文字に、`q` はないので、エラーになり、何も変わらない	
 rm f{1,2}.txt	change	`f1.txt`、`f2.txt` を消す（元に戻せない）	caution 消したファイルはごみ箱に入らず、元に戻せません
 echo {a,}{b,}	read	`ab` `a` `b` と表示する	
@@ -4257,7 +4257,7 @@ python3 {a,b}.py	maybe	Python のプログラム `a.py` を動かす（引数は
 ssh {host1,host2}	maybe	`host1` につないで、`host2` を実行する（このコマンドの説明はまだありません）	
 ssh {host1,host2} uptime	maybe	`host1` につないで、`host2` を実行する（引数は `uptime`。このコマンドの説明はまだありません）	
 grep -e {a,b} file	read	`b`、`file` から、`a` を含む行を選んで表示する	
-curl -o {a,b}.txt https://x/	change	`b.txt`、`https://x/` の中身を取ってくる。結果は `a.txt` に保存する	
+curl -o {a,b}.txt https://x/	change	`b.txt`、`https://x/` の中身を取ってくる。結果は 1 つ目だけを `a.txt` に保存し、残りは表示する	
 grep {a,b} file	read	`b`、`file` から、`a` を含む行を選んで表示する	
 echo x > {a,b}	read	`x` と出力する。ただし、出力先の `{a,b}` が 2 つに広がるので、エラーになり、何も実行しない	pitfall `{a,b}` は 2 つに広がりますが、`>` の後ろに書けるファイルは 1 つだけなので、エラーになります。いくつものファイルに書くときは、`| tee {a,b}` を使ってください
 echo x > {1..3}.txt	read	`x` と出力する。ただし、出力先の `{1..3}.txt` が 3 つに広がるので、エラーになり、何も実行しない	pitfall `{1..3}.txt` は 3 つに広がりますが、`>` の後ろに書けるファイルは 1 つだけなので、エラーになります。いくつものファイルに書くときは、`| tee {1..3}.txt` を使ってください
@@ -4277,7 +4277,7 @@ tmux set-buffer a	change	文字 `a` を、tmux の置き場所（バッファ）
 tmux paste-buffer	maybe	tmux でコピーした文字を、ペインに貼り付ける	
 tmux select-pane -t 1	read	使うペインを `1` に切り替える	
 tmux select-window -t 1	read	使うウィンドウを `1` に切り替える	
-systemd-run --scope ls	read	次のコマンドを、systemd に使う量などを管理させながら、今の端末で実行する		> 今いるディレクトリの一覧を表示する
+systemd-run --scope ls	read	次のコマンドを、今の端末で実行する。使うメモリや CPU の量は、systemd がまとめて管理する		> 今いるディレクトリの一覧を表示する
 find . \( -name a -o -name b \) -a -type f -print	read	`.` の中から、名前が `a` か `b` に合うファイルを探して、名前を表示する	
 mysqladmin -u root ping	read	MySQL が動いているかを調べる	
 virsh start vm1 --nvram a	change	仮想マシン `vm1` を起動する（UEFI の設定のファイル（NVRAM）も消す）	
@@ -4299,7 +4299,7 @@ rm {1..100}.log	change	`1.log`、`2.log`、`3.log` … `100.log` の 100 個を�
 echo {1..100}	read	`1` `2` `3` … `100` と表示する（100 個）	
 echo {1..100} x	read	`1` `2` `3` … `100` `x` と表示する	
 echo x {a,}	read	`x` `a` と表示する	
-echo {0..9223372036854775807}	read	`0` `1` `2` … `9223372036854775807` と表示する（約 922 京個）	
+echo {0..9223372036854775807}	read	`{0..9223372036854775807}` と表示する	
 echo $HOME/{a,b}	read	`$HOME/a` `$HOME/b` と表示する（$ の部分は、値に置き換わる）	
 sudo rm {a,b}	change	管理者（root）として、`a`、`b` を消す（元に戻せない）	caution 消したファイルはごみ箱に入らず、元に戻せません
 {echo,hi} there	read	`hi` `there` と表示する	
@@ -4313,7 +4313,7 @@ sed -n {1,2}p f	read	`2p`、`f` の、1 行目を表示する
 mv {a,b} c d	change	`a`、`b`、`c` を `d` へ移動する	
 diff {a,b}/x	read	`a/x` と `b/x` を比べて、違う行を表示する	
 echo x > {a,}	change	`x` と出力する。出力は `a` に書き込む（元の中身は消える）	
-ls 2> {e,f}	read	今いるディレクトリの一覧を表示する。ただし、出力先の `{e,f}` が 2 つに広がるので、エラーになり、何も実行しない	pitfall `{e,f}` は 2 つに広がりますが、`>` の後ろに書けるファイルは 1 つだけなので、エラーになります。いくつものファイルに書くときは、`| tee {e,f}` を使ってください
+ls 2> {e,f}	read	今いるディレクトリの一覧を表示する。ただし、出力先の `{e,f}` が 2 つに広がるので、エラーになり、何も実行しない	pitfall `{e,f}` は 2 つに広がりますが、`2>` の後ろに書けるファイルは 1 つだけなので、エラーになります。書き込むファイルを 1 つにしてください
 ln a b c	change	`a`、`b` を指すハードリンク（同じ中身を指す別の名前）を `c` の中に作る	
 sudo sh -c 'echo x > {a,b}'	read	管理者（root）として、新しいシェルで、`x` と出力する。ただし、出力先の `{a,b}` が 2 つに広がるので、エラーになり、何も実行しない	pitfall `{a,b}` は 2 つに広がりますが、`>` の後ろに書けるファイルは 1 つだけなので、エラーになります。いくつものファイルに書くときは、`| tee {a,b}` を使ってください | pitfall `{1..3}` や `{a,b}` の形は bash の書き方です。`sh -c` で動かすので、Debian や Ubuntu などでは、広がらずに、書いた文字のまま渡されます。`bash -c` に変えると動きます
 mysqladmin create db1	change	MySQL で、データベース `db1` を作る	
@@ -4325,7 +4325,7 @@ find . \( -type f -a -name a \) -o \( -type l \)	read	`.` の中から、「名�
 find . -type f \( -name '*.js' -o -name '*.ts' \) ! -path './node_modules/*' -print	read	`.` の中から、名前が `*.js` か `*.ts` に合い、「探す場所から始まるパス全体が `./node_modules/*` に合うもの」ではないファイルを探して、名前を表示する	
 find . \( \( -name a -o -name b \) -type f \) -o -type l	read	`.` の中から、「名前が `a` か `b` に合うファイル」か「すべてのシンボリックリンク」のどちらかのものを探して、名前を表示する	
 find . ! \( -type f -name a \) -print	read	`.` の中から、「名前が `a` に合うファイル」ではないものを探して、名前を表示する	
-find . \( -type f -name a -print \) -o \( -type l -delete \)	change	`.` の中を調べる。名前が `a` に合うファイルは、名前を表示する。すべてのシンボリックリンクは、消す（元に戻せない）	danger 見つけたものを消します。元に戻せません。先に `-delete` を外して、対象を確かめてください
+find . \( -type f -name a -print \) -o \( -type l -delete \)	change	`.` の中を調べる。名前が `a` に合うファイルは、名前を表示する。シンボリックリンクは、消す（元に戻せない）	danger 見つけたものを消します。元に戻せません。先に `-delete` を外して、対象を確かめてください
 bind -x '"\C-x\C-r": ls'	shell	Ctrl+X、続けて Ctrl+R を押すと、コマンド `ls` を実行するようにする	
 bind '"\C-xr": x'	shell	Ctrl+X、続けて r を押すと、動き `x` をするようにする	
 bind '"\M-x\C-a": x'	shell	Alt+X、続けて Ctrl+A を押すと、動き `x` をするようにする	
@@ -4334,7 +4334,7 @@ bind '"\eOA": x'	shell	上の矢印キーを押すと、動き `x` をするよ�
 systemd-run --on-calendar='*-*-* 03:00:00' ls	read	`*-*-* 03:00:00` になったら、次のコマンドを、systemd のサービスとして裏で実行する		> 今いるディレクトリの一覧を表示する
 systemd-run --on-calendar=hourly ls	read	`hourly`（毎時 0 分）になったら、次のコマンドを、systemd のサービスとして裏で実行する		> 今いるディレクトリの一覧を表示する
 systemd-run --on-unit-active=10m --unit=a ls	read	前に動かしてから `10m`（10 分）たったら、次のコマンドを、systemd のサービスとして裏で実行する（サービスの名前を `a` にする）		> 今いるディレクトリの一覧を表示する
-systemd-run --user --scope -p MemoryMax=1G ls	read	次のコマンドを、systemd に使う量などを管理させながら、今の端末で実行する（使えるメモリを 1G までにする。超えると、強制的に終わらせる。自分のユーザーの systemd で動かす）		> 今いるディレクトリの一覧を表示する
+systemd-run --user --scope -p MemoryMax=1G ls	read	次のコマンドを、今の端末で実行する。使うメモリや CPU の量は、systemd がまとめて管理する（使えるメモリを 1G までにする。超えると、強制的に終わらせる。自分のユーザーの systemd で動かす）		> 今いるディレクトリの一覧を表示する
 dd of=b < a	change	`a` から読んで、`b` にそのまま書き込む	
 dd bs=1M < a | cat	read	`a` から読んで、そのまま出力する | 前のコマンドの出力を、そのまま出力する	
 dd if=/dev/zero bs=1M count=1 > b	change	`/dev/zero` から読んで、そのまま出力する（`1M` ずつ、`1` 回分）。出力は `b` に書き込む（元の中身は消える）	
@@ -4451,7 +4451,7 @@ sed -n '\,a,{d;p}' f	read	`f` の各行を編集して、表示すると決め�
 sed -n '10q' f	read	`f` を読むが、何も表示しない（-n を付けると、p で選んだ行だけが出るのに、p がない）	
 sed -n '/a/p;10q' f	read	`f` の各行を編集して、表示すると決めた所だけを出力する（元のファイルは変えない）: `a` に合う行を表示する。続けて、10 行目まで読んだら終わる	
 sed -n 's/a/b/gp' f	read	`f` の各行を編集して、表示すると決めた所だけを出力する（元のファイルは変えない）: `a` に合う部分を `b` に置き換える（1 行の中ですべて。置き換えた行を表示する）	
-sed -n 's/a/b/w out' f	change	`f` の各行を編集する（何も表示しない。元のファイルは変えない）: `a` に合う部分を `b` に置き換える（1 行の中で最初の 1 つだけ。置き換えた行を、ファイル `out` にも書き込む）	
+sed -n 's/a/b/w out' f	change	`f` の各行を編集する（何も表示しない。元のファイルは変えない）: `a` に合う部分を `b` に置き換える（1 行の中で最初の 1 つだけ。置き換えた行を、ファイル `out` に書き込む）	
 sed -n 's/p/e/;y/ap/pa/' f	read	`f` を読むが、何も表示しない（-n を付けると、p で選んだ行だけが出るのに、p がない）	
 sed -n ':p;N;bp' f	read	`f` を読むが、何も表示しない（-n を付けると、p で選んだ行だけが出るのに、p がない）	
 sed -n '/p/!d' f	read	`f` を読むが、何も表示しない（-n を付けると、p で選んだ行だけが出るのに、p がない）	
@@ -4460,7 +4460,7 @@ sed -n '/a/,/b/{h;d}' f	read	`f` を読むが、何も表示しない（-n を�
 sed -n '/a/,+3p' f	read	`f` の、`a` に合う行と、そのあとの 3 行を表示する	
 sed -n 'w /dev/stdout' f	change	`f` の各行を編集して、表示すると決めた所だけを出力する（元のファイルは変えない）: すべての行を、ファイル `/dev/stdout` にも書き込む	
 sed -n 'n;e' f	maybe	`f` の各行を編集して、表示すると決めた所だけを出力する（元のファイルは変えない）: すべての行を読んだら、次の行に進む。続けて、その行を、コマンドとして実行した結果に置き換える	
-sed -n '#p' f	read	`f` の各行を編集して出力する（元のファイルは変えない）	
+sed -n '#p' f	read	`f` を読むだけで、何も表示しない	
 sed -n '/[/]p/d' f	read	`f` の各行を編集して出力する（元のファイルは変えない）	
 sed -n "$x" f	maybe	`f` の各行を編集して出力する（元のファイルは変えない）	
 awk '{print "x" > "/dev/stdout"}' f	read	`f` の各行で、文字 `x` を表示する	
@@ -4534,7 +4534,7 @@ bind '"\C-x\C-e": edit-and-execute-command'	shell	Ctrl+X、続けて Ctrl+E を�
 bind '"\t": menu-complete'	shell	Tab を押すと、補える名前を、押すたびに 1 つずつ順に入れる（`menu-complete`）ようにする	
 bind TAB:menu-complete	shell	Tab を押すと、補える名前を、押すたびに 1 つずつ順に入れる（`menu-complete`）ようにする	
 bind -x '"\C-t": "ls"'	shell	Ctrl+T を押すと、コマンド `ls` を実行するようにする	
-dd if=in.img > out.img	change	`in.img` から読んで、そのまま出力する。出力は `out.img` に書き込む（元の中身は消える）	
+dd if=in.img > out.img	change	`in.img` から読んで、そのまま `out.img` に書き込む（元の中身は消える）	
 dd < a of=b	change	`a` から読んで、`b` にそのまま書き込む	
 dd if=a | dd of=b	change	`a` から読んで、そのまま出力する | 前のコマンドの出力を、`b` にそのまま書き込む	
 dd if=/dev/sda bs=1M | gzip -c > a.gz	change	`/dev/sda` から読んで、そのまま出力する | 前のコマンドの出力を gzip で圧縮して、標準出力に出す。出力は `a.gz` に書き込む（元の中身は消える）	
@@ -4553,7 +4553,7 @@ mysqladmin -h db shutdown	change	サーバー `db` の MySQL を止める
 find . -name a -print -o -name b -delete	change	`.` の中を調べる。名前が `a` に合うものは、名前を表示する。名前が `b` に合うものは、消す（元に戻せない）	danger 見つけたものを消します。元に戻せません。先に `-delete` を外して、対象を確かめてください
 find . -name .git -prune -o -type f -print	read	`.` の中から、名前が `.git` に合うものの中は調べずに、すべてのファイルを探して、名前を表示する	
 find . \( -name .git -prune \) -o \( -type f -print \)	read	`.` の中から、名前が `.git` に合うものの中は調べずに、すべてのファイルを探して、名前を表示する	
-find . -type d -exec chmod 755 {} + -o -type f -exec chmod 644 {} +	change	`.` の中から、書いてある条件に合うものを探して、見つけたもの（`{}` の所に入る）をまとめて渡して、次のコマンドを実行する		> 見つけたものの権限を `755` に変える（所有者は読みと書きと実行、グループとそのほかの人は読みと実行） | > 見つけたものの権限を `644` に変える（所有者は読みと書き、グループとそのほかの人は読み）
+find . -type d -exec chmod 755 {} + -o -type f -exec chmod 644 {} +	change	`.` の中を調べる。ディレクトリは、まとめて渡して、次の 1 つ目のコマンドを実行する。ファイルは、まとめて渡して、次の 2 つ目のコマンドを実行する		> 見つけたものの権限を `755` に変える（所有者は読みと書きと実行、グループとそのほかの人は読みと実行） | > 見つけたものの権限を `644` に変える（所有者は読みと書き、グループとそのほかの人は読み）
 find . -name a -printf '%p\n' -o -name b -ls	read	`.` の中を調べる。名前が `a` に合うものは、`'%p\n'` の形式で表示する。名前が `b` に合うものは、詳しい情報を表示する	
 find . -mindepth 1 -maxdepth 1 -name a -fprint x -o -empty -delete	change	`.` の中（すぐ下だけ）を調べる。名前が `a` に合うものは、名前を `x` に書き込む。空のファイルか、空のディレクトリは、消す（元に戻せない）	danger 見つけたものを消します。元に戻せません。先に `-delete` を外して、対象を確かめてください
 systemd-run --unit=b ls	read	次のコマンドを、systemd のサービスとして裏で実行する（サービスの名前を `b` にする）		> 今いるディレクトリの一覧を表示する
@@ -4567,3 +4567,162 @@ ip ioam namespace set 1 schema 2	change	通り道の記録（IOAM）の、名前
 ip sr h show	read	経路を細かく決めて送る仕組み（SRv6）の、確かめるための鍵を表示する	
 ip ioam schema foo	maybe	`ip ioam schema` の `foo` を実行する（この操作の説明はまだありません）	
 etcdctl member foo	maybe	`etcdctl member` の `foo` を実行する（この操作の説明はまだありません）	
+mysqladmin -u root -p	maybe	MySQL のサーバーの状態を調べたり、止めたり、データベースを作ったりする	
+mysqladmin kill 5	change	MySQL で、番号 `5` の接続を切る	
+mysqladmin drop db	change	MySQL で、データベース `db` を、中のデータごと消す	danger データベースのデータは元に戻せません。先にバックアップがあるか確かめてください
+mysqladmin create a drop b	change	MySQL で、データベース `a` を作る。次に、データベース `b` を、中のデータごと消す	danger データベースのデータは元に戻せません。先にバックアップがあるか確かめてください
+mysqladmin start-slave	change	MySQL で、レプリカの複製を始める	
+mysqladmin proc stat	read	MySQL で、今つないでいる相手と、実行している処理の一覧を表示する。次に、動いている時間や、つながっている数を表示する	
+mysqladmin status shutdown	change	MySQL で、動いている時間や、つながっている数を表示する。次に、サーバーを止める	
+dd <in.img >out.img bs=4M	change	`in.img` から読んで、そのまま `out.img` に書き込む（元の中身は消える）	
+dd < a	read	`a` から読んで、そのまま出力する	
+systemd-run --on-calendar=daily x.sh	maybe	`daily`（毎日 0 時）になったら、次のコマンドを、systemd のサービスとして裏で実行する		> `x.sh` を実行する（このコマンドの説明はまだありません）
+systemd-run --scope -u foo sleep 5	read	次のコマンドを、今の端末で実行する。使うメモリや CPU の量は、systemd がまとめて管理する（サービスの名前を `foo` にする）		> `5` 秒待つ
+find . \( -name a -print -o -name b -delete \)	change	`.` の中を調べる。名前が `a` に合うものは、名前を表示する。名前が `b` に合うものは、消す（元に戻せない）	danger 見つけたものを消します。元に戻せません。先に `-delete` を外して、対象を確かめてください
+find . \( -name a -exec rm {} \; -o -name b -print \)	change	`.` の中を調べる。名前が `a` に合うものは、1 つずつ渡して、次のコマンドを実行する。名前が `b` に合うものは、名前を表示する	danger まとめて消します。元に戻せません。先に rm を ls に変えて、対象を確かめてください	> 見つけたものを消す（元に戻せない）
+find . \( -name a -prune -o -name b -prune \) -o -print	read	`.` の中から、名前が `a` か `b` に合うものの中は調べずに、すべてのものを探して、名前を表示する	
+find . \( -path ./a -o -path ./b \) -prune -o -name c -print	read	`.` の中から、探す場所から始まるパス全体が `./a` か `./b` に合うものの中は調べずに、名前が `c` に合うものを探して、名前を表示する	
+find . -name a -delete -name b	change	`.` の中を調べる。名前が `a` に合うものは、消す（元に戻せない）	danger `-delete` より後ろの条件（`-name`）は、消したあとに調べるので効きません。`-delete` は最後に書いてください
+find . -delete -name a	change	`.` の中を調べる。どれも、消す（元に戻せない）	danger `-delete` より後ろの条件（`-name`）は、消したあとに調べるので効きません。`-delete` は最後に書いてください
+find . -name a -delete -o -name b	change	`.` の中を調べる。名前が `a` に合うものは、消す（元に戻せない）。名前が `b` に合うものには、何もしない	danger 見つけたものを消します。元に戻せません。先に `-delete` を外して、対象を確かめてください
+find . -name a.txt b.txt	read	条件の後ろに `b.txt` があるので、エラーになり、何も探さない（探す場所は、条件より前に書く）	
+find . -name *.txt	read	`.` の中から、名前が `*.txt` に合うものを探して、名前を表示する	pitfall パターンを引用符で囲んでいないので、今いるディレクトリに合うファイルがあると、find に渡る前に置き換わります。`-name '*.txt'` と書いてください
+find . -type f foo	read	条件の後ろに `foo` があるので、エラーになり、何も探さない（探す場所は、条件より前に書く）	
+find a b	read	`a`、`b` の中から、すべてのものを探して、名前を表示する	
+http -f GET example.com X-Test:a=b	read	`example.com` の中身を取ってきて、見やすく表示する	
+http -f example.com X-Test:a=b	read	`example.com` の中身を取ってきて、見やすく表示する	
+http -f POST example.com a=b	change	`example.com` に `a=b` を送って、返事を見やすく表示する（メソッドは `POST`。フォームの形で送る）	
+http --form GET example.com q==x	read	`example.com` の中身を取ってきて、見やすく表示する	
+gpg --export -r alice	read	公開鍵を取り出す	
+gpg --gen-key -r alice	change	鍵を作る	
+gpg -s -r alice f	change	`f` に署名する	
+bind -x '"\C-l": clear'	shell	Ctrl+L を押すと、コマンド `clear` を実行するようにする	
+tmux new -d	maybe	新しいセッションを始める（つながずに、裏で動かす）	
+tmux new-session -d -s x	maybe	新しいセッションを `x` の名前で始める（つながずに、裏で動かす）	
+tmux attach	read	動いているセッションにつなぎ直す	
+python3 -m http.server	maybe	今いるディレクトリの中身を見せる、簡単な Web サーバーを動かす（ポート 8000）	
+tmux has-session -t x	read	セッション `x` があるかを調べる（終了コードで返す）	
+curl -o a -o b URL	change	`URL` の中身を取ってくる。結果は `a` に保存する。`b` には、合う URL がないので保存しない	
+curl -o a -o b URL1 URL2	change	`URL1`、`URL2` の中身を取ってくる。結果は 1 つ目を `a` に、2 つ目を `b` に保存する	
+curl --output={a,b}.txt URL	change	`URL` の中身を取ってくる。結果は `a.txt` に保存する。`b.txt` には、合う URL がないので保存しない	
+ssh -p22 -p2222 h	maybe	`h` につないで、操作できるようにする（ポート `22`。あとに書いた `2222` は使われない）	
+head -n 5 -n 3 f	read	`f` の最初の 3 行を表示する	
+sort -k1 -k2 f	read	`f` の行を、1 列目以降の文字の順、それが同じなら 2 列目以降の文字の順に並べ替える	
+grep -e a -e b f	read	`f` から、`a` か `b` を含む行を選んで表示する	
+cd {a,b}	read	移る先を 2 つ以上書いているので、エラーになり、移らない	
+cd a b	read	移る先を 2 つ以上書いているので、エラーになり、移らない	
+cat < *.txt	read	`*.txt` に合うファイルの中身を、そのまま出力する	pitfall `*.txt` に合うファイルが 2 つ以上あると、エラーになり、何も実行しません。1 つもないときも、エラーになります。ファイルの名前をそのまま書いてください
+cat < {a,b}.txt	read	`{a,b}.txt` の中身を、そのまま出力する。ただし、読むファイルの `{a,b}.txt` が 2 つに広がるので、エラーになり、何も実行しない	pitfall `{a,b}.txt` は 2 つに広がりますが、`<` の後ろに書けるファイルは 1 つだけなので、エラーになります。`cat` でつないで渡してください
+ls > a*	change	今いるディレクトリの一覧を表示する。出力は `a*` に合うファイルに書き込む（元の中身は消える）	pitfall `a*` に合うファイルが 2 つ以上あると、エラーになり、何も実行しません。1 つもないと、`a*` という名前のファイルを作ります。ファイルの名前をそのまま書いてください
+echo x 2>> *.log	change	`x` と表示する。エラーは `*.log` に合うファイルに書き足す	pitfall `*.log` に合うファイルが 2 つ以上あると、エラーになり、何も実行しません。1 つもないと、`*.log` という名前のファイルを作ります。ファイルの名前をそのまま書いてください
+echo x &> *.log	change	`x` と出力する。出力とエラーは `*.log` に合うファイルに書き込む	pitfall `*.log` に合うファイルが 2 つ以上あると、エラーになり、何も実行しません。1 つもないと、`*.log` という名前のファイルを作ります。ファイルの名前をそのまま書いてください
+rm f > {a,b}	read	`f` を消す（元に戻せない）。ただし、出力先の `{a,b}` が 2 つに広がるので、エラーになり、何も実行しない	pitfall `{a,b}` は 2 つに広がりますが、`>` の後ろに書けるファイルは 1 つだけなので、エラーになります。いくつものファイルに書くときは、`| tee {a,b}` を使ってください
+rm -rf / > {a,b}	read	`/` を、ディレクトリなら中身ごと、確認せずに消す（元に戻せない）。ただし、出力先の `{a,b}` が 2 つに広がるので、エラーになり、何も実行しない	pitfall `{a,b}` は 2 つに広がりますが、`>` の後ろに書けるファイルは 1 つだけなので、エラーになります。いくつものファイルに書くときは、`| tee {a,b}` を使ってください
+rm f > *.txt	change	`f` を消す（元に戻せない）。出力は `*.txt` に合うファイルに書き込む（元の中身は消える）	caution 消したファイルはごみ箱に入らず、元に戻せません | pitfall `*.txt` に合うファイルが 2 つ以上あると、エラーになり、何も実行しません。1 つもないと、`*.txt` という名前のファイルを作ります。ファイルの名前をそのまま書いてください
+{ rm f; } > {a,b}	read	次のコマンドの入出力をまとめて扱う。ただし、出力先の `{a,b}` が 2 つに広がるので、エラーになり、何も実行しない	pitfall `{a,b}` は 2 つに広がりますが、`>` の後ろに書けるファイルは 1 つだけなので、エラーになります。いくつものファイルに書くときは、`| tee {a,b}` を使ってください	> `f` を消す（元に戻せない）
+for x in a; do rm $x; done > {a,b}	read	for の行に書いた `a` を 1 つずつ変数 `x` に入れて、次を繰り返す。ただし、出力先の `{a,b}` が 2 つに広がるので、エラーになり、何も実行しない	pitfall `{a,b}` は 2 つに広がりますが、`>` の後ろに書けるファイルは 1 つだけなので、エラーになります。いくつものファイルに書くときは、`| tee {a,b}` を使ってください	> `$x` を消す（元に戻せない）
+echo {1..99999999999}	read	`{1..99999999999}` と表示する	
+rm {1..99999999999}	change	`{1..99999999999}` を消す（元に戻せない）	caution 消したファイルはごみ箱に入らず、元に戻せません
+ping -c 1 2 host	read	`2` を通って、`host` に届くかと、返事が来るまでの時間を、`1` 回送って調べる	
+sed 's/a/b/w o.txt' f	change	`f` の各行を編集して出力する（元のファイルは変えない）: `a` に合う部分を `b` に置き換える（1 行の中で最初の 1 つだけ。置き換えた行を、ファイル `o.txt` にも書き込む）	
+sed -n 's/a/b/w o.txt' f	change	`f` の各行を編集する（何も表示しない。元のファイルは変えない）: `a` に合う部分を `b` に置き換える（1 行の中で最初の 1 つだけ。置き換えた行を、ファイル `o.txt` に書き込む）	
+sed -n 's/a/b/pw o.txt' f	change	`f` の各行を編集して、表示すると決めた所だけを出力する（元のファイルは変えない）: `a` に合う部分を `b` に置き換える（1 行の中で最初の 1 つだけ。置き換えた行を表示する。置き換えた行を、ファイル `o.txt` にも書き込む）	
+sed -n '/x/w o.txt' f	change	`f` の各行を編集する（何も表示しない。元のファイルは変えない）: `x` に合う行を、ファイル `o.txt` に書き込む	
+sed '/x/w o.txt' f	change	`f` の各行を編集して出力する（元のファイルは変えない）: `x` に合う行を、ファイル `o.txt` にも書き込む	
+sed -n '# comment p' f	read	`f` を読むだけで、何も表示しない	
+sed '# comment' f	read	`f` の中身を、そのまま出力する（編集の命令を書いていない）	
+sed '' f	read	`f` の中身を、そのまま出力する（編集の命令を書いていない）	
+sed -n '' f	read	`f` を読むだけで、何も表示しない	
+sed -n '#n' f	read	`f` を読むだけで、何も表示しない	
+find . -name a -print -name b -delete	change	`.` の中を調べる。名前が `a` に合うものは、名前を表示する。そのうち、名前が `b` に合うものは、消す（元に戻せない）	danger 見つけたものを消します。元に戻せません。先に `-delete` を外して、対象を確かめてください
+find . \( -name a -print -o -name b -delete \) -o -print	change	`.` の中を調べる。名前が `a` に合うものは、名前を表示する。名前が `b` に合うものは、消す（元に戻せない）。ほかのものは、名前を表示する	danger 見つけたものを消します。元に戻せません。先に `-delete` を外して、対象を確かめてください
+find . -name {a,b}.txt	read	条件の後ろに `b.txt` があるので、エラーになり、何も探さない（探す場所は、条件より前に書く）	
+find . -type f $X	read	`.` の中から、すべてのファイルを探して、名前を表示する	
+find . -name a -exec rm {} \; -o -name b -print	change	`.` の中を調べる。名前が `a` に合うものは、1 つずつ渡して、次のコマンドを実行する。名前が `b` に合うものは、名前を表示する	danger まとめて消します。元に戻せません。先に rm を ls に変えて、対象を確かめてください	> 見つけたものを消す（元に戻せない）
+curl -o a URL1 URL2	change	`URL1`、`URL2` の中身を取ってくる。結果は 1 つ目だけを `a` に保存し、残りは表示する	
+curl -O -o a URL1 URL2	change	`URL1`、`URL2` の中身を取ってくる。結果は `a` と、URL と同じ名前のファイルに保存する	
+echo x >> {a,b}	read	`x` と出力する。ただし、出力先の `{a,b}` が 2 つに広がるので、エラーになり、何も実行しない	pitfall `{a,b}` は 2 つに広がりますが、`>>` の後ろに書けるファイルは 1 つだけなので、エラーになります。いくつものファイルに書くときは、`| tee -a {a,b}` を使ってください
+echo x &> {a,b}	read	`x` と出力する。ただし、出力先の `{a,b}` が 2 つに広がるので、エラーになり、何も実行しない	pitfall `{a,b}` は 2 つに広がりますが、`&>` の後ろに書けるファイルは 1 つだけなので、エラーになります。いくつものファイルに書くときは、`2>&1 | tee {a,b}` を使ってください
+cat f > b	change	`f` の中身を出力する。出力は `b` に書き込む（元の中身は消える）	
+cat < f >> b 2>&1	change	`f` の中身を、そのまま `b` に書き足す。エラーも同じファイルに書き込む	
+dd if={a,b}.img	read	`b.img` から読んで、そのまま出力する（先に書いた `a.img` は読まない）	
+openssl genrsa 2048	read	`2048` ビットの RSA の秘密鍵を作って出力する	
+tmux start-server	change	セッションを作らずに、tmux のサーバーだけを動かす	
+virsh await vm1 --condition domain-inactive --timeout 30	read	仮想マシン `vm1` が止まるまで待つ（`30` 秒まで）	
+ip sr show	read	`ip sr` のすぐ後ろに `show` は書けないので、エラーになる（`hmac show` のように、何を見るかを先に書く）	
+ip ioam show	read	`ip ioam` のすぐ後ろに `show` は書けないので、エラーになる（`namespace show` のように、何を見るかを先に書く）	
+ip tunnel prl show	read	`ip tunnel prl` の後ろに `show` は書けないので、エラーになる	
+sed 'v 4.0' f	read	`f` の中身を、そのまま出力する（編集の命令は、版を確かめるものだけ）	
+sed -n 'v 4.0;p' f	read	`f` の、すべての行を表示する	
+ping host	read	`host` に届くかと、返事が来るまでの時間を調べる（Ctrl+C で終わる）	
+echo "{1..99999999999}"	read	`{1..99999999999}` と表示する	
+cd a $x	shell	`a` に移る	
+dd $OPTS	maybe	標準入力から読んで、そのまま出力する	
+rm f > {a,b}; ls	read	`f` を消す（元に戻せない）。ただし、出力先の `{a,b}` が 2 つに広がるので、エラーになり、何も実行しない | 今いるディレクトリの一覧を表示する	pitfall `{a,b}` は 2 つに広がりますが、`>` の後ろに書けるファイルは 1 つだけなので、エラーになります。いくつものファイルに書くときは、`| tee {a,b}` を使ってください
+sh -c 'rm f' > {a,b}	read	新しいシェルで、`f` を消す（元に戻せない）。ただし、出力先の `{a,b}` が 2 つに広がるので、エラーになり、何も実行しない	pitfall `{a,b}` は 2 つに広がりますが、`>` の後ろに書けるファイルは 1 つだけなので、エラーになります。いくつものファイルに書くときは、`| tee {a,b}` を使ってください
+( rm a; rm b ) > {a,b}	read	( ) の中を、別のシェルで実行する（中で移った場所や変えた変数は、外に残らない）。ただし、出力先の `{a,b}` が 2 つに広がるので、エラーになり、何も実行しない	pitfall `{a,b}` は 2 つに広がりますが、`>` の後ろに書けるファイルは 1 つだけなので、エラーになります。いくつものファイルに書くときは、`| tee {a,b}` を使ってください	> `a` を消す（元に戻せない） | > `b` を消す（元に戻せない）
+dd if={a,b}.img of=x	change	`b.img` から読んで、`x` にそのまま書き込む（先に書いた `a.img` は読まない）	
+ping -c {1,2} host	read	`2` を通って、`host` に届くかと、返事が来るまでの時間を、`1` 回送って調べる	
+ssh -p{22,2222} host	maybe	`host` につないで、操作できるようにする（ポート `22`。あとに書いた `2222` は使われない）	
+echo x > *.txt	change	`x` と出力する。出力は `*.txt` に合うファイルに書き込む（元の中身は消える）	pitfall `*.txt` に合うファイルが 2 つ以上あると、エラーになり、何も実行しません。1 つもないと、`*.txt` という名前のファイルを作ります。ファイルの名前をそのまま書いてください
+echo x 2> {a,b}	read	`x` と表示する。ただし、出力先の `{a,b}` が 2 つに広がるので、エラーになり、何も実行しない	pitfall `{a,b}` は 2 つに広がりますが、`2>` の後ろに書けるファイルは 1 つだけなので、エラーになります。書き込むファイルを 1 つにしてください
+sed -n '/a/p # c' f	read	`f` の各行を編集して出力する（元のファイルは変えない）	
+sed -n 'L' f	read	`f` の各行を編集して出力する（元のファイルは変えない）	
+sed -n '1p;L' f	read	`f` の各行を編集して出力する（元のファイルは変えない）	
+http GET example.com X-A:b=c	read	`example.com` の中身を取ってきて、見やすく表示する	
+http example.com X-A:b=c	read	`example.com` の中身を取ってきて、見やすく表示する	
+http example.com X-A:b	read	`example.com` の中身を取ってきて、見やすく表示する	
+zypper search -y foo	maybe	`foo` に合うパッケージを探す	
+ip ioam	read	`ip ioam` の使い方を表示する	
+ip tunnel prl	change	トンネル（ISATAP）の、信頼するルーターの一覧を変える	
+openssl genrsa	read	RSA の秘密鍵を作って出力する	
+openssl genrsa -out k.pem 2048	change	`2048` ビットの RSA の秘密鍵を作る（`k.pem` に書き込む）	
+virsh await vm1	read	仮想マシン `vm1` が、--condition に書いた状態になるまで待つ	
+pacman -Syu --noconfirm	change	パッケージの一覧を新しくする。入っているパッケージをすべて新しくする（確認せずに進める）	
+gpg -s f	change	`f` に署名する	
+gpg --export k	read	`k` の公開鍵を取り出す	
+gpg --batch --yes -s f	change	`f` に署名する	
+exportfs -ra	change	設定のファイルを読み直して、共有し直す	
+rm {1..100000}	change	`1`、`2`、`3` … `100000` の 100000 個を消す（元に戻せない）	caution 消したファイルはごみ箱に入らず、元に戻せません
+touch f{1..5000}.txt	change	`f1.txt`、`f2.txt`、`f3.txt` … `f5000.txt` の 5000 個の日時を今にする（ファイルがなければ、空のファイルを作る）	
+dd if=a of=b conv=notrunc	change	`a` から読んで、`b` にそのまま書き込む（書く前に空にしない）	
+dd if=a of=/dev/sda bs=4M	change	`a` から読んで、`/dev/sda` にそのまま書き込む	danger ディスク `/dev/sda` に直接書き込みます。中のデータはすべて失われます。lsblk で、相手が正しいか確かめてください
+dd	read	標準入力から読んで、そのまま出力する	
+dd if=a	read	`a` から読んで、そのまま出力する	
+dd of=b	change	標準入力から読んで、`b` にそのまま書き込む	
+systemd-run --scope --user make	maybe	次のコマンドを、今の端末で実行する。使うメモリや CPU の量は、systemd がまとめて管理する（自分のユーザーの systemd で動かす）		> Makefile に書いた手順で、プログラムなどを作る
+systemd-run --scope -p MemoryMax=1G make	maybe	次のコマンドを、今の端末で実行する。使うメモリや CPU の量は、systemd がまとめて管理する（使えるメモリを 1G までにする。超えると、強制的に終わらせる）		> Makefile に書いた手順で、プログラムなどを作る
+find . \( -name a -exec rm {} \; \) -o \( -name b -exec cat {} \; \)	change	`.` の中を調べる。名前が `a` に合うものは、1 つずつ渡して、次の 1 つ目のコマンドを実行する。名前が `b` に合うものは、1 つずつ渡して、次の 2 つ目のコマンドを実行する	danger まとめて消します。元に戻せません。先に rm を ls に変えて、対象を確かめてください	> 見つけたものを消す（元に戻せない） | > 見つけたものの中身を出力する
+find . -name a -delete -o -name b -print	change	`.` の中を調べる。名前が `a` に合うものは、消す（元に戻せない）。名前が `b` に合うものは、名前を表示する	danger 見つけたものを消します。元に戻せません。先に `-delete` を外して、対象を確かめてください
+find . \( -name node_modules -prune \) -o -name '*.js' -print	read	`.` の中から、名前が `node_modules` に合うものの中は調べずに、名前が `*.js` に合うものを探して、名前を表示する	
+find . -path ./x -prune -o -type f -exec rm {} +	change	`.` の中から、`./x` の中は調べずに、すべてのファイルを探して、見つけたもの（`{}` の所に入る）をまとめて渡して、次のコマンドを実行する	danger まとめて消します。元に戻せません。先に rm を ls に変えて、対象を確かめてください	> 見つけたものを消す（元に戻せない）
+find . -type d -name .git -prune -o -type f -print	read	`.` の中から、名前が `.git` に合うディレクトリの中は調べずに、すべてのファイルを探して、名前を表示する	
+find . \( -name a -o -name b \) -prune -o -print	read	`.` の中から、名前が `a` か `b` に合うものの中は調べずに、すべてのものを探して、名前を表示する	
+mysqladmin -u root shutdown	change	MySQL を止める	
+mysqladmin create db	change	MySQL で、データベース `db` を作る	
+find . -print -name a -delete	change	`.` の中を調べる。どれも、名前を表示する。そのうち、名前が `a` に合うものは、消す（元に戻せない）	danger 見つけたものを消します。元に戻せません。先に `-delete` を外して、対象を確かめてください
+find . -name a -exec rm {} \; -o -name b -exec cat {} +	change	`.` の中を調べる。名前が `a` に合うものは、1 つずつ渡して、次の 1 つ目のコマンドを実行する。名前が `b` に合うものは、まとめて渡して、次の 2 つ目のコマンドを実行する	danger まとめて消します。元に戻せません。先に rm を ls に変えて、対象を確かめてください	> 見つけたものを消す（元に戻せない） | > 見つけたものの中身を出力する
+find . \( -name a -exec rm {} \; -print -o -name b -delete \)	change	`.` の中を調べる。名前が `a` に合うものは、1 つずつ渡して、次のコマンドを実行して、名前を表示する。名前が `b` に合うものは、消す（元に戻せない）	danger 見つけたものを消します。元に戻せません。先に `-delete` を外して、対象を確かめてください | danger まとめて消します。元に戻せません。先に rm を ls に変えて、対象を確かめてください	> 見つけたものを消す（元に戻せない）
+find . -path ./x -prune -o -path ./y -prune -o -name z -print	read	`.` の中から、`./x` と `./y` の中は調べずに、名前が `z` に合うものを探して、名前を表示する	
+find . -name node_modules -prune -o -type d -name .git -prune -o -print	read	`.` の中から、名前が `node_modules` に合うものと、名前が `.git` に合うディレクトリの中は調べずに、すべてのものを探して、名前を表示する	
+find . -name a -exec grep -q x {} \; -print	read	`.` の中から、名前が `a` に合うものを探して、見つけたもの（`{}` の所に入る）ごとに 1 回、次のコマンドを実行して、名前を表示する		> 見つけたものから、`x` を含む行があるかだけを調べる（何も表示しない）
+find . \( -name a -delete \)	change	`.` の中から、名前が `a` に合うものを探して、消す（元に戻せない）	danger 見つけたものを消します。元に戻せません。先に `-delete` を外して、対象を確かめてください
+curl -o /dev/null URL1 URL2	read	`URL1`、`URL2` の中身を取ってくる。結果は捨てる	
+virsh await vm1 --condition guest-agent-available	read	仮想マシン `vm1` が、中で動く連絡役（ゲストエージェント）を使えるようになるまで待つ	
+sed -n '/x/w o' f	change	`f` の各行を編集する（何も表示しない。元のファイルは変えない）: `x` に合う行を、ファイル `o` に書き込む	
+sort < *.txt	read	`*.txt` に合うファイルの行を並べ替える	pitfall `*.txt` に合うファイルが 2 つ以上あると、エラーになり、何も実行しません。1 つもないときも、エラーになります。ファイルの名前をそのまま書いてください
+while read l; do echo $l; done < *.txt	shell	`*.txt` に合うファイルを 1 行ずつ変数 `l` に入れて、次を繰り返す	pitfall `*.txt` に合うファイルが 2 つ以上あると、エラーになり、何も実行しません。1 つもないときも、エラーになります。ファイルの名前をそのまま書いてください	> 変数 `l` の値を表示する
+{ a; } > *.txt	change	次のコマンドの入出力をまとめて扱う。出力は `*.txt` に合うファイルに書き込む（元の中身は消える）	pitfall `*.txt` に合うファイルが 2 つ以上あると、エラーになり、何も実行しません。1 つもないと、`*.txt` という名前のファイルを作ります。ファイルの名前をそのまま書いてください	> `a` を実行する（このコマンドの説明はまだありません）
+wc -l < {a,b}	read	`{a,b}` の中身の行の数を数える。ただし、読むファイルの `{a,b}` が 2 つに広がるので、エラーになり、何も実行しない	pitfall `{a,b}` は 2 つに広がりますが、`<` の後ろに書けるファイルは 1 つだけなので、エラーになります。`cat` でつないで渡してください
+{ ls; } > *.txt	change	次のコマンドの入出力をまとめて扱う。出力は `*.txt` に合うファイルに書き込む（元の中身は消える）	pitfall `*.txt` に合うファイルが 2 つ以上あると、エラーになり、何も実行しません。1 つもないと、`*.txt` という名前のファイルを作ります。ファイルの名前をそのまま書いてください	> 今いるディレクトリの一覧を表示する
+sed 'v' f	read	`f` の中身を、そのまま出力する（編集の命令は、版を確かめるものだけ）	
+find . -path ./x -prune -o -path ./y -prune -o -print	read	`.` の中から、`./x` と `./y` の中は調べずに、すべてのものを探して、名前を表示する	
+find . -name a -prune -o -path ./y -prune -o -print	read	`.` の中から、名前が `a` に合うものと、`./y` の中は調べずに、すべてのものを探して、名前を表示する	
+ping -c 1 host	read	`host` に届くかと、返事が来るまでの時間を、`1` 回送って調べる	
+curl --output={a,b}.txt https://x/	change	`https://x/` の中身を取ってくる。結果は `a.txt` に保存する。`b.txt` には、合う URL がないので保存しない	
+echo x >> *.txt	change	`x` と出力する。出力は `*.txt` に合うファイルに書き足す	pitfall `*.txt` に合うファイルが 2 つ以上あると、エラーになり、何も実行しません。1 つもないと、`*.txt` という名前のファイルを作ります。ファイルの名前をそのまま書いてください
+dd if=a count=1 if=b	read	`b` から読んで、そのまま出力する（`1` 回分。先に書いた `a` は読まない）	
+curl -o a -O https://x/a https://x/b	change	`https://x/a`、`https://x/b` の中身を取ってくる。結果は `a` と、URL と同じ名前のファイルに保存する	
+mysqladmin create drop	change	MySQL で、データベース `drop` を作る	
+sed -n '1p' f > {a,b}	read	`f` の、1 行目を表示する。ただし、出力先の `{a,b}` が 2 つに広がるので、エラーになり、何も実行しない	pitfall `{a,b}` は 2 つに広がりますが、`>` の後ろに書けるファイルは 1 つだけなので、エラーになります。いくつものファイルに書くときは、`| tee {a,b}` を使ってください
+gpg --recipient a --export	read	公開鍵を取り出す	

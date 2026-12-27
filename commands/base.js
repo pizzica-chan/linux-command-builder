@@ -26,6 +26,10 @@
  * subs   サブコマンド。中身はコマンドと同じ形
  * each   引数の 1 つ 1 つを受け取り、役割の代わりに出す説明を返す（make の CC=gcc。要らないときは null）。
  *        (値, 値を見せる形にする関数, 何番目か, 引数の一覧) を受け取る
+ * fail   書き方が合わず、実行してもエラーになるだけのときに、それを伝える文を返す。(info, 値を見せる形にする関数) を受け取る。
+ *        ほかのときは空を返す。文を返したコマンドは「参照のみ」になり、ほかの注意は出ない
+ * first  2 回書くと、はじめに書いたほうが使われるオプションの一覧（ssh の -p）。書かないものは、あとに書いたほうが使われる
+ * vain   付けても変わらない場面のあるオプションの一覧。要約に入らないとき、詳しい行に「付けても変わらない」と書く
  * does   参照のみか、変更が起きるかの判定（effect.js が使う）。read、change、change:起きること、maybe:分からない理由、
  *        shell（今のシェルだけが変わる）、inner（中のコマンドで決まる）、same:docker start（ほかのコマンドと同じ）。
  *        オプションや引数で変わるときは、x を受け取って、上のどれかを返す関数を書く
@@ -318,6 +322,14 @@
     return known.length && known.every((w) => w.length > args.length) ? [...new Set(known.map((w) => w[args.length]))] : [];
   }
 
+  // 書き方が合わず、実行してもエラーになるだけのときは、それを伝える文（辞書の fail）。ほかは空
+  /** @param {CommandInfo} info @returns {string} */
+  function failOf(info) {
+    let spec = /** @type {any} */ (info.sub || info.spec);
+    while (spec && !spec.fail) spec = spec.parent;
+    return spec && !info.unknownSub ? spec.fail(info, root.CommandValues.C) || '' : '';
+  }
+
   // 引数の並びに合う操作。all を付けると、引数の足りない行も選ぶ（判定で使う）
   /** @param {any} spec @param {string[]} args - で始まるものを除いた引数 @param {boolean} [all] */
   function actOf(spec, args, all) {
@@ -354,5 +366,5 @@
   /** @param {CommandSpec} spec */
   const sumOf = (spec) => (spec.zsh && !/zsh/.test(spec.sum) ? `${spec.sum}（zsh だけ）` : spec.sum);
 
-  root.CommandDict = { COMMANDS, CATEGORIES, descOf, sumOf, add, addSubs, addActs, addModes, addWords, addOps, addTail, addShort, subOf, actOf, opName, opValue, fullArgs, lackOp, strangeOp, addZsh, parseArgs, ZSH, get: (name) => COMMANDS.get(name) || null };
+  root.CommandDict = { COMMANDS, CATEGORIES, descOf, sumOf, add, addSubs, addActs, addModes, addWords, addOps, addTail, addShort, subOf, actOf, opName, opValue, fullArgs, lackOp, failOf, strangeOp, addZsh, parseArgs, ZSH, get: (name) => COMMANDS.get(name) || null };
 })(typeof window !== 'undefined' ? window : globalThis);

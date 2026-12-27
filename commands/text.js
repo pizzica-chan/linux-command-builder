@@ -317,8 +317,10 @@
       const code = x.has('-e') ? x.opts('-e').map((/** @type {any} */ o) => (typeof o.value === 'string' ? o.value : o.value.value)).join('\n') : (x.word('編集の内容') || { value: '' }).value || '';
       if (x.has('-n') && !x.has('-i', '-f') && /^\s*1!\s*G\s*;\s*h\s*;\s*\$\s*p\s*$/.test(code)) return `${from} の行の順番を上下逆にして表示する`;
       const prints = root.CommandValues.sedPrints(code);
+      // コメントと v（版を確かめるだけ）のほかに、何も書いていないもの
+      if (!x.has('-i', '-f') && !(x.word('編集の内容') || {}).dynamic && !x.opts('-e').some((/** @type {any} */ o) => o.value.dynamic) && !code.replace(/#[^\n]*/g, '').replace(/(^|[;\n])\s*v(?:\s+[\d.]+)?\s*(?=[;\n]|$)/g, '$1').replace(/[;\s]/g, '')) return x.has('-n') || /^#n(?:\n|$)/.test(code) ? `${from} を読むだけで、何も表示しない` : `${from} ${files.length ? 'の中身' : ''}を、そのまま出力する（編集の命令${/^\s*v/.test(code) ? 'は、版を確かめるものだけ' : 'を書いていない'}）`;
       if (x.has('-n') && !x.has('-i', '-f') && prog && !prints && !/[wW]\s+\S/.test(code)) return `${from} を読むが、何も表示しない（-n を付けると、p で選んだ行だけが出るのに、p がない）`;
-      if (!x.has('-i')) return `${from} の各行を編集${x.has('-n') && prog && !prints ? `する（何も表示しない${files.length ? '。元のファイルは変えない' : ''}）` : `して${x.has('-n') && prog ? '、表示すると決めた所だけを' : ''}出力する${files.length ? '（元のファイルは変えない）' : ''}`}${prog ? `: ${x.has('-n') ? prog.replace(/まで表示したら終わる/g, 'まで読んだら終わる') : prog}` : ''}`;
+      if (!x.has('-i')) return `${from} の各行を編集${x.has('-n') && prog && !prints ? `する（何も表示しない${files.length ? '。元のファイルは変えない' : ''}）` : `して${x.has('-n') && prog ? '、表示すると決めた所だけを' : ''}出力する${files.length ? '（元のファイルは変えない）' : ''}`}${prog ? `: ${x.has('-n') ? prog.replace(/まで表示したら終わる/g, 'まで読んだら終わる').replace(prints ? /$^/ : /にも書き込む/g, 'に書き込む') : prog}` : ''}`;
       return `${from} の各行を編集する${prog ? `: ${prog}` : ''}${x.has('-i') ? `。結果でファイルを直接書き換える${x.val('-i') ? `（元のファイルは名前の終わりに ${x.val('-i')} を付けて残す）` : ''}` : ''}`;
     },
   });

@@ -216,7 +216,15 @@
       const show = /^%\{http_code\}(?:\\n)?$/.test(x.raw('-w')) ? '。HTTP の状態コード（200 など）を表示する' : x.val('-w') ? `。終わったあとに ${x.val('-w')} の形式で情報を表示する` : '';
       const head = !x.has('-D') ? '' : x.raw('-D') === '-' ? '。受け取ったヘッダーは、標準出力に出す' : x.raw('-D') === '/dev/null' ? '' : `。受け取ったヘッダーは ${x.val('-D')} に書き込む`;
       const none = x.raw('-o') === '/dev/null';
-      const to = none ? '捨てる' : x.val('-o') ? `${x.val('-o')} に保存する` : x.has('-O') ? 'URL と同じ名前のファイルに保存する' : '';
+      // -o は、URL の 1 つ 1 つに、書いた順に付く
+      const outs = x.vals('-o');
+      const urls = Math.max(x.args.length, 1);
+      const used = outs.slice(0, urls);
+      const spare = outs.slice(urls);
+      const many = outs.length > 1 && `${urls > 1 ? `${used.map((/** @type {string} */ v, /** @type {number} */ k) => `${k + 1} つ目を ${v} に`).join('、')}保存する` : `${used[0]} に保存する`}${spare.length ? `。${x.join(spare)} には、合う URL がないので保存しない` : ''}`;
+      const first = outs.length === 1 && urls > 1 && !none && !x.has('-O', '--remote-name-all') ? `1 つ目だけを ${outs[0]} に保存し、残りは表示する` : '';
+      const both = outs.length === 1 && urls > 1 && !none && x.has('-O') ? `${outs[0]} と、URL と同じ名前のファイルに保存する` : '';
+      const to = many || first || both ? many || first || both : none ? '捨てる' : x.val('-o') ? `${x.val('-o')} に保存する` : x.has('-O') ? 'URL と同じ名前のファイルに保存する' : '';
       // 送るもの。1 つだけで長くなければ、中身も書く
       const body = ['-d', '--data-raw', '--data-binary', '--data-urlencode', '--json', '-F', '-T'].flatMap((k) => x.opts(k).map((/** @type {any} */ o) => ({ k, v: String(o.value.value) })));
       const b0 = body.length === 1 && body[0].v.length <= 60 ? body[0] : null;
@@ -393,6 +401,8 @@
     nest: 1,
     nestString: true,
     nestNote: 'つないだ先のマシンで実行する',
+    // 2 回書くと、はじめに書いたほうが使われるもの
+    first: '-p -l',
     args: '接続先:host 実行するコマンド:cmd',
     opts: `${SSH_COMMON}
       * -p =ポート:num | ポート {v} につなぐ
@@ -676,13 +686,26 @@
       -D | 日時も表示する
       -f | とても速く送り続ける
     `,
-    say: (x) => `${x.arg(0) || '相手のマシン'} に届くかと、返事が来るまでの時間を${x.has('-c') ? `、${x.val('-c')} 回送って` : ''}調べる${x.has('-c', '-w') ? '' : '（Ctrl+C で終わる）'}`,
+    // 2 つ以上書くと、最後のものが相手で、その前は途中で通る所
+    each: (/** @type {string} */ v, /** @type {any} */ C, /** @type {number} */ k, /** @type {string[]} */ own) => (k < own.length - 1 ? '途中で通る所' : ''),
+    say: (x) => `${x.args.length > 1 ? `${x.join(x.args.slice(0, -1))} を通って、${x.args[x.args.length - 1]}` : x.arg(0) || '相手のマシン'} に届くかと、返事が来るまでの時間を${x.has('-c') ? `、${x.val('-c')} 回送って` : ''}調べる${x.has('-c', '-w') ? '' : '（Ctrl+C で終わる）'}`,
   });
   add('traceroute', { say: (x) => (x.args.length ? `${x.arg(0)} までに通る機器を${x.has('-T') ? `、TCP の${x.has('-p') ? `ポート ${x.val('-p')} に送って` : 'データを送って'}` : x.has('-I') ? '、ICMP のデータを送って' : ''}順に表示する${x.has('-n') ? '（名前に変えず、アドレスのまま）' : ''}` : null), cat: 'net', sum: '相手のマシンまでに通る機器を順に表示する', args: '相手:host パケットの大きさ（バイト）?', man: 'traceroute.db traceroute', opts: '* -n | アドレスを名前に変えない（速くなる）\n* -m =数:num | {v} 台先まで調べる\n-I --icmp | ICMP を使う\n-T --tcp | TCP を使う\n-p =ポート:num | ポート {v} を使う\n-w =秒数 | 返事を {v} 秒まで待つ\n-q =回数:num | 1 台ごとに {v} 回送る' });
   add('tracepath', { cat: 'net', sum: '相手のマシンまでに通る機器を順に表示する（管理者でなくても使える）', args: '相手:host', opts: '* -n | アドレスを名前に変えない\n-m =数:num | {v} 台先まで調べる\n-b | 名前とアドレスの両方を表示する' });
 
   // ip の操作。短く書いたものは、辞書の opName で元の名前にしてから探す
   const VERBS = { show: '表示する', list: '表示する', add: '加える', delete: '消す', flush: 'すべて消す', change: '変える', replace: '置き換える。なければ加える', save: '、あとで restore で戻せる形で出力する', restore: '、save で出力した内容に戻す' };
+  // 本物の ip が受け付けない並び。ip sr show のように、見るものを書かずに show だけを書いたものなど
+  /** @param {any} info @param {(v: string) => string} C */
+  const ipFail = (info, C) => {
+    const sub = info.sub ? info.sub.name : '';
+    const own = info.operands.map((/** @type {any} */ o) => o.word);
+    if (own.some((/** @type {any} */ w) => w.dynamic)) return '';
+    const v = own.map((/** @type {any} */ w) => w.value);
+    if (/^(?:sr|ioam)$/.test(sub) && /^(?:show|list|add|del|delete|set)$/.test(v[0] || '')) return `${C(`ip ${sub}`)} のすぐ後ろに ${C(v[0])} は書けないので、エラーになる（${C(sub === 'sr' ? 'hmac show' : 'namespace show')} のように、何を${/^(?:show|list)$/.test(v[0]) ? '見る' : '変える'}かを先に書く）`;
+    if (sub === 'tunnel' && /^(?:prl|6rd)$/.test(v[0] || '') && /^(?:show|list)$/.test(v[1] || '')) return `${C(`ip tunnel ${v[0]}`)} の後ろに ${C(v[1])} は書けないので、エラーになる`;
+    return '';
+  };
   add('ip', {
     cat: 'net',
     sum: 'ネットワークの設定を表示する。または、変える',
@@ -738,6 +761,7 @@
       ila: { sum: 'アドレスの付け替え（ILA）', restWords: true, args: '操作? その他*', verbs: { ...VERBS } },
       ioam: { sum: '通り道の記録（IOAM）の設定', restWords: true, args: '操作? その他*', verbs: {}, base: '表示する。または、変える' },
     },
+    fail: ipFail,
     say: (x) => {
       if (!x.sub) return x.has('-b') ? `${x.val('-b')} に書いた ip の操作を上から順にする` : null;
       if (x.nested) return `${x.sub.name === 'vrf' ? '仮のルーター（VRF）' : 'ネットワークの名前空間'} ${x.arg(1)} の中で、次のコマンドを実行する`;
@@ -821,7 +845,8 @@
         'tunnel 6rd': 'トンネル（6rd）の、IPv6 のアドレスの割り当て方を変える',
         'nexthop bucket': '経路の次の送り先（nexthop）のグループの、送り分けの枠を表示する',
       }[`${x.sub.name} ${op}`];
-      // SRv6 と IOAM は、2 語目が操作
+      // SRv6 と IOAM は、2 語目が操作。何も書かないと、使い方が出る
+      if (/^(?:sr|ioam)$/.test(x.sub.name) && !x.args.length) return `${x.code(`ip ${x.sub.name}`)} の使い方を表示する`;
       if (/^(?:sr|ioam)$/.test(x.sub.name) && x.args.length === 1 || x.sub.name === 'link' && op === 'property' && !raw.length) return null;
       if (/^(?:sr|ioam)$/.test(x.sub.name) && x.args.length) {
         const kind = { hmac: '確かめるための鍵', tunsrc: '包んで送るときの送り元のアドレス', namespace: '名前空間', schema: '記録の決まり（スキーマ）' }[op];

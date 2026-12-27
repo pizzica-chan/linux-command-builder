@@ -66,26 +66,38 @@
       input.dispatchEvent(new CustomEvent('input', { detail: 'complete' }));
       writing = false;
     }
-    // 語の途中で補完するとき、カーソルの後ろの文字が、入れる文字の終わりと同じなら、重ねずに置き換える
-    /** @param {any} r @param {number} at @param {string} text */
-    function until(r, at, text) {
-      const rest = (/^[^\s;|&()<>'"`]+/.exec(input.value.slice(at)) || [''])[0];
-      return rest && text.endsWith(rest) && text.length - rest.length >= at - r.start ? at + rest.length : at;
+    // 語の途中で補完するとき、カーソルの後ろに続く文字のうち、入れる文字と重なるものの数。重なりは、語の終わりか、/ や = などの区切りまでで見る
+    /** @param {any} r @param {number} at @param {string} text @param {boolean} [any] 語の途中までの重なりも数えるか */
+    function overlap(r, at, text, any) {
+      const rest = (/^[^\s;|&()<>{}'"`]+/.exec(input.value.slice(at)) || [''])[0];
+      for (let k = rest.length; k > 0; k--) if ((any || k === rest.length || rest[k - 1] === '/' || /[/=,:%+]/.test(rest[k])) && text.length - k >= at - r.start && text.endsWith(rest.slice(0, k))) return k;
+      return 0;
     }
-    // 候補の 1 つを入れる
-    /** @param {any} r @param {number} at @param {any} x */
-    function put(r, at, x) {
-      // すぐ後ろに空白があるときは、足さずに、その先へ進む
-      const end = until(r, at, x.text);
-      const skip = x.tail === ' ' && input.value[end] === ' ' ? 1 : 0;
-      write(r.start, end, x.text + (skip ? '' : x.tail));
+    // 候補の 1 つを入れる。chosen は、一覧から選んだか（1 つに決まって入れるときは、後ろの文字を消さない）
+    /** @param {any} r @param {number} at @param {any} x @param {boolean} [chosen] */
+    function put(r, at, x, chosen) {
+      let text = x.text;
+      let end = at + overlap(r, at, text);
+      const letters = (/^[A-Za-z0-9]+(?=$|[\s;|&()<>])/.exec(input.value.slice(at)) || [''])[0];
+      if (end === at && letters && /^-[A-Za-z0-9]$/.test(text)) {
+        // -l と a の間のように、1 文字のオプションを続けて書いた途中。後ろの文字も、同じ語のまま残す
+        if (at - r.start < 2 && letters.includes(text[1])) text = '-';
+        write(r.start, at + letters.length, text + letters);
+        return;
+      }
+      // 選んだものと違う文字が後ろに残ると、別の引数になってしまうので、その語の終わりまで置き換える
+      if (end === at && chosen && (x.tail || text.endsWith('/'))) end += (/^[\w.@-]*\/?/.exec(input.value.slice(at)) || [''])[0].length;
+      const next = input.value[end] || '';
+      // すぐ後ろに同じ文字（空白や =）があるときは、足さずに、その先へ進む
+      const skip = x.tail !== '' && next === x.tail ? 1 : 0;
+      write(r.start, end, text + (skip || next && !/[\s;|&()<>]/.test(next) ? '' : x.tail));
       if (skip) input.setSelectionRange(input.selectionStart + 1, input.selectionStart + 1);
     }
     /** @param {number} k */
     function choose(k) {
       const { r, at } = open;
       close();
-      put(r, at, r.items[k]);
+      put(r, at, r.items[k], true);
       input.focus({ preventScroll: true });
     }
 
@@ -95,7 +107,7 @@
       const r = look();
       if (r.items.length === 1) { put(r, at, r.items[0]); return; }
       if (r.common.length > r.prefix.length) {
-        write(r.start, until(r, at, r.common), r.common);
+        write(r.start, at + overlap(r, at, r.common, true), r.common);
         show(look(), input.selectionStart);
       } else show(r, at);
     }

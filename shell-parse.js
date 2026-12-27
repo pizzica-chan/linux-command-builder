@@ -628,7 +628,7 @@
       const word = { type: 'word', parts, value, dynamic, quoted, text: src.slice(start, end) };
       // 引用符の外にあって、シェルがファイル名などに広げる書き方
       word.glob = /[*?]|\[[^\]]+\]/.test(plain);
-      word.brace = plain.includes('{') && braces(plain).wide;
+      word.brace = plain.includes('{') && braces(plain, zsh).wide;
       if (zsh) zshWord(word, plain);
       word.tilde = /^~(?:$|\/|[A-Za-z_][\w-]*(?:$|\/)|[+-](?:$|\/))/.test(plain);
       return span(word, start, end);
@@ -669,7 +669,7 @@
       }
       redir.target = readWord();
       // > {a,b} のように 2 つ以上に広がると、bash ではエラーになる。zsh では、どちらにも書き込む
-      if (!zsh && redir.target && redir.target.brace && !/^<<[<-]?$/.test(redir.op)) { const all = braces(redir.target.text); if (all.n - all.empty !== 1) redir.broken = all.n - all.empty; }
+      if (!zsh && redir.target && redir.target.brace && !/^<<[<-]?$/.test(redir.op)) { const all = braces(redir.target.text, false); if (all.n - all.empty !== 1) redir.broken = all.n - all.empty; }
       span(redir, start, i);
       if (redir.op === '<<' || redir.op === '<<-') pendingHeredocs.push(redir);
       return redir;
@@ -1281,8 +1281,8 @@
 
   // {a,b} や {1..3} が広がったもの。n は個数、at(k) は k 番目、last は最後の 1 つ。{aa..az} や {a} のように広がらないものは、文字のまま（wide が false）。
   // 引用符と \ と ${ } と $( ) の中の { や , は、区切りとして見ない。個数が多いことがあるので、並べた一覧は作らない
-  /** @param {string} text @returns {{ n: number, empty: number, wide: boolean, at: (k: number) => string, last: string }} */
-  function braces(text) {
+  /** @param {string} text @param {boolean} [zsh] @returns {{ n: number, empty: number, wide: boolean, at: (k: number) => string, last: string }} */
+  function braces(text, zsh = dialect === true) {
     /** @type {{ n: number, at: (k: number) => string, last: string, empty?: number }[]} */
     const list = [];
     let plain = '';
@@ -1302,13 +1302,13 @@
         else if (text[j] === '}' && !--depth) end = j;
         else if (text[j] === ',' && depth === 1) cut.push(j);
       }
-      const run = end > 0 && cut.length === 1 ? sequence(text.slice(i + 1, end)) : null;
+      const run = end > 0 && cut.length === 1 ? sequence(text.slice(i + 1, end), zsh) : null;
       if (end < 0 || cut.length === 1 && !run) { plain += '{'; continue; }
       flush();
       wide = true;
       if (run) list.push(run);
       else {
-        const each = cut.map((c, k) => braces(text.slice(c + 1, k + 1 < cut.length ? cut[k + 1] : end)));
+        const each = cut.map((c, k) => braces(text.slice(c + 1, k + 1 < cut.length ? cut[k + 1] : end), zsh));
         list.push({ n: each.reduce((a, x) => a + x.n, 0), empty: each.reduce((a, x) => a + x.empty, 0), last: each[each.length - 1].last, at: (k) => { let m = 0; while (k >= each[m].n) k -= each[m++].n; return each[m].at(k); } });
       }
       i = end;
@@ -1345,8 +1345,8 @@
     return i;
   }
   // 1..10 や a..z、1..10..2
-  /** @param {string} body @returns {{ n: number, at: (k: number) => string, last: string } | null} */
-  function sequence(body) {
+  /** @param {string} body @param {boolean} zsh @returns {{ n: number, at: (k: number) => string, last: string } | null} */
+  function sequence(body, zsh) {
     const r = /^(?:([-+]?\d+)\.\.([-+]?\d+)|([A-Za-z])\.\.([A-Za-z]))(?:\.\.([-+]?\d+))?$/.exec(body);
     if (!r) return null;
     const num = r[1] !== undefined;
@@ -1359,6 +1359,8 @@
     const step = abs(big(r[5] || '1')) || BigInt(1);
     const zero = num && (/^-?0\d/.test(r[1]) || /^-?0\d/.test(r[2])) ? Math.max(r[1].length, r[2].length) : 0;
     const steps = abs(to - from) / step;
+    // 個数が 32 ビットに入らないほど多いと、bash は広げずに、書いたとおりに渡す
+    if (!zsh && steps >= BigInt(2147483645)) return null;
     const text = (/** @type {bigint} */ k) => {
       const v = from <= to ? from + k * step : from - k * step;
       return !num ? String.fromCharCode(Number(v)) : v < 0 ? `-${String(-v).padStart(zero - 1, '0')}` : String(v).padStart(zero, '0');
