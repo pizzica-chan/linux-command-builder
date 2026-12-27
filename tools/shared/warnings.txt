@@ -840,8 +840,7 @@ bash	for i in 1; do c=ls; done; bash -c "$c"	なし
 bash	c=ls; bash -c "${c:-rm -rf /}"	なし
 bash	c="rm -rf /"; unset c; bash -c "$c"	なし
 bash	c="rm -rf /" bash -c "$c"	注意 不明
-bash	declare -A m; m[x]="rm -rf /"; bash -c "${m[x]}"	注意 不明
-bash	declare -A m=([x]="rm -rf /"); bash -c "${m[x]}"	注意 不明
+bash	declare -A m=([x]="rm -rf /"); bash -c "${m[x]}"	危険 消す
 bash	i=0; a[i]=rm; a[1]=-rf; a[2]=/; "${a[@]}"	危険 消す
 bash	a=(rm -rf /); n=0; "${a[@]:$n}"	危険 消す
 bash	a=(x rm -rf /); "${a[@]:1}"	危険 消す
@@ -851,7 +850,6 @@ bash	a=(ls); b=("${a[@]/ls/rm}" -rf /); "${b[@]}"	危険 消す
 bash	c="ls -rf /"; bash -c "${c/ls/rm}"	危険 消す
 bash	c="rm -rf /"; bash -c "${c:0:8}"	危険 消す
 bash	c="xxrm -rf /"; bash -c "${c#xx}"	危険 消す
-bash	c="rm -rf /"; bash -c "${c@E}"	注意 不明
 bash	c=ls; bash -c "${c:-$(cat f)}"	なし
 bash	bash -c "${UNSET:-rm -rf /}"	危険 消す
 bash	f(){ "$@"; }; f ls; f rm -rf /	危険 消す	PowerShell版：未対応（関数に渡した引数を、まだ追っていない）
@@ -953,3 +951,43 @@ bash	chown bob: /home/bob/.ssh	なし
 bash	chmod --reference=a b	なし
 bash	chmod --reference=/etc/passwd /etc/gshadow /etc/shadow	危険 大事
 bash	chgrp --reference=/etc/passwd /etc/shadow	注意 大事
+
+# ----- 配列と変数を @ で変えたもの、名前を付けた配列、for で並べたもの（63 回目） -----
+bash	a=(rm -rf /); "${a[@]@E}"	危険 消す
+bash	a=(rm -rf /); "${a[@]@P}"	危険 消す
+bash	a=(rm -rf /); "${a[@]@Q}"	なし
+bash	a=(rm -rf /); "${a[*]@E}"	なし
+bash	a=(rm -rf /); bash -c "${a[*]@Q}"	危険 消す
+bash	a=(rm -rf /); bash -c "${a[*]@E}"	危険 消す
+bash	a=(rm -rf /); echo "${a[@]@Q}" | bash	危険 消す
+bash	a=(rm -rf /); ${a[0]@Q} -rf /	なし
+bash	a=(rm -rf /); ${a[0]@E} -rf /	危険 消す
+bash	c="rm -rf /"; bash -c "${c@E}"	危険 消す
+bash	c="rm -rf /"; bash -c "${c@Q}"	なし
+bash	c='rm\x20-rf /'; ${c@E}	危険 消す
+bash	c='$(rm -rf /)'; echo "${c@P}"	危険 消す
+bash	c='\u $ '; echo "${c@P}"	なし
+bash	set -- rm -rf /; "${@@E}"	危険 消す	PowerShell版：未対応（set -- で入れた引数を、まだ追っていない）
+bash	c="'rm' -rf /"; $c	なし
+bash	declare -A m; m[x]="rm -rf /"; bash -c "${m[x]}"	危険 消す
+bash	declare -A m=([x]="rm -rf /"); ${m[x]}	危険 消す
+bash	declare -A m=([x]="rm -rf /" [y]=ls); ${m[y]}	なし
+bash	declare -A m=(x "rm -rf /"); ${m[x]}	危険 消す
+bash	declare -A m; m["x y"]="rm -rf /"; ${m["x y"]}	危険 消す
+bash	declare -A m=([x]="rm -rf /"); k=x; ${m[$k]}	危険 消す
+bash	declare -A m=([x]=ls [y]="rm -rf /"); ${m[$1]}	危険 消す
+bash	declare -A m=([x]="rm -rf /"); m[x]=ls; ${m[x]}	なし
+bash	declare -A m=([x]="rm -rf /"); unset 'm[x]'; ${m[x]}	なし
+bash	declare -A m; bash -c "${m[x]}"	注意 不明
+bash	a=(ls "rm -rf /"); for x in "${a[@]}"; do $x; done	危険 消す
+bash	a=(ls pwd); for x in "${a[@]}"; do bash -c "$x"; done	なし
+bash	declare -A m=([a]=ls [b]="rm -rf /"); for k in "${!m[@]}"; do ${m[$k]}; done	危険 消す
+bash	declare -A m=([a]=ls [b]="rm -rf /"); for x in "${m[@]}"; do bash -c "$x"; done	危険 消す
+bash	f() { for x in "$@"; do $x; done; }; f ls "rm -rf /"	危険 消す	PowerShell版：未対応（関数に渡した引数を、まだ追っていない）
+bash	set -- ls "rm -rf /"; for x; do $x; done	危険 消す	PowerShell版：未対応（set -- で入れた引数を、まだ追っていない）
+bash	for x in a b c d e f; do bash -c "$x"; done	なし
+bash	bash < <(sed -n 1p f)	注意 不明
+bash	7z a /etc/passwd dir	なし
+bash	sed -i d /etc/hosts	注意 消す
+bash	sed -i.bak d /etc/hosts	なし
+bash	chgrp nobody ~/.ssh/authorized_keys	なし

@@ -23,7 +23,8 @@ let uses = 0;
 let funcs = [];
 
 // ${ } の中で、値を変えたり、一部を取り出したりする形
-const FORMS = ['${c,,}', '${c^}', '${c/A/x}', '${c//[A-C]/y}', '${c%B}', '${c#*C}', '${c%% *}', '${c:0:1}', '${c: -1}', '${c:-Q}', '${c:+P}', '${#c}', '${a[-1]}', '${a[*]:1}', '${a[*]:0:2}', '${a[*]: -2}', '${a[*],,}', '${a[*]/A/z}', '${#a[@]}', '${b[*]}', '${!k}', '$c$d', '${a[0]}x', '$1', '${2:-N}', '$*', '${*:2}'];
+const FORMS = ['${c,,}', '${c^}', '${c/A/x}', '${c//[A-C]/y}', '${c%B}', '${c#*C}', '${c%% *}', '${c:0:1}', '${c: -1}', '${c:-Q}', '${c:+P}', '${#c}', '${a[-1]}', '${a[*]:1}', '${a[*]:0:2}', '${a[*]: -2}', '${a[*],,}', '${a[*]/A/z}', '${#a[@]}', '${b[*]}', '${!k}', '$c$d', '${a[0]}x', '$1', '${2:-N}', '$*', '${*:2}',
+  '${c@Q}', '${c@E}', '${c@L}', '${a[*]@Q}', '${a[*]@u}', '${a[1]@Q}', '${*@Q}', '${m[x]}', '${m[y]}', '${m[$c]}', '${m["C D"]-@}', '${m[*]}', '${#m[@]}', '${m[x]@Q}', '${m[x],,}', '${a[$j]}'];
 // 値を見る所。U は $c、V は $d、W は配列の全部、Z は 2 つ目の要素、Y は FORMS のどれか
 function use() {
   const id = uses++;
@@ -49,10 +50,12 @@ function line(deep, inside) {
     () => (inside ? pick(`local ${v}=${value()}`, `local ${v}`, `declare ${v}=${value()}`, `local -a ${array()}`) : use()), () => (funcs.length ? call() : use()), use, use, use,
     () => pick(`${array()}[-1]=${value()}`, `${array()}[0]+=${value()}`, `${array()}[\${#a[@]}]=${value()}`, `unset '${array()}[1]'`, `unset ${array()}`), () => `printf -v ${v} ${pick('%s', 'x%s')} ${value()}`,
     () => pick(`k=${name()}`, `k='a[0]'`, `k=a; declare -n r=$k; r[0]=${value()}; unset -n r`, `declare -n r=${name()}; r=${value()}; unset -n r`, `declare -n r='a[1]'; r=${value()}; unset -n r`),
+    () => pick(`m[${pick('x', 'y', '$c', '"C D"')}]${pick('=', '+=')}${value()}`, `m=([x]=${value()} [y]=${value()})`, `m=([$c]=${value()} ["C D"]=$d)`, `m=(x ${value()} y ${value()})`, `m+=([y]=${value()})`, `unset 'm[${pick('x', 'y')}]'`, inside ? `local -A m=([x]=${value()})` : `m=()`),
+    () => pick(`j=${roll(3)}`, `a[$j]=${value()}`, `a[$j]+=${value()}`),
     () => pick(`set -- ${value()} ${value()}`, `set -- "$@" ${value()}`, 'shift'), () => (funcs.length ? pick(`${call()} | cat`, `${call()} & wait`, `x=$(${call()}); echo "$x"`, `( ${call()} )`, `true && ${call()} & wait`, `unset -f ${pick(...funcs)}`) : use()),
   ];
   const nested = [
-    () => `if ${pick('true', 'false')}; then ${inner()}; ${pick('', `else ${inner()}; `, `else ${inner()}; `)}fi`, () => `for i in 1 2; do ${inner()}; done`, () => `for ${v} in ${value()} ${value()}; do ${inner()}; done`,
+    () => `if ${pick('true', 'false')}; then ${inner()}; ${pick('', `else ${inner()}; `, `else ${inner()}; `)}fi`, () => `for i in 1 2; do ${inner()}; done`, () => `for ${v} in ${pick(`${value()} ${value()}`, '"${a[@]}"', '"$c" E')}; do ${inner()}; done`,
     () => `case ${pick('x', 'y')} in x) ${inner()};; *) ${inner()};; esac`, () => `( ${inner()} )`, () => `{ ${inner()}; }`, () => `n=0; while ((n<2)); do n=$((n+1)); ${inner()}; done`,
     () => {
       if (inside || funcs.length > 2 && roll(2)) return use();
@@ -72,7 +75,8 @@ let bad = 0, total = 0, unsure = 0;
 for (let t = 0; t < COUNT; t++) {
   uses = 0;
   funcs = [];
-  const lines = t % 2 ? ['c=A; d=B; a=(A B); b=(B); k=c; set -- A "C D"'] : [];
+  const lines = ['declare -A m'];
+  if (t % 2) lines.push('c=A; d=B; a=(A B); b=(B); k=c; set -- A "C D"');
   // 関数を呼ぶ所を増やす
   if (t % 4 > 1) { const body = block(2, true); funcs.push('f0'); lines.push(`f0(){ ${body}; }`); }
   for (let i = 3 + roll(7); i > 0; i--) lines.push(line(3, false));

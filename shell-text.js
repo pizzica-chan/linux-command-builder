@@ -26,7 +26,20 @@
     return out;
   }
   const slice = (/** @type {string} */ rest) => { const m = /^:\s*\(?(-?\d+)\)?\s*(?::\s*(-?\d+)\s*)?$/.exec(rest); return m && { from: +m[1], size: m[2] === undefined ? null : +m[2] }; };
-  // ${c:1:2}、${c#a}、${c%a}、${c/a/b}、${c^^}、${c,,}。分からなければ null
+  // $'…' の中の \n や \x41 を、その文字にする。分からなければ null
+  const MARKS = /** @type {Record<string, string>} */ ({ n: '\n', t: '\t', r: '\r', a: '\x07', b: '\b', e: '\x1b', E: '\x1b', f: '\f', v: '\v', '\\': '\\', "'": "'", '"': '"', '?': '?' });
+  /** @param {string} v @returns {string | null} */
+  function unescape(v) {
+    let odd = /\\c/.test(v);
+    const out = v.replace(/\\(?:x([0-9a-fA-F]{1,2})|u([0-9a-fA-F]{1,4})|U([0-9a-fA-F]{1,8})|([0-7]{1,3})|([\s\S]))/g, (all, x, u, big, o, c) => {
+      if (c !== undefined) return MARKS[c] || all;
+      const code = parseInt(x || u || big || o, o ? 8 : 16);
+      if (!code || code > 0x10ffff || (x || o) && code > 127) { odd = true; return all; }
+      return String.fromCodePoint(code);
+    });
+    return odd ? null : out;
+  }
+  // ${c:1:2}、${c#a}、${c%a}、${c/a/b}、${c^^}、${c,,}、${c@Q}、${c@E}。分からなければ null
   /** @param {string} v @param {string} rest @returns {string | null} */
   function change(v, rest) {
     if (!rest || /^:?\?/.test(rest)) return v;
@@ -41,6 +54,11 @@
     if (rest === ',,' || rest === '@L') return lower(v);
     if (rest === '^' || rest === '@u') return upper(v.slice(0, 1)) + v.slice(1);
     if (rest === ',') return lower(v.slice(0, 1)) + v.slice(1);
+    // 空のときは、決まっていない変数かもしれないので、分からない
+    if (rest === '@Q') return !v || /[\x00-\x1f\x7f]/.test(v) ? null : `'${v.replace(/'/g, "'\\''")}'`;
+    if (rest === '@E') return unescape(v);
+    // プロンプトと同じ読み方。\ や $( ) があるときは、読まない
+    if (rest === '@P') return /[\\$`]/.test(v) ? null : v;
     const ends = /^(##?|%%?)([\s\S]*)$/.exec(rest);
     if (ends) {
       const re = shape(ends[2]);

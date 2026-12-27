@@ -333,6 +333,11 @@
       const ifs = /\$(?:IFS(?!\w)(?:\$\d)?|\{IFS\b[^}]*\})/g;
       if (node.words.some((/** @type {any} */ w) => w.parts.some((/** @type {any} */ p) => p.type === 'param' && p.name === 'IFS')) && !/(?:^|[\s;])IFS=/.test(src)) run(node, node.words.map((/** @type {any} */ w) => (w.quoted ? w.text : w.text.replace(ifs, ' '))).join(' '));
 
+      // ${c@P} は、値の中の $( ) を動かす
+      for (const w of [...node.words, ...node.assigns]) for (const m of w.dynamic && w.value.includes('@P}') ? w.value.matchAll(/\$\{([A-Za-z_]\w*(?:\[[^\]]*\])?)@P\}/g) : []) {
+        for (const t of values().fill(`\${${m[1]}}`, c)) for (const b of t.matchAll(/\$\(((?:[^()]|\([^()]*\))*)\)|`([^`]*)`/g)) run(node, b[1] || b[2] || '');
+      }
+
       // busybox rm は、rm と同じ
       if (name === 'busybox' && words[0] && /^[a-z]\w*$/.test(words[0].value)) run(node, words.map((/** @type {any} */ w) => w.text).join(' '));
 
@@ -377,7 +382,7 @@
           // $a $b / の $b も、値が分かれば置き換える
           const rests = values().fill(rest, c, true);
           // r${x} -rf / のように、文字とつないだものは、値がすべて分かるときだけ
-          for (const t of values().fill(own, c, true)) if (t !== own && (only.length === 1 || !/\$/.test(t))) for (const r of rests) run(node, name(t) + r);
+          for (const t of values().fill(own, c, one || 'bare')) if (t !== own && (only.length === 1 || !/\$/.test(t))) for (const r of rests) run(node, name(t) + r);
         }
       }
 
@@ -440,7 +445,8 @@
         const { runs, opened } = root.CommandValues.sedScan(codes.join('\n'), { extended: has('-E'), part: true });
         for (const t of runs) { if (t) run(node, t); if (t === null) say('caution', EDIT); }
         for (const f of opened) if (VITAL.test(tidy(f))) say('danger', vital(C(tidy(f))));
-        // -i.bak なら、元のファイルが残る
+        // -i.bak なら、元のファイルが残る。d だけなら、すべての行が消える
+        if (has('-i') && !info.opts.some((/** @type {any} */ o) => o.key === '-i' && o.value) && /^\s*(?:1,\$)?\s*d\s*;?\s*$/.test(codes.join('\n'))) for (const w of args.slice(has('-e', '-f') ? 0 : 1)) all(c, w);
         if (has('-i') && !info.opts.some((/** @type {any} */ o) => o.key === '-i' && o.value)) for (const w of args.slice(has('-e', '-f') ? 0 : 1)) guard(c, w, 'caution');
       }
       if (/^(?:perl|ruby)$/.test(name) && code && words.some((/** @type {any} */ w) => /^-[a-zA-Z0-9]*i$/.test(w.value) && w !== code)) for (const w of words.slice(words.indexOf(code) + 1)) guard(c, w, 'caution');
@@ -561,6 +567,8 @@
   function stdin(c, node, add, run, values, why) {
     const { list, net, none } = feed(c, values);
     if (none) return;
+    // < <(…) と <<< は、渡すほうだけを動かしにくいので、bash <(…) と同じ文にする
+    if (node.redirs.some((/** @type {any} */ r) => /^<{1,3}$/.test(r.op))) why = LOST;
     if (net) { add('danger', node, NET); return; }
     if (!list) { add('caution', node, why); return; }
     // bash <<EOF の中は、もう読んでいる。変数を値に置き換えたものだけを調べる
