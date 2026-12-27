@@ -173,7 +173,9 @@
     };
     go(ast);
     // bash のスクリプトの中では、expand_aliases を付けないと、エイリアスは働かない
-    const live = file.zsh || /\bexpand_aliases\b/.test(src);
+    // sh は、付けなくても働く
+    let live = file.zsh || /^#!(?:.*\/(?:env[ \t]+)?(?:da|k)?sh(?=\s)|.*\bexpand_aliases\b)/.test(src);
+    root.ShellParse.eachSimple(ast, (/** @type {any} */ n) => { if (n.words[0] && n.words[0].value === 'shopt' && n.words.some((/** @type {any} */ w) => w.value === 'expand_aliases') && n.words.some((/** @type {any} */ w) => /^-\w*s/.test(w.value))) live = true; });
     root.ShellParse.eachSimple(ast, (/** @type {any} */ n) => {
       for (const a of n.assigns) name(a.text);
       const [head, ...words] = n.words.map((/** @type {any} */ w) => w.text);
@@ -440,11 +442,10 @@
    * @param {string} src @param {number} at @param {{ aliases?: Map<string, string>, script?: boolean, zsh?: boolean }} [opts]
    */
   function complete(src, at, { aliases = new Map(), script = false, zsh } = {}) {
-    if (!script) return look(src, at, { aliases, script, zsh, whole: src });
-    // スクリプトは長いことがあるので、カーソルのある文だけを読む。前にある文は、関数の名前のほかは、候補に関わらない
+    // 長いことがあるので、カーソルのある所だけを読む。前にある文は、関数の名前のほかは、候補に関わらない
     const top = root.ShellParse.parse(src.slice(0, at), 0, zsh === undefined ? null : zsh);
     const before = shrink(src.slice(0, at), top);
-    const own = namesIn(src, zsh).aliases;
+    const own = script ? namesIn(src, zsh).aliases : aliases;
     const r = look(before + src.slice(at), before.length, { aliases: own, script, zsh: top.zsh, whole: src, past: src.slice(0, at) });
     return { ...r, start: r.start + at - before.length };
   }
@@ -464,12 +465,19 @@
       let k = items.length - 1;
       while (k > 0 && items[k - 1].op && /^(?:&&|\|\|)$/.test(items[k - 1].op.text)) k--;
       if (k > 0) cut(items[0].node.start, items[k].node.start, ':\n');
+      // a && b && c の、最後のほかのもの
+      if (k < items.length - 1) cut(items[k].node.start, items[items.length - 2].node.end, ':');
       inNode(items[items.length - 1].node);
     };
     const inNode = (/** @type {any} */ n) => {
       if (!n) return;
       if (n.type === 'script') { inScript(n); return; }
-      if (n.type === 'pipeline') { inNode(n.cmds[n.cmds.length - 1]); return; }
+      if (n.type === 'pipeline') {
+        const { cmds } = n;
+        if (cmds.length > 2) cut(cmds[0].start, cmds[cmds.length - 3].end, ':');
+        inNode(cmds[cmds.length - 1]);
+        return;
+      }
       if (n.type === 'func') { inNode(n.body); return; }
       /** @type {any[]} */
       const bodies = n.type === 'if' ? [...n.clauses.flatMap((/** @type {any} */ c) => [c.cond, c.body]), n.otherwise] : n.type === 'loop' ? [n.cond, n.body] : n.type === 'case' ? n.items.map((/** @type {any} */ x) => x.body) : /^(?:c?for|group|subshell)$/.test(n.type) ? [n.body, n.always] : [];
@@ -506,19 +514,23 @@
     // [[ ]] はコマンドではないので、下の調べ方では見つからない
     const cond = /(?:^|[\s;&|(!])\[\[\s(?:(?:(?!\]\])[^;\n])*\s)?(-\w*)$/.exec(before);
     if (cond) return testItems(at - cond[1].length, cond[1], !/(?:\[\[|&&|\|\||!|\()\s*$/.test(before.slice(0, at - cond[1].length)));
-    // fi や } のすぐ後ろには、区切りなしで続きを書けない
-    const typed = (/[^\s;&|()<>`]+$/.exec(before) || [''])[0];
-    if (typed) {
-      const from = before.length - typed.length;
-      const stuck = root.ShellParse.parse(`${before.slice(0, from)}x`, 0, zsh === undefined ? null : zsh).errors.some((/** @type {any} */ e) => e.start === from && /^ここに「/.test(e.message));
-      if (stuck) return answer(from, typed, [], 'ここには、;、&&、| のような区切りか、改行を先に書きます');
-    }
     // `…` の中は、中だけを取り出して調べる
     const tick = inTick(before);
     const some = keywordItems(before.slice(tick), { script, zsh });
     const keys = some && { ...some, start: some.start + tick };
+    // fi や } のすぐ後ろには、区切りなしで続きを書けない
+    const typed = (/[^\s;&|()<>`]+$/.exec(before) || [''])[0];
+    if (typed || /[^\s;&|(){`][ \t]+$|[)}`][ \t]+$/.test(before)) {
+      const from = before.length - typed.length;
+      const stuck = root.ShellParse.parse(`${before.slice(0, from)}x`, 0, zsh === undefined ? null : zsh).errors.some((/** @type {any} */ e) => e.start === from && /^ここに「/.test(e.message));
+      // { ls; } fi のように、構文の続きの言葉だけは書ける
+      if (stuck && keys && keys.next.length) return answer(keys.start, keys.prefix, keys.next);
+      if (stuck) return answer(from, typed, [], 'ここには、;、&&、| のような区切りか、改行を先に書きます');
+    }
     if (keys && keys.only) return answer(keys.start, keys.prefix, keys.next, keys.next.length ? '' : 'ここには、in や do のような、構文の続きを書きます');
     const made = script ? namesIn(whole, zsh).funcs : new Map();
+    // case の、パターンを書く所
+    if (keys && !keys.prefix && keys.next.some((x) => x.text === 'esac') && !keys.first.length) return answer(keys.start, '', [item('*)', 'ほかのどれにも合わないとき'), ...keys.next], 'ここには、a) や *.txt) のような、合わせるパターンも書けます');
     const found = findWord(before, script ? { script, zsh, funcs: [...made] } : undefined);
     if (!found && keys && keys.next.length) return answer(keys.start, keys.prefix, keys.next);
     if (!found) return answer(at, '', [], 'ここに出せる候補はありません');

@@ -39,7 +39,7 @@
      * @typedef {{ up: Place | null, box: any, k: number, sure: boolean, before: (b: Place) => boolean, extra?: any }} Place
      * @typedef {{ kind: 'top' | 'func' | 'trap' | 'alone', node?: any }} Owner
      * @typedef {{ place: Place | null, owner: Owner, start: number }} Spot
-     * @typedef {{ name: string, spot: Spot | null, value: string, temp: boolean, local: boolean }} Put
+     * @typedef {{ name: string, spot: Spot | null, value: string, temp: boolean, from: string, local: boolean }} Put
      */
     /** @type {Map<any, Spot>} */
     const spots = new Map();
@@ -53,6 +53,8 @@
     const forks = [];
     // T=1 や T++ のような、計算の中の代入
     const sums = (/** @type {string} */ text) => { for (const m of text.matchAll(/(?:^|[^\w$])([A-Za-z_]\w*)\s*(?:(?:[-+*/%&|^]|<<|>>)?=(?!=)|\+\+|--)|(?:\+\+|--)\s*([A-Za-z_]\w*)/g)) changed.add(m[1] || m[2]); };
+    // a[T=1] の [ ] の中は、計算として読まれる
+    const index = (/** @type {string} */ text) => { const m = /^["']?\w*\[([\s\S]*)\]/.exec(text); if (m) sums(m[1]); };
     // 中身が exit や return で終わるか
     const ends = (/** @type {any} */ body) => Boolean(body) && body.items.some((/** @type {any} */ x, /** @type {number} */ k) => (!k || !body.items[k - 1].op || !/^(?:&&|\|\|)$/.test(body.items[k - 1].op.text)) && x.node.cmds && x.node.cmds.length === 1 && x.node.cmds[0].type === 'simple' && x.node.cmds[0].words[0] && /^(?:exit|return)$/.test(x.node.cmds[0].words[0].value));
 
@@ -60,7 +62,7 @@
     function walk(node, up, owner) {
       if (!node) return;
       const at = (/** @type {number} */ k, sure = false, /** @type {(b: Place) => boolean} */ before = no, /** @type {any} */ extra = undefined) => ({ up, box: node, k, sure, before, extra });
-      const inner = (/** @type {any} */ x) => { if (x) walk(x, at(-1, false, no, { apart: !/^c?for$/.test(node.type) }), owner); };
+      const inner = (/** @type {any} */ x) => { if (x) walk(x, at(-1, false, no, { apart: true }), owner); };
       const word = (/** @type {any} */ w) => { if (w && w.parts) w.parts.forEach(part); };
       const part = (/** @type {any} */ p) => {
         if (p.type === 'command' || p.type === 'procsub') inner(p.body);
@@ -68,7 +70,7 @@
         else if (p.type === 'param' || p.type === 'arith') {
           sums(p.type === 'arith' ? p.text || '' : `${p.index || ''} ${/^:[^-=?+]/.test(p.rest || '') ? p.rest : ''}`);
           (p.inner || []).forEach(part);
-        } else if (p.type === 'array') p.words.forEach(word);
+        } else if (p.type === 'array') p.words.forEach((/** @type {any} */ w) => { index(w.text); word(w); });
       };
       switch (node.type) {
         case 'script': {
@@ -116,15 +118,15 @@
         case 'for':
           for (const w of node.names || [node.name]) if (w) changed.add(w.value);
           (node.words || []).forEach(word);
-          inner(node.body);
+          walk(node.body, at(0), owner);
           break;
-        case 'cfor': sums(node.expr || ''); word(node.repeat); (node.inner || []).forEach(part); inner(node.body); break;
+        case 'cfor': sums(node.expr || ''); word(node.repeat); (node.inner || []).forEach(part); walk(node.body, at(0), owner); break;
         case 'arithcmd': sums(node.text || ''); (node.inner || []).forEach(part); break;
         case 'case': word(node.word); node.items.forEach((/** @type {any} */ x, /** @type {number} */ k) => walk(x.body, at(k), owner));
           if (node.items.some((/** @type {any} */ x) => x.patterns.some((/** @type {any} */ p) => p.text === '*'))) forks.push({ node, spot: { place: up, owner, start: node.start }, bodies: node.items.map((/** @type {any} */ x, /** @type {number} */ k) => ({ k, ends: ends(x.body) })) });
           break;
         // [[ T=1 -eq 1 ]] のように、数を比べる所には、計算を書ける
-        case 'cond': node.words.forEach(word); if (node.words.some((/** @type {any} */ w) => /^-(?:eq|ne|lt|le|gt|ge)$/.test(w.text))) node.words.forEach((/** @type {any} */ w) => sums(w.text)); break;
+        case 'cond': node.words.forEach((/** @type {any} */ w) => { index(w.text); word(w); }); if (node.words.some((/** @type {any} */ w) => /^-(?:eq|ne|lt|le|gt|ge)$/.test(w.text))) node.words.forEach((/** @type {any} */ w) => sums(w.text)); break;
         default:
       }
       for (const r of node.redirs || []) { word(r.target); if (r.body) (r.body.inner || []).forEach(part); }
@@ -186,6 +188,8 @@
     /** @type {Set<string>} */
     const refs = new Set();
     let anyRef = false;
+    // declare -i があると、n=T=1 も計算になる
+    let counts = false;
     const spotOf = (/** @type {FoundCommand | null} */ c) => { for (; c; c = c.parent) { const s = spots.get(c.node); if (s) return s; } return null; };
     function prepare() {
       puts = new Map();
@@ -204,7 +208,14 @@
         const ref = /^(?:local|declare|typeset)$/.test(name) && /n/.test(flags);
         if (spot && (/^(?:\.|source)$/.test(name) || name === 'eval' && words.some((w) => w.dynamic))) wild.push(spot);
         if (name === 'let') words.forEach((w) => sums(w.value));
-        if (name === 'wait') words.forEach((w, k) => { if (k && words[k - 1].value === '-p') changed.add(w.value); });
+        if (/^(?:wait|read)$/.test(name)) words.forEach((w, k) => {
+          // wait -p T、wait -npT、read -raT
+          const m = (name === 'wait' ? /^-[a-z]*?p(\w*)$/ : /^-[a-z]*?a(\w+)$/).exec(w.value);
+          if (m) changed.add(m[1] || (words[k + 1] ? words[k + 1].value : ''));
+        });
+        if (name === 'set' && words[0] && words[0].value === '-A' && words[1]) changed.add(words[1].value);
+        for (const w of [...c.node.assigns, ...words]) index(w.text);
+        if (declares && /i/.test(flags)) counts = true;
         if (ref) for (const w of words) { const m = /^\w+/.exec(w.value); if (m) refs.add(m[0]); }
         if (own && spot) for (const w of words) { const m = /^\w+/.exec(w.value); if (m) { if (!locals.has(spot.owner)) locals.set(spot.owner, new Set()); locals.get(spot.owner).add(m[0]); } }
         if (/^(?:read|mapfile|readarray|unset|getopts|vared)$/.test(name) || name === 'printf' && words.some((w) => /^-v/.test(w.value))) for (const w of words) changed.add(w.value.replace(/^-v|\[[\s\S]*$/g, ''));
@@ -214,20 +225,24 @@
           // T=… rm のように、コマンドの前に書いたものは、そのコマンドにだけ渡る
           const passing = c.node.assigns.includes(a) ? c.node.words.length > 0 : !declares;
           const temp = !m[2] && !m[3] && !ref && MADE.test(m[4]);
-          // 空の値なら、rm は何も消さない
-          if (passing && temp || !m[2] && !ref && /^(?:""|'')?["']?$/.test(m[4])) continue;
+          // 空の値なら、rm は何も消さないので、mktemp の値と同じに扱う
+          const blank = !m[2] && !ref && /^(?:""|'')?["']?$/.test(m[4]);
+          // B=$T のように、そのまま渡すもの。渡す元も mktemp の値かを、あとで調べる
+          const pass = !m[2] && !m[3] && !ref && /^"?\$(?:(\w+)|\{(\w+)\})"?$/.exec(m[4]);
+          if (passing && (temp || blank || pass)) continue;
           if (!puts.has(m[1])) puts.set(m[1], []);
-          puts.get(m[1]).push({ name: m[1], spot, value: m[4].replace(/["']/g, ''), temp, local: own });
+          puts.get(m[1]).push({ name: m[1], spot, value: m[4].replace(/["']/g, ''), temp: Boolean(temp || blank || pass), from: pass ? pass[1] || pass[2] : '', local: own });
         }
       }
       // declare -n R=T のあとの R=/srv/a は、T に入る。相手が決まらないものがあれば、どの変数も確かでない
       for (const r of refs) for (const p of puts.get(r) || []) { if (/[$`]/.test(p.value)) anyRef = true; else changed.add(p.value); }
+      if (counts) for (const list of puts.values()) for (const p of list) sums(p.value);
       // if と else の両方で mktemp の値を入れていれば、その if のあとでは、必ず入っている
       for (const { node, spot, bodies } of forks) for (const [name, list] of puts) {
         if (!list.every((p) => p.temp)) continue;
         const has = (/** @type {number} */ k) => list.some((p) => { for (let x = p.spot && p.spot.place; x; x = x.up) { if (x.box === node) return x.k === k; if (!x.sure) return false; } return false; });
         const full = bodies.map((b) => has(b.k));
-        if (full.includes(true) && full.every((x, i) => x || bodies[i].ends)) list.push({ name, spot, value: '', temp: true, local: list.some((p) => p.local) });
+        if (full.includes(true) && full.every((x, i) => x || bodies[i].ends)) list.push({ name, spot, value: '', temp: true, from: '', local: list.some((p) => p.local) });
       }
       for (const list of puts.values()) for (const p of list) { const s = p.spot; if (s && locals.has(s.owner) && locals.get(s.owner).has(p.name)) p.local = true; }
     }
@@ -236,11 +251,16 @@
     return (name, cmd) => {
       if (!/mktemp/.test(src)) return false;
       if (!puts) prepare();
-      const list = /** @type {Map<string, Put[]>} */ (puts).get(name);
-      const b = spotOf(cmd);
-      if (!list || !b || anyRef || refs.has(name) || changed.has(name) || !list.every((p) => p.temp) || new RegExp(`\\$\\{${name}:?=|\\bcoproc\\s+${name}\\b|\\{${name}\\}[<>]`).test(src)) return false;
-      return list.some((p) => p.spot !== null && done(p.spot, b, p.local) && !wild.some((s) => between(s, /** @type {Spot} */ (p.spot), b)));
+      return isMade(name, spotOf(cmd), []);
     };
+
+    /** @param {string} name @param {Spot | null} b @param {string[]} seen @returns {boolean} */
+    function isMade(name, b, seen) {
+      if (seen.includes(name)) return false;
+      const list = /** @type {Map<string, Put[]>} */ (puts).get(name);
+      if (!list || !b || anyRef || refs.has(name) || changed.has(name) || !list.every((p) => p.temp) || !list.some((p) => p.from || MADE.test(p.value)) || new RegExp(`\\$\\{${name}:?=|\\bcoproc\\s+${name}\\b|\\{${name}\\}[<>]`).test(src)) return false;
+      return list.some((p) => p.spot !== null && done(p.spot, b, p.local) && !wild.some((s) => between(s, /** @type {Spot} */ (p.spot), b))) && list.every((p) => !p.from || isMade(p.from, p.spot, [...seen, name]));
+    }
   }
 
   /** @param {{ asts: ShellScript[], src: string, cron: any, commands: FoundCommand[], infoOf: (node: any) => CommandInfo, blocks?: { start: number, redir: ShellRedir }[], script?: boolean, zsh?: boolean, aliases?: Map<string, string> }} input @returns {Warning[]} */

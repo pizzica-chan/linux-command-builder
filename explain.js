@@ -2110,12 +2110,18 @@
     // 同じ入力の中で作った関数はコマンドより先に使われる
     for (const x of parsed) if (x.ast) root.ShellParse.eachFunction(x.ast, (f) => { for (const w of f.names || (f.name ? [f.name] : [])) { const at = wrapAt(f); ctx.funcs.set(w.value, ctx.funcs.has(w.value) && ctx.funcs.get(w.value) !== at ? null : at); } });
     const commands = [];
+    // 1 本のパイプラインのコマンドの並び。長いと、コマンドごとに作り直すのは重い
+    const lines = new Map();
+    const lineOf = (/** @type {any} */ p) => {
+      if (!lines.has(p)) { const line = p.cmds.map((/** @type {any} */ x) => (x.type === 'simple' ? { node: x, info: infoOf(ctx, x) } : null)); lines.set(p, { line, group: line.filter(Boolean) }); }
+      return lines.get(p);
+    };
     const collect = (node, parent, detached) => {
       root.ShellParse.eachSimple(node, (n) => {
         const info = infoOf(ctx, n);
-        const line = n.pipeline ? n.pipeline.cmds.map((x) => (x.type === 'simple' ? { node: x, info: infoOf(ctx, x) } : null)) : [];
+        const { line, group } = n.pipeline ? lineOf(n.pipeline) : { line: [], group: [] };
         const prev = line[n.pipeIndex - 1] || null;
-        const own = { node: n, info, parent, detached, escaped: n.escaped, prev, next: Boolean(line.length > n.pipeIndex + 1 || (parent && parent.next && !n.pipeline)), group: line.filter(Boolean), pipedFrom: prev ? realName(prev.info) : n.pipeline ? null : parent && parent.pipedFrom };
+        const own = { node: n, info, parent, detached, escaped: n.escaped, prev, next: Boolean(line.length > n.pipeIndex + 1 || (parent && parent.next && !n.pipeline)), group, pipedFrom: prev ? realName(prev.info) : n.pipeline ? null : parent && parent.pipedFrom };
         commands.push(own);
         const nest = (i, p) => {
           for (const x of i.nested) {

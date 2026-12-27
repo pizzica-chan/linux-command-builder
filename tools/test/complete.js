@@ -46,7 +46,7 @@ for (const [a, b] of [
   ['case a in b) c;; es', 'case a in b) c;; esac'], ['x=$(if a; th', 'x=$(if a; then '], ['sh -c "if a; th', 'sh -c "if a; then '], ['for ((i=0;i<3;i++)); d', 'for ((i=0;i<3;i++)); do '], ['whil', 'while '], ['echo the', 'echo the'], ['# if a; th', '# if a; th'], ['th', 'th'], ['sudo whil', 'sudo whil'],
 ]) is(`${a} で 1 回押す`, press(a), b);
 is('構文の言葉の場所', [names('if a; then b; ', 3), names('if a; then b; else c; ', 1), names('while a; do b; d', 1), names('while a; d', 1), names('for f '), names('for f in a; '), names('for f x'), names('if a; then\n  fi', 1), names('if t').includes('then'), names('case a in ')],
-  [['elif', 'else', 'fi'], ['fi'], ['done'], ['do'], ['in', 'do'], ['do'], [], ['fi'], false, ['esac']]);
+  [['elif', 'else', 'fi'], ['fi'], ['done'], ['do'], ['in', 'do'], ['do'], [], ['fi'], false, ['*)', 'esac']]);
 is('スクリプトの構文の言葉', ['if a\nth', 'if a\nthen', 'while a; do\n  b\ndon', 'if [[ -f a ]]; th'].map((t) => { const x = complete(t, t.length, { script: true, zsh: /\[\[/.test(t) }).items; return x.length === 1 && x[0].text + x[0].tail; }), ['then', 'then ', 'done', 'then']);
 // スクリプトの中の名前。コメントや文字列の中のものは出さない
 {
@@ -63,10 +63,13 @@ is('スクリプトの構文の言葉', ['if a\nth', 'if a\nthen', 'while a; do\
 {
   const at = (t, zsh) => { const x = complete(t, t.length, { script: true, zsh }); return [x.items.length < 3 ? x.items.map((y) => y.text) : x.items.length, x.start - t.length]; };
   is('まとまりのすぐ後ろ', ['if a; then b; fi gr', '{ ls; } gr', '[[ -f a ]] x', 'f() { ls; } x', 'if a; then b; fi | gre'].map((t) => at(t)), [[[], -2], [[], -2], [[], -1], [[], -1], [['grep'], -3]]);
+  is('まとまりのあとの空白', ['if a; then b; fi ', '(ls) ', 'if a; then { b; } ', 'if a; then { b; } f', 'while a; do (b) do', 'ls | '].map((t) => { const x = complete(t, t.length, { script: true }); return x.items.length > 3 ? 'たくさん' : x.items.length ? x.items.map((y) => y.text).join(' ') : /区切り/.test(x.note); }), [true, true, 'elif else fi', 'fi', 'done', 'たくさん']);
+  is('長いパイプライン', [false, true].map((script) => { const t = `${'echo a | '.repeat(5000)}whi`; const from = Date.now(); const x = complete(t, t.length, { script }); return [x.items.map((y) => y.text), x.start - t.length, Date.now() - from < 3000]; }), [[['which', 'while', 'whiptail'], -3, true], [['which', 'while', 'whiptail'], -3, true]]);
   is('` の中', ['x=`if a; th', 'x=`for f i', 'if `a`; th', "echo '`'; if a; th"].map((t) => at(t)[0]), [['then'], ['in'], ['then'], ['then']]);
   is('書き終わった文の後ろ', ['main() {\n  cat <<E\nif\nE\n  for f in a; do\n    b\n    if x; the', 'if a; then\n  b\n  c\nelse\n  ls --al', 'case a in\n  a) b; c;;\n  b) d\n  e;;\n  es', 'a\ncat <<E; if b; th'].map((t) => at(t)), [[['then'], -3], [['--all', '--almost-all'], -4], [['esac'], -2], at('a\ncat <<E; if b; th')]);
   const al = "alias lsx='ls -l'\nlsx";
   is('スクリプトの中のエイリアス', [at(al)[0], at(al, true)[0], at(`shopt -s expand_aliases\n${al}`)[0], at(`${al} --almo`, true)[0]], [[], ['lsx'], ['lsx'], ['--almost-all']]);
+  is('エイリアスが働くか', [`# expand_aliases\n${al}`, `shopt -u expand_aliases\n${al}`, `#!/bin/sh\n${al}`, `#!/bin/bash\n${al}`].map((t) => at(t)[0]), [[], [], ['lsx'], []]);
   const long = `main() {\n${'  echo hello\n'.repeat(20000)}  if x; the`;
   const from = Date.now();
   is('長い関数の中', [at(long), Date.now() - from < 5000], [[['then'], -3], true]);
