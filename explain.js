@@ -766,7 +766,7 @@
   function holeText(info, o) {
     if (!o.role || o.role.kind !== 'path') return '受け取った値';
     if (info.name === 'dpkg' && info.opts.some((x) => /^(?:-r|-P|--purge|--remove|--configure)$/.test(x.name))) return '受け取った名前のパッケージ';
-    return `受け取った名前の${/ディレクトリ/.test(o.role.name) ? 'ディレクトリ' : /^(?:rm|cp|mv|ln|ls|ll|du|stat|chmod|chown|chgrp|rsync|scp|tar)$/.test(info.name) ? 'もの' : 'ファイル'}`;
+    return `受け取った名前の${/ディレクトリ/.test(o.role.name) ? 'ディレクトリ' : /^(?:rm|cp|mv|ln|ls|ll|du|stat|chmod|chown|chgrp|rsync|scp|(?:bsd)?tar)$/.test(info.name) ? 'もの' : 'ファイル'}`;
   }
   // 要約の文を作る関数（辞書の say）に渡すもの
   function sayHelper(info, node, env) {
@@ -939,13 +939,16 @@
   /** @param {ShellWord} a */
   function assignOnly(a) {
     const off = a.assign.valueStart - a.start;
-    const at = /^[A-Za-z_]\w*\[([^\]]*)\]/.exec(a.text);
+    const at = /^[A-Za-z_]\w*\[((?:[^[\]]|\[[^\]]*\])*)\]/.exec(a.text);
     const array = !at && a.parts.some((p) => p.type === 'array');
     const inner = array ? a.text.slice(off).replace(/^\(\s*|\s*\)$/g, '') : a.text.slice(off);
     const val = array ? (inner ? named(/\s/.test(inner) ? a.text.slice(off) : inner) : '空') : valueText(a, off);
     const what = at ? `配列 ${C(a.assign.name)} の ${C(at[1])} 番` : `${array ? '配列' : '変数'} ${C(a.assign.name)}`;
-    const to = (at && !/^\d+$/.test(at[1]) ? what.replace(/ 番$/, ' の要素') : what);
-    return `${to} ${a.assign.append ? 'に' : 'を'} ${val} ${a.assign.append ? 'を足す' : 'にする'}`.replace(/([をに]) (?=[^\u0001空])/, '$1、').replace(/([^\u0002]) (?=にする$|を足す$)/, '$1');
+    const list = `配列 ${C(a.assign.name)}`;
+    // a[${#a[@]}]=x は、今ある要素の、次の番号に入れる
+    const next = Boolean(at) && !a.assign.append && /** @type {RegExpExecArray} */ (at)[1] === `\${#${a.assign.name}[@]}`;
+    const to = next ? `${list} の最後` : !at || /^\d+$/.test(at[1]) ? what : at[1] === '-1' ? `${list} の最後の要素` : what.replace(/ 番$/, ' の要素');
+    return `${to} ${next || a.assign.append ? 'に' : 'を'} ${val} ${next || a.assign.append ? 'を足す' : 'にする'}`.replace(/([をに]) (?=[^\u0001空])/, '$1、').replace(/([^\u0002]) (?=にする$|を足す$)/, '$1');
   }
 
   // $(コマンド) だけの語
@@ -1782,7 +1785,7 @@
     if (/^(?:cat|tac|nl|less|more)$/.test(i.name)) return i.operands.length ? 'その中身' : from || '前のコマンドの出力';
     if (/^(?:echo|printf|print)$/.test(i.name)) return 'その文字列';
     if (/^[ef]?grep$|^rg$/.test(i.name)) return has('-c') ? '行の数' : has('-l', '-L') ? '合ったファイルの一覧' : has('-o') ? '合った部分' : '選んだ行';
-    if (/^(?:tar|gzip|bzip2|xz|zstd)$/.test(i.name)) return has('-d', '-x') ? '元に戻したデータ' : has('-t', '-l') ? '中の一覧' : OUTPUT[i.name];
+    if (/^(?:(?:bsd)?tar|gzip|bzip2|xz|zstd)$/.test(i.name)) return has('-d', '-x') ? '元に戻したデータ' : has('-t', '-l') ? '中の一覧' : OUTPUT[i.name.replace(/^bsd/, '')];
     if (i.name === 'git' && i.sub) return { log: 'コミットの履歴', diff: has('--name-only', '--name-status') ? 'ファイルの一覧' : has('--stat', '--shortstat') ? '変更の量' : '差分', status: '変更の一覧', branch: 'ブランチの一覧', 'ls-files': 'ファイルの一覧', show: 'コミットの内容' }[i.sub.name] || '前のコマンドの出力';
     if (i.name === 'lsof' && has('-t')) return 'プロセスの番号';
     if (i.sub && /^(?:docker|podman)$/.test(i.name) && has('-q') && /^(?:ps|images|ls)$/.test(i.sub.name)) {

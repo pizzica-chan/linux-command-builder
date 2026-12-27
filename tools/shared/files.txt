@@ -3,6 +3,7 @@
 dom.js
 kind-app.js
 local-html.js
+shell-text.js
 style.css
 tools/shared/files.txt
 tools/shared/files.js

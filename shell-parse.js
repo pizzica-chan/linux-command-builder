@@ -14,7 +14,7 @@
 
   const RESERVED = new Set(['if', 'then', 'else', 'elif', 'fi', 'for', 'while', 'until', 'do', 'done', 'case', 'esac', 'in', 'function', 'select', '{', '}', '[[', '!', 'time', 'coproc']);
   const CLOSERS = new Set(['then', 'else', 'elif', 'fi', 'do', 'done', 'esac', '}']);
-  const ASSIGN = /^[A-Za-z_][A-Za-z0-9_]*(?:\[[^\]]*\])?\+?=/;
+  const ASSIGN = /^[A-Za-z_][A-Za-z0-9_]*(?:\[(?:[^[\]]|\[[^\]]*\])*\])?\+?=/;
   const MAX_DEPTH = 60;
   // zsh では、番号や、[ ] の中に空白のある名前にも代入できる
   const ZSH_ASSIGN = /^(?:[A-Za-z_][A-Za-z0-9_]*|\d+)(?:\[(?:[^[\]]|\[[^\]]*\])*\])?\+?=/;

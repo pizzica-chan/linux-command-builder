@@ -595,6 +595,7 @@
     mktemp: (x) => (x.has('-u') ? READ : change(x.has('-d') ? 'ほかと重ならない名前の、一時ディレクトリを作る' : '')),
     // -exec の中のコマンドはそれぞれで調べる
     find: (x) => (x.has('-delete') ? change('見つけたものを消す') : toFile(['-fprint', '-fprint0', '-fprintf', '-fls'].map((k) => x.has(k) && writes(x.val(k), x.raw(k))).filter(Boolean).join('。'))),
+    bsdtar: (x) => RULES.tar(x),
     tar: (x) => {
       if (x.has('-t', '-d')) return READ;
       if (x.has('-x')) return x.has('-O') ? READ : change(`取り出したファイルを${x.has('-C') ? ` ${x.val('-C')} の中に` : ''}作る（同じ名前があれば置き換える）`);
@@ -609,7 +610,7 @@
     xz: (x) => packer(x.has('-d') ? '展開したファイルを作る' : '圧縮したファイルを作る')(x),
     unxz: packer('展開したファイルを作る'),
     zstd: (x) => packer(x.has('-d') ? '展開したファイルを作る' : '圧縮したファイルを作る', true)(x),
-    zip: (x) => ((x.args[0] === '-' && !x.has('-m')) || (x.has('-T') && x.args.length === 1 && !x.has('-m', '-F', '-FF', '-r')) || x.has('-sf') ? READ : change(`${x.args.length ? x.arg(0) : 'zip のファイル'} を${x.has('-d') ? '変える' : '作るか、中身を加える'}`, x.has('-m') && '元のファイルを消す')),
+    zip: (x) => ((x.args[0] === '-' && !x.has('-m')) || (x.has('-T') && x.args.length === 1 && !x.has('-m', '-F', '-FF', '-r')) || x.has('-sf') ? READ : change(`${x.args.length ? root.CommandDict.zipName(x.arg(0)) : 'zip のファイル'} を${x.has('-d') ? '変える' : '作るか、中身を加える'}`, x.has('-m') && '元のファイルを消す')),
     unzip: (x) => (x.has('-l', '-t', '-p', '-c', '-z', '-Z') || (x.has('-v') && !x.has('-d')) ? READ : change('取り出したファイルを作る')),
 
     // 権限も写すときは、/dev/null の権限が変わる

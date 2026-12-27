@@ -688,6 +688,19 @@
 
   // ---------- 圧縮と展開 ----------
 
+  const tarSay = (/** @type {any} */ x) => {
+    const f = x.raw('-f') === '-' ? x.from || '標準入力から受け取ったアーカイブ' : x.val('-f') || (x.has('-c') ? '標準出力' : '標準入力のアーカイブ');
+    const zip = x.has('-I') ? `${x.val('-I')} で` : x.has('--lzma') ? 'lzma で' : x.has('-Z') ? '古い方式（.Z）で' : x.has('-z') ? 'gzip で' : x.has('-j') ? 'bzip2 で' : x.has('-J') ? 'xz で' : x.has('--zstd') ? 'zstd で' : x.has('-a') ? 'ファイル名に合わせた方式で' : '';
+    const dir = x.val('-C');
+    if (x.has('-c')) return `${dir ? `${dir} に移ってから、` : ''}${x.join(x.args) || 'ファイル'} を ${x.raw('-f') === '-' || !x.has('-f') ? '1 つにまとめて、標準出力に出す' : `${f} にまとめる`}${zip ? `（${zip}圧縮する）` : '（圧縮はしない）'}`;
+    if (x.has('-x')) return `${f} の中身${x.args.length ? `のうち ${x.join(x.args)}` : ''} を${dir || '今いるディレクトリ'} に${x.has('--strip-components') ? `、名前の先頭のディレクトリを ${x.val('--strip-components')} 段除いて` : ''}取り出す（同じ名前のファイルは${x.has('-k', '--skip-old-files') ? '上書きしない' : x.has('--keep-newer-files') ? '、古いものだけ置き換える' : '置き換える'}）`;
+    if (x.has('-t')) return `${f} を取り出さずに、中身の一覧を表示する`;
+    if (x.has('-d')) return `${f} を取り出さずに、中身と、今あるファイルの違いを調べる`;
+    if (x.has('--delete')) return `${f} から、${x.join(x.args) || '指定したもの'} を消す`;
+    if (x.has('-A')) return `${f} の最後に、アーカイブ ${x.join(x.args) || 'の中身'} をつなげる`;
+    if (x.has('-r', '-u')) return `${f} の最後に、${x.join(x.args) || 'ファイル'} を加える`;
+    return null;
+  };
   add('tar', {
     also: '--exclude',
     cat: 'archive',
@@ -840,19 +853,103 @@
     --pax-option =設定 | pax の形の設定 {v} を使う
     --restrict | 危険な使い方のオプションを使えなくする
     `,
-    say: (x) => {
-      const f = x.raw('-f') === '-' ? x.from || '標準入力から受け取ったアーカイブ' : x.val('-f') || (x.has('-c') ? '標準出力' : '標準入力のアーカイブ');
-      const zip = x.has('-I') ? `${x.val('-I')} で` : x.has('--lzma') ? 'lzma で' : x.has('-Z') ? '古い方式（.Z）で' : x.has('-z') ? 'gzip で' : x.has('-j') ? 'bzip2 で' : x.has('-J') ? 'xz で' : x.has('--zstd') ? 'zstd で' : x.has('-a') ? 'ファイル名に合わせた方式で' : '';
-      const dir = x.val('-C');
-      if (x.has('-c')) return `${dir ? `${dir} に移ってから、` : ''}${x.join(x.args) || 'ファイル'} を ${x.raw('-f') === '-' || !x.has('-f') ? '1 つにまとめて、標準出力に出す' : `${f} にまとめる`}${zip ? `（${zip}圧縮する）` : '（圧縮はしない）'}`;
-      if (x.has('-x')) return `${f} の中身${x.args.length ? `のうち ${x.join(x.args)}` : ''} を${dir || '今いるディレクトリ'} に${x.has('--strip-components') ? `、名前の先頭のディレクトリを ${x.val('--strip-components')} 段除いて` : ''}取り出す（同じ名前のファイルは${x.has('-k', '--skip-old-files') ? '上書きしない' : x.has('--keep-newer-files') ? '、古いものだけ置き換える' : '置き換える'}）`;
-      if (x.has('-t')) return `${f} を取り出さずに、中身の一覧を表示する`;
-      if (x.has('-d')) return `${f} を取り出さずに、中身と、今あるファイルの違いを調べる`;
-      if (x.has('--delete')) return `${f} から、${x.join(x.args) || '指定したもの'} を消す`;
-      if (x.has('-A')) return `${f} の最後に、アーカイブ ${x.join(x.args) || 'の中身'} をつなげる`;
-      if (x.has('-r', '-u')) return `${f} の最後に、${x.join(x.args) || 'ファイル'} を加える`;
-      return null;
-    },
+    say: tarSay,
+  });
+  // libarchive の tar。macOS の tar は、これと同じもの
+  add('bsdtar', {
+    also: '--exclude',
+    cat: 'archive',
+    style: 'tar',
+    sum: 'ファイルをアーカイブにまとめる。または、取り出す。zip や 7z、ISO なども取り出せる（macOS の tar と同じもの）',
+    args: (x) => (x.has('-x', '-t') ? '取り出すもの:pattern*' : 'まとめるもの:path*'),
+    needOne: ['-c', '-x', '-t', '-r', '-u'],
+    opts: `
+      * -c --create | 新しいアーカイブを作る
+      * -x --extract | アーカイブから取り出す
+      * -t --list | アーカイブの中身の一覧を表示する
+      * -f --file =ファイル:path | アーカイブのファイルを {v} にする
+      * -v --verbose | 処理したファイルの名前を表示する
+      * -C --cd --directory =場所:path | {v} に移ってから、このあとの処理をする
+      * -z --gzip --gunzip | gzip（.gz）で圧縮する（取り出すときは、書かなくても見分ける）
+      * -j -y --bzip2 --bzip --bunzip2 | bzip2（.bz2）で圧縮する（取り出すときは、書かなくても見分ける）
+      * -J --xz | xz（.xz）で圧縮する（取り出すときは、書かなくても見分ける）
+      * -a --auto-compress | ファイル名の終わりから、アーカイブの形式と圧縮の方式を決める（.zip なら zip にする）
+      * --exclude =パターン:pattern | {v} に合うものを除く
+      * --include =パターン:pattern | {v} に合うものだけを扱う
+      * --strip-components =段数:num | 取り出すとき、名前の先頭から {v} 段のディレクトリを除く
+      * -k --keep-old-files | 取り出すとき、もうあるファイルは上書きしない
+      --keep-newer-files | 取り出すとき、もうあるファイルのほうが新しければ上書きしない
+      -r --append | アーカイブの最後に加える（圧縮したアーカイブには使えない）
+      -u --update | アーカイブの中のものより新しいファイルだけを加える
+      -O --to-stdout | 取り出した中身をファイルに書かずに出力する
+      -p --preserve-permissions --insecure | 権限を記録されているとおりに戻す
+      -P --absolute-paths | 名前の先頭の / を取り除かず、.. を含む名前も取り出す
+      -T -I --files-from =一覧:path | 対象のファイル名を {v} から読む
+      -X --exclude-from =一覧:path | 除くパターンを {v} から読む
+      -L -h --dereference | シンボリックリンクの代わりに、リンク先のファイルを入れる
+      -H | 引数に書いたシンボリックリンクだけは、リンク先のファイルを入れる
+      -w --interactive --confirmation | 1 つずつ確認する
+      -m --modification-time | 取り出すとき、更新日時を戻さない
+      -q --fast-read | 書いた名前に合うものが見つかったら、残りを読まずに終わる
+      -s =式 | 名前を、/前/後/ の形の {v} で書き換える
+      -n --norecurse --no-recursion | ディレクトリの中には入らない
+      -U --unlink --unlink-first | 取り出す前に、同じ名前のファイルを消す
+      --format =形式 | アーカイブの形式を {v} にする（zip、7zip、cpio、pax、ustar など）
+      --options =設定 | 形式や圧縮ごとの設定 {v} を使う
+      --passphrase =パスワード | 暗号化したアーカイブの作成や取り出しに、{v} を使う
+      --zstd | zstd（.zst）で圧縮する
+      --lz4 | lz4（.lz4）で圧縮する
+      --lzma | lzma（.lzma）で圧縮する
+      --lzop | lzop で圧縮する
+      --lrzip | lrzip で圧縮する
+      -Z --compress --uncompress | 古い方式（.Z）で圧縮する
+      --use-compress-program =コマンド | 圧縮と展開に {v} を使う
+    -S | 取り出すとき、0 が続く部分を、ディスクを使わない穴（スパース）にする
+    -B --read-full-blocks | 何もしない（ほかの tar と合わせるためにある）
+    -b --block-size =数:num | 1 回に {v} × 512 バイトずつ読み書きする
+    -l --check-links | ハードリンクのうち、入っていないものがあるときに知らせる
+    -o | 作るときは古い ustar の形式にし、取り出すときは所有者を自分にする
+    --acls | 細かい権限（ACL）もまとめるか、元に戻す
+    --no-acls | 細かい権限（ACL）を扱わない
+    --xattrs | 拡張した属性もまとめるか、元に戻す
+    --no-xattrs | 拡張した属性を扱わない
+    --fflags | ファイルの属性（フラグ）もまとめるか、元に戻す
+    --no-fflags | ファイルの属性（フラグ）を扱わない
+    --mac-metadata | macOS だけの属性もまとめるか、元に戻す
+    --no-mac-metadata | macOS だけの属性を取り出さない
+    --exclude-vcs | .git や .svn など、バージョン管理のものを除く
+    --same-owner | 取り出したものの所有者を記録されているとおりにする
+    --no-same-owner | 取り出したものの所有者を自分にする
+    --no-same-permissions | 取り出すとき、setuid などの特別な権限を戻さない
+    --numeric-owner | 所有者とグループをいつも番号で扱う
+    --uid =番号:num | 所有者の番号を {v} にする
+    --gid =番号:num | グループの番号を {v} にする
+    --uname =名前 | 所有者の名前を {v} にする
+    --gname =名前 | グループの名前を {v} にする
+    --one-file-system | 別のファイルシステムのディレクトリには入らない
+    --newer =日時 | {v} より新しいファイルだけを入れる
+    --newer-mtime =日時 | 中身を更新した日時が {v} より新しいファイルだけを入れる
+    --newer-than =ファイル:path | {v} より新しいファイルだけを入れる
+    --newer-mtime-than =ファイル:path | 中身を更新した日時が {v} より新しいファイルだけを入れる
+    --older =日時 | {v} より古いファイルだけを入れる
+    --older-mtime =日時 | 中身を更新した日時が {v} より古いファイルだけを入れる
+    --older-than =ファイル:path | {v} より古いファイルだけを入れる
+    --older-mtime-than =ファイル:path | 中身を更新した日時が {v} より古いファイルだけを入れる
+    --nodump | バックアップしない印（nodump）の付いたファイルを飛ばす
+    --null | -T の一覧を、改行ではなくヌル文字の区切りで読む
+    --ignore-zeros | 途中に空のかたまりがあっても、終わりとみなさない
+    --posix | 新しい POSIX 形式（pax）にする
+    --read-sparse | ディスクを使わない穴（スパース）を調べて、小さくまとめる（書かなくても同じ）
+    --no-read-sparse | ディスクを使わない穴（スパース）を調べない
+    --safe-writes | 別の名前で書き終えてから、元のファイルと入れ替える
+    --no-safe-writes | 元のファイルを消してから、同じ名前で書く（書かなくても同じ）
+    --totals | 終わりに、合計の大きさを表示する
+    --chroot | 取り出す前に、今いるディレクトリを、いちばん上のディレクトリ（/）として扱うようにする
+    --clear-nochange-fflags | 変更を禁じる属性（フラグ）を外してから、置き換える
+    --hfsCompression | macOS で、取り出したファイルを、ファイルシステムの機能で圧縮する
+    --nopreserveHFSCompression | macOS で、取り出したファイルを、ファイルシステムの機能では圧縮しない
+    `,
+    say: tarSay,
   });
 
   const GZ = `
@@ -970,6 +1067,14 @@
   });
   add('unxz', { cat: 'archive', sum: 'xz（.xz）で圧縮したファイルを元に戻す', args: 'ファイル:path*', man: 'xz', opts: '* -k --keep | 圧縮したファイルを残す\n-f --force | 同じ名前のファイルがあっても、上書きする\n-c --stdout | 結果を標準出力に出す\n-v --verbose | 進み具合などを表示する', say: zipSay('.xz', 'xz', true) });
 
+  // 名前に . がなければ、zip が .zip を付ける
+  const zipName = (/** @type {string | undefined} */ text) => {
+    const name = (text || '').replace(/[\u0001\u0002]/g, '');
+    const last = name.replace(/^.*\//, '');
+    if (!last || !/^\u0001/.test(text || '') || last === '-' || /[.$*?`]/.test(last)) return text;
+    return root.CommandValues.C(/["']$/.test(name) ? `${name.slice(0, -1)}.zip${name.slice(-1)}` : `${name}.zip`);
+  };
+  root.CommandDict.zipName = zipName;
   add('zip', {
    also: '-j -e',
     cat: 'archive',
@@ -1044,7 +1149,7 @@
     -h2 --more-help | 詳しい使い方を表示する
     -TT --unzip-command =コマンド:script | -T のとき、{v} で調べる
     `,
-    say: (x) => (x.has('-T') && x.args.length === 1 && !x.has('-m', '-r') ? `${x.role('zipファイル')[0]} が壊れていないかを調べる` : x.has('-sf') ? `実際には作らずに、${x.join(x.role('まとめるもの')) || 'ファイル'} のうち、zip に入るものを表示する` : x.has('-d') ? `${x.role('zipファイル')[0] || 'zip のファイル'} の中から ${x.join(x.role('まとめるもの')) || '指定したもの'} を消す` : `${x.join(x.role('まとめるもの')) || 'ファイル'} を${x.has('-r') ? '、中身ごと' : ''} ${x.role('zipファイル')[0] || 'zip'} にまとめて圧縮する${x.has('-i') ? `（${x.join(x.vals('-i'))} に合うものだけ${x.has('-x') ? `。${x.join(x.vals('-x'))} に合うものは除く` : ''}）` : x.has('-x') ? `（${x.join(x.vals('-x'))} に合うものは除く）` : ''}`),
+    say: (x) => (x.has('-T') && x.args.length === 1 && !x.has('-m', '-r') ? `${zipName(x.role('zipファイル')[0])} が壊れていないかを調べる` : x.has('-sf') ? `実際には作らずに、${x.join(x.role('まとめるもの')) || 'ファイル'} のうち、zip に入るものを表示する` : x.has('-d') ? `${zipName(x.role('zipファイル')[0]) || 'zip のファイル'} の中から ${x.join(x.role('まとめるもの')) || '指定したもの'} を消す` : `${x.join(x.role('まとめるもの')) || 'ファイル'} を${x.has('-r') ? '、中身ごと' : ''} ${/^\u0001?-\u0002?$/.test(x.role('zipファイル')[0] || '') ? 'zip にまとめて圧縮して、標準出力に出す' : `${zipName(x.role('zipファイル')[0]) || 'zip'} にまとめて圧縮する`}${x.has('-i') ? `（${x.join(x.vals('-i'))} に合うものだけ${x.has('-x') ? `。${x.join(x.vals('-x'))} に合うものは除く` : ''}）` : x.has('-x') ? `（${x.join(x.vals('-x'))} に合うものは除く）` : ''}`),
   });
   add('unzip', {
     also: '-O',

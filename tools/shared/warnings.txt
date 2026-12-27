@@ -523,7 +523,7 @@ bash	bash -c 'x=rm; $x -rf /'	危険 消す
 bash	bash -c '$1' _ 'rm -rf /'	危険 消す	PowerShell版：注意 不明（bash -c の後ろに書いた値までは追わない）
 bash	bash -c 'for x in rm; do $x -rf /; done'	危険 消す
 bash	eval 'c="rm -rf /"'; $c	危険 消す
-bash	p=/etc; cp x "$p/hosts"	なし
+bash	p=/etc; cp x "$p/hosts"	注意 消す
 bash	p=/etc; cp x "$p/passwd"	危険 大事
 bash	set -e; d=/etc; cd /tmp; rm -rf "$d"	危険 消す
 bash	echo '$c'	なし
@@ -725,7 +725,7 @@ bash	cmd=(docker run); cmd+=(--rm -it); "${cmd[@]}" ubuntu	なし
 bash	cmd=(sudo rm); cmd+=(-rf "$HOME/x"); "${cmd[@]}"	なし
 bash	a=(ls); a[1]=$x; "${a[@]}"	なし
 bash	f(){ local c='rm -rf /'; }; f; bash -c "$c"	注意 不明
-bash	f(){ local -n r=$1; r='rm -rf /'; }; f c; bash -c "$c"	注意 不明
+bash	f(){ local -n r=$1; r='rm -rf /'; }; f c; bash -c "$c"	危険 消す	PowerShell版：未対応（declare -n の別名を、まだ追っていない）
 bash	declare -n r=c; r='rm -rf /'; bash -c "$c"	危険 消す	PowerShell版：注意 不明（値の入り方を追いきれないときは、分からないと伝える）
 bash	f(){ c='rm -rf /'; }; f; bash -c "$c"	危険 消す
 bash	f(){ c='rm -rf /'; }; trap f EXIT; bash -c "$c"	危険 消す	PowerShell版：注意 不明（値の入り方を追いきれないときは、分からないと伝える）
@@ -813,3 +813,143 @@ bash	c=ls; f(){ c='rm -rf /'; }; x=$1; $x; bash -c "$c"	危険 消す	PowerShell
 bash	c=ls; f(){ c='rm -rf /'; }; cmd=(sudo); cmd+=("$x"); "${cmd[@]}"; bash -c "$c"	危険 消す	PowerShell版：未対応（呼ばれたかもしれない関数の中の代入を、まだ追っていない）
 bash	c=ls; f(){ c='rm -rf /'; }; read x; $x; bash -c "$c"	危険 消す	PowerShell版：注意 不明（値の入り方を追いきれないときは、分からないと伝える）
 bash	c=ls; f(){ c='rm -rf /'; }; "$@"; bash -c "$c"	危険 消す	PowerShell版：未対応（呼ばれたかもしれない関数の中の代入を、まだ追っていない）
+
+# ----- 変数の一部、別名、関数の引数を通して動くもの -----
+bash	a=(rm -rf x); a[-1]=/; "${a[@]}"	危険 消す
+bash	a=(r -rf /); a[0]+=m; "${a[@]}"	危険 消す
+bash	a=(rm -rf /); "${a[@]:0:3}"	危険 消す
+bash	a=(rm -rf /); "${a[@]:0}"	危険 消す
+bash	a=(rm -rf /); "${a[@]: -3}"	危険 消す
+bash	a=(RM -rf /); "${a[@],,}"	危険 消す
+bash	a=(ls -rf /); declare -n r="a[0]"; r=rm; "${a[@]}"	危険 消す	PowerShell版：未対応（declare -n の別名を、まだ追っていない）
+bash	a=(rm -rf /); b=a; declare -n r=$b; "${r[@]}"	危険 消す	PowerShell版：未対応（declare -n の別名を、まだ追っていない）
+bash	c=ls; f(){ c="rm -rf /"; }; f(){ c="echo hi"; }; bash -c "$c"	なし
+bash	c=ls; f(){ c="rm -rf /"; }; unset -f f; bash -c "$c"	なし
+bash	c=ls; f(){ c="rm -rf /"; }; f | cat; bash -c "$c"	なし
+bash	c=ls; f(){ c="rm -rf /"; }; x=$(f); bash -c "$c"	なし
+bash	c=ls; f(){ c="rm -rf /"; }; f & wait; bash -c "$c"	なし
+bash	c=ls; f(){ c="rm -rf /"; }; coproc f; bash -c "$c"	なし
+bash	r=c; c="rm -rf /"; bash -c "${!r}"	危険 消す
+bash	c="xm -rf /"; c=${c/x/r}; bash -c "$c"	危険 消す
+bash	c="RM -RF /"; bash -c "${c,,}"	危険 消す
+bash	printf -v c "rm -rf /"; bash -c "$c"	危険 消す
+bash	f(){ bash -c "$1"; }; f "rm -rf /"	危険 消す	PowerShell版：未対応（関数に渡した引数を、まだ追っていない）
+bash	f(){ bash -c "$1"; }; f ls	なし	PowerShell版：未対応（関数に渡した引数を、まだ追っていない）
+bash	c=ls; while x; do c="rm -rf /"; c=ls; done; bash -c "$c"	なし
+bash	for i in 1; do c=ls; done; bash -c "$c"	なし
+bash	c=ls; bash -c "${c:-rm -rf /}"	なし
+bash	c="rm -rf /"; unset c; bash -c "$c"	なし
+bash	c="rm -rf /" bash -c "$c"	注意 不明
+bash	declare -A m; m[x]="rm -rf /"; bash -c "${m[x]}"	注意 不明
+bash	declare -A m=([x]="rm -rf /"); bash -c "${m[x]}"	注意 不明
+bash	i=0; a[i]=rm; a[1]=-rf; a[2]=/; "${a[@]}"	危険 消す
+bash	a=(rm -rf /); n=0; "${a[@]:$n}"	危険 消す
+bash	a=(x rm -rf /); "${a[@]:1}"	危険 消す
+bash	a=(echo rm -rf /); unset 'a[0]'; "${a[@]}"	危険 消す
+bash	a=(xrm x-rf x/); "${a[@]#x}"	危険 消す
+bash	a=(ls); b=("${a[@]/ls/rm}" -rf /); "${b[@]}"	危険 消す
+bash	c="ls -rf /"; bash -c "${c/ls/rm}"	危険 消す
+bash	c="rm -rf /"; bash -c "${c:0:8}"	危険 消す
+bash	c="xxrm -rf /"; bash -c "${c#xx}"	危険 消す
+bash	c="rm -rf /"; bash -c "${c@E}"	注意 不明
+bash	c=ls; bash -c "${c:-$(cat f)}"	なし
+bash	bash -c "${UNSET:-rm -rf /}"	危険 消す
+bash	f(){ "$@"; }; f ls; f rm -rf /	危険 消す	PowerShell版：未対応（関数に渡した引数を、まだ追っていない）
+bash	f(){ bash -c "$@"; }; f "rm -rf /"	危険 消す	PowerShell版：未対応（関数に渡した引数を、まだ追っていない）
+bash	f(){ g "$@"; }; g(){ "$@"; }; f rm -rf /	危険 消す	PowerShell版：未対応（関数に渡した引数を、まだ追っていない）
+bash	f(){ local cmd=("$@"); "${cmd[@]}"; }; f rm -rf /	危険 消す	PowerShell版：未対応（関数に渡した引数を、まだ追っていない）
+bash	f(){ eval "$1"; }; f 'rm -rf /'	危険 消す	PowerShell版：未対応（関数に渡した引数を、まだ追っていない）
+bash	f(){ $1 -rf /; }; f rm	危険 消す	PowerShell版：未対応（関数に渡した引数を、まだ追っていない）
+bash	f(){ shift; "$@"; }; f x rm -rf /	危険 消す	PowerShell版：未対応（関数に渡した引数を、まだ追っていない）
+bash	c=ls; f(){ c="rm -rf /"; }; (f); bash -c "$c"	なし
+bash	c=ls; f(){ c="rm -rf /"; }; f; bash -c "$c"	危険 消す
+bash	c=ls; f(){ c="rm -rf /"; }; f || true; bash -c "$c"	危険 消す
+bash	c=ls; f(){ c="rm -rf /"; }; true && f; bash -c "$c"	危険 消す
+bash	c=ls; f(){ c="rm -rf /"; }; cat x | f; bash -c "$c"	危険 消す
+bash	c=ls; f(){ c="rm -rf /"; }; echo "$(f)"; bash -c "$c"	なし
+bash	c=ls; f(){ c="rm -rf /"; }; cat <(f); bash -c "$c"	なし
+bash	c=ls; { c="rm -rf /"; } & wait; bash -c "$c"	なし
+bash	c=ls; c="rm -rf /" | cat; bash -c "$c"	なし
+bash	c=ls; f(){ c="rm -rf /"; }; if f; then :; fi; bash -c "$c"	危険 消す
+bash	c=ls; f(){ c="rm -rf /"; }; f > log; bash -c "$c"	危険 消す
+bash	c=ls; for i in 1 2; do c="rm -rf /"; c=ls; done; bash -c "$c"	なし
+bash	c=ls; for i in 1 2; do bash -c "$c"; c="rm -rf /"; done	危険 消す
+bash	c=ls; while x; do c="rm -rf /"; [ y ] && break; c=ls; done; bash -c "$c"	危険 消す
+
+# ----- eval と source に渡すもの -----
+bash	eval "$(cat f)"	注意 不明
+bash	eval "`cat f`"	注意 不明
+bash	source <(cat f)	注意 不明
+bash	sudo bash -c "$(cat f)"	注意 不明
+bash	eval $(cat f)	注意 不明
+bash	eval "$(cat <<'E'\nrm -rf /\nE\n)"	危険 消す
+bash	eval "$(python3 gen.py)"	注意 不明
+bash	. <(cat f)	注意 不明
+bash	source /dev/stdin <<< "rm -rf /"	危険 消す
+bash	cat f | source /dev/stdin	注意 不明
+
+# ----- パイプと xargs と at に渡すもの -----
+bash	bash < <(printf "rm -rf %s" /)	危険 消す
+bash	printf 'rm -rf /\n' | xargs -d '\n' bash -c	危険 消す
+bash	at now -f f	なし
+bash	printf 'rm -rf /\0' | xargs -0 bash -c	危険 消す
+bash	printf '%s\n' "rm -rf /" | xargs -d '\n' bash -c	危険 消す
+bash	printf 'rm -rf /\n' | xargs -I{} bash -c '{}'	危険 消す
+bash	printf 'rm -rf /\n' | xargs -d '\n' -n1 sh -c	危険 消す
+
+# ----- アーカイブの作成先と展開先 -----
+bash	tar -cf/etc/passwd dir	危険 大事
+bash	tar cf /etc/passwd dir	危険 大事
+bash	zip -r /etc/passwd dir	なし
+bash	7z x x.7z -o/etc	注意 大事
+bash	bsdtar -xf a.tar -C /etc	注意 大事
+bash	tar --create --file=/etc/passwd dir	危険 大事
+bash	tar --create --file /etc/passwd dir	危険 大事
+bash	tar -rf /etc/hosts dir	なし
+bash	tar -czf /etc/backup.tgz dir	なし
+bash	bsdtar -cf /etc/passwd dir	危険 大事
+bash	bsdtar -cf/etc/shadow dir	危険 大事
+bash	f=/etc/passwd; tar -cf "$f" dir	危険 大事
+bash	7za x a.7z -o/	注意 大事
+bash	7z e a.7z -o/usr/bin	注意 大事
+bash	unzip a.zip -d /etc	注意 大事
+
+# ----- ほかの行も入っているファイルを、丸ごと置き換えるもの -----
+bash	cp x /etc/hosts	注意 消す
+bash	mv x /etc/crontab	注意 消す
+bash	sed -i s/a/b/ /etc/hosts	なし
+bash	curl -o /etc/hosts https://x/	注意 消す
+bash	sponge /etc/hosts < x	注意 消す
+bash	echo x > /etc/cron.d/job	なし
+bash	rsync hosts /etc/hosts	注意 消す
+bash	install -m 644 hosts /etc/hosts	注意 消す
+bash	wget -O /etc/hosts https://x/h	注意 消す
+bash	dd if=x of=/etc/hosts	注意 消す
+bash	scp h:/etc/hosts /etc/hosts	注意 消す
+bash	ln -sf /tmp/h /etc/hosts	注意 消す
+bash	rm /etc/hosts	注意 消す
+bash	truncate -s0 /etc/crontab	注意 消す
+bash	cp /etc/hosts /etc/hosts.bak	なし
+bash	mv /etc/hosts /tmp/	なし
+
+# ----- SSH の鍵と、システムのディレクトリの権限 -----
+bash	chmod 666 ~/.ssh/authorized_keys	注意 権限
+bash	chown nobody ~/.ssh/authorized_keys	注意 権限
+bash	chmod --reference=/etc/passwd /etc/shadow	危険 大事
+bash	chown --reference=/etc/passwd /etc/shadow	注意 大事
+bash	chmod g+r /etc/shadow	なし
+bash	chmod 000 /etc	注意 大事
+bash	chown nobody /etc	危険 大事
+bash	chmod 777 /etc	危険 大事
+bash	chmod g+w ~/.ssh	注意 権限
+bash	chmod 777 ~	注意 権限
+bash	chmod -R 777 ~/.ssh	注意 権限
+bash	chmod o+w /home/bob/.ssh/authorized_keys	注意 権限
+bash	chown root:root ~/.ssh/authorized_keys	なし
+bash	chown nobody /usr	危険 大事
+bash	chown www-data /var/www	なし
+bash	chown bob /home/bob	なし
+bash	chown bob: /home/bob/.ssh	なし
+bash	chmod --reference=a b	なし
+bash	chmod --reference=/etc/passwd /etc/gshadow /etc/shadow	危険 大事
+bash	chgrp --reference=/etc/passwd /etc/shadow	注意 大事

@@ -953,11 +953,11 @@
 
       // ---------- 間違えやすい書き方 ----------
 
-      if (name === 'tar' && info.oldStyle === undefined) {
+      if (/^(?:bsd)?tar$/.test(name || '') && info.oldStyle === undefined) {
         const f = info.opts.find((o) => o.key === '-f');
         if (f && f.attached && /^[a-zA-Z]{1,4}$/.test(f.value)) add('pitfall', f, `-f のすぐあとの ${C(f.value)} がファイルの名前として扱われます。f は、まとめて書くオプションの最後に書いてください`);
       }
-      if (name === 'tar' && info.spec && !info.spec.needOne.some((k) => has(k)) && !info.items.some((i) => i.type === 'unknown')) add('pitfall', node, 'することを決めるオプション（作る c、取り出す x、一覧の t など）がありません');
+      if (/^(?:bsd)?tar$/.test(name || '') && info.spec && !info.spec.needOne.some((k) => has(k)) && !info.items.some((i) => i.type === 'unknown')) add('pitfall', node, 'することを決めるオプション（作る c、取り出す x、一覧の t など）がありません');
       if (name === 'grep' || name === 'egrep') {
         const p = info.operands.find((o) => o.role && o.role.name === 'パターン');
         if (p && /^\*/.test(p.word.value) && !has('-F')) add('pitfall', p, `grep のパターンは正規表現なので、先頭の ${C('*')} は「何文字でも」の意味になりません。その文字を含む行を探すなら、${C(p.word.value.replace(/^\*|\*$/g, '') || '文字')} だけで合います`);
