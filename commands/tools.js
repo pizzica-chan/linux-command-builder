@@ -447,7 +447,8 @@
   const S3_ALSO = '--acl --storage-class --sse --content-type --cache-control';
   const AWS_S3 = '* --dryrun | 実際にはせずに、することだけを表示する\n* --exclude =パターン:pattern | {v} に合うものを除く\n* --include =パターン:pattern | 除いたもののうち、{v} に合うものは含める\n--acl =ルール | 見える範囲を {v} にする（public-read で、誰でも読める）\n--storage-class =種類 | 保存の種類を {v} にする\n--sse =方式 | {v} で暗号化して保存する\n--content-type =種類 | 中身の種類を {v} とする\n--cache-control =ルール{no-cache:使う前に毎回確かめる形;no-store:どこにも残さない形} | キャッシュのルールを、{v} にする\n--quiet | 表示しない\n--only-show-errors | エラーだけを表示する\n--no-progress | 進み具合を表示しない\n--no-follow-symlinks | シンボリックリンクの先をたどらない';
   const ec2 = (x, verb) => (x.has('--instance-ids') ? `仮想マシン ${x.join([x.val('--instance-ids'), ...x.args])} を${verb}` : null);
-  const s3Where = (x, i) => x.rawArg(i) === '-' ? (i ? '標準出力' : '標準入力') : `${/^s3:/.test(x.rawArg(i) || '') ? `S3 の ${/[*?[]/.test(x.rawArg(i)) ? x.code(x.rawArg(i)) : x.arg(i)}` : x.arg(i)}`;
+  // aws s3 ls では、s3:// を省ける
+  const s3Where = (x, i, bare = false) => x.rawArg(i) === '-' ? (i ? '標準出力' : '標準入力') : `${/^s3:/.test(x.rawArg(i) || '') ? `S3 の ${/[*?[]/.test(x.rawArg(i)) ? x.code(x.rawArg(i)) : x.arg(i)}` : `${bare && !/^["'$`]/.test(x.rawArg(i) || '') ? 'S3 の ' : ''}${x.arg(i)}`}`;
   add('aws-emulator', { cat: 'dev', noman: true, sum: 'AWS の代わりになるもの（AWS Emulator）を、このマシンの中で動かす', args: '', opts: '* -p --port =番号:num | ポート {v} で待ち受ける（書かなければ 9297）\n-b --bind =アドレス | {v} で待ち受ける（書かなければ 127.0.0.1 で、このマシンからだけつなげる）\n* -t --telemetry =値{on:送る;off:送らない} | 使われ方の記録を AWS に{v}（書かなければ、送る）\n-a --auth =値{on:確かめる;off:確かめない} | つなぐときのキーが正しいかを{v}\n--idle-timeout =秒数:num | {v} 秒の間使われなければ、終わる\n-h --help | 使い方を表示する\n-v --version | 版を表示する', say: (x) => (x.has('-h', '-v') ? null : `AWS の代わりになるもの（AWS Emulator）を、このマシンの${x.has('-b') && !/^(?:127\.|localhost$)/.test(x.raw('-b')) ? ` ${x.val('-b')} の` : '中の'}ポート ${x.val('-p') || x.code('9297')} で動かす（Ctrl+C で終わる）`), also: '-t --idle-timeout' });
   // --services の次に、別のオプションを書いたもの
   const awsFail = (/** @type {any} */ info, /** @type {(v: string) => string} */ C) => {
@@ -458,7 +459,7 @@
     return out ? `${C(out.value)} という形式はないので、エラーになり、何もしない` : '';
   };
   // aws ssm start-session の --parameters の値を読む。host=a,portNumber=80 の形か、JSON で書く。読めなければ null
-  const ssmParams = (/** @type {string} */ text) => {
+  const ssmParams = (/** @type {string} */ text, /** @type {string[]} */ twice = []) => {
     const t = (text || '').trim();
     if (!t || /^(?:fileb?|https?):\/\//.test(t)) return null;
     /** @type {Record<string, string>} */
@@ -476,6 +477,7 @@
     for (const part of t.match(/(?:\$\{[^}]*\}|\$\((?:[^()]|\([^()]*\))*\)|"[^"]*"|'[^']*'|\[[^\]]*\]|[^,])+/g) || []) {
       const m = /^\s*(\w+)=\[?\s*(["']?)(.*?)\2\s*\]?\s*$/.exec(part);
       if (!m) return null;
+      if (m[1] in got) twice.push(m[1]);
       got[m[1]] = m[3];
     }
     return got;
@@ -492,7 +494,10 @@
   // ポートの番号が正しくないと、つなぐ前にエラーになる
   const ssmFail = (/** @type {any} */ info, /** @type {(v: string) => string} */ C) => {
     const value = (/** @type {string} */ key) => (info.opts.find((/** @type {any} */ o) => o.key === key) || {}).value;
-    const p = ssmDoc(value('--document-name')) && ssmParams(value('--parameters'));
+    /** @type {string[]} */
+    const twice = [];
+    const p = ssmDoc(value('--document-name')) && ssmParams(value('--parameters'), twice);
+    if (twice.length) return `${C('--parameters')} に ${C(twice[0])} が 2 回あるので、エラーになり、つながない`;
     // portNumber=,localPortNumber=80 のように、値が空のもの。portNumber= で終わるものは、書きかけとして扱う
     const text = value('--parameters');
     if (ssmDoc(value('--document-name')) && (text === '' || p && Object.keys(p).some((k) => p[k] === '' && !new RegExp(`${k}=$`).test(text)))) return `${C('--parameters')} に空の値があるので、エラーになり、つながない`;
@@ -506,10 +511,20 @@
   const awsWait = (/** @type {string} */ opt, /** @type {string} */ what, /** @type {string} */ until, sec = 600) => {
     const limit = `（${sec < 60 ? '' : `${Math.floor(sec / 60)} 分`}${sec % 60 ? `${sec < 60 ? '' : ' '}${sec % 60} 秒` : ''}たっても終わらなければ、失敗になる）`;
     const ecs = /^--(?:services|tasks)$/.test(opt);
-    const filters = !ecs && !/^--(?:instance-id|conversion-task-ids)$/.test(opt);
+    const filters = ecs || /^--(?:instance-id|conversion-task-ids)$/.test(opt) ? '' : opt === '--nat-gateway-ids' ? '--filter' : '--filters';
+    // 番号や名前を渡すオプションのうち、ここに書けるもの
+    const ids = [opt, filters, '--cluster', '--owner-ids', '--restorable-by-user-ids', ...(opt === '--key-names' ? ['--key-pair-ids'] : opt === '--group-ids' ? ['--group-names'] : opt === '--report-ids' ? ['--image-ids'] : [])];
     return {
-      also: ecs ? '--cluster' : filters ? '--filters' : '', many: [...(/s$/.test(opt) ? [opt] : []), ...(filters ? ['--filters'] : [])], sum: `${what}${until}まで待つ${limit}`, args: '',
-      opts: `${ecs ? '* --cluster =名前 | クラスター {v} の中で行う\n' : filters ? '--filters =条件 | {v} に合うものを待つ\n' : ''}${opt === '--filters' ? '' : `* ${opt} =${/^--(?:services|key-names)$/.test(opt) ? '名前' : '番号'} | ${what} {v} を待つ`}`,
+      fail: (/** @type {any} */ info, /** @type {(v: string) => string} */ C) => {
+        const strange = info.items.filter((/** @type {any} */ i) => i.type === 'unknown').map((/** @type {any} */ i) => i.name.replace(/=.*/, ''));
+        // --filters は、aws のどこにでも書けるものとして辞書に入れてある
+        const bad = [...strange, ...info.opts.map((/** @type {any} */ o) => o.name).filter((/** @type {string} */ n) => n === '--filters')].find((/** @type {string} */ n) => /^--(?:[a-z-]+-(?:ids?|names?)|filters?|services|tasks)$/.test(n) && !ids.some((i) => i && i.startsWith(n)));
+        if (bad) return `${C(bad)} というオプションはないので、エラーになり、待たない`;
+        const extra = !strange.length && info.operands.find((/** @type {any} */ o) => !o.word.dynamic);
+        return extra ? `余分な引数 ${C(extra.word.text)} があるので、エラーになり、待たない` : awsFail(info, C);
+      },
+      also: ecs ? '--cluster' : filters, many: [...(/s$/.test(opt) ? [opt] : []), ...(filters ? [filters] : [])], sum: `${what}${until}まで待つ${limit}`, args: '',
+      opts: `${ecs ? '* --cluster =名前 | クラスター {v} の中で行う\n' : filters ? `${filters} =条件 | {v} に合うものを待つ\n` : ''}${opt === '--filters' ? '' : `* ${opt} =${/^--(?:services|key-names)$/.test(opt) ? '名前' : '番号'} | ${what} {v} を待つ`}`,
       say: (/** @type {any} */ x) => (opt !== '--filters' && x.has(opt) ? `${what} ${x.vals(opt).join('、')} ${until}まで待つ${limit}` : null),
     };
   };
@@ -567,7 +582,7 @@
     configure: { sum: 'つなぐための設定（キーや地域）を決める', args: '', subs: { list: '今の設定を表示する', 'list-profiles': '設定の名前の一覧を表示する', sso: 'SSO でログインするための設定を決める' } },
     sso: { sum: 'SSO でログインしたり、ログアウトしたりする', args: '', subs: { login: 'ブラウザで SSO にログインする', logout: 'SSO からログアウトする' } },
     s3: { sum: 'S3（ファイルの置き場所）の中を調べたり、ファイルをコピーしたり、消したりする', args: '', subs: {
-      ls: { also: '--human-readable --summarize', sum: 'バケットやファイルの一覧を表示する', args: '場所?', opts: '* --recursive | 中身をすべて表示する\n* --human-readable | 見やすい単位で表示する\n* --summarize | 数と大きさの合計も表示する', say: (x) => (x.args.length ? `${s3Where(x, 0)} ${/^(?:s3:\/\/)?(?!s3:)[^/]+\/.*[^/]$/.test(x.rawArg(0)) ? `で始まる${x.has('--recursive') ? 'ファイルを、奥のものまですべて' : 'ものの一覧を'}` : `の中${x.has('--recursive') ? 'にあるファイルを、奥のものまですべて' : 'の一覧を'}`}表示する` : 'S3 のバケットの一覧を表示する') },
+      ls: { also: '--human-readable --summarize', sum: 'バケットやファイルの一覧を表示する', args: '場所?', opts: '* --recursive | 中身をすべて表示する\n* --human-readable | 見やすい単位で表示する\n* --summarize | 数と大きさの合計も表示する', fail: (/** @type {any} */ info, /** @type {(v: string) => string} */ C) => { const w = info.operands[0] && info.operands[0].word; return w && !w.dynamic && /^\.{1,2}(?:\/|$)/.test(w.value) ? `${C(w.text)} は、S3 の場所として正しくないので、エラーになり、何も表示しない` : awsFail(info, C); }, say: (x) => (x.args.length && !/^\//.test(x.rawArg(0)) ? `${s3Where(x, 0, true)} ${/^(?:s3:\/\/)?(?!s3:)[^/]+\/.*[^/]$/.test(x.rawArg(0)) ? `で始まる${x.has('--recursive') ? 'ファイルを、奥のものまですべて' : 'ものの一覧を'}` : `の中${x.has('--recursive') ? 'にあるファイルを、奥のものまですべて' : 'の一覧を'}`}表示する` : 'S3 のバケットの一覧を表示する') },
       cp: { also: S3_ALSO, sum: 'S3 と手元の間などで、ファイルをコピーする', args: 'コピー元 コピー先', opts: `* --recursive | 中身をすべてコピーする\n${AWS_S3}`, say: (x) => (x.args.length === 2 ? `${s3Where(x, 0)} を ${s3Where(x, 1)} へ${x.has('--recursive') ? '、中身ごと' : ''}コピーする` : null) },
       mv: { also: S3_ALSO, sum: 'S3 と手元の間などで、ファイルを移動する', args: '移動元 移動先', opts: `* --recursive | 中身をすべて移動する\n${AWS_S3}`, say: (x) => (x.args.length === 2 ? `${s3Where(x, 0)} を ${s3Where(x, 1)} へ${x.has('--recursive') ? '、中身ごと' : ''}移動する` : null) },
       sync: { also: S3_ALSO, sum: 'S3 と手元の間などで、違うファイルだけをコピーして同じ内容にそろえる', args: 'コピー元 コピー先', opts: `* --delete | 元にないファイルを先から消す\n--size-only | 大きさだけで違うかを決める\n--exact-timestamps | 日時がまったく同じでなければコピーする\n${AWS_S3}`, say: (x) => (x.args.length === 2 ? `${s3Where(x, 0)} から ${s3Where(x, 1)} へ、違うファイルだけをコピーする${x.has('--delete') ? '。元にないファイルは先から消す' : ''}` : null) },

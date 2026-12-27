@@ -167,7 +167,15 @@
     const sign = (start, name) => put(start, start + name.length, 'key', KEYS[name]);
 
     /** @param {ShellScript | null} s */
-    function script(s) { if (s) for (const { node } of s.items) node.cmds.forEach(command); }
+    function script(s) {
+      if (s) for (const { node } of s.items) {
+        // coproc T { …; } の T
+        const mark = node.coproc && node.marks[node.marks.length - 1];
+        const name = mark && /^[ \t]+(\w+)[ \t]+$/.exec(src.slice(mark.end, node.cmds.length ? node.cmds[0].start : mark.end));
+        if (name) { const at = mark.end + name[0].indexOf(name[1]); put(at, at + name[1].length, 'var', '裏で動かすコマンドとやり取りするための番号が入る変数'); }
+        node.cmds.forEach(command);
+      }
+    }
     /** @param {ShellCommand | null} node */
     function command(node) {
       if (!node) return;

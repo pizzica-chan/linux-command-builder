@@ -60,6 +60,17 @@ is('スクリプトの構文の言葉', ['if a\nth', 'if a\nthen', 'while a; do\
   const from = Date.now();
   is('長いスクリプト', [complete(long, long.length, { script: true }).items.map((x) => x.text), complete(long, long.length, { script: true }).start === long.length - 2, Date.now() - from < 4000], [['then'], true, true]);
 }
+{
+  const at = (t, zsh) => { const x = complete(t, t.length, { script: true, zsh }); return [x.items.length < 3 ? x.items.map((y) => y.text) : x.items.length, x.start - t.length]; };
+  is('まとまりのすぐ後ろ', ['if a; then b; fi gr', '{ ls; } gr', '[[ -f a ]] x', 'f() { ls; } x', 'if a; then b; fi | gre'].map((t) => at(t)), [[[], -2], [[], -2], [[], -1], [[], -1], [['grep'], -3]]);
+  is('` の中', ['x=`if a; th', 'x=`for f i', 'if `a`; th', "echo '`'; if a; th"].map((t) => at(t)[0]), [['then'], ['in'], ['then'], ['then']]);
+  is('書き終わった文の後ろ', ['main() {\n  cat <<E\nif\nE\n  for f in a; do\n    b\n    if x; the', 'if a; then\n  b\n  c\nelse\n  ls --al', 'case a in\n  a) b; c;;\n  b) d\n  e;;\n  es', 'a\ncat <<E; if b; th'].map((t) => at(t)), [[['then'], -3], [['--all', '--almost-all'], -4], [['esac'], -2], at('a\ncat <<E; if b; th')]);
+  const al = "alias lsx='ls -l'\nlsx";
+  is('スクリプトの中のエイリアス', [at(al)[0], at(al, true)[0], at(`shopt -s expand_aliases\n${al}`)[0], at(`${al} --almo`, true)[0]], [[], ['lsx'], ['lsx'], ['--almost-all']]);
+  const long = `main() {\n${'  echo hello\n'.repeat(20000)}  if x; the`;
+  const from = Date.now();
+  is('長い関数の中', [at(long), Date.now() - from < 5000], [[['then'], -3], true]);
+}
 is('候補の数', [names('git ch').length > 3, names('ls -').length > 30], [true, true]);
 is('よく使うものが先', names('tar -', 4), ['-c', '-x', '-t', '-f']);
 is('登録したエイリアス', names('gs').includes('gst'), true);

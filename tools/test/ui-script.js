@@ -223,6 +223,16 @@ for (const t of ['if', 'if true; then', 'case $x in', 'case $x in a)', 'for', 'w
   is('選んで入れる', [key('Tab'), key('ArrowDown'), x.$(x.area().getAttribute('aria-activedescendant')).querySelector('code').textContent, key('Enter'), x.area().value, rows()], [true, true, 'checkout', true, 'set -e\ngit checkout \nls\n', null]);
   is('決めた変数', tab('FOO_DIR=/tmp\nls "$FOO|"'), 'FOO_DIR=/tmp\nls "$FOO_DIR|"');
   is('作った関数', tab('find_all() {\n  ls\n}\nfind_|'), 'find_all() {\n  ls\n}\nfind_all |');
+  {
+    x.type('if a\n  b\n\nc\nd');
+    const t = x.area();
+    const pick = (from, to, init) => { t.focus(); t.setSelectionRange(from, to); const stopped = key('Tab', init); return [stopped, t.value, t.selectionStart, t.selectionEnd]; };
+    is('選んだ行の字下げ', pick(1, 11), [true, '  if a\n    b\n\n  c\nd', 0, 17]);
+    is('字下げを戻す', pick(0, 17, { shiftKey: true }), [true, 'if a\n  b\n\nc\nd', 0, 11]);
+    is('行の頭まで選んだときは、その行を入れない', pick(0, 5)[1], '  if a\n  b\n\nc\nd');
+    key('Escape');
+    is('Esc のあとは、選んでいても次の欄へ', pick(0, 5)[0], false);
+  }
   is('空の欄の Tab は、字下げ', tab('|'), '  |');
   is('構文の言葉', [tab('if ls; th|\n'), tab('for f in a; do\n  ls\ndon|')], ['if ls; then|\n', 'for f in a; do\n  ls\ndone|']);
   is('コメントの中', [tab('# gre|'), rows()], ['# gre|', []]);

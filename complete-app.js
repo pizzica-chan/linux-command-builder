@@ -95,6 +95,18 @@
       }
       writing = false;
     }
+    /** @param {boolean} back */
+    function shift(back) {
+      const { value, selectionStart: a, selectionEnd: b } = input;
+      const from = value.lastIndexOf('\n', a - 1) + 1;
+      // 行の頭まで選んでいるとき、その行は入れない
+      const last = value.indexOf('\n', value[b - 1] === '\n' ? b - 1 : b);
+      const to = last < 0 ? value.length : last;
+      const old = value.slice(from, to);
+      const text = old.split('\n').map((/** @type {string} */ l) => (back ? l.replace(/^(?: {1,2}|\t)/, '') : l && `  ${l}`)).join('\n');
+      if (text !== old) write(from, to, text);
+      input.setSelectionRange(from, from + text.length);
+    }
     // 語の途中で補完するとき、カーソルの後ろに続く文字のうち、入れる文字と重なるものの数。重なりは、語の終わりか、/ や = などの区切りまでで見る
     /** @param {any} r @param {number} at @param {string} text @param {boolean} [any] 語の途中までの重なりも数えるか */
     function overlap(r, at, text, any) {
@@ -146,6 +158,8 @@
       if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === 'Tab') {
         if (open && open.r.items.length) { e.preventDefault(); move(e.shiftKey ? -1 : 1); return; }
+        // 選んでいる行を、まとめて字下げする。Shift+Tab で戻す
+        if (script && ready && input.selectionStart !== input.selectionEnd) { e.preventDefault(); close(); shift(e.shiftKey); return; }
         if (e.shiftKey || !ready || !script && !input.value.trim() || input.selectionStart !== input.selectionEnd) { close(); return; }
         e.preventDefault();
         const at = input.selectionStart;
