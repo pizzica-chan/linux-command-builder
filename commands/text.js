@@ -287,6 +287,16 @@
     const all = each.every(Boolean) || !x.sedText ? null : x.sedText(list.map((/** @type {any} */ o) => o.value));
     return all || each.map((/** @type {string | null} */ t, /** @type {number} */ k) => t || `${x.code(list[k].text)} の編集をする`).join('。続けて、');
   };
+  // 書いてある編集の内容を読んだ結果。変数などが入っていて、読めないときは、誤りなしとする
+  const sedRead = (/** @type {any} */ info) => {
+    const none = { bad: '', why: '', opened: /** @type {string[]} */ ([]) };
+    const given = info.opts.filter((/** @type {any} */ o) => o.key === '-e' && o.value !== null);
+    const first = info.operands.find((/** @type {any} */ o) => o.role && o.role.name === '編集の内容');
+    if (given.some((/** @type {any} */ o) => o.valueWord && o.valueWord.dynamic) || first && first.word.dynamic) return none;
+    const has = (/** @type {string} */ k) => info.opts.some((/** @type {any} */ o) => o.key === k);
+    if (!given.length && (has('-f') || !first)) return none;
+    return root.CommandValues.sedScan(given.length ? given.map((/** @type {any} */ o) => o.value).join('\n') : first.word.value, { extended: has('-E'), part: has('-f') });
+  };
   add('sed', {
     cat: 'text',
     shortOptional: ['-i'],
@@ -308,16 +318,14 @@
     --follow-symlinks | -i のとき、シンボリックリンクの先を書き換える
     `,
     fail: (/** @type {any} */ info, /** @type {(v: string) => string} */ C) => {
-      const given = info.opts.filter((/** @type {any} */ o) => o.key === '-e' && o.value !== null);
-      const first = info.operands.find((/** @type {any} */ o) => o.role && o.role.name === '編集の内容');
-      if (given.some((/** @type {any} */ o) => o.valueWord && o.valueWord.dynamic) || first && first.word.dynamic) return '';
-      const has = (/** @type {string} */ k) => info.opts.some((/** @type {any} */ o) => o.key === k);
-      if (!given.length && (has('-f') || !first)) return '';
-      const { bad, why, opened } = root.CommandValues.sedScan(given.length ? given.map((/** @type {any} */ o) => o.value).join('\n') : first.word.value, { extended: has('-E'), part: has('-f') });
-      if (bad === 'L') return `編集の命令 ${C('L')} は、今の sed では使えないので、エラーになり、そこで止まる`;
-      // w の書き込み先は、誤りを見つける前に開くので、空になる
-      return !why ? '' : opened ? '' : `編集の内容の誤り（${why}）で、エラーになり、何もしない`;
+      const { bad, why, opened } = sedRead(info);
+      if (!why && bad !== 'L') return '';
+      const said = bad === 'L' ? `編集の命令 ${C('L')} は、今の sed では使えないので、エラーに` : `編集の内容の誤り（${why}）で、エラーに`;
+      // w の書き込み先は、誤りを見つける前に開くので、元の中身が消える
+      return opened.length ? `${said}なり、${bad === 'L' ? 'そこで止まる' : '編集はしない'}。ただし、書き込み先の ${opened.map(C).join('、')} は、元の中身が消える（なければ、新しくできる）` : `${said}なり、${bad === 'L' ? 'そこで止まる' : '何もしない'}`;
     },
+    // エラーになっても変わるもの
+    spoils: (/** @type {any} */ info, /** @type {(v: string) => string} */ C) => sedRead(info).opened.filter((/** @type {string} */ f) => !/^\/dev\//.test(f)).map((/** @type {string} */ f) => `${C(f)} の元の中身を消す`),
     say: (x) => {
       const prog = x.has('-e') ? sedParts(x) : x.has('-f') ? `${x.val('-f')} に書いた編集をする` : x.sed(x.word('編集の内容'));
       const files = x.role('ファイル');
@@ -757,7 +765,7 @@
       * -e | \\n（改行）や \\t（タブ）などの書き方を使えるようにする
       -E | \\n などの書き方をそのまま表示する（書かなくても同じ）
     `,
-    say: (x) => (x.args.length ? `${x.args.length === 1 && ECHO[x.texts[0].text.replace(/"/g, '')] ? `${ECHO[x.texts[0].text.replace(/"/g, '')]}（${x.args[0]}）を` : x.args.length && x.args.length < 4 && x.args.every((_, k) => x.said(k)) ? `${x.args.map((_, k) => x.said(k)).join('と、')} を` : x.hole && x.args.length === 1 && x.args[0] === x.hole ? `${x.hole}を` : `${x.args.join(' ')} と`}${x.redirected ? '出力' : '表示'}する${x.has('-n') ? '（改行は付けない）' : ''}` : x.passed ? '渡された値を表示する' : '空の行を表示する'),
+    say: (x) => (x.args.length ? `${x.args.length === 1 && ECHO[x.texts[0].text.replace(/"/g, '')] ? `${ECHO[x.texts[0].text.replace(/"/g, '')]}（${x.args[0]}）を` : x.args.length && x.args.length < 4 && x.args.every((_, k) => x.said(k)) ? `${x.args.map((_, k) => x.said(k)).join('と、')} を` : x.hole && x.args.length === 1 && x.args[0] === x.hole ? `${x.hole}を` : `${x.args.join(' ')}${/ に合うファイル$/.test(x.args[x.args.length - 1]) ? 'の名前を' : ' と'}`}${x.redirected ? '出力' : '表示'}する${x.has('-n') ? '（改行は付けない）' : ''}` : x.passed ? '渡された値を表示する' : '空の行を表示する'),
   });
 
   // ---------- 文字コード、変換、ほか ----------

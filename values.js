@@ -347,14 +347,16 @@
   /**
    * sed の命令を 1 つずつ読む。prints は、-n を付けても何かを表示する命令（p、=、s///p など）があるか。
    * why は、エラーになるときの理由（sed 4.9 で確かめた）。bad は、sed にない命令の文字。
-   * opened は、エラーになる前に w で書き込み先のファイルを開いているか（開いた時点で空になる）
+   * opened は、エラーになる前に w で開いた、書き込み先のファイル（開いた時点で空になる）
    * @param {string} src @param {{ extended?: boolean, part?: boolean }} [how] extended は -E があるか。part は、-f のファイルに続きがあるか
-   * @returns {{ prints: boolean, bad: string, why: string, opened: boolean }}
+   * @returns {{ prints: boolean, bad: string, why: string, opened: string[] }}
    */
   function sedScan(src, { extended = false, part = false } = {}) {
     let i = 0;
     let prints = false;
-    let opened = false;
+    /** @type {string[]} */
+    const opened = [];
+    let old = '';
     const stop = (/** @type {string} */ why, bad = '') => ({ prints, bad, why, opened });
     // 行を選ぶ書き方（3、$、/…/、\%…%、+5、~4）を 1 つ読む。なければ ''、閉じていなければ null
     const address = () => {
@@ -391,7 +393,7 @@
     // w の書き込み先を読む。名前がなければ false
     const file = () => {
       const to = line();
-      if (/^\/dev\/std(?:out|err)$/.test(to)) prints = true; else if (to) opened = true;
+      if (/^\/dev\/std(?:out|err)$/.test(to)) prints = true; else if (to && !opened.includes(to)) opened.push(to);
       return Boolean(to);
     };
     const NAMELESS = (/** @type {string} */ c) => `${C(c)} の後ろに、ファイルの名前がない`;
@@ -432,7 +434,9 @@
         if (from) return stop(`${C('}')} の前に、行の指定がある`);
         depth--;
       } else if (c === ',') return stop(`${C(',')} の使い方が正しくない`);
-      else if (!/[a-zDFGHNPQRTW=:]/.test(c) || /[fjkmou]/.test(c)) return stop(c === 'L' ? '' : `sed の命令にない ${C(c)} がある`, c);
+      else if (!/[a-zDFGHLNPQRTW=:]/.test(c) || /[fjkmou]/.test(c)) return stop(`sed の命令にない ${C(c)} がある`, c);
+      // L は、読むときは通り、動かしたときにエラーになる
+      if (c === 'L') old = 'L';
       if (/[pPl=aicFrRe]/.test(c)) prints = true;
       if (c === 's' || c === 'y') {
         const d = src[i++];
@@ -447,11 +451,6 @@
           const size = (/** @type {string} */ t) => [...t.replace(/\\[\\nafvt/]/g, '_')].length;
           if (!/\\[cdox]/.test(a[0] + b[0]) && size(a[0]) !== size(b[0])) return stop(`${C('y')} の、置き換える前と後の文字の数が違う`);
         } else {
-          const groups = groupsOf(a[0]);
-          if (groups < 0) return stop(UNPAIRED);
-          const refs = (b[0].replace(/\\\\/g, '').match(/\\[1-9]/g) || []).map((x) => Number(x[1]));
-          const lack = a[0] ? refs.find((n) => n > groups) : undefined;
-          if (lack) return stop(`${C(`\\${lack}`)} に当たる ${lack} つ目の ${C(extended ? '( )' : '\\( \\)')} がない`);
           let seen = '';
           for (;;) {
             blank();
@@ -467,6 +466,12 @@
             seen += n || f;
             i += (n || f).length;
           }
+          // 正規表現は、後ろの w で書き込み先を開いたあとに調べられる
+          const groups = groupsOf(a[0]);
+          if (groups < 0) return stop(UNPAIRED);
+          const refs = (b[0].replace(/\\\\/g, '').match(/\\[1-9]/g) || []).map((x) => Number(x[1]));
+          const lack = a[0] ? refs.find((n) => n > groups) : undefined;
+          if (lack) return stop(`${C(`\\${lack}`)} に当たる ${lack} つ目の ${C(extended ? '( )' : '\\( \\)')} がない`);
         }
       } else if (/[wW]/.test(c)) { if (!file()) return stop(NAMELESS(c)); }
       // a、i、c の文は、行の終わりの \ で次の行に続く
@@ -494,7 +499,7 @@
     }
     if (depth && !part) return stop(`${C('{')} に合う ${C('}')} がない`);
     const lost = part ? undefined : jumps.find((n) => !marks.includes(n));
-    return stop(lost === undefined ? '' : `移る先の印 ${C(lost)} がない`);
+    return lost === undefined ? stop('', old) : stop(`移る先の印 ${C(lost)} がない`);
   }
   /** @param {string} src */
   const sedPrints = (src) => sedScan(src).prints;

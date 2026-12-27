@@ -1134,7 +1134,9 @@
   function ofCommand(cmd) {
     // > {a,b} のように、出力先が決まらずにエラーになるものは、コマンドも動かない
     if (cmd.dead === 'redir') return READ;
-    const own = cmd.dead ? READ : of(cmd);
+    // sed の w のように、エラーになっても、その前に変わるもの（辞書の spoils）
+    const lost = cmd.dead === 'fail' && cmd.info.spec && /** @type {any} */ (cmd.info.spec).spoils && root.CommandDict.failOf(cmd.info) ? /** @type {any} */ (cmd.info.spec).spoils(cmd.info, C) : [];
+    const own = lost.length ? change(...lost) : cmd.dead ? READ : of(cmd);
     const files = redirEffect(cmd.node.redirs);
     if (!files.length) return own;
     return { level: 'change', what: [...(own && own.level === 'change' ? own.what : []), ...files] };

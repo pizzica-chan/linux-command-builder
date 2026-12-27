@@ -442,23 +442,82 @@
     if (host && host.start < o.start && (set[0] === 'user' ? /^(?:ssh:\/\/)?[^@/]+@/ : /^ssh:\/\/[^/]*:\d+/).test(host.value)) return '';
     return set[0];
   };
+  // 接続先の書き方を、マシン、ユーザー、ポート、場所に分ける。scp の手元のファイルなら null。uri は ssh://… の形、bad はその形の書き方の誤り（OpenSSH 9.6 で確かめた）
+  /** @param {string} name @param {string} v @returns {{ host: string, user: string, port: string, path: string, uri: boolean, bad: boolean } | null} */
+  const sshPlace = (name, v) => {
+    const place = (/** @type {any} */ p) => ({ host: '', user: '', port: '', path: '', uri: false, bad: false, ...p });
+    if (v.startsWith(`${name}://`)) {
+      // [ ] で囲んだ IPv6 は、版によって違うので、読まない
+      if (/^\w+:\/\/(?:[^/]*@)?\[/.test(v)) return null;
+      const m = /^\w+:\/\/(?:([^@/]+)@)?([^@:/?#\s]+)(?::([^/:@]*))?(?:\/(.*))?$/.exec(v);
+      const off = !m || m[3] && portBad(m[3]) || name === 'ssh' && m[4] || name !== 'ssh' && m[3] === '';
+      return place(off ? { uri: true, bad: true } : { uri: true, user: (m[1] || '').replace(/;.*/, ''), host: m[2], port: m[3] || '', path: m[4] || '' });
+    }
+    const m = name === 'ssh' ? /^(?:(.+)@)?([^@\s]+)()$/.exec(v) : /^(?:([^/:]+)@)?(\[[^\]/]+\]|[^/:@\s]+)(?::(.*))?$/.exec(v);
+    return !m || name === 'scp' && !/^[^/]*:/.test(v) ? null : place({ user: m[1] || '', host: m[2], path: m[3] || '' });
+  };
+  // ポートの番号に書けない値か。http のような名前は、マシンに登録してあれば使えるので、見ない
+  const portBad = (/** @type {string} */ v) => (/^\s*[+-]?\d+$/.test(v) ? Number(v) < 1 || Number(v) > 65535 : !/^[\w.+-]+$/.test(v));
+  const placesOf = (/** @type {any} */ info) => (info.name === 'scp' ? info.operands : info.operands.slice(0, 1)).map((/** @type {any} */ o) => (o.word.dynamic ? null : sshPlace(info.name, o.word.value))).filter(Boolean);
+  // 書き方の誤りで、つなぐ前にエラーになるもの
+  const sshFail = (/** @type {any} */ info, /** @type {(v: string) => string} */ C) => {
+    const stop = 'エラーになり、つながない';
+    const jump = jumpFail(info, C);
+    if (jump) return jump;
+    const host = info.operands[0];
+    for (const o of info.opts) {
+      if (o.value === null || o.valueWord && o.valueWord.dynamic) continue;
+      const set = sshSet(o);
+      const no = (/** @type {string} */ t) => `${C(t)} は、ポートの番号（1〜65535）ではないので、${stop}`;
+      if (set && set[0] === 'port' && portBad(set[1].replace(/^"(.*)"$/, '$1'))) return no(o.value);
+      // ssh の -p は、前に決まっていれば、中身を見ない
+      if (info.name === 'ssh' ? o.key === '-p' && !beaten('port')(info, o) && info.opts.find((/** @type {any} */ p) => p.key === '-p') === o : o.key === '-P') if (portBad(o.value)) return no(`${o.key} ${o.value}`);
+      if (info.name !== 'ssh' && o.key === '-l' && !(/^\s*\+?\d+$/.test(o.value) && Number(o.value) >= 1 && Number(o.value) <= 104857600)) return `${C(`-l ${o.value}`)} は、帯域の数（1〜104857600）ではないので、${stop}${info.name === 'sftp' && /^[A-Za-z_][\w.-]*$/.test(o.value) && host ? `（ユーザーは ${C(`${o.value}@${host.word.text}`)} のように書く）` : ''}`;
+    }
+    const at = info.operands.find((/** @type {any} */ o, /** @type {number} */ k) => (info.name === 'scp' || !k) && !o.word.dynamic && (sshPlace(info.name, o.word.value) || { bad: false }).bad);
+    return at ? `${C(at.word.text)} は、${C(`${info.name}://`)} の書き方が正しくないので、${stop}` : '';
+  };
   // user@host の user より前に書いた -l や -o User= があるときの、実際に使われるユーザー。なければ空
   const sshGuest = (/** @type {any} */ info, /** @type {any} */ word) => {
-    if (!/^(?:\w+:\/\/)?[^@/:]+@/.test(word.value)) return '';
     const o = info.opts.find((/** @type {any} */ p) => sshUsed(info, p) === 'user' || info.name === 'ssh' && p.key === '-l' && p.value && p.start < word.start);
-    return !o ? '' : root.CommandValues.C(o.key === '-l' ? o.value : (sshSet(o) || [])[1].replace(/^"(.*)"$/, '$1'));
+    return !o ? '' : o.key === '-l' ? o.value : (sshSet(o) || [])[1].replace(/^"(.*)"$/, '$1');
   };
+  // ポートが、-p や -o Port= で決まっているか
+  const portSet = (/** @type {any} */ info, /** @type {any} */ word) => info.opts.some((/** @type {any} */ p) => sshUsed(info, p) === 'port' || info.name === 'ssh' && p.key === '-p' && p.start < word.start);
   const sshSays = {
-    guest: sshGuest,
+    // 接続先の引数の説明
+    place: (/** @type {any} */ info, /** @type {any} */ word, /** @type {(v: string) => string} */ C) => {
+      const p = sshPlace(info.name, word.value);
+      if (!p || p.bad || !p.user && !p.uri && !p.path && info.name !== 'scp') return '';
+      const user = p.user && sshGuest(info, word) || p.user;
+      const how = [p.port && !portSet(info, word) && `ポート ${C(p.port)} で`, user && `ユーザー ${C(user)} として`].filter(Boolean).join('、');
+      const on = `マシン ${C(p.host)} ${how ? `に、${how}` : ''}`;
+      if (info.name === 'ssh' || info.name === 'sftp' && !p.path) return user ? on : `${on}${how ? '' : 'に'}つなぐ`;
+      return `${on}${how ? 'つないだとき' : ''}の ${p.path ? C(p.path) : 'ホームディレクトリ'}`;
+    },
+    // ssh://user@host:22 のように、接続先に書いたポートとユーザー
+    adds: (/** @type {any} */ info, /** @type {(v: string) => string} */ C) => {
+      const all = placesOf(info);
+      return info.operands.filter((/** @type {any} */ o, /** @type {number} */ k) => info.name === 'scp' || !k).flatMap((/** @type {any} */ o) => {
+        const p = o.word.dynamic ? null : sshPlace(info.name, o.word.value);
+        if (!p || !p.uri || p.bad) return [];
+        const port = !portSet(info, o.word) && p.port;
+        const user = !sshGuest(info, o.word) && p.user;
+        if (all.length > 1) return port || user ? [`${C(p.host)} には、${[port && `ポート ${C(port)} で`, user && `ユーザー ${C(user)} として`].filter(Boolean).join('、')}つなぐ`] : [];
+        return [port && `ポート ${C(port)} につなぐ`, user && `ユーザー ${C(user)} としてログインする`].filter(Boolean);
+      });
+    },
     says: { '-o': (/** @type {any} */ info, /** @type {any} */ o, /** @type {(v: string) => string} */ C) => { const k = sshUsed(info, o); const v = k && C((sshSet(o) || [])[1].replace(/^"(.*)"$/, '$1')); return k === 'port' ? `ポート ${v} につなぐ` : k ? `ユーザー ${v} としてログインする` : ''; } },
   };
   const sshLost = (/** @type {any} */ info, /** @type {any} */ o) => /^(?:port|user)$/.test((sshSet(o) || [''])[0]) && !sshUsed(info, o);
+  // scp と sftp の -P は、-o Port= か、接続先の scp://host:ポート があれば使われない
+  const portLost = (/** @type {any} */ info) => { const all = placesOf(info); return info.opts.some((/** @type {any} */ p) => (sshSet(p) || [''])[0] === 'port') || all.length > 0 && all.every((/** @type {any} */ p) => p.port); };
   // 前に書いた -o Port= や user@host のほうが使われて、付けても変わらない -p と -l
   /** @param {string} name */
   const beaten = (name) => (/** @type {any} */ info, /** @type {any} */ o) => info.opts.some((/** @type {any} */ p) => { const set = sshSet(p); return p.start < o.start && set && set[0] === name; })
     || info.operands[0] && info.operands[0].word.start < o.start && (name === 'user' ? /^(?:ssh:\/\/)?[^@/]+@/ : /^ssh:\/\/[^/]*:\d+/).test(info.operands[0].word.value);
   add('ssh', {
-    fail: jumpFail,
+    fail: sshFail,
     also: '-l',
     ...sshSays,
     idle: { '-o': sshLost, '-p': beaten('port'), '-l': beaten('user'), '-J': (/** @type {any} */ info, /** @type {any} */ o) => o.value === 'none' },
@@ -527,12 +586,12 @@
     },
   });
   add('scp', {
-    fail: jumpFail,
+    fail: sshFail,
     // ssh とは違って、2 回書くと、あとに書いたほうが使われる。-o Port= があれば、そちらが使われる（OpenSSH 9.6 で確かめた）
     last: '-P -l',
     also: '-l',
     ...sshSays,
-    idle: { '-o': sshLost, '-P': (/** @type {any} */ info) => info.opts.some((/** @type {any} */ p) => (sshSet(p) || [''])[0] === 'port') },
+    idle: { '-o': sshLost, '-P': portLost },
     vain: '-o -P',
     cat: 'net',
     sum: '別のマシンとの間で、ファイルをコピーする',
@@ -554,7 +613,7 @@
     `,
     say: (x) => `${x.join(x.role('コピー元')) || 'ファイル'} を${x.has('-r') ? '、中身ごと' : ''} ${x.role('コピー先')[0] || '指定した場所'} へ、${hopOf(x)}ネットワーク越しにコピーする`,
   });
-  add('sftp', { fail: jumpFail, last: '-P -l', also: '-l', ...sshSays, idle: { '-o': sshLost, '-P': (/** @type {any} */ info) => info.opts.some((/** @type {any} */ p) => (sshSet(p) || [''])[0] === 'port') }, vain: '-o -P', say: (x) => (x.args.length ? `${hopOf(x)}${x.arg(0)} につないで、ファイルを送ったり受け取ったりする${x.has('-b') ? `（${x.val('-b')} に書いた操作をする）` : '（対話しながら使う）'}` : null), cat: 'net', sum: '別のマシンにつないで、ファイルを送ったり受け取ったりする（対話しながら使う）', args: '接続先:host', opts: `${SSH_COMMON}
+  add('sftp', { fail: sshFail, last: '-P -l', also: '-l', ...sshSays, idle: { '-o': sshLost, '-P': portLost }, vain: '-o -P', say: (x) => (x.args.length ? `${hopOf(x)}${x.arg(0)} につないで、ファイルを送ったり受け取ったりする${x.has('-b') ? `（${x.val('-b')} に書いた操作をする）` : '（対話しながら使う）'}` : null), cat: 'net', sum: '別のマシンにつないで、ファイルを送ったり受け取ったりする（対話しながら使う）', args: '接続先:host', opts: `${SSH_COMMON}
       * -P =ポート:num | ポート {v} につなぐ
       * -b =ファイル:path | 対話する代わりに、{v} に書いた操作をする
       -r | ディレクトリを中身ごと扱う

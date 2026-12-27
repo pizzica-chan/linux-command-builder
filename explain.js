@@ -999,6 +999,14 @@
     const ways = /** @type {any} */ (use);
     const picks = (/** @type {string} */ side, /** @type {any} */ o) => ` ${ways[side] || ''} `.includes(` ${o.key} `);
     const plain = (/** @type {string} */ t) => t.replace(/（[^（）]*）$/, '');
+    // 2 回書いて、使われないほうがあるものは、要約に値を書いてあっても、そのことを書き足す
+    for (const side of ['first', 'last']) {
+      for (const key of (ways[side] || '').split(' ').filter(Boolean)) {
+        const all = info.opts.filter((o) => o.opt && o.key === key && o.value !== null);
+        const used = all[side === 'first' ? 0 : all.length - 1];
+        if (all.length > 1 && !main.includes(used) && !idle(used) && !once.some((o) => o.key === key)) once.push(used);
+      }
+    }
     const notes = once.map((o) => {
       if (says(o)) return says(o);
       const side = picks('first', o) ? 'first' : picks('last', o) ? 'last' : '';
@@ -1011,6 +1019,8 @@
       const lost = [...new Set(rest.map((p) => valueInfo(p).text))].filter((v) => v !== now);
       return [text.includes(now) || used.value === '-' && /標準出力/.test(text) ? '' : plain(optText(used)), lost.length ? `${side === 'first' ? 'あとに' : '先に'}書いた ${join(lost)} は使われない` : ''].filter(Boolean).join('。');
     }).map((t) => plain(t).replace(/^（[^（）]*）/, '')).filter((t) => t && !/^\u0001[^\u0002]*\u0002$/.test(t));
+    // 接続先の ssh://user@host:22 のように、引数に書いてあること（辞書の adds）
+    if (ways.adds) notes.unshift(...ways.adds(info, C));
     if (!notes.length) return text;
     if (left) notes.push(`ほかに ${left} つのオプションも付ける`);
     // 「…につなぐ（ポート 22 につなぐ）」のように、同じ言葉を繰り返さない
@@ -1500,9 +1510,10 @@
   /** @param {CommandInfo} info @param {any} it */
   function isRefused(info, it) {
     const set = it.type === 'opt' && info.spec && info.spec.name === 'set' && it.key === '-o';
-    if (!info.spec || it.type === 'opt' && info.spec.style !== 'dd' && !set) return false;
+    if (!info.spec) return false;
     if (!refused.has(info)) refused.set(info, root.CommandDict.failOf(info));
     const t = refused.get(info);
+    if (it.type === 'opt' && info.spec.style !== 'dd' && !set) return Boolean(t) && it.value !== null && (t.startsWith(C(`${it.key} ${it.value}`)) || it.key === '-o' && t.startsWith(`${C(it.value)} は、`));
     return Boolean(t) && (set ? t.startsWith(`設定 ${C(it.value || '')}`) : it.type === 'opt' ? t.startsWith(C(`${it.key}=${it.value}`)) : t.includes(C(it.name)));
   }
   function unknownText(it) {
@@ -1565,7 +1576,7 @@
           const unused = it.missing ? '' : twins('first').length && twins('first')[0] !== it ? 'はじめ' : twins('last').length && twins('last').slice(-1)[0] !== it ? 'あと' : '';
           const noted = (/** @type {string} */ t) => optText(it).replace(/）$/, '。').replace(/([^。])$/, '$1（') + `${t}）`;
           const text = vain ? noted('ここでは、付けても変わらない') : unused ? noted(`${unused}に書いたほうが使われるので、付けても変わらない`) : isRefused(info, it) ? noted('この指定は受け付けないので、エラーになる') : info.name === 'bind' && it.key === '-x' && it.value ? mainText(info, node, {}) : it.missing ? `${optText(it)}（値がまだありません）` : it.off ? `「${optText(it)}」を、しないようにする` : it.extraValue ? `${optText(it)}（値を取らないオプションなので、${C(`=${it.extraValue}`)} は要りません）` : optText(it);
-          add({ word: it.word && it.word.from && (!it.valueWord || it.attached) ? it.word : null, start: it.start, end: it.off || it.extraValue ? it.word.end : near ? it.valueSpan.end : it.end }, text, { kind: 'opt', note: tidy(v.note || ''), kids });
+          add({ word: it.word && it.word.from && (!it.valueWord || it.attached) ? it.word : null, start: it.start, end: it.off || it.extraValue ? it.word.end : near ? it.valueSpan.end : it.end }, text, { kind: 'opt', note: it.opt.arg && it.opt.arg.kind === 'sed' && root.CommandDict.failOf(info) ? '' : tidy(v.note || ''), kids });
           // -ltn のようにまとめて書いたものも 1 つずつ - を付けて見せる
           const last = rows[rows.length - 1];
           if (it.bundle && /^-/.test(it.word.value) && !/^-/.test(last.src)) last.src = `-${last.src}`;
@@ -1588,9 +1599,9 @@
           if (role && !it.word.dynamic) {
             const r = V.explainValue(role.kind, it.word.value, {});
             if (r && r.note && !(role.kind === 'sed' && root.CommandDict.failOf(info))) note = r.note;
-            // ssh -l alice bob@host の bob は使われない（辞書の guest）
-            const guest = info.spec && /** @type {any} */ (info.spec).guest;
-            if (guest && guest(info, it.word)) note = note.replace(/ユーザー \u0001[^\u0002]*\u0002 として/, `ユーザー ${guest(info, it.word)} として`);
+            // ssh の接続先は、ほかのオプションと合わせて読む（辞書の place）
+            const place = info.spec && /^(?:host|remote)$/.test(role.kind) && /** @type {any} */ (info.spec).place;
+            if (place) note = root.CommandDict.failOf(info) ? '' : place(info, it.word, C);
             // -n を付けて表示する命令がなければ、ファイルに書くだけになる
             if (role.kind === 'sed' && info.opts.some((o) => o.key === '-n') && !V.sedPrints(it.word.value)) note = note.replace(/にも書き込む/g, 'に書き込む');
           }
@@ -2106,6 +2117,11 @@
     for (const x of parsed) if (x.ast) collect(x.ast, null, false);
     for (const c of commands) for (const n of c.info.nested) if (n.type === 'script') for (const e of n.errors) if (!n.detached) errors.push(e);
     const blocks = brokenBlocks(parsed.map((x) => x.ast).filter(Boolean), src);
+    // 1 行目に bash や sh と書いてあるスクリプトでは、setopt などの zsh だけのコマンドは動かない（print は、同じ名前のプログラムがあることがある）
+    if (!zsh && /^#!.*\b(?:ba|da)?sh\b/.test(src)) {
+      const split = root.CommandDanger.shellSplit(parsed.map((x) => x.ast).filter(Boolean), src);
+      for (const c of commands) if (c.info.spec && c.info.spec.zsh && !c.info.func && !c.info.alias && !c.detached && c.info.name !== 'print' && !split(c.node.start) && !new RegExp(`(?:type|command -v|hash) ${c.info.name}\\b`).test(src)) c.info.foreign = true;
+    }
     for (const c of commands) {
       if (!c.info.alias && c.info.spec && root.CommandDict.failOf(c.info)) c.dead = 'fail';
       // sh -c の中など、別の文字列として読んだものは、外側のコマンドの位置で見る

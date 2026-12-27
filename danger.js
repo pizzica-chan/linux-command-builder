@@ -75,7 +75,7 @@
       now = c;
       for (const r of node.redirs) if (r.broken) broken(r);
       // 実行しても動かないものに、ほかの注意は要らない
-      if (c.dead) continue;
+      if (c.dead && !info.foreign) continue;
       const has = (...keys) => info.opts.some((o) => keys.some((k) => o.name === k || o.opt.names.includes(k)));
       const words = info.operands.map((o) => o.word);
       const sub = info.path.map((s) => s.name).join(' ');
@@ -104,6 +104,23 @@
           if (deep) add('danger', node, `ディレクトリを中身ごと消します。ごみ箱には入らず、元に戻せません${pure.length ? '。先に ls で、消えるものを確かめてください' : ''}`);
           else if (viaXargs || (caller && caller.info.name === 'find')) add('danger', node, 'まとめて消します。元に戻せません。先に rm を ls に変えて、対象を確かめてください');
           else add('caution', node, '消したファイルはごみ箱に入らず、元に戻せません');
+        }
+      }
+
+      // docker run -p {80,443}:80 は、はじめの 1 つだけが -p の値になる
+      for (const o of info.opts) {
+        const w = o.valueWord;
+        if (!w || !w.from || !w.from.brace || o.attached || !words.some((x) => x.from === w.from && x !== w)) continue;
+        // 何度も書けるものだけ、それぞれに付ける書き方を伝える
+        const many = /^(?:ports|volume)$/.test(o.opt.arg && o.opt.arg.kind || '') || /^(?:-[eHILRv]|--(?:env|exclude|include|header|regexp|expression))$/.test(o.key);
+        const joined = many ? `。どれも ${C(o.name)} の値にするときは、${C(`${o.name}${/^--/.test(o.name) ? '=' : ''}${w.from.text}`)} と、間を空けずに書いてください` : '';
+        add('pitfall', o.valueSpan, `${C(w.from.text)} はいくつかに広がりますが、${C(o.name)} の値になるのは、はじめの ${C(w.text)} だけです。残りは、別の引数になります${joined}`);
+      }
+      // scp a ssh://host/b は、ssh という名前のマシンとして読まれる
+      if (/^(?:ssh|scp|sftp)$/.test(name || '')) {
+        for (const w of name === 'scp' ? words : words.slice(0, 1)) {
+          const m = /^(ssh|scp|sftp):\/\//.exec(w.value);
+          if (m && m[1] !== name) add('pitfall', w, `${C(name)} では、${C(`${m[1]}://`)} の書き方は使えません。${name === 'ssh' ? '丸ごと、マシンの名前として扱われます' : `${C(m[1])} という名前のマシンにつなごうとします`}。${C(`${name}://`)} と書いてください`);
         }
       }
 
@@ -688,5 +705,5 @@
   }
   const walkFor = (ast, fn) => walk(ast, 'for', fn);
 
-  root.CommandDanger = { check, findWide, fixWide, SHELLS };
+  root.CommandDanger = { check, findWide, fixWide, SHELLS, shellSplit };
 })(typeof window !== 'undefined' ? window : globalThis);

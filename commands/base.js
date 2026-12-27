@@ -325,6 +325,7 @@
   // 書き方が合わず、実行してもエラーになるだけのときは、それを伝える文（辞書の fail）。ほかは空
   /** @param {CommandInfo} info @returns {string} */
   function failOf(info) {
+    if (info.foreign && info.spec) return `${root.CommandValues.C(info.spec.name)} は bash や sh にないので、エラーになり、何もしない`;
     let spec = /** @type {any} */ (info.sub || info.spec);
     while (spec && !spec.fail) spec = spec.parent;
     return spec && !info.unknownSub ? spec.fail(info, root.CommandValues.C) || '' : '';

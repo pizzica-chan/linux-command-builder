@@ -3049,12 +3049,12 @@ cat <<'EOF' > a.conf\ndate: $(date)\nEOF	change	下に書いた文をそのま�
 cat <<EOF\nbad: $(if ) ) $( `\nEOF	read	下に書いた文を、中の変数などを値に置き換えて出力する	
 echo $((1+2)) $((a * (b + 1))) $[1+2]	read	`1+2` の計算の結果と、`a * (b + 1)` の計算の結果と、`1+2` の計算の結果を表示する	
 echo $(( `nproc` * 2 ))	read	``nproc` * 2` の計算の結果を表示する		> 使える CPU の数を表示する
-#!/bin/bash\necho $BASH_VERSION\nsetopt a\necho $ZSH_VERSION	shell	変数 `BASH_VERSION` の値を表示する | zsh の設定 `a` を有効にする | 変数 `ZSH_VERSION` の値を表示する	pitfall `setopt` は zsh のコマンドで、bash にはありません
+#!/bin/bash\necho $BASH_VERSION\nsetopt a\necho $ZSH_VERSION	read	変数 `BASH_VERSION` の値を表示する | `setopt` は bash や sh にないので、エラーになり、何もしない | 変数 `ZSH_VERSION` の値を表示する	pitfall `setopt` は zsh のコマンドで、bash にはありません
 #!/bin/sh\nif [ -n "$BASH_VERSION" ]; then [[ a == b ]]; fi	read	条件によって、することを分ける		> `"$BASH_VERSION"` が空の文字ではないとき | >> `a` が `b` と同じ文字かを調べる
 #!/bin/sh\n[ -z "$BASH_VERSION" ] && exec bash "$0"\n[[ a == b ]]	maybe	`"$BASH_VERSION"` が空の文字かを調べる | 今のシェルを次のコマンドに置き換える（終わっても、元のシェルには戻らない） | `a` が `b` と同じ文字かを調べる		> スクリプト `"$0"` を実行する
 #!/bin/sh\ncd "$(dirname "${BASH_SOURCE[0]}")"	shell	このスクリプトがあるディレクトリに移る	pitfall `${ }` の中の配列の要素は bash の書き方です。1 行目が sh なので、Debian や Ubuntu などでは、エラーになって止まります。1 行目を `#!/bin/bash` に変えると動きます
 #!/bin/bash\nif [ -n "$ZSH_VERSION" ]; then setopt a; fi	shell	条件によって、することを分ける		> `"$ZSH_VERSION"` が空の文字ではないとき | >> zsh の設定 `a` を有効にする
-#!/bin/sh\necho ${(U)x}\necho $+commands[git]	read	zsh だけの書き方 `${(U)x}` の結果（bash や sh では、エラーになる）を表示する | `$+commands[git]` に合うファイルと表示する	pitfall `${ }` のはじめの `(U)` は zsh の書き方です。1 行目が sh なので、エラーになって止まります。zsh で動かすなら、1 行目を `#!/bin/zsh` に変えてください | pitfall `$+commands` も zsh の書き方です。sh では、変数とはみなされず、書いた文字のまま渡されます
+#!/bin/sh\necho ${(U)x}\necho $+commands[git]	read	zsh だけの書き方 `${(U)x}` の結果（bash や sh では、エラーになる）を表示する | `$+commands[git]` に合うファイルの名前を表示する	pitfall `${ }` のはじめの `(U)` は zsh の書き方です。1 行目が sh なので、エラーになって止まります。zsh で動かすなら、1 行目を `#!/bin/zsh` に変えてください | pitfall `$+commands` も zsh の書き方です。sh では、変数とはみなされず、書いた文字のまま渡されます
 #!/bin/bash\necho ${(U)x} ${x:t}\nread -q "a?ok"\nalias -g L='| less'\ntypeset -U path\nhistory -10\nprint -P x\nrepeat 3 echo a\nls *(.om[1])	maybe	`${(U)x}` `${x:t}` と表示する（$ の部分は、値に置き換わる） | 入力を 1 行読んで、変数 `a?ok` に入れる | `| less` に、`L` という別名を付ける | 変数 `path` を作る | これまでに打ったコマンドの一覧を表示する | `x` を、プロンプトの書き方を置き換えて表示する | `repeat` を実行する（引数は `3`、`echo`、`a`。このコマンドの説明はまだありません） | `*(.om[1])` に合うファイルの一覧を表示する	pitfall `print` は zsh のコマンドで、bash にはありません | pitfall `${ }` のはじめの `(U)` は zsh の書き方です。1 行目が bash なので、エラーになって止まります。zsh で動かすなら、1 行目を `#!/bin/zsh` に変えてください | pitfall `${x:t}` も zsh の書き方です。bash では、別の意味（値の切り出し）に読まれます | pitfall `read -q` も zsh の書き方です。bash では、使えないオプションというエラーになります | pitfall `alias -g` も zsh の書き方です。bash では、使えないオプションというエラーになります | pitfall `typeset -U` も zsh の書き方です。bash では、使えないオプションというエラーになります | pitfall `history -10` も zsh の書き方です。bash では、使えないオプションというエラーになります | pitfall `repeat` も zsh の書き方です。bash では、コマンドが見つからないというエラーになります
 chmod u= a.sh	change	`a.sh` の権限を `u=` に変える（所有者の権限をなくす）	
 openssl pkcs8 -topk8 -nocrypt -in a -out b	change	秘密鍵 `a` の形式を変えて、`b` に書き込む（暗号化しない）	
@@ -4256,8 +4256,8 @@ ip token show	read	IPv6 アドレスの、自動で決まる後ろ半分を表�
 python3 {a,b}.py	maybe	Python のプログラム `a.py` を動かす（引数は `b.py`）	
 ssh {host1,host2}	maybe	`host1` につないで、`host2` を実行する（このコマンドの説明はまだありません）	
 ssh {host1,host2} uptime	maybe	`host1` につないで、`host2` を実行する（引数は `uptime`。このコマンドの説明はまだありません）	
-grep -e {a,b} file	read	`b`、`file` から、`a` を含む行を選んで表示する	
-curl -o {a,b}.txt https://x/	change	`b.txt`、`https://x/` の中身を取ってくる。結果は 1 つ目だけを `a.txt` に保存し、残りは表示する	
+grep -e {a,b} file	read	`b`、`file` から、`a` を含む行を選んで表示する	pitfall `{a,b}` はいくつかに広がりますが、`-e` の値になるのは、はじめの `a` だけです。残りは、別の引数になります。どれも `-e` の値にするときは、`-e{a,b}` と、間を空けずに書いてください
+curl -o {a,b}.txt https://x/	change	`b.txt`、`https://x/` の中身を取ってくる。結果は 1 つ目だけを `a.txt` に保存し、残りは表示する	pitfall `{a,b}.txt` はいくつかに広がりますが、`-o` の値になるのは、はじめの `a.txt` だけです。残りは、別の引数になります
 grep {a,b} file	read	`b`、`file` から、`a` を含む行を選んで表示する	
 echo x > {a,b}	read	`x` と出力する。ただし、出力先の `{a,b}` が 2 つに広がるので、エラーになり、何も実行しない	pitfall `{a,b}` は 2 つに広がりますが、`>` の後ろに書けるファイルは 1 つだけなので、エラーになります。いくつものファイルに書くときは、`| tee {a,b}` を使ってください
 echo x > {1..3}.txt	read	`x` と出力する。ただし、出力先の `{1..3}.txt` が 3 つに広がるので、エラーになり、何も実行しない	pitfall `{1..3}.txt` は 3 つに広がりますが、`>` の後ろに書けるファイルは 1 つだけなので、エラーになります。いくつものファイルに書くときは、`| tee {1..3}.txt` を使ってください
@@ -4281,10 +4281,10 @@ systemd-run --scope ls	read	次のコマンドを、今の端末で実行する�
 find . \( -name a -o -name b \) -a -type f -print	read	`.` の中から、名前が `a` か `b` に合うファイルを探して、名前を表示する	
 mysqladmin -u root ping	read	MySQL が動いているかを調べる	
 virsh start vm1 --nvram a	change	仮想マシン `vm1` を起動する（UEFI の設定のファイル（NVRAM）も消す）	
-git checkout -b {a,b}	change	ブランチ `a` を作って、切り替える（`b` から作る）	
+git checkout -b {a,b}	change	ブランチ `a` を作って、切り替える（`b` から作る）	pitfall `{a,b}` はいくつかに広がりますが、`-b` の値になるのは、はじめの `a` だけです。残りは、別の引数になります
 cp {a,b} dir	change	`a`、`b` を `dir` へコピーする	
 mv {a,b}	change	`a` を `b` へ移動する（移動先が今ないなら、その名前に変える）	
-tar czf {a,b}.tgz d	change	`b.tgz`、`d` を `a.tgz` にまとめる（gzip で圧縮する）	
+tar czf {a,b}.tgz d	change	`b.tgz`、`d` を `a.tgz` にまとめる（gzip で圧縮する）	pitfall `{a,b}.tgz` はいくつかに広がりますが、`f` の値になるのは、はじめの `a.tgz` だけです。残りは、別の引数になります
 kill -{9,15} 1	change	プロセス `1` と、グループ `15` のすべてのプロセスに、KILL シグナル（強制的に終わらせる。相手は後始末ができない）を送る	caution 書きかけのデータを保存するなどの後始末をせずに終わるので、データが壊れることがあります。先に、番号なしの kill（TERM）を試してください
 docker run {a,b}	change	イメージ `a` から新しいコンテナを作って、動かす。中で実行するのは次のコマンド		> コンテナに `b` を渡す（コンテナの中のコマンドか、イメージが決めているプログラムの引数）
 scp a {h1,h2}:/tmp	change	`a`、`h1:/tmp` を `h2:/tmp` へ、ネットワーク越しにコピーする	
@@ -4662,7 +4662,7 @@ rm f > {a,b}; ls	read	`f` を消す（元に戻せない）。ただし、出力
 sh -c 'rm f' > {a,b}	read	新しいシェルで、`f` を消す（元に戻せない）。ただし、出力先の `{a,b}` が 2 つに広がるので、エラーになり、何も実行しない	pitfall `{a,b}` は 2 つに広がりますが、`>` の後ろに書けるファイルは 1 つだけなので、エラーになります。いくつものファイルに書くときは、`| tee {a,b}` を使ってください
 ( rm a; rm b ) > {a,b}	read	( ) の中を、別のシェルで実行する（中で移った場所や変えた変数は、外に残らない）。ただし、出力先の `{a,b}` が 2 つに広がるので、エラーになり、何も実行しない	pitfall `{a,b}` は 2 つに広がりますが、`>` の後ろに書けるファイルは 1 つだけなので、エラーになります。いくつものファイルに書くときは、`| tee {a,b}` を使ってください	> `a` を消す（元に戻せない） | > `b` を消す（元に戻せない）
 dd if={a,b}.img of=x	change	`b.img` から読んで、`x` にそのまま書き込む（先に書いた `a.img` は読まない）	
-ping -c {1,2} host	read	`2` を通って、`host` に届くかと、返事が来るまでの時間を、`1` 回送って調べる	
+ping -c {1,2} host	read	`2` を通って、`host` に届くかと、返事が来るまでの時間を、`1` 回送って調べる	pitfall `{1,2}` はいくつかに広がりますが、`-c` の値になるのは、はじめの `1` だけです。残りは、別の引数になります
 ssh -p{22,2222} host	maybe	`host` につないで、操作できるようにする（ポート `22`。あとに書いた `2222` は使われない）	
 echo x > *.txt	change	`x` と出力する。出力は `*.txt` に合うファイルに書き込む（元の中身は消える）	pitfall `*.txt` に合うファイルが 2 つ以上あると、エラーになり、何も実行しません。1 つもないと、`*.txt` という名前のファイルを作ります。ファイルの名前をそのまま書いてください
 echo x 2> {a,b}	read	`x` と表示する。ただし、出力先の `{a,b}` が 2 つに広がるので、エラーになり、何も実行しない	pitfall `{a,b}` は 2 つに広がりますが、`2>` の後ろに書けるファイルは 1 つだけなので、エラーになります。書き込むファイルを 1 つにしてください
@@ -4864,7 +4864,7 @@ zypper install -y foo	change	パッケージ `foo` を入れる（確認せず�
 zypper refresh -y	read	`zypper refresh` に `-y` は書けないので、エラーになり、何もしない（質問をせずに進めるときは、`zypper -n refresh` と書く）	
 zypper se --no-confirm foo	read	`zypper search` に `--no-confirm` は書けないので、エラーになり、何もしない	
 { rm x; } 2>& log	read	次のコマンドの入出力をまとめて扱う。ただし、`2>&` の後ろの `log` が番号ではないので、エラーになり、何も実行しない	pitfall `2>&` の後ろに書けるのは、番号か - だけです。ファイルの名前を書くと、エラーになります。`2> log` と書いてください	> `x` を消す（元に戻せない）
-#!/bin/bash\nsetopt noglob; ls *.txt	shell	zsh の設定 `noglob` を有効にする（* などを、ファイル名に広げるのをやめる） | `*.txt` に合うファイルの一覧を表示する	pitfall `setopt` は zsh のコマンドで、bash にはありません
+#!/bin/bash\nsetopt noglob; ls *.txt	read	`setopt` は bash や sh にないので、エラーになり、何もしない | `*.txt` に合うファイルの一覧を表示する	pitfall `setopt` は zsh のコマンドで、bash にはありません
 #!/bin/zsh\nset	read	変数と関数の一覧を、値と一緒に表示する	
 #!/bin/zsh\nset +F; ls *.txt	shell	* などを、ファイル名に広げる | `*.txt` に合うファイルの一覧を表示する	
 #!/bin/zsh\nset +x +o nullglob	shell	実行するコマンドを、先に表示するのをやめる。合うファイルがないとき、エラーにせずに、なかったことにするのをやめる	
@@ -4884,7 +4884,7 @@ dd if=a bs=9E	read	`bs=9E` の `9E` は、数が大きすぎるので、エラ�
 dd if=a count=99999999999999999999	read	`count=99999999999999999999` の `99999999999999999999` は、数が大きすぎるので、エラーになり、何もしない	
 dd if=a of=b bs=4M	change	`a` から読んで、`b` にそのまま書き込む	
 docker run -e A=1 -e B=2 -p 1:1 -p 2:2 img	change	イメージ `img` から新しいコンテナを作って、動かす（環境変数 `A=1`、`B=2` を渡す。手元のポート 1 への接続を、コンテナのポート 1 につなぐ、手元のポート 2 への接続を、コンテナのポート 2 につなぐ）	
-gcc -o a -o b f.c	change	`f.c` をコンパイルしてつなげ、プログラム `b` を作る	
+gcc -o a -o b f.c	change	`f.c` をコンパイルしてつなげ、プログラム `b` を作る（先に書いた `a` は使われない）	
 gpg -o a -o b -d f	change	`f` の暗号を元に戻し、`b` に書き込む（先に書いた `a` は使われない）	
 iconv -o a -o b f	change	文字コードを変える（対象は `f`。結果を `b` に書き込む。先に書いた `a` は使われない）	
 kubectl apply -f a -f b	change	`a` と `b` に書いてあるとおりに、Kubernetes に作るか、変える	
@@ -4940,7 +4940,7 @@ sed -E 's/(a)b/\2/' f	read	編集の内容の誤り（`\2` に当たる 2 つ目
 sed -e ':a' -e '$q;N;11,$D;ba' f	read	`f` の各行を編集して出力する（元のファイルは変えない）: ここに `a` という印を付ける。続けて、最後の行まで表示したら終わる。続けて、すべての行に、次の行を改行でつなげる。続けて、11 行目から最後の行までの、最初の改行までを消してやり直す。続けて、印 `a` の所に移る	
 sed -e 'a\' -e 'foo' f	read	`f` の各行を編集して出力する（元のファイルは変えない）: すべての行の後ろに `foo` の行を加える	
 sed -e 's/a/b/' -e 'y/ab/x/' f	read	編集の内容の誤り（`y` の、置き換える前と後の文字の数が違う）で、エラーになり、何もしない	
-sed -e 'w out' -e k f	change	`f` の各行を編集して出力する（元のファイルは変えない）: すべての行を、ファイル `out` にも書き込む。続けて、`k` の編集をする	
+sed -e 'w out' -e k f	change	編集の内容の誤り（sed の命令にない `k` がある）で、エラーになり、編集はしない。ただし、書き込み先の `out` は、元の中身が消える（なければ、新しくできる）	
 sed -f x.sed -e 't end' f	maybe	`f` の各行を編集して出力する（元のファイルは変えない）: 置き換えができていれば、印 `end` の所に移る	
 sed -i 's/a/b' f	read	編集の内容の誤り（`s/` の書き方が、終わりの `/` で閉じていない）で、エラーになり、何もしない	
 sed -n '/[/]/p' f	read	`f` の、`[/]` に合う行を表示する	
@@ -4983,22 +4983,82 @@ ssh -p 1 -p 2 host	maybe	`host` につないで、操作できるようにする
 ssh -p 2222 -o Port=22 host	maybe	`host` につないで、操作できるようにする（ポート `2222`）	
 ssh bob@host -l alice	maybe	`bob@host` につないで、操作できるようにする	
 ssh bob@host -o User=alice	maybe	`bob@host` につないで、操作できるようにする	
-ssh-keygen -f a -f b	change	ssh で使う鍵の組（秘密鍵と公開鍵）を `b` に作る	
+ssh-keygen -f a -f b	change	ssh で使う鍵の組（秘密鍵と公開鍵）を `b` に作る（先に書いた `a` は使われない）	
 strace -o a -o b ls	change	コマンドが、OS に頼んだ処理（システムコール）を調べて、`b` に書き込む（先に書いた `a` は使われない）		> 今いるディレクトリの一覧を表示する
-wget -O - -O b.txt URL	change	`URL` をダウンロードして、`b.txt` に保存する	
+wget -O - -O b.txt URL	change	`URL` をダウンロードして、`b.txt` に保存する（先に書いた `-` は使われない）	
 wget -O a.txt -O a.txt URL	change	`URL` をダウンロードして、`a.txt` に保存する	
 wget -O a.txt -O b.txt URL	change	`URL` をダウンロードして、`b.txt` に保存する（先に書いた `a.txt` は使われない）	
 wget -O a.txt -O b.txt URL1 URL2	change	`URL1`、`URL2` をダウンロードして、`b.txt` に保存する（先に書いた `a.txt` は使われない）	
 wget -O a.txt URL1 URL2	change	`URL1`、`URL2` をダウンロードして、`a.txt` に保存する	
 wget -O b.txt -O - URL	read	`URL` をダウンロードして、標準出力に出す（先に書いた `b.txt` は使われない）	
-wget -P d1 -P d2 URL	change	`URL` をダウンロードして、`d2` に保存する	
+wget -P d1 -P d2 URL	change	`URL` をダウンロードして、`d2` に保存する（先に書いた `d1` は使われない）	
 wget -a l1 -o l2 URL	change	`URL` をダウンロードして、今いるディレクトリに保存する（記録を `l2` に書き込む）	
 wget -o l1 -a l2 URL	change	`URL` をダウンロードして、今いるディレクトリに保存する（記録を `l2` に書き足す）	
 wget -o l1 -o l2 URL	change	`URL` をダウンロードして、今いるディレクトリに保存する（記録を `l2` に書き込む。先に書いた `l1` は使われない）	
 #!/bin/bash\nset -o extendedglob	read	設定 `extendedglob` は bash にないので、エラーになり、設定は変わらない	
 sed 's/a\\nb/c/' f	read	`f` の各行を編集して出力する（元のファイルは変えない）: `a\nb` に合う部分を `c` に置き換える（1 行の中で最初の 1 つだけ）	
-ssh ssh://h:1006 -p 1002	maybe	`ssh://h:1006` につないで、操作できるようにする	
+ssh ssh://h:1006 -p 1002	maybe	`ssh://h:1006` につないで、操作できるようにする（ポート `1006`）	
 ssh -p 1002 ssh://h:1006	maybe	`ssh://h:1006` につないで、操作できるようにする（ポート `1002`）	
 dd if=a bs=4E count=1	read	`a` から読んで、そのまま出力する（`4E` ずつ、`1` 回分）	
 dd if=a count=9223372036854775807	read	`a` から読んで、そのまま出力する（`9223372036854775807` 回分）	
 dd if=a count=9223372036854775808	read	`count=9223372036854775808` の `9223372036854775808` は、数が大きすぎるので、エラーになり、何もしない	
+sed -n -e 'w out.txt' -e 'k' f	change	編集の内容の誤り（sed の命令にない `k` がある）で、エラーになり、編集はしない。ただし、書き込み先の `out.txt` は、元の中身が消える（なければ、新しくできる）	
+sed -e 's/a/b/w out' -e 's/a/b/x' f	change	編集の内容の誤り（`s` の後ろに、書けない文字 `x` がある）で、エラーになり、編集はしない。ただし、書き込み先の `out` は、元の中身が消える（なければ、新しくできる）	
+sed -i -e 'w out' -e 'p}' f	change	編集の内容の誤り（`}` に合う `{` がない）で、エラーになり、編集はしない。ただし、書き込み先の `out` は、元の中身が消える（なければ、新しくできる）	
+ssh ssh://bob@host:2222	maybe	`ssh://bob@host:2222` につないで、操作できるようにする（ポート `2222`。ユーザー `bob` としてログインする）	
+ssh ssh://host	maybe	`ssh://host` につないで、操作できるようにする	
+ssh ssh://host:2222 ls	read	`ssh://host:2222` につないで、今いるディレクトリの一覧を表示する（ポート `2222`）	
+ssh -l al ssh://bob@host:2222	maybe	`ssh://bob@host:2222` につないで、操作できるようにする（ポート `2222`。ユーザー `al` としてログインする）	
+scp a scp://bob@host:2222/x	change	`a` を `scp://bob@host:2222/x` へ、ネットワーク越しにコピーする（ポート `2222` につなぐ。ユーザー `bob` としてログインする）	
+scp a scp://host/x	change	`a` を `scp://host/x` へ、ネットワーク越しにコピーする	
+scp scp://bob@host/etc/f .	change	`scp://bob@host/etc/f` を `.` へ、ネットワーク越しにコピーする（ユーザー `bob` としてログインする）	
+scp -P 5 a scp://bob@host:77/x	change	`a` を `scp://bob@host:77/x` へ、ネットワーク越しにコピーする（ポート `77` につなぐ。ユーザー `bob` としてログインする）	
+sftp sftp://bob@host:77/dir	maybe	`sftp://bob@host:77/dir` につないで、ファイルを送ったり受け取ったりする（対話しながら使う。ポート `77`。ユーザー `bob` としてログインする）	
+sftp bob@host:dir	maybe	`bob@host:dir` につないで、ファイルを送ったり受け取ったりする（対話しながら使う）	
+sftp -l alice host	read	`-l alice` は、帯域の数（1〜104857600）ではないので、エラーになり、つながない（ユーザーは `alice@host` のように書く）	
+scp -l alice a h:b	read	`-l alice` は、帯域の数（1〜104857600）ではないので、エラーになり、つながない	
+scp -l 0 a h:b	read	`-l 0` は、帯域の数（1〜104857600）ではないので、エラーになり、つながない	
+docker run -p {80,443}:80 img	change	イメージ `443:80` から新しいコンテナを作って、動かす。中で実行するのは次のコマンド（手元のポート 80 への接続を、コンテナのポート 80 につなぐ）	pitfall `{80,443}:80` はいくつかに広がりますが、`-p` の値になるのは、はじめの `80:80` だけです。残りは、別の引数になります。どれも `-p` の値にするときは、`-p{80,443}:80` と、間を空けずに書いてください	> コンテナに `img` を渡す（コンテナの中のコマンドか、イメージが決めているプログラムの引数）
+docker run -p 80:80 -p 443:80 img	change	イメージ `img` から新しいコンテナを作って、動かす（手元のポート 80 への接続を、コンテナのポート 80 につなぐ、手元のポート 443 への接続を、コンテナのポート 80 につなぐ）	
+docker run -p 127.0.0.1:80:80 img	change	イメージ `img` から新しいコンテナを作って、動かす（手元のポート 80 への接続を、コンテナのポート 80 につなぐ）	
+docker run --name {a,b} img	change	イメージ `b` から新しいコンテナを作って、動かす。中で実行するのは次のコマンド（コンテナの名前を `a` にする）	pitfall `{a,b}` はいくつかに広がりますが、`--name` の値になるのは、はじめの `a` だけです。残りは、別の引数になります	> コンテナに `img` を渡す（コンテナの中のコマンドか、イメージが決めているプログラムの引数）
+ssh -p abc h	maybe	`h` につないで、操作できるようにする（ポート `abc`）	
+ssh -p 70000 h	read	`-p 70000` は、ポートの番号（1〜65535）ではないので、エラーになり、つながない	
+ssh -o Port=abc h	maybe	`h` につないで、操作できるようにする（ポート `abc`）	
+scp -P abc a h:b	change	`a` を `h:b` へ、ネットワーク越しにコピーする（ポート `abc` につなぐ）	
+#!/bin/bash\nsetopt noglob; echo *.txt	read	`setopt` は bash や sh にないので、エラーになり、何もしない | `*.txt` に合うファイルの名前を表示する	pitfall `setopt` は zsh のコマンドで、bash にはありません
+docker run -p{80,443}:80 img	change	イメージ `img` から新しいコンテナを作って、動かす（手元のポート 80 への接続を、コンテナのポート 80 につなぐ、手元のポート 443 への接続を、コンテナのポート 80 につなぐ）	
+docker run --publish {80,443}:80 img	change	イメージ `443:80` から新しいコンテナを作って、動かす。中で実行するのは次のコマンド（手元のポート 80 への接続を、コンテナのポート 80 につなぐ）	pitfall `{80,443}:80` はいくつかに広がりますが、`--publish` の値になるのは、はじめの `80:80` だけです。残りは、別の引数になります。どれも `--publish` の値にするときは、`--publish={80,443}:80` と、間を空けずに書いてください	> コンテナに `img` を渡す（コンテナの中のコマンドか、イメージが決めているプログラムの引数）
+docker run --publish={80,443}:80 img	change	イメージ `img` から新しいコンテナを作って、動かす（手元のポート 80 への接続を、コンテナのポート 80 につなぐ、手元のポート 443 への接続を、コンテナのポート 80 につなぐ）	
+curl -o {a,b} URL	change	`b`、`URL` の中身を取ってくる。結果は 1 つ目だけを `a` に保存し、残りは表示する	pitfall `{a,b}` はいくつかに広がりますが、`-o` の値になるのは、はじめの `a` だけです。残りは、別の引数になります
+ssh -o Port=0 h	read	`Port=0` は、ポートの番号（1〜65535）ではないので、エラーになり、つながない	
+ssh -p 0 h rm -rf /	read	`-p 0` は、ポートの番号（1〜65535）ではないので、エラーになり、つながない		> `/` を、ディレクトリなら中身ごと、確認せずに消す（元に戻せない）
+sed -n 'w out.txt\nk' f	change	編集の内容の誤り（sed の命令にない `k` がある）で、エラーになり、編集はしない。ただし、書き込み先の `out.txt` は、元の中身が消える（なければ、新しくできる）	
+sed -e 'w out' -e 'L' f	change	編集の命令 `L` は、今の sed では使えないので、エラーになり、そこで止まる。ただし、書き込み先の `out` は、元の中身が消える（なければ、新しくできる）	
+sed 'w /dev/stdout\nk' f	read	編集の内容の誤り（sed の命令にない `k` がある）で、エラーになり、何もしない	
+sed 'w a\nw b\nk' f > c	change	編集の内容の誤り（sed の命令にない `k` がある）で、エラーになり、編集はしない。ただし、書き込み先の `a`、`b` は、元の中身が消える（なければ、新しくできる）。出力は `c` に書き込む（元の中身は消える）	
+scp a ssh://bob@host:2222/b	change	`a` を `ssh://bob@host:2222/b` へ、ネットワーク越しにコピーする	pitfall `scp` では、`ssh://` の書き方は使えません。`ssh` という名前のマシンにつなごうとします。`scp://` と書いてください
+ssh sftp://h	maybe	`sftp://h` につないで、操作できるようにする	pitfall `ssh` では、`sftp://` の書き方は使えません。丸ごと、マシンの名前として扱われます。`ssh://` と書いてください
+scp scp://bob@h:77/a scp://i:5/b	change	`scp://bob@h:77/a` を `scp://i:5/b` へ、ネットワーク越しにコピーする（`h` には、ポート `77` で、ユーザー `bob` としてつなぐ。`i` には、ポート `5` でつなぐ）	
+scp f scp://h:abc/x	change	`f` を `scp://h:abc/x` へ、ネットワーク越しにコピーする（ポート `abc` につなぐ）	
+scp f scp://h:0/x	read	`scp://h:0/x` は、`scp://` の書き方が正しくないので、エラーになり、つながない	
+ssh ssh://h/x	read	`ssh://h/x` は、`ssh://` の書き方が正しくないので、エラーになり、つながない	
+ssh -p 22 -p 0 h	maybe	`h` につないで、操作できるようにする（ポート `22`。あとに書いた `0` は使われない）	
+wget -O a -O b URL	change	`URL` をダウンロードして、`b` に保存する（先に書いた `a` は使われない）	
+wget -O a -O - URL	read	`URL` をダウンロードして、標準出力に出す（先に書いた `a` は使われない）	
+gcc -o a -o a f.c	change	`f.c` をコンパイルしてつなげ、プログラム `a` を作る	
+#!/bin/bash\nsetopt noglob || echo no	read	`setopt` は bash や sh にないので、エラーになり、何もしない | `no` と表示する	pitfall `setopt` は zsh のコマンドで、bash にはありません
+#!/bin/bash\n[ -n "$ZSH_VERSION" ] && setopt noglob\necho a *.txt	shell	`"$ZSH_VERSION"` が空の文字ではないかを調べる | zsh の設定 `noglob` を有効にする（* などを、ファイル名に広げるのをやめる） | `a` `*.txt` に合うファイルの名前を表示する	
+#!/bin/zsh\nsetopt noglob; echo *.txt	shell	zsh の設定 `noglob` を有効にする（* などを、ファイル名に広げるのをやめる） | `*.txt` と表示する	
+#!/bin/sh\nprint hi	read	`hi` と表示する	pitfall `print` は zsh のコマンドで、bash にはありません
+setopt noglob; echo *.txt	shell	zsh の設定 `noglob` を有効にする（* などを、ファイル名に広げるのをやめる） | `*.txt` と表示する	
+echo a b *.txt	read	`a` `b` `*.txt` に合うファイルの名前を表示する	
+grep -e {a,b} f	read	`b`、`f` から、`a` を含む行を選んで表示する	pitfall `{a,b}` はいくつかに広がりますが、`-e` の値になるのは、はじめの `a` だけです。残りは、別の引数になります。どれも `-e` の値にするときは、`-e{a,b}` と、間を空けずに書いてください
+sed -e "w out" -e L f	change	編集の命令 `L` は、今の sed では使えないので、エラーになり、そこで止まる。ただし、書き込み先の `out` は、元の中身が消える（なければ、新しくできる）	
+sed 's/a/\1/w out' f	change	編集の内容の誤り（`\1` に当たる 1 つ目の `\( \)` がない）で、エラーになり、編集はしない。ただし、書き込み先の `out` は、元の中身が消える（なければ、新しくできる）	
+sed L f	read	編集の命令 `L` は、今の sed では使えないので、エラーになり、そこで止まる	
+ssh ssh://bob@h:7	maybe	`ssh://bob@h:7` につないで、操作できるようにする（ポート `7`。ユーザー `bob` としてログインする）	
+ssh ssh://h:7	maybe	`ssh://h:7` につないで、操作できるようにする（ポート `7`）	
+scp a h:	change	`a` を `h:` へ、ネットワーク越しにコピーする	
+scp a scp://h:7	change	`a` を `scp://h:7` へ、ネットワーク越しにコピーする（ポート `7` につなぐ）	
+sftp sftp://h/	maybe	`sftp://h/` につないで、ファイルを送ったり受け取ったりする（対話しながら使う）	

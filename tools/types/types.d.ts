@@ -104,6 +104,8 @@ interface InfoItem extends Span { type: string; key?: string; name?: string; opt
 interface CommandInfo {
   /** 波括弧を広げずに、書いたままの形で読んだもの */
   raw?: CommandInfo;
+  /** 1 行目に書いたシェルにはない、zsh だけのコマンドか */
+  foreign?: boolean;
   /** 辞書の say が要約の文を作ったか */
   said?: boolean;
   name: string;
