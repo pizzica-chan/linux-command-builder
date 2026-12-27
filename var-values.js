@@ -13,7 +13,7 @@
   /** @typedef {{ kind: string, node: any, at: number }} Frame at は、並びの中の何番目か */
   /** @typedef {{ path: Frame[], seq: number }} Spot */
   /** @typedef {(u: Spot, depth: number) => Value[] | null} Source */
-  /** @typedef {Spot & { mode: 'set' | 'append' | 'item', key: number, from: Source, local: boolean, maybe: boolean, read: boolean, array: boolean, own: Spot }} Put own は、書いてある所 */
+  /** @typedef {Spot & { mode: 'set' | 'append' | 'item', key: number, from: Source, local: boolean, maybe: boolean, read: boolean, array: boolean, open: boolean, own: Spot }} Put own は、書いてある所。open は、コマンドの名前になる所に、書いてない言葉が入ることがあるか */
 
   const MOST = 5; // 候補の数
   const DEEP = 3; // 変数の中の変数を、たどる深さ
@@ -57,7 +57,8 @@
     const backs = new Set(); // return のある関数
     const said = new Set(); // 引数や値に出てくる言葉。関数の名前が混じっていれば、いつ動くか分からない
     const seen = new Set();
-    let anyCall = false; // "$cmd" のように、何を呼ぶか分からないものがあるか
+    /** @type {any[]} */
+    const heads = []; // "$cmd" のように、変数で決まるコマンドの名前
     let apart = false; // bash -c '…' のような、別のシェルの中か
     let seq = 0;
     let left = LIMIT;
@@ -82,7 +83,7 @@
       const list = puts.get(to || name) || [];
       if (!list.length) puts.set(to || name, list);
       const own = funcOf(path);
-      list.push({ ...here, own: here, mode: 'set', key: 0, from: () => null, maybe: false, read: false, array: false, ...x, local: Boolean(x.local || own && locals.has(own) && /** @type {Set<string>} */ (locals.get(own)).has(name)) });
+      list.push({ ...here, own: here, mode: 'set', key: 0, from: () => null, maybe: false, read: false, array: false, open: true, ...x, local: Boolean(x.local || own && locals.has(own) && /** @type {Set<string>} */ (locals.get(own)).has(name)) });
     };
     const fixed = (/** @type {Value} */ v) => () => [v];
     const number = (/** @type {string} */ text) => fixed(/^\s*[-+]?\d+\s*$/.test(text) ? text.trim() : '0');
@@ -91,7 +92,7 @@
       for (const m of text.matchAll(/(?<![\w$])([A-Za-z_]\w*)\s*(?:([-+*\/%&|^]|<<|>>)?=(?!=)\s*([^,;)]*)|\+\+|--)|(?:\+\+|--)([A-Za-z_]\w*)/g)) {
         // a && (c = 1) のように、動かないことがあるもの
         const maybe = /&&|\|\||\?/.test(text);
-        put(m[1] || m[4], { from: number(m[2] || !m[3] ? '' : m[3]), maybe }, path);
+        put(m[1] || m[4], { open: false, from: number(m[2] || !m[3] ? '' : m[3]), maybe }, path);
         if (!maybe) mark(node, m[1] || m[4]);
       }
     };
@@ -101,11 +102,13 @@
     const assign = (/** @type {any} */ n, /** @type {any} */ a, /** @type {Frame[]} */ path, /** @type {boolean} */ local, /** @type {boolean} */ whole) => {
       const m = /^([A-Za-z_]\w*)(?:\[([^\]]*)\])?(\+?)=/.exec(a.value);
       if (!m) return;
-      const array = a.parts.some((/** @type {any} */ x) => x.type === 'array');
+      const list = a.parts.find((/** @type {any} */ x) => x.type === 'array');
+      const array = Boolean(list);
+      const first = list && (list.words[0] || { text: '' });
       const key = m[2] === undefined ? 0 : /^\d+$/.test(m[2]) && +m[2] < LONG ? +m[2] : -1;
       const int = numbers.has(m[1]);
       put(m[1], {
-        mode: m[2] !== undefined && !m[3] ? 'item' : m[3] ? 'append' : 'set', key: m[3] && m[2] !== undefined ? -1 : key, local, array: array || m[2] !== undefined || whole,
+        mode: m[2] !== undefined && !m[3] ? 'item' : m[3] ? 'append' : 'set', key: m[3] && m[2] !== undefined ? -1 : key, local, open: key < 0 || !(m[2] !== undefined && key > 0) && /[$`]/.test(first ? first.text : a.value), array: array || m[2] !== undefined || whole,
         from: int && !array ? number(m[3] || a.dynamic ? '' : a.value.slice(m[0].length)) : (u, depth) => valueOf(a, m[0].length, u, depth),
       }, path);
       if (m[2] === undefined && !m[3]) mark(n, m[1]);
@@ -164,7 +167,7 @@
       const name = words.length ? words[0].value : '';
       const own = funcOf(path);
       if (words.length) {
-        if (words[0].dynamic && !apart) anyCall = true;
+        if (words[0].dynamic && !apart) heads.push(words[0]);
         if (apart) said.add(name); else if (!words[0].dynamic) calls.set(name, [...calls.get(name) || [], { path, seq }]);
       }
       for (const w of [...words.slice(1), ...n.assigns]) for (const t of w.text.split(/[^\w.:-]+/)) if (t) said.add(t);
@@ -183,7 +186,7 @@
           }
           if (/i/.test(flags) && !own) numbers.add(m[1]);
           if (m[2] !== undefined) assign(n, w, path, local, /[aA]/.test(flags));
-          else if (local) put(m[1], { from: fixed(/a/.test(flags) ? [] : ''), local, array: /a/.test(flags) }, path);
+          else if (local) put(m[1], { open: false, from: fixed(/a/.test(flags) ? [] : ''), local, array: /a/.test(flags) }, path);
         }
       }
       if (/^(?:read|mapfile|readarray)$/.test(name)) receive(n, name, path);
@@ -217,7 +220,7 @@
       if (n.type === 'for' && n.name && n.body) {
         const plain = n.words && n.words.length && n.words.every((/** @type {any} */ w) => !w.dynamic && !w.glob && !w.brace);
         const list = plain ? [...new Set(/** @type {string[]} */ (n.words.map((/** @type {any} */ w) => w.value)))].slice(0, MOST) : null;
-        put(n.name.value, { from: () => list }, [...inner, { kind: 'list', node: n.body, at: -1 }]);
+        put(n.name.value, { open: !plain, from: () => list }, [...inner, { kind: 'list', node: n.body, at: -1 }]);
       }
       for (const [k, v] of Object.entries(n)) if (k !== 'pipeline') walk(v, inner);
     };
@@ -241,6 +244,12 @@
       return a.seq - b.seq;
     }
 
+    // 何を呼ぶか分からないものがあるか。cmd=(ls); "${cmd[@]}" のように、書いてある言葉だけが入るなら、関数の名前は said にある
+    const anyCall = heads.some((w) => {
+      const m = /^"?\$(?:(\w+)|\{(\w+)(?:\[[@*0]\])?\})"?$/.exec(w.text);
+      const list = m && puts.get(m[1] || m[2]);
+      return !list || list.some((p) => p.open) || refs.has(/** @type {any} */ (m)[1] || /** @type {any} */ (m)[2]);
+    });
     // いつ呼ばれるかが、すべて分かる関数か。その名前を呼ぶ所のほかに書いていれば、分からない
     /** @type {Map<any, Spot[] | null>} */
     const sure = new Map();
