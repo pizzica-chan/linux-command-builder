@@ -705,7 +705,7 @@
     wget: (x) => {
       const m = (x.raw('--method') || '').toUpperCase();
       const post = (x.has('--post-data', '--post-file', '--body-data', '--body-file') || (m && !/^(?:GET|HEAD|OPTIONS)$/.test(m))) && 'サーバーにデータを送る';
-      const logs = ['-o', '-a', '--save-cookies', '--rejected-log', '--warc-file'].filter((o) => x.has(o) && x.raw(o)).map((o) => writes(x.val(o), x.raw(o))).filter(Boolean);
+      const logs = [x.order('-o', '-a').pop() || '', '--save-cookies', '--rejected-log', '--warc-file'].filter((o) => x.has(o) && x.raw(o)).map((o) => writes(x.val(o), x.raw(o))).filter(Boolean);
       if (x.has('--spider') || (x.has('-O') && NOWHERE.test(x.raw('-O')))) return post || logs.length ? change(post, ...logs) : READ;
       return change(x.has('--delete-after') ? '取ってきたものをファイルに保存して、あとで消す' : '取ってきたものをファイルに保存する', post, ...logs);
     },
@@ -1089,7 +1089,7 @@
     }
     // 表示するだけのコマンドでも、結果や記録を書き込むファイルを指定するオプションがある
     if (r && r.level === 'read') {
-      const out = info.opts.find((o) => o.opt.arg && o.value && !NOWHERE.test(o.value) && /\{v\} ?に書き(?:込む|足す)/.test((o.opt.desc || '').replace(/（[^）]*）/g, '')));
+      const out = info.opts.find((o) => o.opt.arg && o.value && !root.CommandDict.unusedOpt(info, o) && !NOWHERE.test(o.value) && /\{v\} ?に書き(?:込む|足す)/.test((o.opt.desc || '').replace(/（[^）]*）/g, '')));
       if (out) r = change(`${C(out.value)} に${/に書き足す/.test(out.opt.desc) ? '書き足す' : '書き込む'}`);
     }
     // 説明のないオプションが、書き込む動きをすることがある

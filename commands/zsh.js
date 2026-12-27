@@ -27,6 +27,39 @@
     does: (x) => (x.has('-c') ? 'inner' : x.args.length && !x.has('-l') ? 'shell' : 'read'),
   });
 
+  // zsh の set の 1 文字の書き方と、設定の名前。bash とは違うものが多い（zsh 5.9 で 1 つずつ動かして確かめた）
+  /** @type {Record<string, string>} */
+  const LETTERS = {
+    a: 'allexport', e: 'errexit', u: 'nounset', x: 'xtrace', v: 'verbose', n: 'noexec', F: 'noglob', f: 'norcs', C: 'noclobber', p: 'privileged', m: 'monitor', l: 'login', r: 'restricted', t: 'singlecommand', s: 'shinstdin', d: 'noglobalrcs',
+    B: 'nobeep', D: 'pushdtohome', E: 'pushdsilent', g: 'histignorespace', G: 'nullglob', h: 'histignoredups', H: 'rmstarsilent', I: 'ignorebraces', J: 'autocd', k: 'interactivecomments', K: 'nobanghist', L: 'sunkeyboardhack', M: 'singlelinezle', N: 'autopushd', O: 'correctall',
+    P: 'rcexpandparam', Q: 'pathdirs', R: 'longlistjobs', S: 'recexact', T: 'cdablevars', U: 'mailwarning', V: 'nopromptcr', w: 'chaselinks', W: 'autoresume', X: 'listtypes', y: 'shwordsplit', Y: 'menucomplete',
+    0: 'correct', 1: 'printexitvalue', 2: 'nobadpattern', 3: 'nonomatch', 4: 'globdots', 5: 'notify', 6: 'bgnice', 7: 'ignoreeof', 8: 'markdirs', 9: 'autolist',
+  };
+  // 設定の動き。説明のない名前は、名前だけを書く
+  const nameText = (/** @type {string} */ name, /** @type {boolean} */ on) => root.ZshText.option(name, on) || `zsh の設定 ${root.CommandValues.C(name)} を${on ? '有効' : '無効'}にする`;
+  const letterText = (/** @type {string} */ c, /** @type {boolean} */ on) => `${nameText(LETTERS[c], on)}${c === 'f' && on ? '（bash の -f と違って、* はそのまま広がる）' : ''}`;
+  /** @type {(word: string, name: string | null) => string} */
+  const zshOff = (word, name) => {
+    const list = [...word.slice(1)].filter((c) => c !== 'o').map((c) => (LETTERS[c] ? letterText(c, false) : `設定 ${c} を使うのをやめる`));
+    if (/o/.test(word) && name) list.push(nameText(name, false));
+    return list.length ? list.join('。') : '今の設定を、もう一度使える形で表示する';
+  };
+  addZsh('set', {
+    ...get('set'), fail: undefined, plusToggle: zshOff, valueNext: ['-o', '-A'],
+    opts: `${Object.keys(LETTERS).map((c) => `${'eux'.includes(c) ? '* ' : ''}-${c} | ${c === 's' ? '引数を、名前の順に並べ替える' : letterText(c, true)}`).join('\n')}\n* -o [=設定] | zsh の設定 {v} を有効にする\n-A =配列 | 配列 {v} に、引数を入れる`,
+    does: (/** @type {any} */ x) => (x.args.length || x.off || x.dash || x.names.some((/** @type {string} */ n) => n !== '-o' || x.raw('-o')) ? 'shell' : 'read'),
+    say: (/** @type {any} */ x) => {
+      if (x.has('-A')) return `配列 ${x.val('-A')} ${x.args.length ? `に、${x.join(x.args)} を入れる` : 'を、空にする'}`;
+      if (x.has('-s') && x.args.length) return `${x.join(x.args)} を名前の順に並べ替えて、スクリプトの引数に決め直す`;
+      if (x.args.length) return `スクリプトの引数を ${x.join(x.args)} に決め直す`;
+      if (x.dash !== null) return 'スクリプトの引数を、すべて消す';
+      const on = Object.keys(LETTERS).filter((c) => x.has(`-${c}`)).map((c) => letterText(c, true));
+      for (const v of x.raws ? x.raws('-o') : x.vals('-o').map((/** @type {string} */ t) => t.replace(/[\u0001\u0002]/g, ''))) on.push(nameText(v, true));
+      const out = [...on, x.has('-o') && !x.val('-o') ? '設定の一覧を表示する' : '', ...x.off].filter(Boolean);
+      return out.length ? out.join('。') : '変数と関数の一覧を、値と一緒に表示する';
+    },
+  });
+
   // ---------- 関数、モジュール、補完 ----------
 
   add('autoload', {

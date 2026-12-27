@@ -907,6 +907,16 @@
   add('swapoff', { say: (x) => (x.has('-a') ? '使っているスワップ（メモリの代わりに使う場所）を、すべてやめる' : x.args.length ? `${x.join(x.args)} を、スワップ（メモリの代わりに使う場所）として使うのをやめる` : null), cat: 'disk', sum: 'スワップを使うのをやめる', args: 'デバイス:path*', opts: '* -a --all | 使っているものをすべてやめる' });
   // dd の数。1M、2x512、4KiB のように書ける。m や g のような小文字は、k のほかは使えない
   const DD_NUMBER = /^\s*\+?(?:\d+B?|\d*(?:[kKMGTPEZYRQ](?:iB|[BD])?|[cwb]B?))(?:x(?:\d+B?|\d*(?:[kKMGTPEZYRQ](?:iB|[BD])?|[cwb]B?)))*$/;
+  // 数の大きさ。2^63 以上は、dd では扱えない（0 を掛けたものは、エラーにならない）
+  /** @param {string} text */
+  const ddSize = (text) => {
+    const list = text.trim().replace(/^\+/, '').split('x').map((t) => {
+      const m = /^(\d*)(.*)$/.exec(t) || ['', '', ''];
+      const unit = m[2] ? 'KMGTPEZYRQ'.indexOf(m[2][0].toUpperCase()) : -1;
+      return BigInt(m[1] || 1) * (unit >= 0 ? (/^.B/.test(m[2]) ? 1000n : 1024n) ** BigInt(unit + 1) : m[2][0] === 'b' ? 512n : m[2][0] === 'w' ? 2n : 1n);
+    });
+    return list.reduce((a, b) => a * b, 1n);
+  };
   const DD_FLAGS = ['append', 'count_bytes', 'direct', 'directory', 'dsync', 'nocache', 'noatime', 'noctty', 'nofollow', 'nonblock', 'seek_bytes', 'skip_bytes', 'sync'];
   /** @type {Record<string, string[]>} */
   const DD_WORDS = {
@@ -950,6 +960,7 @@
         if (/^(?:[io]?bs|cbs|count|skip|seek|iseek|oseek)$/.test(i.key)) {
           const upper = i.value.replace(/[mgt](?=i?b?$)/i, (/** @type {string} */ c) => c.toUpperCase()).replace(/b$/, 'B');
           if (!DD_NUMBER.test(i.value)) return `${said} の ${C(i.value)} は、数として読めないので、${stop}${upper !== i.value && DD_NUMBER.test(upper) ? `（大きさは、${C(upper)} のように大文字で書く）` : ''}`;
+          if (ddSize(i.value) >= 2n ** 63n - (/^[io]?bs$/.test(i.key) ? 1n : 0n)) return `${said} の ${C(i.value)} は、数が大きすぎるので、${stop}`;
           if (/bs$/.test(i.key) && /(?:^\s*\+?|x)0+(?!\d)/.test(i.value)) return `${said} のように大きさを 0 にはできないので、${stop}`;
         } else if (DD_WORDS[i.key]) {
           const bad = parts.find((/** @type {string} */ v) => !DD_WORDS[i.key].includes(v));

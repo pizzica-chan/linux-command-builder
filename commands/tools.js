@@ -398,6 +398,7 @@
   const GRADLE = { build: 'テストも含めてすべて作る', clean: '前に作ったものを消す', test: 'テストを動かす', assemble: 'テストを動かさずに作る', check: 'テストなどで確かめる', tasks: 'できる作業の一覧を表示する', dependencies: '使っているライブラリの一覧を表示する', bootRun: 'Spring Boot のアプリを動かす', bootJar: 'Spring Boot の JAR を作る', jar: 'JAR を作る', run: 'アプリを動かす', projects: 'プロジェクトの一覧を表示する' };
   add('gradle', { cat: 'dev', noman: true, sum: 'Gradle で、Java などのプログラムを作る（ビルドする）', args: '作業*', opts: '* -x --exclude-task =作業 | 作業 {v} をしない\n* -p --project-dir =場所:path | プロジェクトの場所を {v} とする\n* -D --system-prop =名前=値 | Java のシステムプロパティ {v} を渡す\n* -P --project-prop =名前=値 | プロジェクトの設定 {v} を渡す\n* -i --info | 詳しい記録を表示する\n* --refresh-dependencies | ライブラリを取り直す\n--offline | インターネットにつながずに動かす\n-q --quiet | エラーだけを表示する\n-d --debug | とても詳しい記録を表示する\n-s --stacktrace | エラーの詳しい場所を表示する\n--no-daemon | 裏で動き続けるプロセスを使わない\n--stop | 裏で動いているプロセスを止める\n--parallel | 同時に進める\n--tests =名前:pattern | 名前が {v} のテストだけを動かす\n--continue | 失敗しても、残りを続ける\n-m --dry-run | 実際には何もせず、することだけを表示する\n-v --version | 版を表示する', say: (x) => { if (x.has('-v')) return 'Gradle の版を表示する'; const l = x.args.map((a, k) => (GRADLE[x.rawArg(k)] ? `${a}（${GRADLE[x.rawArg(k)]}）` : a)); return l.length ? `Gradle で ${l.join('、')} をする` : null; } });
   add('gcc cc g++ c++ clang clang++', {
+    last: '-o',
     say: (x) => {
       if (x.has('-dumpversion', '-dumpfullversion')) return 'コンパイラーの版の番号だけを表示する';
       if (x.has('-dumpmachine')) return 'どの種類のマシン用にコンパイルするかを表示する';

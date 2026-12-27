@@ -21,8 +21,8 @@
   // bash にはなく、zsh だけにあるコマンド
   const ZSH_COMMANDS = new Set('setopt unsetopt autoload bindkey zstyle zmodload compinit bashcompinit compdef zle vared whence emulate add-zsh-hook zcompile zparseopts zformat zmv zcp zln zargs promptinit vcs_info print noglob nocorrect rehash unfunction sched where functions unhash disable limit unlimit integer float chdir ttyctl zselect strftime getln pushln add-zle-hook-widget compaudit prompt private bye ztie zcalc zsh-defer zinit zplug antigen antidote'.split(' '));
 
-  // bash にもあるコマンドで、zsh だけのオプション（alias -g、typeset -U、read -q など）を書いているか
-  const ZSH_OPTIONS = /^(?:alias[ \t]+-[gs]\b|(?:typeset|local|export|declare)[ \t]+-[A-Za-z]*[UTZLRE]|cd[ \t]+[-+]\d+[ \t]*(?:$|[;&|\n])|history[ \t]+-\d|fc[ \t]+-[WRAPIp]\b|read[ \t]+(?:-[a-zA-Z]*(?:A|q|k\d*)\b|(?:-\w+[ \t]+)*["']\w*\?)|hash[ \t]+-d[ \t]+\w+=|print[ \t]+-[lPrnz])/;
+  // bash にもあるコマンドで、zsh だけのオプション（alias -g、typeset -U、read -q、set -o extendedglob など）を書いているか
+  const ZSH_OPTIONS = /^(?:alias[ \t]+-[gs]\b|(?:typeset|local|export|declare)[ \t]+-[A-Za-z]*[UTZLRE]|cd[ \t]+[-+]\d+[ \t]*(?:$|[;&|\n])|history[ \t]+-\d|fc[ \t]+-[WRAPIp]\b|read[ \t]+(?:-[a-zA-Z]*(?:A|q|k\d*)\b|(?:-\w+[ \t]+)*["']\w*\?)|hash[ \t]+-d[ \t]+\w+=|print[ \t]+-[lPrnz]|set[ \t]+(?:[-+][A-Za-z]+[ \t]+)*[-+][A-Za-z]*o[ \t]+(?:no_?)?(?:extended_?glob|null_?glob|no_?match|glob_?dots|prompt_?subst|auto_?cd|auto_?pushd|sh_?word_?split|share_?history|ksh_?arrays|correct(?:_?all)?|err_?return|interactive_?comments|equals|beep|hist_\w+)\b)/;
 
   // *(.om[1]) のように、ファイルの条件を書いているとみなす語。bash では *( ) が「繰り返し」になるので、迷わない形だけにする
   const ZSH_FILES = /\*\([\^,.\/@=*%rwxNDns-]*(?:[.\/@=ND]|[oO][nLmac]|[mac][Mwhms]?[-+]?\d+|L[kmp]?[-+]?\d+|\[-?\d+(?:,-?\d+)?\]|:[htre])+\)$/;

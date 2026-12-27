@@ -293,7 +293,8 @@
       const ro = Boolean(m[3] && m[3].split(',').includes('ro'));
       return { text: `${src} を、コンテナの中の ${C(m[2])} から${ro ? '読めるようにする（書き込みはできない）' : '読み書きできるようにする'}`, note: 'コピーではなく、同じものを共有します' };
     },
-    sed(v) { const t = explainSed(v); return { text: C(v), note: t || '' }; },
+    // エラーになる書き方のときは、何をするかを書かない。-E があるかはここでは分からないので、どちらでも誤りになるものだけ
+    sed(v) { const t = [false, true].every((extended) => sedScan(v, { extended, part: true }).why) ? '' : explainSed(v); return { text: C(v), note: t || '' }; },
     awk(v) { const t = explainAwk(v); return { text: C(v), note: t || '' }; },
     trset(v) {
       const CLASS = { alpha: '英字', digit: '数字', alnum: '英数字', upper: '大文字', lower: '小文字', space: '空白や改行', blank: '空白とタブ', punct: '記号', cntrl: '制御文字', print: '表示できる文字', graph: '空白以外の表示できる文字', xdigit: '16 進数の文字' };
@@ -322,16 +323,16 @@
 
   // ---------- sed ----------
 
-  // 区切りの文字までを、\ で消した区切りを飛ばして読む
-  function until(s, i, d) {
+  // 区切りの文字までを、\ で消した区切りを飛ばして読む。regex なら、[ ] の中の区切りも飛ばす（s/[/]/x/。sed 4.9 で確かめた）
+  /** @param {string} s @param {number} i @param {string} d @param {boolean} [regex] @returns {[string, number] | null} */
+  function until(s, i, d, regex = false) {
     let out = '';
-    let cls = false;
     while (i < s.length) {
       if (s[i] === '\\' && i + 1 < s.length) { out += s[i + 1] === d && d !== '/' ? s[i + 1] : s.slice(i, i + 2); i += 2; continue; }
-      if (s[i] === '[' && !cls) cls = true;
-      else if (s[i] === ']' && cls) cls = false;
-      if (s[i] === d && !cls) return [out, i + 1];
       if (s[i] === d) return [out, i + 1];
+      const set = regex && s[i] === '[' ? /^\[\^?\]?(?:\[([:.=])[\s\S]*?\1\]|[^\]])*\]/.exec(s.slice(i)) : null;
+      if (set && !set[0].includes('\n')) { out += set[0]; i += set[0].length; continue; }
+      if (regex && s[i] === '[') return null;
       out += s[i++];
     }
     return null;
@@ -343,59 +344,157 @@
     n: '%sを読んだら、次の行に進む', N: '%sに、次の行を改行でつなげる', D: '%sの、最初の改行までを消してやり直す', P: '%sの、最初の改行までを表示する',
     h: '%sを覚えておく', H: '%sを、覚えておいたものの後ろに足す', g: '%sを、覚えておいたものに置き換える', z: '%sを空にする', F: '%sを読んだときに、ファイルの名前を表示する', G: '%sの後ろに、覚えておいたものを足す', x: '%sと、覚えておいたものを入れ替える',
   };
-  // sed の命令を 1 つずつ読む。prints は、-n を付けても何かを表示する命令（p、=、s///p など）があるか。bad は、sed にない命令の文字
-  /** @param {string} src @returns {{ prints: boolean, bad: string }} */
-  function sedScan(src) {
+  /**
+   * sed の命令を 1 つずつ読む。prints は、-n を付けても何かを表示する命令（p、=、s///p など）があるか。
+   * why は、エラーになるときの理由（sed 4.9 で確かめた）。bad は、sed にない命令の文字。
+   * opened は、エラーになる前に w で書き込み先のファイルを開いているか（開いた時点で空になる）
+   * @param {string} src @param {{ extended?: boolean, part?: boolean }} [how] extended は -E があるか。part は、-f のファイルに続きがあるか
+   * @returns {{ prints: boolean, bad: string, why: string, opened: boolean }}
+   */
+  function sedScan(src, { extended = false, part = false } = {}) {
     let i = 0;
     let prints = false;
-    // 読めない書き方があったら、そこでやめる
-    const unsure = { prints: true, bad: '' };
-    // 行を選ぶ書き方（3、$、/…/、\%…%、+5、~4）を 1 つ読み飛ばす。閉じていなければ false
+    let opened = false;
+    const stop = (/** @type {string} */ why, bad = '') => ({ prints, bad, why, opened });
+    // 行を選ぶ書き方（3、$、/…/、\%…%、+5、~4）を 1 つ読む。なければ ''、閉じていなければ null
     const address = () => {
-      const m = /^(?:[+~]?\d+(?:~\d+)?|\$)/.exec(src.slice(i));
-      if (m) { i += m[0].length; return true; }
-      const at = src[i] === '/' ? 1 : src[i] === '\\' && src[i + 1] ? 2 : 0;
-      if (!at) return true;
-      const r = until(src, i + at, src[i + at - 1]);
-      if (!r) return false;
-      i = r[1] + (/^[IM]*/.exec(src.slice(r[1])) || [''])[0].length;
-      return true;
+      const m = /^(?:[+~]?\d+|[+~]|\$)/.exec(src.slice(i));
+      if (m) {
+        i += m[0].length;
+        const step = /^\d/.test(m[0]) ? /^[ \t]*~[ \t]*\d*/.exec(src.slice(i)) : null;
+        if (step) i += step[0].length;
+        return !/^0+$/.test(m[0]) ? m[0] : step && /[1-9]/.test(step[0]) ? '1' : '0';
+      }
+      const at = src[i] === '/' ? 1 : src[i] === '\\' ? 2 : 0;
+      if (!at) return '';
+      const r = src[i + at - 1] ? until(src, i + at, src[i + at - 1], true) : null;
+      if (!r || BROKEN.test(src.slice(i + at, r[1]))) return null;
+      i = r[1] + (/^(?:[ \t]*[IM])*/.exec(src.slice(r[1])) || [''])[0].length;
+      return groupsOf(r[0]) < 0 ? '(' : '/';
     };
     const line = () => { const m = (/^[^\n]*/.exec(src.slice(i)) || [''])[0]; i += m.length; return m.trim(); };
-    // 決められない書き方は、何かを表示するとみなす
+    const blank = () => { i += (/^[ \t]*/.exec(src.slice(i)) || [''])[0].length; };
+    // 正規表現の ( ) の組の数。閉じていないものや、余分なものがあれば -1
+    const groupsOf = (/** @type {string} */ re) => {
+      const [open, close] = extended ? ['(', ')'] : ['\\(', '\\)'];
+      let n = 0;
+      let deep = 0;
+      for (const x of re.match(/\\[\s\S]|\[\^?\]?(?:\[([:.=])[\s\S]*?\1\]|[^\]])*\]|[\s\S]/g) || []) {
+        if (x === open) { n++; deep++; } else if (x === close && --deep < 0) return -1;
+      }
+      return deep ? -1 : n;
+    };
+    const UNPAIRED = `${C(extended ? '( )' : '\\( \\)')} の組が、そろっていない`;
+    // 正規表現の途中に、そのまま書いた改行
+    const BROKEN = /(?:^|[^\\])(?:\\\\)*\n/;
+    const OPEN = '行を選ぶ正規表現が閉じていない';
+    // w の書き込み先を読む。名前がなければ false
+    const file = () => {
+      const to = line();
+      if (/^\/dev\/std(?:out|err)$/.test(to)) prints = true; else if (to) opened = true;
+      return Boolean(to);
+    };
+    const NAMELESS = (/** @type {string} */ c) => `${C(c)} の後ろに、ファイルの名前がない`;
+    let depth = 0;
+    /** @type {string[]} */
+    const marks = [];
+    /** @type {string[]} */
+    const jumps = [];
     while (i < src.length) {
-      if (/[\s;{}!]/.test(src[i])) { i++; continue; }
-      if (!address()) return unsure;
-      while (src[i] === ' ') i++;
-      if (src[i] === ',') { i++; while (src[i] === ' ') i++; if (!address()) return unsure; }
-      while (/[\s!]/.test(src[i] || '')) i++;
+      if (/[\s;]/.test(src[i])) { i++; continue; }
+      const from = address();
+      if (from === null) return stop(OPEN);
+      if (from === '(') return stop(UNPAIRED);
+      if (/^[+~]/.test(from)) return stop(`${C(from)} を、${C(',')} の後ろではない所に書いている`);
+      let to = '';
+      blank();
+      if (from && src[i] === ',') {
+        i++;
+        blank();
+        const next = address();
+        if (next === null) return stop(OPEN);
+        if (next === '(') return stop(UNPAIRED);
+        if (!next) return stop(`${C(',')} の後ろに、どこまでかを書いていない`);
+        to = next;
+        blank();
+      }
+      const zero = from === '0' && to !== '/'; // 0r だけは、最初の行の前に入れる書き方
+      if (zero && !/^r/.test(src.slice(i))) return stop(`行の指定の ${C('0')} は、${C('0,/…/')} の形でだけ使える`);
+      const not = src[i] === '!';
+      if (not) { i++; blank(); if (src[i] === '!') return stop(`${C('!')} を 2 つ続けて書いている`); }
       const c = src[i++];
-      if (c === undefined) break;
-      if (c === '{') continue;
-      if (/[ABCEfIJjKkLMmOoSUuVXYZ]/.test(c)) return { prints, bad: c };
+      if (c === undefined) return stop('することを書いていない');
+      if (/[;\n]/.test(c)) return stop(`${c === ';' ? `${C(';')} の前` : '行の終わり'}に、することを書いていない`);
+      if (c === '{') { depth++; continue; }
+      if (c === '#') { if (from) return stop('コメントの前に、行の指定がある'); line(); continue; }
+      if (c === '}') {
+        if (!depth) return stop(`${C('}')} に合う ${C('{')} がない`);
+        if (from) return stop(`${C('}')} の前に、行の指定がある`);
+        depth--;
+      } else if (c === ',') return stop(`${C(',')} の使い方が正しくない`);
+      else if (!/[a-zDFGHNPQRTW=:]/.test(c) || /[fjkmou]/.test(c)) return stop(c === 'L' ? '' : `sed の命令にない ${C(c)} がある`, c);
       if (/[pPl=aicFrRe]/.test(c)) prints = true;
       if (c === 's' || c === 'y') {
         const d = src[i++];
-        const from = d && until(src, i, d);
-        const to = from && until(src, from[1], d);
-        if (!to) return unsure;
-        const flags = (/^[a-zA-Z\d]*/.exec(src.slice(to[1])) || [''])[0];
-        i = to[1] + flags.length;
-        if (c === 's' && /^[^w]*[pe]/.test(flags)) prints = true;
-        if (c === 's' && flags.includes('w') && /^\/dev\/std(?:out|err)$/.test(line())) prints = true;
-      } else if (/[wW]/.test(c)) { if (/^\/dev\/std(?:out|err)$/.test(line())) prints = true; }
+        if (d === undefined || d === '\n' || d === '\\') return d === '\\' ? { prints: true, bad: '', why: '', opened } : stop(`${C(c)} の後ろに、置き換える中身がない`);
+        const OPENED = `${C(`${c}${d}`)} の書き方が、終わりの ${C(d)} で閉じていない`;
+        const a = until(src, i, d, c === 's');
+        const b = a && until(src, a[1], d);
+        if (!a || !b || BROKEN.test(src.slice(i, b[1]))) return stop(OPENED);
+        i = b[1];
+        if (c === 'y') {
+          // \\ や \n や \t と、\ で消した区切りは、1 文字と数える。\x41 のような書き方があれば、数えない
+          const size = (/** @type {string} */ t) => [...t.replace(/\\[\\nafvt/]/g, '_')].length;
+          if (!/\\[cdox]/.test(a[0] + b[0]) && size(a[0]) !== size(b[0])) return stop(`${C('y')} の、置き換える前と後の文字の数が違う`);
+        } else {
+          const groups = groupsOf(a[0]);
+          if (groups < 0) return stop(UNPAIRED);
+          const refs = (b[0].replace(/\\\\/g, '').match(/\\[1-9]/g) || []).map((x) => Number(x[1]));
+          const lack = a[0] ? refs.find((n) => n > groups) : undefined;
+          if (lack) return stop(`${C(`\\${lack}`)} に当たる ${lack} つ目の ${C(extended ? '( )' : '\\( \\)')} がない`);
+          let seen = '';
+          for (;;) {
+            blank();
+            const f = src[i];
+            if (f === undefined || /[;\n}#]/.test(f)) break;
+            if (f === 'w') { i++; if (!file()) return stop(NAMELESS('w')); break; }
+            const n = (/^\d+/.exec(src.slice(i)) || [''])[0];
+            if (n ? /\d/.test(seen) : /[gp]/.test(f) && seen.includes(f)) return stop(n ? `${C('s')} の後ろに、何番目かの数を 2 つ書いている` : `${C('s')} の後ろに、${C(f)} を 2 つ書いている`);
+            if (n && !Number(n)) return stop(`${C('s')} の後ろの、何番目かの数が ${C(n)} になっている`);
+            if (!n && !/[gpiIMme]/.test(f)) return stop(`${C('s')} の後ろに、書けない文字 ${C(f)} がある`);
+            if (/[IiMm]/.test(f) && !a[0]) return stop(`${C('s')} の、探す文字を空にしたときに書けない ${C(f)} がある`);
+            if (/[pe]/.test(f)) prints = true;
+            seen += n || f;
+            i += (n || f).length;
+          }
+        }
+      } else if (/[wW]/.test(c)) { if (!file()) return stop(NAMELESS(c)); }
       // a、i、c の文は、行の終わりの \ で次の行に続く
-      else if (/[aic]/.test(c)) i += (/^(?:[^\\\n]|\\[\s\S])*/.exec(src.slice(i)) || [''])[0].length;
-      else if (/[rRe]/.test(c)) line();
-      else if (/[:btT]/.test(c)) i += (/^\s*[^\s;}]*/.exec(src.slice(i)) || [''])[0].length;
-      else if (c === 'v') i += (/^[^;\n]*/.exec(src.slice(i)) || [''])[0].length;
-      else if (/[qQlL]/.test(c)) i += (/^\s*\d*/.exec(src.slice(i)) || [''])[0].length;
-      else if (c === '#') { line(); continue; }
-      else if (!/[p=PFdDnNgGhHxz]/.test(c)) return { prints, bad: '' };
-      // 命令の後ろに、続けて別の文字があるもの（pk など）は、決めない
-      if (!/^[ \t]*(?:[;}#\n]|$)/.test(src.slice(i)) && !/[:aicrRewW]/.test(c)) return { prints, bad: '' };
+      else if (/[aic]/.test(c)) {
+        const text = (/^(?:[^\\\n]|\\[\s\S]|\\$)*/.exec(src.slice(i)) || [''])[0];
+        if (!text.trim() && i + text.length >= src.length) return stop(`${C(c)} の後ろに、${c === 'c' ? '置き換える' : '加える'}文がない`);
+        i += text.length;
+      } else if (/[rR]/.test(c)) { if (!line()) return stop(NAMELESS(c)); }
+      else if (c === 'e') line();
+      else if (/[:btT]/.test(c)) {
+        blank();
+        const name = (/^[^\s;}]*/.exec(src.slice(i)) || [''])[0];
+        i += name.length;
+        if (c === ':' && from) return stop(`印を付ける ${C(':')} の前に、行の指定がある`);
+        if (c === ':' && !name) return stop(`${C(':')} の後ろに、印の名前がない`);
+        if (c === ':') marks.push(name); else if (name) jumps.push(name);
+        continue;
+      } else if (c === 'v') { i += (/^[^;\n}]*/.exec(src.slice(i)) || [''])[0].length; continue; }
+      else if (/[qQlL]/.test(c)) {
+        if (/[qQ]/.test(c) && to) return stop(`${C(c)} の前に、行の指定を 2 つ書いている`);
+        i += (/^[ \t]*\d*/.exec(src.slice(i)) || [''])[0].length;
+      }
+      blank();
+      if (i < src.length && !/[;}#\n]/.test(src[i])) return stop(`${C(c)} の後ろに、余分な ${C((/^[^\s;}]+/.exec(src.slice(i)) || [''])[0])} がある`);
     }
-    return { prints, bad: '' };
+    if (depth && !part) return stop(`${C('{')} に合う ${C('}')} がない`);
+    const lost = part ? undefined : jumps.find((n) => !marks.includes(n));
+    return stop(lost === undefined ? '' : `移る先の印 ${C(lost)} がない`);
   }
   /** @param {string} src */
   const sedPrints = (src) => sedScan(src).prints;
@@ -435,7 +534,7 @@
         }
         if (src[i] === '/' || (src[i] === '\\' && src[i + 1])) {
           const d = src[i] === '/' ? '/' : src[i + 1];
-          const r = until(src, i + (src[i] === '/' ? 1 : 2), d);
+          const r = until(src, i + (src[i] === '/' ? 1 : 2), d, true);
           if (!r) return null;
           i = r[1];
           const f = /^[IM]*/.exec(src.slice(i))[0];
@@ -479,12 +578,12 @@
         if (c === 's') {
           const d = src[i++];
           if (!d || d === '\n' || d === '\\') return null;
-          const from = until(src, i, d);
+          const from = until(src, i, d, true);
           if (!from) return null;
           const to = until(src, from[1], d);
           if (!to) return null;
           i = to[1];
-          const f = /^[gpiIMme\d]*/.exec(src.slice(i))[0];
+          const f = /^[gpiIMme\d \t]*/.exec(src.slice(i))[0];
           i += f.length;
           // s/a/b/w ファイル は、行の終わりまでがファイルの名前になる
           const file = src[i] === 'w' ? (i++, rest()) : '';
@@ -515,10 +614,10 @@
           const m = /^\s*([^\s;}]*)/.exec(src.slice(i));
           i += m[0].length;
           put(`${target ? `${target}なら、` : ''}${c === 't' ? '置き換えができていれば、' : ''}${m[1] ? `印 ${C(m[1])} の所に移る` : '残りの編集をせずに、次の行に進む'}`);
-        } else if (c === 'r' || c === 'w' || c === 'R') {
+        } else if (/[rwRW]/.test(c)) {
           const name = rest();
           if (!name) return null;
-          put(c === 'R' ? `${lines}の後ろに、ファイル ${C(name)} の行を、上から 1 行ずつ入れる` : c === 'r' ? `${lines}の後ろに、ファイル ${C(name)} の中身を入れる` : `${lines}を、ファイル ${C(name)} にも書き込む`);
+          put(a && a.t === '0 行目' && c === 'r' ? `最初の行の前に、ファイル ${C(name)} の中身を入れる` : c === 'R' ? `${lines}の後ろに、ファイル ${C(name)} の行を、上から 1 行ずつ入れる` : c === 'r' ? `${lines}の後ろに、ファイル ${C(name)} の中身を入れる` : `${lines}${c === 'W' ? 'の、最初の改行まで' : ''}を、ファイル ${C(name)} にも書き込む`);
         }
         else if (c === 'e') {
           const run = rest();

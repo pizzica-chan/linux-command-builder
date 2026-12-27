@@ -13,6 +13,7 @@
   }
   add('curl', {
     saves: curlSaves,
+    last: '-c -D',
    also: '-f -i -Q --etag-compare --resolve --connect-to',
     modes: '-M',
     cat: 'net',
@@ -248,6 +249,10 @@
 
   add('wget', {
    also: '-N -b --delete-after -A -R',
+    // 2 回書くと、あとのものだけが使われる。-o と -a も、合わせてあとのもの（wget 1.21 で確かめた）
+    last: '-O -o -a -P',
+    idle: { '-o': (/** @type {any} */ info, /** @type {any} */ o) => info.opts.some((/** @type {any} */ p) => p.key === '-a' && p.start > o.start), '-a': (/** @type {any} */ info, /** @type {any} */ o) => info.opts.some((/** @type {any} */ p) => p.key === '-o' && p.start > o.start) },
+    vain: '-o -a',
     cat: 'net',
     sum: 'URL のファイルをダウンロードする',
     args: 'URL:url*',
@@ -427,15 +432,37 @@
     const set = x.opts('-o').map((/** @type {any} */ o) => sshSet({ key: '-o', value: o.value.value })).find((/** @type {any} */ s) => s && /^proxy(?:jump|command)$/.test(s[0]));
     return set && set[0] === 'proxyjump' && set[1] !== 'none' ? `${x.code(set[1])} を経由して、` : '';
   };
+  // -o Port= と -o User= のうち、実際に使われるもの。はじめに書いたものだけが使われる。ssh では、前に書いた -p、-l、user@host のほうが使われる（ssh -G で確かめた）
+  /** @param {any} info @param {any} o */
+  const sshUsed = (info, o) => {
+    const set = sshSet(o);
+    if (!set || !/^(?:port|user)$/.test(set[0])) return '';
+    if (info.opts.some((/** @type {any} */ p) => p.start < o.start && ((sshSet(p) || [''])[0] === set[0] || info.name === 'ssh' && p.key === (set[0] === 'port' ? '-p' : '-l')))) return '';
+    const host = info.name === 'ssh' && info.operands[0] ? info.operands[0].word : null;
+    if (host && host.start < o.start && (set[0] === 'user' ? /^(?:ssh:\/\/)?[^@/]+@/ : /^ssh:\/\/[^/]*:\d+/).test(host.value)) return '';
+    return set[0];
+  };
+  // user@host の user より前に書いた -l や -o User= があるときの、実際に使われるユーザー。なければ空
+  const sshGuest = (/** @type {any} */ info, /** @type {any} */ word) => {
+    if (!/^(?:\w+:\/\/)?[^@/:]+@/.test(word.value)) return '';
+    const o = info.opts.find((/** @type {any} */ p) => sshUsed(info, p) === 'user' || info.name === 'ssh' && p.key === '-l' && p.value && p.start < word.start);
+    return !o ? '' : root.CommandValues.C(o.key === '-l' ? o.value : (sshSet(o) || [])[1].replace(/^"(.*)"$/, '$1'));
+  };
+  const sshSays = {
+    guest: sshGuest,
+    says: { '-o': (/** @type {any} */ info, /** @type {any} */ o, /** @type {(v: string) => string} */ C) => { const k = sshUsed(info, o); const v = k && C((sshSet(o) || [])[1].replace(/^"(.*)"$/, '$1')); return k === 'port' ? `ポート ${v} につなぐ` : k ? `ユーザー ${v} としてログインする` : ''; } },
+  };
+  const sshLost = (/** @type {any} */ info, /** @type {any} */ o) => /^(?:port|user)$/.test((sshSet(o) || [''])[0]) && !sshUsed(info, o);
   // 前に書いた -o Port= や user@host のほうが使われて、付けても変わらない -p と -l
   /** @param {string} name */
   const beaten = (name) => (/** @type {any} */ info, /** @type {any} */ o) => info.opts.some((/** @type {any} */ p) => { const set = sshSet(p); return p.start < o.start && set && set[0] === name; })
-    || name === 'user' && info.operands[0] && info.operands[0].word.start < o.start && /^[^@/]+@/.test(info.operands[0].word.value.replace(/^ssh:\/\//, ''));
+    || info.operands[0] && info.operands[0].word.start < o.start && (name === 'user' ? /^(?:ssh:\/\/)?[^@/]+@/ : /^ssh:\/\/[^/]*:\d+/).test(info.operands[0].word.value);
   add('ssh', {
     fail: jumpFail,
     also: '-l',
-    idle: { '-p': beaten('port'), '-l': beaten('user'), '-J': (/** @type {any} */ info, /** @type {any} */ o) => o.value === 'none' },
-    vain: '-p -l',
+    ...sshSays,
+    idle: { '-o': sshLost, '-p': beaten('port'), '-l': beaten('user'), '-J': (/** @type {any} */ info, /** @type {any} */ o) => o.value === 'none' },
+    vain: '-o -p -l',
     cat: 'net',
     sum: '別のマシンに安全につないで、操作する',
     style: 'posix',
@@ -502,9 +529,11 @@
   add('scp', {
     fail: jumpFail,
     // ssh とは違って、2 回書くと、あとに書いたほうが使われる。-o Port= があれば、そちらが使われる（OpenSSH 9.6 で確かめた）
-    last: '-P',
-    idle: { '-P': (/** @type {any} */ info) => info.opts.some((/** @type {any} */ p) => (sshSet(p) || [''])[0] === 'port') },
-    vain: '-P',
+    last: '-P -l',
+    also: '-l',
+    ...sshSays,
+    idle: { '-o': sshLost, '-P': (/** @type {any} */ info) => info.opts.some((/** @type {any} */ p) => (sshSet(p) || [''])[0] === 'port') },
+    vain: '-o -P',
     cat: 'net',
     sum: '別のマシンとの間で、ファイルをコピーする',
     args: 'コピー元:remote+ コピー先:remote',
@@ -525,11 +554,13 @@
     `,
     say: (x) => `${x.join(x.role('コピー元')) || 'ファイル'} を${x.has('-r') ? '、中身ごと' : ''} ${x.role('コピー先')[0] || '指定した場所'} へ、${hopOf(x)}ネットワーク越しにコピーする`,
   });
-  add('sftp', { fail: jumpFail, last: '-P', idle: { '-P': (/** @type {any} */ info) => info.opts.some((/** @type {any} */ p) => (sshSet(p) || [''])[0] === 'port') }, vain: '-P', say: (x) => (x.args.length ? `${hopOf(x)}${x.arg(0)} につないで、ファイルを送ったり受け取ったりする${x.has('-b') ? `（${x.val('-b')} に書いた操作をする）` : '（対話しながら使う）'}` : null), cat: 'net', sum: '別のマシンにつないで、ファイルを送ったり受け取ったりする（対話しながら使う）', args: '接続先:host', opts: `${SSH_COMMON}
+  add('sftp', { fail: jumpFail, last: '-P -l', also: '-l', ...sshSays, idle: { '-o': sshLost, '-P': (/** @type {any} */ info) => info.opts.some((/** @type {any} */ p) => (sshSet(p) || [''])[0] === 'port') }, vain: '-o -P', say: (x) => (x.args.length ? `${hopOf(x)}${x.arg(0)} につないで、ファイルを送ったり受け取ったりする${x.has('-b') ? `（${x.val('-b')} に書いた操作をする）` : '（対話しながら使う）'}` : null), cat: 'net', sum: '別のマシンにつないで、ファイルを送ったり受け取ったりする（対話しながら使う）', args: '接続先:host', opts: `${SSH_COMMON}
       * -P =ポート:num | ポート {v} につなぐ
       * -b =ファイル:path | 対話する代わりに、{v} に書いた操作をする
-      -r | ディレクトリを中身ごと扱う` });
+      -r | ディレクトリを中身ごと扱う
+      -l =速さ:num | 使う帯域を {v} Kbit/秒までにする` });
   add('ssh-keygen', {
+    last: '-f',
     cat: 'net',
     sum: 'ssh で使う鍵の組を作る',
     args: '',

@@ -969,7 +969,10 @@
     if (!use || info.unknownSub || !info.nameWord || use.style === 'find' || /の(?:使い方|版)を表示する$/.test(text)) return text;
     const dry = trialText(info, node, text);
     if (dry) return dry;
+    // -o Port=22 のように、値によって、書き足す文が決まるもの（辞書の says）
+    const says = (/** @type {any} */ o) => { for (let s = use; s; s = s.parent) if (s.says && s.says[o.key]) return s.says[o.key](info, o, C) || ''; return ''; };
     const listed = (/** @type {any} */ o) => {
+      if (says(o)) return true;
       for (let s = use; s; s = s.parent) if (s.tail && s.tail.includes(o.opt)) return true;
       for (let s = use; s; s = s.parent) if ((s === use || s.optList.includes(o.opt) || !s.optMap.has(o.key)) && ` ${s.also || ''} `.includes(` ${o.key} `)) return true;
       return false;
@@ -980,7 +983,7 @@
     const main = modeOpts(info);
     const seen = new Set();
     // 結果を書き込むファイル。書き込むことは、よく使うものでなくても書き足す
-    const wrote = info.opts.filter((o) => o.opt && o.opt.arg && o.value && !/^(?:-|\/dev\/(?:null|stdout|stderr|tty))$/.test(o.value) && !main.includes(o) && /\{v\} に(?:も)?書(?:き込む|き足す|き出す|く)/.test(o.opt.desc) && !['に', 'を作る', 'と、'].some((t) => text.includes(`${valueInfo(o).text} ${t}`)));
+    const wrote = info.opts.filter((o) => o.opt && o.opt.arg && o.value && !/^(?:-|\/dev\/(?:null|stdout|stderr|tty))$/.test(o.value) && !main.includes(o) && !idle(o) && /\{v\} に(?:も)?書(?:き込む|き足す|き出す|く)/.test(o.opt.desc) && !['に', 'を作る', 'と、'].some((t) => text.includes(`${valueInfo(o).text} ${t}`))).filter((o, k, l) => l.findIndex((p) => p.key === o.key && p.value === o.value) === k);
     const fits = info.opts.filter((o) => o.opt && !main.includes(o) && !seen.has(`${o.key} ${o.value || ''}`) && seen.add(`${o.key} ${o.value || ''}`) && !idle(o) && (listed(o) || auto && !MINOR.test(o.opt.desc) && use.optList.includes(o.opt)));
     const known = fits.filter((o) => listed(o) || o.opt.common);
     // よく使うものがひとつもないときは、ほかのオプションを 2 つまで書く
@@ -992,8 +995,22 @@
     if (left) more.splice(0, more.length, ...more.filter((o) => sorts.indexOf(o.opt) < 4));
     more.push(...wrote);
     // -f a.yml -f b.yml のように、2 回以上書いたものは、値をまとめて 1 つの文にする
-    const once = more.filter((o, k) => more.findIndex((p) => p.opt === o.opt) === k);
-    const notes = once.map((o) => { const same = more.filter((p) => p.opt === o.opt); if (same.length > 1 && ` ${/** @type {any} */ (use).first || ''} `.includes(` ${o.key} `)) return `${optText(o).replace(/（[^（）]*）$/, '')}。あとに書いた ${join(same.slice(1).map((p) => valueInfo(p).text))} は使われない`; if (same.length > 1 && ` ${/** @type {any} */ (use).last || ''} `.includes(` ${o.key} `)) return `${optText(same[same.length - 1]).replace(/（[^（）]*）$/, '')}。先に書いた ${join(same.slice(0, -1).map((p) => valueInfo(p).text))} は使われない`; return same.length > 1 && o.opt.desc.includes('{v}') ? optText(o).replace(valueInfo(o).text, () => join(same.map((p) => valueInfo(p).text))) : optText(o); }).map((t) => t.replace(/（[^（）]*）$/, '').replace(/^（[^（）]*）/, '')).filter((t) => t && !/^\u0001[^\u0002]*\u0002$/.test(t));
+    const once = more.filter((o, k) => says(o) || more.findIndex((p) => p.opt === o.opt) === k);
+    const ways = /** @type {any} */ (use);
+    const picks = (/** @type {string} */ side, /** @type {any} */ o) => ` ${ways[side] || ''} `.includes(` ${o.key} `);
+    const plain = (/** @type {string} */ t) => t.replace(/（[^（）]*）$/, '');
+    const notes = once.map((o) => {
+      if (says(o)) return says(o);
+      const side = picks('first', o) ? 'first' : picks('last', o) ? 'last' : '';
+      const all = info.opts.filter((p) => p.opt === o.opt && p.value !== null && (side || more.includes(p)));
+      if (all.length < 2) return optText(o);
+      if (!side) return o.opt.desc.includes('{v}') ? optText(o).replace(valueInfo(o).text, () => join(all.map((p) => valueInfo(p).text))) : optText(o);
+      // 2 回書いても、使われるのは 1 つだけのもの。要約にもう値を書いてあれば、使われないほうだけを書く
+      const [used, rest] = side === 'first' ? [all[0], all.slice(1)] : [all[all.length - 1], all.slice(0, -1)];
+      const now = valueInfo(used).text;
+      const lost = [...new Set(rest.map((p) => valueInfo(p).text))].filter((v) => v !== now);
+      return [text.includes(now) || used.value === '-' && /標準出力/.test(text) ? '' : plain(optText(used)), lost.length ? `${side === 'first' ? 'あとに' : '先に'}書いた ${join(lost)} は使われない` : ''].filter(Boolean).join('。');
+    }).map((t) => plain(t).replace(/^（[^（）]*）/, '')).filter((t) => t && !/^\u0001[^\u0002]*\u0002$/.test(t));
     if (!notes.length) return text;
     if (left) notes.push(`ほかに ${left} つのオプションも付ける`);
     // 「…につなぐ（ポート 22 につなぐ）」のように、同じ言葉を繰り返さない
@@ -1005,9 +1022,7 @@
   // apt list -y の -y や、gpg -d -r の -r のように、このコマンドでは付けても変わらないものか
   /** @param {CommandInfo} info @param {ShellSimple} node @param {any} o @returns {boolean} */
   function isIdle(info, node, o) {
-    const use = /** @type {any} */ (info.sub || info.spec);
-    const rule = use.idle && use.idle[o.key];
-    if (typeof rule === 'function' ? rule(info, o) : rule && info.opts.some((p) => ` ${rule} `.includes(` ${p.key} `))) return true;
+    if (root.CommandDict.idleOpt(info, o)) return true;
     return ASSENT.test(o.opt.desc) && root.CommandEffect.of({ info, node, prev: null }).level === 'read';
   }
   // 「表示する。または、変える」のような文は、このコマンドがする側だけにする
@@ -1484,10 +1499,11 @@
   // 辞書の fail の文に書いてある、エラーのもとになった指定か
   /** @param {CommandInfo} info @param {any} it */
   function isRefused(info, it) {
-    if (!info.spec || it.type === 'opt' && info.spec.style !== 'dd') return false;
+    const set = it.type === 'opt' && info.spec && info.spec.name === 'set' && it.key === '-o';
+    if (!info.spec || it.type === 'opt' && info.spec.style !== 'dd' && !set) return false;
     if (!refused.has(info)) refused.set(info, root.CommandDict.failOf(info));
     const t = refused.get(info);
-    return Boolean(t) && (it.type === 'opt' ? t.startsWith(C(`${it.key}=${it.value}`)) : t.includes(C(it.name)));
+    return Boolean(t) && (set ? t.startsWith(`設定 ${C(it.value || '')}`) : it.type === 'opt' ? t.startsWith(C(`${it.key}=${it.value}`)) : t.includes(C(it.name)));
   }
   function unknownText(it) {
     if (it.reason === 'func') return `関数の中で ${C(`$${it.nth}`)} になる引数`;
@@ -1571,7 +1587,10 @@
           if (it.word.value === '-' && role && role.kind === 'path' && !/書く/.test(role.name) && STDIN_DASH.has(info.name)) note = 'ファイルの代わりに、標準入力（前のコマンドの出力など）から読む';
           if (role && !it.word.dynamic) {
             const r = V.explainValue(role.kind, it.word.value, {});
-            if (r && r.note) note = r.note;
+            if (r && r.note && !(role.kind === 'sed' && root.CommandDict.failOf(info))) note = r.note;
+            // ssh -l alice bob@host の bob は使われない（辞書の guest）
+            const guest = info.spec && /** @type {any} */ (info.spec).guest;
+            if (guest && guest(info, it.word)) note = note.replace(/ユーザー \u0001[^\u0002]*\u0002 として/, `ユーザー ${guest(info, it.word)} として`);
             // -n を付けて表示する命令がなければ、ファイルに書くだけになる
             if (role.kind === 'sed' && info.opts.some((o) => o.key === '-n') && !V.sedPrints(it.word.value)) note = note.replace(/にも書き込む/g, 'に書き込む');
           }

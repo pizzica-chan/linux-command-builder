@@ -330,6 +330,29 @@
     return spec && !info.unknownSub ? spec.fail(info, root.CommandValues.C) || '' : '';
   }
 
+  // 一緒に書いたもので、付けても変わらなくなるオプションか（辞書の idle）
+  /** @param {CommandInfo} info @param {any} o @returns {boolean} */
+  function idleOpt(info, o) {
+    const rule = /** @type {any} */ (info.sub || info.spec).idle?.[o.key];
+    return Boolean(typeof rule === 'function' ? rule(info, o) : rule && info.opts.some((p) => ` ${rule} `.includes(` ${p.key} `)));
+  }
+  // 付けても使われないオプションか。idle と、first、last（2 回書くと、1 つだけが使われる）で決める
+  /** @param {CommandInfo} info @param {any} o @returns {boolean} */
+  function unusedOpt(info, o) {
+    if (idleOpt(info, o)) return true;
+    const use = /** @type {any} */ (info.sub || info.spec);
+    const side = ['first', 'last'].find((k) => ` ${use[k] || ''} `.includes(` ${o.key} `));
+    if (!side || o.value === null) return false;
+    const all = info.opts.filter((p) => p.key === o.key && p.value !== null);
+    return all[side === 'first' ? 0 : all.length - 1] !== o;
+  }
+  // -o に違う名前を 2 つ書くとエラーになるコマンドの fail
+  /** @param {CommandInfo} info @param {(v: string) => string} C @returns {string} */
+  const oneOutput = (info, C) => {
+    const all = info.opts.filter((o) => o.key === '-o' && o.value !== null);
+    return all.some((o) => o.valueWord && o.valueWord.dynamic) || new Set(all.map((o) => o.value)).size < 2 ? '' : `書き込み先の ${C('-o')} を 2 つ以上書いているので、エラーになり、何もしない`;
+  };
+
   // 引数の並びに合う操作。all を付けると、引数の足りない行も選ぶ（判定で使う）
   /** @param {any} spec @param {string[]} args - で始まるものを除いた引数 @param {boolean} [all] */
   function actOf(spec, args, all) {
@@ -366,5 +389,5 @@
   /** @param {CommandSpec} spec */
   const sumOf = (spec) => (spec.zsh && !/zsh/.test(spec.sum) ? `${spec.sum}（zsh だけ）` : spec.sum);
 
-  root.CommandDict = { COMMANDS, CATEGORIES, descOf, sumOf, add, addSubs, addActs, addModes, addWords, addOps, addTail, addShort, subOf, actOf, opName, opValue, fullArgs, lackOp, failOf, strangeOp, addZsh, parseArgs, ZSH, get: (name) => COMMANDS.get(name) || null };
+  root.CommandDict = { COMMANDS, CATEGORIES, descOf, sumOf, add, addSubs, addActs, addModes, addWords, addOps, addTail, addShort, subOf, actOf, opName, opValue, fullArgs, lackOp, failOf, idleOpt, unusedOpt, oneOutput, strangeOp, addZsh, parseArgs, ZSH, get: (name) => COMMANDS.get(name) || null };
 })(typeof window !== 'undefined' ? window : globalThis);
