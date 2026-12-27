@@ -38,8 +38,8 @@
      * 木の中の場所。sure は、入れ物が動けば必ず動いて、結果が外にも残るか。before(b) は、同じ入れ物の b が動くときには、もう動き終わっているか
      * @typedef {{ up: Place | null, box: any, k: number, sure: boolean, before: (b: Place) => boolean, extra?: any }} Place
      * @typedef {{ kind: 'top' | 'func' | 'trap' | 'eval' | 'alone', node?: any, late?: boolean }} Owner
-     * @typedef {{ place: Place | null, owner: Owner, start: number }} Spot
-     * @typedef {{ name: string, spot: Spot | null, value: string, odd?: boolean, temp: boolean, from: string, local: boolean }} Put
+     * @typedef {{ place: Place | null, owner: Owner, start: number, end: number }} Spot
+     * @typedef {{ name: string, spot: Spot | null, value: string, odd?: boolean, fork?: boolean, temp: boolean, from: string, local: boolean }} Put
      */
     /** @type {Map<any, Spot>} */
     const spots = new Map();
@@ -50,9 +50,19 @@
     const changed = new Map();
     const change = (/** @type {string} */ name, /** @type {Spot | null} */ spot) => { if (!changed.has(name)) changed.set(name, []); /** @type {any[]} */ (changed.get(name)).push(spot); };
     // read "$x" のように、入れる変数の名前が決まらないもの。"${x}_dir" なら、_dir で終わる名前だけ
-    /** @type {{ re: RegExp, spot: Spot | null }[]} */
+    /** @type {{ re: RegExp, spot: Spot | null, from: string }[]} */
     const blurs = [];
-    const blur = (/** @type {string} */ text, /** @type {Spot | null} */ spot) => { blurs.push({ re: /[`(]/.test(text) ? /^/ : new RegExp(`^${text.replace(/["'\\]/g, '').replace(/\$(?:\w+|\{[^{}]*\}|.)/g, '\0').replace(/[^\w\0][\s\S]*$/, '').replace(/\0/g, '\\w*')}$`), spot }); };
+    // from は、名前がそっくり入っている変数
+    const blur = (/** @type {string} */ text, /** @type {Spot | null} */ spot) => { blurs.push({ from: (/^["']?\$(?:([A-Za-z_]\w*)|\{([A-Za-z_]\w*)\})["']?(?:$|=)/.exec(text) || []).slice(1).join(''), re: /[`(]/.test(text) ? /^/ : new RegExp(`^${text.replace(/["'\\]/g, '').replace(/\$(?:\w+|\{[^{}]*\}|.)/g, '\0').replace(/[^\w\0][\s\S]*$/, '').replace(/\0/g, '\\w*')}$`), spot }); };
+    // continue や return のように、続きを飛ばすもの。leap は、呼んだ先から、呼んだ側の繰り返しを飛ばすことがあるか
+    /** @type {Spot[]} */
+    const jumps = [];
+    let leap = false;
+    // unset。値は空になるが、関数の中の local を消すと、外の値が見えることがある
+    /** @type {{ re: RegExp, spot: Spot | null, from: string }[]} */
+    const unsets = [];
+    /** @type {Set<string>} */
+    const inner = new Set();
     // 関数の名前と、それを作っている数
     /** @type {Map<string, number>} */
     const made = new Map();
@@ -78,7 +88,7 @@
       if (!node) return;
       const at = (/** @type {number} */ k, sure = false, /** @type {(b: Place) => boolean} */ before = no, /** @type {any} */ extra = undefined) => ({ up, box: node, k, sure, before, extra });
       /** @type {Spot} */
-      const here = { place: up, owner, start: node.start };
+      const here = { place: up, owner, start: node.start, end: node.end };
       const inner = (/** @type {any} */ x) => { if (x) walk(x, at(-1, false, no, { apart: true }), owner); };
       const word = (/** @type {any} */ w) => { if (w && w.parts) w.parts.forEach(part); };
       const part = (/** @type {any} */ p) => {
@@ -102,7 +112,8 @@
               while (last < node.items.length - 1 && node.items[last].op && /^(?:&&|\|\|)$/.test(node.items[last].op.text)) last++;
               back = Boolean(node.items[last].op && node.items[last].op.text === '&');
             }
-            const own = { chain, run };
+            // 裏で動かすものは、別のシェルで動く。chain が同じものどうしは、同じシェル
+            const own = { chain, run, back };
             const lead = head;
             const stays = !back;
             walk(node.items[k].node, at(k, lead && stays, (b) => (own.chain === b.extra.chain ? lead || own.run === b.extra.run : lead && stays), own), owner);
@@ -117,6 +128,12 @@
         case 'simple': {
           spots.set(node, here);
           const name = node.words[0] && node.words[0].value;
+          if (/^(?:break|continue|return|exit)$/.test(name || '')) {
+            jumps.push(here);
+            let p = up;
+            while (p && !/^(?:loop|c?for)$/.test(p.box.type)) p = p.up;
+            if (!p && owner.kind !== 'top' && /^[bc]/.test(name)) leap = true;
+          }
           if (name) { if (!calls.has(name)) calls.set(name, []); calls.get(name).push(node); }
           node.assigns.forEach(word);
           node.words.forEach(word);
@@ -149,12 +166,12 @@
       for (const r of node.redirs || []) { word(r.target); if (r.body) (r.body.inner || []).forEach(part); }
     }
 
+    const pathOf = (/** @type {Spot} */ s) => { const list = []; for (let p = s.place; p; p = p.up) list.push(p); return list.reverse(); };
     // a が動き終わってから b が動くか。同じ関数の中だけで見る
     /** @param {Spot} a @param {Spot} b */
     function precedes(a, b) {
-      const path = (/** @type {Place | null} */ p) => { const list = []; for (; p; p = p.up) list.push(p); return list.reverse(); };
-      const x = path(a.place);
-      const y = path(b.place);
+      const x = pathOf(a);
+      const y = pathOf(b);
       let k = 0;
       while (k < x.length && k < y.length && x[k].box === y[k].box && x[k].k === y[k].k && x[k].k >= 0) k++;
       return k < x.length && k < y.length && x[k].box === y[k].box && x[k].k >= 0 && x[k].k < y[k].k && x[k].before(y[k]) && x.slice(k + 1).every((p) => p.sure);
@@ -241,32 +258,48 @@
     const isLoose = (/** @type {Owner} */ home) => [...callers(home)].some((o) => {
       if (!loose.has(o)) {
         const name = o.kind === 'func' && o.node.name ? o.node.name.value : '';
-        const count = () => src.split(name).filter((x, k, list) => k && !/[\w-]$|(?:^|[\s;&|(])(?:command|builtin)[ \t]+$/.test(list[k - 1]) && !/^[\w-]/.test(x)).length;
+        const count = () => src.split(name).filter((x, k, list) => k && !/[\w/-]$|(?:^|[\s;&|(])(?:command(?:[ \t]+-p)?|builtin)[ \t]+$/.test(list[k - 1]) && !/^[\w-]/.test(x)).length;
         loose.set(o, o.kind === 'trap' ? !o.late : o.kind === 'func' && (!name || (o.node.names || []).length > 1 || /^(?:TRAP|precmd|preexec|chpwd|periodic|zshexit)/.test(name) || count() > (calls.get(name) || []).length + (made.get(name) || 0)));
       }
       return loose.get(o);
     });
-    const boxesOf = (/** @type {Spot | null} */ s) => { const set = new Set(); for (let p = s && s.place; p; p = p.up) set.add(p.box); return set; };
-    // home の中で、x（s の動く所）のあとに y（b の動く所）が動くことがあるか。a は、同じ繰り返しの中で y の前に必ず動くもの
-    /** @param {Seat} x @param {Seat} y @param {Spot} s @param {Spot} b @param {Spot | null} a @param {number} depth @returns {boolean} */
-    function leads(x, y, s, b, a, depth) {
+    /** @param {Spot | null} s @returns {Map<any, Place>} */
+    const boxesOf = (s) => { const map = new Map(); for (let p = s && s.place; p; p = p.up) map.set(p.box, p); return map; };
+    // s が動いたら、そのあとに必ず g も動くか。g は、同じ関数の中で、変数に入れ直すもの
+    /** @param {Spot} s @param {Spot} g */
+    function follows(s, g) {
+      if (leap || s.owner !== g.owner || [...jumps, ...wild].some((x) => x.owner === s.owner && x.start >= s.start && x.start <= g.start)) return false;
+      const x = pathOf(s);
+      const y = pathOf(g);
+      let k = 0;
+      while (k < x.length && k < y.length && x[k].box === y[k].box && x[k].k === y[k].k && x[k].k >= 0) k++;
+      return k < x.length && k < y.length && x[k].box === y[k].box && x[k].k >= 0 && x[k].k < y[k].k && y.slice(k).every((p) => p.sure);
+    }
+    // home の中で、x（s の動く所）のあとに y（b の動く所）が動くことがあるか。a は、同じ繰り返しの中で y の前に必ず動くもの。again は、入れ直すもの
+    /** @param {Seat} x @param {Seat} y @param {Spot} s @param {Spot} b @param {Spot | null} a @param {Spot[]} again @param {number} depth @returns {boolean} */
+    function leads(x, y, s, b, a, again, depth) {
       const boxes = boxesOf(y.spot);
       let loop = null;
       for (let p = x.spot && x.spot.place; p; p = p.up) {
-        // $( ) や ( ) の中で書き換えても、外の値は変わらない
-        if (!boxes.has(p.box)) { if (p.extra && p.extra.apart) return false; } else if (!loop && /^(?:loop|c?for)$/.test(p.box.type)) loop = p.box;
+        const same = boxes.get(p.box);
+        // $( ) や ( ) の中、裏で動かすものの中で書き換えても、外の値は変わらない
+        if (p.extra && (p.extra.apart && !same || p.extra.back && !(same && same.extra && same.extra.chain === p.extra.chain))) return false;
+        if (same && !loop && /^(?:loop|c?for)$/.test(p.box.type)) loop = p.box;
       }
-      // 次の回で消す前に、a で入れ直す
-      if (loop && !(a && y.spot && boxesOf(a).has(loop) && precedes(a, y.spot))) return true;
-      if (x.at !== y.at) return x.at < y.at;
+      /** @type {Spot[]} */
+      let fixes = [];
+      if (x.spot && y.spot) { const from = x.spot; left -= again.length; fixes = again.filter((g) => follows(from, g)); }
+      // 次の回で消す前に、入れ直す
+      if (loop && !(a && y.spot && boxesOf(a).has(loop) && precedes(a, y.spot)) && !fixes.some((g) => boxesOf(g).has(loop))) return true;
+      if (x.at !== y.at) return x.at < y.at && !fixes.some((g) => g.end <= y.at);
       // 同じ呼び出しの中にあるときは、呼んだ先の中で比べる
       const o = x.via;
       if (!o || o !== y.via || depth > 20 || --left < 0 || entries(o, o).length) return true;
-      return near(s, o).some((p) => near(b, o).some((q) => leads(p, q, s, b, null, depth + 1)));
+      return near(s, o).some((p) => near(b, o).some((q) => leads(p, q, s, b, null, again, depth + 1)));
     }
     // 値を入れる a と、消す b の間に、変数を書き換えることのある s が動くか。決まらないときは、動くとみなす
-    /** @param {Spot | null} s @param {Spot} a @param {Spot} b */
-    function between(s, a, b) {
+    /** @param {Spot | null} s @param {Spot} a @param {Spot} b @param {Spot[]} again */
+    function between(s, a, b, again) {
       if (!s || --left < 0 || isLoose(s.owner)) return true;
       // 同じ関数の中で、a が必ず先に動くなら、その中だけを見ればよい
       const homes = a.owner === b.owner && precedes(a, b) ? [a.owner] : callers(a.owner);
@@ -277,7 +310,7 @@
         const to = near(b, home);
         for (const x of list) {
           if (x.at < from || x.at === from && !(home === a.owner && home === s.owner)) continue;
-          if (!to.length || to.some((y) => leads(x, y, s, b, home === a.owner ? a : null, 0))) return true;
+          if (!to.length || to.some((y) => leads(x, y, s, b, home === a.owner ? a : null, again, 0))) return true;
         }
       }
       return false;
@@ -295,16 +328,17 @@
     const spotOf = (/** @type {FoundCommand | null} */ c) => { for (; c; c = c.parent) { const s = spots.get(c.node); if (s) return s; } return null; };
     // sudo や xargs の先は別のプロセスなので、変数は変わらない
     const inShell = (/** @type {FoundCommand} */ c) => { /** @type {FoundCommand | null} */ let x = c; for (; x && !spots.has(x.node); x = x.parent) if (x.parent && !/^(?:command|builtin|eval|noglob|nocorrect|-)$/.test(x.parent.info.name || '')) return false; return true; };
-    /** @type {{ spot: Spot, words: any[] }[]} "$cmd" のように、何が動くか決まらないもの */
+    /** @type {{ spot: Spot, words: any[], plain: boolean }[]} "$cmd" のように、何が動くか決まらないもの。plain は、command を付けて、関数を使わないもの */
     const unknown = [];
     /** @param {FoundCommand} c @param {string} name @param {any[]} words @param {Spot} spot */
     function unsure(c, name, words, spot) {
       const head = c.node.words[0];
       if (!inShell(c)) return;
       // 道筋で書いたものは、シェルの中のコマンドではない
-      if (head && head.dynamic && !head.value.replace(/\$\{[^{}]*\}/g, '').includes('/')) unknown.push({ spot, words: c.node.words });
+      if (head && head.dynamic && !head.value.replace(/\$\{[^{}]*\}/g, '').includes('/')) unknown.push({ spot, words: c.node.words, plain: Boolean(!spots.has(c.node) && c.parent && /^(?:command|builtin)$/.test(c.parent.info.name || '')) });
       const say = (/** @type {any} */ w) => { if (w && w.dynamic && /^["']?(?:\w*\$|`)/.test(w.text)) blur(w.text, spot); };
-      if (/^(?:export|declare|typeset|local|readonly|vared|unset)$/.test(name)) words.forEach(say);
+      if (name === 'unset') { const k = blurs.length; words.forEach(say); unsets.push(...blurs.splice(k)); }
+      if (/^(?:export|declare|typeset|local|readonly|vared)$/.test(name)) words.forEach(say);
       else if (name === 'getopts') say(words[1]);
       else if (/^(?:read|mapfile|readarray|wait|printf|set)$/.test(name)) {
         // 値を取るオプションと、そのうち変数の名前を取るもの
@@ -322,9 +356,9 @@
     // シェルの中で動いて、変数を変えることのあるもの
     const INNER = /^(?:\.|source|eval|read|mapfile|readarray|export|declare|typeset|local|readonly|printf|print|getopts|unset|let|wait|set|shopt|setopt|trap|alias|exec|builtin|command|enable|vared|noglob|nocorrect)$/;
     // "$cmd" が動かすものが、スクリプトの中で決まっていて、変数を変えないか
-    /** @param {{ spot: Spot, words: any[] }} x */
-    function harmless({ spot, words: [head, next] }) {
-      const calm = (/** @type {string} */ v) => !INNER.test(v) && !made.has(v);
+    /** @param {{ spot: Spot, words: any[], plain: boolean }} x */
+    function harmless({ spot, words: [head, next], plain }) {
+      const calm = (/** @type {string} */ v) => !INNER.test(v) && (plain || !made.has(v));
       const m = /^("?)\$(?:(\w+|@)|\{(\w+|@)(\[@\])?\})\1$/.exec(head.text);
       if (!m) return false;
       const name = m[2] || m[3];
@@ -337,6 +371,7 @@
         return /** @type {any[]} */ (calls.get(o.node.name.value)).every((n) => (n.words[1] ? !n.words[1].dynamic && calm(first(n.words[1].value)) : !next));
       }
       return isMade(name, spot, [], (p) => {
+        if (p.fork) return true;
         if (p.odd || /[$`\\]/.test(p.value) || Boolean(m[4]) !== /^\(/.test(p.value)) return false;
         const v = first(m[4] ? p.value.slice(1, -1) : p.value);
         // 空なら、次の語がコマンドになる
@@ -371,12 +406,15 @@
           const m = (name === 'wait' ? /^-[a-z]*?p(\w*)$/ : /^-[a-z]*?a(\w+)$/).exec(w.value);
           if (m) change(m[1] || (words[k + 1] ? words[k + 1].value : ''), spot);
         });
+        // 名前を書かなくても入る変数
+        for (const v of { read: ['REPLY'], mapfile: ['MAPFILE'], readarray: ['MAPFILE'], getopts: ['OPTARG', 'OPTIND'], cd: ['PWD', 'OLDPWD'], pushd: ['PWD', 'OLDPWD'], popd: ['PWD', 'OLDPWD'] }[name] || []) change(v, spot);
         if (name === 'set' && words[0] && words[0].value === '-A' && words[1]) change(words[1].value, spot);
         for (const w of [...c.node.assigns, ...words]) index(w.text, spot);
         if (declares && /i/.test(flags)) counts = true;
         if (ref) for (const w of words) { const m = /^\w+/.exec(w.value); if (m) refs.add(m[0]); }
-        if (own && spot) for (const w of words) { const m = /^\w+/.exec(w.value); if (m) { if (!locals.has(spot.owner)) locals.set(spot.owner, new Set()); locals.get(spot.owner).add(m[0]); } }
-        if (/^(?:read|mapfile|readarray|unset|getopts|vared)$/.test(name) || name === 'printf' && words.some((w) => /^-v/.test(w.value))) for (const w of words) change(w.value.replace(/^-v|\[[\s\S]*$/g, ''), spot);
+        if (own && spot) for (const w of words) { const m = /^\w+(?=$|\+?=|\[)/.exec(w.value); if (m) { if (!locals.has(spot.owner)) locals.set(spot.owner, new Set()); locals.get(spot.owner).add(m[0]); inner.add(m[0]); } else if (w.dynamic) inner.add('*'); }
+        if (name === 'unset') for (const w of words) unsets.push({ re: new RegExp(`^${w.value.replace(/\W[\s\S]*$/, '')}$`), spot, from: '' });
+        if (/^(?:read|mapfile|readarray|getopts|vared)$/.test(name) || name === 'printf' && words.some((w) => /^-v/.test(w.value))) for (const w of words) change(w.value.replace(/^-v|\[[\s\S]*$/g, ''), spot);
         if (spot) unsure(c, name, words, spot);
         for (const a of [...c.node.assigns, ...(declares ? words : words.filter((w) => w.assign))]) {
           const m = /^["']?(\w+)(\[[^\]]*\])?(\+?)=([\s\S]*)$/.exec(a.text);
@@ -390,7 +428,7 @@
           const pass = !m[2] && !m[3] && !ref && /^"?\$(?:(\w+)|\{(\w+)\})"?$/.exec(m[4]);
           if (passing && (temp || blank || pass)) continue;
           if (!puts.has(m[1])) puts.set(m[1], []);
-          puts.get(m[1]).push({ name: m[1], spot, value: m[4].replace(/["']/g, ''), odd: Boolean(m[2] || m[3] && m[4][0] !== '('), temp: Boolean(temp || blank || pass), from: pass ? pass[1] || pass[2] : '', local: own });
+          puts.get(m[1]).push({ name: m[1], spot, value: m[4].replace(/["']/g, ''), odd: Boolean(passing || m[2] || m[3] && m[4][0] !== '('), temp: Boolean(temp || blank || pass), from: pass ? pass[1] || pass[2] : '', local: own });
         }
       }
       // declare -n R=T のあとの R=/srv/a は、T に入る。相手が決まらないものがあれば、どの変数も確かでない
@@ -398,17 +436,31 @@
       if (counts) for (const list of puts.values()) for (const p of list) sums(p.value, p.spot);
       // if と else の両方で mktemp の値を入れていれば、その if のあとでは、必ず入っている
       for (const { node, spot, bodies } of forks) for (const [name, list] of puts) {
-        const temps = list.filter((p) => p.temp);
-        const has = (/** @type {number} */ k) => temps.some((p) => { for (let x = p.spot && p.spot.place; x; x = x.up) { if (x.box === node) return x.k === k; if (!x.sure) return false; } return false; });
+        // 分かれた先に、ほかの値を入れるものがあれば、それは、あとで別に調べる
+        const sets = list.filter((p) => !p.odd);
+        const has = (/** @type {number} */ k) => sets.some((p) => { for (let x = p.spot && p.spot.place; x; x = x.up) { if (x.box === node) return x.k === k; if (!x.sure) return false; } return false; });
         const full = bodies.map((b) => has(b.k));
-        if (full.includes(true) && full.every((x, i) => x || bodies[i].ends)) list.push({ name, spot, value: '', temp: true, from: '', local: temps.some((p) => p.local) });
+        if (full.includes(true) && full.every((x, i) => x || bodies[i].ends)) list.push({ name, spot, value: '', temp: true, fork: true, from: '', local: sets.some((p) => p.local) });
       }
       for (const list of puts.values()) for (const p of list) { const s = p.spot; if (s && locals.has(s.owner) && locals.get(s.owner).has(p.name)) p.local = true; }
-      // はじめは、どれも何をするか分からないとしておき、確かめたものから外す
+      // はじめは、どれも何をするか分からないとしておき、確かめたものから外す。ほかを外すと決まるものもあるので、もう一度見る
       wild.push(...unknown.map((x) => x.spot));
-      for (const x of unknown) {
-        wild.splice(wild.indexOf(x.spot), 1);
-        if (!harmless(x)) wild.push(x.spot);
+      let rest = unknown;
+      for (let k = 0; k < 2; k++) {
+        for (const list of [blurs, unsets]) for (const x of [...list]) {
+          if (!x.from || !x.spot) continue;
+          list.splice(list.indexOf(x), 1);
+          /** @type {Set<string>} */
+          const names = new Set();
+          const known = isMade(x.from, x.spot, [], (p) => p.fork || !p.odd && /^\w*$/.test(p.value) && names.add(p.value));
+          list.push(known ? { ...x, from: '', re: new RegExp(`^(?:${[...names].join('|')})$`) } : x);
+        }
+        rest = rest.filter((x) => {
+          wild.splice(wild.indexOf(x.spot), 1);
+          const safe = harmless(x);
+          if (!safe) wild.push(x.spot);
+          return !safe;
+        });
       }
     }
 
@@ -428,8 +480,9 @@
       const good = list.filter((p) => (ok ? ok(p) : p.temp) && (ok || !p.from || isMade(p.from, p.spot, [...seen, name])));
       // 消す所のすぐ前にあるものから調べる
       const far = (/** @type {Put} */ p) => (p.spot && p.spot.start < b.start ? b.start - p.spot.start : Infinity);
-      const bad = [...list.filter((p) => !good.includes(p)).map((p) => p.spot), ...(changed.get(name) || []), ...blurs.filter((x) => x.re.test(name)).map((x) => x.spot), ...wild];
-      return [...good].sort((x, y) => (far(x) === far(y) ? 0 : far(x) - far(y))).some((p) => { const a = p.spot; return a !== null && done(a, b, p.local) && !bad.some((s) => between(s, a, b)); });
+      const bad = [...list.filter((p) => !good.includes(p)).map((p) => p.spot), ...(changed.get(name) || []), ...[...blurs, ...(ok || inner.has(name) || inner.has('*') ? unsets : [])].filter((x) => x.re.test(name)).map((x) => x.spot), ...wild];
+      const again = good.filter((p) => p.spot && !p.fork && !p.local && !p.odd).map((p) => /** @type {Spot} */ (p.spot));
+      return [...good].sort((x, y) => (far(x) === far(y) ? 0 : far(x) - far(y))).some((p) => { const a = p.spot; return a !== null && done(a, b, p.local) && !bad.some((s) => between(s, a, b, again)); });
     }
   }
 
