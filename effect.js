@@ -311,6 +311,8 @@
     ...Object.fromEntries(['cp', 'mv', 'sync', 'rm'].map((n) => [`aws s3 ${n}`, (x) => (x.has('--dryrun') || (n === 'cp' && x.args[1] && x.args[1] === '-') ? READ : change({ cp: 'ファイルをコピーする', mv: 'ファイルを移動する', sync: 'ファイルをコピーする', rm: 'S3 のファイルを消す' }[n], x.has('--delete') && '元にないファイルを先から消す'))])),
     'git clean': (x) => (x.has('-n') ? READ : x.has('-f', '-i') || /^clean\.requireforce=(?:false|no|off|0)$/i.test(x.raw('-c')) ? change() : maybe('-f がないので、ふつうはエラーになり、何も消えない。設定（clean.requireForce）を false にしていると、消える')),
     'aws ssm start-session': (x) => maybe(`${/^(?:arn:[^/]*:document\/)?AWS-StartPortForwardingSession(ToRemoteHost)?$/.test(x.raw('--document-name') || '') ? 'つないだあとの操作' : 'つないだ先で打つコマンド'}で決まる。つなぐだけなら、何も変わらない`),
+    'aws ssm send-command': () => change('送った先のマシンで、コマンドを動かす'),
+    'aws ecs execute-command': () => maybe('コンテナの中で動かすコマンドで決まる'),
     'aws lambda invoke': () => maybe('動かす関数の中身で決まる'),
     'terraform plan': (x) => (x.has('-out') || x.has('-generate-config-out') ? toFile(writes(x.val('-out') || x.val('-generate-config-out'), x.raw('-out') || x.raw('-generate-config-out'))) : READ),
     'terraform apply': (x) => change(x.has('-destroy') ? '作ったものをすべて消す' : '環境を変える'),

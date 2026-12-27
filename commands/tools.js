@@ -610,6 +610,13 @@
     } },
     ssm: { sum: 'Systems Manager で、マシンにつないだり、設定の値を調べたり、変えたりする', args: '', subs: {
       'start-session': { fail: ssmFail, sum: 'SSH を使わずに、仮想マシンにつないで操作できるようにする', args: '', opts: '* --target =番号 | {v} につなぐ\n--document-name =名前 | {v} のルールでつなぐ（ポートの転送など）\n--parameters =値 | つなぐときの設定を {v} にする', say: (x) => (ssmForward(x) || (x.has('--target') ? `SSH を使わずに、${x.val('--target')} につないで${x.has('--document-name') ? `、${x.val('--document-name')} のルールで使えるようにする` : '操作できるようにする'}` : null)) },
+      'send-command': { also: '--document-name --instance-ids --targets --parameters --comment', many: ['--instance-ids', '--targets'], sum: 'たくさんのマシンで、まとめてコマンドを動かす', args: '', opts: '* --document-name =名前 | {v} のルールで動かす（AWS-RunShellScript なら、シェルのコマンド）\n* --instance-ids =番号 | {v} で動かす\n* --targets =条件 | {v} に合うマシンで動かす\n* --parameters =値 | 動かすコマンドなどを {v} にする\n--comment =文 | 説明の文を {v} にする', say: (x) => {
+        const list = root.AwsCheck.commandsOf(x.raw('--parameters'));
+        const where = x.has('--instance-ids') ? `仮想マシン ${x.join(x.vals('--instance-ids'))} で` : x.has('--targets') ? `条件 ${x.join(x.vals('--targets'))} に合う、すべてのマシンで` : '';
+        const what = list ? `${list.slice(0, 3).map((v) => x.code(v)).join('、')}${list.length > 3 ? ` など ${list.length} 個` : ''}` : '';
+        if (!where && !what) return null;
+        return root.AwsCheck.isShell(x.raw('--document-name')) ? `${where ? `${where}、` : 'マシンに送って、'}${what ? `${what} を` : 'シェルのコマンドを'}動かす` : `${where ? `${where}、` : ''}${x.has('--document-name') ? `${x.val('--document-name')} のルールで、` : ''}コマンド${what ? ` ${what} ` : ''}を動かす`;
+      } },
       'get-parameter': { sum: '保存した設定の値を表示する', args: '', opts: '* --name =名前 | {v} の値を表示する\n* --with-decryption | 暗号化した値を、元に戻して表示する' },
       'put-parameter': { sum: '設定の値を保存する', args: '', opts: '* --name =名前 | 名前を {v} にする\n* --value =値 | 値を {v} にする\n* --type =種類{String:文字;SecureString:暗号化する文字;StringList:一覧} | 種類を {v} にする\n* --overwrite | 今の値を置き換える' },
     } },
@@ -624,6 +631,7 @@
       'describe-services': { also: '--cluster --include', many: ['--services', '--include'], sum: 'サービスの詳しい情報を表示する', args: '', opts: '* --cluster =名前 | クラスター {v} の中で行う\n* --services =名前 | サービス {v} を表示する\n--include =項目{TAGS:タグ} | {v}も表示する', say: (x) => (x.has('--services') ? `サービス ${x.vals('--services').join('、')} の詳しい情報を表示する` : null) },
       'list-tasks': { also: '--cluster --service-name --desired-status', sum: 'タスク（コンテナの組）の一覧を表示する', args: '', opts: '* --cluster =名前 | クラスター {v} の中で行う\n* --service-name =名前 | サービス {v} のものだけを表示する\n--desired-status =状態{RUNNING:動いているもの;PENDING:動く準備をしているもの;STOPPED:止まったもの} | {v}だけを表示する' },
       'describe-tasks': { also: '--cluster --include', many: ['--tasks', '--include'], sum: 'タスク（コンテナの組）の詳しい情報を表示する', args: '', opts: '* --cluster =名前 | クラスター {v} の中で行う\n* --tasks =番号 | タスク {v} を表示する\n--include =項目{TAGS:タグ} | {v}も表示する', say: (x) => (x.has('--tasks') ? `タスク ${x.vals('--tasks').join('、')} の詳しい情報を表示する` : null) },
+      'execute-command': { also: '--cluster --task --container --command --interactive', sum: '動いているコンテナの中で、コマンドを動かす', args: '', opts: '* --cluster =名前 | クラスター {v} の中で行う\n* --task =番号 | タスク {v} の中で動かす\n* --container =名前 | コンテナ {v} の中で動かす\n* --command =コマンド | {v} を動かす\n* --interactive | 打ったものを、そのまま渡せるようにする', say: (x) => (x.has('--command') ? `${x.has('--task') ? `タスク ${x.val('--task')} の` : ''}${x.has('--container') ? `コンテナ ${x.val('--container')}` : 'コンテナ'}の中で、${x.val('--command')} を動かす` : null) },
       'update-service': { also: '--cluster --task-definition', sum: 'サービスの設定を変える', args: '', opts: '* --cluster =名前 | クラスター {v} の中で行う\n* --service =名前 | サービス {v} に対して行う\n* --force-new-deployment | 設定が同じでも、新しく動かし直す\n* --desired-count =数:num | 動かす数を {v} にする\n--task-definition =名前 | {v} の設定で動かす', say: (x) => (x.has('--service') ? `サービス ${x.val('--service')} を${x.has('--desired-count') ? `、${x.val('--desired-count')} 個動かすように変える` : x.has('--force-new-deployment') ? '、設定はそのままで新しく動かし直す' : '変える'}` : null) },
       wait: { sum: '決めた状態になるまで待つ', args: '', subs: {
         'services-stable': awsWait('--services', 'サービス', 'の入れ替えが終わって落ち着く'),

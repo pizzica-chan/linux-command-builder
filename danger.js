@@ -1034,6 +1034,7 @@
       }
     }
 
+    root.CommandInnerRun.check({ commands, asts, src, add, C, at: (/** @type {FoundCommand | null} */ c) => { now = c; } });
     now = null;
 
     // フォーク爆弾

@@ -538,7 +538,7 @@
     if (/^\$!N;\/\^\\\(\.\*\\\)\\n\\1\$\/!P;D$/.test(plain)) return '同じ行が続いたら、1 行だけを残す';
     let i = 0;
     const list = block(0);
-    return list && list.length ? list.map((x) => x.t).join('。続けて、') : null;
+    return list && list.length ? few(list.map((x) => x.t), '。続けて、', '編集', '。') : null;
 
     /**
      * 全体か、{ } の中を読む。読めない命令があれば null。target は、どの行に対してするかを書いたもの
@@ -1059,5 +1059,14 @@
     return /[^\x20-\x7e]/.test(out) ? out : '';
   }
 
-  root.CommandValues = { NOWHERE, DISK, sixIn, C, promptText, SIGNALS, explainHistory, uncode, explainValue, signalName, explainSed, sedPrints, sedScan, explainAwk, awkParts, octalMode, symbolicMode, modeError, DATE };
+  // 長く並べたものは、はじめのほうだけを書く。sep は、つなぐ言葉。30 個までは、そのまま並べる
+  const MANY = 30, SOME = 20;
+  /** @param {string[]} list @param {string} sep @param {string} what @param {string} [stop] */
+  function few(list, sep, what, stop) {
+    if (list.length <= MANY) return list.join(sep);
+    const rest = `同じように、あと ${list.length - SOME} 個の${what}が続く`;
+    return `${list.slice(0, SOME).join(sep)}${stop ? `${stop}${rest}` : `（${rest}）`}`;
+  }
+
+  root.CommandValues = { few, MANY, SOME, NOWHERE, DISK, sixIn, C, promptText, SIGNALS, explainHistory, uncode, explainValue, signalName, explainSed, sedPrints, sedScan, explainAwk, awkParts, octalMode, symbolicMode, modeError, DATE };
 })(typeof window !== 'undefined' ? window : globalThis);

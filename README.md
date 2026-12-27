@@ -99,6 +99,7 @@ Linux のコマンドを画面で組み立て、内容を日本語で説明す�
 | `dom.js` | どのタブでも使う、HTML を作る関数、知らせ、コピー、色分け |
 | `shell-parse.js` | コマンドを bash か zsh の文法で読んで木にする。どちらで読むかも、ここで決める |
 | `commands/` | コマンドの辞書。書き方は `commands/base.js` の冒頭。`virsh` の操作ごとの引数の並びは `commands/virsh.js`。`virsh net-start` のように、操作の名前ごとに変わる文は `commands/acts.js` と `commands/acts-rare.js`、引数の呼び名と Tab キーで出す操作は `commands/words.js` |
+| `commands/aws.js` | AWS CLI の操作の名前の一覧と、間違えやすい所の注意 |
 | `option-names.js` | マニュアルにあるオプションの名前の一覧（`tools/man-check/check.py --write` で作る） |
 | `aliases.js`、`alias-app.js` | 登録したエイリアスの読み書きと、登録する画面。説明での置き換えは `explain.js` がする |
 | `analyze.js` | どの語がオプションで、どれがその値かを、辞書と照らし合わせて決める |
@@ -107,6 +108,7 @@ Linux のコマンドを画面で組み立て、内容を日本語で説明す�
 | `explain.js` | 日本語の説明を作る |
 | `cron.js`、`cron-app.js` | cron の行を読む。後者が「cron」のタブを出す |
 | `danger.js` | 元に戻せない操作と、間違えやすい書き方を見つける |
+| `inner-run.js` | `echo … \| bash` や `bash -c "$c"` のように、文字列で渡して動かすものの中身を調べて、注意を足す |
 | `effect.js` | 参照のみか、変更ありかを決める |
 | `complete.js`、`complete-app.js` | Tab キーでの補完。前者が候補を探し、後者が一覧を出して入れる |
 | `kinds.js`、`kind-app.js` | マウスを乗せた所が、コマンド、変数、文字列などのどれか。前者が調べ、後者が出す |

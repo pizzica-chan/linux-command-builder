@@ -234,6 +234,15 @@ for (const t of ['if', 'if true; then', 'case $x in', 'case $x in a)', 'for', 'w
     key('Escape');
     is('Esc のあとは、選んでいても次の欄へ', pick(0, 5)[0], false);
   }
+  {
+    const same = ['cat <<EOF\n|\nEOF', 'cat <<EOF\na\n|EOF', 'cat <<-E\n\ta\n|\n\tE\n', "python3 - <<'E'\n|x = 1\nE", "x='a\n|\n'", 'x="a\n|b"', "x='a\n|", 'cat <<E\n|', "x='it\n  |'"];
+    is('文字列と <<EOF の中の Tab は、何も入れない', same.map(tab), same);
+    is('その外と、$( ) の中は、字下げ', [tab('cat <<E\na\nE\n|'), tab('x="$(\n|\n)"'), tab("x='a'\n|"), tab("# it's\n|")], ['cat <<E\na\nE\n  |', 'x="$(\n  |\n)"', "x='a'\n  |", "# it's\n  |"]);
+    const t = x.area();
+    const all = (text, init) => { x.type(text); t.focus(); t.setSelectionRange(0, text.length); key('Tab', init); return t.value; };
+    is('選んだ行の字下げでも、中の行は動かさない', all("if a\ncat <<E\nb\nE\nx='c\nd'\nfi"), "  if a\n  cat <<E\nb\nE\n  x='c\nd'\n  fi");
+    is('字下げを戻すときも', all("  cat <<E\n  b\nE\n  ls", { shiftKey: true }), 'cat <<E\n  b\nE\nls');
+  }
   is('空の欄の Tab は、字下げ', tab('|'), '  |');
   is('構文の言葉', [tab('if ls; th|\n'), tab('for f in a; do\n  ls\ndon|')], ['if ls; then|\n', 'for f in a; do\n  ls\ndone|']);
   is('コメントの中', [tab('# gre|'), rows()], ['# gre|', []]);

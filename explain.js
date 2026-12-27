@@ -463,6 +463,11 @@
     if (!list || !list.length || list.some((t, k) => k && !t.sym && !list[k - 1].sym)) return null;
     let s = '';
     let not = false;
+    const leaves = list.filter((t) => !t.sym).length;
+    const long = leaves > V.MANY ? leaves : 0;
+    let count = 0;
+    /** @type {string | null} */
+    let cut = null;
     /** @type {boolean[]} */
     const open = [];
     for (const t of list) {
@@ -471,10 +476,22 @@
       if (t.sym === ')') { if (!open.length) return null; s += open.pop() ? '」が成り立たない' : '）'; continue; }
       if (t.sym === 'and') { s += '、かつ、'; continue; }
       if (t.sym === 'or') { s += '、または、'; continue; }
+      // 長いものは、はじめのほうだけを書く。かっこは、そこで閉じる
+      if (long && ++count > V.SOME) {
+        if (cut === null) {
+          const left = [...open];
+          let head = s;
+          for (let m; (m = /(?:、かつ、|、または、|[（「])$/.exec(head)); head = head.slice(0, -m[0].length)) if (/[（「]/.test(m[0])) left.pop();
+          cut = `${head}${left.reverse().map((o) => (o ? '」が成り立たない' : '）')).join('')}（同じように、あと ${long - V.SOME} 個の条件が続く）`;
+        }
+        s = '';
+        not = false;
+        continue;
+      }
       s += not ? opposite(t.text) || `「${t.text}」が成り立たない` : t.text;
       not = false;
     }
-    return open.length ? null : s;
+    return open.length ? null : cut === null ? s : cut;
   }
   // [ … ] の中の語
   function testWords(info) {
@@ -1361,9 +1378,11 @@
     if (one.every((x) => x && x.key === one[0].key && x.valueText) && /^-(?:i?name|i?path|user|group)$/.test(one[0].key)) {
       const texts = one.map((x) => findCond({ it: x, not: false }));
       const values = texts.map((t) => (t.match(/\u0001[^\u0002]*\u0002/) || [''])[0]);
-      return texts[0].replace(values[0], () => values.join(' か '));
+      return texts[0].replace(values[0], () => (values.length > V.MANY ? `${values.slice(0, V.SOME).join(' か ')} など ${values.length} 個のどれか` : values.join(' か ')));
     }
-    return `${any.map((l) => `「${findAll(l.map(findCond))}」`).join('か')}の${any.length > 2 ? 'どれか' : 'どちらか'}`;
+    const list = any.map((l) => `「${findAll(l.map(findCond))}」`);
+    if (list.length > V.MANY) return `${list.slice(0, V.SOME).join('か')}など ${list.length} 個のどれか`;
+    return `${list.join('か')}の${any.length > 2 ? 'どれか' : 'どちらか'}`;
   }
   /** @param {any} x @returns {string} */
   function findCond(x) {
@@ -1373,6 +1392,7 @@
   // 条件をつなげて、「…に合い、…のファイル」の形式にする
   /** @param {string[]} all */
   function findAll(all) {
+    if (all.length > V.MANY) return `${findAll(all.slice(0, V.SOME))}（同じように、あと ${all.length - V.SOME} 個の条件が続く）`;
     // 「種類が普通のファイルのもの」は、いちばん後ろの名詞にする
     const kind = all.map((c) => (/^種類が ?(普通のファイル|ディレクトリ|シンボリックリンク)（/.exec(c) || [])[1]);
     const k = kind.findIndex(Boolean);
@@ -1805,7 +1825,7 @@
     if (list.length === 1) return texts[0];
     // [ a ] && [ b ] のように、同じ記号だけでつないであるとき
     const ops = new Set(list.slice(0, -1).map((x) => (x.op ? x.op.text : '')));
-    return ops.size === 1 && (ops.has('&&') || ops.has('||')) ? texts.join(ops.has('&&') ? '、かつ、' : '、または、') : null;
+    return ops.size === 1 && (ops.has('&&') || ops.has('||')) ? V.few(texts, ops.has('&&') ? '、かつ、' : '、または、', '条件') : null;
   }
   /** @param {any} ctx @param {ShellCommand} c */
   function testOf(ctx, c) {

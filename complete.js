@@ -699,5 +699,25 @@
     return hit;
   }
 
-  root.CommandComplete = { complete };
+  // 行の頭に空白を足すと、中身が変わる範囲。何行にもわたる ' ' と " " の中と、<<EOF の中（終わりの EOF の行も）
+  // その中の $( ) は、コマンドなので除く。[始まり, 終わり, 除く所か] を、外側から順に返す
+  /** @param {string} src @param {boolean} [zsh] @returns {(at: number) => boolean} 位置を渡すと、その中かを返す */
+  function strings(src, zsh) {
+    /** @type {[number, number, boolean][]} */
+    const list = [];
+    const seen = new Set();
+    const go = (/** @type {any} */ n) => {
+      if (!n || typeof n !== 'object' || seen.has(n)) return;
+      seen.add(n);
+      if (n.type === 'single' || n.type === 'double') list.push([n.start, n.end, true]);
+      else if (n.type === 'command' || n.type === 'procsub') list.push([n.start, n.end, false]);
+      else if (n.type === 'redir' && n.body) list.push([n.body.start - 1, Math.max(n.body.end, n.bodyEnd || 0), true]);
+      for (const v of Object.values(n)) go(v);
+    };
+    try { go(root.ShellParse.parse(src, 0, zsh === undefined ? null : zsh).ast); } catch (e) { if (!(e instanceof RangeError)) throw e; }
+    // いちばん内側のもので決まる
+    return (at) => { let best = null; for (const x of list) if (x[0] < at && at < x[1] && (!best || x[1] - x[0] <= best[1] - best[0])) best = x; return Boolean(best && best[2]); };
+  }
+
+  root.CommandComplete = { complete, strings };
 })(typeof window !== 'undefined' ? window : globalThis);

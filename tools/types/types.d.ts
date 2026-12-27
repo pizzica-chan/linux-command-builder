@@ -335,7 +335,7 @@ interface Window {
   };
   CronApp: { start(): void; open(text: string): void; shown(): void };
   CommandExplain: { looksCron(src: string): boolean; fieldName(info: CommandInfo, node: ShellSimple, word: ShellWord, role: string): string; explain(src: string, options?: ExplainOptions): Explained; tidy(s: string): string };
-  CommandComplete: { complete(src: string, at: number, opts?: { aliases?: Map<string, string>; script?: boolean; zsh?: boolean }): { start: number; prefix: string; items: { text: string; show: string; desc: string; tail: string }[]; common: string; note: string } };
+  CommandComplete: { complete(src: string, at: number, opts?: { aliases?: Map<string, string>; script?: boolean; zsh?: boolean }): { start: number; prefix: string; items: { text: string; show: string; desc: string; tail: string }[]; common: string; note: string }; strings(src: string, zsh?: boolean): (at: number) => boolean };
   CommandKinds: {
     kindAt(now: Explained, at: number): Kind | null;
     kindOf(list: Explained[], code: string): Kind | null;

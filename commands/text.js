@@ -196,6 +196,8 @@
     if ((m = new RegExp(`^\\[([A-Za-z0-9])\\](${lit})$`).exec(v))) return `${code(m[1] + m[2])} に合う行（grep 自身の行には合わない）`;
     return '';
   };
+  // いくつも書いたパターン。多いときは、はじめのほうだけを書く
+  const anyOf = (/** @type {string[]} */ list) => { const { MANY, SOME } = root.CommandValues; return list.length > MANY ? `${list.slice(0, SOME).join(' か ')} など ${list.length} 個のどれか` : list.join(' か '); };
   const GREP = {
     also: '-w -m',
     cat: 'text',
@@ -251,7 +253,7 @@
     --no-ignore-case | 大文字と小文字を区別する（書かなくても同じ。前に書いた -i を取り消す）
     `,
     say: (x) => {
-      const pat = x.has('-e') ? x.vals('-e').join(' か ') : x.has('-f') ? `${x.val('-f')} に書いたパターン` : x.role('パターン')[0] || 'パターン';
+      const pat = x.has('-e') ? anyOf(x.vals('-e')) : x.has('-f') ? `${x.val('-f')} に書いたパターン` : x.role('パターン')[0] || 'パターン';
       const files = x.role('調べるファイル');
       const but = [...x.vals('--exclude'), ...x.vals('--exclude-dir')];
       const only = `${x.has('--include') ? `、名前が ${x.vals('--include').join(' か ')} に合うファイル` : 'すべてのファイル'}${but.length ? `（${x.join(but)} を除く）` : ''}`;
@@ -285,12 +287,16 @@
     const list = x.opts('-e');
     const each = list.map((/** @type {any} */ o) => x.sed(o.value));
     const all = each.every(Boolean) || !x.sedText ? null : x.sedText(list.map((/** @type {any} */ o) => o.value));
-    return all || each.map((/** @type {string | null} */ t, /** @type {number} */ k) => t || `${x.code(list[k].text)} の編集をする`).join('。続けて、');
+    return all || root.CommandValues.few(each.map((/** @type {string | null} */ t, /** @type {number} */ k) => t || `${x.code(list[k].text)} の編集をする`), '。続けて、', '編集', '。');
   };
   // 書き込むために開いただけで、中身が消えるものか
   const spoiled = (/** @type {string} */ f) => !root.CommandValues.NOWHERE.test(f) && !root.CommandValues.DISK.test(f);
   // 書いてある編集の内容を読んだ結果。変数などが入っていて、読めないときは、誤りなしとする
-  const sedRead = (/** @type {any} */ info) => {
+  // 「詳しく」の行ごとに聞かれるので、一度読んだものは覚えておく
+  /** @type {WeakMap<any, any>} */
+  const sedKnown = new WeakMap();
+  const sedRead = (/** @type {any} */ info) => { if (!sedKnown.has(info)) sedKnown.set(info, sedLook(info)); return sedKnown.get(info); };
+  const sedLook = (/** @type {any} */ info) => {
     const none = { bad: '', why: '', opened: /** @type {string[]} */ ([]) };
     const given = info.opts.filter((/** @type {any} */ o) => o.key === '-e' && o.value !== null);
     const first = info.operands.find((/** @type {any} */ o) => o.role && o.role.name === '編集の内容');
@@ -377,7 +383,7 @@
       // BEGIN だけなら、ファイルを読まない
       if (list.length === 1 && /^読む前に、/.test(list[0])) return list[0].replace(/^読む前に、/, '');
       const first = /^ファイルを/.test(list[0]) ? `${from}${to}を読み、${list[0]}` : /^各行で、/.test(list[0]) ? `${from}${to}の${list[0]}` : /^読む前に、/.test(list[0]) ? `${from}${to}を${list[0]}` : /^すべて読み終えたら、/.test(list[0]) ? `${from}${to}を最後まで読んだら、${list[0].replace(/^[^、]*、/, '')}` : `${from}${to}の、${list[0].replace(/で、行全体を表示する$/, 'を表示する')}`;
-      const text = [first, ...list.slice(1)].join('。');
+      const text = root.CommandValues.few([first, ...list.slice(1)], '。', '処理', '。');
       const notes = [!/読むときの列の区切りを/.test(text) && (x.has('-F') || given('FS') || /列目|番目の列|最後の列|列の数/.test(text)) && split, comma && `表示するときの列の区切りは ${x.code(comma)}`, back].filter(Boolean);
       return `${text}${notes.length ? `（${notes.join('。')}）` : ''}`;
     },

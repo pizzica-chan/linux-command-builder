@@ -3,6 +3,7 @@
   'use strict';
 
   const { h, rich, touch } = window.Dom;
+  const { strings } = window.CommandComplete;
   // 一度に並べる数。これより多いときは、続けて打って絞ってもらう
   const MAX = 200;
 
@@ -103,7 +104,14 @@
       const last = value.indexOf('\n', value[b - 1] === '\n' ? b - 1 : b);
       const to = last < 0 ? value.length : last;
       const old = value.slice(from, to);
-      const text = old.split('\n').map((/** @type {string} */ l) => (back ? l.replace(/^(?: {1,2}|\t)/, '') : /\S/.test(l) ? `  ${l}` : l)).join('\n');
+      // 文字列や <<EOF の中の行は、中身が変わってしまうので、動かさない
+      const keep = strings(value);
+      let at = from;
+      const text = old.split('\n').map((/** @type {string} */ l) => {
+        const here = at;
+        at += l.length + 1;
+        return keep(here) ? l : back ? l.replace(/^(?: {1,2}|\t)/, '') : /\S/.test(l) ? `  ${l}` : l;
+      }).join('\n');
       // 変わるものがなければ、選んでいる所も、そのままにする
       if (text === old) return;
       write(from, to, text);
@@ -165,7 +173,9 @@
         if (e.shiftKey || !ready || !script && !input.value.trim() || input.selectionStart !== input.selectionEnd) { close(); return; }
         e.preventDefault();
         const at = input.selectionStart;
-        if (script && /(?:^|\n)[ \t]*$/.test(input.value.slice(0, at))) { close(); write(at, at, '  '); return; }
+        // 書きかけの文字列は、終わりがまだないので、1 文字入れたつもりで調べる
+        const inString = () => strings(`${input.value.slice(0, at)}x${input.value.slice(at)}`)(at);
+        if (script && /(?:^|\n)[ \t]*$/.test(input.value.slice(0, at)) && !inString()) { close(); write(at, at, '  '); return; }
         run();
       } else if (e.key === 'Escape') {
         if (open) { e.preventDefault(); close(); }
