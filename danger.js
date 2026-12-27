@@ -39,7 +39,7 @@
      * @typedef {{ up: Place | null, box: any, k: number, sure: boolean, before: (b: Place) => boolean, extra?: any }} Place
      * @typedef {{ kind: 'top' | 'func' | 'trap' | 'eval' | 'alone', node?: any, late?: boolean }} Owner
      * @typedef {{ place: Place | null, owner: Owner, start: number, end: number }} Spot
-     * @typedef {{ name: string, spot: Spot | null, value: string, odd?: boolean, fork?: boolean, temp: boolean, from: string, local: boolean }} Put
+     * @typedef {{ name: string, spot: Spot | null, value: string, odd?: boolean, fork?: boolean, decl?: boolean, temp: boolean, from: string, local: boolean }} Put
      */
     /** @type {Map<any, Spot>} */
     const spots = new Map();
@@ -58,6 +58,9 @@
     /** @type {Spot[]} */
     const jumps = [];
     let leap = false;
+    // readonly にしている変数。あとから値を入れると、エラーになって、元の値のまま残る
+    /** @type {{ name: string, spot: Spot, own: boolean }[]} own は、その関数の中だけのもの */
+    const fixed = [];
     // unset。値は空になるが、関数の中の local を消すと、外の値が見えることがある
     /** @type {{ re: RegExp, spot: Spot | null, from: string }[]} */
     const unsets = [];
@@ -151,6 +154,7 @@
         case 'loop': walk(node.cond, at(0, true, () => true), owner); walk(node.body, at(1), owner); break;
         case 'for':
           for (const w of node.names || [node.name]) if (w) change(w.value, here);
+          if (node.select) change('REPLY', here);
           (node.words || []).forEach(word);
           walk(node.body, at(0), owner);
           break;
@@ -268,7 +272,7 @@
     // s が動いたら、そのあとに必ず g も動くか。g は、同じ関数の中で、変数に入れ直すもの
     /** @param {Spot} s @param {Spot} g */
     function follows(s, g) {
-      if (leap || s.owner !== g.owner || [...jumps, ...wild].some((x) => x.owner === s.owner && x.start >= s.start && x.start <= g.start)) return false;
+      if (leap || s.owner !== g.owner || [...jumps, ...wild].some((x) => x.owner === s.owner && x.start >= s.start && x.start <= g.end)) return false;
       const x = pathOf(s);
       const y = pathOf(g);
       let k = 0;
@@ -354,6 +358,8 @@
       }
     }
     // シェルの中で動いて、変数を変えることのあるもの
+    // シェルが自分で書き換えたり、値を入れても変わらなかったりする変数。bash 5.2 で、1 つずつ入れてみて確かめた
+    const SELF = /^(?:_|BASH.*|COMP_.*|COPROC(?:_PID)?|DIRSTACK|EPOCH(?:REALTIME|SECONDS)|E?UID|FUNCNAME|GROUPS|HISTCMD|LINENO|LINES|COLUMNS|(?:OLD)?PWD|PIPESTATUS|PPID|S?RANDOM|SECONDS|SHELLOPTS)$/;
     const INNER = /^(?:\.|source|eval|read|mapfile|readarray|export|declare|typeset|local|readonly|printf|print|getopts|unset|let|wait|set|shopt|setopt|trap|alias|exec|builtin|command|enable|vared|noglob|nocorrect)$/;
     // "$cmd" が動かすものが、スクリプトの中で決まっていて、変数を変えないか
     /** @param {{ spot: Spot, words: any[], plain: boolean }} x */
@@ -406,11 +412,20 @@
           const m = (name === 'wait' ? /^-[a-z]*?p(\w*)$/ : /^-[a-z]*?a(\w+)$/).exec(w.value);
           if (m) change(m[1] || (words[k + 1] ? words[k + 1].value : ''), spot);
         });
-        // 名前を書かなくても入る変数
-        for (const v of { read: ['REPLY'], mapfile: ['MAPFILE'], readarray: ['MAPFILE'], getopts: ['OPTARG', 'OPTIND'], cd: ['PWD', 'OLDPWD'], pushd: ['PWD', 'OLDPWD'], popd: ['PWD', 'OLDPWD'] }[name] || []) change(v, spot);
+        // 名前を書かなかったときに入る変数
+        if (/^(?:read|mapfile|readarray)$/.test(name)) {
+          const takes = name === 'read' ? /^-[^adinNptu]*([adinNptu])(.*)$/ : /^-[^dnOsuCc]*([dnOsuCc])(.*)$/;
+          let named = false;
+          for (let k = 0; k < words.length; k++) {
+            const m = takes.exec(words[k].text);
+            if (m) { if (m[1] === 'a') named = true; if (!m[2]) k++; } else if (/^["']?[A-Za-z_]/.test(words[k].text)) named = true;
+          }
+          if (!named) change(name === 'read' ? 'REPLY' : 'MAPFILE', spot);
+        } else if (name === 'getopts') { change('OPTARG', spot); change('OPTIND', spot); }
         if (name === 'set' && words[0] && words[0].value === '-A' && words[1]) change(words[1].value, spot);
         for (const w of [...c.node.assigns, ...words]) index(w.text, spot);
         if (declares && /i/.test(flags)) counts = true;
+        if (spot && (name === 'readonly' || declares && /r/.test(flags))) for (const w of words) { const m = /^\w+/.exec(w.value); if (m) fixed.push({ name: m[0], spot, own }); }
         if (ref) for (const w of words) { const m = /^\w+/.exec(w.value); if (m) refs.add(m[0]); }
         if (own && spot) for (const w of words) { const m = /^\w+(?=$|\+?=|\[)/.exec(w.value); if (m) { if (!locals.has(spot.owner)) locals.set(spot.owner, new Set()); locals.get(spot.owner).add(m[0]); inner.add(m[0]); } else if (w.dynamic) inner.add('*'); }
         if (name === 'unset') for (const w of words) unsets.push({ re: new RegExp(`^${w.value.replace(/\W[\s\S]*$/, '')}$`), spot, from: '' });
@@ -421,14 +436,16 @@
           if (!m) continue;
           // T=… rm のように、コマンドの前に書いたものは、そのコマンドにだけ渡る
           const passing = c.node.assigns.includes(a) ? c.node.words.length > 0 : !declares;
-          const temp = !m[2] && !m[3] && !ref && MADE.test(m[4]);
+          // 関数の外の local は、エラーになって、入らない
+          const lost = name === 'local' && !passing && spot !== null && spot.owner.kind !== 'func';
+          const temp = !lost && !m[2] && !m[3] && !ref && MADE.test(m[4]);
           // 空の値なら、rm は何も消さないので、mktemp の値と同じに扱う
-          const blank = !m[2] && !ref && /^(?:""|'')?["']?$/.test(m[4]);
+          const blank = !lost && !m[2] && !ref && /^(?:""|'')?["']?$/.test(m[4]);
           // B=$T のように、そのまま渡すもの。渡す元も mktemp の値かを、あとで調べる
-          const pass = !m[2] && !m[3] && !ref && /^"?\$(?:(\w+)|\{(\w+)\})"?$/.exec(m[4]);
+          const pass = !lost && !m[2] && !m[3] && !ref && /^"?\$(?:(\w+)|\{(\w+)\})"?$/.exec(m[4]);
           if (passing && (temp || blank || pass)) continue;
           if (!puts.has(m[1])) puts.set(m[1], []);
-          puts.get(m[1]).push({ name: m[1], spot, value: m[4].replace(/["']/g, ''), odd: Boolean(passing || m[2] || m[3] && m[4][0] !== '('), temp: Boolean(temp || blank || pass), from: pass ? pass[1] || pass[2] : '', local: own });
+          puts.get(m[1]).push({ name: m[1], spot, value: m[4].replace(/["']/g, ''), odd: Boolean(passing || lost || m[2] || m[3] && m[4][0] !== '('), temp: Boolean(temp || blank || pass), from: pass ? pass[1] || pass[2] : '', local: own, decl: own && !passing });
         }
       }
       // declare -n R=T のあとの R=/srv/a は、T に入る。相手が決まらないものがあれば、どの変数も確かでない
@@ -476,12 +493,15 @@
     function isMade(name, b, seen, ok) {
       if (seen.includes(name) || seen.length > 3 || !b || left < 0) return false;
       const list = /** @type {Map<string, Put[]>} */ (puts).get(name);
-      if (!list || anyRef || refs.has(name) || new RegExp(`\\$\\{${name}:?=|\\bcoproc\\s+${name}\\b|\\{${name}\\}[<>]|\\$\\{!\\w+:?=`).test(src)) return false;
+      if (!list || anyRef || refs.has(name) || SELF.test(name) || new RegExp(`\\$\\{${name}:?=|\\bcoproc\\s+${name.replace(/_PID$/, '')}\\b|\\{${name}\\}[<>]|\\$\\{!\\w+:?=`).test(src)) return false;
       const good = list.filter((p) => (ok ? ok(p) : p.temp) && (ok || !p.from || isMade(p.from, p.spot, [...seen, name])));
       // 消す所のすぐ前にあるものから調べる
       const far = (/** @type {Put} */ p) => (p.spot && p.spot.start < b.start ? b.start - p.spot.start : Infinity);
-      const bad = [...list.filter((p) => !good.includes(p)).map((p) => p.spot), ...(changed.get(name) || []), ...[...blurs, ...(ok || inner.has(name) || inner.has('*') ? unsets : [])].filter((x) => x.re.test(name)).map((x) => x.spot), ...wild];
-      const again = good.filter((p) => p.spot && !p.fork && !p.local && !p.odd).map((p) => /** @type {Spot} */ (p.spot));
+      // ほかの関数の local は、その関数と、そこから呼ぶものの中でだけ見える
+      const hidden = (/** @type {Put} */ p) => p.decl && p.spot && !isLoose(b.owner) && !callers(b.owner).has(p.spot.owner);
+      const bad = [...list.filter((p) => !good.includes(p) && !hidden(p)).map((p) => p.spot), ...(changed.get(name) || []), ...[...blurs, ...(ok || inner.has(name) || inner.has('*') ? unsets : [])].filter((x) => x.re.test(name)).map((x) => x.spot), ...wild];
+      if (fixed.some((x) => x.name === name && (x.own ? bad.some((s) => !s || s.owner === x.spot.owner) : bad.length > 0 || good.some((p) => p.spot && p.spot.start > x.spot.start)))) return false;
+      const again = good.filter((p) => p.spot && !p.odd).map((p) => /** @type {Spot} */ (p.spot));
       return [...good].sort((x, y) => (far(x) === far(y) ? 0 : far(x) - far(y))).some((p) => { const a = p.spot; return a !== null && done(a, b, p.local) && !bad.some((s) => between(s, a, b, again)); });
     }
   }
