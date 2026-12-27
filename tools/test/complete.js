@@ -73,7 +73,8 @@ is('スクリプトの構文の言葉', ['if a\nth', 'if a\nthen', 'while a; do\
   // bash で動かして確かめたもの。次の行から働く。関数の中で作るものは、呼んでから働く
   is('エイリアスが働く所', ["alias lsx='ls -l'; lsx", 'f() { alias lsx=ls; }\nlsx', 'f() { alias lsx=ls; }\nf\nlsx', 'alias lsx=ls\nunalias lsx\nlsx', '(alias lsx=ls)\nlsx', 'if a; then\nalias lsx=ls\nfi\nlsx', 'alias lsx=ls\nshopt -u expand_aliases\nlsx', 'alias lsx="$HOME/x"\nlsx'].map((t) => at(`shopt -s expand_aliases\n${t}`)[0]), [[], [], ['lsx'], [], [], ['lsx'], [], ['lsx']]);
   is('カーソルより後ろのエイリアス', complete('shopt -s expand_aliases\nlsx\nalias lsx=ls', 27, { script: true }).items.map((x) => x.text).includes('lsx'), false);
-  is('( のない )', ['while a; do b; done) ', 'ls) gr', '} gr', 'case x in a) gre'].map((t) => { const x = complete(t, t.length, { script: true }); return x.items.length ? x.items[0].text : /始まりがありません/.test(x.note); }), [true, true, true, 'grep']);
+  is('( のない )', ['while a; do b; done) ', 'ls) gr', '} gr', 'done)', '{ ls; })', 'case x in a) b)', 'case x in a) gre'].map((t) => { const x = complete(t, t.length, { script: true }); return x.items.length ? x.items[0].text : /始まりがありません/.test(x.note); }), [true, true, true, true, true, true, 'grep']);
+  is(') のすぐ後ろ', ['case x in a)', 'f()', '(ls)'].map((t) => { const x = complete(t, t.length, { script: true }); return x.items.length > 100 || /区切り/.test(x.note); }), [true, true, true]);
   is('case の中身を書く前の esac', ['case x in *) ', 'case x in *)\n  ', 'case x in *) e', 'case x in *) b\n'].map((t) => complete(t, t.length, { script: true }).items.some((x) => x.text === 'esac')), [false, false, true, true]);
   const long = `main() {\n${'  echo hello\n'.repeat(20000)}  if x; the`;
   const from = Date.now();

@@ -556,7 +556,7 @@
     const keys = some && { ...some, start: some.start + tick };
     // fi や } のすぐ後ろには、区切りなしで続きを書けない
     const typed = (/[^\s;&|()<>`]+$/.exec(before) || [''])[0];
-    if (typed || /[^\s;&|(){`][ \t]+$|[)}`][ \t]+$/.test(before)) {
+    if (typed || /[^\s;&|(){`][ \t]+$|[)}`][ \t]+$|\)$/.test(before)) {
       const from = before.length - typed.length;
       const stuck = root.ShellParse.parse(`${before.slice(0, from)}x`, 0, zsh === undefined ? null : zsh).errors.some((/** @type {any} */ e) => e.start === from && /^ここに「/.test(e.message));
       // { ls; } fi のように、構文の続きの言葉だけは書ける
