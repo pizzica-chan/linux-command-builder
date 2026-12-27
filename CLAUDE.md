@@ -33,3 +33,10 @@ https://github.com/pizzica-chan/powershell-command-builder
 1. 片方だけの違いは、`own.js`、`own.css`、`tools/shared/app.js` に書く。この 3 つは、アプリごとに中身が違う
 2. `node tools/shared/files.js --copy` で写し、両方で `node tools/shared/screen.js` を動かす
 3. 両方を push する。push する前に `node tools/shared/files.js` を動かし、ずれがないことを確かめる
+
+どちらかに push すると、GitHub Actions が、そのアプリのテスト（`node tools/shared/all.js`）と、もう片方の main とのずれを調べます（`.github/workflows/test.yml`）。
+
+- `tools/shared/files.txt` のファイルを変えたら、両方を 10 分以内に続けて push する。順番はどちらが先でもよい。main では、ずれがなくなるのを 10 分まで待つ
+- push したあとに、両方の実行結果が成功になったことを確かめる
+- 間に合わずに落ちたときは、もう片方を push してから、落ちた実行を GitHub の画面でやり直す（Re-run jobs）
+- jsdom などが要るテスト（`screen.js`、`ui.js`、`ui-script.js`）と、TypeScript の型チェックは、ここでは動かない。手元で動かす

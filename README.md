@@ -140,6 +140,7 @@ Linux のコマンドを画面で組み立て、内容を日本語で説明す�
 | `node tools/test/flow.js` | スクリプトの分かれ道、繰り返し、関数、つながりの読み取りと、図の文 |
 | `node tools/test/ui-script.js` | 「スクリプト」のタブの操作と図（jsdom が要る） |
 | `npx -p typescript tsc -p tools/types` | TypeScript の型チェック。JS のまま、ファイルどうしで受け渡すものの形（`tools/types/types.d.ts`）と合っているかを調べる。何も出なければ合格 |
+| `node tools/shared/all.js` | 環境を足さずに動くテストを、まとめて動かす。GitHub Actions でも、push のたびに動く |
 | `node tools/shared/warnings.js --both` | 同じ入力に、PowerShell 版と同じ重さと種類の注意が出るか（`warnings.txt`）。`--both` を付けなければ、こちらだけを調べる |
 | `node tools/shared/files.js` | PowerShell 版と同じ中身にしたファイルが、ずれていないか。隣のフォルダーになければ、GitHub の main と比べる |
 | `node tools/shared/screen.js` | 同じ中身にした画面のファイルが、こちらで動くか（jsdom が要る） |

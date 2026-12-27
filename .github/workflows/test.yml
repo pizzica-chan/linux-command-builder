@@ -1,0 +1,28 @@
+# push のたびに、このアプリのテストと、もう片方の版とのずれを調べる。
+# このファイルも、Linux 版と PowerShell 版で同じ中身にする（tools/shared/files.txt）
+name: テスト
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+# 続けて push したときは、新しいほうだけを調べる
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    name: このアプリのテスト
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: node tools/shared/all.js
+  shared:
+    name: もう片方の版とのずれ
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      # 両方を続けて push すると、間だけはずれるので、main では、もう片方が届くのを 10 分まで待つ
+      - run: node tools/shared/files.js --github --wait=${{ github.ref_name == 'main' && 10 || 0 }}

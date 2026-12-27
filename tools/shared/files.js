@@ -1,6 +1,7 @@
 /*
  * Linux 版と PowerShell 版で同じ中身にするファイル（files.txt の一覧）を比べて、写す。
  *   node tools/shared/files.js [場所]                 もう片方と比べる。違えば、終了コードが 1 になる
+ *   node tools/shared/files.js --github [--wait=分]   GitHub の main と比べる。違えば、もう片方が push されるのを待って比べ直す
  *   node tools/shared/files.js --copy [場所] [--force]  このリポジトリのファイルを、もう片方に写す
  * 場所を書かないと、隣のフォルダー（../linux-command-builder か ../powershell-command-builder）を使う。
  * 隣になければ、比べるときだけ、GitHub の main を一時フォルダーに取ってくる。
@@ -18,13 +19,21 @@ const LIST = 'tools/shared/files.txt';
 const REPOS = { linux: 'linux-command-builder', powershell: 'powershell-command-builder' };
 const git = (/** @type {string} */ dir, /** @type {string[]} */ ...args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 
+const otherName = () => REPOS[require('./app.js').id === 'linux' ? 'powershell' : 'linux'];
+
 // もう片方のリポジトリの場所
 /** @param {string} [given] @param {boolean} [near] 手元にあるものだけを使うか */
 function sibling(given, near = false) {
-  const name = REPOS[require('./app.js').id === 'linux' ? 'powershell' : 'linux'];
+  const name = otherName();
   const dir = path.resolve(given || path.join(root, '..', name));
   if (fs.existsSync(path.join(dir, 'index.html'))) { console.log(`もう片方: ${dir}`); return dir; }
   if (given || near) throw new Error(`もう片方のリポジトリがありません: ${dir}`);
+  return fetched(name);
+}
+
+// GitHub の main を、一時フォルダーに取ってくる
+/** @param {string} name */
+function fetched(name) {
   const to = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'shared-')), name);
   execFileSync('git', ['clone', '-q', '--depth', '1', `https://github.com/pizzica-chan/${name}`, to], { stdio: ['ignore', 'ignore', 'inherit'] });
   console.log(`もう片方: GitHub の main（${git(to, 'log', '-1', '--format=%h %s')}）`);
@@ -55,12 +64,23 @@ function main() {
   const args = process.argv.slice(2);
   const given = args.find((a) => !a.startsWith('--'));
   const copy = args.includes('--copy');
-  const other = sibling(given, copy);
-  const diff = differences(other);
+  const github = args.includes('--github');
+  let other = github ? fetched(otherName()) : sibling(given, copy);
+  let diff = differences(other);
+  // 両方を続けて push したときは、もう片方が届くまでの間だけ違う
+  const wait = Number((args.find((a) => /^--wait=/.test(a)) || '').slice(7)) || 0;
+  const until = Date.now() + wait * 60000;
+  if (github && diff.length && wait) console.log(`中身が違うので、もう片方が push されるのを ${wait} 分まで待ちます: ${diff.map((d) => d.name).join('、')}`);
+  while (github && diff.length && Date.now() < until) {
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 30000);
+    other = fetched(otherName());
+    diff = differences(other);
+  }
   if (!diff.length) { console.log(`共有する ${list().length} 個のファイルは、どちらも同じ`); return 0; }
   if (!copy) {
     for (const d of diff) console.log(`${d.how}: ${d.name}`);
     console.log('直した側で node tools/shared/files.js --copy を実行すると、もう片方に写せます');
+    if (process.env.GITHUB_ACTIONS) console.log(`::error::もう片方の版とずれている: ${diff.map((d) => d.name).join('、')}。直した側で node tools/shared/files.js --copy を実行して、両方を push してください`);
     return 1;
   }
   const edited = diff.filter((d) => d.how === '中身が違う' && !older(d.name, other));

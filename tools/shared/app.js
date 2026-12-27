@@ -18,6 +18,8 @@ const warnings = (how, src) => {
 module.exports = {
   id: 'linux',
   warnings,
+  // all.js がまとめて動かすもの
+  tests: ['tools/test/alias.js', 'tools/test/builder.js', 'tools/test/cases.js', 'tools/test/complete.js', 'tools/test/effect.js', 'tools/test/flow.js', 'tools/test/kinds.js', 'tools/test/parse-bash.js', 'tools/test/parse-zsh.js', 'tools/test/subst.js', 'tools/test/texts.js', 'tools/test/vars.js', 'tools/test/words.js'],
   // screen.js が入力して確かめるもの
   sample: { src: 'x=1 && rm -rf "$(pwd)"', shows: ['ディレクトリ', '変更あり', '危険'], colors: ['tok-cmd', 'tok-opt', 'sub1'] },
   // こちらだけが出すと決めた注意と、その理由。表と比べるときは数えない
