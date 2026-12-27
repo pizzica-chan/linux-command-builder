@@ -47,6 +47,7 @@ is('図の関数の呼び出し', under('for f in $(names); do rm $f; done; name
 
 // 詳細の行では、同じ所の説明を 1 行にまとめる
 is('まとめた行', rows('echo `date +%F`').slice(1, 3), [`\`date +%F\` → 文字: 今の日時を \`+%F\` の形（例: 2026-01-31）で表示する ${NOTE}`, 'date → 今の日時を表示する']);
+is('名前で引く配列の要素', rows('declare -A m=([x]=*.txt); echo "${m[x]}"').filter((t) => /の要素|広げて/.test(t)), ['${m[x]} → 配列 `m` の `x` の要素']);
 is('同じ説明の行は出さない', rows('echo $(date)').length, 2);
 is('文字の途中', rows('x="a `date` b"')[1], `\`date\` → 今の日時を表示する ${NOTE}`);
 is('長いものは、置き換わることだけ', rows('echo $(ls; ls; ls; ls)')[1], '$(ls; ls; ls; ls) → 文字: `$(` から `)` までが、中のコマンドの出力に置き換わる（コマンド置換）');

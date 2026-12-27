@@ -73,7 +73,7 @@
     const it = /^[A-Z]/.test(n) && VARS[n] ? `${base}（変数 ${C(n)}）` : base;
     if (p.prefix === '#') return p.index ? `配列 ${C(n)} の要素の数` : `${it}の長さ（文字数）`;
     if (p.prefix === '!') return p.index ? `配列 ${C(n)} の番号や名前の一覧` : `変数 ${C(n)} に入っている名前の、別の変数の値`;
-    const target = p.index ? (/^\[[@*]\]$/.test(p.index) ? `配列 ${C(n)} のすべての要素` : p.index === '[-1]' ? `配列 ${C(n)} の最後の要素` : `配列 ${C(n)} の ${C(p.index.slice(1, -1))} 番の要素`) : it;
+    const target = p.index ? (/^\[[@*]\]$/.test(p.index) ? `配列 ${C(n)} のすべての要素` : p.index === '[-1]' ? `配列 ${C(n)} の最後の要素` : `配列 ${C(n)} の ${C(p.index.slice(1, -1))}${/^\[-?\d+\]$/.test(p.index) ? ' 番' : ' '}の要素`) : it;
     const r = p.rest;
     if (!r) return target;
     let m;
@@ -182,7 +182,7 @@
   const innerRows = (ctx, parts) => innerCommands(parts || []).flatMap((p) => wordRows(ctx, /** @type {any} */ ({ start: p.start, end: p.end, text: '', parts: [p] }), { names: false }));
 
   // 単語の中の特別な書き方の説明を行の一覧で返す
-  /** @param {any} ctx @param {ShellWord} w @param {{ split?: boolean, quoteNote?: boolean, names?: boolean }} [opt] */
+  /** @param {any} ctx @param {ShellWord} w @param {{ split?: boolean, quoteNote?: boolean, names?: boolean, element?: boolean }} [opt] */
   function wordRows(ctx, w, opt = {}) {
     const rows = [];
     const add = (p, text, extra) => rows.push(row(ctx, p.start, p.end, text, { kind: 'expand', ...extra }));
@@ -204,7 +204,7 @@
       else if (p.type === 'arith') add(p, `${C(p.text.trim())} を計算した結果に置き換わる`, { kids: innerRows(ctx, p.inner) });
       else if (p.type === 'procsub') add(p, p.dir === '<' ? '中のコマンドの出力を、ファイルの代わりに読ませる（プロセス置換）' : 'ここに書き込んだデータを、中のコマンドの入力に渡す（プロセス置換）', { kids: p.body ? scriptRows(ctx, p.body) : [] });
       else if (p.type === 'double') p.parts.forEach((q) => visit(q, true));
-      else if (p.type === 'array') for (const x of p.words) rows.push(...wordRows(ctx, x, opt));
+      else if (p.type === 'array') for (const x of p.words) rows.push(...wordRows(ctx, x, /^\[[^\]]*\]\+?=/.test(x.value) ? { ...opt, element: true } : opt));
     };
     w.parts.forEach((p) => visit(p, false));
     const past = !ctx.script && opt.names !== false && V.explainHistory(w.text);
@@ -212,7 +212,8 @@
     if (past && !past.named) add(w, `端末で打つと、${past.text}に置き換わる${past.rest ? `（後ろの ${C(past.rest)} は、そのまま付く）` : ''}`);
     if (opt.names !== false) {
       if (w.equals) rows.push(row(ctx, w.start, w.end, `コマンド ${C(w.equals)} の場所（${C(`/usr/bin/${w.equals}`)} など）に置き換わる`, { kind: 'expand' }));
-      if (w.glob) rows.push(row(ctx, w.start, w.end, `シェルが、合うファイルの名前に広げてから渡す${globText(w, ctx.zsh)}`, { kind: 'expand', note: ctx.zsh && !/N/.test(w.quals || '') ? '合うファイルがないと、エラーになって実行されません' : '' }));
+      // m=([x]=rm) の [x]= は、入れる所を書いたもので、ファイルの名前には広がらない
+      if (w.glob && !opt.element) rows.push(row(ctx, w.start, w.end, `シェルが、合うファイルの名前に広げてから渡す${globText(w, ctx.zsh)}`, { kind: 'expand', note: ctx.zsh && !/N/.test(w.quals || '') ? '合うファイルがないと、エラーになって実行されません' : '' }));
       if (w.v6 && ctx.zsh) rows.push(row(ctx, w.start, w.end, `${C('[ ]')} を、ファイルの名前の型として読む`, { kind: 'expand', note: '合うファイルがないと、エラーになって実行されません' }));
       if (w.quals) rows.push(row(ctx, w.end - w.quals.length - (w.text.endsWith(`(#q${w.quals})`) ? 4 : 2), w.end, `ファイルを選ぶ条件。${Z.quals(w.quals)}`, { kind: 'expand' }));
       if (w.brace) rows.push(row(ctx, w.start, w.end, braceText(w), { kind: 'expand' }));
