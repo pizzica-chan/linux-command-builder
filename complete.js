@@ -13,7 +13,7 @@
 
   const { explain, opText, nextName, UNARY, BINARY } = root.CommandExplain;
   const { COMMANDS, descOf, sumOf } = root.CommandDict;
-  const { specPath } = root.CommandAnalyze;
+  const { specPath, wrapAt } = root.CommandAnalyze;
   const { SIGNALS, DATE, symbolicMode } = root.CommandValues;
 
   // カーソルの位置に入れて、そこを 1 つの語として読ませるための文字
@@ -146,14 +146,55 @@
 
   // ---------- 候補 ----------
 
-  /** @param {string} prefix @param {Map<string, string>} aliases */
-  function commandItems(prefix, aliases, src = '') {
+  // 関数と変数の名前。中身から決まるので、同じ中身のうちは、覚えておいたものを使う
+  /** @type {{ src: string, zsh: any, funcs: Map<string, number | null>, vars: Set<string> } | null} */
+  let known = null;
+  /** @param {string} src @param {boolean} [zsh] */
+  function namesIn(src, zsh) {
+    if (known && known.src === src && known.zsh === zsh) return known;
+    /** @type {Map<string, number | null>} 値は、run のように、引数を別のコマンドとして動かす関数の、その引数の位置 */
+    const funcs = new Map();
+    const vars = new Set();
+    known = { src, zsh, funcs, vars };
+    const { ast } = root.ShellParse.parse(src, 0, zsh === undefined ? null : zsh);
+    const name = (/** @type {string} */ text) => { const m = /^["']?([A-Za-z_]\w*)(?=$|["'=[]|\+=)/.exec(text); if (m) vars.add(m[1]); };
+    // (( i = 0 )) や i++
+    const sums = (/** @type {string} */ text) => { for (const m of text.matchAll(/(?:^|[^\w$])([A-Za-z_]\w*)\s*(?:(?:[-+*/%&|^]|<<|>>)?=(?!=)|\+\+|--)/g)) vars.add(m[1]); };
+    const go = (/** @type {any} */ n) => {
+      if (!n || typeof n !== 'object') return;
+      if (Array.isArray(n)) { n.forEach(go); return; }
+      if (n.type === 'func') for (const w of n.names || [n.name]) if (w && !w.dynamic) { const at = wrapAt(n); funcs.set(w.value, funcs.has(w.value) && funcs.get(w.value) !== at ? null : at); }
+      if (n.type === 'for') for (const w of n.names || [n.name]) if (w) name(w.value);
+      if (n.type === 'cfor' && !n.repeat) sums(n.expr || '');
+      if (n.type === 'arithcmd') sums(src.slice(n.start, n.end));
+      for (const k of ['items', 'node', 'cmds', 'body', 'clauses', 'cond', 'otherwise', 'always']) go(n[k]);
+    };
+    go(ast);
+    root.ShellParse.eachSimple(ast, (/** @type {any} */ n) => {
+      for (const a of n.assigns) name(a.text);
+      const [head, ...words] = n.words.map((/** @type {any} */ w) => w.text);
+      if (/^(?:local|export|declare|typeset|readonly)$/.test(head)) { if (!words.some((/** @type {string} */ w) => /^-\w*[fF]/.test(w))) words.forEach(name); }
+      else if (/^(?:read|mapfile|readarray)$/.test(head)) {
+        // -p "聞く文" のように、値を取るオプションの次の語は、名前ではない（read の -a の次は、名前）
+        const value = head === 'read' ? /^-\w*[ptnNdiu]$/ : /^-\w*[dnOsuCc]$/;
+        words.forEach((/** @type {string} */ w, /** @type {number} */ k) => { if (w[0] !== '-' && !(k && value.test(words[k - 1]))) name(w); });
+      } else if (head === 'getopts') { if (words[1]) name(words[1]); for (const v of ['OPTARG', 'OPTIND']) vars.add(v); }
+      else if (head === 'printf' && words[0] === '-v' && words[1]) name(words[1]);
+      else if (head === 'let') words.forEach((/** @type {string} */ w) => sums(w.replace(/^["']/, '')));
+    });
+    return known;
+  }
+
+  /** @param {string} prefix @param {Map<string, string>} aliases @param {Iterable<string>} [made] スクリプトの中で作った関数 */
+  function commandItems(prefix, aliases, made = []) {
     const list = [];
     const own = new Set();
-    for (const m of src.matchAll(/^[ \t]*(?:function[ \t]+([\w.:-]+)|([\w.:-]+)[ \t]*\([ \t]*\))/gm)) { const name = m[1] || m[2]; if (name.startsWith(prefix) && !own.has(name)) { own.add(name); list.push(item(name, 'このスクリプトの中で作っている関数')); } }
-    for (const [name, body] of aliases) if (name.startsWith(prefix)) { own.add(name); list.push(item(name, `登録したエイリアス（${body}）`)); }
+    // 自分で作った関数は、数が少なく、よく使うので、先に並べる
+    for (const name of made) if (name.startsWith(prefix)) own.add(name);
+    const first = [...own].sort().map((name) => item(name, 'このスクリプトの中で作っている関数'));
+    for (const [name, body] of aliases) if (name.startsWith(prefix) && !own.has(name)) { own.add(name); list.push(item(name, `登録したエイリアス（${body}）`)); }
     for (const [name, spec] of COMMANDS) if (name.startsWith(prefix) && !own.has(name)) list.push(item(name, sumOf(spec)));
-    return list.sort((a, b) => (a.text < b.text ? -1 : 1));
+    return [...first, ...list.sort((a, b) => (a.text < b.text ? -1 : 1))];
   }
 
   // 同じサブコマンドの別の名前は、1 行にまとめる
@@ -332,6 +373,61 @@
     return answer(start, prefix, list.map((c) => item(prefix + c, descOf(spec.optMap.get(`-${c}`)), c === 'f' ? ' ' : '')));
   }
 
+  // ---------- 構文の言葉 ----------
+
+  // 始まりの言葉。then や done などの続きの言葉の説明は、kinds.js の KEYS にある
+  /** @type {Record<string, string>} */
+  const OPENERS = {
+    if: '条件によって、することを変える（fi で終わる）', for: '並べた値を 1 つずつ使って繰り返す（done で終わる）', while: '条件が成り立つ間、繰り返す（done で終わる）', until: '条件が成り立つまで、繰り返す（done で終わる）',
+    case: '値に合うものを選んで、することを変える（esac で終わる）', select: '番号で選ぶメニューを出す（done で終わる）', function: '関数を作る',
+  };
+  /**
+   * カーソルの所に書ける構文の言葉。実際に書き足して読ませ、構文の言葉として読めるものだけを出す。
+   * only は、ここに書けるのが構文の言葉だけか（for x のあとの in や、for x in a; のあとの do）
+   * @param {string} before @param {{ script: boolean, zsh?: boolean }} how
+   */
+  function keywordItems(before, { script, zsh }) {
+    const m = /(?:^|[\s;&|()`{}!])([a-z]*)$/.exec(before);
+    if (!m) return null;
+    const prefix = m[1];
+    const start = before.length - prefix.length;
+    const read = (/** @type {string} */ word) => {
+      const r = root.ShellParse.parse(before.slice(0, start) + word, 0, zsh === undefined ? null : zsh);
+      return { errors: r.errors, wrong: r.errors.filter((/** @type {any} */ e) => !e.incomplete), keywords: r.keywords };
+    };
+    const now = read('');
+    /** @param {string} word @param {boolean} [loose] 中身がまだ空でもよいか */
+    const fits = (word, loose = false) => {
+      const r = read(word);
+      const wrong = loose ? r.wrong.filter((/** @type {any} */ e) => !/の中に、コマンドがありません/.test(e.message)) : r.wrong;
+      return r.keywords.some((/** @type {any} */ k) => k.start === start && k.end === before.length - prefix.length + word.length) && wrong.length <= now.wrong.length;
+    };
+    // まだ書いていない言葉は、読み取りの誤り（if に対応する then がありません）から分かる
+    /** @type {Set<string>} */
+    const wants = new Set();
+    let only = false;
+    for (const e of now.errors) {
+      const w = /^(\S+) に対応する (then|do|done|fi|esac|in) がありません/.exec(e.message);
+      if (!w) continue;
+      wants.add(w[2]);
+      if (w[2] === 'fi') { wants.add('elif'); wants.add('else'); }
+      if (!only && (w[2] === 'in' || w[2] === 'do' && /^(?:for|select)$/.test(w[1])) && fits(w[2])) only = true;
+      // for x in の in は、なくてもよいので、誤りにならない
+      if (w[2] === 'do' && /^(?:for|select)$/.test(w[1])) wants.add('in');
+    }
+    const KEYS = /** @type {Record<string, string>} */ (root.CommandKinds.KEYS);
+    // 先に if と fi だけを書いて、あとから中身を書く人もいるので、打ち始めていれば、中身が空でも出す
+    const next = ['then', 'in', 'do', 'elif', 'else', 'fi', 'done', 'esac'].filter((k) => wants.has(k) && k.startsWith(prefix) && fits(k, Boolean(prefix) && !/^(?:then|do|in)$/.test(k)));
+    const first = Object.keys(OPENERS).filter((k) => k.startsWith(prefix));
+    // スクリプトでは、then や done のあとは改行することが多いので、空白を足さない
+    const tail = (/** @type {string} */ k) => (/^(?:fi|done|esac)$/.test(k) || script && k !== prefix && /^(?:then|do|else)$/.test(k) ? '' : ' ');
+    return {
+      start, prefix, only,
+      next: next.map((k) => item(k, KEYS[k], tail(k))),
+      first: !only && first.length && fits('if') ? first.map((k) => item(k, OPENERS[k])) : [],
+    };
+  }
+
   // ---------- カーソルの位置を調べる ----------
 
   /**
@@ -339,14 +435,31 @@
    * @param {string} src @param {number} at @param {{ aliases?: Map<string, string>, script?: boolean, zsh?: boolean }} [opts]
    */
   function complete(src, at, { aliases = new Map(), script = false, zsh } = {}) {
+    if (!script) return look(src, at, { aliases, script, zsh, whole: src });
+    // スクリプトは長いことがあるので、カーソルのある文だけを読む。前にある文は、関数の名前のほかは、候補に関わらない
+    const top = root.ShellParse.parse(src.slice(0, at), 0, zsh === undefined ? null : zsh);
+    const { items } = top.ast;
+    let k = items.length - 1;
+    while (k > 0 && items[k - 1].op && /^(?:&&|\|\|)$/.test(items[k - 1].op.text)) k--;
+    let cut = k > 0 ? items[k].node.start : 0;
+    if (top.errors.some((/** @type {any} */ e) => e.start < cut)) cut = 0;
+    const r = look(src.slice(cut), at - cut, { aliases, script, zsh: top.zsh, whole: src, past: src.slice(0, cut) });
+    return { ...r, start: r.start + cut };
+  }
+  /**
+   * whole は、名前を探すための全体。past は、src より前に書いてあるもの
+   * @param {string} src @param {number} at @param {{ aliases: Map<string, string>, script: boolean, zsh?: boolean, whole: string, past?: string }} how
+   */
+  function look(src, at, { aliases, script, zsh, whole, past = '' }) {
     const before = src.slice(0, at);
+    // もう書いてある語を探す所。位置が変わらないように、前の分は後ろにつなぐ
+    const texts = past ? `${src}\n${past}` : src;
     // $HO や ${HO
     const v = /\$\{?([A-Za-z_]\w*)?$/.exec(before);
     if (v && !/(?:^|[^\\])(?:\\\\)*\\$/.test(before.slice(0, v.index)) && !inSingle(before)) {
       const prefix = v[1] || '';
       const brace = v[0].startsWith('${');
-      const own = new Set();
-      for (const m of src.matchAll(/(?:^|[\s;&|(])([A-Za-z_]\w*)\+?=|\b(?:for|read(?:\s+-\w+)*)\s+([A-Za-z_]\w*)/g)) own.add(m[1] || m[2]);
+      const own = namesIn(whole, zsh).vars;
       const list = [...[...own].map((n) => item(n, `この${script ? 'スクリプト' : 'コマンド'}の中で値を入れている変数`)), ...Object.entries(VARS).filter(([n]) => !own.has(n)).map(([n, d]) => item(n, d))]
         .filter((x) => x.text.startsWith(prefix)).map((x) => ({ ...x, tail: brace ? '}' : '' }));
       return answer(at - prefix.length, prefix, list, list.length ? '' : `「${prefix}」で始まる変数は、このツールの一覧にはありません`);
@@ -354,7 +467,11 @@
     // [[ ]] はコマンドではないので、下の調べ方では見つからない
     const cond = /(?:^|[\s;&|(!])\[\[\s(?:(?:(?!\]\])[^;\n])*\s)?(-\w*)$/.exec(before);
     if (cond) return testItems(at - cond[1].length, cond[1], !/(?:\[\[|&&|\|\||!|\()\s*$/.test(before.slice(0, at - cond[1].length)));
-    const found = findWord(before, script ? { script, zsh } : undefined);
+    const keys = keywordItems(before, { script, zsh });
+    if (keys && keys.only) return answer(keys.start, keys.prefix, keys.next, keys.next.length ? '' : 'ここには、in や do のような、構文の続きを書きます');
+    const made = script ? namesIn(whole, zsh).funcs : new Map();
+    const found = findWord(before, script ? { script, zsh, funcs: [...made] } : undefined);
+    if (!found && keys && keys.next.length) return answer(keys.start, keys.prefix, keys.next);
     if (!found) return answer(at, '', [], 'ここに出せる候補はありません');
     const { info, word, redir } = found;
     const start = word.start;
@@ -372,10 +489,17 @@
     const what = quoted && ('role' in quoted ? quoted.role : quoted.opt.arg);
     if (what && what.kind !== 'path') return none(say(what));
     if (/['"\\`$]/.test(prefix)) return none('引用符や $ のある所には、候補を出せません');
-    if (redir) return valueItems({ name: 'ファイル', kind: 'path' }, start, prefix, src, aliases) || none(say({ name: 'ファイル', kind: 'path' }));
+    if (redir) return valueItems({ name: 'ファイル', kind: 'path' }, start, prefix, texts, aliases) || none(say({ name: 'ファイル', kind: 'path' }));
     if (info.nameWord === word) {
-      if (/^[/~.]/.test(prefix)) return valueItems({ name: 'コマンド', kind: 'path' }, start, prefix, src, aliases) || none('マシンの中のファイルは見えないので、候補を出せません');
-      const list = commandItems(prefix, aliases, script ? src : '');
+      if (/^[/~.]/.test(prefix)) return valueItems({ name: 'コマンド', kind: 'path' }, start, prefix, texts, aliases) || none('マシンの中のファイルは見えないので、候補を出せません');
+      const list = commandItems(prefix, aliases, made.keys());
+      if (keys && keys.start === start) {
+        // 同じ名前のエイリアスや関数があっても、構文の言葉として読まれる
+        const words = new Set([...keys.next, ...keys.first].map((x) => x.text));
+        const late = (/** @type {Candidate} */ x) => Number(!made.has(x.text) || words.has(x.text));
+        const rest = [...list.filter((x) => !words.has(x.text)), ...keys.first].sort((a, b) => late(a) - late(b) || (a.text < b.text ? -1 : 1));
+        list.splice(0, list.length, ...keys.next, ...rest);
+      }
       return answer(start, prefix, list, list.length ? '' : `「${prefix}」で始まるコマンドは、このツールの一覧にはありません`);
     }
     // エイリアスのあとは、中身のコマンドに置き換えて調べる
@@ -387,17 +511,17 @@
     }
     if (info.name === '[' || info.name === 'test') {
       if (prefix[0] === '-') { const own = info.items.filter((i) => i.type === 'testword' && i.word.end < start); const last = own.length ? own[own.length - 1].word.value : ''; return testItems(start, prefix, Boolean(last) && !/^(?:!|-a|-o|\(|&&|\|\|)$/.test(last)); }
-      return valueItems(null, start, prefix, src, aliases) || none('ここには、調べる値か、-f や -z のような条件を書きます');
+      return valueItems(null, start, prefix, texts, aliases) || none('ここには、調べる値か、-f や -z のような条件を書きます');
     }
     if (info.name === 'chmod' && !info.operands.some((o) => o.word.end < start)) { const r = modeItems(start, prefix); if (r) return r; }
     if (info.name === 'tar' && info.nameWord && /^\s+$/.test(before.slice(info.nameWord.end, start))) { const r = letterItems(info.spec, start, prefix); if (r) return r; }
-    if (!info.spec) return valueItems(null, start, prefix, src, aliases) || none('このコマンドの説明はまだないので、候補を出せません');
+    if (!info.spec) return valueItems(null, start, prefix, texts, aliases) || none('このコマンドの説明はまだないので、候補を出せません');
     // オプションの値を書いている所
     const opt = info.opts.find((o) => o.opt && o.opt.arg && o.valueSpan && o.valueSpan.end > at && (o.valueWord === word || o.attached));
     if (opt && opt.valueSpan.start <= at) {
       const s = opt.valueSpan.start;
       const p = before.slice(s);
-      const r = commonItems(`${specPath(opt.spec)} ${opt.key}`, s, p) || valueItems(opt.opt.arg, s, p, src, aliases);
+      const r = commonItems(`${specPath(opt.spec)} ${opt.key}`, s, p) || valueItems(opt.opt.arg, s, p, texts, aliases);
       if (r && (r.items.length || !(opt.attached && !opt.name.startsWith('--')))) return r;
       if (info.spec.style === 'dd' && !p && opt.opt.arg.kind === 'path') return answer(s, p, placeItems('/dev/'), 'よくある場所です。実際にあるかどうかは、マシンによって違います');
       if (!opt.attached || opt.name.startsWith('--') || info.spec.style === 'dd') return answer(s, p, [], say(opt.opt.arg));
@@ -422,7 +546,7 @@
     const next = operand ? nextName(info, word) : '';
     const role = next ? { ...operand.role, name: next } : operand && operand.role;
     const first = operand && info.operands[0] === operand;
-    const r = (first && commonItems(specPath(spec), start, prefix)) || (operand && !next && wordItems(info, word, role, start, prefix)) || valueItems(NAMES.test(info.name) && prefix ? { ...role, kind: 'cmd' } : role, start, prefix, src, aliases);
+    const r = (first && commonItems(specPath(spec), start, prefix)) || (operand && !next && wordItems(info, word, role, start, prefix)) || valueItems(NAMES.test(info.name) && prefix ? { ...role, kind: 'cmd' } : role, start, prefix, texts, aliases);
     if (r) return r;
     // まだ何も打っていないときは、書けるオプションを見せる
     if (!prefix) {

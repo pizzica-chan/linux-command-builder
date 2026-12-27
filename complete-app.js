@@ -27,7 +27,13 @@
     const foot = h('p', { class: 'complete-foot' });
     const box = h('div', { class: 'complete', hidden: true }, count, list, foot);
     host.append(box);
-    if (place) area.addEventListener('scroll', () => { if (open) place(box, list, open.at); });
+    if (place) {
+      const again = () => { if (open) place(box, list, open.at); };
+      area.addEventListener('scroll', again);
+      window.addEventListener('resize', again);
+      // スマートフォンでキーボードが出たり、画面を動かしたりしたとき
+      if (window.visualViewport) for (const k of ['resize', 'scroll']) window.visualViewport.addEventListener(k, again);
+    }
     // 押しても、入力欄を選んだままにする
     box.addEventListener('mousedown', (e) => e.preventDefault());
 
@@ -140,7 +146,7 @@
       if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === 'Tab') {
         if (open && open.r.items.length) { e.preventDefault(); move(e.shiftKey ? -1 : 1); return; }
-        if (e.shiftKey || !ready || !input.value.trim() || input.selectionStart !== input.selectionEnd) { close(); return; }
+        if (e.shiftKey || !ready || !script && !input.value.trim() || input.selectionStart !== input.selectionEnd) { close(); return; }
         e.preventDefault();
         const at = input.selectionStart;
         if (script && /(?:^|\n)[ \t]*$/.test(input.value.slice(0, at))) { close(); write(at, at, '  '); return; }

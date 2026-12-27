@@ -19,6 +19,178 @@
   // 文の中のオプション名もコードの書体にする。ハイフンの所で行が分かれるのも防ぐ
   const markOptions = (text) => text.replace(/\u0001[^\u0002]*\u0002|(^|[^\w-])(--?[A-Za-z0-9][\w-]*)/g, (m, before, name) => (name ? before + C(name) : m));
 
+  // ---------- mktemp で作った場所か ----------
+
+  /**
+   * (変数, rm のコマンド) を渡すと、その変数がいつも $(mktemp …) の値になっているかを返す関数を作る。
+   * 別の値を入れることが 1 つでもあるものと、rm までに必ず入るとは言えないもの（後ろにある、if や ( ) の中にある、など）は、違うとみなす
+   * @param {ShellScript[]} asts @param {FoundCommand[]} commands @param {string} src
+   */
+  function tempsOf(asts, commands, src) {
+    /**
+     * 木の中の場所。sure は、入れ物が動けば必ず動いて、結果が外にも残るか。before(b) は、同じ入れ物の b が動くときには、もう動き終わっているか
+     * @typedef {{ up: Place | null, box: any, k: number, sure: boolean, before: (b: Place) => boolean, extra?: any }} Place
+     * @typedef {{ kind: 'top' | 'func' | 'trap' | 'alone', node?: any }} Owner
+     * @typedef {{ place: Place | null, owner: Owner }} Spot
+     * @typedef {{ name: string, node: any, value: string, temp: boolean, local: boolean }} Put
+     */
+    /** @type {Map<any, Spot>} */
+    const spots = new Map();
+    /** @type {Map<string, any[]>} */
+    const calls = new Map();
+    /** @type {Set<string>} */
+    const changed = new Set();
+    const no = () => false;
+
+    /** @param {any} node @param {Place | null} up @param {Owner} owner */
+    function walk(node, up, owner) {
+      if (!node) return;
+      const at = (/** @type {number} */ k, sure = false, /** @type {(b: Place) => boolean} */ before = no, /** @type {any} */ extra = undefined) => ({ up, box: node, k, sure, before, extra });
+      const inner = (/** @type {any} */ x) => { if (x) walk(x, at(-1), owner); };
+      const word = (/** @type {any} */ w) => { if (w && w.parts) w.parts.forEach(part); };
+      const part = (/** @type {any} */ p) => {
+        if (p.type === 'command' || p.type === 'procsub') inner(p.body);
+        else if (p.type === 'double') p.parts.forEach(part);
+        else if (p.type === 'param' || p.type === 'arith') (p.inner || []).forEach(part);
+        else if (p.type === 'array') p.words.forEach(word);
+      };
+      switch (node.type) {
+        case 'script': {
+          // && と || でつないだひとまとまり（chain）と、その中で && だけでつないだ所（run）
+          let chain = 0;
+          let run = 0;
+          let head = true;
+          let back = false;
+          for (let k = 0; k < node.items.length; k++) {
+            if (head) {
+              let last = k;
+              while (last < node.items.length - 1 && node.items[last].op && /^(?:&&|\|\|)$/.test(node.items[last].op.text)) last++;
+              back = Boolean(node.items[last].op && node.items[last].op.text === '&');
+            }
+            const own = { chain, run };
+            const lead = head;
+            const stays = !back;
+            walk(node.items[k].node, at(k, lead && stays, (b) => (own.chain === b.extra.chain ? lead || own.run === b.extra.run : lead && stays), own), owner);
+            const op = node.items[k].op ? node.items[k].op.text : '';
+            head = !/^(?:&&|\|\|)$/.test(op);
+            if (head) chain++;
+            if (op !== '&&') run++;
+          }
+          break;
+        }
+        case 'pipeline': if (node.cmds.length === 1) walk(node.cmds[0], up, owner); else node.cmds.forEach((/** @type {any} */ x, /** @type {number} */ k) => walk(x, at(k), owner)); break;
+        case 'simple': {
+          spots.set(node, { place: up, owner });
+          const name = node.words[0] && node.words[0].value;
+          if (name) { if (!calls.has(name)) calls.set(name, []); calls.get(name).push(node); }
+          node.assigns.forEach(word);
+          node.words.forEach(word);
+          break;
+        }
+        case 'subshell': inner(node.body); break;
+        case 'group': walk(node.body, at(0, true, () => true), owner); walk(node.always, at(1, true), owner); break;
+        case 'func': walk(node.body, null, { kind: 'func', node }); break;
+        case 'if':
+          // 条件は、そこより後ろの条件や中身が動くときには、もう動いている
+          node.clauses.forEach((/** @type {any} */ c, /** @type {number} */ k) => { walk(c.cond, at(k * 2, !k, () => true), owner); walk(c.body, at(k * 2 + 1), owner); });
+          walk(node.otherwise, at(node.clauses.length * 2), owner);
+          break;
+        case 'loop': walk(node.cond, at(0, true, () => true), owner); walk(node.body, at(1), owner); break;
+        case 'for':
+          for (const w of node.names || [node.name]) if (w) changed.add(w.value);
+          (node.words || []).forEach(word);
+          inner(node.body);
+          break;
+        case 'cfor': word(node.repeat); (node.inner || []).forEach(part); inner(node.body); break;
+        case 'arithcmd': (node.inner || []).forEach(part); break;
+        case 'case': word(node.word); node.items.forEach((/** @type {any} */ x, /** @type {number} */ k) => walk(x.body, at(k), owner)); break;
+        case 'cond': node.words.forEach(word); break;
+        default:
+      }
+      for (const r of node.redirs || []) { word(r.target); if (r.body) (r.body.inner || []).forEach(part); }
+    }
+
+    // a が動き終わってから b が動くか。同じ関数の中だけで見る
+    /** @param {Spot} a @param {Spot} b */
+    function precedes(a, b) {
+      const path = (/** @type {Place | null} */ p) => { const list = []; for (; p; p = p.up) list.push(p); return list.reverse(); };
+      const x = path(a.place);
+      const y = path(b.place);
+      let k = 0;
+      while (k < x.length && k < y.length && x[k].box === y[k].box && x[k].k === y[k].k && x[k].k >= 0) k++;
+      return k < x.length && k < y.length && x[k].box === y[k].box && x[k].k >= 0 && x[k].k < y[k].k && x[k].before(y[k]) && x.slice(k + 1).every((p) => p.sure);
+    }
+    const always = (/** @type {Spot} */ a) => { for (let p = a.place; p; p = p.up) if (!p.sure) return false; return true; };
+    const callsOf = (/** @type {Owner} */ f) => (calls.get(f.node.name && f.node.name.value) || []).map((n) => /** @type {Spot} */ (spots.get(n)));
+    // スクリプトが終わるまでに、必ず動くか
+    /** @param {Spot} a @param {Owner[]} [seen] @returns {boolean} */
+    const byEnd = (a, seen = []) => always(a) && (a.owner.kind === 'top' || a.owner.kind === 'func' && !seen.includes(a.owner) && callsOf(a.owner).some((c) => byEnd(c, [...seen, a.owner])));
+
+    /** @param {Spot} a @param {Spot} b @param {boolean} local @param {Set<any>} [seen] @returns {boolean} */
+    function done(a, b, local, seen = new Set()) {
+      if (a.owner === b.owner && precedes(a, b)) return true;
+      if (seen.has(b) || seen.size > 200) return false;
+      const next = new Set(seen).add(b);
+      // 関数の中で値を入れて、それを先に呼んでいるとき
+      if (!local && a.owner.kind === 'func' && a.owner !== b.owner && always(a) && callsOf(a.owner).some((c) => c.owner !== a.owner && done(c, b, false, next))) return true;
+      if (b.owner.kind === 'trap') return !local && byEnd(a) || done(a, b.owner.node, local, next);
+      if (b.owner.kind !== 'func') return false;
+      const from = callsOf(b.owner).filter((c) => c.owner !== b.owner);
+      return from.length ? from.every((c) => done(a, c, local, next)) : !local && byEnd(a);
+    }
+
+    /** @type {Map<string, Put[]> | null} */
+    let puts = null;
+    /** @type {Set<string>} */
+    const refs = new Set();
+    let anyRef = false;
+    const spotOf = (/** @type {FoundCommand | null} */ c) => { for (; c; c = c.parent) { const s = spots.get(c.node); if (s) return s; } return null; };
+    function prepare() {
+      puts = new Map();
+      const top = /** @type {Owner} */ ({ kind: 'top' });
+      // cron の表のように、行ごとに分かれているものは、別々に見る
+      asts.forEach((ast, k) => walk(ast, null, k ? { kind: 'alone' } : top));
+      for (const c of commands) for (const n of c.info.nested) if (n.type === 'script') walk(n.ast, null, c.info.name === 'trap' && spotOf(c) ? { kind: 'trap', node: spotOf(c) } : { kind: 'alone' });
+      /** @type {Map<Owner, Set<string>>} */
+      const locals = new Map();
+      for (const c of commands) {
+        const name = c.info.name || '';
+        const words = c.node.words.slice(1);
+        const spot = spotOf(c);
+        const declares = /^(?:local|export|declare|typeset|readonly)$/.test(name);
+        const flags = words.filter((w) => /^-/.test(w.value)).map((w) => w.value).join('');
+        const own = /^(?:local|declare|typeset)$/.test(name) && !/g/.test(flags) && spot !== null && spot.owner.kind === 'func';
+        const ref = declares && /n/.test(flags);
+        if (ref) for (const w of words) { const m = /^\w+/.exec(w.value); if (m) refs.add(m[0]); }
+        if (own && spot) for (const w of words) { const m = /^\w+/.exec(w.value); if (m) { if (!locals.has(spot.owner)) locals.set(spot.owner, new Set()); locals.get(spot.owner).add(m[0]); } }
+        if (/^(?:read|mapfile|readarray|unset|getopts|vared)$/.test(name) || name === 'printf' && words.some((w) => /^-v/.test(w.value))) for (const w of words) changed.add(w.value.replace(/^-v|\[[\s\S]*$/g, ''));
+        for (const a of [...c.node.assigns, ...(declares ? words : words.filter((w) => w.assign))]) {
+          const m = /^["']?(\w+)(\[[^\]]*\])?(\+?)=([\s\S]*)$/.exec(a.text);
+          if (!m) continue;
+          // T=… rm のように、コマンドの前に書いたものは、そのコマンドにだけ渡る
+          const passing = c.node.assigns.includes(a) ? c.node.words.length > 0 : !declares;
+          const temp = !m[2] && !m[3] && !ref && /^"?\$\(\s*mktemp(?:\s+[^\s;|&()`<>]+)*\s*\)"?$/.test(m[4]);
+          if (passing && temp) continue;
+          if (!puts.has(m[1])) puts.set(m[1], []);
+          puts.get(m[1]).push({ name: m[1], node: c, value: m[4].replace(/["']/g, ''), temp, local: own });
+        }
+      }
+      // declare -n R=T のあとの R=/srv/a は、T に入る。相手が決まらないものがあれば、どの変数も確かでない
+      for (const r of refs) for (const p of puts.get(r) || []) { if (/[$`]/.test(p.value)) anyRef = true; else changed.add(p.value); }
+      for (const list of puts.values()) for (const p of list) { const s = spotOf(p.node); if (s && locals.has(s.owner) && locals.get(s.owner).has(p.name)) p.local = true; }
+    }
+
+    /** @param {string} name @param {FoundCommand} cmd */
+    return (name, cmd) => {
+      if (!/mktemp/.test(src)) return false;
+      if (!puts) prepare();
+      const list = /** @type {Map<string, Put[]>} */ (puts).get(name);
+      const b = spotOf(cmd);
+      if (!list || !b || anyRef || refs.has(name) || changed.has(name) || !list.every((p) => p.temp) || new RegExp(`\\$\\{${name}:?=`).test(src)) return false;
+      return list.some((p) => { const a = spotOf(p.node); return a !== null && done(a, b, p.local); });
+    };
+  }
+
   /** @param {{ asts: ShellScript[], src: string, cron: any, commands: FoundCommand[], infoOf: (node: any) => CommandInfo, blocks?: { start: number, redir: ShellRedir }[], script?: boolean, zsh?: boolean, aliases?: Map<string, string> }} input @returns {Warning[]} */
   function check({ asts, src, cron, commands, infoOf, blocks = [], script = false, aliases, zsh = false }) {
     const out = [];
@@ -71,19 +243,7 @@
       add('pitfall', r, `${C(r.target.text)} に合うファイルが 2 つ以上あると、エラーになり、${root.CommandExplain.early(node, r) ? `${root.CommandExplain.early(node, r)}だけを実行します` : '何も実行しません'}。${r.op === '<' ? '1 つもないときも、エラーになります' : `1 つもないと、${C(r.target.text)} という名前のファイルを作ります`}。ファイルの名前をそのまま書いてください`);
     };
     for (const b of blocks) if (b.redir.broken) broken(b.redir); else wild(b.redir);
-    // どの代入も $(mktemp …) だけの変数か
-    /** @type {Map<string, boolean>} */
-    const temps = new Map();
-    for (const c of commands) {
-      // local T=… や export T=… も、代入として見る
-      const words = /^(?:local|export|declare|typeset|readonly)$/.test(c.info.name || '') ? c.node.words.slice(1) : c.node.words.filter((w) => w.assign);
-      for (const a of [...c.node.assigns, ...words]) {
-        const m = /^["']?(\w+)(\+?)=([\s\S]*)$/.exec(a.text);
-        if (m) temps.set(m[1], temps.get(m[1]) !== false && !m[2] && /^"?\$\(\s*mktemp(?:\s+[^\s;|&()`<>]+)*\s*\)"?$/.test(m[3]));
-      }
-    }
-    // read や for などで、中身が変わるものは除く
-    const isTemp = (/** @type {string} */ v) => temps.get(v) === true && !new RegExp(`\\b(?:read|mapfile|readarray|unset|getopts|select|for|printf)\\b[^\\n;|&]*(?<![\\w$\\{])${v}\\b`).test(src);
+    const isTemp = tempsOf(asts, commands, src);
 
     for (const c of commands) {
       const { info, node } = c;
@@ -158,7 +318,11 @@
       const viaXargs = caller && caller.info.name === 'xargs';
 
       // mktemp で作った一時的な場所を消すのは、後始末なので、注意しない
-      const cleanup = words.length && words.every((w) => { const v = /^"?\$(?:(\w+)|\{(\w+)(?::?\?[^{}$`]*)?\})"?$/.exec(w.text); return v && isTemp(v[1] || v[2]); });
+      const cleanup = words.length && words.every((w) => { const v = /^"?\$(?:(\w+)|\{(\w+)(?::?\?[^{}$`]*)?\})"?$/.exec(w.text); return v && isTemp(v[1] || v[2], c); });
+      // S3 の場所では、* を使えない（AWS CLI の説明書に書いてある）
+      if (name === 'aws' && /^s3 (?:ls|cp|mv|rm|sync)$/.test(sub)) for (const w of words) if (/^s3:\/\/.*[*?]/.test(w.value) && !w.dynamic) {
+        add('pitfall', w, `S3 の場所に書いた * や ? は、名前の一部として読まれ、いろいろな名前に合う印にはなりません。${sub === 's3 ls' ? `${C(w.value.replace(/[*?].*$/, ''))} とだけ書くと、それで始まるものが出ます` : `名前で選ぶときは、フォルダを書いて、${sub === 's3 sync' ? '' : `${C('--recursive')} と、`}${C("--exclude '*' --include '形'")} を付けてください`}`);
+      }
       if (name === 'rm' && !cleanup) {
         const before = out.filter((w) => w.level === 'danger').length;
         const deep = has('-r');

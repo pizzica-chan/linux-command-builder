@@ -223,6 +223,8 @@ for (const t of ['if', 'if true; then', 'case $x in', 'case $x in a)', 'for', 'w
   is('選んで入れる', [key('Tab'), key('ArrowDown'), x.$(x.area().getAttribute('aria-activedescendant')).querySelector('code').textContent, key('Enter'), x.area().value, rows()], [true, true, 'checkout', true, 'set -e\ngit checkout \nls\n', null]);
   is('決めた変数', tab('FOO_DIR=/tmp\nls "$FOO|"'), 'FOO_DIR=/tmp\nls "$FOO_DIR|"');
   is('作った関数', tab('find_all() {\n  ls\n}\nfind_|'), 'find_all() {\n  ls\n}\nfind_all |');
+  is('空の欄の Tab は、字下げ', tab('|'), '  |');
+  is('構文の言葉', [tab('if ls; th|\n'), tab('for f in a; do\n  ls\ndon|')], ['if ls; then|\n', 'for f in a; do\n  ls\ndone|']);
   is('コメントの中', [tab('# gre|'), rows()], ['# gre|', []]);
   is('Esc のあとの Tab は、次の欄へ移る', [key('Escape'), rows(), key('Tab')], [true, null, false]);
   tab('git ch|');

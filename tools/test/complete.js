@@ -40,6 +40,26 @@ for (const [a, b] of [
   ['ls', 'ls'], ['gs', 'gst '], ['gst --po', 'gst --porcelain'], ['ll --col', 'll --color'], ['cp a.txt b/c.txt && rm b/', 'cp a.txt b/c.txt && rm b/c.txt '],
   ['echo \'$HO', 'echo \'$HO'], ['gti', 'gti'], ['rm -- -r', 'rm -- -r'],
 ]) is(`${a} で 1 回押す`, press(a), b);
+// 構文の言葉。その場所に書けるものだけを、コマンドより先に出す
+for (const [a, b] of [
+  ['if true; th', 'if true; then '], ['if a; then b; els', 'if a; then b; else '], ['while a; do b; don', 'while a; do b; done'], ['for f i', 'for f in '], ['for f in a; d', 'for f in a; do '], ['case $x i', 'case $x in '],
+  ['case a in b) c;; es', 'case a in b) c;; esac'], ['x=$(if a; th', 'x=$(if a; then '], ['sh -c "if a; th', 'sh -c "if a; then '], ['for ((i=0;i<3;i++)); d', 'for ((i=0;i<3;i++)); do '], ['whil', 'while '], ['echo the', 'echo the'], ['# if a; th', '# if a; th'], ['th', 'th'], ['sudo whil', 'sudo whil'],
+]) is(`${a} で 1 回押す`, press(a), b);
+is('構文の言葉の場所', [names('if a; then b; ', 3), names('if a; then b; else c; ', 1), names('while a; do b; d', 1), names('while a; d', 1), names('for f '), names('for f in a; '), names('for f x'), names('if a; then\n  fi', 1), names('if t').includes('then'), names('case a in ')],
+  [['elif', 'else', 'fi'], ['fi'], ['done'], ['do'], ['in', 'do'], ['do'], [], ['fi'], false, ['esac']]);
+is('スクリプトの構文の言葉', ['if a\nth', 'if a\nthen', 'while a; do\n  b\ndon', 'if [[ -f a ]]; th'].map((t) => { const x = complete(t, t.length, { script: true, zsh: /\[\[/.test(t) }).items; return x.length === 1 && x[0].text + x[0].tail; }), ['then', 'then ', 'done', 'then']);
+// スクリプトの中の名前。コメントや文字列の中のものは出さない
+{
+  const mine = (t) => complete(t, t.length, { script: true }).items.filter((x) => /^このスクリプト/.test(x.desc)).map((x) => x.text);
+  is('スクリプトの変数', mine('# FOO=1\ncat <<E\nBAR=2\nE\necho "x HOGE=3"\nread -r -p "name: " A B\nread -ra ARR\nexport E1 E2=1\nfor ((j=0;j<3;j++)); do :; done\nselect s in a; do echo $').sort(), ['A', 'ARR', 'B', 'E1', 'E2', 'j', 's']);
+  const t = 'zeta() { :; }\na && alpha() { :; }\n# no() { }\ncat <<E\nbad() {\nE\n';
+  is('スクリプトの関数は、先に出す', [mine(t), complete(t, t.length, { script: true }).items.slice(0, 2).map((x) => x.text)], [['alpha', 'zeta'], ['alpha', 'zeta']]);
+  const w = 'run() { "$@"; }\nls\nrun ls --al';
+  is('引数を動かす関数の中', complete(w, w.length, { script: true }).items.map((x) => x.text), ['--all', '--almost-all']);
+  const long = 'if a; then\n  ls\nfi\n'.repeat(3000) + 'if b; th';
+  const from = Date.now();
+  is('長いスクリプト', [complete(long, long.length, { script: true }).items.map((x) => x.text), complete(long, long.length, { script: true }).start === long.length - 2, Date.now() - from < 4000], [['then'], true, true]);
+}
 is('候補の数', [names('git ch').length > 3, names('ls -').length > 30], [true, true]);
 is('よく使うものが先', names('tar -', 4), ['-c', '-x', '-t', '-f']);
 is('登録したエイリアス', names('gs').includes('gst'), true);

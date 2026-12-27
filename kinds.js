@@ -358,5 +358,5 @@
     return m && m[1] !== s ? [s, m[1]] : [s];
   }
 
-  root.CommandKinds = { kindAt, kindOf, KINDS };
+  root.CommandKinds = { kindAt, kindOf, KINDS, KEYS };
 })(typeof window !== 'undefined' ? window : globalThis);

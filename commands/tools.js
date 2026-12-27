@@ -447,12 +447,13 @@
   const S3_ALSO = '--acl --storage-class --sse --content-type --cache-control';
   const AWS_S3 = '* --dryrun | 実際にはせずに、することだけを表示する\n* --exclude =パターン:pattern | {v} に合うものを除く\n* --include =パターン:pattern | 除いたもののうち、{v} に合うものは含める\n--acl =ルール | 見える範囲を {v} にする（public-read で、誰でも読める）\n--storage-class =種類 | 保存の種類を {v} にする\n--sse =方式 | {v} で暗号化して保存する\n--content-type =種類 | 中身の種類を {v} とする\n--cache-control =ルール{no-cache:使う前に毎回確かめる形;no-store:どこにも残さない形} | キャッシュのルールを、{v} にする\n--quiet | 表示しない\n--only-show-errors | エラーだけを表示する\n--no-progress | 進み具合を表示しない\n--no-follow-symlinks | シンボリックリンクの先をたどらない';
   const ec2 = (x, verb) => (x.has('--instance-ids') ? `仮想マシン ${x.join([x.val('--instance-ids'), ...x.args])} を${verb}` : null);
-  const s3Where = (x, i) => x.rawArg(i) === '-' ? (i ? '標準出力' : '標準入力') : `${/^s3:/.test(x.rawArg(i) || '') ? 'S3 の ' : ''}${x.arg(i)}`;
+  const s3Where = (x, i) => x.rawArg(i) === '-' ? (i ? '標準出力' : '標準入力') : `${/^s3:/.test(x.rawArg(i) || '') ? `S3 の ${/[*?[]/.test(x.rawArg(i)) ? x.code(x.rawArg(i)) : x.arg(i)}` : x.arg(i)}`;
   add('aws-emulator', { cat: 'dev', noman: true, sum: 'AWS の代わりになるもの（AWS Emulator）を、このマシンの中で動かす', args: '', opts: '* -p --port =番号:num | ポート {v} で待ち受ける（書かなければ 9297）\n-b --bind =アドレス | {v} で待ち受ける（書かなければ 127.0.0.1 で、このマシンからだけつなげる）\n* -t --telemetry =値{on:送る;off:送らない} | 使われ方の記録を AWS に{v}（書かなければ、送る）\n-a --auth =値{on:確かめる;off:確かめない} | つなぐときのキーが正しいかを{v}\n--idle-timeout =秒数:num | {v} 秒の間使われなければ、終わる\n-h --help | 使い方を表示する\n-v --version | 版を表示する', say: (x) => (x.has('-h', '-v') ? null : `AWS の代わりになるもの（AWS Emulator）を、このマシンの${x.has('-b') && !/^(?:127\.|localhost$)/.test(x.raw('-b')) ? ` ${x.val('-b')} の` : '中の'}ポート ${x.val('-p') || x.code('9297')} で動かす（Ctrl+C で終わる）`), also: '-t --idle-timeout' });
   // --services の次に、別のオプションを書いたもの
   const awsFail = (/** @type {any} */ info, /** @type {(v: string) => string} */ C) => {
     const o = info.opts.find((/** @type {any} */ p) => p.bare);
     if (o) return `${C(o.name)} の値がないので、エラーになり、何もしない`;
+    if (info.opts.some((/** @type {any} */ p) => p.key === '--output' && /^(?:--output=)?(?:""|'')?$/.test((p.valueWord || { text: '-' }).text))) return `${C('--output')} の値が空なので、エラーになり、何もしない`;
     const out = info.opts.find((/** @type {any} */ p) => p.key === '--output' && p.value && !/[$`]/.test(p.value) && !/^(?:json|text|table|yaml|yaml-stream|off)$/.test(p.value));
     return out ? `${C(out.value)} という形式はないので、エラーになり、何もしない` : '';
   };
@@ -505,10 +506,11 @@
   const awsWait = (/** @type {string} */ opt, /** @type {string} */ what, /** @type {string} */ until, sec = 600) => {
     const limit = `（${sec < 60 ? '' : `${Math.floor(sec / 60)} 分`}${sec % 60 ? `${sec < 60 ? '' : ' '}${sec % 60} 秒` : ''}たっても終わらなければ、失敗になる）`;
     const ecs = /^--(?:services|tasks)$/.test(opt);
+    const filters = !ecs && !/^--(?:instance-id|conversion-task-ids)$/.test(opt);
     return {
-      also: ecs ? '--cluster' : '--filters', many: [opt, '--filters'], sum: `${what}${until}まで待つ${limit}`, args: '',
-      opts: `${ecs ? '* --cluster =名前 | クラスター {v} の中で行う' : '--filters =条件 | {v} に合うものを待つ'}\n* ${opt} =${/^--(?:services|key-names)$/.test(opt) ? '名前' : '番号'} | ${what} {v} を待つ`,
-      say: (/** @type {any} */ x) => (x.has(opt) ? `${what} ${x.vals(opt).join('、')} ${until}まで待つ${limit}` : null),
+      also: ecs ? '--cluster' : filters ? '--filters' : '', many: [...(/s$/.test(opt) ? [opt] : []), ...(filters ? ['--filters'] : [])], sum: `${what}${until}まで待つ${limit}`, args: '',
+      opts: `${ecs ? '* --cluster =名前 | クラスター {v} の中で行う\n' : filters ? '--filters =条件 | {v} に合うものを待つ\n' : ''}${opt === '--filters' ? '' : `* ${opt} =${/^--(?:services|key-names)$/.test(opt) ? '名前' : '番号'} | ${what} {v} を待つ`}`,
+      say: (/** @type {any} */ x) => (opt !== '--filters' && x.has(opt) ? `${what} ${x.vals(opt).join('、')} ${until}まで待つ${limit}` : null),
     };
   };
   /** @type {Record<string, any>} */
@@ -551,6 +553,12 @@
     export-task-completed --export-task-ids 書き出しの作業 が終わる
     export-task-cancelled --export-task-ids 書き出しの作業 が取り消される
     bundle-task-complete --bundle-ids まとめる作業 が終わる
+    security-group-vpc-association-associated --filters セキュリティグループと VPC のつながり ができる 70
+    security-group-vpc-association-disassociated --filters セキュリティグループと VPC のつながり がなくなる 70
+    secondary-network-create-complete --secondary-network-ids セカンダリネットワーク ができあがる 300
+    secondary-network-delete-complete --secondary-network-ids セカンダリネットワーク が消える 300
+    secondary-subnet-create-complete --secondary-subnet-ids セカンダリサブネット ができあがる 300
+    secondary-subnet-delete-complete --secondary-subnet-ids セカンダリサブネット が消える 300
   `.trim().split('\n')) {
     const m = /^\s*(\S+) (\S+) (.+?) ([がのを].*?)(?: (\d+))?$/.exec(line);
     EC2_WAIT[m[1]] = awsWait(m[2], m[3], m[4], m[5] ? Number(m[5]) : 600);
