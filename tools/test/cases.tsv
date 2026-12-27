@@ -219,7 +219,7 @@ fd -X rm	change	今いるディレクトリの中から、ファイルやディ�
 curl -D h.txt http://a	change	`http://a` の中身を取ってくる。受け取ったヘッダーは `h.txt` に書き込む	
 journalctl --rotate	change	今のログのファイルを閉じて、新しいファイルに切り替える	
 journalctl --vacuum-size=1G	change	古いログを消す（`1G` より小さくなるまで）	
-parted /dev/sda mklabel gpt	change	ディスク `/dev/sda` の、新しいパーティションの表を作る（今あるパーティションは使えなくなる）	
+parted /dev/sda mklabel gpt	change	ディスク `/dev/sda` の、新しいパーティションの表を作る（今あるパーティションは使えなくなる）	danger ディスクのパーティションの一覧を新しく作り直すので、中のデータを読めなくなります。lsblk で、相手が正しいか確かめてください
 parted /dev/sda print	read	ディスク `/dev/sda` の、パーティションの一覧を表示する	
 read -N 5 chars	shell	入力をちょうど `5` 文字読んで、変数 `chars` に入れる	
 read -n 1 a	shell	入力を 1 行、または `1` 文字まで読んで、変数 `a` に入れる	
@@ -2152,8 +2152,8 @@ anacron -f daily	maybe	日ごとや週ごとの作業のうち、`daily` を抜�
 ipcrm -m 5	change	プロセスどうしが共有しているメモリなどを消す（番号が `5` の共有メモリを消す）	
 ipcrm shm 5	change	番号が `5` の共有メモリを消す	
 depmod -a	change	カーネルモジュール（OS の部品）どうしの、どれがどれを必要とするかの一覧を作り直す	
-init 0	change	マシンを止める（ランレベル `0`）	
-init 6	change	マシンを起動し直す（ランレベル `6`）	
+init 0	change	マシンを止める（ランレベル `0`）	caution マシンが止まって、使っている人の作業も途中で切れます。先に `who` で、使っている人がいないかを確かめてください。離れた所からは、電源を入れ直せないことがあります
+init 6	change	マシンを起動し直す（ランレベル `6`）	caution マシンが再起動して、使っている人の作業も途中で切れます。先に `who` で、使っている人がいないかを確かめてください
 mesg n	shell	ほかのユーザーからの文を、自分の画面に出さないようにする	
 scriptreplay t.log s.log 2	read	時刻の記録 `t.log` と画面の記録 `s.log` から、script で記録した動きを、`2` 倍の速さで再生する	
 sfdisk /dev/sdb 1	change	ディスク `/dev/sdb` の `1` 番のパーティション（区画）を、スクリプトから変える	
@@ -2483,7 +2483,7 @@ blkid -s UUID -o value /dev/sda1	read	ディスク `/dev/sda1` の UUID やフ�
 lsblk -f	read	ディスクとパーティションの一覧を、ファイルシステムの種類や UUID も付けて表示する	
 lsblk -o NAME,SIZE,MOUNTPOINT	read	ディスクとパーティションの一覧を、項目 `NAME,SIZE,MOUNTPOINT` だけで表示する	
 fdisk -l /dev/sda	read	`/dev/sda` のパーティションの一覧を表示する	
-parted /dev/sdb mklabel gpt	change	ディスク `/dev/sdb` の、新しいパーティションの表を作る（今あるパーティションは使えなくなる）	
+parted /dev/sdb mklabel gpt	change	ディスク `/dev/sdb` の、新しいパーティションの表を作る（今あるパーティションは使えなくなる）	danger ディスクのパーティションの一覧を新しく作り直すので、中のデータを読めなくなります。lsblk で、相手が正しいか確かめてください
 parted -s /dev/sdb mkpart primary ext4 1MiB 100%	change	ディスク `/dev/sdb` に、`1MiB` から `100%` までのパーティションを作る	
 swapon --show	read	今のスワップ（メモリの代わりに使う場所）を表示する	
 swapoff -a	change	使っているスワップ（メモリの代わりに使う場所）を、すべてやめる	
@@ -2524,7 +2524,7 @@ pm2 reload app	change	`app` を、全部が止まることのないように、�
 etcdctl snapshot save a.db	change	etcd の中身を、`a.db` に保存する	
 bridge -json link show	read	ブリッジのつなぎ先のネットワークインターフェースを表示する	
 bridge -netns ns1 link	read	ブリッジのつなぎ先のネットワークインターフェースを表示する	
-parted -s /dev/sda mklabel gpt mkpart primary ext4 1MiB 100%	change	ディスク `/dev/sda` の、新しいパーティションの表を作る（今あるパーティションは使えなくなる）。次に、`1MiB` から `100%` までのパーティションを作る	
+parted -s /dev/sda mklabel gpt mkpart primary ext4 1MiB 100%	change	ディスク `/dev/sda` の、新しいパーティションの表を作る（今あるパーティションは使えなくなる）。次に、`1MiB` から `100%` までのパーティションを作る	danger ディスクのパーティションの一覧を新しく作り直すので、中のデータを読めなくなります。lsblk で、相手が正しいか確かめてください
 bridge -color=never link	read	ブリッジのつなぎ先のネットワークインターフェースを表示する	
 rpm -qa --last	read	入っているパッケージの一覧を、入れた日時の新しい順に表示する	
 ffmpeg -i a.mp4 -ss 10 -t 5 -c copy b.mp4	change	`a.mp4` から、圧縮し直さずに（`copy`）、`b.mp4` を作る（`10` の所から始める。長さを `5` にする）	
@@ -2793,7 +2793,7 @@ modprobe -r nouveau	change	カーネルモジュール（OS の部品）`nouveau
 lsmod | grep kvm	read	読み込まれているカーネルモジュール（OS の部品）の一覧を表示する | 前のコマンドの出力から、`kvm` を含む行を選んで表示する	
 dmesg -T --level=err,warn	read	カーネルのメッセージを表示する（重要度が `err,warn` のものだけを表示する）	
 udevadm info -q all -n /dev/sda	read	機器の情報を表示する（すべて（`all`）を調べる。機器 `/dev/sda` を調べる）	
-parted -s /dev/sdb mklabel gpt mkpart primary 1MiB 100%	change	ディスク `/dev/sdb` の、新しいパーティションの表を作る（今あるパーティションは使えなくなる）。次に、`1MiB` から `100%` までのパーティションを作る	
+parted -s /dev/sdb mklabel gpt mkpart primary 1MiB 100%	change	ディスク `/dev/sdb` の、新しいパーティションの表を作る（今あるパーティションは使えなくなる）。次に、`1MiB` から `100%` までのパーティションを作る	danger ディスクのパーティションの一覧を新しく作り直すので、中のデータを読めなくなります。lsblk で、相手が正しいか確かめてください
 sgdisk -n 1:0:0 -t 1:8300 /dev/sdb	change	`/dev/sdb` について、パーティション `1:0:0` を作る。パーティションの種類を `1:8300` にする	
 cryptsetup open /dev/sdb1 secret	change	暗号化した `/dev/sdb1` を、パスワードなどで開いて、/dev/mapper の `secret` として使えるようにする	
 growpart /dev/sda 1 && resize2fs /dev/sda1	change	ディスク `/dev/sda` の `1` 番のパーティション（区画）を、空いている所まで広げる | `/dev/sda1` の ext4 などのファイルシステムを、領域いっぱいに広げる	
@@ -3025,7 +3025,7 @@ sed 's/a/\U&/e' a	maybe	`a` の各行を編集して出力する（元のファ�
 chmod +x a	change	`a` を、所有者も、グループも、そのほかの人も、実行できるようにする	
 chmod u=rw,g-w a	change	`a` の権限を `u=rw,g-w` に変える（所有者の権限を読みと書きだけにする。グループから書きの権限を外す）	
 chmod +t d	change	`d` の権限を `+t` に変える（スティッキービット（ディレクトリの中のものを、持ち主しか消せない）を付ける）	
-chmod a+rwX d	change	`d` の権限を `a+rwX` に変える（全員に読みと書きと実行（ディレクトリか、もう誰かが実行できるものだけ）の権限を加える）	
+chmod a+rwX d	change	`d` の権限を `a+rwX` に変える（全員に読みと書きと実行（ディレクトリか、もう誰かが実行できるものだけ）の権限を加える）	caution このマシンを使うほかの人も、書き換えられるようになります。グループの人だけでよければ、g+w のように書けます
 taskset -c 0-3 -p 123	change	番号が `123` のプロセスを CPU `0-3` だけで動かすようにする	
 taskset 0x3 ls	read	CPU 0、1（`0x3`）だけを使って、今いるディレクトリの一覧を表示する	
 chrt -p 12	read	番号が `12` のプロセスの、リアルタイムの優先度を表示する	
@@ -3173,7 +3173,7 @@ passwd -l bob	change	ユーザー `bob` が、パスワードでログインで�
 dd if=/dev/zero of=/swapfile bs=1M count=2048 status=progress	change	`/dev/zero` から読んで、`/swapfile` にそのまま書き込む（`1M` ずつ、`2048` 回分）	
 mkswap /swapfile && swapon /swapfile	change	`/swapfile` を、スワップ（メモリの代わりに使う場所）として使えるようにする（中のデータは消える） | `/swapfile` を、スワップ（メモリの代わりに使う場所）として使い始める	
 lvextend -r -L +10G /dev/vg0/home	change	LVM の論理ボリューム（切り出した領域）`/dev/vg0/home` を `+10G` だけ広げる。中のファイルシステムも一緒に変える	
-parted -s /dev/sdb mklabel gpt mkpart primary ext4 0% 100%	change	ディスク `/dev/sdb` の、新しいパーティションの表を作る（今あるパーティションは使えなくなる）。次に、`0%` から `100%` までのパーティションを作る	
+parted -s /dev/sdb mklabel gpt mkpart primary ext4 0% 100%	change	ディスク `/dev/sdb` の、新しいパーティションの表を作る（今あるパーティションは使えなくなる）。次に、`0%` から `100%` までのパーティションを作る	danger ディスクのパーティションの一覧を新しく作り直すので、中のデータを読めなくなります。lsblk で、相手が正しいか確かめてください
 mount -t nfs nas:/export /mnt	change	`nas:/export` を `/mnt` にマウントして、使えるようにする（ファイルシステムの種類を `nfs` にする）	
 du -xh --max-depth=1 / 2>/dev/null | sort -h	read	`/` が使っているディスクの量を、`1` 段の深さのディレクトリまで表示する（別のファイルシステムのディレクトリは調べない）。エラーは表示しない | 大きさの一覧の行を、単位付きの数の大きさで並べ替える	
 df -hT -x tmpfs	read	ファイルシステムごとの使用量と空き容量を表示する（ファイルシステムの種類も表示する。種類が `tmpfs` のものを表示しない）	
@@ -5780,7 +5780,7 @@ aws ec2 wait security-group-vpc-association-associated --filters Name=a,Values=b
 aws ec2 wait secondary-subnet-delete-complete --secondary-subnet-ids a b	read	セカンダリサブネット `a`、`b` が消えるまで待つ（5 分たっても終わらなければ、失敗になる）	
 aws ec2 wait instance-stopped --instance-ids a b --filters Name=a,Values=b Name=c,Values=d	read	仮想マシン `a`、`b` が止まるまで待つ（10 分たっても終わらなければ、失敗になる。`Name=a,Values=b`、`Name=c,Values=d` に合うものを待つ）	
 aws ec2 wait conversion-task-completed --conversion-task-ids a	read	変換の作業 `a` が終わるまで待つ（10 分たっても終わらなければ、失敗になる）	
-aws s3 rm s3://b/x*	change	S3 の `s3://b/x*` を消す	pitfall S3 の場所に書いた *、?、[ ] は、名前の一部として読まれ、いろいろな名前に合う印にはなりません。名前で選ぶときは、フォルダを書いて、`--recursive` と、`--exclude '*' --include '形'` を付けてください
+aws s3 rm s3://b/x*	change	S3 の `s3://b/x*` を消す	caution S3 から消したものは、バケットに前の版を残す設定がなければ、元に戻せません | pitfall S3 の場所に書いた *、?、[ ] は、名前の一部として読まれ、いろいろな名前に合う印にはなりません。名前で選ぶときは、フォルダを書いて、`--recursive` と、`--exclude '*' --include '形'` を付けてください
 aws s3 cp s3://b/x* .	change	S3 の `s3://b/x*` を `.` へコピーする	pitfall S3 の場所に書いた *、?、[ ] は、名前の一部として読まれ、いろいろな名前に合う印にはなりません。名前で選ぶときは、フォルダを書いて、`--recursive` と、`--exclude '*' --include '形'` を付けてください
 aws s3 cp s3://b/d . --recursive --exclude '*' --include 'x*'	change	S3 の `s3://b/d` を `.` へ、中身ごとコピーする（`*` に合うものを除く。除いたもののうち、`x*` に合うものは含める）	
 . ./env\nT=$(mktemp -d)\nrm -rf "$T"	change	`./env` に書いたコマンドを、別のシェルを始めずに、今のシェルで実行する（中で決めた変数や設定が残る） | 変数 `T` を `mktemp -d` の出力にする | `"$T"` を、ディレクトリなら中身ごと、確認せずに消す（元に戻せない）		> ほかと重ならない名前の、一時ディレクトリを作り、その名前を表示する
@@ -5869,7 +5869,7 @@ aws s3 rm foo/bar	read	`foo/bar` の前に `s3://` がないので、エラー�
 aws s3 mb foo	read	`foo` の前に `s3://` がないので、エラーになり、何も変わらない	
 aws s3 rb foo --force	read	`foo` の前に `s3://` がないので、エラーになり、何も変わらない	
 aws s3 cp a s3://b/	change	`a` を S3 の `s3://b/` へコピーする	
-aws s3 rm "$X"	change	`"$X"` を消す	
+aws s3 rm "$X"	change	`"$X"` を消す	caution S3 から消したものは、バケットに前の版を残す設定がなければ、元に戻せません
 aws s3 cp foo	change	S3 と手元の間などで、ファイルをコピーする（対象は `foo`）	
 aws s3 ls ~/foo	read	S3 のバケットの一覧を表示する	
 aws s3 ls ~	read	S3 のバケットの一覧を表示する	
@@ -6156,7 +6156,7 @@ bash -c "$(cat a.sh)"	maybe	新しいシェルで、次のコマンドの出力�
 curl -s http://x | sed s/a/b/ | bash	maybe	`http://x` の中身を取ってくる | 取ってきたデータの各行を編集して出力する: `a` に合う部分を `b` に置き換える（1 行の中で最初の 1 つだけ） | 編集した結果を、コマンドとして実行する	danger ダウンロードしたものを、中身を見ずにそのまま実行します。先にファイルに保存して、中身を確かめてください
 echo ls | bash	maybe	`ls` と表示する | その文字列を、コマンドとして実行する	
 echo "$x" | bash	maybe	変数 `x` の値を表示する | その文字列を、コマンドとして実行する	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
-printf 'rm -rf %s\\n' a b | sh	maybe	書式 `rm -rf %s\n` に、`a`、`b` を当てはめて表示する | その文字列を、コマンドとして実行する	caution 受け取った文字を、そのままコマンドとして動かします。先に、渡すほうだけを動かして、中身を確かめてください
+printf 'rm -rf %s\\n' a b | sh	maybe	書式 `rm -rf %s\n` に、`a`、`b` を当てはめて表示する | その文字列を、コマンドとして実行する	danger ディレクトリを中身ごと消します。ごみ箱には入らず、元に戻せません。先に ls で、消えるものを確かめてください
 printf 'ls\\nrm -rf /\\n' | sh	maybe	`ls\nrm -rf /\n` を表示する | その文字列を、コマンドとして実行する	danger `/` は、システムが使っている大事な場所です。中身ごと消すと、マシンが動かなくなります（GNU の rm は、/ だけは `--no-preserve-root` を付けないと消しません）
 echo 'rm -rf /' | sudo bash	maybe	`rm -rf /` と表示する | 管理者（root）として、その文字列を、コマンドとして実行する	danger `/` は、システムが使っている大事な場所です。中身ごと消すと、マシンが動かなくなります（GNU の rm は、/ だけは `--no-preserve-root` を付けないと消しません）
 echo 'rm -rf /' | ssh h bash	maybe	`rm -rf /` と表示する | `h` につないで、その文字列を、コマンドとして実行する	danger `/` は、システムが使っている大事な場所です。中身ごと消すと、マシンが動かなくなります（GNU の rm は、/ だけは `--no-preserve-root` を付けないと消しません）

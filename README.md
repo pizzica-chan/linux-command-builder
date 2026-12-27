@@ -92,6 +92,8 @@ Linux のコマンドを画面で組み立て、内容を日本語で説明す�
 | ファイル | 中身 |
 |---|---|
 | `index.html`、`style.css` | 画面と見た目（OS の設定に合わせてダークモードにも切り替わる） |
+| `own.js`、`own.css` | PowerShell 版と同じ中身のファイルから使う、こちらだけの決まりと見た目 |
+| `tools/shared/` | PowerShell 版への横展開の漏れを見つける道具。使い方は `CLAUDE.md` |
 | `app.js` | 「コマンド」のタブの動き。入力欄のコマンドの文字列だけを元にして、説明と「組み立てる」の欄を描く |
 | `script-app.js` | 「スクリプト」のタブの動き。図を描く |
 | `flow.js` | スクリプトを読んで、流れの図のもとになる木と、スクリプトどうしのつながりを作る |
@@ -138,6 +140,9 @@ Linux のコマンドを画面で組み立て、内容を日本語で説明す�
 | `node tools/test/flow.js` | スクリプトの分かれ道、繰り返し、関数、つながりの読み取りと、図の文 |
 | `node tools/test/ui-script.js` | 「スクリプト」のタブの操作と図（jsdom が要る） |
 | `npx -p typescript tsc -p tools/types` | TypeScript の型チェック。JS のまま、ファイルどうしで受け渡すものの形（`tools/types/types.d.ts`）と合っているかを調べる。何も出なければ合格 |
+| `node tools/shared/warnings.js --both` | 同じ入力に、PowerShell 版と同じ重さと種類の注意が出るか（`warnings.txt`）。`--both` を付けなければ、こちらだけを調べる |
+| `node tools/shared/files.js` | PowerShell 版と同じ中身にしたファイルが、ずれていないか。隣のフォルダーになければ、GitHub の main と比べる |
+| `node tools/shared/screen.js` | 同じ中身にした画面のファイルが、こちらで動くか（jsdom が要る） |
 | `node tools/test/show.js 'コマンド'` | 説明を端末に出す |
 | `python tools/man-check/check.py` | 辞書とマニュアルの照合（使い方はファイルの冒頭） |
 

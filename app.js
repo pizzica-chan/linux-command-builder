@@ -12,7 +12,7 @@
   const { COMMANDS, CATEGORIES, descOf, sumOf } = window.CommandDict;
   const B = window.CommandBuilder;
   const EXAMPLES = window.CommandExamples;
-  const { esc, rich, h, touch, toast, copy, EFFECTS, effectBadge, tokenKinds, badMarks, setSubs, subMarks, paintText, stepList, rowList, alertEls } = window.Dom;
+  const { esc, rich, h, isTouch, toast, copy, EFFECTS, effectBadge, tokenKinds, badMarks, setSubs, subMarks, paintText, stepList, rowList, alertEls } = window.Dom;
 
   const inputEl = $('command');
   const viewEl = $('command-view');
@@ -122,8 +122,8 @@
     el.dataset.start = start;
     el.dataset.end = end;
     el.tabIndex = 0;
-    el.addEventListener('mouseenter', () => { if (!touch) setHover([start, end]); });
-    el.addEventListener('mouseleave', () => { if (!touch) setHover(null); });
+    el.addEventListener('mouseenter', () => { if (!isTouch()) setHover([start, end]); });
+    el.addEventListener('mouseleave', () => { if (!isTouch()) setHover(null); });
     el.addEventListener('focus', () => setHover([start, end]));
     el.addEventListener('blur', () => setHover(null));
     return el;
@@ -172,8 +172,8 @@
       onclick: () => { commit({ text: window.CommandDanger.fixWide(inputEl.value) }); toast('全角の記号と空白を半角に直しました'); },
     })) : null);
     box.append(...alertEls(now.warnings, (el, start, end) => {
-      el.addEventListener('mouseenter', () => { if (!touch) setHover([start, end]); });
-      el.addEventListener('mouseleave', () => { if (!touch) setHover(null); });
+      el.addEventListener('mouseenter', () => { if (!isTouch()) setHover([start, end]); });
+      el.addEventListener('mouseleave', () => { if (!isTouch()) setHover(null); });
     }, fix));
     if (means.length) box.append(h('p', { class: 'hint', text: `${means.join('。')}。` }));
     const badge = $('alert-badge');
@@ -725,7 +725,7 @@
     renderBuild();
     showBuildTop();
     // スマートフォンでは、キーボードが出て一覧が隠れるので、探す欄を自動では選ばない
-    if (!touch) focusKey('pick');
+    if (!isTouch()) focusKey('pick');
   }
 
   // 同じ意味の、別の言い方でも見つかるようにする
@@ -838,7 +838,7 @@
     fillExamples();
     if (examplesEl.showModal) examplesEl.showModal(); else examplesEl.setAttribute('open', '');
     // スマートフォンでは、キーボードが出て一覧が隠れるので、探す欄を自動では選ばない
-    (touch ? $('examples-close') : $('examples-query')).focus();
+    (isTouch() ? $('examples-close') : $('examples-query')).focus();
   }
   function closeExamples() {
     if (examplesEl.close) examplesEl.close(); else examplesEl.removeAttribute('open');

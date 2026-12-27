@@ -6,7 +6,7 @@
 (function () {
   'use strict';
 
-  const FILE_NAME = 'linux-command-builder.html';
+  const FILE_NAME = `${window.Own.ID}.html`;
   const ICON = 'favicon.svg';
 
   // index.html の中で、ほかのファイルを読み込むタグ
@@ -16,8 +16,10 @@
   // このアプリのファイルを読み込むタグなら、種類と名前。ほかのサイトのもの（配る所が足した計測など）は outside
   function tagOf(script, link) {
     const url = script === undefined ? attr(link, 'href') : attr(script, 'src');
-    const rel = script === undefined ? attr(link, 'rel') : '';
-    if (!url || url.startsWith('data:') || (script === undefined && !/^(?:icon|apple-touch-icon|stylesheet)$/.test(rel))) return null;
+    // shortcut icon のように、いくつも並べて書けて、大文字でも書ける
+    const rels = script === undefined ? attr(link, 'rel').toLowerCase().split(/\s+/) : [];
+    const rel = ['stylesheet', 'apple-touch-icon', 'icon'].find((x) => rels.includes(x)) || '';
+    if (!url || url.startsWith('data:') || (script === undefined && !rel)) return null;
     return { rel, name: url.replace(/^\.\//, '').replace(/\?.*$/, ''), outside: /^(?:[a-z]+:)?\/\//i.test(url) || url.startsWith('/cdn-cgi/') };
   }
 
@@ -31,23 +33,20 @@
     return files;
   }
 
-  // script と style の中身は終わりのタグなどを含むと途中で切れる
-  function checked(name, text, pattern) {
-    const found = pattern.exec(text);
-    if (found) throw new Error(`${name} に「${found[0]}」があるので、HTML に埋め込めません`);
-    return text;
-  }
+  // script と style の中身は、終わりのタグなどを含むと途中で切れる。文字列や正規表現の中では、同じ意味になる書き方に替える
+  const forScript = (text) => text.replace(/<(?=\/script|!-{2})/gi, '\\x3C');
+  const forStyle = (text) => text.replace(/<(?=\/style)/gi, '\\3C ');
 
   // html は index.html の中身、files は { ファイル名: 中身 }
   function build(html, files) {
-    const inline = (name) => `  <script data-file="${name}">\n${checked(name, files[name], /<\/script|<!-{2}/i)}\n<\/script>\n`;
+    const inline = (name) => `  <script data-file="${name}">\n${forScript(files[name])}\n<\/script>\n`;
     // 置き換えは関数で渡す。文字列で渡すと、中身にある $& などが特別な意味になり、壊れる
     return html.replace(TAGS, (tag, script, link) => {
       const t = tagOf(script, link);
       if (!t) return tag;
       if (t.outside) return '';
       const { rel, name } = t;
-      if (rel === 'stylesheet') return `  <style>\n${checked(name, files[name], /<\/style/i)}\n  </style>\n`;
+      if (rel === 'stylesheet') return `  <style>\n${forStyle(files[name])}\n  </style>\n`;
       if (rel) return name === ICON ? `  <link rel="icon" href="data:image/svg+xml,${encodeURIComponent(files[name])}" type="image/svg+xml">\n` : '';
       return inline(name);
     });
@@ -61,7 +60,7 @@
   }
 
   async function download() {
-    const html = await read(location.pathname);
+    const html = await read(location.href.split('#')[0]);
     const files = {};
     await Promise.all(filesIn(html).map(async (name) => { files[name] = await read(name); }));
     const url = URL.createObjectURL(new Blob([build(html, files)], { type: 'text/html;charset=utf-8' }));

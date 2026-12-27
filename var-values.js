@@ -359,7 +359,15 @@
       if (name === 'printf') {
         if (!list.length || list[0].value === '-v') return null;
         const line = /^%s(\\n| )?$/.exec(list[0].value);
-        if (!line && /%/.test(list[0].value)) return null;
+        if (!line && /%/.test(list[0].value)) {
+          // 'rm %s\n' a b のように、%s だけの形は、引数がなくなるまで繰り返す
+          const [form, ...rest] = list;
+          const size = (form.value.match(/%s/g) || []).length;
+          if (form.dynamic || !size || /%(?!s)/.test(form.value) || rest.length > 20 || rest.some((/** @type {any} */ w) => w.dynamic)) return null;
+          let all = '';
+          for (let i = 0; i < Math.max(rest.length, 1); i += size) { let k = i; all += form.value.replace(/%s/g, () => (rest[k] ? rest[k++].value : '')); }
+          return [all.replace(/\\n/g, '\n')];
+        }
         if (line) glue = line[1] === '\\n' ? '\n' : line[1] || '';
         list = line ? list.slice(1) : list.slice(0, 1);
       }

@@ -19,7 +19,7 @@
 
   // ---------- オンとオフ ----------
 
-  const KEY = 'linux-command-builder-kinds';
+  const KEY = `${window.Own.ID}-kinds`;
   let on = true;
   try { on = localStorage.getItem(KEY) !== 'off'; } catch (_) { /* 読めないブラウザでは、いつもオンで始める */ }
   const box = /** @type {HTMLInputElement | null} */ (document.getElementById('kinds-on'));
@@ -65,7 +65,11 @@
     let hit = -1;
     eachText(el, (node, at) => {
       if (!node.length || !rectsOf(node, 0, node.length).some((r) => inside(r, x, y))) return false;
-      for (let i = 0; i < node.length; i++) if (rectsOf(node, i, i + 1).some((r) => inside(r, x, y))) { hit = at + i; break; }
+      // 長い文字列でも遅くならないように、範囲を半分ずつに絞る
+      let lo = 0;
+      let hi = node.length;
+      while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (rectsOf(node, lo, mid).some((r) => inside(r, x, y))) hi = mid; else lo = mid; }
+      if (rectsOf(node, lo, hi).some((r) => inside(r, x, y))) hit = at + lo;
       return true;
     });
     return hit;

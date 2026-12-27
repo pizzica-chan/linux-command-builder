@@ -1,0 +1,83 @@
+/* Linux 版だけで使う見た目。どちらの版でも使うものは style.css に書く（PowerShell 版と同じ中身のファイル） */
+
+/* 「cron」のタブ */
+.cron-main { display: grid; gap: 16px; }
+.cron-main[hidden] { display: none; }
+.cron-main textarea { min-height: 5.2em; }
+.cron-examples { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.cron-examples .hint { margin: 0; }
+.cron-examples .chip { font-family: inherit; }
+#meaning-cron p { margin: 0 0 10px; }
+.cron-next { margin: 0 0 4px; padding-left: 1.4em; font-size: 0.92rem; }
+
+/* 「組み立てる」の欄で、引数の名前を値の上に出す並び */
+.fields { display: grid; gap: 8px; }
+.field > .field-name { font-size: 0.88rem; color: var(--muted); }
+
+/* エイリアスを登録する画面 */
+.aliases { width: min(640px, calc(100vw - 32px)); height: min(720px, calc(100vh - 48px)); }
+.aliases-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr) auto; align-items: end; gap: 8px; }
+.aliases-form input { width: 100%; font-family: var(--mono); }
+.aliases-buttons { display: flex; gap: 6px; }
+.aliases .examples-list { padding: 0 16px 20px; }
+.aliases .examples-list h3 { margin: 16px 0 4px; }
+.aliases-title-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.alias-item { display: flex; align-items: flex-start; gap: 10px; padding: 8px 0; border-top: 1px solid var(--border); }
+.alias-text { flex: 1; min-width: 0; }
+.alias-text .hint { margin: 2px 0 0; }
+.alias-code { margin: 0; overflow-wrap: anywhere; }
+.alias-to { color: var(--muted); }
+.alias-tools { display: flex; gap: 4px; flex-shrink: 0; }
+.aliases-paste { width: 100%; padding: 8px 10px; font-family: var(--mono); font-size: 0.9rem; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 6px; resize: vertical; }
+.aliases-note { margin-top: 20px; }
+@media (max-width: 820px) {
+  .aliases { width: 100%; height: 100vh; height: 100dvh; }
+  .aliases-form { grid-template-columns: minmax(0, 1fr); }
+  .aliases .examples-list { padding: 0 12px 20px; }
+  .aliases-paste { font-size: 16px; }
+}
+
+/* ---------- スクリプト ---------- */
+
+/* いくつものスクリプトを名前で切り替える */
+.script-name { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 10px 0 8px; font-size: 0.9rem; color: var(--muted); }
+.script-name input { width: 15em; max-width: 60vw; font-family: var(--mono); }
+
+/* つながりの図 */
+.script-map ul { list-style: none; margin: 0; padding: 0; }
+.script-map ul ul { padding-left: 26px; }
+.script-map li { position: relative; padding: 4px 0; }
+.script-map ul ul > li::before, .script-map ul ul > li::after { content: ''; position: absolute; left: -14px; border-color: var(--muted); border-style: solid; border-width: 0; }
+.script-map ul ul > li::before { top: 0; bottom: 0; border-left-width: 2px; }
+.script-map ul ul > li:last-child::before { bottom: auto; height: 24px; }
+.script-map ul ul > li::after { top: 22px; width: 14px; border-top-width: 2px; }
+.script-map ul ul > li.source::after { top: 21px; border-top-width: 5px; border-top-style: double; border-color: var(--accent); }
+.link-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.link-name { font-size: 0.8rem; color: var(--muted); padding-left: 4px; }
+.source > .link-row > .link-name { color: var(--accent); }
+.script-node { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; padding: 4px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); text-align: left; }
+.script-node b { font-family: var(--mono); font-size: 0.95rem; }
+.script-node small { color: var(--muted); }
+.script-node[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.script-node.missing { border-style: dashed; border-color: var(--muted); background: none; }
+.script-map-note { margin-top: 10px; font-size: 0.85rem; color: var(--muted); }
+.legend { display: flex; gap: 8px; }
+.legend i { flex: 0 0 24px; height: 0; margin-top: 0.75em; border-top: 2px solid var(--muted); }
+.legend.source i { border-top: 5px double var(--accent); }
+
+/* 流れの図 */
+/* 文の行数が変わっても、ボタンは 1 行目の右端に置く */
+.item-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.item-row > .say { flex: 1 1 auto; min-width: 0; }
+.pill.ng { background: var(--error-bg); color: var(--error); }
+.chain .when { position: relative; margin: 6px 0 0 34px; }
+.chain .when::before { content: ''; position: absolute; left: -12px; top: -6px; width: 12px; height: 18px; border: 2px solid var(--muted); border-width: 0 0 2px 2px; border-bottom-left-radius: 6px; }
+.when > .pill { margin-bottom: 4px; }
+.when > .pill:not(.ok):not(.ng) { background: var(--lit-bg); color: var(--muted); }
+.loop-foot { margin: 10px 0 0; color: var(--tok-opt); font-size: 0.85rem; }
+.params-head { margin: 0 0 4px; color: var(--muted); }
+.passes { list-style: none; margin: 0 0 8px; padding: 0 0 0 10px; border-left: 3px solid var(--border); }
+.passes li + li { margin-top: 4px; }
+.call-button { font-size: 0.88rem; padding: 2px 10px; color: var(--accent); border-color: var(--accent); }
+
+@media (max-width: 820px) { .chain .when { margin-left: 20px; } }

@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const { esc, rich, h, touch, toast, copy, LEVELS, effectBadge, tokenKinds, badMarks, setSubs, subClass, subMarks, markSubs } = window.Dom;
+  const { esc, rich, h, isTouch, toast, copy, LEVELS, effectBadge, tokenKinds, badMarks, setSubs, subClass, subMarks, markSubs } = window.Dom;
   const Flow = window.ScriptFlow;
   const EXAMPLES = window.ScriptExamples;
   /** @type {(id: string) => any} */
@@ -240,7 +240,7 @@
   function link(el, model, block) {
     blockEls.set(block, el);
     el.classList.add('pickable');
-    if (!touch) {
+    if (!isTouch()) {
       el.addEventListener('mouseover', (e) => { e.stopPropagation(); if (model.index === active) mark(model, block, false); });
       el.addEventListener('mouseleave', () => { if (model.index === active) mark(model, chosen && chosen.model === model ? chosen.block : null, false); });
     }

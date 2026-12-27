@@ -104,6 +104,16 @@
     if (what && shown()) add('caution', node, `結果には、${what}が、そのまま読める形で入っています。画面やログに残さないようにしてください`);
     if (key === 's3 presign') add('caution', node, 'この URL を知っている人は、使える時間が過ぎるまで、誰でもファイルを取れます。渡す相手にだけ送り、ログなどに残さないようにしてください');
 
+    if (!has('--dry-run') && !has('--dryrun')) {
+      if (key === 'cloudformation delete-stack') add('danger', node, 'スタックで作ったものが、まとめて消えます。先に、消えるものを確かめてください');
+      else if (/^(?:batch-)?delete-/.test(op)) add('caution', node, '消したものは、元に戻せないことがあります。対象が合っているかを、先に確かめてください');
+      if (key === 's3 rm' && !has('--recursive')) add('caution', node, 'S3 から消したものは、バケットに前の版を残す設定がなければ、元に戻せません');
+      const n = opt('--desired-count');
+      if (key === 'ecs update-service' && n && n.value === '0') add('caution', node, '動かす数が 0 になるので、サービスが止まります');
+    }
+    if (has('--no-verify-ssl')) add('caution', node, '相手が本物の AWS かを確かめずにつなぐので、偽物でも気づけません');
+    for (const o of info.opts) if (/ids$/.test(o.key) && o.value && /^[a-z]+-[^,=]+,/.test(o.value)) add('pitfall', o, `${C(',')} でつなぐと、全体が 1 つの値として渡ります。空白で区切って並べてください`);
+
     // AWS CLI 2 は、--payload の値を base64 として読む
     if (key === 'lambda invoke' && !has('--cli-binary-format') && !node.words.some((/** @type {any} */ w) => /^--cli-binary-format=/.test(w.value))) {
       const p = opt('--payload');

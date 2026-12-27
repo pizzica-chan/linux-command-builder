@@ -790,6 +790,7 @@
       if (/^mkfs(?:\.|$)|^(?:mkswap|mke2fs|blkdiscard)$/.test(name || '') && !has('-n') && !(name === 'mkfs.xfs' && has('-N')) && !(name === 'mkswap' && info.operands.length && info.operands.every((o) => o.word && !o.word.dynamic && !/^\/dev\//.test(o.word.value)))) add('danger', node, 'ディスクの中のデータはすべて失われます。lsblk で、相手が正しいか確かめてください');
       if (name === 'hdparm' && has('--security-erase', '--security-erase-enhanced')) add('danger', node, 'ディスクの中のデータはすべて失われます。lsblk で、相手が正しいか確かめてください');
       if (name === 'wipefs' && has('-a') && !has('-n')) add('danger', node, 'ファイルシステムの種類を示す情報が消えて、中のデータを読めなくなります。lsblk で、相手が正しいか確かめてください');
+      if (name === 'parted' && words.some((w) => /^(?:mklabel|mktable)$/.test(w.value))) add('danger', node, 'ディスクのパーティションの一覧を新しく作り直すので、中のデータを読めなくなります。lsblk で、相手が正しいか確かめてください');
       if (name === 'sgdisk' && has('-Z', '-z', '-o')) add('danger', node, 'パーティションの情報が消えて、中のデータを読めなくなります。lsblk で、相手が正しいか確かめてください');
       if (name === 'pvremove' && !has('-t')) add('danger', node, 'LVM の情報（ラベル）が消えます。中のデータを使っていないか、先に pvs で確かめてください');
       if (/^(?:lvreduce|vgremove)$/.test(name || '') && !has('-t')) add('danger', node, name === 'vgremove' ? 'ボリュームグループの中の論理ボリュームと、中のデータは元に戻せません' : `小さくした分のデータは元に戻せません。${has('-r') ? '' : '先に中のファイルシステムを小さくするか、-r を付けてください。'}先にバックアップを取ってください`);
@@ -812,6 +813,7 @@
         if (s && (/^0?[4-7][0-7]{3}$/.test(s.word.value) || /(?:^|,)(?:[ugoa]*[ua][ugoa]*|)[+=][rwxXt]*s/.test(s.word.value))) add('caution', s, `setuid を付けると、誰が動かしても、所有者の権限で動きます。所有者が root のプログラムに付けると、誰でも管理者の権限で動かせます`);
         const m = info.operands.find((o) => o.role && o.role.name === '権限');
         if (m && /^0?[0-7]?777$|^(?:a|ugo)?[+=]rwx$/.test(m.word.value)) add('caution', m, 'このマシンを使うほかの人も、読んだり、書き換えたり、実行したりできるようになります。自分だけなら 700、ほかの人は読むだけなら 755 のように、必要な分だけ付けるほうが安全です');
+        else if (m && (/^0?[0-3]?[0-7][0-7][2367]$/.test(m.word.value) ? !/^0?1/.test(m.word.value.padStart(4, '0')) : /(?:^|,)(?:[ugoa]*[oa][ugoa]*)?[+=][rwxXst]*w/.test(m.word.value) && !/^\+/.test(m.word.value))) add('caution', m, 'このマシンを使うほかの人も、書き換えられるようになります。グループの人だけでよければ、g+w のように書けます');
       }
 
       if (name === 'git') {
@@ -897,10 +899,12 @@
       }
       if (name === 'kubectl' && sub === 'drain' && !has('--dry-run')) add('caution', node, 'そのマシンで動いている Pod がすべて止まります。ほかのマシンに空きがあるか確かめてください');
       if (name === 'aws') {
+        // 辞書にない操作では、オプションも引数として読むので、書いた語を見る
+        const dry = node.words.some((w) => w.value === '--dry-run');
         if (/^s3 (?:rm|mv|sync)$/.test(sub) && !has('--dryrun') && (has('--recursive') || has('--delete'))) add(sub === 's3 rm' ? 'danger' : 'caution', node, `${sub === 's3 rm' ? '中のファイルがすべて消えます' : sub === 's3 sync' ? '元にないファイルは先から消えます' : '元のファイルは消えます'}。先に ${C('--dryrun')} を付けて、何が起きるか確かめてください`);
         if (sub === 's3 rb' && has('--force')) add('danger', node, 'バケットの中のファイルもすべて消えます');
-        if (sub === 'ec2 stop-instances') add('caution', node, '止めている間は使えません。起動し直すと、公開の IP アドレスが変わることがあり、一時的なディスク（インスタンスストア）の中身は消えます');
-        if (sub === 'ec2 terminate-instances') add('danger', node, '仮想マシン（インスタンス）は元に戻せません。止めるだけなら stop-instances を使います');
+        if (sub === 'ec2 stop-instances' && !dry) add('caution', node, '止めている間は使えません。起動し直すと、公開の IP アドレスが変わることがあり、一時的なディスク（インスタンスストア）の中身は消えます');
+        if (sub === 'ec2 terminate-instances' && !dry) add('danger', node, '仮想マシン（インスタンス）は元に戻せません。止めるだけなら stop-instances を使います');
         if (/^s3 (?:cp|mv|sync)$/.test(sub) && info.opts.some((o) => o.key === '--acl' && /^public-/.test(o.value || ''))) add('danger', node, 'インターネットの誰からでも読めるようになります');
       }
       if (name === 'terraform' || name === 'tofu') {
@@ -924,6 +928,7 @@
       if (name === 'kill' && words.some((w) => w.value === '-1')) add('danger', node, '自分が止められるプロセスのすべてに、シグナルを送ります');
       if (/^(?:shutdown|reboot|poweroff|halt)$/.test(name || '') && !has('-c') && !has('-k')) add('caution', node, stopNote(name === 'reboot' || has('-r', '--reboot') ? 'reboot' : (name === 'halt' && !has('-p')) || has('-H') ? 'halt' : 'off'));
       if (name === 'systemctl' && /^(?:poweroff|reboot|halt)$/.test(sub) && !has('--dry-run')) add('caution', node, stopNote(sub === 'poweroff' ? 'off' : sub));
+      if (/^(?:init|telinit)$/.test(name || '') && /^[06]$/.test(verb)) add('caution', node, stopNote(verb === '6' ? 'reboot' : 'off'));
       if (name === 'systemctl' && /^(?:stop|disable|mask)$/.test(sub) && words.some((w) => /^(?:sshd?|network|NetworkManager|systemd-networkd|firewalld)(?:\.service)?$/.test(w.value))) add('danger', node, '離れた所からつないでいると、つながらなくなることがあります');
       if ((name === 'iptables' || name === 'ip6tables') && (has('-F') || has('-P'))) add('danger', node, '離れた所からつないでいると、つながらなくなることがあります');
       if (name === 'rsync' && info.opts.some((o) => /^--delete/.test(o.name)) && !has('-n')) add('caution', node, 'コピー元にないファイルはコピー先から消えます。先に -n を付けて、何が消えるか確かめてください');

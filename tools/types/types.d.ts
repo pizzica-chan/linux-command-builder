@@ -362,6 +362,8 @@ interface Window {
     resolve(files: { name: string }[], path: string): number;
   };
   ScriptExamples: { name: string; files: { name: string; text: string }[] }[];
+  /** 版ごとに違う決まり。dom.js などの、PowerShell 版と同じ中身のファイルが使う */
+  Own: { ID: string; SUBS: RegExp; SHELL: [string, string]; paintKinds(now: any, paint: (start: number, end: number, kind: string) => void): void };
   LocalHtml: { FILE_NAME: string; filesIn(html: string): string[]; build(html: string, files: Record<string, string>): string; download(): Promise<void>; available(): boolean };
   Dom: {
     paintText(src: string, keyAt: (i: number) => string): string;
@@ -371,7 +373,7 @@ interface Window {
     esc(s: string): string;
     rich(s: string): string;
     h(tag: string, props?: Record<string, any> | null, ...kids: Child[]): any;
-    touch: boolean;
+    isTouch(): boolean;
     toast(msg: string, undo?: () => void): void;
     copy(text: string, msg: string): Promise<void>;
     EFFECTS: Record<EffectLevel, [string, string]>;

@@ -6,13 +6,30 @@
 
 https://github.com/pizzica-chan/powershell-command-builder
 
+横展開の漏れは、両方のリポジトリに同じものを置いた `tools/shared/` で見つけます。両方を隣どうしのフォルダーに置いて動かします（下の「横展開のしかた」）。
+
 開発や調査の中で分かったことのうち、PowerShell 版にも横展開が必要なものは、作業の報告の中でユーザーに伝えてください。
 
 - 特に関係しやすい所
-  - 画面：`app.js`、`dom.js`、`complete-app.js`、`kind-app.js`、`local-html.js`、`index.html`、`style.css`。両方に同じ名前のファイルがあり、同じコードが多く残っている
+  - 画面：`app.js`、`complete-app.js`、`index.html`。両方に同じ名前のファイルがあり、同じコードが多く残っているが、中身は別なので、手で写す
   - AWS CLI、`git`、`docker` など、両方で説明しているコマンドの事実
   - 参照のみか変更ありか、注意、説明の文の考え方。コードは別だが、同じ誤りがあるかもしれない
 - 伝えなくてよいもの：bash や zsh の文法、Linux だけのコマンドのように、こちらにしか関係しないこと
 - 伝える前に、できれば PowerShell 版のコードを読んで、同じことが当てはまるかを確かめる。確かめていないときは、そう書く
 - 伝える内容：何が分かったか、こちらではどう直したか、PowerShell 版のどのファイルに当てはまるか
-- PowerShell 版を直すのは、ユーザーに頼まれてから
+- PowerShell 版を直すのは、ユーザーに頼まれてから。それまでは、横展開の表に「PowerShell版：未対応（理由）」と書いておく。下の「同じ中身のファイル」は、片方だけ直すとテストが落ちるので、両方に入れる
+
+### 横展開のしかた
+
+注意を足したり直したりしたとき：
+
+1. `tools/shared/warnings.txt` に、試す入力と、出るはずの注意を 1 行足す。書き方はファイルの冒頭にある
+2. `node tools/shared/warnings.js --both` を動かす。もう片方で「違う」と出た行が、横展開の漏れになる
+3. もう片方も直すか、違いの列に、違ってよい理由か「未対応」を書く。未対応の一覧は `--todo` で見られる
+4. `node tools/shared/files.js --copy` で、表をもう片方に写す
+
+`tools/shared/files.txt` に並べた、同じ中身のファイル（`dom.js`、`kind-app.js`、`local-html.js`、`style.css` など）を直したとき：
+
+1. 片方だけの違いは、`own.js`、`own.css`、`tools/shared/app.js` に書く。この 3 つは、アプリごとに中身が違う
+2. `node tools/shared/files.js --copy` で写し、両方で `node tools/shared/screen.js` を動かす
+3. 両方を push する。push する前に `node tools/shared/files.js` を動かし、ずれがないことを確かめる

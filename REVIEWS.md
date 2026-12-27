@@ -988,3 +988,17 @@ Tab キーでの補完：
 - `tar -C /etc` と `unzip -d /etc` は、同じ名前のファイルを上書きすると伝える。`/etc/hosts`、`/etc/crontab`、`/var/spool/cron/`、`~/.ssh/authorized_keys` などを `>` や `tee` で書き換えるときは、今の中身が消えると伝える。`>>` には出さない
 - Perl の `system $cmd`、Ruby の `system cmd`、`` `…` ``、`qx(…)`、`%x(…)`、Node.js の `require("child_process").exec(cmd)` も読む。`perl -i.bak` は、`sed -i.bak` と同じく、元のファイルが残るので注意しない
 - 本物のスクリプト 648 本では、増えた注意も減った注意もなかった
+
+## 61 回目（PowerShell 版との横展開の漏れを、テストで見つける）
+
+調べ方：同じ入力と、出るはずの注意を 1 つの表（`tools/shared/warnings.txt`、771 行）に書き、両方のアプリで試した。
+
+- 画面のファイル 4 つ（`dom.js`、`kind-app.js`、`local-html.js`、`style.css`）を、PowerShell 版と同じ中身にした。こちらだけの決まりは `own.js` と `own.css` に分けた。中身がずれると、`tools/shared/files.js` が落ちる
+- PowerShell 版にあって、こちらになかった直しを入れた。Safari での変換の確定を Enter と読む誤り、スマホの判定、知らせが消えるときの選択、長い入力での色分けの速さ、色を決められた配色での枠
+- 表で見つかった、こちらの漏れ
+  - `parted mklabel`、`init 0`、`init 6`、`chmod a+rwX`、`aws … delete-…`、`aws s3 rm`、`aws cloudformation delete-stack`、`aws ecs update-service --desired-count 0`、`--no-verify-ssl`、`--instance-ids a,b`
+  - `busybox rm`、`$a $b /` の `$b`、`echo … | tee a | bash`、`printf 'rm %s\n' a b | sh`、`c='rm a' bash -c '$c'`、`bash -c '$1' _ 'rm a'`、Node.js の `` exec(`rm a`) ``、Perl の `exec "rm", "a"`
+  - `chmod 777 /etc` と `chmod 700 /etc`。システムのディレクトリそのものの権限を見ていなかった
+- 60 回目の例 148 件も表に入れた。PowerShell 版では 58 件が違ったので、直せるものを直した。変数を関数の中まで追うもの 6 件は、「未対応」と書いてある
+- いらない注意をなくした。`aws ec2 stop-instances --dry-run`、`rsync -n x /etc/passwd`、値の渡らない `c='rm a'; bash -c '$c'`
+- 本物のスクリプト 400 本で前の版と比べた。増えたのは `install-sh` の `$doit $rmcmd -f` だけで、`rm -f` として動くので正しい

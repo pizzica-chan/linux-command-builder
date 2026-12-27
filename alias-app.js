@@ -4,7 +4,7 @@
 
   /** @type {(id: string) => any} */
   const $ = (id) => document.getElementById(id);
-  const { esc, rich, h, touch, toast, copy } = window.Dom;
+  const { esc, rich, h, isTouch, toast, copy } = window.Dom;
   const A = window.CommandAliases;
   const { explain } = window.CommandExplain;
 
@@ -87,7 +87,7 @@
     if (editing !== null && known) next.delete(editing);
     setForm('', '', null);
     store(next, known ? `「${name}」の中身を置き換えました` : `「${name}」を登録しました`);
-    if (!touch) $('alias-name').focus();
+    if (!isTouch()) $('alias-name').focus();
   }
 
   /** @param {{ name: string, text: string }[]} list */
@@ -111,7 +111,7 @@
     if (el.showModal) el.showModal(); else el.setAttribute('open', '');
     if (name !== undefined) $('alias-body').focus();
     // スマートフォンでは、キーボードが出て一覧が隠れるので、入力欄を自動では選ばない
-    else (touch ? $('aliases-close') : $('alias-name')).focus();
+    else (isTouch() ? $('aliases-close') : $('alias-name')).focus();
   }
   function close() {
     const el = $('aliases');

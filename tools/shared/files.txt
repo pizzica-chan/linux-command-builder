@@ -1,0 +1,11 @@
+# Linux 版と PowerShell 版で同じ中身にするファイル。この一覧も両方に置く。
+# どちらかで直したら、node tools/shared/files.js --copy でもう片方に写す。版ごとに違うところは own.js と own.css に書く
+dom.js
+kind-app.js
+local-html.js
+style.css
+tools/shared/files.txt
+tools/shared/files.js
+tools/shared/warnings.js
+tools/shared/warnings.txt
+tools/shared/screen.js

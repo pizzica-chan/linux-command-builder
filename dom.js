@@ -1,13 +1,18 @@
-/* 画面のどの部分でも使う、HTML を作る関数、知らせ、コピー、色分け */
+/*
+ * 画面のどの部分でも使う、HTML を作る関数、知らせ、コピー、色分け。
+ * Linux 版と PowerShell 版で同じ中身にする。版ごとに違うところは own.js に書く
+ */
 (function () {
   'use strict';
+
+  const { SUBS, SHELL, paintKinds } = window.Own;
 
   // ---------- HTML を作る ----------
 
   const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
   const esc = (s) => s.replace(/[&<>"]/g, (c) => ESC[c]);
   // 説明の文ではコードの部分を \u0001 と \u0002 で囲んである
-  // 短いコードは、-print0 のハイフンのあとなどで行が分かれないようにする
+  // 短いコードは、オプションのハイフンのあとなどで行が分かれないようにする
   const rich = (s) => s.split('\u0001').map((x, k) => {
     if (!k) return esc(x);
     const [code, after = ''] = x.split('\u0002');
@@ -57,7 +62,7 @@
   // 説明の中に書いたコードから、コマンド置換を探す。始まりの記号ごとに、終わりの記号までの文字列を、知っているものと比べる
   /** @param {string} text @param {number} from @param {number} to @param {SubRange[]} out */
   function findSubs(text, from, to, out) {
-    const re = /\\*`|[$<>]\(/g;
+    const re = new RegExp(SUBS, 'g');
     re.lastIndex = from;
     let m;
     while ((m = re.exec(text)) && m.index < to) {
@@ -77,11 +82,11 @@
   // コードを、コマンド置換の範囲に色を付けた HTML にする
   /** @param {string} text */
   function markSubs(text) {
-    if (!known.whole.size || !/`|[$<>]\(/.test(text)) return esc(text);
+    if (!known.whole.size || !SUBS.test(text)) return esc(text);
     // 長いので「…」で終わらせたもの
     if (text.endsWith('…')) {
       const head = text.slice(0, -1);
-      for (const [whole, depth] of known.whole) if (whole.startsWith(head)) return paintSubs(text, subMarks([{ start: 0, end: text.length, depth, open: /^(?:\\*`|..)/.exec(text)[0].length, close: 0 }], text.length));
+      for (const [whole, depth] of known.whole) if (whole.startsWith(head)) return paintSubs(text, subMarks([{ start: 0, end: text.length, depth, open: /** @type {RegExpExecArray} */ (SUBS.exec(text))[0].length, close: 0 }], text.length));
     }
     return paintSubs(text, subMarks(findSubs(text, 0, text.length, []), text.length));
   }
@@ -113,7 +118,7 @@
   }
 
   // マウスのない端末
-  const touch = window.matchMedia ? window.matchMedia('(hover: none)').matches : false;
+  const isTouch = () => Boolean(window.matchMedia && window.matchMedia('(hover: none)').matches);
 
   // ---------- 知らせ ----------
 
@@ -126,7 +131,9 @@
     const dialog = document.querySelector('dialog[open]');
     if (area.parentElement !== (dialog || document.body)) (dialog || document.body).append(area);
     area.replaceChildren(t);
-    toastTimer = setTimeout(() => t.remove(), undo || msg.length > 30 ? 6000 : 2000);
+    // ボタンを選んでいる間に消すと、選んでいた所がなくなるので、離れるまで待つ
+    const end = () => { if (t.contains(document.activeElement)) toastTimer = setTimeout(end, 1000); else t.remove(); };
+    toastTimer = setTimeout(end, undo || msg.length > 30 ? 6000 : 2000);
   }
 
   async function copy(text, msg) {
@@ -150,7 +157,7 @@
   /** @type {Record<EffectLevel, [string, string]>} */
   const EFFECTS = {
     read: ['参照のみ', 'ファイルや設定などを変えません。'],
-    shell: ['シェルの中だけ変わる', '今いる場所や変数など、今のシェルの中だけが変わります。'],
+    shell: SHELL,
     maybe: ['場合による', '変更が起きるかどうかをここからは決められません。'],
     change: ['変更あり', '実行すると、次の変更が起きることがあります。'],
   };
@@ -160,33 +167,11 @@
 
   // ---------- 入力欄の色分け ----------
 
-  function eachRow(rows, fn) {
-    for (const r of rows) { fn(r); eachRow(r.kids, fn); }
-  }
-
   // コマンドを解析した結果 now から、1 文字ごとの種類（tok- のあとに付ける名前）を作る。n は文字の数
   function tokenKinds(now, n) {
     const kind = new Array(n).fill('');
     const paint = (s, e, k) => { for (let i = Math.max(0, s); i < e && i < n; i++) kind[i] = k; };
-    for (const k of now.keywords) paint(k.start, k.end, 'key');
-    for (const c of now.commands) {
-      if (c.detached) continue;
-      for (const a of c.node.assigns) paint(a.start, a.end, 'var');
-      for (const i of c.info.items) {
-        if (i.type === 'name') paint(i.start, i.end, 'cmd');
-        else if (i.type === 'sub') paint(i.start, i.end, 'sub');
-        else if (i.type === 'opt' || i.type === 'num' || i.type === 'signal' || (i.type === 'unknown' && i.reason === 'opt')) paint(i.start, i.end, 'opt');
-        if (i.valueSpan && !(i.opt.arg && i.opt.arg.kind === 'script')) paint(i.valueSpan.start, i.valueSpan.end, 'val');
-      }
-    }
-    eachRow(now.rows, (r) => {
-      if (r.detached) return;
-      if (r.kind === 'op') paint(r.start, r.end, 'op');
-      else if (r.kind === 'redir') paint(r.start, r.end, 'redir');
-      else if (r.kind === 'comment') paint(r.start, r.end, 'comment');
-      else if (r.kind === 'cron') paint(r.start, r.end, 'val');
-      else if (r.kind === 'expand' && !r.sub) paint(r.start, r.end, 'var');
-    });
+    paintKinds(now, paint);
     return kind;
   }
 
@@ -251,5 +236,5 @@
     });
   }
 
-  window.Dom = { paintText, stepList, rowList, alertEls, esc, rich, h, touch, toast, copy, EFFECTS, LEVELS, effectBadge, tokenKinds, badMarks, setSubs, subClass, subMarks, markSubs };
+  window.Dom = { paintText, stepList, rowList, alertEls, esc, rich, h, isTouch, toast, copy, EFFECTS, LEVELS, effectBadge, tokenKinds, badMarks, setSubs, subClass, subMarks, markSubs };
 })();

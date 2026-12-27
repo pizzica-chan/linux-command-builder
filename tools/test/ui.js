@@ -14,7 +14,7 @@ const is = (what, got, want) => { count++; if (JSON.stringify(got) !== JSON.stri
 const ok = (what, v) => is(what, Boolean(v), true);
 
 const w0 = { window: {} };
-new Function('window', read('local-html.js'))(w0.window);
+for (const f of ['own.js', 'local-html.js']) new Function('window', read(f))(w0.window);
 const { LocalHtml } = w0.window;
 const html0 = read('index.html');
 const html = LocalHtml.build(html0, Object.fromEntries(LocalHtml.filesIn(html0).map((f) => [f, read(f)])));

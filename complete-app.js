@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const { h, rich, touch } = window.Dom;
+  const { h, rich, isTouch } = window.Dom;
   const { strings } = window.CommandComplete;
   // 一度に並べる数。これより多いときは、続けて打って絞ってもらう
   const MAX = 200;
@@ -62,7 +62,7 @@
         h('code', { text: x.show }), h('span', { html: rich(x.desc) }))));
       list.hidden = !items.length;
       list.scrollTop = 0;
-      foot.textContent = `${items.length && r.note ? `${r.note}。` : ''}${touch ? (items.length ? '押すと入ります' : '') : items.length ? 'Tab か ↑↓ で選んで、Enter で入れます。Esc で閉じます' : 'Esc を押してから Tab を押すと、次の欄へ移れます'}`;
+      foot.textContent = `${items.length && r.note ? `${r.note}。` : ''}${isTouch() ? (items.length ? '押すと入ります' : '') : items.length ? 'Tab か ↑↓ で選んで、Enter で入れます。Esc で閉じます' : 'Esc を押してから Tab を押すと、次の欄へ移れます'}`;
       foot.hidden = !foot.textContent;
       box.hidden = false;
       if (place) place(box, list, at);
@@ -165,7 +165,8 @@
 
     area.addEventListener('keydown', (e) => {
       use();
-      if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
+      // 日本語を変換している間は何もしない（Safari では、確定のときのキーだけ isComposing にならず、229 になる）
+      if (e.isComposing || e.keyCode === 229 || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === 'Tab') {
         if (open && open.r.items.length) { e.preventDefault(); move(e.shiftKey ? -1 : 1); return; }
         // 選んでいる行を、まとめて字下げする。Shift+Tab で戻す

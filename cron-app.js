@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const { h, rich, toast, copy, touch, setSubs, tokenKinds, badMarks, subMarks, paintText, stepList, rowList, alertEls } = window.Dom;
+  const { h, rich, toast, copy, isTouch, setSubs, tokenKinds, badMarks, subMarks, paintText, stepList, rowList, alertEls } = window.Dom;
   const { explain } = window.CommandExplain;
 
   /** @type {(id: string) => any} */
@@ -39,8 +39,8 @@
     el.dataset.start = start;
     el.dataset.end = end;
     el.tabIndex = 0;
-    el.addEventListener('mouseenter', () => { if (!touch) set([start, end]); });
-    el.addEventListener('mouseleave', () => { if (!touch) set(null); });
+    el.addEventListener('mouseenter', () => { if (!isTouch()) set([start, end]); });
+    el.addEventListener('mouseleave', () => { if (!isTouch()) set(null); });
     el.addEventListener('focus', () => set([start, end]));
     el.addEventListener('blur', () => set(null));
     return el;
