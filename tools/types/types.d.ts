@@ -142,7 +142,7 @@ interface FoundCommand {
   /** `…` の中の \ を外してから読んだので、書き換えられないもの */
   escaped?: boolean;
   /** 実行しても動かないもの。redir は出力先の書き方で、fail は引数の書き方でエラーになる */
-  dead?: 'redir' | 'fail';
+  dead?: 'redir' | 'fail' | 'check';
   prev: { node: ShellSimple; info: CommandInfo } | null;
   group: any[];
   pipedFrom: any;

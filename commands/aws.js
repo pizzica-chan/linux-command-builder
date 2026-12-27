@@ -51,6 +51,27 @@
   // 送った先で、シェルのコマンドとして動かすドキュメントか
   const isShell = (/** @type {string | undefined | null} */ doc) => /^(?:arn:[^/]*:document\/)?AWS-RunShellScript$/.test(doc || '');
 
+  // 結果に、秘密の値が入る操作。2 つ目は、付けたときだけ入るオプション
+  /** @type {Record<string, [string, string?]>} */
+  const SECRET = {
+    'iam create-access-key': ['新しく作った秘密のアクセスキー（見られるのは、このときだけ）'],
+    'iam create-service-specific-credential': ['新しく作ったパスワード'],
+    'configure export-credentials': ['今使っている秘密のアクセスキー'],
+    'sso get-role-credentials': ['しばらくの間使えるキー'],
+    'cognito-identity get-credentials-for-identity': ['しばらくの間使えるキー'],
+    'ec2 create-key-pair': ['秘密鍵（受け取れるのは、このときだけ）'],
+    'ec2 get-password-data': ['Windows の管理者のパスワード', '--priv-launch-key'],
+    'secretsmanager batch-get-secret-value': ['保存した値（パスワードなど）'],
+    'secretsmanager get-random-password': ['作ったパスワード'],
+    'kms decrypt': ['暗号を解いた中身（base64 の形）'],
+    'kms generate-data-key': ['暗号化していないキー'],
+    'ecr get-authorization-token': ['ログインに使うトークン'],
+    'codeartifact get-authorization-token': ['ログインに使うトークン'],
+    'eks get-token': ['ログインに使うトークン'],
+    'rds generate-db-auth-token': ['データベースにログインするためのトークン'],
+    'redshift get-cluster-credentials': ['データベースのパスワード'],
+  };
+
   // サービスと操作の名前。辞書にないものも読む
   /** @param {any} info @returns {{ service: string, op: string, word: any, known: boolean }} */
   function nameOf(info) {
@@ -75,7 +96,8 @@
     const has = (/** @type {string} */ name) => node.words.some((/** @type {any} */ w) => w.value === name);
     const opt = (/** @type {string} */ name) => info.opts.find((/** @type {any} */ o) => o.key === name && o.valueWord);
 
-    const what = key === 'secretsmanager get-secret-value' ? '保存した値（パスワードなど）'
+    const got = SECRET[key];
+    const what = got && (!got[1] || has(got[1])) ? got[0] : key === 'configure get' && node.words.some((/** @type {any} */ w) => /(?:^|\.)aws_(?:secret_access_key|session_token)$/.test(w.value)) ? '秘密のアクセスキー' : key === 'secretsmanager get-secret-value' ? '保存した値（パスワードなど）'
       : /^ssm get-parameters?(?:-by-path)?$/.test(key) && has('--with-decryption') ? '暗号化して保存した値'
         : key === 'ecr get-login-password' ? 'ログインのパスワード'
           : /^sts (?:assume-role(?:-with-saml|-with-web-identity)?|get-session-token|get-federation-token)$/.test(key) ? 'しばらくの間使えるキー' : '';
@@ -86,7 +108,7 @@
     if (key === 'lambda invoke' && !has('--cli-binary-format') && !node.words.some((/** @type {any} */ w) => /^--cli-binary-format=/.test(w.value))) {
       const p = opt('--payload');
       const v = p ? p.value || '' : '';
-      if (p && !/^fileb:\/\//.test(v) && (p.valueWord.dynamic ? /^\s*[{[]|^file:\/\//.test(v) : v.length % 4 || !/^[A-Za-z0-9+/]*={0,2}$/.test(v))) add('pitfall', p, `AWS CLI 2 では、${C('--payload')} の値は base64 として読まれるので、JSON をそのまま渡すとエラーになります。${C('--cli-binary-format raw-in-base64-out')} を付けるか、${C('fileb://ファイル')} の形で渡してください`);
+      if (p && !/^fileb:\/\//.test(v) && (p.valueWord.dynamic ? /^\s*[{[]|^file:\/\//.test(v) : v.length % 4 || !/^[A-Za-z0-9+/]*={0,2}$/.test(v))) add('pitfall', p, `AWS CLI 2 では、${C('--payload')} の値は${/^file:/.test(v) ? '、ファイルの中身も' : ''} base64 として読まれるので、${/^file:/.test(v) ? 'ファイルの中身が JSON のままだと' : 'JSON をそのまま渡すと'}エラーになります。${C('--cli-binary-format raw-in-base64-out')} を付けるか、${C('fileb://ファイル')} の形で渡してください`);
     }
 
     if (key === 'ecs execute-command') { const o = opt('--command'); if (o) run(o, o.value); }

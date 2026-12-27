@@ -109,6 +109,7 @@ Linux のコマンドを画面で組み立て、内容を日本語で説明す�
 | `cron.js`、`cron-app.js` | cron の行を読む。後者が「cron」のタブを出す |
 | `danger.js` | 元に戻せない操作と、間違えやすい書き方を見つける |
 | `inner-run.js` | `echo … \| bash` や `bash -c "$c"` のように、文字列で渡して動かすものの中身を調べて、注意を足す |
+| `var-values.js` | 変数の値が、その場所で何になるかを調べる。`inner-run.js` が使う |
 | `effect.js` | 参照のみか、変更ありかを決める |
 | `complete.js`、`complete-app.js` | Tab キーでの補完。前者が候補を探し、後者が一覧を出して入れる |
 | `kinds.js`、`kind-app.js` | マウスを乗せた所が、コマンド、変数、文字列などのどれか。前者が調べ、後者が出す |

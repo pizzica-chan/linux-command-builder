@@ -2191,6 +2191,12 @@
       if (blocks.some((b) => b.redir.broken && outer.node.start >= b.start && outer.node.end <= b.redir.start)) c.dead = 'redir';
       for (let up = c; up && c.dead !== 'redir'; up = up.parent) if (up.node.redirs.some((/** @type {ShellRedir} */ r) => r.broken)) c.dead = 'redir';
     }
+    // bash -n -c '…' は、文法を調べるだけで、動かさない
+    for (const c of commands) if (/^(?:sh|bash|zsh|dash|ksh)$/.test(c.info.name || '') && c.info.opts.some((/** @type {any} */ o) => o.key === '-n')) {
+      const off = new Set();
+      for (const n of c.info.nested) if (n.type === 'script') root.ShellParse.eachSimple(n.ast, (/** @type {ShellSimple} */ s) => off.add(s));
+      for (const x of commands) if (off.has(x.node)) x.dead = 'check';
+    }
     for (const c of commands) for (let up = c.parent; up && !c.dead; up = up.parent) if (up.dead) c.dead = up.dead;
     ctx.sourced = commands.some((c) => c.info.name === 'source' || c.info.name === '.');
     const steps = [];

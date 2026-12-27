@@ -370,15 +370,18 @@
    * why は、エラーになるときの理由（sed 4.9 で確かめた）。bad は、sed にない命令の文字。
    * opened は、エラーになる前に w で開いた、書き込み先のファイル（開いた時点で空になる）
    * @param {string} src @param {{ extended?: boolean, part?: boolean }} [how] extended は -E があるか。part は、-f のファイルに続きがあるか
-   * @returns {{ prints: boolean, bad: string, why: string, opened: string[] }}
+   * @returns {{ prints: boolean, bad: string, why: string, opened: string[], runs: (string | null)[] }}
    */
   function sedScan(src, { extended = false, part = false } = {}) {
     let i = 0;
     let prints = false;
     /** @type {string[]} */
     const opened = [];
+    // 動かすコマンド。null は、読み込んだ行をそのまま動かすもの
+    /** @type {(string | null)[]} */
+    const runs = [];
     let old = '';
-    const stop = (/** @type {string} */ why, bad = '') => ({ prints, bad, why, opened });
+    const stop = (/** @type {string} */ why, bad = '') => ({ prints, bad, why, opened, runs });
     // 行を選ぶ書き方（3、$、/…/、\%…%、+5、~4）を 1 つ読む。なければ ''、閉じていなければ null
     const address = () => {
       const m = /^(?:[+~]?\d+|[+~]|\$)/.exec(src.slice(i));
@@ -461,7 +464,7 @@
       if (/[pPl=aicFrRe]/.test(c)) prints = true;
       if (c === 's' || c === 'y') {
         const d = src[i++];
-        if (d === undefined || d === '\n' || d === '\\') return d === '\\' ? { prints: true, bad: '', why: '', opened } : stop(`${C(c)} の後ろに、置き換える中身がない`);
+        if (d === undefined || d === '\n' || d === '\\') return d === '\\' ? { prints: true, bad: '', why: '', opened, runs } : stop(`${C(c)} の後ろに、置き換える中身がない`);
         const OPENED = `${C(`${c}${d}`)} の書き方が、終わりの ${C(d)} で閉じていない`;
         const a = until(src, i, d, c === 's');
         const b = a && until(src, a[1], d);
@@ -484,6 +487,7 @@
             if (!n && !/[gpiIMme]/.test(f)) return stop(`${C('s')} の後ろに、書けない文字 ${C(f)} がある`);
             if (/[IiMm]/.test(f) && !a[0]) return stop(`${C('s')} の、探す文字を空にしたときに書けない ${C(f)} がある`);
             if (/[pe]/.test(f)) prints = true;
+            if (f === 'e') runs.push(null, /\\\d|(?:^|[^\\])&/.test(b[0]) ? '' : b[0].replace(/\\([\s\S])/g, '$1'));
             seen += n || f;
             i += (n || f).length;
           }
@@ -501,7 +505,7 @@
         if (!text.trim() && i + text.length >= src.length) return stop(`${C(c)} の後ろに、${c === 'c' ? '置き換える' : '加える'}文がない`);
         i += text.length;
       } else if (/[rR]/.test(c)) { if (!line()) return stop(NAMELESS(c)); }
-      else if (c === 'e') line();
+      else if (c === 'e') runs.push(line() || null);
       else if (/[:btT]/.test(c)) {
         blank();
         const name = (/^[^\s;}]*/.exec(src.slice(i)) || [''])[0];
@@ -759,8 +763,8 @@
     }
     return null;
   }
-  // 区切りの文字で分ける。文字列と正規表現の中では分けない
-  function splitOut(s, sep) {
+  // 区切りの文字で分ける。文字列と正規表現の中では分けない。first は、はじめの 1 つだけでよいとき
+  function splitOut(s, sep, first = false) {
     const out = [];
     let cur = '';
     let q = '';
@@ -772,7 +776,7 @@
       if (c === '"' || (c === '/' && AWK_REGEX.test(s.slice(0, i).trimEnd()))) q = c;
       if (c === '(') depth++;
       if (c === ')') depth--;
-      if (!depth && s.startsWith(sep, i)) { out.push(cur); cur = ''; i += sep.length - 1; } else cur += c;
+      if (!depth && s.startsWith(sep, i)) { if (first) return [cur]; out.push(cur); cur = ''; i += sep.length - 1; } else cur += c;
     }
     out.push(cur);
     return out;
@@ -851,7 +855,7 @@
   /** @param {string | undefined} cmd @param {string | undefined} file */
   function awkFrom(cmd, file) {
     const own = (/** @type {string} */ v, /** @type {string} */ what) => (v[0] === '"' ? `${what} ${C(v.slice(1, -1))} ` : `変数 ${C(v)} の値を${what === 'ファイル' ? '名前にしたファイル' : 'コマンドとして実行した'}`);
-    return cmd ? `${own(cmd, 'コマンド')}の出力` : file ? own(file, 'ファイル') : '';
+    return cmd ? `${own(cmd, 'コマンド')}${cmd[0] === '"' ? 'の' : ''}出力` : file ? own(file, 'ファイル') : '';
   }
   // ( や { から、対応する閉じる記号の次までの長さ。なければ 0
   /** @param {string} s @param {string} open @param {string} close */
@@ -890,7 +894,7 @@
     const head = /^(if|for|while)\s*(?=\()/.exec(s);
     if (!head) {
       // ; か改行までが 1 つの文。, の後ろの改行は続き
-      const line = splitOut(splitOut(s.replace(/,\s*\n\s*/g, ', '), ';')[0], '\n')[0];
+      const line = splitOut(splitOut(s.replace(/,\s*\n\s*/g, ', '), ';', true)[0], '\n', true)[0];
       // 文にできない書き方は、コードのまま見せる
       const t = awkStep(line) || (/^[\w$]/.test(line) && !/[{}]/.test(line) ? `${C(line.trim())} を行う` : null);
       return t ? [t, s.replace(/,\s*\n\s*/g, ', ').slice(line.length)] : null;
@@ -1064,7 +1068,9 @@
   /** @param {string[]} list @param {string} sep @param {string} what @param {string} [stop] */
   function few(list, sep, what, stop) {
     if (list.length <= MANY) return list.join(sep);
-    const rest = `同じように、あと ${list.length - SOME} 個の${what}が続く`;
+    // 省くものの中に、コマンドを動かすものや、ファイルに書き込むものがあれば、それは書く
+    const heavy = list.slice(SOME).filter((t) => /コマンドとして|コマンド .*を実行|ファイル .*に書き込む/.test(t));
+    const rest = `同じように、あと ${list.length - SOME} 個の${what}が続く${heavy.length ? `。その中で、${heavy.slice(0, 3).join('。また、')}${heavy.length > 3 ? '。ほかにもある' : ''}` : ''}`;
     return `${list.slice(0, SOME).join(sep)}${stop ? `${stop}${rest}` : `（${rest}）`}`;
   }
 

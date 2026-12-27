@@ -312,7 +312,12 @@
     'git clean': (x) => (x.has('-n') ? READ : x.has('-f', '-i') || /^clean\.requireforce=(?:false|no|off|0)$/i.test(x.raw('-c')) ? change() : maybe('-f がないので、ふつうはエラーになり、何も消えない。設定（clean.requireForce）を false にしていると、消える')),
     'aws ssm start-session': (x) => maybe(`${/^(?:arn:[^/]*:document\/)?AWS-StartPortForwardingSession(ToRemoteHost)?$/.test(x.raw('--document-name') || '') ? 'つないだあとの操作' : 'つないだ先で打つコマンド'}で決まる。つなぐだけなら、何も変わらない`),
     'aws ssm send-command': () => change('送った先のマシンで、コマンドを動かす'),
-    'aws ecs execute-command': () => maybe('コンテナの中で動かすコマンドで決まる'),
+    'aws ecs execute-command': (x) => {
+      const code = x.raw('--command');
+      const inner = code && !/[$`]/.test(code) ? root.CommandExplain.explain(code, {}) : null;
+      const e = inner && !inner.errors.length ? summary(inner.commands, inner.asts) : null;
+      return e && e.level !== 'maybe' ? e : maybe('コンテナの中で動かすコマンドで決まる');
+    },
     'aws lambda invoke': () => maybe('動かす関数の中身で決まる'),
     'terraform plan': (x) => (x.has('-out') || x.has('-generate-config-out') ? toFile(writes(x.val('-out') || x.val('-generate-config-out'), x.raw('-out') || x.raw('-generate-config-out'))) : READ),
     'terraform apply': (x) => change(x.has('-destroy') ? '作ったものをすべて消す' : '環境を変える'),
@@ -1146,7 +1151,7 @@
   /** @param {FoundCommand} cmd @returns {EffectResult | null} */
   function ofCommand(cmd) {
     // > {a,b} のように、出力先が決まらずにエラーになるものは、コマンドも動かない
-    if (cmd.dead === 'redir') return READ;
+    if (cmd.dead === 'redir' || cmd.dead === 'check') return READ;
     // sed の w のように、エラーになっても、その前に変わるもの（辞書の spoils）
     const lost = cmd.dead === 'fail' && cmd.info.spec && /** @type {any} */ (cmd.info.spec).spoils && root.CommandDict.failOf(cmd.info) ? /** @type {any} */ (cmd.info.spec).spoils(cmd.info, C) : [];
     const own = lost.length ? change(...lost) : cmd.dead ? READ : of(cmd);
