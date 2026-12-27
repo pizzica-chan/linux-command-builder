@@ -1121,7 +1121,10 @@
 
   setupInput();
   window.KindApp.watch($('tab-command'), kindSpot);
-  window.CompleteApp.start({ input: inputEl, button: $('complete-open') });
+  window.CompleteApp.start({
+    area: inputEl, input: () => inputEl, host: inputEl.parentElement, button: $('complete-open'),
+    find: (src, at) => window.CommandComplete.complete(src, at, { aliases: window.AliasApp.get() }),
+  });
   setupTools();
   setupTabs();
   // 開いているタブのアドレス欄に共有 URL を貼ったときは、ページが読み込み直されないので、ここで読み込む

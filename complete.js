@@ -147,9 +147,10 @@
   // ---------- 候補 ----------
 
   /** @param {string} prefix @param {Map<string, string>} aliases */
-  function commandItems(prefix, aliases) {
+  function commandItems(prefix, aliases, src = '') {
     const list = [];
     const own = new Set();
+    for (const m of src.matchAll(/^[ \t]*(?:function[ \t]+([\w.:-]+)|([\w.:-]+)[ \t]*\([ \t]*\))/gm)) { const name = m[1] || m[2]; if (name.startsWith(prefix) && !own.has(name)) { own.add(name); list.push(item(name, 'このスクリプトの中で作っている関数')); } }
     for (const [name, body] of aliases) if (name.startsWith(prefix)) { own.add(name); list.push(item(name, `登録したエイリアス（${body}）`)); }
     for (const [name, spec] of COMMANDS) if (name.startsWith(prefix) && !own.has(name)) list.push(item(name, sumOf(spec)));
     return list.sort((a, b) => (a.text < b.text ? -1 : 1));
@@ -333,8 +334,11 @@
 
   // ---------- カーソルの位置を調べる ----------
 
-  /** @param {string} src @param {number} at @param {{ aliases?: Map<string, string> }} [opts] aliases は、登録したエイリアスの名前と中身 */
-  function complete(src, at, { aliases = new Map() } = {}) {
+  /**
+   * aliases は、登録したエイリアスの名前と中身。script は、スクリプトとして読むか
+   * @param {string} src @param {number} at @param {{ aliases?: Map<string, string>, script?: boolean, zsh?: boolean }} [opts]
+   */
+  function complete(src, at, { aliases = new Map(), script = false, zsh } = {}) {
     const before = src.slice(0, at);
     // $HO や ${HO
     const v = /\$\{?([A-Za-z_]\w*)?$/.exec(before);
@@ -343,14 +347,14 @@
       const brace = v[0].startsWith('${');
       const own = new Set();
       for (const m of src.matchAll(/(?:^|[\s;&|(])([A-Za-z_]\w*)\+?=|\b(?:for|read(?:\s+-\w+)*)\s+([A-Za-z_]\w*)/g)) own.add(m[1] || m[2]);
-      const list = [...[...own].map((n) => item(n, 'このコマンドの中で値を入れている変数')), ...Object.entries(VARS).filter(([n]) => !own.has(n)).map(([n, d]) => item(n, d))]
+      const list = [...[...own].map((n) => item(n, `この${script ? 'スクリプト' : 'コマンド'}の中で値を入れている変数`)), ...Object.entries(VARS).filter(([n]) => !own.has(n)).map(([n, d]) => item(n, d))]
         .filter((x) => x.text.startsWith(prefix)).map((x) => ({ ...x, tail: brace ? '}' : '' }));
       return answer(at - prefix.length, prefix, list, list.length ? '' : `「${prefix}」で始まる変数は、このツールの一覧にはありません`);
     }
     // [[ ]] はコマンドではないので、下の調べ方では見つからない
     const cond = /(?:^|[\s;&|(!])\[\[\s(?:(?:(?!\]\])[^;\n])*\s)?(-\w*)$/.exec(before);
     if (cond) return testItems(at - cond[1].length, cond[1], !/(?:\[\[|&&|\|\||!|\()\s*$/.test(before.slice(0, at - cond[1].length)));
-    const found = findWord(before);
+    const found = findWord(before, script ? { script, zsh } : undefined);
     if (!found) return answer(at, '', [], 'ここに出せる候補はありません');
     const { info, word, redir } = found;
     const start = word.start;
@@ -371,7 +375,7 @@
     if (redir) return valueItems({ name: 'ファイル', kind: 'path' }, start, prefix, src, aliases) || none(say({ name: 'ファイル', kind: 'path' }));
     if (info.nameWord === word) {
       if (/^[/~.]/.test(prefix)) return valueItems({ name: 'コマンド', kind: 'path' }, start, prefix, src, aliases) || none('マシンの中のファイルは見えないので、候補を出せません');
-      const list = commandItems(prefix, aliases);
+      const list = commandItems(prefix, aliases, script ? src : '');
       return answer(start, prefix, list, list.length ? '' : `「${prefix}」で始まるコマンドは、このツールの一覧にはありません`);
     }
     // エイリアスのあとは、中身のコマンドに置き換えて調べる
@@ -441,9 +445,9 @@
   }
 
   // カーソルの所の語と、それを引数に持つコマンド。入れ子のときは、いちばん内側のもの
-  /** @param {string} before @returns {{ info: CommandInfo, word: ShellWord, redir: boolean } | null} */
-  function findWord(before) {
-    const now = explain(before + MARK);
+  /** @param {string} before @param {ExplainOptions} [options] @returns {{ info: CommandInfo, word: ShellWord, redir: boolean } | null} */
+  function findWord(before, options) {
+    const now = explain(before + MARK, options);
     let hit = null;
     for (const c of now.commands) {
       if (c.detached || c.escaped) continue;

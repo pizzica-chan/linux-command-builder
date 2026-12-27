@@ -5647,7 +5647,7 @@ aws ec2 describe-instances --instance-ids "$ID"	read	仮想マシンの一覧と
 aws ec2 describe-instances --query "-x y"	read	仮想マシンの一覧と詳しい情報を表示する（結果から `-x y` の部分だけを取り出す）	
 aws s3 sync . s3://b --cache-control no-store --sse AES256	change	`.` から S3 の `s3://b` へ、違うファイルだけをコピーする（キャッシュのルールを、どこにも残さない形（`no-store`）にする。`AES256` で暗号化して保存する）	
 aws ecs list-services --cluster c	read	サービスの一覧を表示する（クラスター `c` の中で行う）	
-#!/bin/bash\n# フォルダを 1 つのファイルにまとめて、S3 に保存する\n# 使い方: s3-backup.sh まとめるフォルダ\n\nset -euo pipefail\n\nSRC="${1:?まとめるフォルダを指定してください}"\n# バケットの名前（例）。自分のものに変える\nBUCKET=s3://example-backup\nNAME="$(hostname)_$(date +%Y%m%d_%H%M%S).tar.gz"\nTMP="$(mktemp -d)"\n\n# 途中で失敗しても、手元の一時ファイルは消す\ntrap 'rm -rf "$TMP"' EXIT\n\ntar -czf "$TMP/$NAME" "$SRC"\naws s3 cp "$TMP/$NAME" "$BUCKET/daily/$NAME"\n\n# 保存できたかを確かめる（なければ失敗になり、ここで終わる）\naws s3 ls "$BUCKET/daily/$NAME" --human-readable\necho "保存しました: $BUCKET/daily/$NAME"	change	どこかで失敗したら、そこで終わる。決めていない変数を使ったら、エラーにする。パイプのどれかが失敗したら、全体を失敗とみなすようにする | 変数 `SRC` を、1 番目の引数（なければ、エラーを出して終わる）にする | 変数 `BUCKET` を `s3://example-backup` にする | 変数 `NAME` を `"$(hostname)_$(date +%Y%m%d_%H%M%S).tar.gz"` にする | 変数 `TMP` を `mktemp -d` の出力にする | シェルやスクリプトが終わるときに、次のコマンドを実行するようにする | `"$SRC"` を `"$TMP/$NAME"` にまとめる（gzip で圧縮する） | `"$TMP/$NAME"` を `"$BUCKET/daily/$NAME"` へコピーする | `"$BUCKET/daily/$NAME"` の中の一覧を表示する（見やすい単位で表示する） | `"保存しました: $BUCKET/daily/$NAME"` と表示する（$ の部分は、値に置き換わる）		> このマシンの名前を表示する | > 今の日時を `+%Y%m%d_%H%M%S` の形（例: 20260131_090507）で表示する | > ほかと重ならない名前の、一時ディレクトリを作り、その名前を表示する | > `"$TMP"` を、ディレクトリなら中身ごと、確認せずに消す（元に戻せない）
+#!/bin/bash\n# フォルダを 1 つのファイルにまとめて、S3 に保存する\n# 使い方: s3-backup.sh まとめるフォルダ\n\nset -euo pipefail\n\nSRC="${1:?まとめるフォルダを指定してください}"\n# バケットの名前（例）。自分のものに変える\nBUCKET=s3://example-backup\nNAME="$(hostname)_$(date +%Y%m%d_%H%M%S).tar.gz"\nTMP="$(mktemp -d)"\n\n# 途中で失敗しても、手元の一時ファイルは消す\ntrap 'rm -rf "$TMP"' EXIT\n\ntar -czf "$TMP/$NAME" "$SRC"\naws s3 cp "$TMP/$NAME" "$BUCKET/daily/$NAME"\n\n# 保存できたかを確かめる（なければ失敗になり、ここで終わる）\naws s3 ls "$BUCKET/daily/$NAME" --human-readable\necho "保存しました: $BUCKET/daily/$NAME"	change	どこかで失敗したら、そこで終わる。決めていない変数を使ったら、エラーにする。パイプのどれかが失敗したら、全体を失敗とみなすようにする | 変数 `SRC` を、1 番目の引数（なければ、エラーを出して終わる）にする | 変数 `BUCKET` を `s3://example-backup` にする | 変数 `NAME` を `"$(hostname)_$(date +%Y%m%d_%H%M%S).tar.gz"` にする | 変数 `TMP` を `mktemp -d` の出力にする | シェルやスクリプトが終わるときに、次のコマンドを実行するようにする | `"$SRC"` を `"$TMP/$NAME"` にまとめる（gzip で圧縮する） | `"$TMP/$NAME"` を `"$BUCKET/daily/$NAME"` へコピーする | `"$BUCKET/daily/$NAME"` で始まるものの一覧を表示する（見やすい単位で表示する） | `"保存しました: $BUCKET/daily/$NAME"` と表示する（$ の部分は、値に置き換わる）		> このマシンの名前を表示する | > 今の日時を `+%Y%m%d_%H%M%S` の形（例: 20260131_090507）で表示する | > ほかと重ならない名前の、一時ディレクトリを作り、その名前を表示する | > `"$TMP"` を、ディレクトリなら中身ごと、確認せずに消す（元に戻せない）
 git log --no-full-diff	read	`--no-full-diff` というオプションはないので、エラーになり、何もしない	
 git log --no-indent-heuristic	read	コミットの履歴を表示する	
 git log --indent-heuristic	read	コミットの履歴を表示する	
@@ -5698,3 +5698,28 @@ T="$(mktemp -d)"\nread -r T\nrm -rf "$T"	change	変数 `T` を `mktemp -d` の�
 T="$(mktemp -d)"\nfor T in /srv/*; do rm -rf "$T"; done	change	変数 `T` を `mktemp -d` の出力にする | `/srv/*` に合うファイルを 1 つずつ変数 `T` に入れて、次を繰り返す	danger ディレクトリを中身ごと消します。ごみ箱には入らず、元に戻せません。先に ls で、消えるものを確かめてください	> ほかと重ならない名前の、一時ディレクトリを作り、その名前を表示する | > `"$T"` を、ディレクトリなら中身ごと、確認せずに消す（元に戻せない）
 T="$(mktemp -d)"\nrm -rf "$T" /srv/a	change	変数 `T` を `mktemp -d` の出力にする | `"$T"`、`/srv/a` を、ディレクトリなら中身ごと、確認せずに消す（元に戻せない）	danger ディレクトリを中身ごと消します。ごみ箱には入らず、元に戻せません。先に ls で、消えるものを確かめてください	> ほかと重ならない名前の、一時ディレクトリを作り、その名前を表示する
 T="$(mktemp -d)"\nrm -rf "${T:-/srv/a}"	change	変数 `T` を `mktemp -d` の出力にする | `"${T:-/srv/a}"` を、ディレクトリなら中身ごと、確認せずに消す（元に戻せない）	danger ディレクトリを中身ごと消します。ごみ箱には入らず、元に戻せません。先に ls で、消えるものを確かめてください	> ほかと重ならない名前の、一時ディレクトリを作り、その名前を表示する
+aws sts get-caller-identity --output bad	read	`bad` という形式はないので、エラーになり、何もしない	
+aws sts get-caller-identity --output yaml-stream	read	今、どのアカウントの誰としてつないでいるかを表示する（少しずつ出す YAML（`yaml-stream`）の形式で表示する）	
+aws sts get-caller-identity --output "$F"	read	今、どのアカウントの誰としてつないでいるかを表示する（`"$F"` の形式で表示する）	
+aws ssm start-session --target i-1 --document-name AWS-StartPortForwardingSession --parameters ""	read	`--parameters` に空の値があるので、エラーになり、つながない	
+aws ssm start-session --target i-1 --document-name AWS-StartPortForwardingSession --parameters portNumber=	maybe	SSH を使わずに、`i-1` につないで、`AWS-StartPortForwardingSession` のルールで使えるようにする	
+aws ssm start-session --target i-1 --document-name AWS-StartPortForwardingSession --parameters portNumber=,localPortNumber=1	read	`--parameters` に空の値があるので、エラーになり、つながない	
+aws ssm start-session --target i-1 --document-name AWS-StartPortForwardingSession --parameters 'portNumber=[""]'	read	`--parameters` に空の値があるので、エラーになり、つながない	
+aws ssm start-session --target i-1 --document-name AWS-StartPortForwardingSession --parameters portNumber=80,localPortNumber=1	maybe	手元のポート `1` を、`i-1` のポート `80` につなぐ（Ctrl+C で終わる）	
+aws s3 ls "$BUCKET/daily/$NAME" --human-readable	read	`"$BUCKET/daily/$NAME"` で始まるものの一覧を表示する（見やすい単位で表示する）	
+aws s3 ls s3://b/d/x --recursive	read	S3 の `s3://b/d/x` で始まるファイルを、奥のものまですべて表示する	
+aws s3 ls s3://b	read	S3 の `s3://b` の中の一覧を表示する	
+aws s3 ls s3://b/d/	read	S3 の `s3://b/d/` の中の一覧を表示する	
+aws ec2 wait image-available --image-ids ami-1 --region x	read	イメージ（AMI）`ami-1` を使えるようになるまで待つ（10 分たっても終わらなければ、失敗になる。地域（リージョン）`x` の中で行う）	
+aws ec2 wait snapshot-completed --filters Name=a,Values=b Name=c,Values=d	read	スナップショットができあがるまで待つ（10 分たっても終わらなければ、失敗になる。`Name=a,Values=b`、`Name=c,Values=d` に合うものを待つ）	
+aws ec2 wait vpc-exists --vpc-ids v	read	VPC（仮想のネットワーク）`v` ができるまで待つ（5 秒たっても終わらなければ、失敗になる）	
+aws ec2 wait network-interface-available --network-interface-ids e	read	ネットワークインターフェース `e` を使えるようになるまで待つ（3 分 20 秒たっても終わらなければ、失敗になる）	
+aws ec2 wait password-data-available --instance-id i-1	read	仮想マシン `i-1` のパスワードを受け取れるようになるまで待つ（10 分たっても終わらなければ、失敗になる）	
+aws ec2 wait nat-gateway-deleted	read	NAT ゲートウェイが消えるまで待つ（10 分たっても終わらなければ、失敗になる）	
+f() { local T="$(mktemp -d)"; rm -rf "$T"; }\nf	change	関数 `f` を作る（名前を打つと、次が動く） | 関数 `f` を動かす		> 関数の中だけで使う変数 `T` を `mktemp -d` の出力にする | >> ほかと重ならない名前の、一時ディレクトリを作り、その名前を表示する | > `"$T"` を、ディレクトリなら中身ごと、確認せずに消す（元に戻せない）
+export T="$(mktemp -d)"\nrm -rf "$T"	change	環境変数 `T` を `mktemp -d` の出力にする（このあと動かすコマンドにも渡る） | `"$T"` を、ディレクトリなら中身ごと、確認せずに消す（元に戻せない）		> ほかと重ならない名前の、一時ディレクトリを作り、その名前を表示する
+declare -r T=$(mktemp -d)\nrm -rf "$T"	change	あとから変えられない変数 `T` を `mktemp -d` の出力にする | `"$T"` を、ディレクトリなら中身ごと、確認せずに消す（元に戻せない）		> ほかと重ならない名前の、一時ディレクトリを作り、その名前を表示する
+readonly T="$(mktemp -d)"\ntrap 'rm -rf "$T"' EXIT	change	あとから変えられない変数 `T` を `mktemp -d` の出力にする | シェルやスクリプトが終わるときに、次のコマンドを実行するようにする		> ほかと重ならない名前の、一時ディレクトリを作り、その名前を表示する | > `"$T"` を、ディレクトリなら中身ごと、確認せずに消す（元に戻せない）
+T="$(mktemp -d)"\nexport T=/srv/a\nrm -rf "$T"	change	変数 `T` を `mktemp -d` の出力にする | 環境変数 `T` を `/srv/a` にする（このあと動かすコマンドにも渡る） | `"$T"` を、ディレクトリなら中身ごと、確認せずに消す（元に戻せない）	danger ディレクトリを中身ごと消します。ごみ箱には入らず、元に戻せません。先に ls で、消えるものを確かめてください	> ほかと重ならない名前の、一時ディレクトリを作り、その名前を表示する
+T="$(mktemp -d)"\nexport T\nrm -rf "$T"	change	変数 `T` を `mktemp -d` の出力にする | 変数 `T` を環境変数にする（このあと動かすコマンドにも渡る） | `"$T"` を、ディレクトリなら中身ごと、確認せずに消す（元に戻せない）		> ほかと重ならない名前の、一時ディレクトリを作り、その名前を表示する
+aws ec2 wait vpn-connection-deleted --vpn-connection-ids a	read	VPN 接続 `a` が消えるまで待つ（10 分たっても終わらなければ、失敗になる）	

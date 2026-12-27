@@ -1,14 +1,20 @@
-/* 「コマンド」の欄での、Tab キーでの補完の動き。候補は complete.js が探す */
+/* 「コマンド」と「スクリプト」の欄での、Tab キーでの補完の動き。候補は complete.js が探す */
 (function () {
   'use strict';
 
   const { h, rich, touch } = window.Dom;
-  const { complete } = window.CommandComplete;
   // 一度に並べる数。これより多いときは、続けて打って絞ってもらう
   const MAX = 200;
 
-  /** @param {{ input: HTMLTextAreaElement, button: HTMLElement }} options */
-  function start({ input, button }) {
+  /**
+   * area は、入力欄か、入力欄を入れ替えながら使う囲み。input は、今の入力欄を返す。host は、一覧を置く所。
+   * find は、候補を探す。place は、一覧を出したあとに、場所を合わせる。
+   * script は、行の頭の Tab で字下げをして、書き換えを、ブラウザの「元に戻す」で戻せるようにするか
+   * @param {CompleteOptions} options
+   */
+  function start({ area, input: current, host, button, id = 'complete', find, place, script = false }) {
+    /** @type {any} 今の入力欄 */
+    let input = null;
     /** @type {{ r: any, at: number, pick: number } | null} */
     let open = null;
     // この欄で打ったりカーソルを動かしたりしたあとだけ、Tab を補完に使う。
@@ -17,11 +23,11 @@
     let writing = false;
 
     const count = h('p', { class: 'complete-count', role: 'status' });
-    const list = h('ul', { class: 'complete-list', id: 'complete-list', role: 'listbox', 'aria-label': '候補' });
+    const list = h('ul', { class: 'complete-list', id: `${id}-list`, role: 'listbox', 'aria-label': '候補' });
     const foot = h('p', { class: 'complete-foot' });
     const box = h('div', { class: 'complete', hidden: true }, count, list, foot);
-    input.parentElement.append(box);
-    input.setAttribute('aria-controls', 'complete-list');
+    host.append(box);
+    if (place) area.addEventListener('scroll', () => { if (open) place(box, list, open.at); });
     // 押しても、入力欄を選んだままにする
     box.addEventListener('mousedown', (e) => e.preventDefault());
 
@@ -32,18 +38,27 @@
       input.removeAttribute('aria-activedescendant');
     }
 
+    // 入力欄が入れ替わっていたら、前の欄の一覧は閉じる
+    function use() {
+      const now = current();
+      if (now !== input) close();
+      input = now;
+    }
+
     /** @param {any} r @param {number} at */
     function show(r, at) {
       open = { r, at, pick: -1 };
+      input.setAttribute('aria-controls', list.id);
       const items = r.items.slice(0, MAX);
       count.textContent = items.length ? `候補 ${r.items.length} 件${r.items.length > MAX ? `（はじめの ${MAX} 件。続けて打つと絞れます）` : ''}` : r.note;
-      list.replaceChildren(...items.map((x, k) => h('li', { id: `complete-${k}`, role: 'option', 'aria-selected': 'false', onclick: () => choose(k) },
+      list.replaceChildren(...items.map((x, k) => h('li', { id: `${id}-${k}`, role: 'option', 'aria-selected': 'false', onclick: () => choose(k) },
         h('code', { text: x.show }), h('span', { html: rich(x.desc) }))));
       list.hidden = !items.length;
       list.scrollTop = 0;
       foot.textContent = `${items.length && r.note ? `${r.note}。` : ''}${touch ? (items.length ? '押すと入ります' : '') : items.length ? 'Tab か ↑↓ で選んで、Enter で入れます。Esc で閉じます' : 'Esc を押してから Tab を押すと、次の欄へ移れます'}`;
       foot.hidden = !foot.textContent;
       box.hidden = false;
+      if (place) place(box, list, at);
       input.removeAttribute('aria-activedescendant');
     }
 
@@ -62,8 +77,16 @@
     /** @param {number} from @param {number} to @param {string} text */
     function write(from, to, text) {
       writing = true;
-      input.setRangeText(text, from, to, 'end');
-      input.dispatchEvent(new CustomEvent('input', { detail: 'complete' }));
+      let done = false;
+      if (script) {
+        input.focus({ preventScroll: true });
+        input.setSelectionRange(from, to);
+        try { done = document.execCommand('insertText', false, text); } catch (_) { /* 下の方法で入れる */ }
+      }
+      if (!done) {
+        input.setRangeText(text, from, to, 'end');
+        input.dispatchEvent(new CustomEvent('input', { detail: 'complete', bubbles: true }));
+      }
       writing = false;
     }
     // 語の途中で補完するとき、カーソルの後ろに続く文字のうち、入れる文字と重なるものの数。重なりは、語の終わりか、/ や = などの区切りまでで見る
@@ -101,7 +124,7 @@
       input.focus({ preventScroll: true });
     }
 
-    const look = () => complete(input.value, input.selectionStart, { aliases: window.AliasApp.get() });
+    const look = () => find(input.value, input.selectionStart);
     function run() {
       const at = input.selectionStart;
       const r = look();
@@ -112,12 +135,15 @@
       } else show(r, at);
     }
 
-    input.addEventListener('keydown', (e) => {
+    area.addEventListener('keydown', (e) => {
+      use();
       if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === 'Tab') {
         if (open && open.r.items.length) { e.preventDefault(); move(e.shiftKey ? -1 : 1); return; }
         if (e.shiftKey || !ready || !input.value.trim() || input.selectionStart !== input.selectionEnd) { close(); return; }
         e.preventDefault();
+        const at = input.selectionStart;
+        if (script && /(?:^|\n)[ \t]*$/.test(input.value.slice(0, at))) { close(); write(at, at, '  '); return; }
         run();
       } else if (e.key === 'Escape') {
         if (open) { e.preventDefault(); close(); }
@@ -130,8 +156,9 @@
         choose(open.pick);
       } else if (e.key !== 'Shift') ready = true;
     });
-    input.addEventListener('pointerdown', () => { ready = true; });
-    input.addEventListener('input', () => {
+    area.addEventListener('pointerdown', () => { ready = true; });
+    area.addEventListener('input', () => {
+      use();
       ready = true;
       if (writing || !open) return;
       // 一覧を出したまま続けて打つと、絞り込む
@@ -139,13 +166,16 @@
       if (r.items.length && (r.prefix || r.start === open.r.start)) show(r, input.selectionStart); else close();
     });
     document.addEventListener('selectionchange', () => { if (open && document.activeElement === input && input.selectionStart !== open.at) close(); });
-    input.addEventListener('blur', () => { ready = false; close(); });
+    // blur は囲みまで上がってこないので、先に受け取る
+    area.addEventListener('blur', () => { ready = false; close(); }, true);
     button.addEventListener('mousedown', (e) => e.preventDefault());
     button.addEventListener('click', () => {
+      use();
       const shown = Boolean(open);
       input.focus({ preventScroll: true });
       if (shown) close(); else run();
     });
+    return { close };
   }
 
   window.CompleteApp = { start };

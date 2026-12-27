@@ -81,6 +81,16 @@ type ShellCommand =
 
 /** zsh は zsh として読んだか、zshOnly は bash では使えない書き方があったか */
 interface ShellParsed { ast: ShellScript; errors: ShellError[]; comments: (Span & { text: string })[]; keywords: Span[]; zsh: boolean; zshOnly: boolean }
+interface CompleteOptions {
+  area: HTMLElement;
+  input(): any;
+  host: HTMLElement;
+  button: HTMLElement;
+  id?: string;
+  find(src: string, at: number): any;
+  place?(box: HTMLElement, list: HTMLElement, at: number): void;
+  script?: boolean;
+}
 interface ExplainOptions { cron?: boolean; script?: boolean; funcs?: [string, number | null][]; aliases?: Map<string, string>; zsh?: boolean }
 interface ShellError extends Span { message: string; incomplete?: boolean }
 
@@ -325,17 +335,18 @@ interface Window {
   };
   CronApp: { start(): void; open(text: string): void; shown(): void };
   CommandExplain: { looksCron(src: string): boolean; fieldName(info: CommandInfo, node: ShellSimple, word: ShellWord, role: string): string; explain(src: string, options?: ExplainOptions): Explained; tidy(s: string): string };
-  CommandComplete: { complete(src: string, at: number, opts?: { aliases?: Map<string, string> }): { start: number; prefix: string; items: { text: string; show: string; desc: string; tail: string }[]; common: string; note: string } };
+  CommandComplete: { complete(src: string, at: number, opts?: { aliases?: Map<string, string>; script?: boolean; zsh?: boolean }): { start: number; prefix: string; items: { text: string; show: string; desc: string; tail: string }[]; common: string; note: string } };
   CommandKinds: {
     kindAt(now: Explained, at: number): Kind | null;
     kindOf(list: Explained[], code: string): Kind | null;
     KINDS: Record<string, [string, string, string]>;
   };
   KindApp: { watch(root: HTMLElement, spotOf: (target: Element) => { el: Element; base?: number; now?: Explained; kind?: Kind } | null): void; hide(): void };
-  CompleteApp: { start(options: { input: HTMLTextAreaElement; button: HTMLElement }): void };
+  CompleteApp: { start(options: CompleteOptions): { close(): void } };
   CommandBuilder: Record<string, (...args: any[]) => any>;
   CommandExamples: { name: string; cat: string; cmd: string; [more: string]: any }[];
   ScriptFlow: {
+    zshName(file: { name: string; text: string }): true | undefined;
     build(files: { name: string; text: string }[]): FlowProject;
     baseName(path: string): string;
     funcOf(project: FlowProject, call: ScriptCall): FlowFunc | null;

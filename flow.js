@@ -39,9 +39,11 @@
   }
   // zsh が読む、決まった名前のファイル
   const ZSH_NAME = /\.zsh$|(?:^|[/.])(?:zshrc|zshenv|zprofile|zlogin|zlogout)$/;
+  // 名前から、zsh として読むか。中身から決めるときは undefined
+  const zshName = (/** @type {{ name: string, text: string }} */ file) => (!/^#!/.test(file.text) && ZSH_NAME.test(file.name) ? true : undefined);
   function readText(file, funcs) {
     const { text } = file;
-    const now = explain(text, { script: true, funcs, zsh: !/^#!/.test(text) && ZSH_NAME.test(file.name) ? true : undefined });
+    const now = explain(text, { script: true, funcs, zsh: zshName(file) });
     const model = { name: file.name, text, now, blocks: [], funcs: [], calls: [], header: [], shell: '', lines: lineStarts(text) };
     const notes = joinComments(text, now.comments);
     const m = /^#!\s*(\S+)(?:\s+(\S+))?/.exec(text);
@@ -990,5 +992,5 @@
 
   const baseName = (path) => parts(path).pop() || path;
 
-  root.ScriptFlow = { build, passes, paramUse, paramName, baseName, funcOf, funcsOf, funcLevel, eachBlock, treeOf, changesOf, lineAt, resolve };
+  root.ScriptFlow = { zshName, build, passes, paramUse, paramName, baseName, funcOf, funcsOf, funcLevel, eachBlock, treeOf, changesOf, lineAt, resolve };
 })(typeof window !== 'undefined' ? window : globalThis);

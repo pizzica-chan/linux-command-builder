@@ -443,7 +443,7 @@
   // ---------- クラウドと配布 ----------
 
   // 名前のルールから、読むだけの操作と、変える操作が分かる
-  const AWS_G = '* --profile =名前 | 設定の {v} を使ってつなぐ\n* --region =地域 | 地域（リージョン）{v} の中で行う\n* --output =形式{json:JSON;text:タブで区切った文字;table:表;yaml:YAML} | {v} の形式で表示する\n* --query =式 | 結果から {v} の部分だけを取り出す\n--endpoint-url =場所 | 接続先を {v} にする\n--no-cli-pager | 1 画面ずつではなく、すべてを一度に表示する\n--no-paginate | 続きを取りに行かず、最初の 1 ページだけを表示する\n--no-sign-request | 認証をせずにつなぐ\n--no-verify-ssl | サーバーの証明書を確かめない\n--debug | 途中でしていることも、細かく表示する\n--cli-read-timeout =秒数:num | 返事を {v} 秒まで待つ\n--cli-connect-timeout =秒数:num | つながるのを {v} 秒まで待つ\n--cli-binary-format =形式 | バイナリの値の書き方を {v} にする\n--filters =条件 | {v} に合うものだけに絞る';
+  const AWS_G = '* --profile =名前 | 設定の {v} を使ってつなぐ\n* --region =地域 | 地域（リージョン）{v} の中で行う\n* --output =形式{json:JSON;text:タブで区切った文字;table:表;yaml:YAML;yaml-stream:少しずつ出す YAML} | {v} の形式で表示する\n* --query =式 | 結果から {v} の部分だけを取り出す\n--endpoint-url =場所 | 接続先を {v} にする\n--no-cli-pager | 1 画面ずつではなく、すべてを一度に表示する\n--no-paginate | 続きを取りに行かず、最初の 1 ページだけを表示する\n--no-sign-request | 認証をせずにつなぐ\n--no-verify-ssl | サーバーの証明書を確かめない\n--debug | 途中でしていることも、細かく表示する\n--cli-read-timeout =秒数:num | 返事を {v} 秒まで待つ\n--cli-connect-timeout =秒数:num | つながるのを {v} 秒まで待つ\n--cli-binary-format =形式 | バイナリの値の書き方を {v} にする\n--filters =条件 | {v} に合うものだけに絞る';
   const S3_ALSO = '--acl --storage-class --sse --content-type --cache-control';
   const AWS_S3 = '* --dryrun | 実際にはせずに、することだけを表示する\n* --exclude =パターン:pattern | {v} に合うものを除く\n* --include =パターン:pattern | 除いたもののうち、{v} に合うものは含める\n--acl =ルール | 見える範囲を {v} にする（public-read で、誰でも読める）\n--storage-class =種類 | 保存の種類を {v} にする\n--sse =方式 | {v} で暗号化して保存する\n--content-type =種類 | 中身の種類を {v} とする\n--cache-control =ルール{no-cache:使う前に毎回確かめる形;no-store:どこにも残さない形} | キャッシュのルールを、{v} にする\n--quiet | 表示しない\n--only-show-errors | エラーだけを表示する\n--no-progress | 進み具合を表示しない\n--no-follow-symlinks | シンボリックリンクの先をたどらない';
   const ec2 = (x, verb) => (x.has('--instance-ids') ? `仮想マシン ${x.join([x.val('--instance-ids'), ...x.args])} を${verb}` : null);
@@ -452,7 +452,9 @@
   // --services の次に、別のオプションを書いたもの
   const awsFail = (/** @type {any} */ info, /** @type {(v: string) => string} */ C) => {
     const o = info.opts.find((/** @type {any} */ p) => p.bare);
-    return o ? `${C(o.name)} の値がないので、エラーになり、何もしない` : '';
+    if (o) return `${C(o.name)} の値がないので、エラーになり、何もしない`;
+    const out = info.opts.find((/** @type {any} */ p) => p.key === '--output' && p.value && !/[$`]/.test(p.value) && !/^(?:json|text|table|yaml|yaml-stream|off)$/.test(p.value));
+    return out ? `${C(out.value)} という形式はないので、エラーになり、何もしない` : '';
   };
   // aws ssm start-session の --parameters の値を読む。host=a,portNumber=80 の形か、JSON で書く。読めなければ null
   const ssmParams = (/** @type {string} */ text) => {
@@ -490,23 +492,74 @@
   const ssmFail = (/** @type {any} */ info, /** @type {(v: string) => string} */ C) => {
     const value = (/** @type {string} */ key) => (info.opts.find((/** @type {any} */ o) => o.key === key) || {}).value;
     const p = ssmDoc(value('--document-name')) && ssmParams(value('--parameters'));
+    // portNumber=,localPortNumber=80 のように、値が空のもの。portNumber= で終わるものは、書きかけとして扱う
+    const text = value('--parameters');
+    if (ssmDoc(value('--document-name')) && (text === '' || p && Object.keys(p).some((k) => p[k] === '' && !new RegExp(`${k}=$`).test(text)))) return `${C('--parameters')} に空の値があるので、エラーになり、つながない`;
     for (const [k, min] of /** @type {[string, number][]} */ ([['portNumber', 1], ['localPortNumber', 0]])) {
       const v = p && p[k];
       if (v && !/[$`]/.test(v) && !(/^\d{1,5}$/.test(v) && Number(v) >= min && Number(v) <= 65535)) return `ポートの番号は ${C(String(min))} から ${C('65535')} までなので、${C(v)} はエラーになり、つながない`;
     }
     return awsFail(info, C);
   };
-  // aws ec2 wait と ecs wait の操作。どちらも 10 分で終わる
-  const awsWait = (/** @type {string} */ opt, /** @type {string} */ what, /** @type {string} */ until) => ({
-    also: '--cluster', many: [opt], sum: `${what}${until}まで待つ（10 分たっても終わらなければ、失敗になる）`, args: '',
-    opts: `${opt === '--instance-ids' ? '' : '* --cluster =名前 | クラスター {v} の中で行う\n'}* ${opt} =${opt === '--services' ? '名前' : '番号'} | ${what} {v} を待つ`,
-    say: (/** @type {any} */ x) => (x.has(opt) ? `${what} ${x.vals(opt).join('、')} ${until}まで待つ（10 分たっても終わらなければ、失敗になる）` : null),
-  });
+  // aws ec2 wait と ecs wait の操作。sec は、あきらめるまでの秒数（AWS CLI の設定のファイルにあるもの）
+  const awsWait = (/** @type {string} */ opt, /** @type {string} */ what, /** @type {string} */ until, sec = 600) => {
+    const limit = `（${sec < 60 ? '' : `${Math.floor(sec / 60)} 分`}${sec % 60 ? `${sec < 60 ? '' : ' '}${sec % 60} 秒` : ''}たっても終わらなければ、失敗になる）`;
+    const ecs = /^--(?:services|tasks)$/.test(opt);
+    return {
+      also: ecs ? '--cluster' : '--filters', many: [opt, '--filters'], sum: `${what}${until}まで待つ${limit}`, args: '',
+      opts: `${ecs ? '* --cluster =名前 | クラスター {v} の中で行う' : '--filters =条件 | {v} に合うものを待つ'}\n* ${opt} =${/^--(?:services|key-names)$/.test(opt) ? '名前' : '番号'} | ${what} {v} を待つ`,
+      say: (/** @type {any} */ x) => (x.has(opt) ? `${what} ${x.vals(opt).join('、')} ${until}まで待つ${limit}` : null),
+    };
+  };
+  /** @type {Record<string, any>} */
+  const EC2_WAIT = {};
+  for (const line of `
+    instance-exists --instance-ids 仮想マシン ができる 200
+    instance-running --instance-ids 仮想マシン が動き出す
+    instance-status-ok --instance-ids 仮想マシン が動作の検査に通る
+    system-status-ok --instance-ids 仮想マシン の土台のシステムが検査に通る
+    instance-stopped --instance-ids 仮想マシン が止まる
+    instance-terminated --instance-ids 仮想マシン が消える
+    password-data-available --instance-id 仮想マシン のパスワードを受け取れるようになる
+    spot-instance-request-fulfilled --spot-instance-request-ids スポットインスタンスの申し込み が通る
+    image-exists --image-ids イメージ（AMI） ができる
+    image-available --image-ids イメージ（AMI） を使えるようになる
+    store-image-task-complete --image-ids イメージ（AMI） を S3 に保存し終わる 200
+    image-usage-report-available --report-ids イメージの使われ方の報告 を見られるようになる
+    snapshot-completed --snapshot-ids スナップショット ができあがる
+    snapshot-imported --import-task-ids スナップショットの取り込み が終わる
+    volume-available --volume-ids ボリューム（ディスク） を使えるようになる
+    volume-in-use --volume-ids ボリューム（ディスク） が仮想マシンにつながる
+    volume-deleted --volume-ids ボリューム（ディスク） が消える
+    vpc-exists --vpc-ids VPC（仮想のネットワーク） ができる 5
+    vpc-available --vpc-ids VPC（仮想のネットワーク） を使えるようになる
+    subnet-available --subnet-ids サブネット を使えるようになる
+    security-group-exists --group-ids セキュリティグループ ができる 30
+    network-interface-available --network-interface-ids ネットワークインターフェース を使えるようになる 200
+    internet-gateway-exists --internet-gateway-ids インターネットゲートウェイ ができる 30
+    nat-gateway-available --nat-gateway-ids NAT ゲートウェイ を使えるようになる
+    nat-gateway-deleted --nat-gateway-ids NAT ゲートウェイ が消える
+    customer-gateway-available --customer-gateway-ids カスタマーゲートウェイ を使えるようになる
+    vpn-connection-available --vpn-connection-ids VPN 接続 を使えるようになる
+    vpn-connection-deleted --vpn-connection-ids VPN 接続 が消える
+    vpc-peering-connection-exists --vpc-peering-connection-ids VPC どうしの接続 ができる
+    vpc-peering-connection-deleted --vpc-peering-connection-ids VPC どうしの接続 が消える
+    key-pair-exists --key-names キーペア ができる 30
+    conversion-task-completed --conversion-task-ids 変換の作業 が終わる
+    conversion-task-cancelled --conversion-task-ids 変換の作業 が取り消される
+    conversion-task-deleted --conversion-task-ids 変換の作業 が消える
+    export-task-completed --export-task-ids 書き出しの作業 が終わる
+    export-task-cancelled --export-task-ids 書き出しの作業 が取り消される
+    bundle-task-complete --bundle-ids まとめる作業 が終わる
+  `.trim().split('\n')) {
+    const m = /^\s*(\S+) (\S+) (.+?) ([がのを].*?)(?: (\d+))?$/.exec(line);
+    EC2_WAIT[m[1]] = awsWait(m[2], m[3], m[4], m[5] ? Number(m[5]) : 600);
+  }
   add('aws', { noDashValue: true, fail: awsFail, also: '--dryrun --exclude --include --profile --region --query --output', cat: 'dev', noman: true, globalAnywhere: true, sum: 'Amazon Web Services（AWS）のサーバーやファイルなどを、調べたり、作ったり、変えたりする', args: '', opts: AWS_G, subs: {
     configure: { sum: 'つなぐための設定（キーや地域）を決める', args: '', subs: { list: '今の設定を表示する', 'list-profiles': '設定の名前の一覧を表示する', sso: 'SSO でログインするための設定を決める' } },
     sso: { sum: 'SSO でログインしたり、ログアウトしたりする', args: '', subs: { login: 'ブラウザで SSO にログインする', logout: 'SSO からログアウトする' } },
     s3: { sum: 'S3（ファイルの置き場所）の中を調べたり、ファイルをコピーしたり、消したりする', args: '', subs: {
-      ls: { also: '--human-readable --summarize', sum: 'バケットやファイルの一覧を表示する', args: '場所?', opts: '* --recursive | 中身をすべて表示する\n* --human-readable | 見やすい単位で表示する\n* --summarize | 数と大きさの合計も表示する', say: (x) => (x.args.length ? `${s3Where(x, 0)} の中${x.has('--recursive') ? 'にあるファイルを、奥のものまですべて' : 'の一覧を'}表示する` : 'S3 のバケットの一覧を表示する') },
+      ls: { also: '--human-readable --summarize', sum: 'バケットやファイルの一覧を表示する', args: '場所?', opts: '* --recursive | 中身をすべて表示する\n* --human-readable | 見やすい単位で表示する\n* --summarize | 数と大きさの合計も表示する', say: (x) => (x.args.length ? `${s3Where(x, 0)} ${/^(?:s3:\/\/)?(?!s3:)[^/]+\/.*[^/]$/.test(x.rawArg(0)) ? `で始まる${x.has('--recursive') ? 'ファイルを、奥のものまですべて' : 'ものの一覧を'}` : `の中${x.has('--recursive') ? 'にあるファイルを、奥のものまですべて' : 'の一覧を'}`}表示する` : 'S3 のバケットの一覧を表示する') },
       cp: { also: S3_ALSO, sum: 'S3 と手元の間などで、ファイルをコピーする', args: 'コピー元 コピー先', opts: `* --recursive | 中身をすべてコピーする\n${AWS_S3}`, say: (x) => (x.args.length === 2 ? `${s3Where(x, 0)} を ${s3Where(x, 1)} へ${x.has('--recursive') ? '、中身ごと' : ''}コピーする` : null) },
       mv: { also: S3_ALSO, sum: 'S3 と手元の間などで、ファイルを移動する', args: '移動元 移動先', opts: `* --recursive | 中身をすべて移動する\n${AWS_S3}`, say: (x) => (x.args.length === 2 ? `${s3Where(x, 0)} を ${s3Where(x, 1)} へ${x.has('--recursive') ? '、中身ごと' : ''}移動する` : null) },
       sync: { also: S3_ALSO, sum: 'S3 と手元の間などで、違うファイルだけをコピーして同じ内容にそろえる', args: 'コピー元 コピー先', opts: `* --delete | 元にないファイルを先から消す\n--size-only | 大きさだけで違うかを決める\n--exact-timestamps | 日時がまったく同じでなければコピーする\n${AWS_S3}`, say: (x) => (x.args.length === 2 ? `${s3Where(x, 0)} から ${s3Where(x, 1)} へ、違うファイルだけをコピーする${x.has('--delete') ? '。元にないファイルは先から消す' : ''}` : null) },
@@ -519,10 +572,7 @@
     ec2: { sum: 'EC2（仮想マシン）を、調べたり、起動したり、止めたり、消したりする', args: '', subs: {
       'describe-instances': { emptyOk: true, many: ['--filters', '--instance-ids'], also: '--filters --instance-ids', sum: '仮想マシンの一覧と詳しい情報を表示する', args: '', opts: '--filters =条件 | {v} に合うものだけを表示する\n* --instance-ids =番号 | {v} だけを表示する' },
       wait: { sum: '決めた状態になるまで待つ', args: '', subs: {
-        'instance-running': awsWait('--instance-ids', '仮想マシン', 'が動き出す'),
-        'instance-status-ok': awsWait('--instance-ids', '仮想マシン', 'が動作の検査に通る'),
-        'instance-stopped': awsWait('--instance-ids', '仮想マシン', 'が止まる'),
-        'instance-terminated': awsWait('--instance-ids', '仮想マシン', 'が消える'),
+        ...EC2_WAIT,
       } },
       'start-instances': { sum: '止めてある仮想マシンを起動する', args: 'ほかの番号*', opts: '* --instance-ids =番号 | {v} を起動する', say: (x) => ec2(x, '起動する') },
       'stop-instances': { sum: '仮想マシンを止める', args: 'ほかの番号*', opts: '* --instance-ids =番号 | {v} を止める', say: (x) => ec2(x, '止める') },

@@ -198,6 +198,45 @@ for (const t of ['if', 'if true; then', 'case $x in', 'case $x in a)', 'for', 'w
   is('種類の表示で起きたエラー', x.errors, []);
 }
 
+// ---------- Tab キーでの補完 ----------
+{
+  const x = open();
+  x.tab('script');
+  const box = () => x.$('script-area').querySelector('.complete');
+  const rows = () => (box().hidden ? null : [...box().querySelectorAll('li code')].map((r) => r.textContent));
+  // 既定の動き（次の欄へ移る）を止めたかを返す
+  const key = (k, init = {}) => !x.area().dispatchEvent(new x.w.KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...init }));
+  // | の所にカーソルを置いて Tab を押したあとの、欄の文字とカーソルの位置
+  const tab = (text) => {
+    const t = x.area();
+    x.type(text.replace('|', ''));
+    t.focus();
+    t.setSelectionRange(text.indexOf('|'), text.indexOf('|'));
+    key('Tab');
+    return `${t.value.slice(0, t.selectionStart)}|${t.value.slice(t.selectionStart)}`;
+  };
+  is('行の途中の Tab は、補完', tab('if true; then\n  gre|\nfi\n'), 'if true; then\n  grep |\nfi\n');
+  is('図も新しくなる', /grep/.test(x.flow()), true);
+  is('行の頭の Tab は、字下げ', [tab('if true; then\n|\nfi'), tab('if true; then\n  |ls\nfi'), rows()], ['if true; then\n  |\nfi', 'if true; then\n    |ls\nfi', null]);
+  is('候補が 2 つ以上', [tab('set -e\ngit ch|\nls\n'), rows().includes('checkout')], ['set -e\ngit che|\nls\n', true]);
+  is('一覧は、カーソルの行のすぐ下', box().style.top, '44px');
+  is('選んで入れる', [key('Tab'), key('ArrowDown'), x.$(x.area().getAttribute('aria-activedescendant')).querySelector('code').textContent, key('Enter'), x.area().value, rows()], [true, true, 'checkout', true, 'set -e\ngit checkout \nls\n', null]);
+  is('決めた変数', tab('FOO_DIR=/tmp\nls "$FOO|"'), 'FOO_DIR=/tmp\nls "$FOO_DIR|"');
+  is('作った関数', tab('find_all() {\n  ls\n}\nfind_|'), 'find_all() {\n  ls\n}\nfind_all |');
+  is('コメントの中', [tab('# gre|'), rows()], ['# gre|', []]);
+  is('Esc のあとの Tab は、次の欄へ移る', [key('Escape'), rows(), key('Tab')], [true, null, false]);
+  tab('git ch|');
+  x.press('スクリプトを足す');
+  is('別のスクリプトに移ると、一覧を閉じる', rows(), null);
+  is('別のスクリプトに移ると、新しい欄で補完する', [tab('sudo systemctl rest|'), x.all('#script-files .chip').length], ['sudo systemctl restart |', 3]);
+  tab('git ch|'); key('Escape');
+  x.press('候補', '#script-input');
+  is('ボタンでも出せる', [rows().includes('cherry'), x.d.activeElement === x.area()], [true, true]);
+  const ids = x.all('[id]').map((e) => e.id);
+  is('id が重ならない', ids.filter((v, i) => ids.indexOf(v) !== i), []);
+  is('補完で起きたエラー', x.errors, []);
+}
+
 is('エラーが出ていない', [...a.errors, ...c.errors], []);
 a.type('setopt auto_cd\n{ make } always { rm -f a }\n');
 ok('zsh の書き方として読んだことを出す', /zsh の書き方として読みました/.test(a.$('script-summary').textContent));

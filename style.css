@@ -587,6 +587,7 @@ body.wide .site-header { max-width: 1500px; }
 .script-name { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 10px 0 8px; font-size: 0.9rem; color: var(--muted); }
 .script-name input { width: 15em; max-width: 60vw; font-family: var(--mono); }
 .chip.add { border-style: dashed; font-family: inherit; color: var(--accent); }
+.script-area { position: relative; }
 .script-editors { position: relative; max-height: calc(100vh - 230px); min-height: 120px; overflow: auto; border-radius: 6px; }
 .script-editor { font-size: 0.9rem; }
 .script-editor textarea { min-height: 116px; }

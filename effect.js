@@ -284,7 +284,7 @@
       aws configure list, aws configure list-profiles, aws s3 ls, aws s3 presign, aws sts get-caller-identity, aws sts assume-role,
       aws ec2 describe-instances, aws ec2 describe-security-groups, aws ssm get-parameter, aws logs tail, aws logs describe-log-groups,
       aws ecr get-login-password, aws ecr describe-repositories, aws ecs list-clusters, aws ecs list-services, aws ecs describe-services, aws ecs wait, aws ecs wait services-stable, aws ecs wait services-inactive, aws ecs wait tasks-running, aws ecs wait tasks-stopped, aws ecs list-tasks, aws ecs describe-tasks,
-      aws ec2 wait, aws ec2 wait instance-running, aws ec2 wait instance-status-ok, aws ec2 wait instance-stopped, aws ec2 wait instance-terminated,
+      aws ec2 wait,
       aws rds describe-db-instances, aws rds describe-db-clusters, aws elasticache describe-cache-clusters, aws elasticache describe-replication-groups,
       aws lambda list-functions, aws secretsmanager get-secret-value, aws secretsmanager list-secrets,
       terraform validate, terraform show, terraform output, terraform state list, terraform state show, terraform state pull,
@@ -904,6 +904,8 @@
   /** @param {Map<string, any> | null} map */
   const eachDoes = (map) => { for (const spec of new Set((map || new Map()).values())) { if (spec.does) RULES[specPath(spec)] = fromDoes(spec); eachDoes(spec.subMap); } };
   eachDoes(root.CommandDict.COMMANDS);
+  // aws ec2 wait の操作は、どれも待つだけ
+  for (const spec of new Set(root.CommandDict.get('aws').subMap.get('ec2').subMap.get('wait').subMap.values())) RULES[specPath(spec)] = READ;
   for (const [k, v] of Object.entries(RULES)) if (k.startsWith('docker compose')) RULES[k.replace(' ', '-')] = v;
 
   const ORDER = { read: 0, shell: 1, maybe: 2, change: 3 };

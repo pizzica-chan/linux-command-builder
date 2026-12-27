@@ -74,7 +74,14 @@
     // どの代入も $(mktemp …) だけの変数か
     /** @type {Map<string, boolean>} */
     const temps = new Map();
-    for (const c of commands) for (const a of [...c.node.assigns, ...c.node.words]) if (a.assign) temps.set(a.assign.name, temps.get(a.assign.name) !== false && !a.assign.append && /^"?\$\(\s*mktemp(?:\s+[^\s;|&()`<>]+)*\s*\)"?$/.test(a.text.slice(a.assign.valueStart - a.start)));
+    for (const c of commands) {
+      // local T=… や export T=… も、代入として見る
+      const words = /^(?:local|export|declare|typeset|readonly)$/.test(c.info.name || '') ? c.node.words.slice(1) : c.node.words.filter((w) => w.assign);
+      for (const a of [...c.node.assigns, ...words]) {
+        const m = /^["']?(\w+)(\+?)=([\s\S]*)$/.exec(a.text);
+        if (m) temps.set(m[1], temps.get(m[1]) !== false && !m[2] && /^"?\$\(\s*mktemp(?:\s+[^\s;|&()`<>]+)*\s*\)"?$/.test(m[3]));
+      }
+    }
     // read や for などで、中身が変わるものは除く
     const isTemp = (/** @type {string} */ v) => temps.get(v) === true && !new RegExp(`\\b(?:read|mapfile|readarray|unset|getopts|select|for|printf)\\b[^\\n;|&]*(?<![\\w$\\{])${v}\\b`).test(src);
 

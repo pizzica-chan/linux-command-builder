@@ -104,6 +104,55 @@
     if (y < box.scrollTop || y > box.scrollTop + box.clientHeight - 40) box.scrollTop = Math.max(0, y - 40);
   }
 
+  // ---------- Tab キーでの補完 ----------
+
+  /** @type {{ close(): void } | null} */
+  let completer = null;
+  // カーソルのある行の、画面の中での上と下。長くて折り返した行では、カーソルのある段
+  /** @param {number} at */
+  function caretLine(at) {
+    const { view, text } = files[active];
+    const before = text.slice(0, at);
+    const line = view.children[before.split('\n').length - 1];
+    if (!line) return view.getBoundingClientRect();
+    let rest = at - before.lastIndexOf('\n') - 1;
+    const walk = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+    while (rest > 0 && walk.nextNode()) {
+      const node = /** @type {Text} */ (walk.currentNode);
+      if (rest > node.length) { rest -= node.length; continue; }
+      const range = document.createRange();
+      range.setStart(node, rest - 1);
+      range.setEnd(node, rest);
+      const spots = range.getClientRects();
+      if (spots.length) return spots[spots.length - 1];
+      break;
+    }
+    return line.getBoundingClientRect();
+  }
+  // 一覧を、カーソルのある行のすぐ下に出す。下が狭ければ、上に出す
+  /** @param {HTMLElement} box @param {HTMLElement} list @param {number} at */
+  function placeList(box, list, at) {
+    const GAP = 4;
+    const host = $('script-area').getBoundingClientRect();
+    const seen = window.visualViewport;
+    const top = seen ? seen.offsetTop : 0;
+    const bottom = top + (seen ? seen.height : window.innerHeight);
+    const line = caretLine(at);
+    // 巻いて見えなくなった行のときは、入力欄か画面の端に合わせる
+    const inside = (/** @type {number} */ y) => Math.max(host.top, top, Math.min(y, host.bottom, bottom));
+    const from = inside(line.top);
+    const to = inside(line.bottom);
+    list.style.maxHeight = '';
+    const under = bottom - to - GAP * 2;
+    const over = from - top - GAP * 2;
+    // 下に、候補が 5 つほど並ぶだけの高さがあれば、縮めて下に出す
+    const up = box.offsetHeight > under && under < 240 && over > under;
+    const room = up ? over : under;
+    if (box.offsetHeight > room) list.style.maxHeight = `${Math.max(90, room - (box.offsetHeight - list.offsetHeight))}px`;
+    box.style.top = up ? 'auto' : `${to - host.top + GAP}px`;
+    box.style.bottom = up ? `${host.bottom - from + GAP}px` : 'auto';
+  }
+
   // ---------- スクリプトの一覧 ----------
 
   function newName() {
@@ -138,7 +187,7 @@
     if (document.activeElement !== name) name.value = f.name;
     $('script-remove').hidden = files.length < 2;
     const editors = $('script-editors');
-    if (editors.firstElementChild !== f.el || editors.children.length !== 1) { editors.replaceChildren(f.el); autosize(f); }
+    if (editors.firstElementChild !== f.el || editors.children.length !== 1) { if (completer) completer.close(); editors.replaceChildren(f.el); autosize(f); }
   }
 
   // ---------- 読み直す ----------
@@ -579,6 +628,10 @@
       toast('すべて消しました', () => { files = before; active = at; changed(true); });
     });
     for (const id of ['script-examples', 'script-examples-empty']) $(id).append(...EXAMPLES.map((e) => h('button', { type: 'button', class: 'chip', text: e.name, onclick: () => useExample(e) })));
+    completer = window.CompleteApp.start({
+      area: $('script-editors'), input: () => files[active].input, host: $('script-area'), button: $('script-complete'), id: 'script-complete-box', script: true, place: placeList,
+      find: (src, at) => window.CommandComplete.complete(src, at, { script: true, zsh: Flow.zshName(files[active]) }),
+    });
     const drop = $('tab-script');
     drop.addEventListener('dragover', (e) => { if ([...e.dataTransfer.types].includes('Files')) { e.preventDefault(); drop.classList.add('dropping'); } });
     drop.addEventListener('dragleave', (e) => { if (!drop.contains(e.relatedTarget)) drop.classList.remove('dropping'); });

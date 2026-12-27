@@ -321,7 +321,7 @@
         --no-status | 説明を編集する画面に、変更したファイルの一覧を出さない
         -u --untracked-files [=方式]{no:表示しない;normal:ディレクトリはまとめて表示する;all:1 つずつ表示する} | まだ追跡していない（git add したことのない）ファイルの表示を「{v}」にする（書かないと、すべて 1 つずつ表示する）
       `, say: (x) => (x.has('--amend') ? `直前のコミットを作り直して置き換える${x.has('-m') ? `（説明は ${x.val('-m')}）` : x.has('--no-edit') ? '（説明はそのまま）' : ''}` : `${x.has('-a') ? '管理しているファイルの変更をすべて' : x.args.length ? (x.has('-i', '--include') ? `入れておいた変更と、${x.join(x.args)} の変更を` : `${x.join(x.args)} の変更だけを（git add したほかの変更は入れずに）`) : '入れておいた変更を'}、1 つの記録（コミット）にする${x.has('-m') ? `。説明は ${x.val('-m')}` : ''}`) },
-      push: { idle: { '--force-if-includes': (/** @type {any} */ info) => !info.opts.some((/** @type {any} */ o) => o.key === '--force-with-lease' && !/:/.test(o.value || '')) }, also: '--follow-tags --no-verify --prune --atomic -o', sum: '手元のコミットをリモート（GitHub など）に送る', args: 'リモート? ブランチ*', opts: `
+      push: { vain: '--force-if-includes', idle: { '--force-if-includes': (/** @type {any} */ info) => !info.opts.some((/** @type {any} */ o) => o.key === '--force-with-lease' && !/:/.test(o.value || '')) }, also: '--follow-tags --no-verify --prune --atomic -o', sum: '手元のコミットをリモート（GitHub など）に送る', args: 'リモート? ブランチ*', opts: `
         * -u --set-upstream | 送ったブランチを次から省略したときの相手として覚える
         * -f --force | リモートの履歴を手元のもので置き換える（ほかの人のコミットが消えることがある）
         * --force-with-lease [=相手] | 自分が最後に見たときから、リモートが変わっていないときだけ置き換える
