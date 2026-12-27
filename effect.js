@@ -283,7 +283,7 @@
       kubectl set, kubectl wait, kubectl auth, kubectl auth can-i, kubectl auth whoami,
       aws configure list, aws configure list-profiles, aws s3 ls, aws s3 presign, aws sts get-caller-identity, aws sts assume-role,
       aws ec2 describe-instances, aws ec2 describe-security-groups, aws ssm get-parameter, aws logs tail, aws logs describe-log-groups,
-      aws ecr get-login-password, aws ecr describe-repositories, aws ecs list-clusters, aws ecs list-services, aws ecs describe-services,
+      aws ecr get-login-password, aws ecr describe-repositories, aws ecs list-clusters, aws ecs list-services, aws ecs describe-services, aws ecs wait, aws ecs wait services-stable,
       aws rds describe-db-instances, aws rds describe-db-clusters, aws elasticache describe-cache-clusters, aws elasticache describe-replication-groups,
       aws lambda list-functions, aws secretsmanager get-secret-value, aws secretsmanager list-secrets,
       terraform validate, terraform show, terraform output, terraform state list, terraform state show, terraform state pull,

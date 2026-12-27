@@ -5564,3 +5564,10 @@ virsh setvcpus --count 2 --domain a	change	仮想マシン `a` の CPU の数を
 ncat -h	read	`ncat` の使い方を表示する	
 nc -h	read	`nc` の使い方を表示する	
 ncat -h h 80	read	`ncat` の使い方を表示する	
+aws ec2 describe-instances --filters Name=tag:Env,Values=dev Name=instance-state-name,Values=running --output text	read	仮想マシンの一覧と詳しい情報を表示する（`Name=tag:Env,Values=dev`、`Name=instance-state-name,Values=running` に合うものだけを表示する）	
+aws ec2 describe-instances --instance-ids i-1 i-2	read	仮想マシンの一覧と詳しい情報を表示する（`i-1`、`i-2` だけを表示する）	
+aws ec2 describe-security-groups --group-ids a b --filters x y	read	セキュリティグループ（通信を許すルール）を表示する（`a`、`b` だけを表示する）	
+aws ecs describe-services --services a b --cluster c	read	サービスの詳しい情報を表示する（サービス `a`、`b` を表示する。クラスター `c` の中で行う）	
+aws ecs wait services-stable --cluster c --services a b	read	サービス `a`、`b` の入れ替えが終わって落ち着くまで待つ（10 分たっても終わらなければ、失敗になる）	
+aws ecs wait services-stable --cluster c --services web --region ap-northeast-1	read	サービス `web` の入れ替えが終わって落ち着くまで待つ（10 分たっても終わらなければ、失敗になる。地域（リージョン）`ap-northeast-1` の中で行う）	
+aws ecs wait	read	決めた状態になるまで待つ	

@@ -462,12 +462,12 @@
     } },
     sts: { sum: '誰としてつないでいるかを調べたり、別の権限に切り替えたりする', args: '', subs: { 'get-caller-identity': '今、どのアカウントの誰としてつないでいるかを表示する', 'assume-role': { sum: '別の役割（ロール）の権限を借りる', args: '', opts: '--role-arn =役割 | 役割 {v} の権限を借りる\n--role-session-name =名前 | 記録に残す名前を {v} にする\n--duration-seconds =秒数:num | {v} 秒の間だけ使えるようにする' } } },
     ec2: { sum: 'EC2（仮想マシン）を、調べたり、起動したり、止めたり、消したりする', args: '', subs: {
-      'describe-instances': { also: '--filters --instance-ids', sum: '仮想マシンの一覧と詳しい情報を表示する', args: '', opts: '--filters =条件 | {v} に合うものだけを表示する\n* --instance-ids =番号 | {v} だけを表示する' },
+      'describe-instances': { many: ['--filters', '--instance-ids'], also: '--filters --instance-ids', sum: '仮想マシンの一覧と詳しい情報を表示する', args: '', opts: '--filters =条件 | {v} に合うものだけを表示する\n* --instance-ids =番号 | {v} だけを表示する' },
       'start-instances': { sum: '止めてある仮想マシンを起動する', args: 'ほかの番号*', opts: '* --instance-ids =番号 | {v} を起動する', say: (x) => ec2(x, '起動する') },
       'stop-instances': { sum: '仮想マシンを止める', args: 'ほかの番号*', opts: '* --instance-ids =番号 | {v} を止める', say: (x) => ec2(x, '止める') },
       'reboot-instances': { sum: '仮想マシンを再起動する', args: 'ほかの番号*', opts: '* --instance-ids =番号 | {v} を再起動する', say: (x) => ec2(x, '再起動する') },
       'terminate-instances': { sum: '仮想マシンを消す', args: 'ほかの番号*', opts: '* --instance-ids =番号 | {v} を消す', say: (x) => ec2(x, '消す') },
-      'describe-security-groups': { sum: 'セキュリティグループ（通信を許すルール）を表示する', args: '', opts: '* --group-ids =番号 | {v} だけを表示する' },
+      'describe-security-groups': { many: ['--filters', '--group-ids'], sum: 'セキュリティグループ（通信を許すルール）を表示する', args: '', opts: '* --group-ids =番号 | {v} だけを表示する' },
     } },
     ssm: { sum: 'Systems Manager で、マシンにつないだり、設定の値を調べたり、変えたりする', args: '', subs: {
       'start-session': { sum: 'SSH を使わずに、仮想マシンにつないで操作できるようにする', args: '', opts: '* --target =番号 | {v} につなぐ\n--document-name =名前 | {v} のルールでつなぐ（ポートの転送など）\n--parameters =値 | つなぐときの設定を {v} にする', say: (x) => (x.has('--target') ? `SSH を使わずに、${x.val('--target')} につないで${x.has('--document-name') ? `、${x.val('--document-name')} のルールで使えるようにする` : '操作できるようにする'}` : null) },
@@ -482,8 +482,11 @@
     ecs: { sum: 'ECS（コンテナを動かすサービス）を、調べたり、設定を変えたりする', args: '', subs: {
       'list-clusters': 'クラスターの一覧を表示する',
       'list-services': { sum: 'サービスの一覧を表示する', args: '', opts: '* --cluster =名前 | クラスター {v} の中で行う' },
-      'describe-services': { sum: 'サービスの詳しい情報を表示する', args: 'ほかの名前*', opts: '* --cluster =名前 | クラスター {v} の中で行う\n* --services =名前 | サービス {v} を表示する' },
+      'describe-services': { many: ['--services'], sum: 'サービスの詳しい情報を表示する', args: '', opts: '* --cluster =名前 | クラスター {v} の中で行う\n* --services =名前 | サービス {v} を表示する' },
       'update-service': { sum: 'サービスの設定を変える', args: '', opts: '* --cluster =名前 | クラスター {v} の中で行う\n* --service =名前 | サービス {v} に対して行う\n* --force-new-deployment | 設定が同じでも、新しく動かし直す\n* --desired-count =数:num | 動かす数を {v} にする\n--task-definition =名前 | {v} の設定で動かす', say: (x) => (x.has('--service') ? `サービス ${x.val('--service')} を${x.has('--desired-count') ? `、${x.val('--desired-count')} 個動かすように変える` : x.has('--force-new-deployment') ? '、設定はそのままで新しく動かし直す' : '変える'}` : null) },
+      wait: { sum: '決めた状態になるまで待つ', args: '', subs: {
+        'services-stable': { many: ['--services'], sum: 'サービスの入れ替えが終わって落ち着くまで待つ（10 分たっても終わらなければ、失敗になる）', args: '', opts: '* --cluster =名前 | クラスター {v} の中で行う\n* --services =名前 | サービス {v} を待つ', say: (x) => (x.has('--services') ? `サービス ${x.vals('--services').join('、')} の入れ替えが終わって落ち着くまで待つ（10 分たっても終わらなければ、失敗になる）` : null) },
+      } },
     } },
     rds: { sum: 'RDS（データベース）を、調べたり、作ったり、変えたりする', args: '', subs: { 'describe-db-instances': { sum: 'データベースの一覧と詳しい情報を表示する', args: '', opts: '* --db-instance-identifier =名前 | {v} だけを表示する' }, 'describe-db-clusters': { sum: 'データベースのクラスターの一覧と詳しい情報を表示する', args: '', opts: '* --db-cluster-identifier =名前 | {v} だけを表示する' } } },
     elasticache: { sum: 'ElastiCache（Redis や Valkey）を、調べたり、作ったり、変えたりする', args: '', subs: { 'describe-cache-clusters': { sum: 'キャッシュのクラスターの一覧と詳しい情報を表示する', args: '', opts: '* --cache-cluster-id =名前 | {v} だけを表示する\n* --show-cache-node-info | ノードごとの接続先も表示する' }, 'describe-replication-groups': { sum: 'レプリケーショングループ（主と複製のサーバーの組）の一覧と、接続先のアドレスなどを表示する', args: '', opts: '* --replication-group-id =名前 | {v} だけを表示する' } } },
