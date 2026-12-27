@@ -124,6 +124,7 @@
       return info;
     }
     runSpec(ctx, info.spec);
+    if (/** @type {any} */ (info.spec).slotsOf) fillSlots(info);
     assignRoles(info);
     if (info.spec.evalWords) nestJoined(info, funcs);
     nestDoc(info, node);
@@ -259,6 +260,48 @@
     return item;
   };
 
+  // virsh のように、並べて書く引数を、--name 値 のように名前を付けても書けるもの。
+  // 書いた順に、空いている所へ当てはめて、operands を並べたときの順にそろえる。足りない所より後ろのものは入れない
+  /** @param {any} info */
+  function fillSlots(info) {
+    const op = info.operands[0];
+    const table = op && !op.word.dynamic && info.spec.slotsOf(op.word.value);
+    if (!table) return;
+    const { slots, many } = table;
+    /** @type {any[]} */
+    const got = [];
+    /** @type {any[]} */
+    const rest = [];
+    const fill = { op: op.word.value, got, twice: '', extra: /** @type {any} */ (null) };
+    for (const it of info.items) {
+      if (it.type === 'arg' && it !== op) {
+        const k = slots.findIndex((/** @type {string} */ _, /** @type {number} */ n) => !got[n]);
+        if (k >= 0) got[k] = it;
+        else { rest.push(it); if (!many) fill.extra = fill.extra || it; }
+      } else if (it.type === 'opt' && it.value !== null && it.start > op.start) {
+        const name = it.name.replace(/^--/, '');
+        const k = slots.indexOf(name);
+        if (k < 0) continue;
+        if (got[k] && !(many && k === slots.length - 1)) fill.twice = fill.twice || name;
+        else if (!got[k]) got[k] = it;
+        else if (it.slot) rest.push(slotArg(it));
+      }
+    }
+    const list = [op];
+    for (let k = 0; got[k]; k++) {
+      const it = got[k];
+      if (it.type === 'arg') list.push(it);
+      // 辞書に説明のあるオプションは、要約でもオプションとして読む
+      else if (it.slot || got.slice(k + 1).some((g) => g && (g.type === 'arg' || g.slot))) list.push(slotArg(it));
+      else break;
+    }
+    info.operands = [...list, ...rest];
+    info.slots = fill;
+  }
+  // 名前を付けて書いた値を、並べて書いた引数として読むための形
+  /** @param {any} o */
+  const slotArg = (o) => ({ type: 'arg', start: o.valueSpan.start, end: o.valueSpan.end, word: o.attached ? { ...o.valueWord, value: o.value, text: o.valueText, ...o.valueSpan } : o.valueWord, role: null });
+
   function addOperand(ctx, w, extra) {
     const item = { type: 'arg', start: w.start, end: w.end, word: w, role: null, ...extra };
     ctx.info.items.push(item);
@@ -272,16 +315,43 @@
       const o = s.optMap.get(name);
       if (o && (s === spec || s.globalAnywhere)) return { opt: o, spec: s };
     }
+    // nc の中身が ncat のとき。ncat の長い名前も読む
+    const like = spec.longFrom && name.startsWith('--') && COMMANDS.get(spec.longFrom).optMap.get(name);
+    if (like) return { opt: { ...like, desc: `${like.desc}（版によっては使えない）` }, spec };
     return null;
   }
 
   // 長い名前のオプションを、ほかと区別できる所まで縮めて書けるコマンド（GNU の getopt_long を使うもの）
-  const SHORTEN = new Set('ls cp mv rm mkdir rmdir ln touch cat head tail sort uniq cut wc tr tee stat df du date install chmod chown chgrp mktemp readlink realpath split paste join comm fold nl od tac seq truncate shred sync basename dirname env nice timeout grep egrep fgrep sed tar gzip gunzip diff cmp patch find xargs file wget cpio mount umount lsblk findmnt useradd usermod userdel groupadd'.split(' '));
+  const SHORTEN = new Set('ncat ls cp mv rm mkdir rmdir ln touch cat head tail sort uniq cut wc tr tee stat df du date install chmod chown chgrp mktemp readlink realpath split paste join comm fold nl od tac seq truncate shred sync basename dirname env nice timeout grep egrep fgrep sed tar gzip gunzip diff cmp patch find xargs file wget cpio mount umount lsblk findmnt useradd usermod userdel groupadd'.split(' '));
+  const flip = (/** @type {string} */ n) => (n.startsWith('--no-') ? `--${n.slice(5)}` : `--no-${n.slice(2)}`);
+  // git の --no-force のように、辞書にあるオプションに no- を付けて（外して）取り消すもの。取り消せないものは、辞書の negate に書く
+  /** @param {any} spec @param {string} name */
+  function negated(spec, name) {
+    if (!name.startsWith('--')) return null;
+    const other = flip(name);
+    const f = spec.optMap.has(other) ? { full: other } : shortened(spec, other);
+    if (!f || spec.negate.includes(` ${f.full} `)) return null;
+    return { key: name, names: [name], arg: null, desc: `${f.full} を取り消す`, base: f.full };
+  }
+  // --force --no-force のように、あとに書いたほうで決まるもの。取り消されたほうは、書いていないのと同じにする
+  /** @param {any} info @param {any} o */
+  function undo(info, o) {
+    const long = (/** @type {any} */ p) => (p.opt.base ? flip(p.opt.base) : p.full || (p.name.startsWith('--') ? p.name : p.opt.names.find((/** @type {string} */ n) => n.startsWith('--')) || p.name));
+    const other = flip(long(o));
+    const gone = info.opts.filter((/** @type {any} */ p) => p !== o && long(p) === other);
+    for (const p of gone) p.undone = o.name;
+    if (gone.length) info.opts = info.opts.filter((/** @type {any} */ p) => !gone.includes(p));
+  }
   function shortened(spec, name) {
-    if (!SHORTEN.has(specPath(spec)) || name.length < 4) return null;
+    if (!SHORTEN.has(specPath(spec)) && !spec.negate || name.length < 4) return null;
     const known = new Set([...spec.optMap].filter(([k]) => k.startsWith(name)).map(([, o]) => o));
     const others = ((root.OptionNames || {})[specPath(spec)] || '').split(' ').map((n) => n.replace(/[=?]$/, '')).filter((n) => n.startsWith(name) && !spec.optMap.has(n));
     if (known.size !== 1 || others.length) return null;
+    // git では、--no- を付けた形（外した形）も、同じ名前の始まりとして数える
+    if (spec.negate) {
+      const names = [...spec.optMap.keys(), ...((root.OptionNames || {})[specPath(spec)] || '').split(' ').map((n) => n.replace(/[=?]$/, ''))].filter((n) => n.startsWith('--') && !spec.negate.includes(` ${n} `));
+      if (names.some((n) => !spec.optMap.has(flip(n)) && flip(n).startsWith(name) && !known.has(spec.optMap.get(n)))) return null;
+    }
     const [opt] = known;
     return { opt, spec, full: opt.names.find((n) => n.startsWith(name)) };
   }
@@ -489,12 +559,22 @@
     if (v.startsWith('--') || longStyle) {
       const name = eq > 0 ? v.slice(0, eq) : v;
       const f = findOpt(spec, name) || shortened(spec, name);
+      // virsh の --domain 名前 のように、並べて書く引数を、名前を付けて書いたもの
+      const table = spec.slotsOf && info.operands[0] && spec.slotsOf(info.operands[0].word.value);
+      const slot = table ? table.slots.indexOf(name.slice(2)) : -1;
+      if (slot >= 0 && !(f && f.opt.arg)) {
+        const o = push(info, makeOpt(spec, { key: name, names: [name], arg: { name: '値', kind: 'text', optional: false }, desc: `操作のあとに並べる ${slot + 1} つ目の引数を、{v} にする` }, name, w.start, eq > 0 ? w.start + eq : w.end, w));
+        o.slot = true;
+        if (eq > 0) setValue(o, v.slice(eq + 1), w.text.slice(eq + 1), w.start + eq + 1, w.end, w, true); else takeNext(ctx, o);
+        return;
+      }
       if (f) {
         const nameEnd = eq > 0 && plainTo(w, eq) ? w.start + eq : w.end;
         const o = makeOpt(f.spec, f.opt, name, w.start, nameEnd, w);
         const kind = eq > 0 && !f.opt.arg ? SWITCHES[ctx.info.name] : '';
-        if (kind && SWITCH_OFF[kind].test(v.slice(eq + 1))) { o.off = true; info.items.push(o); } else push(info, o);
         if (f.full) o.full = f.full;
+        if (kind && SWITCH_OFF[kind].test(v.slice(eq + 1))) { o.off = true; info.items.push(o); } else push(info, o);
+        if (f.spec.negate) undo(info, o);
         if (eq > 0) {
           if (f.opt.arg) setValue(o, v.slice(eq + 1), plainTo(w, eq) ? w.text.slice(eq + 1) : v.slice(eq + 1), plainTo(w, eq) ? w.start + eq + 1 : w.start, w.end, w, true);
           else if (!kind) o.extraValue = v.slice(eq + 1);
@@ -508,7 +588,9 @@
           if (eq > 0) setValue(o, v.slice(eq + 1), w.text.slice(eq + 1), w.start + eq + 1, w.end, w, true); else takeNext(ctx, o);
           return;
         }
-        const n = lookupName(spec, name);
+        const no = spec.negate && negated(spec, name);
+        if (no) { undo(info, push(info, makeOpt(spec, no, name, w.start, w.end, w))); return; }
+        const n = table && table.named.includes(name.slice(2)) ? { known: true, arg: true } : lookupName(spec, name);
         const item = { type: 'unknown', reason: 'opt', name, start: w.start, end: w.end, word: w, spec, man: n };
         info.items.push(item);
         if (n && n.arg && eq < 0 && ctx.words[ctx.i]) unknownValue(ctx, item);
@@ -577,6 +659,7 @@
       }
       const o = push(info, makeOpt(f.spec, f.opt, name, k === 1 ? w.start : s, e, w));
       o.bundle = v.length > 2;
+      if (f.spec.negate) undo(info, o);
       const arg = f.opt.arg;
       if (!arg) continue;
       const rest = v.slice(k + 1);

@@ -336,10 +336,7 @@
   function extraArgs(info) {
     const spec = info.sub || info.spec;
     if (!spec || info.unknownSub || info.alias || info.func || /^(?:parallel|cd)$/.test(spec.name) || strangeOp(info)) return [];
-    // 操作によって、書ける引数の数が決まっているもの（辞書の limit）
-    const own = info.operands.filter((o) => !/^-./.test(o.word.value));
-    const limit = /** @type {any} */ (spec).limit && !own.some((o) => o.word.dynamic || o.word.glob) ? /** @type {any} */ (spec).limit(own.map((o) => o.word.value), spec) : Infinity;
-    return info.operands.filter((o) => !o.fixedRole && (!o.role || own.indexOf(o) >= limit));
+    return info.operands.filter((o) => !o.role && !o.fixedRole);
   }
 
   // 一緒に書いたもので、付けても変わらなくなるオプションか（辞書の idle）

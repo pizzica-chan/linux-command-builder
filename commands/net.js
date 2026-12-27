@@ -1114,6 +1114,8 @@
     const own = info.operands;
     const has = (/** @type {string} */ n) => info.opts.some((/** @type {any} */ o) => o.opt.names.includes(n));
     const ncat = info.spec.name === 'ncat', listen = has('-l');
+    // ほかに何を書いても、使い方を表示して終わる
+    if (has('-h')) return `${C(info.nameWord.text)} の使い方を表示する`;
     const stop = `エラーになり、${listen ? '待ち受けない' : 'つながない'}`;
     const sure = own.filter((/** @type {any} */ o) => !o.word.dynamic && !o.word.glob);
     if (has('-U')) return sure.length > 1 ? `${C('-U')} では、ソケットのファイルのほかに、ポートなどを書けないので、${stop}` : '';
@@ -1121,9 +1123,10 @@
     if (sure.length < own.length) return '';
     if (listen && own.length > 2) return `ポートを 2 つ以上書いているので、${stop}`;
     if (listen && own.length === 2 && /^\d+$/.test(own[0].word.value)) return `1 つ目の ${C(own[0].word.text)} が、待ち受けるアドレスとして読まれるので、${stop}`;
+    if (listen && ncat && own.length === 1 && (has('-p') ? /^\d+$/ : /^\d{6,}$/).test(own[0].word.value)) return `${C(own[0].word.text)} が、待ち受けるアドレスとして読まれるので、${stop}`;
     if (!listen && own.length > 2 && ncat) return `${C('ncat')} では、ポートを 1 つしか書けないので、${stop}`;
     // サービスの名前（http など）は、nc では通る。待ち受けるときの大きすぎる番号も、nc ではエラーにならない
-    const ports = listen ? (own.length > 1 ? own.slice(1) : ncat && /^\d+$/.test(own[0] ? own[0].word.value : '') ? own : []) : own.slice(1);
+    const ports = listen ? (own.length > 1 ? own.slice(1) : ncat && !has('-p') && /^\d{1,5}$/.test(own[0] ? own[0].word.value : '') ? own : []) : own.slice(1);
     for (const o of ports) {
       const v = o.word.value;
       if (ncat && !/^\d+$/.test(v)) return `${C('ncat')} では、ポートを、${/^\d+-\d+$/.test(v) ? `${C(v)} のような範囲では書けない` : `${C(v)} のような名前では書けない`}ので、${stop}`;
@@ -1138,7 +1141,7 @@
     const talk = run || 'データをやり取りする';
     if (x.has('-U')) return n ? `ソケットのファイル ${x.arg(0)} ${x.has('-l') ? `で待ち受けて、${run || '受け取ったものを表示する'}` : x.has('-z') ? 'につながるかを調べる' : `につないで、${talk}`}` : null;
     if (x.has('-l')) {
-      const only = ncat && n === 1 && (x.has('-p') || !/^[\d$]/.test(x.rawArg(0)));
+      const only = ncat && n === 1 && (x.has('-p') || !/^(?:\d{1,5}$|[$`])/.test(x.rawArg(0)));
       const at = n > 1 || only ? `${x.arg(0)} の` : '';
       const port = x.val('-p') || (only ? '' : x.args[n - 1]) || (ncat ? x.code('31337') : '');
       return `${at}ポート ${port} で待ち受けて、${run || '受け取ったものを表示する'}`;
@@ -1151,6 +1154,7 @@
   };
   const ncArgs = (/** @type {any} */ x) => (x.has('-U') ? 'ソケット:path?' : !x.has('-l') ? '相手:host? ポート*' : x.count > 1 ? '待ち受けるアドレス:host ポート' : x.has('-p') ? '' : 'ポート?');
   add('nc netcat', {
+    longFrom: 'ncat',
     fail: ncFail,
     also: '-u',
     cat: 'net',
@@ -1171,6 +1175,8 @@
       -6 | IPv6 だけを使う
       -x =プロキシ | プロキシ {v} を通す
       -e =コマンド | つながった相手に {v} を操作させる（版によっては使えない）
+      -c =コマンド | つながった相手に、シェルで動かした {v} を操作させる（版によっては使えない）
+      -h | 使い方を表示する
       -r | ポートを、順番どおりではなくランダムに使う
     `,
     say: ncSay,
@@ -1220,6 +1226,18 @@
       --sctp | TCP の代わりに SCTP を使う
       -t --telnet | telnet の決まりにも答える
       --no-shutdown | 入力が終わっても、受け取るほうは続ける
+      --lua-exec =ファイル:path | つながった相手に、Lua のプログラム {v} を操作させる
+      --allowfile =ファイル:path | {v} に書いた相手からだけ、つなげるようにする
+      --denyfile =ファイル:path | {v} に書いた相手からは、つなげないようにする
+      --proxy-dns =方法 | つなぐ相手の名前を引く所を {v}（local、remote、both、none）にする
+      --ssl-trustfile =ファイル:path | 信用する証明書を {v} から読む
+      --ssl-ciphers =方式 | 使う暗号の方式を {v} にする
+      --ssl-servername =名前 | 相手に伝えるサーバーの名前（SNI）を {v} にする
+      --ssl-alpn =方式 | 使える通信の方式として、{v}（h2 など）を相手に伝える
+      --vsock | 仮想マシンと、それを動かしているマシンの間の通り道（vsock）を使う
+      -g =アドレス | 途中で通る所を {v} にする
+      -G =数:num | -g で書いた所の、どこまで進んだかを {v} にする
+      -h | 使い方を表示する
     `,
     say: ncSay,
   });

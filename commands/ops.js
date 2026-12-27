@@ -239,36 +239,7 @@
   add('ruby', { cat: 'dev', noman: true, style: 'posix', sum: 'Ruby のプログラムを動かす', args: (x) => (x.has('-e') ? 'ファイル:path*' : 'スクリプト:path? 渡す引数*'), opts: '* -e =コード:code | {v} を動かす\n* -v --version | 版を表示する（プログラムも書くと、注意を詳しく出しながら動かす）\n* -c | 動かさずに、書き方の誤りだけを調べる\n-n | 入力を 1 行ずつ読んで、コードを繰り返す\n-p | -n と同じく繰り返し、行を表示する\n-w | 注意を表示する\n-r =名前 | はじめに {v} を読み込む\n-I =場所:path | 読み込むファイルを {v} からも探す', say: (x) => (x.has('-e') ? `Ruby で ${x.val('-e')} を動かす` : x.args.length ? `Ruby のプログラム ${x.arg(0)} を${x.has('-c') ? '動かさずに、書き方の誤りだけを調べる' : '動かす'}` : x.has('-v') ? 'Ruby の版を表示する' : x.stdin ? `${x.input}受け取った Ruby のプログラムを${x.has('-c') ? '動かさずに、書き方の誤りだけを調べる' : '動かす'}` : null) });
   add('msgfmt', { cat: 'dev', noman: true, sum: '訳の一覧（.po）を、プログラムが読む形式（.mo）に変える', args: 'ファイル:path+', given: ['訳の一覧 {*} を、プログラムが読む形（.mo）に変える'], opts: '* -o --output-file =ファイル:path | {v} に書き込む\n* -c --check | 書き方の誤りも調べる\n* -v --verbose | 訳した数などを表示する\n--statistics | 訳した数を表示する\n-f --use-fuzzy | 確かめていない訳も使う' });
   add('xgettext', { cat: 'dev', noman: true, sum: 'ソースコードから、訳の必要な文を取り出して一覧（.pot）を作る', args: 'ファイル:path*', given: ['{*} から、訳の必要な文を取り出して一覧を作る'], opts: '* -o --output =ファイル:path | {v} に書き込む\n* -k --keyword [=名前] | 関数 {v} に渡した文を取り出す\n* -L --language =言語 | {v} のソースコードとみなす\n* -d --default-domain =名前 | {v}.po に書き込む\n-j --join-existing | 今ある一覧に加える\n-f --files-from =ファイル:path | ファイルの一覧を {v} から読む\n--from-code =文字コード | 文字コードを {v} とする' });
-  // 操作の名前も入れた、書ける引数の数。操作ごとの文（addActs）があれば、そこに出てくる引数まで
-  const VIRSH_MANY = /^(?:qemu-agent-command|domstats|schedinfo|domfsfreeze|domfsthaw|checkpoint-create-as|snapshot-create-as|lxc-enter-namespace|cd|help)$/;
-  // 要約には出ない引数も、名前を書かずに順に並べられるもの（libvirt のソースの表から数えた）
-  const VIRSH_MORE = /** @type {Record<string, string>} */ ({
-    2: 'freecell maxvcpus nodecpustats nodedev-list nodememstats pool-list',
-    3: 'checkpoint-create checkpoint-list console create domdisplay domhostname domsetlaunchsecstate domtime domxml-to-native find-storage-pool-sources freepages guestvcpus net-dhcp-leases nodedev-detach reboot restore secret-set-value shutdown snapshot-create snapshot-current snapshot-info snapshot-list snapshot-parent start undefine vol-dumpxml vol-key vol-path',
-    4: 'allocpages backup-begin blockjob cpu-stats detach-interface dom-fd-associate domdirtyrate-calc domfstrim domifaddr dump event iface-bridge net-event node-memory-tune nodedev-event perf pool-event qemu-monitor-event save screenshot secret-event set-user-password set-user-sshkeys vol-clone vol-resize vol-wipe',
-    5: 'domcapabilities domiftune find-storage-pool-sources-as metadata net-metadata update-memory-device vol-create-from',
-    6: 'blockpull hypervisor-cpu-compare memtune net-update vol-download vol-upload',
-    7: 'blockcommit hypervisor-cpu-baseline',
-    8: 'blkiotune iothreadset vol-create-as',
-    10: 'blockcopy',
-    11: 'migrate',
-    12: 'attach-interface',
-    22: 'pool-create-as pool-define-as',
-  });
-  // その中で、値が決まっているもの。ほかの値なら、余分な引数とみなす
-  const VIRSH_VALUE = /** @type {Record<string, RegExp>} */ ({ start: /^\d+(?:,\d+)*$/, create: /^\d+(?:,\d+)*$/, shutdown: /^(?:acpi|agent|initctl|signal|paravirt|,)+$/, reboot: /^(?:acpi|agent|initctl|signal|paravirt|,)+$/ });
-  const virshLimit = (/** @type {string[]} */ own, /** @type {any} */ spec) => {
-    const op = own[0] || '';
-    if (VIRSH_VALUE[op] && own.length > 2 && !VIRSH_VALUE[op].test(own[2])) return 2;
-    const more = Object.keys(VIRSH_MORE).find((n) => ` ${VIRSH_MORE[n]} `.includes(` ${op} `));
-    if (more) return Number(more);
-    if (/^(?:list|nodeinfo|net-list|pool-list)$/.test(op)) return 1;
-    if (/^(?:start|shutdown|destroy|reboot|suspend|resume|undefine|define|create|edit|console|dominfo|domstate|dumpxml|domiflist|domblklist|domifaddr|autostart|snapshot-list)$/.test(op)) return 2;
-    const acts = (spec.acts || []).filter((/** @type {any} */ a) => a.words[0] === op);
-    if (!acts.length || VIRSH_MANY.test(op) || acts.some((/** @type {any} */ a) => /\{\d*[*~]:/.test(a.say))) return Infinity;
-    return Math.max(...acts.map((/** @type {any} */ a) => a.need));
-  };
-  add('virsh', { cat: 'process', noman: true, limit: virshLimit, idle: { '--nvram': (/** @type {any} */ info) => info.operands[0] && info.operands[0].word.value === 'undefine' }, also: '--nodeset -r --wipe-storage --nvram --keep-nvram --snapshots-metadata --managed-save --mode --graceful --live --persistent --undefinesource --copy-storage-all --config --disk-only --atomic --quiesce --metadata --children --paused --maximum --force', sum: '仮想マシン（KVM など）を、起動したり、止めたり、状態を調べたりする', args: '命令? 引数*', opts: `--condition =状態 | 仮想マシンが {v} の状態になるまで待つ（domain-inactive は、止まった状態）\n--timeout =秒数:num | {v} 秒まで待つ\n* -c --connect =場所 | {v} につなぐ（qemu:///system など）
+  add('virsh', { cat: 'process', noman: true, idle: { '--nvram': (/** @type {any} */ info) => info.operands[0] && info.operands[0].word.value === 'undefine' }, also: '--nodeset -r --wipe-storage --nvram --keep-nvram --snapshots-metadata --managed-save --mode --graceful --live --persistent --undefinesource --copy-storage-all --config --disk-only --atomic --quiesce --metadata --children --paused --maximum --force', sum: '仮想マシン（KVM など）を、起動したり、止めたり、状態を調べたりする', args: '命令? 引数*', opts: `--condition =状態 | 仮想マシンが {v} の状態になるまで待つ（domain-inactive は、止まった状態）\n--timeout =秒数:num | {v} 秒まで待つ\n* -c --connect =場所 | {v} につなぐ（qemu:///system など）
 -q --quiet | 途中の知らせを表示しない
 -r --readonly | 見るだけの形でつなぐ
 * --all | 止まっているものも含める

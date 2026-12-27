@@ -722,3 +722,21 @@ Tab キーでの補完：
 - `nc -U` は、ソケットのファイルとして書く。ポートも書くとエラー
 - `nc h 0` と `nc h 70000` はエラーと書く。`nc h abc` は、サービスの名前なら通るので、そのまま。`nc -l 70000` は、OpenBSD 版ではエラーにならなかったので、そのまま
 - 見送り: `git checkout --detach f.txt` のように、名前がファイルかブランチかで決まるエラー
+
+## 47 回目（59a958b へのレビュー。git の否定形、virsh の名前付きの引数、ncat -l のアドレスなど）
+
+- git の `--force --no-force` のように、あとに書いたほうで決まるものを、読み取り（`analyze.js` の `undo`）で扱う。取り消されたほうは、要約、判定、注意のどれでも、書いていないのと同じにする。`git switch` と `git checkout` だけでなく、`git commit --amend --no-amend` や `git push --force --no-force` も同じ
+  - 取り消せないオプション（`--ours` など）は、git 2.43 の `-h` の一覧から取り、操作ごとの表（`dev.js`）にした
+  - `git clean -n --no-dry-run -f` は、試すだけではなく、本当に消す
+  - `--det` や `--no-forc` のような、短く書いた名前も読む。どれのことか決まらない書き方（`--forc` など）は、読まない
+  - 否定形と省略形を、順序を変えて混ぜた約 7200 通りを git 2.43 で動かし、正しく動くものをエラーと書いていないことを確かめた
+- `--conflict=bad` と `--track=bad` は、エラーと書く。`-tdirect` は `-t` の値として読む
+- `virsh` の引数を、操作ごとの表（`commands/virsh.js`）にした。前の回の、数だけの表（`VIRSH_MORE`）はやめた
+  - `--type spice` のように名前を付けた引数も、並べたときの位置に当てはめる。`virsh domdisplay --type spice a extra` の `extra` は余分
+  - 余分な引数は、注意ではなく、エラーになると要約に書く。virsh 10.0 では `unexpected data` のエラーで、何もしない
+  - `virsh undefine --storage vda a vdb` と `--storage vda --storage vdb` は、どちらもエラーで、何も消さない。いくつも消すときは `--storage vda,vdb` と書く
+  - 名前付きの引数と並べた引数を混ぜた 1553 通りを、virsh 10.0 で動かして、エラーになるかがすべて合うことを確かめた
+  - `attach-disk`、`blkdeviotune`、`migrate` は、libvirt 10.5 で、並べて書ける数が減っていた。前の版で動く書き方をエラーと言わないように、多いほうにそろえた
+- `ncat -l 127.0.0.1` は、アドレスとして読む。ncat は、数字だけで 5 けたまでのときだけ、ポートとして読む
+- `ncat` の辞書に、`--lua-exec` や `--ssl-alpn` など、7.94 の使い方に出る長い名前をすべて足した。`nc` の `--exec` などの長い名前と `-c` も、中身が ncat のことがあるので読む
+- 見送り: `git checkout -b` のように、値をまだ書いていないものは、エラーと書かず、「〈ブランチ〉」の形で見せる。打っている途中でも同じ形になるため

@@ -4280,7 +4280,7 @@ tmux select-window -t 1	read	使うウィンドウを `1` に切り替える
 systemd-run --scope ls	read	次のコマンドを、今の端末で実行する。使うメモリや CPU の量は、systemd がまとめて管理する		> 今いるディレクトリの一覧を表示する
 find . \( -name a -o -name b \) -a -type f -print	read	`.` の中から、名前が `a` か `b` に合うファイルを探して、名前を表示する	
 mysqladmin -u root ping	read	MySQL が動いているかを調べる	
-virsh start vm1 --nvram a	change	仮想マシン `vm1` を起動する（UEFI の設定のファイル（NVRAM）も消す）	pitfall `a` の使われ方は、このツールの辞書にありません。余分な引数として、無視されるか、エラーになることがあります
+virsh start vm1 --nvram a	read	`a` は、渡すファイルの番号として読めないので、エラーになり、何もしない	
 git checkout -b {a,b}	change	ブランチ `a` を作って、切り替える（`b` から作る）	pitfall `{a,b}` はいくつかに広がりますが、`-b` の値になるのは、はじめの `a` だけです。残りは、別の引数になります
 cp {a,b} dir	change	`a`、`b` を `dir` へコピーする	
 mv {a,b}	change	`a` を `b` へ移動する（移動先が今ないなら、その名前に変える）	
@@ -5360,9 +5360,9 @@ uptime a	read	起動してからの時間と、負荷の平均を表示する	pi
 {pwd,whoami} a	read	今いるディレクトリの場所を表示する	pitfall `whoami`、`a` は余分な引数で、無視されるか、エラーになります | pitfall `{pwd,whoami}` は、それぞれを実行するのではなく、`pwd whoami a` という 1 つのコマンドになります
 {pwd,whoami}	read	今いるディレクトリの場所を表示する	pitfall `whoami` は余分な引数で、無視されるか、エラーになります | pitfall `{pwd,whoami}` は、それぞれを実行するのではなく、`pwd whoami` という 1 つのコマンドになります
 {ls,cat} x	read	`cat`、`x` の一覧を表示する	pitfall `{ls,cat}` は、それぞれを実行するのではなく、`ls cat x` という 1 つのコマンドになります
-virsh start a b	change	仮想マシン `a` を起動する	pitfall `b` の使われ方は、このツールの辞書にありません。余分な引数として、無視されるか、エラーになることがあります
-virsh dominfo a b	read	仮想マシン `a` の情報を表示する	pitfall `b` の使われ方は、このツールの辞書にありません。余分な引数として、無視されるか、エラーになることがあります
-virsh shutdown {a,b}	change	仮想マシン `a` に、終了するように頼む	pitfall `{a,b}` は、いくつかの引数に広がります。`b` の使われ方は、このツールの辞書にありません。余分な引数として、無視されるか、エラーになることがあります
+virsh start a b	read	`b` は、渡すファイルの番号として読めないので、エラーになり、何もしない	
+virsh dominfo a b	read	`b` は余分な引数なので、エラーになり、何もしない	
+virsh shutdown {a,b}	read	`b` は、止め方（acpi、agent など）として読めないので、エラーになり、何もしない	
 nslookup [::1]:53	read	`[::1]:53` の名前や IP アドレスを DNS で調べる	pitfall `nslookup` は、IPv6 のアドレスを `[ ]` で囲むと、マシンの名前として探すので、見つからずにエラーになります。`::1` と書いてください。ここは調べるアドレスなので、ポートは書けません。聞く相手のポートは、`-port=53` と書きます
 traceroute [::1]:80	read	`[::1]:80` までに通る機器を順に表示する	pitfall `traceroute` は、IPv6 のアドレスを `[ ]` で囲むと、マシンの名前として探すので、見つからずにエラーになります。`::1` と書いてください。ポートは書けません
 ncat h 22 33	read	`ncat` では、ポートを 1 つしか書けないので、エラーになり、つながない	
@@ -5371,10 +5371,10 @@ git checkout -- f	change	`f` の変更を捨てて、元に戻す	danger 作業�
 git checkout main f	change	ファイル `f` を、`main` の状態に戻す（今の変更は捨てる）	
 virsh snapshot-create-as d a b	change	仮想マシン `d` の今の状態を、`a` という名前で保存する	
 virsh attach-disk d s t	change	仮想マシン `d` に、ディスク `s` を `t` としてつなぐ	
-virsh list a	read	仮想マシンの一覧を表示する	pitfall `a` の使われ方は、このツールの辞書にありません。余分な引数として、無視されるか、エラーになることがあります
-virsh net-start a b	change	仮想ネットワーク `a` を動かす	pitfall `b` の使われ方は、このツールの辞書にありません。余分な引数として、無視されるか、エラーになることがあります
+virsh list a	read	`a` は余分な引数なので、エラーになり、何もしない	
+virsh net-start a b	read	`b` は余分な引数なので、エラーになり、何もしない	
 virsh domfsfreeze d /a /b	change	仮想マシン `d` の中のファイルシステムへの書き込みを、止めておく	
-virsh setmem d 1G x	change	仮想マシン `d` のメモリを `1G` にする（単位を書かなければ KiB）	pitfall `x` の使われ方は、このツールの辞書にありません。余分な引数として、無視されるか、エラーになることがあります
+virsh setmem d 1G x	read	`x` は余分な引数なので、エラーになり、何もしない	
 virsh desc d a b	change	仮想マシン `d` の説明の文を、`a`、`b` にする	
 git checkout main -- a b	change	ファイル `a`、`b` を、`main` の状態に戻す（今の変更は捨てる）	danger 作業中の変更（コミットしていないもの）が消えて、元に戻せません。先に `git diff` で消えるものを確かめるか、`git stash` で退避してください
 git switch -c n --orphan m	read	`-c` と `--orphan` は、一緒に書けないので、エラーになり、切り替えない	
@@ -5470,7 +5470,7 @@ ncat -l 80 -e /bin/cat	maybe	ポート `80` で待ち受けて、相手に `/bin
 ncat [::1] 80	maybe	`[::1]` のポート `80` につないで、データをやり取りする	pitfall `ncat` は、IPv6 のアドレスを `[ ]` で囲むと、マシンの名前として探すので、見つからずにエラーになります。`::1` と書いてください
 virsh undefine a vda	change	仮想マシン `a` の設定と、ディスク `vda` を、中身ごと消す	danger 仮想マシンの設定だけでなく、ディスクも中身ごと消します。元に戻せません。先に virsh domblklist で、消えるディスクを確かめてください
 virsh shutdown a agent	change	仮想マシン `a` に、終了するように頼む	
-virsh shutdown a b	change	仮想マシン `a` に、終了するように頼む	pitfall `b` の使われ方は、このツールの辞書にありません。余分な引数として、無視されるか、エラーになることがあります
+virsh shutdown a b	read	`b` は、止め方（acpi、agent など）として読めないので、エラーになり、何もしない	
 virsh start a 3	change	仮想マシン `a` を起動する	
 virsh pool-define-as p dir - - - - /tmp	change	ディスクを置く場所を、`p` という名前と `dir` の種類で登録する	
 git checkout --theirs -- a b	change	ファイル `a`、`b` を、相手のブランチの側の中身にする（今の変更は捨てる）	danger 作業中の変更（コミットしていないもの）が消えて、元に戻せません。先に `git diff` で消えるものを確かめるか、`git stash` で退避してください
@@ -5485,3 +5485,82 @@ git checkout -f a.txt	change	`a.txt` の作業中の変更を捨てて、元に�
 git checkout --ours a --	read	`--ours` は、ブランチを切り替えるときには書けないので、エラーになり、切り替えない	
 git checkout -p --overlay f	read	`-p` と `--overlay` は、一緒に書けないので、エラーになり、切り替えない	
 ncat -lz 80	read	`-l` と `-z` は、一緒に書けないので、エラーになり、待ち受けない	
+git checkout --detach --no-detach main -- f	change	ファイル `f` を、`main` の状態に戻す（今の変更は捨てる）	danger 作業中の変更（コミットしていないもの）が消えて、元に戻せません。先に `git diff` で消えるものを確かめるか、`git stash` で退避してください
+git checkout -f --no-force -m a	change	`a` に切り替える（ファイルの名前なら、その変更を捨てて元に戻す）	
+git checkout -p --overlay --no-overlay f	change	作業中のファイルを、1 つずつ選んで、`f` の状態に戻す（`f` がファイルの名前なら、その変更を 1 つずつ選んで捨てる）	
+git checkout --orphan q --no-orphan main	change	`main` に切り替える（ファイルの名前なら、その変更を捨てて元に戻す）	
+git switch --orphan q --no-orphan main	change	ブランチ `main` に切り替える	
+git switch --detach --no-detach main	change	ブランチ `main` に切り替える	
+git checkout --det a b	read	`b` が、元に戻すファイルとして読まれ、`--det` とは一緒に使えないので、エラーになり、何も変わらない	
+git checkout --conflict=bad a	read	`--conflict` の値に `bad` は書けないので、エラーになり、切り替えない	
+git switch --conflict=bad a	read	`--conflict` の値に `bad` は書けないので、エラーになり、切り替えない	
+git checkout --track=bad origin/x	read	`--track` の値に `bad` は書けないので、エラーになり、切り替えない	
+virsh domdisplay --type spice a extra	read	`extra` は余分な引数なので、エラーになり、何もしない	
+virsh domdisplay a spice extra	read	`extra` は余分な引数なので、エラーになり、何もしない	
+virsh undefine --storage vda a vdb	read	`vdb` は余分な引数なので、エラーになり、何もしない	
+virsh undefine a vda vdb	read	`vdb` は余分な引数なので、エラーになり、何もしない	
+virsh undefine a --storage vda,vdb	change	仮想マシン `a` の設定と、ディスク `vda,vdb` を、中身ごと消す	danger 仮想マシンの設定だけでなく、ディスクも中身ごと消します。元に戻せません。先に virsh domblklist で、消えるディスクを確かめてください
+virsh undefine a vda,vdb	change	仮想マシン `a` の設定と、ディスク `vda,vdb` を、中身ごと消す	danger 仮想マシンの設定だけでなく、ディスクも中身ごと消します。元に戻せません。先に virsh domblklist で、消えるディスクを確かめてください
+virsh undefine --domain a --storage vda	change	仮想マシン `a` の設定と、ディスク `vda` を、中身ごと消す	danger 仮想マシンの設定だけでなく、ディスクも中身ごと消します。元に戻せません。先に virsh domblklist で、消えるディスクを確かめてください
+virsh start --domain a	change	仮想マシン `a` を起動する	
+virsh pool-define-as p dir --target /tmp	change	ディスクを置く場所を、`p` という名前と `dir` の種類で登録する	
+virsh pool-define-as p --type dir - - - /tmp	change	ディスクを置く場所を、`p` という名前と `dir` の種類で登録する	
+virsh net-update d add ip-dhcp-host x --live	change	仮想ネットワーク `d` の設定の一部を変える（動いているものに対して行う）	
+ncat -l 127.0.0.1	maybe	`127.0.0.1` のポート `31337` で待ち受けて、受け取ったものを表示する	
+ncat -l 10.0.0.1	maybe	`10.0.0.1` のポート `31337` で待ち受けて、受け取ったものを表示する	
+ncat -l ::1	maybe	`::1` のポート `31337` で待ち受けて、受け取ったものを表示する	
+ncat -l localhost	maybe	`localhost` のポート `31337` で待ち受けて、受け取ったものを表示する	
+ncat -l 123456	read	`123456` が、待ち受けるアドレスとして読まれるので、エラーになり、待ち受けない	
+ncat --lua-exec a.lua -l 80	maybe	ポート `80` で待ち受けて、受け取ったものを表示する	
+ncat --ssl-ciphers x h 443	maybe	`h` のポート `443` につないで、データをやり取りする	
+ncat --vsock 2 80	maybe	`2` のポート `80` につないで、データをやり取りする	
+nc --listen 80	maybe	ポート `80` で待ち受けて、受け取ったものを表示する	
+nc --udp h 53	maybe	`h` のポート `53` に、UDP でつないで、データをやり取りする（TCP の代わりに UDP を使う）	
+nc --unixsock /tmp/s	maybe	ソケットのファイル `/tmp/s` につないで、データをやり取りする	
+git switch -tdirect origin/x	change	リモートの `origin/x` から、ブランチ `x` を作って、切り替える	
+git switch --no-track -t origin/x	change	リモートの `origin/x` から、ブランチ `x` を作って、切り替える	
+git switch -t --no-track origin/x	change	リモートの `origin/x` から、ブランチ `x` を作って、切り替える（相手としては覚えない）	
+git checkout -m --no-merge -f main	change	`main` に切り替える（ファイルの名前なら、その変更を捨てて元に戻す）	danger 作業中の変更（コミットしていないもの）が消えて、元に戻せません。先に `git diff` で消えるものを確かめるか、`git stash` で退避してください
+git checkout --detach --no-detach -b q main	change	ブランチ `q` を作って、切り替える（`main` から作る）	
+git checkout --no-detach --detach main -- f	read	`f` が、元に戻すファイルとして読まれ、`--detach` とは一緒に使えないので、エラーになり、何も変わらない	
+git checkout --force --mer main	read	`--force` と `--mer` は、一緒に書けないので、エラーになり、切り替えない	
+git checkout --orph q main	change	履歴のない、新しいブランチ `q` を、`main` の中身から作って、切り替える	
+git checkout --tra origin/feature extra	read	`extra` が、元に戻すファイルとして読まれ、`--tra` とは一緒に使えないので、エラーになり、何も変わらない	
+git checkout -t=direct origin/x	read	`-t` の値に `=direct` は書けないので、エラーになり、切り替えない	
+git checkout --ours --no-ours a	change	ファイル `a` を、今のブランチの側の中身にする（今の変更は捨てる。`a` がブランチの名前なら、エラーになる）	
+git checkout -fq --no-force a	change	`a` に切り替える（ファイルの名前なら、その変更を捨てて元に戻す）	
+virsh vol-path --pool p vol extra	read	`extra` は余分な引数なので、エラーになり、何もしない	
+virsh undefine --storage vda --storage vdb a	read	`--storage` の値を 2 つ書いているので、エラーになり、何もしない	
+virsh undefine a vda --storage vdb	read	`--storage` の値を 2 つ書いているので、エラーになり、何もしない	
+virsh dumpxml a --xpath /x	maybe	仮想マシン `a` の設定を表示する	
+virsh domdisplay --type=spice a	read	仮想マシン `a` の画面につなぐための URL を表示する	
+virsh shutdown a --mode bad	read	`bad` は、止め方（acpi、agent など）として読めないので、エラーになり、何もしない	
+virsh start $x a b	change	仮想マシン `$x` を起動する	
+virsh attach-disk d s t virtio	change	仮想マシン `d` に、ディスク `s` を `t` としてつなぐ	
+virsh snapshot-create-as --domain vm1 --name s1 --disk-only	change	仮想マシン `vm1` の今の状態を、`s1` という名前で保存する（ディスクの状態だけを保存する）	
+virsh attach-interface --domain d --type network --source default --model virtio	change	仮想マシン `d` に、ネットワークの部品を加える	
+virsh nosuch a b	maybe	`virsh` の `nosuch` を実行する（この操作の説明はまだありません）	
+ncat -l 12a	maybe	`12a` のポート `31337` で待ち受けて、受け取ったものを表示する	
+ncat -l -p 80 8080	read	`8080` が、待ち受けるアドレスとして読まれるので、エラーになり、待ち受けない	
+ncat --lua-exec script.lua h 80	maybe	`h` のポート `80` につないで、データをやり取りする	
+ncat --ssl-alpn h2 h 443	maybe	`h` のポート `443` につないで、データをやり取りする	
+ncat --allowfile allow.txt --listen 8080	maybe	ポート `8080` で待ち受けて、受け取ったものを表示する	
+ncat --list 80	maybe	ポート `80` で待ち受けて、受け取ったものを表示する	
+nc --exec /bin/sh h 80	maybe	`h` のポート `80` につないで、相手に `/bin/sh` を操作させる	
+nc -c id h 80	maybe	`h` のポート `80` につないで、相手に `id` を操作させる	
+nc -l -c id 80	maybe	ポート `80` で待ち受けて、相手に `id` を操作させる	
+git checkout --track=direct origin/x	change	リモートの `origin/x` から、ブランチ `x` を作って、切り替える	
+git commit --amend --no-amend	change	入れておいた変更を、1 つの記録（コミット）にする	
+git commit --no-verify --verify	change	入れておいた変更を、1 つの記録（コミット）にする	
+git push --force --no-force	change	手元のコミットをリモートに送る	
+git push --forc	change	手元のコミットをリモートに送る	
+git checkout --our f	change	ファイル `f` を、今のブランチの側の中身にする（今の変更は捨てる。`f` がブランチの名前なら、エラーになる）	
+git clean -n --no-dry-run -f	change	まだ追跡していない（git add したことのない）ファイルを消す（元に戻せない）	danger git add したことのないファイルを消します。元に戻せません。先に `-n` を付けて、消えるものを確かめてください
+git add -n --no-dry-run a	change	`a` の変更をステージする（次のコミットに入れる）	
+git checkout --det main	change	`main` のコミットそのものに切り替える（ブランチからは離れる）	
+git switch --forc a	change	ブランチ `a` に切り替える	
+virsh edit --domain=a b	read	`b` は余分な引数なので、エラーになり、何もしない	
+virsh setvcpus --count 2 --domain a	change	仮想マシン `a` の CPU の数を `2` にする	
+ncat -h	read	`ncat` の使い方を表示する	
+nc -h	read	`nc` の使い方を表示する	
+ncat -h h 80	read	`ncat` の使い方を表示する	
