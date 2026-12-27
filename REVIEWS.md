@@ -740,3 +740,24 @@ Tab キーでの補完：
 - `ncat -l 127.0.0.1` は、アドレスとして読む。ncat は、数字だけで 5 けたまでのときだけ、ポートとして読む
 - `ncat` の辞書に、`--lua-exec` や `--ssl-alpn` など、7.94 の使い方に出る長い名前をすべて足した。`nc` の `--exec` などの長い名前と `-c` も、中身が ncat のことがあるので読む
 - 見送り: `git checkout -b` のように、値をまだ書いていないものは、エラーと書かず、「〈ブランチ〉」の形で見せる。打っている途中でも同じ形になるため
+
+## 48 回目（d13a9bc と、AWS CLI の例 0176979 へのレビュー）
+
+- git の `--no-…` を、git 2.43 で 1 つずつ動かして確かめ直した
+  - ないもの（`--no-ours`、`--no-hard`、`git log --no-oneline` など）は、エラーになり、何もしないと書く
+  - `git stash`、`git remote`、`git worktree`、`git cherry-pick` なども、`--keep-index --no-keep-index` のように取り消せる
+  - `git stash` の `-a` と `-u` は、同じ設定を変えるので、あとに書いたほうになる（辞書の `twins`）
+  - `git log` や `git diff` の仲間は、`--merges --no-merges` のように取り消しにならないものもあるので、別の表（`keeps`）にした。929 通りが合うことを確かめた
+  - `git push --forc` のように、いくつかの名前の始まりになるものは、エラーになると書く。辞書にある名前だけで決めるので、辞書にない名前とぶつかるもの（`git apply --igno` など）は、まだ見つけられない
+- `git clean` は、`-f` も `-i` もないとエラーになる。設定（`clean.requireForce`）を変えていれば消えるので、判定は「決まらない」にし、そのことも書く
+- `nc` の `-o`、`-g`、`-G` を足した。使えない版もある
+- `virsh console a b` の `b` は、余分な引数ではなく、つなぐ相手の装置の名前。`virsh desc` の文も、いくつでも書ける。`--title` のときに「説明」と書いていたのを「題名」に直した
+- AWS CLI
+  - `--cache-control`、`--storage-class`、ECS の `--cluster`、`describe-security-groups` の `--filters` などを要約に出す
+  - `--services --cluster c` のように値がないとき、次のオプションを値として読まない。AWS CLI 1.46 と AWS Emulator で動かすと、多くはエラーになり、`describe-instances --instance-ids` などは、付けていないのと同じだった
+  - ポートの転送の値に `${…}` を書いても、途中で切らない
+  - `stop-instances` に注意を足した。`aws-emulator` と、`AWS_ENDPOINT_URL` などの環境変数の説明も足した
+  - `$(mktemp …)` だけを入れた変数を `rm` で消すのは、後始末なので、注意しない
+  - ECS の例に、前もって作っておくものを書いた。リポジトリの名前は、サービスの名前と分けた
+  - S3 のバックアップの例の `aws s3 ls` は、確かめとして働いている。ファイルがなければ終了コードが 1 になり、`set -e` で止まる（AWS Emulator で確かめた）
+- 見送り: 関数を呼ぶ行には、判定を付けない。中のコマンドの行に付き、全体の判定にも入っている

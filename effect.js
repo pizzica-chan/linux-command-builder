@@ -241,7 +241,7 @@
     // u+t や u+ のように、どの指定も何も変えないもの
     // 書き方が誤っていれば、エラーになるだけで、何も変えない
     chmod: (x) => { const mode = x.word('権限'); if (mode && x.args.length > 1 && !x.loose('権限') && root.CommandValues.modeError(mode)) return READ; const said = x.args.length > 1 && !x.has('--reference') && root.CommandValues.symbolicMode(x.args[0] || ''); return said && said.split('。').every((/** @type {string} */ t) => t.endsWith('何も変わらない')) ? READ : change(); },
-    ...Object.fromEntries(['git add', 'git rm', 'git mv', 'git clean'].map((n) => [n, (x) => (x.has('-n') ? READ : change())])),
+    ...Object.fromEntries(['git add', 'git rm', 'git mv'].map((n) => [n, (x) => (x.has('-n') ? READ : change())])),
 
     // 説明の文だけでは、何を止めるのかなどが分からないもの
     ...Object.fromEntries(Object.entries({ start: 'サービスを起動する', stop: 'サービスを止める', restart: 'サービスを起動し直す', 'try-restart': 'サービスを起動し直す', reload: 'サービスに設定を読み直させる', 'reload-or-restart': 'サービスに設定を読み直させるか、起動し直す', enable: 'サービスを自動で起動するようにする', disable: 'サービスを自動で起動しないようにする', mask: 'サービスを起動できないようにする', unmask: 'サービスを起動できるように戻す' })
@@ -308,6 +308,7 @@
     ...Object.fromEntries(['set image', 'set env', 'set resources', 'run', 'expose', 'label', 'annotate', 'patch', 'drain'].map((n) => [`kubectl ${n}`, (x) => ((x.has('--dry-run') && x.raw('--dry-run') !== 'none') || x.has('--list') ? READ : change())])),
     ...Object.fromEntries(['install', 'upgrade', 'uninstall', 'rollback'].map((n) => [`helm ${n}`, (x) => (x.has('--dry-run') ? READ : change())])),
     ...Object.fromEntries(['cp', 'mv', 'sync', 'rm'].map((n) => [`aws s3 ${n}`, (x) => (x.has('--dryrun') || (n === 'cp' && x.args[1] && x.args[1] === '-') ? READ : change({ cp: 'ファイルをコピーする', mv: 'ファイルを移動する', sync: 'ファイルをコピーする', rm: 'S3 のファイルを消す' }[n], x.has('--delete') && '元にないファイルを先から消す'))])),
+    'git clean': (x) => (x.has('-n') ? READ : x.has('-f', '-i') || /^clean\.requireforce=(?:false|no|off|0)$/i.test(x.raw('-c')) ? change() : maybe('-f がないので、ふつうはエラーになり、何も消えない。設定（clean.requireForce）を false にしていると、消える')),
     'aws ssm start-session': (x) => maybe(`${/^AWS-StartPortForwardingSession/.test(x.raw('--document-name')) ? 'つないだあとの操作' : 'つないだ先で打つコマンド'}で決まる。つなぐだけなら、何も変わらない`),
     'aws lambda invoke': () => maybe('動かす関数の中身で決まる'),
     'terraform plan': (x) => (x.has('-out') || x.has('-generate-config-out') ? toFile(writes(x.val('-out') || x.val('-generate-config-out'), x.raw('-out') || x.raw('-generate-config-out'))) : READ),
@@ -382,6 +383,7 @@
     },
     mysqlbinlog: (x) => toFile(x.has('-r') && writes(x.val('-r'), x.raw('-r'))),
     mysqlcheck: (x) => (x.has('-a', '-o', '-r') ? change('テーブルや統計を作り直す') : READ),
+    'aws-emulator': (x) => (x.has('-h', '-v') ? READ : change('サーバーを動かし、キーや設定のファイルを ~/.aws/emulator に作る')),
     'redis-server': (x) => (x.has('-v') ? READ : change('サーバーを動かす')),
     'redis-benchmark': () => change('測るためのキーを書き込む'),
     lsnrctl: (x) => (/^(?:status|services|version|help)$/i.test(x.args[0] || '') ? READ : /^(?:start|stop|reload)$/i.test(x.args[0] || '') ? change('リスナーの動きを変える') : maybe('このあとに打つ命令で決まる')),

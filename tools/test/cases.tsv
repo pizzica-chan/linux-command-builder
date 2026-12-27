@@ -2387,14 +2387,14 @@ terraform workspace select prod	change	環境を `prod` に切り替える
 terraform output -raw url	read	出力として決めた値 `url` を表示する（値だけをそのまま表示する）	
 terraform fmt -recursive	change	設定のファイルの字下げなどをそろえる（ファイルを直接書き換える。中のディレクトリも、すべて含める）	
 terraform validate	read	設定のファイルに誤りがないかを調べる	
-aws s3 cp a.txt s3://b/ --acl public-read	change	`a.txt` を S3 の `s3://b/` へコピーする	danger インターネットの誰からでも読めるようになります
+aws s3 cp a.txt s3://b/ --acl public-read	change	`a.txt` を S3 の `s3://b/` へコピーする（見える範囲を `public-read` にする）	danger インターネットの誰からでも読めるようになります
 aws s3 sync ./dist s3://b --delete	change	`./dist` から S3 の `s3://b` へ、違うファイルだけをコピーする。元にないファイルは先から消す	caution 元にないファイルは先から消えます。先に `--dryrun` を付けて、何が起きるか確かめてください
 aws s3 rm s3://b/x --recursive	change	S3 の `s3://b/x` の中身をすべて消す	danger 中のファイルがすべて消えます。先に `--dryrun` を付けて、何が起きるか確かめてください
 aws s3 mb s3://b	change	S3 のバケット `s3://b` を作る	
 aws ec2 describe-instances --filters Name=tag:Name,Values=web --query 'Reservations[].Instances[].InstanceId' --output text	read	仮想マシンの一覧と詳しい情報を表示する（`Name=tag:Name,Values=web` に合うものだけを表示する。結果から `Reservations[].Instances[].InstanceId` の部分だけを取り出す）	
-aws ec2 stop-instances --instance-ids i-1	change	仮想マシン `i-1` を止める	
+aws ec2 stop-instances --instance-ids i-1	change	仮想マシン `i-1` を止める	caution 止めている間は使えません。起動し直すと、公開の IP アドレスが変わることがあり、一時的なディスク（インスタンスストア）の中身は消えます
 aws sts get-caller-identity	read	今、どのアカウントの誰としてつないでいるかを表示する	
-aws ecs update-service --cluster c --service s --force-new-deployment	change	サービス `s` を、設定はそのままで新しく動かし直す	
+aws ecs update-service --cluster c --service s --force-new-deployment	change	サービス `s` を、設定はそのままで新しく動かし直す（クラスター `c` の中で行う）	
 aws ssm start-session --target i-1	maybe	SSH を使わずに、`i-1` につないで操作できるようにする	
 aws logs tail /ecs/web --since 30m	read	ロググループ `/ecs/web` の、30 分前からのログを表示する	
 aws configure --profile dev	change	つなぐための設定（キーや地域）を決める（設定の `dev` を使ってつなぐ）	
@@ -3799,7 +3799,7 @@ make -j"$(nproc)" -C build install	maybe	Makefile に書いた `install` の手�
 openssl enc -aes-256-cbc -pbkdf2 -in a -out b	change	`a` を暗号化して、`b` に書き込む（パスワードから鍵を作る方法を、今の安全なものにする）	
 redis-cli -h r -p 6380 GET a	read	サーバー `r` の Redis で、キー `a` の値を表示する（ポート `6380` につなぐ）	
 ssh -i ~/.ssh/k -p 2222 u@h	maybe	`u@h` につないで、操作できるようにする（秘密鍵 `~/.ssh/k` を使う。ポート `2222`）	
-#!/bin/bash\nset -Eeuo pipefail\nreadonly APP=myapp\nreadonly KEEP=5\nRELEASES="/srv/${APP}/releases"\nlog() { printf '[%s] %s\n' "$(date +%T)" "$*" >&2; }\ndie() { log "ERROR: $*"; exit 1; }\ntrap 'die "line $LINENO failed"' ERR\n\nusage() {\n  cat <<USAGE\nUsage: ${0##*/} [-e env] [-n] <version>\nUSAGE\n}\n\nENVIRONMENT=staging\nDRY=\nwhile getopts ':e:nh' opt; do\n  case $opt in\n    e) ENVIRONMENT=$OPTARG ;;\n    n) DRY=1 ;;\n    h) usage; exit 0 ;;\n    :) die "option -$OPTARG needs a value" ;;\n    \?) die "unknown option -$OPTARG" ;;\n  esac\ndone\nshift $((OPTIND - 1))\nVERSION=${1:?version is required}\n\nrun() {\n  if [[ -n $DRY ]]; then\n    log "DRY: $*"\n  else\n    "$@"\n  fi\n}\n\n[[ $ENVIRONMENT == prod || $ENVIRONMENT == staging ]] || die "bad env: $ENVIRONMENT"\ncommand -v rsync >/dev/null || die "rsync not found"\n\nmapfile -t HOSTS < <(grep -v '^#' "hosts.${ENVIRONMENT}")\n(( ${#HOSTS[@]} > 0 )) || die "no hosts"\n\ntmp=$(mktemp -d)\ntrap 'rm -rf "$tmp"' EXIT\ncurl -fsSLo "$tmp/app.tgz" "https://repo.example.com/${APP}-${VERSION}.tgz"\necho "$(cat "app-${VERSION}.sha256")  $tmp/app.tgz" | sha256sum -c -\n\nfor host in "${HOSTS[@]}"; do\n  log "deploy to $host"\n  run scp "$tmp/app.tgz" "$host:/tmp/"\n  run ssh "$host" "mkdir -p $RELEASES/$VERSION && tar xzf /tmp/app.tgz -C $RELEASES/$VERSION && ln -sfn $RELEASES/$VERSION /srv/$APP/current"\n  run ssh "$host" sudo systemctl restart "$APP"\n  for i in {1..10}; do\n    if curl -fs "http://$host:8080/health" >/dev/null; then\n      break\n    fi\n    (( i == 10 )) && die "$host is not healthy"\n    sleep 3\n  done\n  run ssh "$host" "ls -1dt $RELEASES/* | tail -n +$((KEEP + 1)) | xargs -r rm -rf"\ndone\nlog "done: ${#HOSTS[@]} hosts"	change	どこかで失敗したら、そこで終わる。決めていない変数を使ったら、エラーにする。ERR の trap を関数の中でも有効にする。パイプのどれかが失敗したら、全体を失敗とみなすようにする | あとから変えられない変数 `APP` を `myapp` にする | あとから変えられない変数 `KEEP` を `5` にする | 変数 `RELEASES` を `"/srv/${APP}/releases"` にする | 関数 `log` を作る（名前を打つと、次が動く） | 関数 `die` を作る（名前を打つと、次が動く） | コマンドが失敗したときに、次のコマンドを実行するようにする | 関数 `usage` を作る（名前を打つと、次が動く） | 変数 `ENVIRONMENT` を `staging` にする | 変数 `DRY` を空にする | 渡されたオプションを 1 つずつ変数 `opt` に入れて、次を繰り返す | スクリプトや関数の引数を `$((OPTIND - 1))` つ分、前にずらす（前の分はなくなる） | 変数 `VERSION` を、1 番目の引数（なければ、エラーを出して終わる）にする | 関数 `run` を作る（名前を打つと、次が動く） | `$ENVIRONMENT` が `prod` と同じ文字である、または、`$ENVIRONMENT` が `staging` と同じ文字かを調べる | 関数 `die` を動かす（`$1` に `"bad env: $ENVIRONMENT"` を渡す） | コマンド `rsync` の場所などを、実行はせずに表示する（あるかを調べるのに使う）。出力は捨てる | 関数 `die` を動かす（`$1` に `"rsync not found"` を渡す） | コマンド `grep -v '^#' "hosts.${ENVIRONMENT}"` の出力を 1 行ずつ読んで、配列 `HOSTS` に入れる | `${#HOSTS[@]} > 0` が成り立つかを調べる | 関数 `die` を動かす（`$1` に `"no hosts"` を渡す） | 変数 `tmp` を `mktemp -d` の出力にする | シェルやスクリプトが終わるときに、次のコマンドを実行するようにする | `"https://repo.example.com/${APP}-${VERSION}.tgz"` の中身を取ってくる。結果は `"$tmp/app.tgz"` に保存する（HTTP のエラー（400 以上）のとき、中身を出さずに失敗として終わる。別の URL への移動（リダイレクト）を指示されたら、その先を取りに行く） | `"$(cat "app-${VERSION}.sha256")  $tmp/app.tgz"` と表示する（$ の部分は、値に置き換わる） | その文字列に書いてある SHA-256 のハッシュ値と、それぞれのファイルの中身が合っているかを確かめる | 配列 `HOSTS` の要素を 1 つずつ変数 `host` に入れて、次を繰り返す | 関数 `log` を動かす（`$1` に `"done: ${#HOSTS[@]} hosts"` を渡す）	danger ディレクトリを中身ごと消します。ごみ箱には入らず、元に戻せません。先に ls で、消えるものを確かめてください | danger ディレクトリを中身ごと消します。ごみ箱には入らず、元に戻せません	> 書式 `[%s] %s\n` に、`date +%T` の出力、`"$*"` を当てはめて表示する。出力は標準エラー出力に出す | >> 今の日時を `+%T` の形（例: 09:05:07）で表示する | > 関数 `log` を動かす（`$1` に `"ERROR: $*"` を渡す） | > スクリプトを終える（失敗を表す `1` を返す） | > 関数 `die` を動かす（`$1` に `"line $LINENO failed"` を渡す） | > 下に書いた文を、中の変数などを値に置き換えて出力する | > 変数 `opt` の値によって、することを分ける | >> `e` に合うとき | >>> 変数 `ENVIRONMENT` を `$OPTARG` にする | >> `n` に合うとき | >>> 変数 `DRY` を `1` にする | >> `h` に合うとき | >>> 関数 `usage` を動かす | >>> スクリプトを終える（0 は成功を表す） | >> `:` に合うとき | >>> 関数 `die` を動かす（`$1` に `"option -$OPTARG needs a value"` を渡す） | >> `\?` に合うとき | >>> 関数 `die` を動かす（`$1` に `"unknown option -$OPTARG"` を渡す） | > 条件によって、することを分ける | >> `$DRY` が空の文字ではないとき | >>> 関数 `log` を動かす（`$1` に `"DRY: $*"` を渡す） | >> どれでもないとき | >>> 受け取った引数（`"$@"`）を、そのままコマンドとして実行する | > `"hosts.${ENVIRONMENT}"` から、`#` で始まる行以外を選んで表示する | > ほかと重ならない名前の、一時ディレクトリを作り、その名前を表示する | > `"$tmp"` を、ディレクトリなら中身ごと、確認せずに消す（元に戻せない） | > `"app-${VERSION}.sha256"` の中身を出力する | > 関数 `log` を動かす（`$1` に `"deploy to $host"` を渡す） | > 関数 `run` に、次のコマンドを渡して動かす | >> `"$tmp/app.tgz"` を `"$host:/tmp/"` へ、ネットワーク越しにコピーする | > 関数 `run` に、次のコマンドを渡して動かす | >> `"$host"` につないで、次のコマンドを実行する（`$RELEASES`、`$VERSION`、`$APP` は、先にこのマシンで置き換えてから渡す） | >>> ディレクトリ `$RELEASES/$VERSION` を、途中のディレクトリも含めて作る | >>> `/tmp/app.tgz` の中身を `$RELEASES/$VERSION` に取り出す（同じ名前のファイルは置き換える） | >>> `$RELEASES/$VERSION` を指すシンボリックリンクを `/srv/$APP/current` に作る（`/srv/$APP/current` がもうあれば、ディレクトリを指すリンクのときも、消してから作る） | > 関数 `run` に、次のコマンドを渡して動かす | >> `"$host"` につないで、管理者（root）として、サービス `"$APP"` を、停止してから起動し直す（止まっていれば起動する） | > `1` から `10` までの数を 1 つずつ変数 `i` に入れて、次を繰り返す | >> 条件によって、することを分ける | >>> 次の条件が成り立つとき | >>>> `"http://$host:8080/health"` の中身を取ってくる（HTTP のエラー（400 以上）のとき、中身を出さずに失敗として終わる）。出力は捨てる | >>>> 繰り返しを途中でやめる | >> `i == 10` が成り立つかを調べる | >> 関数 `die` を動かす（`$1` に `"$host is not healthy"` を渡す） | >> `3` 秒待つ | > 関数 `run` に、次のコマンドを渡して動かす | >> `"$host"` につないで、次のコマンドを実行する（`$RELEASES`、`$((KEEP + 1))` は、先にこのマシンで置き換えてから渡す） | >>> `$RELEASES/*` の情報を、更新日時の新しい順に表示する | >>> ファイルの一覧の `$((KEEP + 1))` 行目から最後までを表示する | >>> その行を、できるだけまとめて引数にして、次のコマンドを実行する | >>>> 受け取った名前のものを、ディレクトリなら中身ごと、確認せずに消す（元に戻せない）
+#!/bin/bash\nset -Eeuo pipefail\nreadonly APP=myapp\nreadonly KEEP=5\nRELEASES="/srv/${APP}/releases"\nlog() { printf '[%s] %s\n' "$(date +%T)" "$*" >&2; }\ndie() { log "ERROR: $*"; exit 1; }\ntrap 'die "line $LINENO failed"' ERR\n\nusage() {\n  cat <<USAGE\nUsage: ${0##*/} [-e env] [-n] <version>\nUSAGE\n}\n\nENVIRONMENT=staging\nDRY=\nwhile getopts ':e:nh' opt; do\n  case $opt in\n    e) ENVIRONMENT=$OPTARG ;;\n    n) DRY=1 ;;\n    h) usage; exit 0 ;;\n    :) die "option -$OPTARG needs a value" ;;\n    \?) die "unknown option -$OPTARG" ;;\n  esac\ndone\nshift $((OPTIND - 1))\nVERSION=${1:?version is required}\n\nrun() {\n  if [[ -n $DRY ]]; then\n    log "DRY: $*"\n  else\n    "$@"\n  fi\n}\n\n[[ $ENVIRONMENT == prod || $ENVIRONMENT == staging ]] || die "bad env: $ENVIRONMENT"\ncommand -v rsync >/dev/null || die "rsync not found"\n\nmapfile -t HOSTS < <(grep -v '^#' "hosts.${ENVIRONMENT}")\n(( ${#HOSTS[@]} > 0 )) || die "no hosts"\n\ntmp=$(mktemp -d)\ntrap 'rm -rf "$tmp"' EXIT\ncurl -fsSLo "$tmp/app.tgz" "https://repo.example.com/${APP}-${VERSION}.tgz"\necho "$(cat "app-${VERSION}.sha256")  $tmp/app.tgz" | sha256sum -c -\n\nfor host in "${HOSTS[@]}"; do\n  log "deploy to $host"\n  run scp "$tmp/app.tgz" "$host:/tmp/"\n  run ssh "$host" "mkdir -p $RELEASES/$VERSION && tar xzf /tmp/app.tgz -C $RELEASES/$VERSION && ln -sfn $RELEASES/$VERSION /srv/$APP/current"\n  run ssh "$host" sudo systemctl restart "$APP"\n  for i in {1..10}; do\n    if curl -fs "http://$host:8080/health" >/dev/null; then\n      break\n    fi\n    (( i == 10 )) && die "$host is not healthy"\n    sleep 3\n  done\n  run ssh "$host" "ls -1dt $RELEASES/* | tail -n +$((KEEP + 1)) | xargs -r rm -rf"\ndone\nlog "done: ${#HOSTS[@]} hosts"	change	どこかで失敗したら、そこで終わる。決めていない変数を使ったら、エラーにする。ERR の trap を関数の中でも有効にする。パイプのどれかが失敗したら、全体を失敗とみなすようにする | あとから変えられない変数 `APP` を `myapp` にする | あとから変えられない変数 `KEEP` を `5` にする | 変数 `RELEASES` を `"/srv/${APP}/releases"` にする | 関数 `log` を作る（名前を打つと、次が動く） | 関数 `die` を作る（名前を打つと、次が動く） | コマンドが失敗したときに、次のコマンドを実行するようにする | 関数 `usage` を作る（名前を打つと、次が動く） | 変数 `ENVIRONMENT` を `staging` にする | 変数 `DRY` を空にする | 渡されたオプションを 1 つずつ変数 `opt` に入れて、次を繰り返す | スクリプトや関数の引数を `$((OPTIND - 1))` つ分、前にずらす（前の分はなくなる） | 変数 `VERSION` を、1 番目の引数（なければ、エラーを出して終わる）にする | 関数 `run` を作る（名前を打つと、次が動く） | `$ENVIRONMENT` が `prod` と同じ文字である、または、`$ENVIRONMENT` が `staging` と同じ文字かを調べる | 関数 `die` を動かす（`$1` に `"bad env: $ENVIRONMENT"` を渡す） | コマンド `rsync` の場所などを、実行はせずに表示する（あるかを調べるのに使う）。出力は捨てる | 関数 `die` を動かす（`$1` に `"rsync not found"` を渡す） | コマンド `grep -v '^#' "hosts.${ENVIRONMENT}"` の出力を 1 行ずつ読んで、配列 `HOSTS` に入れる | `${#HOSTS[@]} > 0` が成り立つかを調べる | 関数 `die` を動かす（`$1` に `"no hosts"` を渡す） | 変数 `tmp` を `mktemp -d` の出力にする | シェルやスクリプトが終わるときに、次のコマンドを実行するようにする | `"https://repo.example.com/${APP}-${VERSION}.tgz"` の中身を取ってくる。結果は `"$tmp/app.tgz"` に保存する（HTTP のエラー（400 以上）のとき、中身を出さずに失敗として終わる。別の URL への移動（リダイレクト）を指示されたら、その先を取りに行く） | `"$(cat "app-${VERSION}.sha256")  $tmp/app.tgz"` と表示する（$ の部分は、値に置き換わる） | その文字列に書いてある SHA-256 のハッシュ値と、それぞれのファイルの中身が合っているかを確かめる | 配列 `HOSTS` の要素を 1 つずつ変数 `host` に入れて、次を繰り返す | 関数 `log` を動かす（`$1` に `"done: ${#HOSTS[@]} hosts"` を渡す）	danger ディレクトリを中身ごと消します。ごみ箱には入らず、元に戻せません	> 書式 `[%s] %s\n` に、`date +%T` の出力、`"$*"` を当てはめて表示する。出力は標準エラー出力に出す | >> 今の日時を `+%T` の形（例: 09:05:07）で表示する | > 関数 `log` を動かす（`$1` に `"ERROR: $*"` を渡す） | > スクリプトを終える（失敗を表す `1` を返す） | > 関数 `die` を動かす（`$1` に `"line $LINENO failed"` を渡す） | > 下に書いた文を、中の変数などを値に置き換えて出力する | > 変数 `opt` の値によって、することを分ける | >> `e` に合うとき | >>> 変数 `ENVIRONMENT` を `$OPTARG` にする | >> `n` に合うとき | >>> 変数 `DRY` を `1` にする | >> `h` に合うとき | >>> 関数 `usage` を動かす | >>> スクリプトを終える（0 は成功を表す） | >> `:` に合うとき | >>> 関数 `die` を動かす（`$1` に `"option -$OPTARG needs a value"` を渡す） | >> `\?` に合うとき | >>> 関数 `die` を動かす（`$1` に `"unknown option -$OPTARG"` を渡す） | > 条件によって、することを分ける | >> `$DRY` が空の文字ではないとき | >>> 関数 `log` を動かす（`$1` に `"DRY: $*"` を渡す） | >> どれでもないとき | >>> 受け取った引数（`"$@"`）を、そのままコマンドとして実行する | > `"hosts.${ENVIRONMENT}"` から、`#` で始まる行以外を選んで表示する | > ほかと重ならない名前の、一時ディレクトリを作り、その名前を表示する | > `"$tmp"` を、ディレクトリなら中身ごと、確認せずに消す（元に戻せない） | > `"app-${VERSION}.sha256"` の中身を出力する | > 関数 `log` を動かす（`$1` に `"deploy to $host"` を渡す） | > 関数 `run` に、次のコマンドを渡して動かす | >> `"$tmp/app.tgz"` を `"$host:/tmp/"` へ、ネットワーク越しにコピーする | > 関数 `run` に、次のコマンドを渡して動かす | >> `"$host"` につないで、次のコマンドを実行する（`$RELEASES`、`$VERSION`、`$APP` は、先にこのマシンで置き換えてから渡す） | >>> ディレクトリ `$RELEASES/$VERSION` を、途中のディレクトリも含めて作る | >>> `/tmp/app.tgz` の中身を `$RELEASES/$VERSION` に取り出す（同じ名前のファイルは置き換える） | >>> `$RELEASES/$VERSION` を指すシンボリックリンクを `/srv/$APP/current` に作る（`/srv/$APP/current` がもうあれば、ディレクトリを指すリンクのときも、消してから作る） | > 関数 `run` に、次のコマンドを渡して動かす | >> `"$host"` につないで、管理者（root）として、サービス `"$APP"` を、停止してから起動し直す（止まっていれば起動する） | > `1` から `10` までの数を 1 つずつ変数 `i` に入れて、次を繰り返す | >> 条件によって、することを分ける | >>> 次の条件が成り立つとき | >>>> `"http://$host:8080/health"` の中身を取ってくる（HTTP のエラー（400 以上）のとき、中身を出さずに失敗として終わる）。出力は捨てる | >>>> 繰り返しを途中でやめる | >> `i == 10` が成り立つかを調べる | >> 関数 `die` を動かす（`$1` に `"$host is not healthy"` を渡す） | >> `3` 秒待つ | > 関数 `run` に、次のコマンドを渡して動かす | >> `"$host"` につないで、次のコマンドを実行する（`$RELEASES`、`$((KEEP + 1))` は、先にこのマシンで置き換えてから渡す） | >>> `$RELEASES/*` の情報を、更新日時の新しい順に表示する | >>> ファイルの一覧の `$((KEEP + 1))` 行目から最後までを表示する | >>> その行を、できるだけまとめて引数にして、次のコマンドを実行する | >>>> 受け取った名前のものを、ディレクトリなら中身ごと、確認せずに消す（元に戻せない）
 #!/bin/sh\n# ディスクの空きを調べて、少なければ知らせる\nLIMIT=${LIMIT:-90}\nMAILTO=ops@example.com\nhost=$(hostname -s)\nstate=/var/tmp/disk-alert\n[ -d "$state" ] || mkdir -p "$state"\n\ndf -P -x tmpfs -x devtmpfs | awk 'NR > 1 { sub(/%/, "", $5); print $5, $6 }' |\nwhile read -r used mnt; do\n  key=$(echo "$mnt" | tr / _)\n  if [ "$used" -ge "$LIMIT" ]; then\n    if [ ! -e "$state/$key" ]; then\n      {\n        echo "$host: $mnt is ${used}% full"\n        du -xk "$mnt" 2>/dev/null | sort -rn | head -n 10\n      } | mail -s "disk $mnt $used%" "$MAILTO"\n      touch "$state/$key"\n    fi\n  else\n    rm -f "$state/$key"\n  fi\ndone\n\nfind "$state" -type f -mtime +7 -exec rm -f {} \;\nlogger -t disk-alert "checked $(df -P | wc -l) filesystems"\nexit 0	change	変数 `LIMIT` を、変数 `LIMIT` の値（なければ `90`）にする | 変数 `MAILTO` を `ops@example.com` にする | 変数 `host` を `hostname -s` の出力にする | 変数 `state` を `/var/tmp/disk-alert` にする | `"$state"` がディレクトリとして存在するかを調べる | ディレクトリ `"$state"` を、途中のディレクトリも含めて作る | ファイルシステムごとの使用量と空き容量を表示する（種類が `tmpfs`、`devtmpfs` のものを表示しない） | ディスクの一覧の、1 行目よりあとの行で、5 列目の `%` に合う部分を、最初の 1 つだけ消す。次に、5 列目と 6 列目を表示する（列は空白で分ける） | 処理した結果を 1 行ずつ変数 `used`、`mnt` に入れて、次を繰り返す | `"$state"` の中から、最後に中身を更新したのが 8 日以上前のファイルを探して、見つけたもの（`{}` の所に入る）ごとに 1 回、次のコマンドを実行する | システムのログに `"checked $(df -P | wc -l) filesystems"` と書き込む（`disk-alert` という名前で記録する） | スクリプトを終える（0 は成功を表す）	danger まとめて消します。元に戻せません。先に rm を ls に変えて、対象を確かめてください | caution 消したファイルはごみ箱に入らず、元に戻せません	> このマシンの名前を、最初の . までの短い形で表示する | > 変数 `key` を `echo "$mnt" | tr / _` の出力にする | >> 変数 `mnt` の値を表示する | >> その文字列の `/` を `_` に置き換える（1 文字ずつ対応させる） | > 条件によって、することを分ける | >> `"$used"` が `"$LIMIT"` 以上であるとき | >>> 条件によって、することを分ける | >>>> `"$state/$key"` が存在しないとき | >>>>> 次をまとめて実行する | >>>>>> `"$host: $mnt is ${used}% full"` と表示する（$ の部分は、値に置き換わる） | >>>>>> `"$mnt"` が使っているディスクの量を、中のディレクトリごとに表示する（別のファイルシステムのディレクトリは調べない）。エラーは表示しない | >>>>>> 大きさの一覧の行を、数の大きさで、大きい順に並べ替える | >>>>>> 並べ替えた行の最初の 10 行を表示する | >>>>> 受け取った文を `"$MAILTO"` にメールで送る（件名は `"disk $mnt $used%"`） | >>>>> `"$state/$key"` の日時を今にする（ファイルがなければ、空のファイルを作る） | >> どれでもないとき | >>> `"$state/$key"` を、確認せずに消す（元に戻せない） | > 見つけたものを、確認せずに消す（元に戻せない） | > ファイルシステムごとの使用量と空き容量を表示する | > ディスクの一覧の行の数を数える
 systemctl --when=23:00 reboot	change	マシンを再起動する（`23:00` になってから、電源の操作をする）	caution マシンが再起動して、使っている人の作業も途中で切れます。先に `who` で、使っている人がいないかを確かめてください
 shutdown -h now	change	マシンの電源を切る（今すぐ）	caution マシンが止まって、使っている人の作業も途中で切れます。先に `who` で、使っている人がいないかを確かめてください。離れた所からは、電源を入れ直せないことがあります
@@ -5527,7 +5527,7 @@ git checkout --force --mer main	read	`--force` と `--mer` は、一緒に書け
 git checkout --orph q main	change	履歴のない、新しいブランチ `q` を、`main` の中身から作って、切り替える	
 git checkout --tra origin/feature extra	read	`extra` が、元に戻すファイルとして読まれ、`--tra` とは一緒に使えないので、エラーになり、何も変わらない	
 git checkout -t=direct origin/x	read	`-t` の値に `=direct` は書けないので、エラーになり、切り替えない	
-git checkout --ours --no-ours a	change	ファイル `a` を、今のブランチの側の中身にする（今の変更は捨てる。`a` がブランチの名前なら、エラーになる）	
+git checkout --ours --no-ours a	read	`--no-ours` というオプションはないので、エラーになり、何もしない	
 git checkout -fq --no-force a	change	`a` に切り替える（ファイルの名前なら、その変更を捨てて元に戻す）	
 virsh vol-path --pool p vol extra	read	`extra` は余分な引数なので、エラーになり、何もしない	
 virsh undefine --storage vda --storage vdb a	read	`--storage` の値を 2 つ書いているので、エラーになり、何もしない	
@@ -5553,12 +5553,12 @@ git checkout --track=direct origin/x	change	リモートの `origin/x` から、
 git commit --amend --no-amend	change	入れておいた変更を、1 つの記録（コミット）にする	
 git commit --no-verify --verify	change	入れておいた変更を、1 つの記録（コミット）にする	
 git push --force --no-force	change	手元のコミットをリモートに送る	
-git push --forc	change	手元のコミットをリモートに送る	
+git push --forc	read	`--forc` は、`--force` とも `--force-with-lease` とも読めるので、エラーになり、何もしない	
 git checkout --our f	change	ファイル `f` を、今のブランチの側の中身にする（今の変更は捨てる。`f` がブランチの名前なら、エラーになる）	
 git clean -n --no-dry-run -f	change	まだ追跡していない（git add したことのない）ファイルを消す（元に戻せない）	danger git add したことのないファイルを消します。元に戻せません。先に `-n` を付けて、消えるものを確かめてください
 git add -n --no-dry-run a	change	`a` の変更をステージする（次のコミットに入れる）	
 git checkout --det main	change	`main` のコミットそのものに切り替える（ブランチからは離れる）	
-git switch --forc a	change	ブランチ `a` に切り替える	
+git switch --forc a	read	`--forc` は、`--force-create` とも `--force` とも読めるので、エラーになり、何もしない	
 virsh edit --domain=a b	read	`b` は余分な引数なので、エラーになり、何もしない	
 virsh setvcpus --count 2 --domain a	change	仮想マシン `a` の CPU の数を `2` にする	
 ncat -h	read	`ncat` の使い方を表示する	
@@ -5566,10 +5566,10 @@ nc -h	read	`nc` の使い方を表示する
 ncat -h h 80	read	`ncat` の使い方を表示する	
 aws ec2 describe-instances --filters Name=tag:Env,Values=dev Name=instance-state-name,Values=running --output text	read	仮想マシンの一覧と詳しい情報を表示する（`Name=tag:Env,Values=dev`、`Name=instance-state-name,Values=running` に合うものだけを表示する）	
 aws ec2 describe-instances --instance-ids i-1 i-2	read	仮想マシンの一覧と詳しい情報を表示する（`i-1`、`i-2` だけを表示する）	
-aws ec2 describe-security-groups --group-ids a b --filters x y	read	セキュリティグループ（通信を許すルール）を表示する（`a`、`b` だけを表示する）	
+aws ec2 describe-security-groups --group-ids a b --filters x y	read	セキュリティグループ（通信を許すルール）を表示する（`a`、`b` だけを表示する。`x`、`y` に合うものだけに絞る）	
 aws ecs describe-services --services a b --cluster c	read	サービスの詳しい情報を表示する（サービス `a`、`b` を表示する。クラスター `c` の中で行う）	
-aws ecs wait services-stable --cluster c --services a b	read	サービス `a`、`b` の入れ替えが終わって落ち着くまで待つ（10 分たっても終わらなければ、失敗になる）	
-aws ecs wait services-stable --cluster c --services web --region ap-northeast-1	read	サービス `web` の入れ替えが終わって落ち着くまで待つ（10 分たっても終わらなければ、失敗になる。地域（リージョン）`ap-northeast-1` の中で行う）	
+aws ecs wait services-stable --cluster c --services a b	read	サービス `a`、`b` の入れ替えが終わって落ち着くまで待つ（10 分たっても終わらなければ、失敗になる。クラスター `c` の中で行う）	
+aws ecs wait services-stable --cluster c --services web --region ap-northeast-1	read	サービス `web` の入れ替えが終わって落ち着くまで待つ（10 分たっても終わらなければ、失敗になる。クラスター `c` の中で行う。地域（リージョン）`ap-northeast-1` の中で行う）	
 aws ecs wait	read	決めた状態になるまで待つ	
 aws ssm start-session --target i-1 --document-name AWS-StartPortForwardingSessionToRemoteHost --parameters host=db,portNumber=5432,localPortNumber=15432	maybe	手元のポート `15432` を、`i-1` を通して、`db` のポート `5432` につなぐ（Ctrl+C で終わる）	
 aws ssm start-session --target i-1 --document-name AWS-StartPortForwardingSessionToRemoteHost --parameters '{"host":["db"],"portNumber":["5432"],"localPortNumber":["15432"]}'	maybe	手元のポート `15432` を、`i-1` を通して、`db` のポート `5432` につなぐ（Ctrl+C で終わる）	
@@ -5578,3 +5578,73 @@ aws ssm start-session --target i-1 --document-name AWS-StartPortForwardingSessio
 aws ssm start-session --target "$T" --document-name AWS-StartPortForwardingSessionToRemoteHost --parameters "host=$DB_HOST,portNumber=$P,localPortNumber=$L"	maybe	手元のポート `$L` を、`"$T"` を通して、`$DB_HOST` のポート `$P` につなぐ（Ctrl+C で終わる）	
 aws ssm start-session --target i-1 --document-name AWS-StartPortForwardingSession --parameters file://p.json	maybe	SSH を使わずに、`i-1` につないで、`AWS-StartPortForwardingSession` のルールで使えるようにする	
 aws ssm start-session --target i-1 --document-name AWS-StartPortForwardingSessionToRemoteHost	maybe	SSH を使わずに、`i-1` につないで、`AWS-StartPortForwardingSessionToRemoteHost` のルールで使えるようにする	
+git stash push --keep-index --no-keep-index	change	作業中の変更をスタッシュに退避する	
+git stash push --include-untracked --no-include-untracked	change	作業中の変更をスタッシュに退避する	
+git stash push -k --no-keep-index	change	作業中の変更をスタッシュに退避する	
+git stash --keep-index --no-keep-index	change	作業中の変更を、スタッシュに退避する（あとで戻せる）	
+git stash push --no-keep-index	change	作業中の変更をスタッシュに退避する	
+git stash -u --no-include-untracked	change	作業中の変更を、スタッシュに退避する（あとで戻せる）	
+git clean --force --no-force -d	maybe	`-f` がないので、エラーになり、何も消さない（設定の `clean.requireForce` を false にしていると、まだ追跡していない（git add したことのない）ファイルとディレクトリを消す）	
+git clean --no-force --force -d	change	まだ追跡していない（git add したことのない）ファイルとディレクトリを消す（元に戻せない）	danger git add したことのないファイルを消します。元に戻せません。先に `-n` を付けて、消えるものを確かめてください
+git clean -d	maybe	`-f` がないので、エラーになり、何も消さない（設定の `clean.requireForce` を false にしていると、まだ追跡していない（git add したことのない）ファイルとディレクトリを消す）	
+git clean -f --no-force -n	read	実際には消さずに、まだ追跡していない（git add したことのない）ファイルのうち、消えるものを表示する	
+git checkout --ours --no-ours -- f	read	`--no-ours` というオプションはないので、エラーになり、何もしない	
+git reset --hard --no-hard HEAD	read	`--no-hard` というオプションはないので、エラーになり、何もしない	
+git merge --ff-only --no-ff-only a	read	`--no-ff-only` というオプションはないので、エラーになり、何もしない	
+git log --no-oneline	read	`--no-oneline` というオプションはないので、エラーになり、何もしない	
+git log --oneline	read	コミットの履歴を表示する（1 件を 1 行で表示する）	
+nc -o out.txt h 80	maybe	`h` のポート `80` につないで、データをやり取りする（やり取りした中身を `out.txt` にも書き込む）	
+virsh console a b	maybe	仮想マシン `a` の画面（`b`）につなぐ	
+virsh console a b c	read	`c` は余分な引数なので、エラーになり、何もしない	
+virsh desc d --title a b	change	仮想マシン `d` の題名を、`a`、`b` にする	
+aws s3 cp a s3://b/a --cache-control no-cache	change	`a` を S3 の `s3://b/a` へコピーする（キャッシュのルールを、使う前に毎回確かめる形（`no-cache`）にする）	
+aws s3 cp a s3://b/a --storage-class STANDARD_IA --content-type text/html	change	`a` を S3 の `s3://b/a` へコピーする（保存の種類を `STANDARD_IA` にする。中身の種類を `text/html` とする）	
+aws ecs wait services-stable --cluster c --services s	read	サービス `s` の入れ替えが終わって落ち着くまで待つ（10 分たっても終わらなければ、失敗になる。クラスター `c` の中で行う）	
+aws ssm start-session --target i-1 --document-name AWS-StartPortForwardingSessionToRemoteHost --parameters "host=${DB_HOST},portNumber=${P},localPortNumber=${L:-1}"	maybe	手元のポート `${L:-1}` を、`i-1` を通して、`${DB_HOST}` のポート `${P}` につなぐ（Ctrl+C で終わる）	
+aws ecs describe-services --services --cluster c	read	`--services` の値がないので、エラーになり、何もしない	
+aws ec2 describe-instances --instance-ids --output text	read	仮想マシンの一覧と詳しい情報を表示する	
+aws ec2 stop-instances --instance-ids --region x	read	`--instance-ids` の値がないので、エラーになり、何もしない	
+aws ec2 describe-security-groups --filters x y	read	セキュリティグループ（通信を許すルール）を表示する（`x`、`y` に合うものだけに絞る）	
+aws rds describe-db-instances --db-instance-identifier --output text	read	`--db-instance-identifier` の値がないので、エラーになり、何もしない	
+AWS_ENDPOINT_URL=https://127.0.0.1:9297 aws s3 ls	read	環境変数 `AWS_ENDPOINT_URL=https://127.0.0.1:9297` を付けて（このコマンドの間だけ）、S3 のバケットの一覧を表示する	
+export AWS_ENDPOINT_URL=https://127.0.0.1:9297	shell	環境変数 `AWS_ENDPOINT_URL` を `https://127.0.0.1:9297` にする（このあと動かすコマンドにも渡る）	
+export AWS_PROFILE=dev	shell	環境変数 `AWS_PROFILE` を `dev` にする（このあと動かすコマンドにも渡る）	
+aws-emulator	change	AWS の代わりになるもの（AWS Emulator）を、このマシンの中のポート `9297` で動かす（Ctrl+C で終わる）	
+git stash -a --no-include-untracked	change	作業中の変更を、スタッシュに退避する（あとで戻せる）	
+git stash push -u -a	change	作業中の変更を、無視する設定のファイルも含めて、スタッシュに退避する	
+git clean -d -i	change	まだ追跡していない（git add したことのない）ファイルとディレクトリを、選びながら消す（元に戻せない）	danger git add したことのないファイルを消します。元に戻せません。先に `-n` を付けて、消えるものを確かめてください
+git log --graph --no-graph	read	コミットの履歴を表示する	
+git log --merges --no-merges	read	マージのコミットの履歴を表示する（マージのコミットを除く）	
+git log --oneline --no-oneline	read	`--no-oneline` というオプションはないので、エラーになり、何もしない	
+git diff --stat --no-stat	read	`--no-stat` というオプションはないので、エラーになり、何もしない	
+git worktree add --force --no-force ../a	change	`../a` に作業する場所を作る	
+git remote add --mirror=fetch --no-mirror o u	change	リモート `o` として、`u` を加える	
+git cherry-pick --abort --no-abort	read	`--no-abort` というオプションはないので、エラーになり、何もしない	
+git blame --no-date f	read	`--no-date` というオプションはないので、エラーになり、何もしない	
+git branch -d --no-merged a	change	ブランチを消す（まだ `a` にマージしていないものだけを表示する）	
+git branch --no-all	read	`--no-all` というオプションはないので、エラーになり、何もしない	
+git reset --no-har HEAD	read	`--no-har` というオプションはないので、エラーになり、何もしない	
+git clone --no-refere a b	read	`--no-refere` は、`--no-reference` とも `--no-reference-if-able` とも読めるので、エラーになり、何もしない	
+AWS_ENDPOINT_URL=https://127.0.0.1:9297 aws s3 cp a s3://b --storage-class STANDARD_IA --cache-control max-age=60	change	環境変数 `AWS_ENDPOINT_URL=https://127.0.0.1:9297` を付けて（このコマンドの間だけ）、`a` を S3 の `s3://b` へコピーする（保存の種類を `STANDARD_IA` にする。キャッシュのルールを、`max-age=60` にする）	
+aws ec2 describe-instances --instance-ids i-1 --filters	read	仮想マシンの一覧と詳しい情報を表示する（`i-1` だけを表示する）	
+aws-emulator -t off -p 9300	change	AWS の代わりになるもの（AWS Emulator）を、このマシンの中のポート `9300` で動かす（Ctrl+C で終わる。使われ方の記録を AWS に送らない（`off`））	
+aws-emulator --help	read	`aws-emulator` の使い方を表示する	
+git clean -i	change	まだ追跡していない（git add したことのない）ファイルを、選びながら消す（元に戻せない）	danger git add したことのないファイルを消します。元に戻せません。先に `-n` を付けて、消えるものを確かめてください
+git stash push -a --staged	change	作業中の変更のうち、ステージした（git add した）ものだけを、無視する設定のファイルも含めて、スタッシュに退避する	
+virsh net-desc n --title a	change	仮想ネットワーク `n` の題名を、`a` にする	
+virsh desc d --title	read	仮想マシン `d` の題名を表示する	
+virsh desc d	read	仮想マシン `d` の説明の文を表示する	
+nc -g 1.2.3.4 h 80	maybe	`h` のポート `80` につないで、データをやり取りする	
+git clone --refere a b	read	`--refere` は、`--reference` とも `--reference-if-able` とも読めるので、エラーになり、何もしない	
+git clone --reference /a b	change	リポジトリ `b` を手元にコピーする	
+git ls-files --no-exclude	maybe	管理しているファイルの一覧を表示する	
+git log --invert-grep --no-invert-grep	read	`--no-invert-grep` というオプションはないので、エラーになり、何もしない	
+git log --no-patch -p	read	コミットの履歴を、変更の中身も付けて表示する	
+git -c clean.requireForce=false clean -d	change	まだ追跡していない（git add したことのない）ファイルとディレクトリを消す（元に戻せない）	
+git stash push -u --no-all	change	作業中の変更をスタッシュに退避する	
+aws logs tail g --since -1h	read	`--since` の値がないので、エラーになり、何もしない	
+aws ec2 describe-instances --instance-ids "$ID"	read	仮想マシンの一覧と詳しい情報を表示する（`"$ID"` だけを表示する）	
+aws ec2 describe-instances --query "-x y"	read	仮想マシンの一覧と詳しい情報を表示する（結果から `-x y` の部分だけを取り出す）	
+aws s3 sync . s3://b --cache-control no-store --sse AES256	change	`.` から S3 の `s3://b` へ、違うファイルだけをコピーする（キャッシュのルールを、どこにも残さない形（`no-store`）にする。`AES256` で暗号化して保存する）	
+aws ecs list-services --cluster c	read	サービスの一覧を表示する（クラスター `c` の中で行う）	
+#!/bin/bash\n# フォルダを 1 つのファイルにまとめて、S3 に保存する\n# 使い方: s3-backup.sh まとめるフォルダ\n\nset -euo pipefail\n\nSRC="${1:?まとめるフォルダを指定してください}"\n# バケットの名前（例）。自分のものに変える\nBUCKET=s3://example-backup\nNAME="$(hostname)_$(date +%Y%m%d_%H%M%S).tar.gz"\nTMP="$(mktemp -d)"\n\n# 途中で失敗しても、手元の一時ファイルは消す\ntrap 'rm -rf "$TMP"' EXIT\n\ntar -czf "$TMP/$NAME" "$SRC"\naws s3 cp "$TMP/$NAME" "$BUCKET/daily/$NAME"\n\n# 保存できたかを確かめる（なければ失敗になり、ここで終わる）\naws s3 ls "$BUCKET/daily/$NAME" --human-readable\necho "保存しました: $BUCKET/daily/$NAME"	change	どこかで失敗したら、そこで終わる。決めていない変数を使ったら、エラーにする。パイプのどれかが失敗したら、全体を失敗とみなすようにする | 変数 `SRC` を、1 番目の引数（なければ、エラーを出して終わる）にする | 変数 `BUCKET` を `s3://example-backup` にする | 変数 `NAME` を `"$(hostname)_$(date +%Y%m%d_%H%M%S).tar.gz"` にする | 変数 `TMP` を `mktemp -d` の出力にする | シェルやスクリプトが終わるときに、次のコマンドを実行するようにする | `"$SRC"` を `"$TMP/$NAME"` にまとめる（gzip で圧縮する） | `"$TMP/$NAME"` を `"$BUCKET/daily/$NAME"` へコピーする | `"$BUCKET/daily/$NAME"` の中の一覧を表示する（見やすい単位で表示する） | `"保存しました: $BUCKET/daily/$NAME"` と表示する（$ の部分は、値に置き換わる）		> このマシンの名前を表示する | > 今の日時を `+%Y%m%d_%H%M%S` の形（例: 20260131_090507）で表示する | > ほかと重ならない名前の、一時ディレクトリを作り、その名前を表示する | > `"$TMP"` を、ディレクトリなら中身ごと、確認せずに消す（元に戻せない）

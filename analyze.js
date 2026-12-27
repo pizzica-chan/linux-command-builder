@@ -330,20 +330,31 @@
     if (!name.startsWith('--')) return null;
     const other = flip(name);
     const f = spec.optMap.has(other) ? { full: other } : shortened(spec, other);
-    if (!f || spec.negate.includes(` ${f.full} `)) return null;
+    if (!f) return null;
+    // --no-hard のような、ないオプション
+    if (spec.negate.includes(` ${f.full} `)) {
+      // ls-files の --no-exclude のように、別の名前（--no-exclude-per-directory）の始まりになるものは、エラーにならない
+      const names = [...spec.optMap.keys(), ...((root.OptionNames || {})[specPath(spec)] || '').split(' ').map((n) => n.replace(/[=?]$/, ''))];
+      return !spec.whole && names.some((n) => n.startsWith('--') && !spec.negate.includes(` ${n} `) && flip(n).startsWith(name)) ? null : { none: true };
+    }
+    if (spec.keeps && spec.keeps.includes(` ${f.full} `)) return null;
     return { key: name, names: [name], arg: null, desc: `${f.full} を取り消す`, base: f.full };
   }
   // --force --no-force のように、あとに書いたほうで決まるもの。取り消されたほうは、書いていないのと同じにする
   /** @param {any} info @param {any} o */
   function undo(info, o) {
     const long = (/** @type {any} */ p) => (p.opt.base ? flip(p.opt.base) : p.full || (p.name.startsWith('--') ? p.name : p.opt.names.find((/** @type {string} */ n) => n.startsWith('--')) || p.name));
-    const other = flip(long(o));
-    const gone = info.opts.filter((/** @type {any} */ p) => p !== o && long(p) === other);
+    const name = long(o), other = flip(name);
+    const spec = info.sub || info.spec, twins = spec.twins || [];
+    if (spec.keeps && [name, other].some((n) => spec.keeps.includes(` ${n} `))) return;
+    // 同じ設定を変えるもの（辞書の twins）は、どれも、あとに書いたほうになる
+    const same = twins.find((/** @type {string} */ t) => t === name || t === other) ? twins.filter((/** @type {string} */ t) => t !== name) : [other];
+    const gone = info.opts.filter((/** @type {any} */ p) => p !== o && same.includes(long(p)));
     for (const p of gone) p.undone = o.name;
     if (gone.length) info.opts = info.opts.filter((/** @type {any} */ p) => !gone.includes(p));
   }
   function shortened(spec, name) {
-    if (!SHORTEN.has(specPath(spec)) && !spec.negate || name.length < 4) return null;
+    if (!SHORTEN.has(specPath(spec)) && (!spec.negate || spec.whole) || name.length < 4) return null;
     const known = new Set([...spec.optMap].filter(([k]) => k.startsWith(name)).map(([, o]) => o));
     const others = ((root.OptionNames || {})[specPath(spec)] || '').split(' ').map((n) => n.replace(/[=?]$/, '')).filter((n) => n.startsWith(name) && !spec.optMap.has(n));
     if (known.size !== 1 || others.length) return null;
@@ -356,9 +367,26 @@
     return { opt, spec, full: opt.names.find((n) => n.startsWith(name)) };
   }
 
+  // git の --forc のように、いくつかの名前の始まりになっていて、エラーになるもの。はじめの 2 つを返す
+  /** @param {any} spec @param {string} name */
+  function vague(spec, name) {
+    if (spec.whole || name.length < 4) return null;
+    // マニュアルの名前の一覧には、別の操作のものも混じるので、辞書にあるものだけで見る
+    const names = [...spec.optMap.keys()].filter((n) => n.startsWith('--'));
+    /** @type {Map<any, string>} */
+    const found = new Map();
+    for (const n of names) for (const f of [n, ...(spec.negate.includes(` ${n} `) ? [] : [flip(n)])]) {
+      const key = spec.optMap.get(n) || spec.optMap.get(flip(n)) || n.replace(/^--(?:no-)?/, '');
+      if (f.startsWith(name) && !found.has(key)) found.set(key, f);
+    }
+    return found.size > 1 ? [...found.values()].slice(0, 2) : null;
+  }
+
   function takeNext(ctx, o) {
     const w = ctx.words[ctx.i];
     if (!w) { o.missing = true; return; }
+    // aws では、- で始まる語は値にならない
+    if (ctx.info.spec.noDashValue && /^-./.test(w.value) && !/^-[\d.]+$|\s/.test(w.value)) { o.missing = o.bare = true; return; }
     ctx.i++;
     setValue(o, w.value, w.text, w.start, w.end, w, false);
   }
@@ -424,6 +452,9 @@
         if (style === 'ps' && readPsWord(ctx, spec, w)) continue;
         const before = info.opts.length;
         readOption(ctx, spec, w, style);
+        // aws の --instance-ids のように、値がなくても、付けていないのと同じになるもの
+        const last = info.opts[info.opts.length - 1];
+        if (last && last.bare && spec.emptyOk && spec.many.includes(last.key)) { last.empty = true; info.opts.pop(); }
         // zip の -x '*.log' '*.tmp' のように、次のオプションか @ まで、値をいくつでも並べるもの
         const many = info.opts.length > before && info.opts[info.opts.length - 1];
         if (many && many.opt.arg && ((many.opt.arg.kind === 'patterns' && info.operands.length) || (spec.many || []).includes(many.key)) && many.value !== null && !many.missing) {
@@ -589,9 +620,9 @@
           return;
         }
         const no = spec.negate && negated(spec, name);
-        if (no) { undo(info, push(info, makeOpt(spec, no, name, w.start, w.end, w))); return; }
+        if (no && !no.none) { undo(info, push(info, makeOpt(spec, no, name, w.start, w.end, w))); return; }
         const n = table && table.named.includes(name.slice(2)) ? { known: true, arg: true } : lookupName(spec, name);
-        const item = { type: 'unknown', reason: 'opt', name, start: w.start, end: w.end, word: w, spec, man: n };
+        const item = { type: 'unknown', reason: 'opt', name, start: w.start, end: w.end, word: w, spec, man: n, none: Boolean(no), vague: spec.negate ? vague(spec, name) : null };
         info.items.push(item);
         if (n && n.arg && eq < 0 && ctx.words[ctx.i]) unknownValue(ctx, item);
         return;

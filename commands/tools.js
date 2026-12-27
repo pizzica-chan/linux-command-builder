@@ -444,27 +444,34 @@
 
   // 名前のルールから、読むだけの操作と、変える操作が分かる
   const AWS_G = '* --profile =名前 | 設定の {v} を使ってつなぐ\n* --region =地域 | 地域（リージョン）{v} の中で行う\n* --output =形式{json:JSON;text:タブで区切った文字;table:表;yaml:YAML} | {v} の形式で表示する\n* --query =式 | 結果から {v} の部分だけを取り出す\n--endpoint-url =場所 | 接続先を {v} にする\n--no-cli-pager | 1 画面ずつではなく、すべてを一度に表示する\n--no-paginate | 続きを取りに行かず、最初の 1 ページだけを表示する\n--no-sign-request | 認証をせずにつなぐ\n--no-verify-ssl | サーバーの証明書を確かめない\n--debug | 途中でしていることも、細かく表示する\n--cli-read-timeout =秒数:num | 返事を {v} 秒まで待つ\n--cli-connect-timeout =秒数:num | つながるのを {v} 秒まで待つ\n--cli-binary-format =形式 | バイナリの値の書き方を {v} にする\n--filters =条件 | {v} に合うものだけに絞る';
-  const AWS_S3 = '* --dryrun | 実際にはせずに、することだけを表示する\n* --exclude =パターン:pattern | {v} に合うものを除く\n* --include =パターン:pattern | 除いたもののうち、{v} に合うものは含める\n--acl =ルール | 見える範囲を {v} にする（public-read で、誰でも読める）\n--storage-class =種類 | 保存の種類を {v} にする\n--sse =方式 | {v} で暗号化して保存する\n--content-type =種類 | 中身の種類を {v} とする\n--cache-control =ルール | キャッシュのルールを {v} にする\n--quiet | 表示しない\n--only-show-errors | エラーだけを表示する\n--no-progress | 進み具合を表示しない\n--no-follow-symlinks | シンボリックリンクの先をたどらない';
+  const S3_ALSO = '--acl --storage-class --sse --content-type --cache-control';
+  const AWS_S3 = '* --dryrun | 実際にはせずに、することだけを表示する\n* --exclude =パターン:pattern | {v} に合うものを除く\n* --include =パターン:pattern | 除いたもののうち、{v} に合うものは含める\n--acl =ルール | 見える範囲を {v} にする（public-read で、誰でも読める）\n--storage-class =種類 | 保存の種類を {v} にする\n--sse =方式 | {v} で暗号化して保存する\n--content-type =種類 | 中身の種類を {v} とする\n--cache-control =ルール{no-cache:使う前に毎回確かめる形;no-store:どこにも残さない形} | キャッシュのルールを、{v} にする\n--quiet | 表示しない\n--only-show-errors | エラーだけを表示する\n--no-progress | 進み具合を表示しない\n--no-follow-symlinks | シンボリックリンクの先をたどらない';
   const ec2 = (x, verb) => (x.has('--instance-ids') ? `仮想マシン ${x.join([x.val('--instance-ids'), ...x.args])} を${verb}` : null);
   const s3Where = (x, i) => x.rawArg(i) === '-' ? (i ? '標準出力' : '標準入力') : `${/^s3:/.test(x.rawArg(i) || '') ? 'S3 の ' : ''}${x.arg(i)}`;
+  add('aws-emulator', { cat: 'dev', noman: true, sum: 'AWS の代わりになるもの（AWS Emulator）を、このマシンの中で動かす', args: '', opts: '* -p --port =番号:num | ポート {v} で待ち受ける（書かなければ 9297）\n-b --bind =アドレス | {v} で待ち受ける（書かなければ 127.0.0.1 で、このマシンからだけつなげる）\n* -t --telemetry =値{on:送る;off:送らない} | 使われ方の記録を AWS に{v}（書かなければ、送る）\n-a --auth =値{on:確かめる;off:確かめない} | つなぐときのキーが正しいかを{v}\n--idle-timeout =秒数:num | {v} 秒の間使われなければ、終わる\n-h --help | 使い方を表示する\n-v --version | 版を表示する', say: (x) => (x.has('-h', '-v') ? null : `AWS の代わりになるもの（AWS Emulator）を、このマシンの${x.has('-b') && !/^(?:127\.|localhost$)/.test(x.raw('-b')) ? ` ${x.val('-b')} の` : '中の'}ポート ${x.val('-p') || x.code('9297')} で動かす（Ctrl+C で終わる）`), also: '-t --idle-timeout' });
+  // --services の次に、別のオプションを書いたもの
+  const awsFail = (/** @type {any} */ info, /** @type {(v: string) => string} */ C) => {
+    const o = info.opts.find((/** @type {any} */ p) => p.bare);
+    return o ? `${C(o.name)} の値がないので、エラーになり、何もしない` : '';
+  };
   // aws ssm start-session で、ポートの転送をするもの。値は host=a,portNumber=80 の形か、JSON で書く
   const ssmForward = (/** @type {any} */ x) => {
     const doc = /^AWS-StartPortForwardingSession(ToRemoteHost)?$/.exec(x.raw('--document-name'));
     if (!doc || !x.has('--target')) return null;
-    const get = (/** @type {string} */ key) => { const m = new RegExp(`(?:^|[{,\\s"'])${key}["']?\\s*[=:]\\s*\\[?\\s*["']?([^"',\\]\\s}]+)`).exec(x.raw('--parameters')); return m ? x.code(m[1]) : ''; };
+    const get = (/** @type {string} */ key) => { const m = new RegExp(`(?:^|[{,\\s"'])${key}["']?\\s*[=:]\\s*\\[?\\s*["']?((?:\\$\\{[^}]*\\}|\\$\\((?:[^()]|\\([^()]*\\))*\\)|[^"',\\]\\s}])+)`).exec(x.raw('--parameters')); return m ? x.code(m[1]) : ''; };
     const port = get('portNumber'), local = get('localPortNumber');
     const from = local ? `手元のポート ${local}` : '手元の空いているポート';
     if (!port) return null;
     return doc[1] ? (get('host') ? `${from} を、${x.val('--target')} を通して、${get('host')} のポート ${port} につなぐ（Ctrl+C で終わる）` : null) : `${from} を、${x.val('--target')} のポート ${port} につなぐ（Ctrl+C で終わる）`;
   };
-  add('aws', { also: '--dryrun --exclude --include --profile --region --query', cat: 'dev', noman: true, globalAnywhere: true, sum: 'Amazon Web Services（AWS）のサーバーやファイルなどを、調べたり、作ったり、変えたりする', args: '', opts: AWS_G, subs: {
+  add('aws', { noDashValue: true, fail: awsFail, also: '--dryrun --exclude --include --profile --region --query', cat: 'dev', noman: true, globalAnywhere: true, sum: 'Amazon Web Services（AWS）のサーバーやファイルなどを、調べたり、作ったり、変えたりする', args: '', opts: AWS_G, subs: {
     configure: { sum: 'つなぐための設定（キーや地域）を決める', args: '', subs: { list: '今の設定を表示する', 'list-profiles': '設定の名前の一覧を表示する', sso: 'SSO でログインするための設定を決める' } },
     sso: { sum: 'SSO でログインしたり、ログアウトしたりする', args: '', subs: { login: 'ブラウザで SSO にログインする', logout: 'SSO からログアウトする' } },
     s3: { sum: 'S3（ファイルの置き場所）の中を調べたり、ファイルをコピーしたり、消したりする', args: '', subs: {
       ls: { also: '--human-readable --summarize', sum: 'バケットやファイルの一覧を表示する', args: '場所?', opts: '* --recursive | 中身をすべて表示する\n* --human-readable | 見やすい単位で表示する\n* --summarize | 数と大きさの合計も表示する', say: (x) => (x.args.length ? `${s3Where(x, 0)} の中${x.has('--recursive') ? 'にあるファイルを、奥のものまですべて' : 'の一覧を'}表示する` : 'S3 のバケットの一覧を表示する') },
-      cp: { sum: 'S3 と手元の間などで、ファイルをコピーする', args: 'コピー元 コピー先', opts: `* --recursive | 中身をすべてコピーする\n${AWS_S3}`, say: (x) => (x.args.length === 2 ? `${s3Where(x, 0)} を ${s3Where(x, 1)} へ${x.has('--recursive') ? '、中身ごと' : ''}コピーする` : null) },
-      mv: { sum: 'S3 と手元の間などで、ファイルを移動する', args: '移動元 移動先', opts: `* --recursive | 中身をすべて移動する\n${AWS_S3}`, say: (x) => (x.args.length === 2 ? `${s3Where(x, 0)} を ${s3Where(x, 1)} へ${x.has('--recursive') ? '、中身ごと' : ''}移動する` : null) },
-      sync: { sum: 'S3 と手元の間などで、違うファイルだけをコピーして同じ内容にそろえる', args: 'コピー元 コピー先', opts: `* --delete | 元にないファイルを先から消す\n--size-only | 大きさだけで違うかを決める\n--exact-timestamps | 日時がまったく同じでなければコピーする\n${AWS_S3}`, say: (x) => (x.args.length === 2 ? `${s3Where(x, 0)} から ${s3Where(x, 1)} へ、違うファイルだけをコピーする${x.has('--delete') ? '。元にないファイルは先から消す' : ''}` : null) },
+      cp: { also: S3_ALSO, sum: 'S3 と手元の間などで、ファイルをコピーする', args: 'コピー元 コピー先', opts: `* --recursive | 中身をすべてコピーする\n${AWS_S3}`, say: (x) => (x.args.length === 2 ? `${s3Where(x, 0)} を ${s3Where(x, 1)} へ${x.has('--recursive') ? '、中身ごと' : ''}コピーする` : null) },
+      mv: { also: S3_ALSO, sum: 'S3 と手元の間などで、ファイルを移動する', args: '移動元 移動先', opts: `* --recursive | 中身をすべて移動する\n${AWS_S3}`, say: (x) => (x.args.length === 2 ? `${s3Where(x, 0)} を ${s3Where(x, 1)} へ${x.has('--recursive') ? '、中身ごと' : ''}移動する` : null) },
+      sync: { also: S3_ALSO, sum: 'S3 と手元の間などで、違うファイルだけをコピーして同じ内容にそろえる', args: 'コピー元 コピー先', opts: `* --delete | 元にないファイルを先から消す\n--size-only | 大きさだけで違うかを決める\n--exact-timestamps | 日時がまったく同じでなければコピーする\n${AWS_S3}`, say: (x) => (x.args.length === 2 ? `${s3Where(x, 0)} から ${s3Where(x, 1)} へ、違うファイルだけをコピーする${x.has('--delete') ? '。元にないファイルは先から消す' : ''}` : null) },
       rm: { sum: 'S3 のファイルを消す', args: '場所', opts: '* --recursive | 中身をすべて消す\n* --dryrun | 実際には消さずに、することだけを表示する\n* --exclude =パターン:pattern | {v} に合うものを除く\n* --include =パターン:pattern | 除いたもののうち、{v} に合うものは含める\n--quiet | 表示しない', say: (x) => (x.args.length ? `${s3Where(x, 0)} ${x.has('--recursive') ? 'の中身をすべて' : 'を'}消す` : null) },
       mb: { sum: 'S3 のバケットを作る', given: ['S3 のバケット {1} を作る'], args: '場所' },
       rb: { sum: 'S3 のバケットを消す', given: ['S3 のバケット {1} を消す'], args: '場所', opts: '* --force | 中のファイルもすべて消す' },
@@ -472,12 +479,12 @@
     } },
     sts: { sum: '誰としてつないでいるかを調べたり、別の権限に切り替えたりする', args: '', subs: { 'get-caller-identity': '今、どのアカウントの誰としてつないでいるかを表示する', 'assume-role': { sum: '別の役割（ロール）の権限を借りる', args: '', opts: '--role-arn =役割 | 役割 {v} の権限を借りる\n--role-session-name =名前 | 記録に残す名前を {v} にする\n--duration-seconds =秒数:num | {v} 秒の間だけ使えるようにする' } } },
     ec2: { sum: 'EC2（仮想マシン）を、調べたり、起動したり、止めたり、消したりする', args: '', subs: {
-      'describe-instances': { many: ['--filters', '--instance-ids'], also: '--filters --instance-ids', sum: '仮想マシンの一覧と詳しい情報を表示する', args: '', opts: '--filters =条件 | {v} に合うものだけを表示する\n* --instance-ids =番号 | {v} だけを表示する' },
+      'describe-instances': { emptyOk: true, many: ['--filters', '--instance-ids'], also: '--filters --instance-ids', sum: '仮想マシンの一覧と詳しい情報を表示する', args: '', opts: '--filters =条件 | {v} に合うものだけを表示する\n* --instance-ids =番号 | {v} だけを表示する' },
       'start-instances': { sum: '止めてある仮想マシンを起動する', args: 'ほかの番号*', opts: '* --instance-ids =番号 | {v} を起動する', say: (x) => ec2(x, '起動する') },
       'stop-instances': { sum: '仮想マシンを止める', args: 'ほかの番号*', opts: '* --instance-ids =番号 | {v} を止める', say: (x) => ec2(x, '止める') },
       'reboot-instances': { sum: '仮想マシンを再起動する', args: 'ほかの番号*', opts: '* --instance-ids =番号 | {v} を再起動する', say: (x) => ec2(x, '再起動する') },
       'terminate-instances': { sum: '仮想マシンを消す', args: 'ほかの番号*', opts: '* --instance-ids =番号 | {v} を消す', say: (x) => ec2(x, '消す') },
-      'describe-security-groups': { many: ['--filters', '--group-ids'], sum: 'セキュリティグループ（通信を許すルール）を表示する', args: '', opts: '* --group-ids =番号 | {v} だけを表示する' },
+      'describe-security-groups': { emptyOk: true, also: '--filters --group-ids', many: ['--filters', '--group-ids'], sum: 'セキュリティグループ（通信を許すルール）を表示する', args: '', opts: '* --group-ids =番号 | {v} だけを表示する' },
     } },
     ssm: { sum: 'Systems Manager で、マシンにつないだり、設定の値を調べたり、変えたりする', args: '', subs: {
       'start-session': { sum: 'SSH を使わずに、仮想マシンにつないで操作できるようにする', args: '', opts: '* --target =番号 | {v} につなぐ\n--document-name =名前 | {v} のルールでつなぐ（ポートの転送など）\n--parameters =値 | つなぐときの設定を {v} にする', say: (x) => (ssmForward(x) || (x.has('--target') ? `SSH を使わずに、${x.val('--target')} につないで${x.has('--document-name') ? `、${x.val('--document-name')} のルールで使えるようにする` : '操作できるようにする'}` : null)) },
@@ -493,9 +500,9 @@
       'list-clusters': 'クラスターの一覧を表示する',
       'list-services': { sum: 'サービスの一覧を表示する', args: '', opts: '* --cluster =名前 | クラスター {v} の中で行う' },
       'describe-services': { many: ['--services'], sum: 'サービスの詳しい情報を表示する', args: '', opts: '* --cluster =名前 | クラスター {v} の中で行う\n* --services =名前 | サービス {v} を表示する' },
-      'update-service': { sum: 'サービスの設定を変える', args: '', opts: '* --cluster =名前 | クラスター {v} の中で行う\n* --service =名前 | サービス {v} に対して行う\n* --force-new-deployment | 設定が同じでも、新しく動かし直す\n* --desired-count =数:num | 動かす数を {v} にする\n--task-definition =名前 | {v} の設定で動かす', say: (x) => (x.has('--service') ? `サービス ${x.val('--service')} を${x.has('--desired-count') ? `、${x.val('--desired-count')} 個動かすように変える` : x.has('--force-new-deployment') ? '、設定はそのままで新しく動かし直す' : '変える'}` : null) },
+      'update-service': { also: '--cluster --task-definition', sum: 'サービスの設定を変える', args: '', opts: '* --cluster =名前 | クラスター {v} の中で行う\n* --service =名前 | サービス {v} に対して行う\n* --force-new-deployment | 設定が同じでも、新しく動かし直す\n* --desired-count =数:num | 動かす数を {v} にする\n--task-definition =名前 | {v} の設定で動かす', say: (x) => (x.has('--service') ? `サービス ${x.val('--service')} を${x.has('--desired-count') ? `、${x.val('--desired-count')} 個動かすように変える` : x.has('--force-new-deployment') ? '、設定はそのままで新しく動かし直す' : '変える'}` : null) },
       wait: { sum: '決めた状態になるまで待つ', args: '', subs: {
-        'services-stable': { many: ['--services'], sum: 'サービスの入れ替えが終わって落ち着くまで待つ（10 分たっても終わらなければ、失敗になる）', args: '', opts: '* --cluster =名前 | クラスター {v} の中で行う\n* --services =名前 | サービス {v} を待つ', say: (x) => (x.has('--services') ? `サービス ${x.vals('--services').join('、')} の入れ替えが終わって落ち着くまで待つ（10 分たっても終わらなければ、失敗になる）` : null) },
+        'services-stable': { also: '--cluster', many: ['--services'], sum: 'サービスの入れ替えが終わって落ち着くまで待つ（10 分たっても終わらなければ、失敗になる）', args: '', opts: '* --cluster =名前 | クラスター {v} の中で行う\n* --services =名前 | サービス {v} を待つ', say: (x) => (x.has('--services') ? `サービス ${x.vals('--services').join('、')} の入れ替えが終わって落ち着くまで待つ（10 分たっても終わらなければ、失敗になる）` : null) },
       } },
     } },
     rds: { sum: 'RDS（データベース）を、調べたり、作ったり、変えたりする', args: '', subs: { 'describe-db-instances': { sum: 'データベースの一覧と詳しい情報を表示する', args: '', opts: '* --db-instance-identifier =名前 | {v} だけを表示する' }, 'describe-db-clusters': { sum: 'データベースのクラスターの一覧と詳しい情報を表示する', args: '', opts: '* --db-cluster-identifier =名前 | {v} だけを表示する' } } },

@@ -894,11 +894,27 @@
     const t = valueText(w, 0);
     return t.includes(C(w.text)) && !/の出力/.test(t) ? '' : t;
   }
+  // aws が読む環境変数
+  /** @type {Record<string, string>} */
+  const AWS_ENV = {
+    AWS_ENDPOINT_URL: 'aws が、AWS の代わりにつなぐ先。手元のエミュレーターなどを使うときに決める',
+    AWS_PROFILE: 'aws が使う設定の名前',
+    AWS_REGION: 'aws が使う地域（リージョン）',
+    AWS_DEFAULT_REGION: 'aws が使う地域（リージョン）',
+    AWS_ACCESS_KEY_ID: 'aws がつなぐときの、キーの番号',
+    AWS_SECRET_ACCESS_KEY: 'aws がつなぐときの、秘密のキー。ほかの人に見せない',
+    AWS_SESSION_TOKEN: 'aws が、しばらくの間だけ使えるキーと一緒に送るもの',
+    AWS_CONFIG_FILE: 'aws の設定のファイル',
+    AWS_SHARED_CREDENTIALS_FILE: 'aws のキーを書いたファイル',
+    AWS_CA_BUNDLE: 'aws が、つなぐ先の証明書を確かめるのに使うファイル',
+    AWS_PAGER: 'aws の結果を 1 画面ずつ見せるコマンド。空なら、すべてを一度に表示する',
+  };
   // 変数の代入の文。a[1]=x のような配列の 1 つの要素と、a=(x y) のような配列にも合わせる
   /** @param {ShellWord} a */
   function assignText(a) {
     const t = assignOnly(a);
     // プロンプトの見た目を決める変数なら、画面にどう出るかも書く
+    if (AWS_ENV[a.assign.name]) return `${t}（${AWS_ENV[a.assign.name]}）`;
     if (!/^(?:PS1|PROMPT|RPROMPT)$/.test(a.assign.name) || a.assign.append) return t;
     const shows = V.promptText(a.text.slice(a.assign.valueStart - a.start), root.ShellParse.isZsh() || /PROMPT$/.test(a.assign.name));
     return shows ? `${t}（${a.assign.name === 'RPROMPT' ? '行の右端' : 'コマンドを打つ行の頭'}に ${C(shows)} のように出る）` : t;
@@ -1474,7 +1490,7 @@
     const info = infoOf(ctx, node);
     const rows = [];
     for (const a of node.assigns) {
-      const text = `${assignText(a)}${node.words.length ? '（このコマンドを動かす間だけ）' : ''}`;
+      const text = `${assignText(a)}${node.words.length ? '（このコマンドを動かす間だけ）' : ''}`.replace('）（', '。');
       rows.push(row(ctx, a.start, a.end, text, { kind: 'assign', kids: wordRows(ctx, a, { quoteNote: false, names: false }) }));
     }
     if (info.nameWord) {
@@ -1577,7 +1593,7 @@
           const twins = (/** @type {string} */ side) => (` ${/** @type {any} */ (info.sub || info.spec || {})[side] || ''} `.includes(` ${it.key} `) ? info.opts.filter((o) => o.key === it.key && o.value !== null) : []);
           const unused = it.missing ? '' : twins('first').length && twins('first')[0] !== it ? 'はじめ' : twins('last').length && twins('last').slice(-1)[0] !== it ? 'あと' : '';
           const noted = (/** @type {string} */ t) => optText(it).replace(/）$/, '。').replace(/([^。])$/, '$1（') + `${t}）`;
-          const text = it.undone ? noted(`あとの ${C(it.undone)} で取り消されるので、付けても変わらない`) : vain ? noted('ここでは、付けても変わらない') : unused ? noted(`${unused}に書いたほうが使われるので、付けても変わらない`) : isRefused(info, it) ? noted('この指定は受け付けないので、エラーになる') : info.name === 'bind' && it.key === '-x' && it.value ? mainText(info, node, {}) : it.missing ? `${optText(it)}（値がまだありません）` : it.off ? `「${optText(it)}」を、しないようにする` : it.extraValue ? `${optText(it)}（値を取らないオプションなので、${C(`=${it.extraValue}`)} は要りません）` : optText(it);
+          const text = it.empty ? noted('値がないので、付けていないのと同じになる') : it.undone ? noted(`あとの ${C(it.undone)} で取り消されるので、付けても変わらない`) : vain ? noted('ここでは、付けても変わらない') : unused ? noted(`${unused}に書いたほうが使われるので、付けても変わらない`) : isRefused(info, it) ? noted('この指定は受け付けないので、エラーになる') : info.name === 'bind' && it.key === '-x' && it.value ? mainText(info, node, {}) : it.missing ? `${optText(it)}（値がまだありません）` : it.off ? `「${optText(it)}」を、しないようにする` : it.extraValue ? `${optText(it)}（値を取らないオプションなので、${C(`=${it.extraValue}`)} は要りません）` : optText(it);
           add({ word: it.word && it.word.from && (!it.valueWord || it.attached) ? it.word : null, start: it.start, end: it.off || it.extraValue ? it.word.end : near ? it.valueSpan.end : it.end }, text, { kind: 'opt', note: it.opt.arg && it.opt.arg.kind === 'sed' && root.CommandDict.failOf(info) ? '' : tidy(v.note || ''), kids });
           // -ltn のようにまとめて書いたものも 1 つずつ - を付けて見せる
           const last = rows[rows.length - 1];
@@ -1607,6 +1623,8 @@
             // -n を付けて表示する命令がなければ、ファイルに書くだけになる
             if (role.kind === 'sed' && info.opts.some((o) => o.key === '-n') && !V.sedPrints(it.word.value)) note = note.replace(/にも書き込む/g, 'に書き込む');
           }
+          const awsName = role && role.kind === 'assign' && /^(\w+)=/.exec(it.word.value);
+          if (awsName && AWS_ENV[awsName[1]]) note = AWS_ENV[awsName[1]];
           if (role && role.kind === 'remote' && !note && /\/$/.test(it.word.value) && info.name === 'rsync' && role.name === 'コピー元') note = '最後に / があるので、ディレクトリそのものではなく、中身をコピーする';
           else if (role && role.kind === 'remote' && info.name === 'rsync' && role.name === 'コピー元' && /\/$/.test(it.word.value)) note += '。最後に / があるので、ディレクトリそのものではなく、中身をコピーする';
           add(it, text, { kind: 'arg', note: tidy(note), kids: wordRows(ctx, it.word, { names: !(role && role.kind === 'pattern') }) });

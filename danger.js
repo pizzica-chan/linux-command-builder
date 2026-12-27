@@ -71,6 +71,12 @@
       add('pitfall', r, `${C(r.target.text)} に合うファイルが 2 つ以上あると、エラーになり、${root.CommandExplain.early(node, r) ? `${root.CommandExplain.early(node, r)}だけを実行します` : '何も実行しません'}。${r.op === '<' ? '1 つもないときも、エラーになります' : `1 つもないと、${C(r.target.text)} という名前のファイルを作ります`}。ファイルの名前をそのまま書いてください`);
     };
     for (const b of blocks) if (b.redir.broken) broken(b.redir); else wild(b.redir);
+    // どの代入も $(mktemp …) だけの変数か
+    /** @type {Map<string, boolean>} */
+    const temps = new Map();
+    for (const c of commands) for (const a of [...c.node.assigns, ...c.node.words]) if (a.assign) temps.set(a.assign.name, temps.get(a.assign.name) !== false && !a.assign.append && /^"?\$\(mktemp(?:\s+(?:-d|-t|--directory|--tmpdir|[\w.-]*X{3,}[\w.-]*))*\)"?$/.test(a.text.slice(a.assign.valueStart - a.start)));
+    // read や for などで、中身が変わるものは除く
+    const isTemp = (/** @type {string} */ v) => temps.get(v) === true && !new RegExp(`\\b(?:read|mapfile|readarray|unset|getopts|select|for|printf)\\b[^\\n;|&]*(?<![\\w$\\{])${v}\\b`).test(src);
 
     for (const c of commands) {
       const { info, node } = c;
@@ -144,7 +150,9 @@
       while (caller && caller.parent && /^(?:sudo|doas|env|nice|ionice|nohup|time|command|busybox)$/.test(caller.info.name || '')) caller = caller.parent;
       const viaXargs = caller && caller.info.name === 'xargs';
 
-      if (name === 'rm') {
+      // mktemp で作った一時的な場所を消すのは、後始末なので、注意しない
+      const cleanup = words.length && words.every((w) => { const v = /^"?\$(?:(\w+)|\{(\w+)\})"?$/.exec(w.text); return v && isTemp(v[1] || v[2]); });
+      if (name === 'rm' && !cleanup) {
         const before = out.filter((w) => w.level === 'danger').length;
         const deep = has('-r');
         for (const w of words) {
@@ -348,6 +356,7 @@
       if (name === 'aws') {
         if (/^s3 (?:rm|mv|sync)$/.test(sub) && !has('--dryrun') && (has('--recursive') || has('--delete'))) add(sub === 's3 rm' ? 'danger' : 'caution', node, `${sub === 's3 rm' ? '中のファイルがすべて消えます' : sub === 's3 sync' ? '元にないファイルは先から消えます' : '元のファイルは消えます'}。先に ${C('--dryrun')} を付けて、何が起きるか確かめてください`);
         if (sub === 's3 rb' && has('--force')) add('danger', node, 'バケットの中のファイルもすべて消えます');
+        if (sub === 'ec2 stop-instances') add('caution', node, '止めている間は使えません。起動し直すと、公開の IP アドレスが変わることがあり、一時的なディスク（インスタンスストア）の中身は消えます');
         if (sub === 'ec2 terminate-instances') add('danger', node, '仮想マシン（インスタンス）は元に戻せません。止めるだけなら stop-instances を使います');
         if (/^s3 (?:cp|mv|sync)$/.test(sub) && info.opts.some((o) => o.key === '--acl' && /^public-/.test(o.value || ''))) add('danger', node, 'インターネットの誰からでも読めるようになります');
       }
