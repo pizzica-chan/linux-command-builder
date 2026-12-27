@@ -97,9 +97,19 @@
       if (c.dead !== 'redir') for (const o of info.operands) {
         const from = o.word.from;
         const run = from && from.brace && info.nested.find((n) => n.type === 'command' && n.info.nameWord && n.info.nameWord.from === from);
-        const next = run ? run.info.nameWord : from && from.brace && info.name === 'su' && info.operands[0] === o && info.operands[1] && info.operands[1].word.from === from ? info.operands[1].word : null;
+        const after = from && from.brace ? info.operands[info.operands.indexOf(o) + 1] : null;
+        // 残りが、決まった役目のない引数や、別の役目の引数になるもの。cp {a,b} のように、2 つに別の役目があるのは、わざと書くことが多い
+        const spare = after && after.word.from === from && o.role && !o.role.many && after.role !== o.role && (!after.role || /^(?:su|sftp)$/.test(info.name || '') || /^(?:kubectl|oc)\b/.test(info.name || '') && !/^(?:path|remote)$/.test(after.role.kind) && !(o.role.name === '種類' && /\//.test(o.word.value))) && !root.CommandDict.failOf(info) ? after : null;
+        const next = run ? run.info.nameWord : spare && spare.word;
         if (!next || info.opts.some((x) => x.valueWord && x.valueWord.from === from)) continue;
-        add('pitfall', from, `${C(from.text)} はいくつかに広がりますが、${o.role ? o.role.name : '引数'}になるのは、はじめの ${C(o.word.text)} だけです。次の ${C(next.text)} は、${run ? '動かすコマンドの名前として読まれます' : 'シェルに渡す引数になります'}`);
+        const who = (/** @type {any} */ r) => (r ? r.name.replace(/([\w)])$/, '$1 ') : '引数');
+        // 辞書に書いていない引数は、使い道があるかもしれないので、言い切らない
+        const use = run ? '動かすコマンドの名前として読まれます' : info.name === 'su' ? 'シェルに渡す引数になります' : spare && spare.role ? `${who(spare.role)}として読まれます`
+          // 動かすか、ソースを読んで確かめたもの
+          : /^(?:crontab|umask|hostname|kubectl exec)$/.test([info.name, ...info.path.map((/** @type {any} */ p) => p.name)].join(' ')) ? '余分な引数で、無視されるか、エラーになります' : '';
+        add('pitfall', from, use
+          ? `${C(from.text)} はいくつかに広がりますが、${who(o.role)}になるのは、はじめの ${C(o.word.text)} だけです。次の ${C(next.text)} は、${use}`
+          : `${C(from.text)} は、いくつかの引数に広がります。次の ${C(next.text)} の使われ方は、このツールの辞書にありません。余分な引数として、無視されるか、エラーになることがあります`);
         break;
       }
       // 実行しても動かないものに、ほかの注意は要らない
@@ -143,9 +153,13 @@
           const six = root.CommandValues.sixIn(w.value);
           if (!six || w.dynamic) continue;
           const first = zsh && w.v6 ? `zsh では、${C('[ ]')} がファイルの名前の型として読まれ、合うファイルがないと、エラーになって実行されません。` : '';
-          const bare = plain.includes(w) && !six.rest && !/:/.test(six.lead) && (name !== 'dig' || six.lead === '@');
-          if (!six.ok) add('pitfall', w, `${C(six.addr)} は、IPv6 のアドレスとして正しくありません`);
-          else if (bare) add('pitfall', w, `${first}${first ? `引用符で囲んでも、${C(name)} は` : `${C(name)} は、IPv6 のアドレスを ${C('[ ]')} で囲むと、`}マシンの名前として探すので、見つからずにエラーになります。${C(six.lead + six.addr)} と書いてください`);
+          const port = (/^:(\d+)$/.exec(six.rest) || [])[1];
+          const bare = plain.includes(w) && (!six.rest || port) && !/:/.test(six.lead) && (name !== 'dig' || six.lead === '@');
+          const role = info.operands.find((o) => o.word === w)?.role;
+          const to = `${port && /^(?:ssh|dig)$/.test(name || '') ? `-p ${port} ` : ''}${six.lead}${six.addr}${port && /^(?:nc|telnet)$/.test(name || '') ? ` ${port}` : ''}`;
+          // echo のように、つながないコマンドでは、正しくないアドレスでも困らない
+          if (!six.ok) { if (info.spec && info.spec.cat === 'net' || role && /^(?:url|host|remote)$/.test(role.kind)) add('pitfall', w, `${C(six.addr)} は、IPv6 のアドレスとして正しくありません`); }
+          else if (bare) add('pitfall', w, `${first}${first ? `引用符で囲んでも、${C(name)} は` : `${C(name)} は、IPv6 のアドレスを ${C('[ ]')} で囲むと、`}マシンの名前として探すので、見つからずにエラーになります。${C(to)} と書いてください`);
           else if (first) add('pitfall', w, `${first}${C(`'${w.text}'`)} と、引用符で囲んでください`);
         }
       }

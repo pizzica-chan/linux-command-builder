@@ -314,7 +314,7 @@
       describe: { sum: 'Pod などの詳しい状態と、起きたこと（イベント）を表示する', args: K_TARGET, opts: `${K_ALL}\n${K_LABEL}\n${K_FILE}`, say: (x) => (kWho(x) ? `Kubernetes の${x.args.length && !x.has('-l', '-A') ? ' ' : '、'}${kWho(x)} の詳しい状態と、起きたこと（イベント）を表示する` : null) },
       logs: { sum: 'コンテナが出力したログを表示する', args: 'Pod コンテナ?', opts: `* -f --follow | 新しく出たログをそのまま表示し続ける\n* --tail =行数:num | 最後の {v} 行だけを表示する\n* -c --container =コンテナ | コンテナ {v} のログを表示する\n* -p --previous | 1 つ前に動いていたコンテナ（落ちる前など）のログを表示する\n* --since =時間:duration | {v} 前からのログだけを表示する\n--since-time =日時 | {v} よりあとのログだけを表示する\n--timestamps | 日時も表示する\n--all-containers | すべてのコンテナのログを表示する\n--prefix | 行の始まりに Pod とコンテナの名前を付ける\n${K_LABEL}`, say: (x) => {
         const who = x.args.length ? `${/\//.test(x.rawArg(0)) ? kOne(x, 0) : `Pod ${x.arg(0)}`} の` : x.has('-l') ? `ラベルが ${x.val('-l')} の Pod の` : '';
-        const box = x.has('-c') ? `コンテナ ${x.val('-c')} の` : '';
+        const box = x.has('-c') || x.args[1] ? `コンテナ ${x.val('-c') || x.arg(1)} の` : '';
         const range = x.has('--since') ? `${x.val('--since')} 前からの` : '';
         return `${who}${box}${x.has('-p') ? '、1 つ前に動いていたときの' : ''}${range}ログを${x.has('--tail') ? `、最後の ${x.val('--tail')} 行${x.has('-f') ? 'から' : 'だけ'}` : ''}表示${x.has('-f') ? 'し続ける' : 'する'}`;
       } },
@@ -345,7 +345,7 @@
         env: { modes: '--list', sum: '環境変数を変える', args: '対象 名前=値*', opts: `--from =元 | {v} の中身をすべて環境変数にする\n--list | 今の環境変数を表示する\n${K_TRY}` },
         resources: { sum: '使える CPU やメモリの量を変える', args: '対象', opts: `--limits =量 | 上限を {v} にする\n--requests =量 | 確保する量を {v} にする\n${K_TRY}` },
       } },
-      run: { sum: 'イメージから Pod を 1 つ作って動かす', dashNest: true, nestNote: 'コンテナの中で実行する', args: '名前', opts: `* --image =イメージ | イメージ {v} を使う\n* -i --stdin | キーボードなどからの入力を、中のコマンドに渡す\n* -t --tty | 端末につなぐ\n* --rm | 終わったら消す\n--restart =ルール{Always:いつも;OnFailure:失敗したとき;Never:しない} | 止まったときに動かし直すかを決める\n--env =名前=値 | 環境変数 {v} を渡す\n--command | -- のあとを、はじめに動かすコマンドにする\n${K_TRY}`, say: (x) => (x.args.length ? `${x.has('--image') ? `イメージ ${x.val('--image')} から ` : ''}Pod ${x.arg(0)} を作って動かす${x.has('--rm') ? '（終わったら消す）' : ''}` : null) },
+      run: { sum: 'イメージから Pod を 1 つ作って動かす', dashNest: true, nestNote: 'コンテナの中で実行する', args: '名前 コンテナに渡す引数*', opts: `* --image =イメージ | イメージ {v} を使う\n* -i --stdin | キーボードなどからの入力を、中のコマンドに渡す\n* -t --tty | 端末につなぐ\n* --rm | 終わったら消す\n--restart =ルール{Always:いつも;OnFailure:失敗したとき;Never:しない} | 止まったときに動かし直すかを決める\n--env =名前=値 | 環境変数 {v} を渡す\n--command | -- のあとを、はじめに動かすコマンドにする\n${K_TRY}`, say: (x) => (x.args.length ? `${x.has('--image') ? `イメージ ${x.val('--image')} から ` : ''}Pod ${x.arg(0)} を作って動かす${x.args.length > 1 ? `（コンテナに、引数として ${x.join(x.args.slice(1))} も渡す）` : ''}${x.has('--rm') ? '（終わったら消す）' : ''}` : null) },
       expose: { sum: 'Pod などをサービスとしてつなげるようにする', args: K_TARGET, opts: `* --port =ポート:num | サービスのポートを {v} にする\n* --target-port =ポート | コンテナのポートを {v} にする\n--type =種類{ClusterIP:中だけ;NodePort:各マシンのポート;LoadBalancer:外から} | 種類を {v} にする\n--name =名前 | 名前を {v} にする\n${K_FILE}\n${K_TRY}`, say: (x) => {
         if (!kWho(x)) return null;
         const more = [x.has('--port') ? `ポート ${x.val('--port')} で受け${x.has('--target-port') ? `て、コンテナのポート ${x.val('--target-port')} に渡す` : 'る'}` : '', { LoadBalancer: 'Kubernetes の外からもつなげる', NodePort: '各マシンのポートから、外からもつなげる' }[x.raw('--type')] || ''].filter(Boolean);

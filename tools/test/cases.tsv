@@ -5195,3 +5195,83 @@ docker run -p [::1]:80:80 img	change	イメージ `img` から新しいコンテ
 curl -g "http://[$ip]/"	read	`"http://[$ip]/"` の中身を取ってくる	
 git clone ssh://git@[::1]/r	change	リポジトリ `ssh://git@[::1]/r` を手元にコピーする	
 git clone http://[::1::1]/r	change	リポジトリ `http://[::1::1]/r` を手元にコピーする	pitfall `::1::1` は、IPv6 のアドレスとして正しくありません
+#!/bin/zsh\nssh [::1]:22	maybe	`[::1]:22` につないで、操作できるようにする	pitfall zsh では、`[ ]` がファイルの名前の型として読まれ、合うファイルがないと、エラーになって実行されません。引用符で囲んでも、`ssh` はマシンの名前として探すので、見つからずにエラーになります。`-p 22 ::1` と書いてください
+cp --archive a /dev/null	change	`a` を、中身ごと、権限や日時なども保って `/dev/null` へコピーする	
+cp --backup a /dev/null	change	`a` を `/dev/null` へコピーする	
+cp --backup=numbered a /dev/null	change	`a` を `/dev/null` へコピーする	
+cp --link a /dev/null	change	`a` を指すリンクを `/dev/null` に作る（中身はコピーしない）	
+cp --parents a /dev/null	read	`a` を `/dev/null` へコピーする（コピー先に、コピー元と同じディレクトリの並びを作る）	
+cp --preserve=mode a /dev/null	change	`a` を `/dev/null` へコピーする	
+cp --suffix=x a /dev/null	change	`a` を `/dev/null` へコピーする	
+cp --symbolic-link a /dev/null	change	`a` を指すリンクを `/dev/null` に作る（中身はコピーしない）	
+cp -b a /dev/null	change	`a` を `/dev/null` へコピーする	
+cp -r d /dev/null	read	`d` を、中身ごと `/dev/null` へコピーする	
+cp -u a /dev/null	read	`a` を `/dev/null` へコピーする（コピー先のほうが古いときと、コピー先にないときだけコピーする）	
+cp a /dev/fd/3	change	`a` を `/dev/fd/3` へコピーする	
+cp {a,b}	change	`a` を `b` へコピーする	
+crontab {a,b}	change	`a` の中身を自分の cron の予定にする（今の予定は置き換わる）	pitfall `{a,b}` はいくつかに広がりますが、予定のファイルになるのは、はじめの `a` だけです。次の `b` は、余分な引数で、無視されるか、エラーになります
+curl -o /dev/fd/3 URL	change	`URL` の中身を取ってくる。結果は `/dev/fd/3` に保存する	
+dd if=a of=/dev/fd/3	change	`a` から読んで、`/dev/fd/3` にそのまま書き込む	
+diff {a,b}	read	`a` と `b` を比べて、違う行を表示する	
+dig @[::1]:53 example.com	read	`example.com` の IP アドレスを DNS に問い合わせて調べる（聞く相手は `[::1]:53`）	pitfall `dig` は、IPv6 のアドレスを `[ ]` で囲むと、マシンの名前として探すので、見つからずにエラーになります。`-p 53 @::1` と書いてください
+docker attach {a,b}	maybe	動いているコンテナに、画面をつなぐ（対象は `a`、`b`）	pitfall `{a,b}` は、いくつかの引数に広がります。次の `b` の使われ方は、このツールの辞書にありません。余分な引数として、無視されるか、エラーになることがあります
+docker exec {a,b} ls	maybe	動いているコンテナ `a` の中で、`b` を実行する（引数は `ls`。このコマンドの説明はまだありません）	pitfall `{a,b}` はいくつかに広がりますが、コンテナになるのは、はじめの `a` だけです。次の `b` は、動かすコマンドの名前として読まれます
+docker logs {a,b}	read	コンテナ `a`、`b` のログを表示する	pitfall `{a,b}` は、いくつかの引数に広がります。次の `b` の使われ方は、このツールの辞書にありません。余分な引数として、無視されるか、エラーになることがあります
+docker rm {a,b}	change	コンテナ `a`、`b` を消す	
+echo '[1:2:3]'	read	`[1:2:3]` と表示する	
+echo http://[12345::]/	read	`http://[12345::]/` と表示する	
+echo x > /dev/fd/1	read	`x` と出力する。出力は `/dev/fd/1` に書き込む	
+echo x > /dev/fd/3	change	`x` と出力する。出力は `/dev/fd/3` に書き込む（元の中身は消える）	
+echo x > /dev/stdout	read	`x` と出力する。出力は `/dev/stdout` に書き込む	
+exec 3> log; echo x > /dev/fd/3	change	このシェルの、入力や出力の行き先を変える。`log` を番号 `3` の出力として開く | `x` と出力する。出力は `/dev/fd/3` に書き込む（元の中身は消える）	
+find . -foo -exec rm {} \;	change	`.` の中から、すべてのものを探して、見つけたもの（`{}` の所に入る）ごとに 1 回、次のコマンドを実行する	danger まとめて消します。元に戻せません。先に rm を ls に変えて、対象を確かめてください	> 見つけたものを消す（元に戻せない）
+git checkout {a,b}	change	ファイル `b` を、`a` の状態に戻す（今の変更は捨てる）	
+git clone http://[12345::]/r	change	リポジトリ `http://[12345::]/r` を手元にコピーする	pitfall `12345::` は、IPv6 のアドレスとして正しくありません
+grep '[::1::2]' f	read	`f` から、`[::1::2]` に合う行を選んで表示する	
+hostname {a,b}	change	このマシンの名前を `a` に変える	pitfall `{a,b}` はいくつかに広がりますが、新しい名前になるのは、はじめの `a` だけです。次の `b` は、余分な引数で、無視されるか、エラーになります
+kubectl cp {a,b}	change	`a` を `b` へコピーする（: が付いているほうが、コンテナの中）	
+kubectl delete pod {a,b}	change	Kubernetes の Pod `a`、`b` を消す	caution 接続先が合っているか、先に `kubectl config current-context` で確かめてください
+kubectl describe pod {a,b}	read	Kubernetes の Pod `a`、`b` の詳しい状態と、起きたこと（イベント）を表示する	
+kubectl drain {a,b}	change	マシン（ノード）から、動いている Pod をほかへ移す（対象は `a`、`b`）	caution そのマシンで動いている Pod がすべて止まります。ほかのマシンに空きがあるか確かめてください | pitfall `{a,b}` は、いくつかの引数に広がります。次の `b` の使われ方は、このツールの辞書にありません。余分な引数として、無視されるか、エラーになることがあります
+kubectl exec a -- echo {a,b}	read	Pod `a` のコンテナの中で、`a` `b` と表示する	
+kubectl exec pod ls	maybe	Pod `pod` のコンテナの中で、コマンドを実行する	
+kubectl exec pod-{1..3} -- ls	read	Pod `pod-1` のコンテナの中で、今いるディレクトリの一覧を表示する	pitfall `pod-{1..3}` はいくつかに広がりますが、Pod になるのは、はじめの `pod-1` だけです。次の `pod-2` は、余分な引数で、無視されるか、エラーになります
+kubectl exec pod1 pod2 -- ls	read	Pod `pod1` のコンテナの中で、今いるディレクトリの一覧を表示する	
+kubectl exec {a,b,c} -- ls	read	Pod `a` のコンテナの中で、今いるディレクトリの一覧を表示する	pitfall `{a,b,c}` はいくつかに広がりますが、Pod になるのは、はじめの `a` だけです。次の `b` は、余分な引数で、無視されるか、エラーになります
+kubectl exec {a,b} -- ls	read	Pod `a` のコンテナの中で、今いるディレクトリの一覧を表示する	pitfall `{a,b}` はいくつかに広がりますが、Pod になるのは、はじめの `a` だけです。次の `b` は、余分な引数で、無視されるか、エラーになります
+kubectl exec {pod1,pod2} -- ls	read	Pod `pod1` のコンテナの中で、今いるディレクトリの一覧を表示する	pitfall `{pod1,pod2}` はいくつかに広がりますが、Pod になるのは、はじめの `pod1` だけです。次の `pod2` は、余分な引数で、無視されるか、エラーになります
+kubectl get pod {a,b}	read	Kubernetes の Pod `a`、`b` を表示する	
+kubectl get pod/{a,b}	read	Kubernetes の Pod `a`、Pod `b` を表示する	
+kubectl get {pods,svc}	read	Kubernetes の Pod `svc` を表示する	pitfall `{pods,svc}` はいくつかに広がりますが、種類になるのは、はじめの `pods` だけです。次の `svc` は、名前として読まれます
+kubectl logs web -c app	read	Pod `web` のコンテナ `app` のログを表示する	
+kubectl logs web app -f	read	Pod `web` のコンテナ `app` のログを表示し続ける	
+kubectl logs {pod1,pod2}	read	Pod `pod1` のコンテナ `pod2` のログを表示する	pitfall `{pod1,pod2}` はいくつかに広がりますが、Pod になるのは、はじめの `pod1` だけです。次の `pod2` は、コンテナとして読まれます
+kubectl port-forward {a,b} 80:80	maybe	手元のポートを Pod やサービスのポートにつなぐ（対象は `a`、`b`、`80:80`）	pitfall `{a,b}` はいくつかに広がりますが、対象になるのは、はじめの `a` だけです。次の `b` は、ポートとして読まれます
+kubectl run -it t --image=x --rm -- sh	change	イメージ `x` から Pod `t` を作って動かす（終わったら消す）		> 新しいシェルを動かす
+kubectl run web --image=nginx -- ls -l	change	イメージ `nginx` から Pod `web` を作って動かす		> 今いるディレクトリの一覧を、権限や大きさなどの詳しい情報付きで表示する
+kubectl run web --image=nginx {a,b}	change	イメージ `nginx` から Pod `web` を作って動かす（コンテナに、引数として `a`、`b` も渡す）	
+kubectl run {a,b}	change	Pod `a` を作って動かす（コンテナに、引数として `b` も渡す）	pitfall `{a,b}` はいくつかに広がりますが、名前になるのは、はじめの `a` だけです。次の `b` は、コンテナに渡す引数として読まれます
+kubectl run {a,b} --image=x	change	イメージ `x` から Pod `a` を作って動かす（コンテナに、引数として `b` も渡す）	pitfall `{a,b}` はいくつかに広がりますが、名前になるのは、はじめの `a` だけです。次の `b` は、コンテナに渡す引数として読まれます
+ln -s {a,b}	change	`a` を指すシンボリックリンクを `b` に作る	
+mkdir {a,b}	change	ディレクトリ `a`、`b` を作る	
+mv f{,.bak}	change	`f` を `f.bak` へ移動する（移動先が今ないなら、その名前に変える）	
+nc [::1]:80	maybe	TCP や UDP で、つないだり待ち受けたりして、データをやり取りする（対象は `[::1]:80`）	pitfall `nc` は、IPv6 のアドレスを `[ ]` で囲むと、マシンの名前として探すので、見つからずにエラーになります。`::1 80` と書いてください
+oc logs {a,b}	maybe	`oc` を実行する（引数は `logs`、`a`、`b`。このコマンドの説明はまだありません）	
+ping [::1]:80	read	`[::1]:80` に届くかと、返事が来るまでの時間を調べる（Ctrl+C で終わる）	pitfall `ping` は、IPv6 のアドレスを `[ ]` で囲むと、マシンの名前として探すので、見つからずにエラーになります。`::1` と書いてください
+sed 'w /dev/fd/3' f	change	`f` の各行を編集して出力する（元のファイルは変えない）: すべての行を、ファイル `/dev/fd/3` にも書き込む	
+sed 'w /dev/fd/3\nk' f	change	編集の内容の誤り（sed の命令にない `k` がある）で、エラーになり、編集はしない。ただし、書き込み先の `/dev/fd/3` は、元の中身が消える（なければ、新しくできる）	
+seq {1,5}	read	`1` から `5` までの数を表示する	
+sftp -b cmds h:f out	maybe	`h:f` につないで、ファイルを送ったり受け取ったりする（`cmds` に書いた操作をする。つなぐ先にファイルの場所も書いたときは、受け取ったものを `out` に置く）	
+sftp h	maybe	`h` につないで、ファイルを送ったり受け取ったりする（対話しながら使う）	
+sftp h:f out	maybe	`h:f` につないで、ファイルを送ったり受け取ったりする（対話しながら使う。つなぐ先にファイルの場所も書いたときは、受け取ったものを `out` に置く）	
+sftp {a,b}	maybe	`a` につないで、ファイルを送ったり受け取ったりする（対話しながら使う。つなぐ先にファイルの場所も書いたときは、受け取ったものを `b` に置く）	pitfall `{a,b}` はいくつかに広がりますが、接続先になるのは、はじめの `a` だけです。次の `b` は、保存先として読まれます
+ssh [::1]:22	maybe	`[::1]:22` につないで、操作できるようにする	pitfall `ssh` は、IPv6 のアドレスを `[ ]` で囲むと、マシンの名前として探すので、見つからずにエラーになります。`-p 22 ::1` と書いてください
+ssh bob@[::1]:22	maybe	`bob@[::1]:22` につないで、操作できるようにする	pitfall `ssh` は、IPv6 のアドレスを `[ ]` で囲むと、マシンの名前として探すので、見つからずにエラーになります。`-p 22 bob@::1` と書いてください
+su {a,b}	maybe	ユーザー `a` に切り替える（シェルに、引数として `b` も渡す）	pitfall `{a,b}` はいくつかに広がりますが、ユーザーになるのは、はじめの `a` だけです。次の `b` は、シェルに渡す引数になります
+sudo hostname {a,b}	change	管理者（root）として、このマシンの名前を `a` に変える	pitfall `{a,b}` はいくつかに広がりますが、新しい名前になるのは、はじめの `a` だけです。次の `b` は、余分な引数で、無視されるか、エラーになります
+tee /dev/fd/2	read	標準入力から受け取ったものを、`/dev/fd/2` に書き込みながら、標準出力にもそのまま出す	
+tee /dev/fd/3	change	標準入力から受け取ったものを、`/dev/fd/3` に書き込みながら（元の中身は消える）、標準出力にもそのまま出す	
+telnet [::1]:80	maybe	`[::1]:80` につなぐ（暗号化しない）	pitfall `telnet` は、IPv6 のアドレスを `[ ]` で囲むと、マシンの名前として探すので、見つからずにエラーになります。`::1 80` と書いてください
+tr {a-z,A-Z} < f	read	`f` の中身の小文字を大文字に変える（`a-z` を `A-Z` に置き換える）	
+umask 022 077	shell	これから作るファイルの権限が 644、ディレクトリの権限が 755 になるように、umask を `022` にする	
+umask {022,077}	shell	これから作るファイルの権限が 644、ディレクトリの権限が 755 になるように、umask を `022` にする	pitfall `{022,077}` はいくつかに広がりますが、umaskの値になるのは、はじめの `022` だけです。次の `077` は、余分な引数で、無視されるか、エラーになります

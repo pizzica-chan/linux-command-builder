@@ -345,9 +345,9 @@
     h: '%sを覚えておく', H: '%sを、覚えておいたものの後ろに足す', g: '%sを、覚えておいたものに置き換える', z: '%sを空にする', F: '%sを読んだときに、ファイルの名前を表示する', G: '%sの後ろに、覚えておいたものを足す', x: '%sと、覚えておいたものを入れ替える',
   };
   // 画面などに出すだけの場所
-  const SCREEN = /^\/dev\/(?:std(?:out|err)|tty\d*|console|fd\/\d+|pts\/\d+)$/;
-  // 書いても、ファイルなどが何も変わらない場所。/dev/shm/x のような、普通のファイルは入れない
-  const NOWHERE = /^(?:-|\/dev\/(?:null|zero|full|std(?:out|err)|tty\d*|console|fd\/\d+|pts\/\d+))$/;
+  const SCREEN = /^\/dev\/(?:std(?:out|err)|tty\d*|console|fd\/[12]|pts\/\d+)$/;
+  // 書いても、ファイルなどが何も変わらない場所。/dev/shm/x のような普通のファイルと、/dev/fd/3 のような、先がファイルかもしれない番号は入れない
+  const NOWHERE = /^(?:-|\/dev\/(?:null|zero|full|std(?:out|err)|tty\d*|console|fd\/[12]|pts\/\d+))$/;
   // ディスクを表すもの。開くだけでは、中身は消えない
   const DISK = /^\/dev\/(?:(?:[shv]d|xvd)[a-z]+\d*|(?:nvme|mmcblk|loop|dm-|md|sr|nbd)\d\w*|(?:mapper|disk)\/\S+)$/;
   /**

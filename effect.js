@@ -603,7 +603,7 @@
     unzip: (x) => (x.has('-l', '-t', '-p', '-c', '-z', '-Z') || (x.has('-v') && !x.has('-d')) ? READ : change('取り出したファイルを作る')),
 
     // 権限も写すときは、/dev/null の権限が変わる
-    cp: (x) => (x.args.length > 1 && NOWHERE.test(x.args[x.args.length - 1]) && x.args[x.args.length - 1] !== '-' && !x.has('-a', '-p', '--preserve', '-l', '-s', '-b', '-S', '-t', '--remove-destination') ? READ : change()),
+    cp: (x) => (x.args.length > 1 && NOWHERE.test(x.args[x.args.length - 1]) && x.args[x.args.length - 1] !== '-' && !x.has('-a', '-p', '--preserve', '-l', '-s', '-b', '--backup', '-S', '-t', '--remove-destination') ? READ : change()),
 
     // ---- 文字の加工 ----
     sed: (x) => {

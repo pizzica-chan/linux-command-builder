@@ -619,7 +619,7 @@
     `,
     say: (x) => `${x.join(x.role('コピー元')) || 'ファイル'} を${x.has('-r') ? '、中身ごと' : ''} ${x.role('コピー先')[0] || '指定した場所'} へ、${hopOf(x)}ネットワーク越しにコピーする`,
   });
-  add('sftp', { fail: sshFail, last: '-P -l', also: '-l', ...sshSays, idle: { '-o': sshLost, '-P': portLost }, vain: '-o -P', say: (x) => (x.args.length ? `${hopOf(x)}${x.arg(0)} につないで、ファイルを送ったり受け取ったりする${x.has('-b') ? `（${x.val('-b')} に書いた操作をする）` : '（対話しながら使う）'}` : null), cat: 'net', sum: '別のマシンにつないで、ファイルを送ったり受け取ったりする（対話しながら使う）', args: '接続先:host', opts: `${SSH_COMMON}
+  add('sftp', { fail: sshFail, last: '-P -l', also: '-l', ...sshSays, idle: { '-o': sshLost, '-P': portLost }, vain: '-o -P', say: (x) => (x.args.length ? `${hopOf(x)}${x.arg(0)} につないで、ファイルを送ったり受け取ったりする（${x.has('-b') ? `${x.val('-b')} に書いた操作をする` : '対話しながら使う'}${x.args.length > 1 ? `。つなぐ先にファイルの場所も書いたときは、受け取ったものを ${x.arg(1)} に置く` : ''}）` : null), cat: 'net', sum: '別のマシンにつないで、ファイルを送ったり受け取ったりする（対話しながら使う）', args: '接続先:host 保存先:path?', opts: `${SSH_COMMON}
       * -P =ポート:num | ポート {v} につなぐ
       * -b =ファイル:path | 対話する代わりに、{v} に書いた操作をする
       -r | ディレクトリを中身ごと扱う
