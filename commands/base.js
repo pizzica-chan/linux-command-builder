@@ -331,6 +331,14 @@
     return spec && !info.unknownSub ? spec.fail(info, root.CommandValues.C) || '' : '';
   }
 
+  // 辞書に役目のない引数。要約には入れず、使われ方が分からないことを注意で伝える
+  /** @param {CommandInfo} info @returns {CommandInfo["operands"]} */
+  function extraArgs(info) {
+    const spec = info.sub || info.spec;
+    if (!spec || info.unknownSub || info.alias || info.func || /^(?:parallel|cd)$/.test(spec.name) || strangeOp(info)) return [];
+    return info.operands.filter((o) => !o.role && !o.fixedRole);
+  }
+
   // 一緒に書いたもので、付けても変わらなくなるオプションか（辞書の idle）
   /** @param {CommandInfo} info @param {any} o @returns {boolean} */
   function idleOpt(info, o) {
@@ -390,5 +398,5 @@
   /** @param {CommandSpec} spec */
   const sumOf = (spec) => (spec.zsh && !/zsh/.test(spec.sum) ? `${spec.sum}（zsh だけ）` : spec.sum);
 
-  root.CommandDict = { COMMANDS, CATEGORIES, descOf, sumOf, add, addSubs, addActs, addModes, addWords, addOps, addTail, addShort, subOf, actOf, opName, opValue, fullArgs, lackOp, failOf, idleOpt, unusedOpt, oneOutput, strangeOp, addZsh, parseArgs, ZSH, get: (name) => COMMANDS.get(name) || null };
+  root.CommandDict = { COMMANDS, CATEGORIES, descOf, sumOf, add, addSubs, addActs, addModes, addWords, addOps, addTail, addShort, subOf, actOf, opName, opValue, fullArgs, lackOp, failOf, extraArgs, idleOpt, unusedOpt, oneOutput, strangeOp, addZsh, parseArgs, ZSH, get: (name) => COMMANDS.get(name) || null };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -354,9 +354,9 @@
       label: { sum: 'ラベルを付ける。または、外す（名前のあとに - ）', args: '種類 名前や値*', say: K_MARK('ラベル'), opts: `--overwrite | 今の値を置き換える\n--all | その種類のもののすべてに対して行う\n${K_LABEL}\n${K_TRY}` },
       annotate: { sum: '注釈を付ける。または、外す（名前のあとに - ）', args: '種類 名前や値*', say: K_MARK('注釈'), opts: `--overwrite | 今の値を置き換える\n--all | その種類のもののすべてに対して行う\n${K_LABEL}\n${K_TRY}` },
       patch: { sum: '設定の一部を書き換える', args: K_TARGET, opts: `* -p --patch =内容 | {v} のとおりに書き換える\n--patch-file =ファイル:path | 書き換える内容を {v} から読む\n* --type =方法 | 書き方を {v} とする（merge、json など）\n${K_FILE}\n${K_TRY}`, say: (x) => (kWho(x) ? `${kWho(x)} の設定の一部を${x.has('-p') ? `、${x.val('-p')} のとおりに` : x.has('--patch-file') ? `、${x.val('--patch-file')} のとおりに` : ''}書き換える${kTry(x)}` : null) },
-      cordon: { sum: 'マシン（ノード）に、新しい Pod を置かないようにする', given: ['マシン（ノード）{1} に、新しい Pod を置かないようにする'], args: 'ノード' },
-      uncordon: { sum: 'マシン（ノード）に、また Pod を置けるようにする', given: ['マシン（ノード）{1} に、また Pod を置けるようにする'], args: 'ノード' },
-      drain: { sum: 'マシン（ノード）から、動いている Pod をほかへ移す', given: ['マシン（ノード）{1} から、動いている Pod をほかへ移す'], args: 'ノード', opts: `* --ignore-daemonsets | 各マシンに 1 つずつ置くものは、残したまま進める\n* --delete-emptydir-data | 一時的な領域のデータが消えても進める\n--force | 作り直されない Pod も消す\n--grace-period =秒数:num | 終わるのを {v} 秒まで待つ\n--timeout =時間 | {v} たってもできなければ、あきらめる\n${K_DRY}` },
+      cordon: { sum: 'マシン（ノード）に、新しい Pod を置かないようにする', given: ['マシン（ノード）{*} に、新しい Pod を置かないようにする'], args: 'ノード+' },
+      uncordon: { sum: 'マシン（ノード）に、また Pod を置けるようにする', given: ['マシン（ノード）{*} に、また Pod を置けるようにする'], args: 'ノード+' },
+      drain: { sum: 'マシン（ノード）から、動いている Pod をほかへ移す', given: ['マシン（ノード）{*} から、動いている Pod をほかへ移す'], args: 'ノード+', opts: `* --ignore-daemonsets | 各マシンに 1 つずつ置くものは、残したまま進める\n* --delete-emptydir-data | 一時的な領域のデータが消えても進める\n--force | 作り直されない Pod も消す\n--grace-period =秒数:num | 終わるのを {v} 秒まで待つ\n--timeout =時間 | {v} たってもできなければ、あきらめる\n${K_DRY}` },
       taint: { sum: 'マシン（ノード）に、置いてよい Pod を選ぶ条件（taint）を付ける', args: '種類 ノード 印*', opts: `--overwrite | 今の値を置き換える\n--all | すべてのマシン（ノード）に対して行う\n${K_LABEL}\n${K_TRY}`, say: (x) => {
         const n = x.has('--all', '-l') ? 1 : 2;
         const marks = x.args.slice(n);

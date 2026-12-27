@@ -807,10 +807,15 @@
     },
   });
 
+  // 2 つ目の引数は大きさなので、traceroute a b のように、相手を 2 つ書くとエラーになる
+  const packetFail = (/** @type {any} */ info, /** @type {(v: string) => string} */ C) => {
+    const o = info.operands[1];
+    return o && !o.word.dynamic && !o.word.glob && !/^\d+$/.test(o.word.value) ? `2 つ目の ${C(o.word.text)} が、パケットの大きさを表す数ではないので、エラーになり、調べない` : '';
+  };
   add('ping', {
     cat: 'net',
     sum: '相手のマシンに届くかと、返事が来るまでの時間を調べる（Ctrl+C で終わる）',
-    args: '相手:host',
+    args: '相手:host+',
     man: 'ping',
     opts: `
       * -c =回数:num | {v} 回送ったら終わる
@@ -832,7 +837,7 @@
     each: (/** @type {string} */ v, /** @type {any} */ C, /** @type {number} */ k, /** @type {string[]} */ own) => (k < own.length - 1 ? '途中で通る所' : ''),
     say: (x) => `${x.args.length > 1 ? `${x.join(x.args.slice(0, -1))} を通って、${x.args[x.args.length - 1]}` : x.arg(0) || '相手のマシン'} に届くかと、返事が来るまでの時間を${x.has('-c') ? `、${x.val('-c')} 回送って` : ''}調べる${x.has('-c', '-w') ? '' : '（Ctrl+C で終わる）'}`,
   });
-  add('traceroute', { say: (x) => (x.args.length ? `${x.arg(0)} までに通る機器を${x.has('-T') ? `、TCP の${x.has('-p') ? `ポート ${x.val('-p')} に送って` : 'データを送って'}` : x.has('-I') ? '、ICMP のデータを送って' : ''}順に表示する${x.has('-n') ? '（名前に変えず、アドレスのまま）' : ''}` : null), cat: 'net', sum: '相手のマシンまでに通る機器を順に表示する', args: '相手:host パケットの大きさ（バイト）?', man: 'traceroute.db traceroute', opts: '* -n | アドレスを名前に変えない（速くなる）\n* -m =数:num | {v} 台先まで調べる\n-I --icmp | ICMP を使う\n-T --tcp | TCP を使う\n-p =ポート:num | ポート {v} を使う\n-w =秒数 | 返事を {v} 秒まで待つ\n-q =回数:num | 1 台ごとに {v} 回送る' });
+  add('traceroute', { say: (x) => (x.args.length ? `${x.arg(0)} までに通る機器を${x.has('-T') ? `、TCP の${x.has('-p') ? `ポート ${x.val('-p')} に送って` : 'データを送って'}` : x.has('-I') ? '、ICMP のデータを送って' : ''}順に表示する${x.has('-n') || x.args.length > 1 ? `（${[x.has('-n') && '名前に変えず、アドレスのまま', x.args.length > 1 && `送るデータの大きさは ${x.arg(1)} バイト`].filter(Boolean).join('。')}）` : ''}` : null), fail: packetFail, cat: 'net', sum: '相手のマシンまでに通る機器を順に表示する', args: '相手:host パケットの大きさ（バイト）?', man: 'traceroute.db traceroute', opts: '* -n | アドレスを名前に変えない（速くなる）\n* -m =数:num | {v} 台先まで調べる\n-I --icmp | ICMP を使う\n-T --tcp | TCP を使う\n-p =ポート:num | ポート {v} を使う\n-w =秒数 | 返事を {v} 秒まで待つ\n-q =回数:num | 1 台ごとに {v} 回送る' });
   add('tracepath', { cat: 'net', sum: '相手のマシンまでに通る機器を順に表示する（管理者でなくても使える）', args: '相手:host', opts: '* -n | アドレスを名前に変えない\n-m =数:num | {v} 台先まで調べる\n-b | 名前とアドレスの両方を表示する' });
 
   // ip の操作。短く書いたものは、辞書の opName で元の名前にしてから探す
@@ -1109,7 +1114,7 @@
     cat: 'net',
     sum: 'TCP や UDP で、つないだり待ち受けたりして、データをやり取りする',
     man: 'nc_openbsd nc',
-    args: '相手:host? ポート?',
+    args: '相手:host? ポート*',
     opts: `
       * -z | つながるかだけを調べて、データは送らない
       * -v | つながったかなどを表示する
@@ -1125,7 +1130,7 @@
       -e =コマンド | つながった相手に {v} を操作させる（版によっては使えない）
       -r | ポートを、順番どおりではなくランダムに使う
     `,
-    say: (x) => (x.has('-l') ? `ポート ${x.val('-p') || x.join(x.args) || ''} で待ち受けて、受け取ったものを表示する` : x.has('-z') ? `${x.arg(0) || '相手'}${x.args.length > 1 ? ` のポート ${x.join(x.args.slice(1))}` : ''} につながるかを調べる` : x.args.length > 1 ? `${x.arg(0)} のポート ${x.arg(1)} に${x.has('-u') ? '、UDP で' : ''}つないで、${x.has('-e', '-c') ? `相手に ${x.val('-e') || x.val('-c')} を操作させる` : 'データをやり取りする'}` : null),
+    say: (x) => (x.has('-l') ? `ポート ${x.val('-p') || x.join(x.args) || ''} で待ち受けて、受け取ったものを表示する` : x.has('-z') ? `${x.arg(0) || '相手'}${x.args.length > 1 ? ` のポート ${x.join(x.args.slice(1))}` : ''} につながるかを調べる` : x.args.length > 1 ? `${x.arg(0)} のポート ${x.join(x.args.slice(1))} に${x.has('-u') ? '、UDP で' : ''}つないで、${x.has('-e', '-c') ? `相手に ${x.val('-e') || x.val('-c')} を操作させる` : 'データをやり取りする'}` : null),
   });
   add('telnet', { given: ['{1} につなぐ（暗号化しない）', '{1} のポート {2} につなぐ（暗号化しない。つながるかを調べるのによく使う）'], cat: 'net', noman: true, sum: '相手のマシンのポートにつなぐ（暗号化しない。つながるかを調べるのによく使う）', args: '相手:host? ポート?', opts: '' });
   add('tcpdump', {

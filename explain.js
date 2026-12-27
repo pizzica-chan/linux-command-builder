@@ -757,7 +757,8 @@
     // cat - のように、- を標準入力と読むコマンド
     const word = (o) => (o.word.hole ? holeText(info, o) : o.word.value === '-' && o.role && o.role.kind === 'path' && !/書く/.test(o.role.name) && STDIN_DASH.has(info.name) ? (env.piped ? '受け取ったもの' : '標準入力') : o.word.value === '{}' && env.hole ? env.hole : meant(o.word));
     const stdinFile = node.redirs.find((r) => r.op === '<' && r.target);
-    const own = info.operands.filter((o) => !o.fixedRole);
+    const extra = root.CommandDict.extraArgs(info);
+    const own = info.operands.filter((o) => !o.fixedRole && !extra.includes(o));
     return {
       has: (...keys) => find(keys).length > 0,
       val: (key) => { const l = find([key]).filter((o) => o.value !== null); const o = l[l.length - 1]; if (o) return valueInfo(o).text; const none = find([key]).find((x) => x.missing); return none ? blank(none) : ''; },

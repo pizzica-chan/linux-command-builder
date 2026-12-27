@@ -1381,7 +1381,7 @@ docker exec -it $(docker ps -qf name=web) sh -c 'cat /etc/nginx/nginx.conf | gre
 docker system prune -af --volumes	change	止まっているコンテナ、使われていないネットワーク、使われていないすべてのイメージ、使われていないボリューム（中のデータごと）などを、まとめて消す	danger 止まっているコンテナ、使っていないネットワーク、どのコンテナも使っていないイメージのすべてと、使っていないボリュームが消えます。ボリュームの中のデータ（データベースの中身など）は元に戻せません。先に `docker ps -a` で確かめてください
 git log --since='2 weeks ago' --author=suzuki --pretty=format:'%h %ad %s' --date=short	read	作者が `suzuki` に合う、`2 weeks ago` よりあとのコミットの履歴を表示する	
 git push --force-with-lease origin feature/x	change	手元の `feature/x` を `origin` に送る（自分が最後に見たときから変わっていなければ、リモートの履歴を手元のもので置き換える）	
-git stash push -m wip -- src/ && git switch main && git pull --rebase	change	作業中の変更をスタッシュに退避する（説明は `wip`） | ブランチ `main` に切り替える | リモートの新しいコミットを取ってきて、手元のコミットをその後ろに付け直す	
+git stash push -m wip -- src/ && git switch main && git pull --rebase	change	`src/` の作業中の変更をスタッシュに退避する（説明は `wip`） | ブランチ `main` に切り替える | リモートの新しいコミットを取ってきて、手元のコミットをその後ろに付け直す	
 tcpdump -i eth0 -nn 'tcp port 443 and host 10.0.0.5' -w out.pcap	change	`eth0` を流れているパケットのうち、`tcp port 443 and host 10.0.0.5` に合うものを `out.pcap` に保存する（管理者の権限が必要）	
 ss -tnp state established '( dport = :3306 or sport = :3306 )'	read	TCP のつながっている接続のうち、`state established ( dport = :3306 or sport = :3306 )` に合うものを表示する（使っているプロセスも）	
 lsof -nP -iTCP -sTCP:LISTEN	read	TCP のネットワークの通信を待ち受けているプロセスを表示する	
@@ -2312,7 +2312,7 @@ ss state established	read	ネットワークの、つながっている接続を
 ss -tn state established '( dport = :443 )'	read	TCP の、つながっている接続のうち、相手のポートが `443` のものを表示する	
 git interpret-trailers --trailer 'a: b' --in-place m	change	`m` の最後に、`a: b` の行を足す（ファイルを直接書き換える）	
 git stash show -p stash@{1}	read	スタッシュに退避した変更 `stash@{1}` の内容を表示する（行ごとの違いを表示する）	
-git stash push -m wip -- src/	change	作業中の変更をスタッシュに退避する（説明は `wip`）	
+git stash push -m wip -- src/	change	`src/` の作業中の変更をスタッシュに退避する（説明は `wip`）	
 git worktree add ../hotfix -b hotfix main	change	`../hotfix` に、新しいブランチ `hotfix` の作業する場所を作る	
 git worktree remove --force ../hotfix	change	作業する場所 `../hotfix` を消す（変更が残っていても消す）	
 git ls-files --others --exclude-standard	read	管理していないファイル（無視する設定のものを除く）の一覧を表示する	
@@ -2348,7 +2348,7 @@ git tag -d v1	change	タグ `v1` を消す
 git branch -vv	read	ブランチの一覧を表示する（最後のコミットも表示する）	
 git branch --set-upstream-to=origin/main main	change	ブランチ `main` の、送ったり取ったりする相手を `origin/main` にする	
 git branch -m old new	change	ブランチ `old` の名前を `new` に変える	
-git switch -c x origin/x	change	ブランチ `x` を作って、切り替える	
+git switch -c x origin/x	change	ブランチ `x` を、`origin/x` から作って、切り替える	
 git checkout -- .	change	`.` の変更を捨てて、元に戻す	danger 作業中の変更（コミットしていないもの）が消えて、元に戻せません。先に `git diff` で消えるものを確かめるか、`git stash` で退避してください
 git archive --format=zip -o a.zip HEAD	change	`HEAD` の時のファイルを、`a.zip` にまとめる	
 git bisect start HEAD v1.0	change	`v1.0` から `HEAD` までの間で、不具合が入ったコミットを、半分ずつ絞り込んで探し始める	
@@ -2544,7 +2544,7 @@ git log --since="2 weeks ago" --author=taro --pretty=format:"%h %an %s"	read	作
 git log -p -S"password" -- src/	read	`src/` を変えた、文字 `password` の数が変わったコミットの履歴を、変更の中身も付けて表示する	
 git log --follow -p app.js	read	コミットの履歴を、変更の中身も付けて表示する（対象は `app.js`。ファイルの名前が変わる前もさかのぼる）	
 git blame -L 10,20 app.js	read	`app.js` の 10 行目から 20 行目までを行ごとに、最後に変えたコミットと人を付けて表示する	
-git stash push -m "wip" -- app.js	change	作業中の変更をスタッシュに退避する（説明は `wip`）	
+git stash push -m "wip" -- app.js	change	`app.js` の作業中の変更をスタッシュに退避する（説明は `wip`）	
 git cherry-pick -x abc123..def456	change	コミット `abc123..def456` の変更を今のブランチにも取り込む	
 git rebase --onto main old new	change	ブランチ `new` の、`old` よりあとのコミットを、`main` の後ろに付け直す（リベース）	
 git push origin :old-branch	change	`origin` のブランチ `old-branch` を消す	caution リモートのブランチが消えます。ほかの人が使っていないか確かめてください
@@ -5209,14 +5209,14 @@ cp -r d /dev/null	read	`d` を、中身ごと `/dev/null` へコピーする
 cp -u a /dev/null	read	`a` を `/dev/null` へコピーする（コピー先のほうが古いときと、コピー先にないときだけコピーする）	
 cp a /dev/fd/3	change	`a` を `/dev/fd/3` へコピーする	
 cp {a,b}	change	`a` を `b` へコピーする	
-crontab {a,b}	change	`a` の中身を自分の cron の予定にする（今の予定は置き換わる）	pitfall `{a,b}` はいくつかに広がりますが、予定のファイルになるのは、はじめの `a` だけです。次の `b` は、余分な引数で、無視されるか、エラーになります
+crontab {a,b}	change	`a` の中身を自分の cron の予定にする（今の予定は置き換わる）	pitfall `{a,b}` は、いくつかの引数に広がります。`b` は余分な引数で、無視されるか、エラーになります
 curl -o /dev/fd/3 URL	change	`URL` の中身を取ってくる。結果は `/dev/fd/3` に保存する	
 dd if=a of=/dev/fd/3	change	`a` から読んで、`/dev/fd/3` にそのまま書き込む	
 diff {a,b}	read	`a` と `b` を比べて、違う行を表示する	
 dig @[::1]:53 example.com	read	`example.com` の IP アドレスを DNS に問い合わせて調べる（聞く相手は `[::1]:53`）	pitfall `dig` は、IPv6 のアドレスを `[ ]` で囲むと、マシンの名前として探すので、見つからずにエラーになります。`-p 53 @::1` と書いてください
-docker attach {a,b}	maybe	動いているコンテナに、画面をつなぐ（対象は `a`、`b`）	pitfall `{a,b}` は、いくつかの引数に広がります。次の `b` の使われ方は、このツールの辞書にありません。余分な引数として、無視されるか、エラーになることがあります
+docker attach {a,b}	maybe	動いているコンテナ `a` に、画面をつなぐ	pitfall `{a,b}` は、いくつかの引数に広がります。`b` の使われ方は、このツールの辞書にありません。余分な引数として、無視されるか、エラーになることがあります
 docker exec {a,b} ls	maybe	動いているコンテナ `a` の中で、`b` を実行する（引数は `ls`。このコマンドの説明はまだありません）	pitfall `{a,b}` はいくつかに広がりますが、コンテナになるのは、はじめの `a` だけです。次の `b` は、動かすコマンドの名前として読まれます
-docker logs {a,b}	read	コンテナ `a`、`b` のログを表示する	pitfall `{a,b}` は、いくつかの引数に広がります。次の `b` の使われ方は、このツールの辞書にありません。余分な引数として、無視されるか、エラーになることがあります
+docker logs {a,b}	read	コンテナ `a` のログを表示する	pitfall `{a,b}` は、いくつかの引数に広がります。`b` は余分な引数で、無視されるか、エラーになります
 docker rm {a,b}	change	コンテナ `a`、`b` を消す	
 echo '[1:2:3]'	read	`[1:2:3]` と表示する	
 echo http://[12345::]/	read	`http://[12345::]/` と表示する	
@@ -5228,18 +5228,18 @@ find . -foo -exec rm {} \;	change	`.` の中から、すべてのものを探し
 git checkout {a,b}	change	ファイル `b` を、`a` の状態に戻す（今の変更は捨てる）	
 git clone http://[12345::]/r	change	リポジトリ `http://[12345::]/r` を手元にコピーする	pitfall `12345::` は、IPv6 のアドレスとして正しくありません
 grep '[::1::2]' f	read	`f` から、`[::1::2]` に合う行を選んで表示する	
-hostname {a,b}	change	このマシンの名前を `a` に変える	pitfall `{a,b}` はいくつかに広がりますが、新しい名前になるのは、はじめの `a` だけです。次の `b` は、余分な引数で、無視されるか、エラーになります
+hostname {a,b}	change	このマシンの名前を `a` に変える	pitfall `{a,b}` は、いくつかの引数に広がります。`b` は余分な引数で、無視されるか、エラーになります
 kubectl cp {a,b}	change	`a` を `b` へコピーする（: が付いているほうが、コンテナの中）	
 kubectl delete pod {a,b}	change	Kubernetes の Pod `a`、`b` を消す	caution 接続先が合っているか、先に `kubectl config current-context` で確かめてください
 kubectl describe pod {a,b}	read	Kubernetes の Pod `a`、`b` の詳しい状態と、起きたこと（イベント）を表示する	
-kubectl drain {a,b}	change	マシン（ノード）から、動いている Pod をほかへ移す（対象は `a`、`b`）	caution そのマシンで動いている Pod がすべて止まります。ほかのマシンに空きがあるか確かめてください | pitfall `{a,b}` は、いくつかの引数に広がります。次の `b` の使われ方は、このツールの辞書にありません。余分な引数として、無視されるか、エラーになることがあります
+kubectl drain {a,b}	change	マシン（ノード）`a`、`b` から、動いている Pod をほかへ移す	caution そのマシンで動いている Pod がすべて止まります。ほかのマシンに空きがあるか確かめてください
 kubectl exec a -- echo {a,b}	read	Pod `a` のコンテナの中で、`a` `b` と表示する	
-kubectl exec pod ls	maybe	Pod `pod` のコンテナの中で、コマンドを実行する	
-kubectl exec pod-{1..3} -- ls	read	Pod `pod-1` のコンテナの中で、今いるディレクトリの一覧を表示する	pitfall `pod-{1..3}` はいくつかに広がりますが、Pod になるのは、はじめの `pod-1` だけです。次の `pod-2` は、余分な引数で、無視されるか、エラーになります
-kubectl exec pod1 pod2 -- ls	read	Pod `pod1` のコンテナの中で、今いるディレクトリの一覧を表示する	
-kubectl exec {a,b,c} -- ls	read	Pod `a` のコンテナの中で、今いるディレクトリの一覧を表示する	pitfall `{a,b,c}` はいくつかに広がりますが、Pod になるのは、はじめの `a` だけです。次の `b` は、余分な引数で、無視されるか、エラーになります
-kubectl exec {a,b} -- ls	read	Pod `a` のコンテナの中で、今いるディレクトリの一覧を表示する	pitfall `{a,b}` はいくつかに広がりますが、Pod になるのは、はじめの `a` だけです。次の `b` は、余分な引数で、無視されるか、エラーになります
-kubectl exec {pod1,pod2} -- ls	read	Pod `pod1` のコンテナの中で、今いるディレクトリの一覧を表示する	pitfall `{pod1,pod2}` はいくつかに広がりますが、Pod になるのは、はじめの `pod1` だけです。次の `pod2` は、余分な引数で、無視されるか、エラーになります
+kubectl exec pod ls	maybe	Pod `pod` のコンテナの中で、コマンドを実行する	pitfall `ls` の前に `--` がありません。古い版では、コンテナの中で動かすコマンドとして読まれ、1.31 からはエラーになります。`kubectl exec Pod -- コマンド` の形で書いてください
+kubectl exec pod-{1..3} -- ls	read	Pod `pod-1` のコンテナの中で、今いるディレクトリの一覧を表示する	pitfall `pod-{1..3}` は、いくつかの引数に広がります。`pod-2`、`pod-3` は余分な引数で、無視されるか、エラーになります
+kubectl exec pod1 pod2 -- ls	read	Pod `pod1` のコンテナの中で、今いるディレクトリの一覧を表示する	pitfall `pod2` は余分な引数で、無視されるか、エラーになります
+kubectl exec {a,b,c} -- ls	read	Pod `a` のコンテナの中で、今いるディレクトリの一覧を表示する	pitfall `{a,b,c}` は、いくつかの引数に広がります。`b`、`c` は余分な引数で、無視されるか、エラーになります
+kubectl exec {a,b} -- ls	read	Pod `a` のコンテナの中で、今いるディレクトリの一覧を表示する	pitfall `{a,b}` は、いくつかの引数に広がります。`b` は余分な引数で、無視されるか、エラーになります
+kubectl exec {pod1,pod2} -- ls	read	Pod `pod1` のコンテナの中で、今いるディレクトリの一覧を表示する	pitfall `{pod1,pod2}` は、いくつかの引数に広がります。`pod2` は余分な引数で、無視されるか、エラーになります
 kubectl get pod {a,b}	read	Kubernetes の Pod `a`、`b` を表示する	
 kubectl get pod/{a,b}	read	Kubernetes の Pod `a`、Pod `b` を表示する	
 kubectl get {pods,svc}	read	Kubernetes の Pod `svc` を表示する	pitfall `{pods,svc}` はいくつかに広がりますが、種類になるのは、はじめの `pods` だけです。次の `svc` は、名前として読まれます
@@ -5268,10 +5268,70 @@ sftp {a,b}	maybe	`a` につないで、ファイルを送ったり受け取っ�
 ssh [::1]:22	maybe	`[::1]:22` につないで、操作できるようにする	pitfall `ssh` は、IPv6 のアドレスを `[ ]` で囲むと、マシンの名前として探すので、見つからずにエラーになります。`-p 22 ::1` と書いてください
 ssh bob@[::1]:22	maybe	`bob@[::1]:22` につないで、操作できるようにする	pitfall `ssh` は、IPv6 のアドレスを `[ ]` で囲むと、マシンの名前として探すので、見つからずにエラーになります。`-p 22 bob@::1` と書いてください
 su {a,b}	maybe	ユーザー `a` に切り替える（シェルに、引数として `b` も渡す）	pitfall `{a,b}` はいくつかに広がりますが、ユーザーになるのは、はじめの `a` だけです。次の `b` は、シェルに渡す引数になります
-sudo hostname {a,b}	change	管理者（root）として、このマシンの名前を `a` に変える	pitfall `{a,b}` はいくつかに広がりますが、新しい名前になるのは、はじめの `a` だけです。次の `b` は、余分な引数で、無視されるか、エラーになります
+sudo hostname {a,b}	change	管理者（root）として、このマシンの名前を `a` に変える	pitfall `{a,b}` は、いくつかの引数に広がります。`b` は余分な引数で、無視されるか、エラーになります
 tee /dev/fd/2	read	標準入力から受け取ったものを、`/dev/fd/2` に書き込みながら、標準出力にもそのまま出す	
 tee /dev/fd/3	change	標準入力から受け取ったものを、`/dev/fd/3` に書き込みながら（元の中身は消える）、標準出力にもそのまま出す	
 telnet [::1]:80	maybe	`[::1]:80` につなぐ（暗号化しない）	pitfall `telnet` は、IPv6 のアドレスを `[ ]` で囲むと、マシンの名前として探すので、見つからずにエラーになります。`::1 80` と書いてください
 tr {a-z,A-Z} < f	read	`f` の中身の小文字を大文字に変える（`a-z` を `A-Z` に置き換える）	
-umask 022 077	shell	これから作るファイルの権限が 644、ディレクトリの権限が 755 になるように、umask を `022` にする	
-umask {022,077}	shell	これから作るファイルの権限が 644、ディレクトリの権限が 755 になるように、umask を `022` にする	pitfall `{022,077}` はいくつかに広がりますが、umaskの値になるのは、はじめの `022` だけです。次の `077` は、余分な引数で、無視されるか、エラーになります
+umask 022 077	shell	これから作るファイルの権限が 644、ディレクトリの権限が 755 になるように、umask を `022` にする	pitfall `077` は余分な引数で、無視されるか、エラーになります
+umask {022,077}	shell	これから作るファイルの権限が 644、ディレクトリの権限が 755 になるように、umask を `022` にする	pitfall `{022,077}` は、いくつかの引数に広がります。`077` は余分な引数で、無視されるか、エラーになります
+ping {a,b}	read	`a` を通って、`b` に届くかと、返事が来るまでの時間を調べる（Ctrl+C で終わる）	
+terraform workspace select {a,b}	change	環境を `a` に切り替える	pitfall `{a,b}` は、いくつかの引数に広がります。`b` の使われ方は、このツールの辞書にありません。余分な引数として、無視されるか、エラーになることがあります
+history {1,2}	read	これまでに打ったコマンドの、最後の `1` 件を表示する	pitfall `{1,2}` は、いくつかの引数に広がります。`2` は余分な引数で、無視されるか、エラーになります
+git switch {a,b}	read	切り替える先を 2 つ以上書いているので、エラーになり、切り替えない	
+git switch a b	read	切り替える先を 2 つ以上書いているので、エラーになり、切り替えない	
+traceroute {a,b}	read	2 つ目の `b` が、パケットの大きさを表す数ではないので、エラーになり、調べない	
+ps {a,b}	read	動いているプロセスの一覧を表示する	pitfall `{a,b}` は、いくつかの引数に広がります。`b` の使われ方は、このツールの辞書にありません。余分な引数として、無視されるか、エラーになることがあります
+top {a,b}	read	CPU やメモリの使用量をプロセスごとに表示する（表示を更新し続ける。q で終わる）	pitfall `{a,b}` は、いくつかの引数に広がります。`a`、`b` の使われ方は、このツールの辞書にありません。余分な引数として、無視されるか、エラーになることがあります
+pwd {a,b}	read	今いるディレクトリの場所を表示する	pitfall `{a,b}` は、いくつかの引数に広がります。`a`、`b` は余分な引数で、無視されるか、エラーになります
+whoami {a,b}	read	今のユーザーの名前を表示する	pitfall `{a,b}` は、いくつかの引数に広がります。`a`、`b` は余分な引数で、無視されるか、エラーになります
+whoami a	read	今のユーザーの名前を表示する	pitfall `a` は余分な引数で、無視されるか、エラーになります
+date {a,b}	read	`a` の先頭に `+` がなく、日時としても読めないので、エラーになり、何もしない	
+sleep {1,2}	read	`1` 秒と `2` 秒待つ	
+host [::1]:53	read	`[::1]:53` の名前や IP アドレスを DNS で調べる	pitfall `host` は、IPv6 のアドレスを `[ ]` で囲むと、マシンの名前として探すので、見つからずにエラーになります。`::1` と書いてください
+host a [::1]:53	read	`a` の名前や IP アドレスを DNS で調べる（聞く相手は `[::1]:53`）	pitfall `host` は、IPv6 のアドレスを `[ ]` で囲むと、マシンの名前として探すので、見つからずにエラーになります。`host -p 53 a ::1` と書いてください
+nslookup a [::1]:53	read	`a` の名前や IP アドレスを DNS で調べる（聞く相手は `[::1]:53`）	pitfall `nslookup` は、IPv6 のアドレスを `[ ]` で囲むと、マシンの名前として探すので、見つからずにエラーになります。`nslookup -port=53 a ::1` と書いてください
+echo a > /dev/fd/0	change	`a` と出力する。出力は `/dev/fd/0` に書き込む（元の中身は消える）	
+echo a > /dev/stdin	change	`a` と出力する。出力は `/dev/stdin` に書き込む（元の中身は消える）	
+kubectl exec a -- {ls,cat}	read	Pod `a` のコンテナの中で、`cat` の一覧を表示する	pitfall `{ls,cat}` は、それぞれを実行するのではなく、`ls cat` という 1 つのコマンドになります
+docker exec a {ls,cat}	read	動いているコンテナ `a` の中で、`cat` の一覧を表示する	pitfall `{ls,cat}` は、それぞれを実行するのではなく、`ls cat` という 1 つのコマンドになります
+sudo {ls,cat}	read	管理者（root）として、`cat` の一覧を表示する	pitfall `{ls,cat}` は、それぞれを実行するのではなく、`ls cat` という 1 つのコマンドになります
+env {ls,cat}	read	今の環境変数のまま、`cat` の一覧を表示する	pitfall `{ls,cat}` は、それぞれを実行するのではなく、`ls cat` という 1 つのコマンドになります
+{ls,cat}	read	`cat` の一覧を表示する	pitfall `{ls,cat}` は、それぞれを実行するのではなく、`ls cat` という 1 つのコマンドになります
+kubectl exec a -- {ls,-l}	read	Pod `a` のコンテナの中で、今いるディレクトリの一覧を、権限や大きさなどの詳しい情報付きで表示する	
+mtr {a,b}	read	`a`、`b` までの経路と、途中の遅れや失われた割合を調べ続ける（q で終わる）	
+git branch {a,b}	change	ブランチ `a` を、`b` から作る（切り替えはしない）	
+exit {1,2}	shell	スクリプトを終える（失敗を表す `1` を返す）	pitfall `{1,2}` は、いくつかの引数に広がります。`2` は余分な引数で、無視されるか、エラーになります
+uname {a,b}	read	OS の名前や版などを表示する	pitfall `{a,b}` は、いくつかの引数に広がります。`a`、`b` は余分な引数で、無視されるか、エラーになります
+git switch -c n a b	read	元にするものを 2 つ以上書いているので、エラーになり、切り替えない	
+git switch -c n a	change	ブランチ `n` を、`a` から作って、切り替える	
+git switch -c n	change	ブランチ `n` を作って、切り替える	
+traceroute h 60	read	`h` までに通る機器を順に表示する（送るデータの大きさは `60` バイト）	
+traceroute -n h 60	read	`h` までに通る機器を順に表示する（名前に変えず、アドレスのまま。送るデータの大きさは `60` バイト）	
+command -v {ls,cat}	read	コマンド `ls`、`cat` の場所などを、実行はせずに表示する（あるかを調べるのに使う）	
+jobs %1	read	このシェルのジョブ（裏で動いているコマンドと、止めているコマンド）の一覧を表示する（対象は `%1`）	
+git commit a.txt -m x	change	`a.txt` の変更だけを（git add したほかの変更は入れずに）、1 つの記録（コミット）にする。説明は `x`	
+git commit -m x -- a b	change	`a`、`b` の変更だけを（git add したほかの変更は入れずに）、1 つの記録（コミット）にする。説明は `x`	
+git commit -i a -m x	change	入れておいた変更と、`a` の変更を、1 つの記録（コミット）にする。説明は `x`	
+git commit -am x	change	管理しているファイルの変更をすべて、1 つの記録（コミット）にする。説明は `x`	
+git clean -fd build	change	`build` のうち、まだ追跡していない（git add したことのない）ファイルとディレクトリを消す（元に戻せない）	danger git add したことのないファイルを消します。元に戻せません。先に `-n` を付けて、消えるものを確かめてください
+git clean -n d	read	実際には消さずに、`d` のうち、まだ追跡していない（git add したことのない）ファイルで、消えるものを表示する	
+git clean -fX d	change	`d` のうち、無視する設定のファイルを消す（元に戻せない）	danger git add したことのないファイルを消します。元に戻せません。先に `-n` を付けて、消えるものを確かめてください
+git clean -f	change	まだ追跡していない（git add したことのない）ファイルを消す（元に戻せない）	danger git add したことのないファイルを消します。元に戻せません。先に `-n` を付けて、消えるものを確かめてください
+git stash push a	change	`a` の作業中の変更をスタッシュに退避する	
+git stash push -u -m x a	change	`a` の作業中の変更を、まだ追跡していない（git add したことのない）ファイルも含めて、スタッシュに退避する（説明は `x`）	
+git blame main a.js	read	`main` の時点の `a.js` の各行を、最後に変えたコミットと人を付けて表示する	
+git blame a.js	read	`a.js` の各行を、最後に変えたコミットと人を付けて表示する	
+borg delete r a b	change	置き場所 `r` の中の、バックアップ `a`、`b` を消す	danger 消したバックアップは元に戻せません。先に `--dry-run --list` を付けて、消えるものを確かめてください
+borg delete r::a b	change	バックアップ `r::a`、`b` を消す	danger 消したバックアップは元に戻せません。先に `--dry-run --list` を付けて、消えるものを確かめてください
+borg delete r	change	バックアップの置き場所 `r` を、中のバックアップごと消す	danger 消したバックアップは元に戻せません。先に `--dry-run --list` を付けて、消えるものを確かめてください
+borg list r::a etc	read	バックアップ `r::a` の中の、`etc` に当たるファイルの一覧を表示する	
+dotnet fsi a.fsx x y	maybe	F# のスクリプト `a.fsx` に、引数 `x`、`y` を渡して動かす	
+nc h 80 443	maybe	`h` のポート `80`、`443` につないで、データをやり取りする	
+date a	read	`a` の先頭に `+` がなく、日時としても読めないので、エラーになり、何もしない	
+date +%F b	read	今の日時を `+%F` の形（例: 2026-01-31）で表示する	pitfall `b` は余分な引数で、無視されるか、エラーになります
+date 010203042026	change	マシンの日時を `010203042026`（月日時分と年）に変える	
+date $x	change	今の日時を `$x` の形で表示する	
+{echo,hi}	read	`hi` と表示する	
+{ls,-l}	read	今いるディレクトリの一覧を、権限や大きさなどの詳しい情報付きで表示する	
+who a b	read	ログインしている、自分の情報を表示する	

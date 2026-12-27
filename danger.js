@@ -10,6 +10,8 @@
 
   const { C } = root.CommandValues;
   const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh']);
+  // 引数を余分に書くと、無視されるかエラーになることを、動かすかソースを読んで確かめたもの
+  const EXTRA = /^(?:crontab|umask|hostname|kubectl exec|docker logs|whoami|uname|tty|arch|nproc|hostid|logname|lscpu|dmesg|uptime|free|history|exit|pwd|date)$/;
   const DEVICE = /^\/dev\/(?:sd|hd|vd|xvd|nvme|mmcblk|disk|md|mapper\/|dm-|loop\d|nbd\d|zd\d|dasd|pmem|bcache)/;
   const SYSTEM = /^\/(?:\*|(?:bin|boot|dev|etc|home|lib|lib64|opt|proc|root|run|sbin|srv|sys|usr|var)(?:\/\*?)?)?$/;
   const HOME = /^(?:~|\$HOME|\$\{HOME\}|"\$HOME"|"\$\{HOME\}")\/?\*?$/;
@@ -99,18 +101,33 @@
         const run = from && from.brace && info.nested.find((n) => n.type === 'command' && n.info.nameWord && n.info.nameWord.from === from);
         const after = from && from.brace ? info.operands[info.operands.indexOf(o) + 1] : null;
         // 残りが、決まった役目のない引数や、別の役目の引数になるもの。cp {a,b} のように、2 つに別の役目があるのは、わざと書くことが多い
-        const spare = after && after.word.from === from && o.role && !o.role.many && after.role !== o.role && (!after.role || /^(?:su|sftp)$/.test(info.name || '') || /^(?:kubectl|oc)\b/.test(info.name || '') && !/^(?:path|remote)$/.test(after.role.kind) && !(o.role.name === '種類' && /\//.test(o.word.value))) && !root.CommandDict.failOf(info) ? after : null;
+        const spare = after && after.word.from === from && o.role && !o.role.many && after.role && after.role !== o.role && (/^(?:su|sftp)$/.test(info.name || '') || /^(?:kubectl|oc)\b/.test(info.name || '') && !/^(?:path|remote)$/.test(after.role.kind) && !(o.role.name === '種類' && /\//.test(o.word.value))) && !root.CommandDict.failOf(info) ? after : null;
         const next = run ? run.info.nameWord : spare && spare.word;
         if (!next || info.opts.some((x) => x.valueWord && x.valueWord.from === from)) continue;
         const who = (/** @type {any} */ r) => (r ? r.name.replace(/([\w)])$/, '$1 ') : '引数');
-        // 辞書に書いていない引数は、使い道があるかもしれないので、言い切らない
-        const use = run ? '動かすコマンドの名前として読まれます' : info.name === 'su' ? 'シェルに渡す引数になります' : spare && spare.role ? `${who(spare.role)}として読まれます`
-          // 動かすか、ソースを読んで確かめたもの
-          : /^(?:crontab|umask|hostname|kubectl exec)$/.test([info.name, ...info.path.map((/** @type {any} */ p) => p.name)].join(' ')) ? '余分な引数で、無視されるか、エラーになります' : '';
-        add('pitfall', from, use
-          ? `${C(from.text)} はいくつかに広がりますが、${who(o.role)}になるのは、はじめの ${C(o.word.text)} だけです。次の ${C(next.text)} は、${use}`
-          : `${C(from.text)} は、いくつかの引数に広がります。次の ${C(next.text)} の使われ方は、このツールの辞書にありません。余分な引数として、無視されるか、エラーになることがあります`);
+        const use = run ? '動かすコマンドの名前として読まれます' : info.name === 'su' ? 'シェルに渡す引数になります' : `${who(after && after.role)}として読まれます`;
+        add('pitfall', from, `${C(from.text)} はいくつかに広がりますが、${who(o.role)}になるのは、はじめの ${C(o.word.text)} だけです。次の ${C(next.text)} は、${use}`);
         break;
+      }
+      // 辞書に役目のない引数。使い道があるかもしれないので、確かめたもののほかは言い切らない
+      const extra = c.dead || !info.spec || root.CommandDict.failOf(info) ? [] : root.CommandDict.extraArgs(info);
+      if (extra.length) {
+        const cmd = [info.name, ...info.path.map((/** @type {any} */ p) => p.name)].join(' ');
+        const list = extra.map((o) => C(o.word.text));
+        const from = extra[0].word.from;
+        const wide = from && from.brace ? `${C(from.text)} は、いくつかの引数に広がります。` : '';
+        const some = `${wide}${list.slice(0, 3).join('、')}${list.length > 3 ? ` など ${list.length} 個` : ''}`;
+        const at = from || extra[0].word;
+        // -- を忘れたもの。1.30 までの kubectl は、残りをコマンドとして動かす（ソースで確かめた）
+        if (cmd === 'kubectl exec' && !info.nested.length) add('pitfall', at, `${some} の前に ${C('--')} がありません。古い版では、コンテナの中で動かすコマンドとして読まれ、1.31 からはエラーになります。${C('kubectl exec Pod -- コマンド')} の形で書いてください`);
+        else if (EXTRA.test(cmd)) add('pitfall', at, `${some} は余分な引数で、無視されるか、エラーになります`);
+        else add('pitfall', at, `${some} の使われ方は、このツールの辞書にありません。余分な引数として、無視されるか、エラーになることがあります`);
+      }
+      // {ls,cat} は、2 つを順に実行する書き方ではない
+      const from = info.nameWord && info.nameWord.from;
+      if (from && from.brace) {
+        const same = info.items.filter((i) => i.type !== 'name').map((i) => i.word).filter((w) => w && w.from === from);
+        if (same.length && same.every((w) => root.CommandDict.get(w.value))) add('pitfall', from, `${C(from.text)} は、それぞれを実行するのではなく、${C([info.nameWord, ...same].map((w) => w.text).join(' '))} という 1 つのコマンドになります`);
       }
       // 実行しても動かないものに、ほかの注意は要らない
       if (c.dead && !info.foreign) continue;
@@ -156,7 +173,9 @@
           const port = (/^:(\d+)$/.exec(six.rest) || [])[1];
           const bare = plain.includes(w) && (!six.rest || port) && !/:/.test(six.lead) && (name !== 'dig' || six.lead === '@');
           const role = info.operands.find((o) => o.word === w)?.role;
-          const to = `${port && /^(?:ssh|dig)$/.test(name || '') ? `-p ${port} ` : ''}${six.lead}${six.addr}${port && /^(?:nc|telnet)$/.test(name || '') ? ` ${port}` : ''}`;
+          // 聞く相手のポートは、host と nslookup ではオプションで書く
+          const ask = port && words[1] === w && !words[0].dynamic ? { host: `host -p ${port} `, nslookup: `nslookup -port=${port} ` }[/** @type {'host'} */ (name)] : '';
+          const to = ask ? `${ask}${words[0].text} ${six.addr}` : `${port && /^(?:ssh|dig)$/.test(name || '') ? `-p ${port} ` : ''}${six.lead}${six.addr}${port && /^(?:nc|telnet)$/.test(name || '') ? ` ${port}` : ''}`;
           // echo のように、つながないコマンドでは、正しくないアドレスでも困らない
           if (!six.ok) { if (info.spec && info.spec.cat === 'net' || role && /^(?:url|host|remote)$/.test(role.kind)) add('pitfall', w, `${C(six.addr)} は、IPv6 のアドレスとして正しくありません`); }
           else if (bare) add('pitfall', w, `${first}${first ? `引用符で囲んでも、${C(name)} は` : `${C(name)} は、IPv6 のアドレスを ${C('[ ]')} で囲むと、`}マシンの名前として探すので、見つからずにエラーになります。${C(to)} と書いてください`);
