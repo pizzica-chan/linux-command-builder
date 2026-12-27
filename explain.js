@@ -73,7 +73,7 @@
     const it = /^[A-Z]/.test(n) && VARS[n] ? `${base}（変数 ${C(n)}）` : base;
     if (p.prefix === '#') return p.index ? `配列 ${C(n)} の要素の数` : `${it}の長さ（文字数）`;
     if (p.prefix === '!') return p.index ? `配列 ${C(n)} の番号や名前の一覧` : `変数 ${C(n)} に入っている名前の、別の変数の値`;
-    const target = p.index ? (/^\[[@*]\]$/.test(p.index) ? `配列 ${C(n)} のすべての要素` : `配列 ${C(n)} の ${C(p.index.slice(1, -1))} 番の要素`) : it;
+    const target = p.index ? (/^\[[@*]\]$/.test(p.index) ? `配列 ${C(n)} のすべての要素` : p.index === '[-1]' ? `配列 ${C(n)} の最後の要素` : `配列 ${C(n)} の ${C(p.index.slice(1, -1))} 番の要素`) : it;
     const r = p.rest;
     if (!r) return target;
     let m;
@@ -91,6 +91,22 @@
     if ((m = /^\/([/#%]?)((?:[^/\\]|\\.)*)(?:\/([\s\S]*))?$/.exec(r))) return `${target}の中の、${m[1] === '#' ? '先頭の' : m[1] === '%' ? '終わりの' : ''} ${C(m[2])} を${m[1] === '/' ? 'すべて' : m[1] ? '' : '最初の 1 つだけ'}、${m[3] ? `${C(m[3])} に置き換えたもの` : '消したもの'}`;
     if (/^[@*]$/.test(n) && (m = /^:\s*([1-9]\d*)(?::(\d+))?$/.exec(r))) return `${m[1]} 番目${m[2] ? `から ${m[2]} 個` : '以降'}の引数`;
     if ((m = /^:\s*(-?\d+)(?::(-?\d+))?$/.exec(r))) { const s = Number(m[1]); if (s >= 0 && !p.index) return `${target}の、${s + 1} 文字目から${m[2] ? (Number(m[2]) >= 0 ? ` ${m[2]} 文字` : `終わりの ${-Number(m[2])} 文字を除いた所まで`) : 'あと'}`; }
+    const part = /^:\s*(-?\d+|\$\w+|\$\{\w+\}|[A-Za-z_]\w*)(?::\s*(\d+|\$\w+|\$\{\w+\}|[A-Za-z_]\w*))?$/.exec(r);
+    if (part && !/^[@*]$/.test(n)) {
+      const [, from, size] = part;
+      const back = from.startsWith('-') ? Number(from.slice(1)) : 0;
+      const count = size && /^\d+$/.test(size) ? size : size && C(size);
+      if (/^\[[@*]\]$/.test(p.index || '')) {
+        const list = `配列 ${C(n)} の、`;
+        if (back) return !size || Number(size) >= back ? `${list}終わりの ${back} 個の要素` : `${list}終わりから ${back} 個目から ${count} 個の要素`;
+        return `${list}${C(from)} 番から${size ? ` ${count} 個の` : '後ろの'}要素`;
+      }
+      if (back) return !size || Number(size) >= back ? `${target}の、終わりの ${back} 文字` : `${target}の、終わりから ${back} 文字目から ${count} 文字`;
+      return `${target}の、はじめの ${/^\d+$/.test(from) ? from : C(from)} 文字を飛ばした${size ? `所から ${count} 文字` : 'あと'}`;
+    }
+    if (r === '@U') return `${target}を、すべて大文字にしたもの`;
+    if (r === '@L') return `${target}を、すべて小文字にしたもの`;
+    if (r === '@u') return `${target}の、最初の文字を大文字にしたもの`;
     if (r === '^^') return `${target}を、すべて大文字にしたもの`;
     if (r === ',,') return `${target}を、すべて小文字にしたもの`;
     if (r === '^') return `${target}の、最初の文字を大文字にしたもの`;
