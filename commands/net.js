@@ -3,7 +3,16 @@
   'use strict';
   const { add } = root.CommandDict;
 
+  // -o と -O は、URL の 1 つ 1 つに、書いた順に付く（curl 8.5 で確かめた）。files は -o の値。-O は null にする
+  /** @param {any} x @param {string[]} files */
+  function curlSaves(x, files) {
+    let k = 0;
+    const list = x.order('-o', '-O').map((/** @type {string} */ key) => (key === '-O' ? null : files[k++])).filter((/** @type {any} */ v) => v !== undefined);
+    const urls = Math.max(x.args.length, 1);
+    return { used: list.slice(0, urls), spare: list.slice(urls), urls, all: x.has('--remote-name-all') };
+  }
   add('curl', {
+    saves: curlSaves,
    also: '-f -i -Q --etag-compare --resolve --connect-to',
     modes: '-M',
     cat: 'net',
@@ -216,15 +225,16 @@
       const show = /^%\{http_code\}(?:\\n)?$/.test(x.raw('-w')) ? '。HTTP の状態コード（200 など）を表示する' : x.val('-w') ? `。終わったあとに ${x.val('-w')} の形式で情報を表示する` : '';
       const head = !x.has('-D') ? '' : x.raw('-D') === '-' ? '。受け取ったヘッダーは、標準出力に出す' : x.raw('-D') === '/dev/null' ? '' : `。受け取ったヘッダーは ${x.val('-D')} に書き込む`;
       const none = x.raw('-o') === '/dev/null';
-      // -o は、URL の 1 つ 1 つに、書いた順に付く
-      const outs = x.vals('-o');
-      const urls = Math.max(x.args.length, 1);
-      const used = outs.slice(0, urls);
-      const spare = outs.slice(urls);
-      const many = outs.length > 1 && `${urls > 1 ? `${used.map((/** @type {string} */ v, /** @type {number} */ k) => `${k + 1} つ目を ${v} に`).join('、')}保存する` : `${used[0]} に保存する`}${spare.length ? `。${x.join(spare)} には、合う URL がないので保存しない` : ''}`;
-      const first = outs.length === 1 && urls > 1 && !none && !x.has('-O', '--remote-name-all') ? `1 つ目だけを ${outs[0]} に保存し、残りは表示する` : '';
-      const both = outs.length === 1 && urls > 1 && !none && x.has('-O') ? `${outs[0]} と、URL と同じ名前のファイルに保存する` : '';
-      const to = many || first || both ? many || first || both : none ? '捨てる' : x.val('-o') ? `${x.val('-o')} に保存する` : x.has('-O') ? 'URL と同じ名前のファイルに保存する' : '';
+      const { used, spare, urls, all: every } = curlSaves(x, x.vals('-o'));
+      const rest = urls > used.length;
+      const SAME = 'URL と同じ名前のファイルに';
+      const at = (/** @type {string | null} */ v) => (v === null ? SAME : `${v} に`);
+      const lost = spare.filter((/** @type {string | null} */ v) => v !== null);
+      const main = !used.length ? (every ? `${SAME}保存する` : '')
+        : urls === 1 ? (none && used[0] !== null ? '捨てる' : `${at(used[0])}保存する`)
+          : used.length === 1 && !every ? (none && used[0] !== null ? '1 つ目だけを捨て、残りは表示する' : `1 つ目だけを ${at(used[0])}保存し、残りは表示する`)
+            : `${used.map((/** @type {string | null} */ v, /** @type {number} */ k) => `${k + 1} つ目を ${at(v)}`).join('、')}${rest && every ? `、残りを ${SAME}保存する` : rest ? '保存し、残りは表示する' : '保存する'}`;
+      const to = `${main}${lost.length ? `。${x.join(lost)} には、合う URL がないので保存しない` : ''}${spare.length > lost.length && used.some((/** @type {string | null} */ v) => v !== null) ? `。${x.code('-O')} は、合う URL がないので使われない` : ''}`;
       // 送るもの。1 つだけで長くなければ、中身も書く
       const body = ['-d', '--data-raw', '--data-binary', '--data-urlencode', '--json', '-F', '-T'].flatMap((k) => x.opts(k).map((/** @type {any} */ o) => ({ k, v: String(o.value.value) })));
       const b0 = body.length === 1 && body[0].v.length <= 60 ? body[0] : null;
@@ -394,7 +404,38 @@
       -q | 警告などを表示しない
       -c =暗号 | 使う暗号を {v} にする
   `;
+  // -o で書いた設定の、名前と値
+  /** @param {any} o @returns {string[] | null} */
+  const sshSet = (o) => { const m = o.key === '-o' && /^\s*(\w+)(?:\s*=\s*|\s+)(\S.*?)\s*$/.exec(o.value || ''); return m ? [m[1].toLowerCase(), m[2]] : null; };
+  // -J は 1 つだけ。前に -o ProxyJump や -o ProxyCommand があるときも、エラーになる（後ろにあるのは、使われないだけ）
+  const jumpFail = (/** @type {any} */ info, /** @type {(v: string) => string} */ C) => {
+    let seen = '';
+    for (const o of info.opts) {
+      if (o.key === '-J' && o.value) {
+        if (seen) return seen === '-J' ? `${C('-J')} は 1 つしか書けないので、エラーになり、つながない（いくつも経由するときは、${C('-J a,b')} のように , で並べる）` : `前に ${C(`-o ${seen}`)} があると ${C('-J')} は書けないので、エラーになり、つながない`;
+        seen = '-J';
+      }
+      const set = sshSet(o);
+      if (set && !seen && /^proxy(?:jump|command)$/.test(set[0])) seen = set[0] === 'proxyjump' ? 'ProxyJump' : 'ProxyCommand';
+    }
+    return '';
+  };
+  // 経由するマシン。-J がなければ、はじめに書いた -o ProxyJump（前に -o ProxyCommand があれば使われない）
+  /** @param {any} x */
+  const hopOf = (x) => {
+    if (x.has('-J')) return x.raw('-J') === 'none' ? '' : `${x.val('-J')} を経由して、`;
+    const set = x.opts('-o').map((/** @type {any} */ o) => sshSet({ key: '-o', value: o.value.value })).find((/** @type {any} */ s) => s && /^proxy(?:jump|command)$/.test(s[0]));
+    return set && set[0] === 'proxyjump' && set[1] !== 'none' ? `${x.code(set[1])} を経由して、` : '';
+  };
+  // 前に書いた -o Port= や user@host のほうが使われて、付けても変わらない -p と -l
+  /** @param {string} name */
+  const beaten = (name) => (/** @type {any} */ info, /** @type {any} */ o) => info.opts.some((/** @type {any} */ p) => { const set = sshSet(p); return p.start < o.start && set && set[0] === name; })
+    || name === 'user' && info.operands[0] && info.operands[0].word.start < o.start && /^[^@/]+@/.test(info.operands[0].word.value.replace(/^ssh:\/\//, ''));
   add('ssh', {
+    fail: jumpFail,
+    also: '-l',
+    idle: { '-p': beaten('port'), '-l': beaten('user'), '-J': (/** @type {any} */ info, /** @type {any} */ o) => o.value === 'none' },
+    vain: '-p -l',
     cat: 'net',
     sum: '別のマシンに安全につないで、操作する',
     style: 'posix',
@@ -448,8 +489,8 @@
       const h = x.arg(0) || '別のマシン';
       const ASK = { check: '動いているかを調べる', forward: 'ポートの転送を加える', cancel: 'ポートの転送をやめる', exit: '終わらせる', stop: '新しくは使い回せないようにする' };
       if (x.has('-O') && ASK[x.raw('-O') || '']) return `${h} への、使い回している接続${/^(?:forward|cancel)$/.test(x.raw('-O') || '') ? 'で、' : /^(?:exit|check)$/.test(x.raw('-O') || '') ? (x.raw('-O') === 'exit' ? 'を' : 'が') : 'を、'}${ASK[x.raw('-O') || '']}`;
-      if (x.has('-W')) return `${x.has('-J') ? `${x.val('-J')} を経由して、` : ''}${h} につないで、標準入力と標準出力を、つないだ先から ${x.val('-W')} へつなぐ`;
-      const hop = x.has('-J') ? `${x.val('-J')} を経由して、` : '';
+      if (x.has('-W')) return `${hopOf(x)}${h} につないで、標準入力と標準出力を、つないだ先から ${x.val('-W')} へつなぐ`;
+      const hop = hopOf(x);
       if (x.nested) return `${hop}${h} につないで、次のコマンドを実行する`;
       if (x.has('-N')) return `${hop}${h} につないで、ポートの転送だけをする${x.vals('-L').length === 1 ? `（${x.val('-L')}）` : ''}`;
       const via = [x.has('-L') && `手元のポートを、つないだ先から見た場所へ転送する（${x.vals('-L').join('、')}）`, x.has('-R') && `つないだ先のポートを、手元から見た場所へ転送する（${x.vals('-R').join('、')}）`, x.has('-D') && `手元のポート ${x.val('-D')} を、つないだ先を通る SOCKS の入り口にする`].filter(Boolean);
@@ -459,6 +500,11 @@
     },
   });
   add('scp', {
+    fail: jumpFail,
+    // ssh とは違って、2 回書くと、あとに書いたほうが使われる。-o Port= があれば、そちらが使われる（OpenSSH 9.6 で確かめた）
+    last: '-P',
+    idle: { '-P': (/** @type {any} */ info) => info.opts.some((/** @type {any} */ p) => (sshSet(p) || [''])[0] === 'port') },
+    vain: '-P',
     cat: 'net',
     sum: '別のマシンとの間で、ファイルをコピーする',
     args: 'コピー元:remote+ コピー先:remote',
@@ -477,9 +523,9 @@
     -s | 新しい方式（SFTP）でコピーする
     -X =設定 | SFTP の設定 {v} を使う
     `,
-    say: (x) => `${x.join(x.role('コピー元')) || 'ファイル'} を${x.has('-r') ? '、中身ごと' : ''} ${x.role('コピー先')[0] || '指定した場所'} へ、ネットワーク越しにコピーする`,
+    say: (x) => `${x.join(x.role('コピー元')) || 'ファイル'} を${x.has('-r') ? '、中身ごと' : ''} ${x.role('コピー先')[0] || '指定した場所'} へ、${hopOf(x)}ネットワーク越しにコピーする`,
   });
-  add('sftp', { say: (x) => (x.args.length ? `${x.arg(0)} につないで、ファイルを送ったり受け取ったりする${x.has('-b') ? `（${x.val('-b')} に書いた操作をする）` : '（対話しながら使う）'}` : null), cat: 'net', sum: '別のマシンにつないで、ファイルを送ったり受け取ったりする（対話しながら使う）', args: '接続先:host', opts: `${SSH_COMMON}
+  add('sftp', { fail: jumpFail, last: '-P', idle: { '-P': (/** @type {any} */ info) => info.opts.some((/** @type {any} */ p) => (sshSet(p) || [''])[0] === 'port') }, vain: '-P', say: (x) => (x.args.length ? `${hopOf(x)}${x.arg(0)} につないで、ファイルを送ったり受け取ったりする${x.has('-b') ? `（${x.val('-b')} に書いた操作をする）` : '（対話しながら使う）'}` : null), cat: 'net', sum: '別のマシンにつないで、ファイルを送ったり受け取ったりする（対話しながら使う）', args: '接続先:host', opts: `${SSH_COMMON}
       * -P =ポート:num | ポート {v} につなぐ
       * -b =ファイル:path | 対話する代わりに、{v} に書いた操作をする
       -r | ディレクトリを中身ごと扱う` });

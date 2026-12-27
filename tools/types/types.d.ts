@@ -41,8 +41,10 @@ interface ShellRedir extends Span {
   fd: number | null;
   fdVar: string | null;
   target: ShellWord | null;
-  /** 出力先が 2 つ以上に広がって、エラーになるときの数 */
+  /** 出力先が決まらずに、エラーになるもの。2 つ以上に広がるときはその数、2>& a.txt のように番号を書く所に名前があるときは 1 */
   broken?: number;
+  /** sh で動かすので、> の後ろの * がファイルの名前に広がらない */
+  literal?: boolean;
   body?: Span & { text: string; inner?: ShellPart[] };
   bodyEnd?: number;
 }

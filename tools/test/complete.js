@@ -49,6 +49,8 @@ is('候補のないとき', note('gti'), '「gti」で始まるコマンドは�
 is('決まった値がないとき', note('head -n '), 'ここには「行数」を書きます。決まった候補はありません');
 is('ファイルを書く所', note('grep a b'), 'ここには「調べるファイル」を書きます。マシンの中のファイルは見えないので、候補を出せません');
 
+is('もう書いたオプションは出さない', ['ls --all -', 'ls -la -', 'git log --oneline --all -', 'ls -l --'].map((t) => names(t, 999).filter((n) => /^(?:-a|-l|--all|--oneline)$/.test(n))), [['-l'], [], ['-a', '-l'], ['--all']]);
+is('重ねて書けるものと、値を取るものは、後ろに出す', [names('ssh -v -', 999).slice(-1), names('ssh -p 1 -', 999).slice(-1), names('ls --all --al')], [['-v'], ['-p'], ['--almost-all', '--all']]);
 is('シグナル', [names('kill -T'), names('kill -').includes('-HUP')], [['-TERM', '-TSTP'], true]);
 is('条件', [names('[ -', 3), names('test -f'), names('[ $x -', 2), names('[[ -', 2), names('[[ $x -', 1), names('[ ! -', 1), names('if [ -f a ] && [ -', 1)], [['-f', '-d', '-e'], ['-f'], ['-eq', '-ne'], ['-f', '-d'], ['-eq'], ['-f'], ['-f']]);
 is('権限', [names('chmod u'), names('chmod g+', 3), names('chmod +', 1), names('chmod 755 +')], [['u+', 'u-', 'u='], ['g+x', 'g+w', 'g+r'], ['+x'], []]);

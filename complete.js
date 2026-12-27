@@ -208,10 +208,12 @@
         items.push(item(m[1], '', m[2] === '=' && m[1].startsWith('--') && s.eq ? '=' : m[2] === '?' ? '' : ' '));
       }
     }
-    // もう書いたオプションは、後ろに回す
-    const used = new Set(info.opts.flatMap((/** @type {any} */ o) => (o.start < start && o.opt ? o.opt.names : [])));
+    // もう書いたオプションは、出さない。値を取るものと、重ねて書けるもの（-v など）、名前を途中まで打ったものは、後ろに回す
+    const past = info.opts.filter((/** @type {any} */ o) => o.start !== start && o.opt);
+    const used = new Set(past.flatMap((/** @type {any} */ o) => o.opt.names));
+    const done = new Set(/^-{0,2}$/.test(prefix) ? past.flatMap((/** @type {any} */ o) => (o.opt.arg || /重ねる/.test(o.opt.desc) ? [] : o.opt.names)) : []);
     const late = (/** @type {any} */ x) => Number(used.has(x.text));
-    return { items: items.sort((a, b) => late(a) - late(b)), names };
+    return { items: items.filter((x) => !done.has(x.text)).sort((a, b) => late(a) - late(b)), names: names.filter((n) => !done.has(n)) };
   }
 
   // 1 段ずつ出す。/e なら /etc/、/etc/n なら /etc/nginx/ まで

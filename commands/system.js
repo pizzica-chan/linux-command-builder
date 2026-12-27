@@ -905,6 +905,14 @@
   add('mkswap', { cat: 'disk', sum: 'ディスクやファイルを、スワップ（メモリの代わりに使う場所）として使えるようにする（中のデータは消える）', args: 'デバイス:path', opts: '-L --label =ラベル | ラベルを {v} にする\n-f --force | 無理に作る', say: (x) => (x.args.length ? `${x.arg(0)} を、スワップ（メモリの代わりに使う場所）として使えるようにする（中のデータは消える）` : null) });
   add('swapon', { cat: 'disk', sum: 'スワップ（メモリの代わりに使う場所）を使い始める', args: 'デバイス:path*', opts: '* -s --summary | 使っている量を表示する（古い書き方）\n* --show [=項目] | 今のスワップを表の形で表示する\n-a --all | /etc/fstab に書いてあるものをすべて使い始める', say: (x) => (x.has('-s', '--show') ? '今のスワップ（メモリの代わりに使う場所）を表示する' : x.has('-a') ? '/etc/fstab に書いてあるスワップ（メモリの代わりに使う場所）を、すべて使い始める' : x.args.length ? `${x.join(x.args)} を、スワップ（メモリの代わりに使う場所）として使い始める` : null) });
   add('swapoff', { say: (x) => (x.has('-a') ? '使っているスワップ（メモリの代わりに使う場所）を、すべてやめる' : x.args.length ? `${x.join(x.args)} を、スワップ（メモリの代わりに使う場所）として使うのをやめる` : null), cat: 'disk', sum: 'スワップを使うのをやめる', args: 'デバイス:path*', opts: '* -a --all | 使っているものをすべてやめる' });
+  // dd の数。1M、2x512、4KiB のように書ける。m や g のような小文字は、k のほかは使えない
+  const DD_NUMBER = /^\s*\+?(?:\d+B?|\d*(?:[kKMGTPEZYRQ](?:iB|[BD])?|[cwb]B?))(?:x(?:\d+B?|\d*(?:[kKMGTPEZYRQ](?:iB|[BD])?|[cwb]B?)))*$/;
+  const DD_FLAGS = ['append', 'count_bytes', 'direct', 'directory', 'dsync', 'nocache', 'noatime', 'noctty', 'nofollow', 'nonblock', 'seek_bytes', 'skip_bytes', 'sync'];
+  /** @type {Record<string, string[]>} */
+  const DD_WORDS = {
+    conv: ['ascii', 'ebcdic', 'ibm', 'block', 'unblock', 'lcase', 'ucase', 'sparse', 'swab', 'sync', 'excl', 'nocreat', 'notrunc', 'noerror', 'fdatasync', 'fsync'],
+    iflag: [...DD_FLAGS, 'fullblock'], oflag: DD_FLAGS, status: ['none', 'noxfer', 'progress'],
+  };
   add('dd', {
     cat: 'disk',
     style: 'dd',
@@ -921,20 +929,43 @@
       seek =数 | 書く側の最初の {v} 回分を飛ばす
       ibs =大きさ | 1 回に {v} ずつ読む
       obs =大きさ | 1 回に {v} ずつ書く
+      cbs =大きさ | conv の block や unblock で、1 行を {v} の長さとして扱う
+      iseek =数 | 読む側の最初の {v} 回分を飛ばす（skip と同じ）
+      oseek =数 | 書く側の最初の {v} 回分を飛ばす（seek と同じ）
       iflag =設定 | 読み方の設定を {v} にする
       oflag =設定 | 書き方の設定を {v} にする（direct はキャッシュを使わない）
     `,
-    // b.img のように、= のない語は受け付けない
+    // 知らない指定や、読めない値がひとつでもあると、何も書かずに終わる（coreutils 9.4 で確かめた）
     fail: (/** @type {any} */ info, /** @type {(v: string) => string} */ C) => {
-      const bad = info.items.find((/** @type {any} */ i) => i.type === 'unknown' && !i.word.dynamic && !/[-=]/.test(i.name));
-      return bad ? `${C(bad.name)} は ${C('if=')} や ${C('of=')} のような形になっていないので、エラーになり、何もしない` : '';
+      const stop = 'エラーになり、何もしない';
+      for (const i of info.items) {
+        const w = i.word;
+        if (i.type === 'unknown' && !w.dynamic && !/^--(?:help|version)?$/.test(i.name)) {
+          if (/^-/.test(i.name)) return `${C(i.name)} は dd にないオプションなので、${stop}`;
+          return i.name.includes('=') ? `${C(i.name)} は dd にない指定なので、${stop}` : `${C(i.name)} は ${C('if=')} や ${C('of=')} のような形になっていないので、${stop}`;
+        }
+        if (i.type !== 'opt' || !i.value || w && w.dynamic || i.valueWord && i.valueWord.dynamic) continue;
+        const said = C(`${i.key}=${i.value}`);
+        const parts = i.value.split(',');
+        if (/^(?:[io]?bs|cbs|count|skip|seek|iseek|oseek)$/.test(i.key)) {
+          const upper = i.value.replace(/[mgt](?=i?b?$)/i, (/** @type {string} */ c) => c.toUpperCase()).replace(/b$/, 'B');
+          if (!DD_NUMBER.test(i.value)) return `${said} の ${C(i.value)} は、数として読めないので、${stop}${upper !== i.value && DD_NUMBER.test(upper) ? `（大きさは、${C(upper)} のように大文字で書く）` : ''}`;
+          if (/bs$/.test(i.key) && /(?:^\s*\+?|x)0+(?!\d)/.test(i.value)) return `${said} のように大きさを 0 にはできないので、${stop}`;
+        } else if (DD_WORDS[i.key]) {
+          const bad = parts.find((/** @type {string} */ v) => !DD_WORDS[i.key].includes(v));
+          if (bad !== undefined) return `${said} の ${bad ? C(bad) : '空の値'} は、${C(`${i.key}=`)} に書けないので、${stop}`;
+          const clash = i.key === 'conv' && [['ascii', 'ebcdic', 'ibm'], ['lcase', 'ucase'], ['excl', 'nocreat']].map((l) => l.filter((v) => parts.includes(v))).find((l) => l.length > 1);
+          if (clash) return `${said} の ${clash.map(C).join(' と ')} は、一緒には使えないので、${stop}`;
+        }
+      }
+      return '';
     },
     say: (x) => {
       const CONV = { notrunc: '書く前に空にしない', noerror: '読めない所があっても続ける', sync: '足りない分はヌル文字で埋める', fsync: '最後に、ディスクへ書き終えるまで待つ', fdatasync: '最後に、中身をディスクへ書き終えるまで待つ', ucase: '小文字を大文字に変える', lcase: '大文字を小文字に変える', swab: '2 バイトずつ、前後を入れ替える', sparse: '中身がヌル文字だけの所は、書かずに飛ばす', excl: 'もうあるファイルには書かない', nocreat: 'ないファイルは作らない' };
       const conv = (x.raw('conv') || '').split(',').filter(Boolean);
       const notes = [
         x.has('count') && `${x.has('bs') ? `${x.val('bs')} ずつ、` : ''}${x.val('count')} 回分`,
-        x.has('skip') && `読む側は、最初の ${x.val('skip')} 回分を飛ばす`, x.has('seek') && `書く側は、最初の ${x.val('seek')} 回分を飛ばす`,
+        x.has('skip', 'iseek') && `読む側は、最初の ${x.val('skip') || x.val('iseek')} 回分を飛ばす`, x.has('seek', 'oseek') && `書く側は、最初の ${x.val('seek') || x.val('oseek')} 回分を飛ばす`,
         ...(conv.every((v) => CONV[v]) ? conv.map((v) => CONV[v]) : []),
       ].filter(Boolean);
       const from = x.val('if') || x.from;

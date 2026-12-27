@@ -343,10 +343,13 @@
     n: '%sを読んだら、次の行に進む', N: '%sに、次の行を改行でつなげる', D: '%sの、最初の改行までを消してやり直す', P: '%sの、最初の改行までを表示する',
     h: '%sを覚えておく', H: '%sを、覚えておいたものの後ろに足す', g: '%sを、覚えておいたものに置き換える', z: '%sを空にする', F: '%sを読んだときに、ファイルの名前を表示する', G: '%sの後ろに、覚えておいたものを足す', x: '%sと、覚えておいたものを入れ替える',
   };
-  // sed -n を付けても、何かを表示する命令（p、=、s///p など）があるか
-  /** @param {string} src */
-  function sedPrints(src) {
+  // sed の命令を 1 つずつ読む。prints は、-n を付けても何かを表示する命令（p、=、s///p など）があるか。bad は、sed にない命令の文字
+  /** @param {string} src @returns {{ prints: boolean, bad: string }} */
+  function sedScan(src) {
     let i = 0;
+    let prints = false;
+    // 読めない書き方があったら、そこでやめる
+    const unsure = { prints: true, bad: '' };
     // 行を選ぶ書き方（3、$、/…/、\%…%、+5、~4）を 1 つ読み飛ばす。閉じていなければ false
     const address = () => {
       const m = /^(?:[+~]?\d+(?:~\d+)?|\$)/.exec(src.slice(i));
@@ -362,30 +365,40 @@
     // 決められない書き方は、何かを表示するとみなす
     while (i < src.length) {
       if (/[\s;{}!]/.test(src[i])) { i++; continue; }
-      if (!address()) return true;
+      if (!address()) return unsure;
       while (src[i] === ' ') i++;
-      if (src[i] === ',') { i++; while (src[i] === ' ') i++; if (!address()) return true; }
+      if (src[i] === ',') { i++; while (src[i] === ' ') i++; if (!address()) return unsure; }
       while (/[\s!]/.test(src[i] || '')) i++;
       const c = src[i++];
-      if (c === undefined) return false;
-      if (/[pPl=aicFrRe]/.test(c)) return true;
+      if (c === undefined) break;
+      if (c === '{') continue;
+      if (/[ABCEfIJjKkLMmOoSUuVXYZ]/.test(c)) return { prints, bad: c };
+      if (/[pPl=aicFrRe]/.test(c)) prints = true;
       if (c === 's' || c === 'y') {
         const d = src[i++];
         const from = d && until(src, i, d);
         const to = from && until(src, from[1], d);
-        if (!to) return true;
+        if (!to) return unsure;
         const flags = (/^[a-zA-Z\d]*/.exec(src.slice(to[1])) || [''])[0];
         i = to[1] + flags.length;
-        if (c === 's' && /^[^w]*[pe]/.test(flags)) return true;
-        if (c === 's' && flags.includes('w') && /^\/dev\/std(?:out|err)$/.test(line())) return true;
-      } else if (/[wW]/.test(c)) { if (/^\/dev\/std(?:out|err)$/.test(line())) return true; }
+        if (c === 's' && /^[^w]*[pe]/.test(flags)) prints = true;
+        if (c === 's' && flags.includes('w') && /^\/dev\/std(?:out|err)$/.test(line())) prints = true;
+      } else if (/[wW]/.test(c)) { if (/^\/dev\/std(?:out|err)$/.test(line())) prints = true; }
+      // a、i、c の文は、行の終わりの \ で次の行に続く
+      else if (/[aic]/.test(c)) i += (/^(?:[^\\\n]|\\[\s\S])*/.exec(src.slice(i)) || [''])[0].length;
+      else if (/[rRe]/.test(c)) line();
       else if (/[:btT]/.test(c)) i += (/^\s*[^\s;}]*/.exec(src.slice(i)) || [''])[0].length;
       else if (c === 'v') i += (/^[^;\n]*/.exec(src.slice(i)) || [''])[0].length;
-      else if (/[qQ]/.test(c)) i += (/^\s*\d*/.exec(src.slice(i)) || [''])[0].length;
-      else if (c === '#') line();
+      else if (/[qQlL]/.test(c)) i += (/^\s*\d*/.exec(src.slice(i)) || [''])[0].length;
+      else if (c === '#') { line(); continue; }
+      else if (!/[p=PFdDnNgGhHxz]/.test(c)) return { prints, bad: '' };
+      // 命令の後ろに、続けて別の文字があるもの（pk など）は、決めない
+      if (!/^[ \t]*(?:[;}#\n]|$)/.test(src.slice(i)) && !/[:aicrRewW]/.test(c)) return { prints, bad: '' };
     }
-    return false;
+    return { prints, bad: '' };
   }
+  /** @param {string} src */
+  const sedPrints = (src) => sedScan(src).prints;
   /** @param {string} src @returns {string | null} */
   function explainSed(src) {
     // 改行を置き換えるときの決まった書き方。:a;N;$!ba;s/\n/ /g
@@ -921,5 +934,5 @@
     return /[^\x20-\x7e]/.test(out) ? out : '';
   }
 
-  root.CommandValues = { C, promptText, SIGNALS, explainHistory, uncode, explainValue, signalName, explainSed, sedPrints, explainAwk, awkParts, octalMode, symbolicMode, modeError, DATE };
+  root.CommandValues = { C, promptText, SIGNALS, explainHistory, uncode, explainValue, signalName, explainSed, sedPrints, sedScan, explainAwk, awkParts, octalMode, symbolicMode, modeError, DATE };
 })(typeof window !== 'undefined' ? window : globalThis);

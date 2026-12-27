@@ -377,19 +377,24 @@
       for (let k = 0; k < words.length; k++) { list.push(root.CommandDict.opName(spec, words[k])); if (WITH_ARG.test(list[list.length - 1])) k++; }
       return list;
     },
-    // 操作ごとの文は、words.js にまとめてある
-    say: (x) => {
-      /** @type {string[]} */
-      const list = [];
+    // 操作ごとの文。words.js にまとめてある。show は、引数を要約に入れる形にする
+    told: (/** @type {string[]} */ words, /** @type {(k: number) => string} */ show) => {
       const spec = root.CommandDict.get('mysqladmin');
-      for (let k = 0; k < x.args.length; k++) {
-        const op = root.CommandDict.opName(spec, x.rawArg(k) || '');
-        const own = WITH_ARG.test(op) && x.args[k + 1] ? x.arg(++k) : '';
+      const list = [];
+      for (let k = 0; k < words.length; k++) {
+        const from = k;
+        const op = root.CommandDict.opName(spec, words[k] || '');
+        const own = WITH_ARG.test(op) && k + 1 < words.length ? show(++k) : '';
         const said = own ? { create: `データベース ${own} を作る`, drop: `データベース ${own} を、中のデータごと消す`, kill: `番号 ${own} の接続を切る`, password: `自分のパスワードを ${own} に変える` }[op] : (spec.words.map.get(op) || {}).desc;
-        if (!said && !k) return null;
-        list.push(said ? `${list.length ? '' : `${at(x)}MySQL で、`}${said}` : `${x.args[k]} を実行する`);
+        list.push({ op, known: Boolean(said), text: said || `${show(from)} を実行する` });
       }
-      return list.join('。次に、').replace(/MySQL で、サーバー(?=[がをの])/, 'MySQL ') || null;
+      return list;
+    },
+    joined: (/** @type {any} */ x, /** @type {string[]} */ list) => `${at(x)}MySQL で、${list.join('。次に、')}`.replace(/MySQL で、サーバー(?=[がをの])/, 'MySQL '),
+    say: (x) => {
+      const spec = root.CommandDict.get('mysqladmin');
+      const list = spec.told(x.args.map((/** @type {string} */ _, /** @type {number} */ k) => x.rawArg(k)), x.arg);
+      return list.length && list[0].known ? spec.joined(x, list.map((/** @type {any} */ s) => s.text)) : null;
     },
   });
 

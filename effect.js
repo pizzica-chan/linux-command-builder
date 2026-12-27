@@ -695,9 +695,8 @@
       const body = x.has('-d', '--data-raw', '--data-binary', '--data-urlencode', '--json', '-F', '-T') && !x.has('-G');
       const list = [];
       if (body || (m && !/^(?:GET|HEAD|OPTIONS)$/.test(m))) list.push(`サーバーに ${C(m || (x.has('-T') ? 'PUT' : 'POST'))} の要求を送る（相手のデータが変わることがある）`);
-      // -o は、URL の 1 つ 1 つに、書いた順に付く
-      if (x.has('-o')) list.push(...x.raws('-o').slice(0, Math.max(x.args.length, 1)).map((/** @type {string} */ v) => writes(C(v), v)));
-      if (x.has('-O')) list.push('取ってきたものをファイルに保存する');
+      const { used, urls, all } = root.CommandDict.get('curl').saves(x, x.raws('-o'));
+      list.push(...new Set([...used, ...(all && urls > used.length ? [null] : [])].map((/** @type {string | null} */ v) => (v === null ? '取ってきたものをファイルに保存する' : writes(C(v), v)))));
       for (const o of ['-c', '-D', '--trace', '--trace-ascii', '--stderr', '--libcurl', '--etag-save', '--hsts', '--alt-svc']) if (x.has(o) && x.raw(o)) list.push(writes(x.val(o), x.raw(o)));
       if (x.has('-Q')) list.push('サーバーに命令を送る');
       if (list.some(Boolean)) return change(...list);
@@ -785,12 +784,13 @@
     mysqladmin: (x) => {
       if (x.has('-V')) return READ;
       const spec = root.CommandDict.get('mysqladmin');
-      let what = x.args.length ? READ : maybe('操作の種類で決まる。状態の表示なら見るだけ、作成、削除、停止なら変わる');
-      for (const op of spec.steps(x.args)) {
-        if (!spec.words.map.has(op)) return maybe(`${C(op)} はこのツールの辞書にないので、判定できない。${C('mysqladmin --help')} などで確かめる必要がある`);
-        if (!/^(?:status|extended-status|ping|processlist|variables|version)$/.test(op)) what = change('サーバーの状態やデータベースを変える');
-      }
-      return what;
+      if (!x.args.length) return maybe('操作の種類で決まる。状態の表示なら見るだけ、作成、削除、停止なら変わる');
+      const steps = spec.told(x.args, x.arg);
+      const strange = steps.find((/** @type {any} */ s) => !spec.words.map.has(s.op));
+      if (strange) return maybe(`${C(strange.op)} はこのツールの辞書にないので、判定できない。${C('mysqladmin --help')} などで確かめる必要がある`);
+      // 続けて書いた操作のうち、変えるものだけを、要約と同じ文で書く
+      const list = steps.filter((/** @type {any} */ s) => !/^(?:status|extended-status|ping|processlist|variables|version)$/.test(s.op));
+      return list.length ? change(spec.joined(x, list.map((/** @type {any} */ s) => s.text))) : READ;
     },
     psql: (x) => {
       const out = x.has('-o') && writes(x.val('-o'), x.raw('-o'));
@@ -918,6 +918,7 @@
       raws: (key) => find([key]).filter((o) => o.value !== null).map((o) => o.value),
       val: (key) => (last(key) ? C(last(key).valueText || last(key).value) : ''),
       names: info.opts.map((o) => o.name),
+      order: (...keys) => find(keys).map((o) => o.key),
       args: own.map((_, k) => root.CommandDict.opValue(info, own, k)),
       arg: (k) => (own[k] ? code(own[k].word) : ''),
       words: (list) => C(list.join(' ')),
@@ -1084,7 +1085,7 @@
     else if (r && r.level === 'change' && r.what.length === 1 && !r.what[0].includes('\u0001')) {
       // 「ファイアウォールの設定を変える」のような大まかな文より、要約のほうが、何をどう変えるかが分かる
       const said = plainOf(cmd);
-      if (said && !LOOKS.test(said) && spec.name !== 'compinit' && !MAKES.test(r.what[0])) r = change(said);
+      if (said && !LOOKS.test(said) && !/^(?:compinit|mysqladmin)$/.test(spec.name) && !MAKES.test(r.what[0])) r = change(said);
     }
     // 表示するだけのコマンドでも、結果や記録を書き込むファイルを指定するオプションがある
     if (r && r.level === 'read') {

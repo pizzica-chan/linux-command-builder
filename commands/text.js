@@ -307,6 +307,13 @@
     --sandbox | ほかのコマンドの実行と、ファイルの読み書きの命令を使えなくする
     --follow-symlinks | -i のとき、シンボリックリンクの先を書き換える
     `,
+    fail: (/** @type {any} */ info, /** @type {(v: string) => string} */ C) => {
+      const given = info.opts.filter((/** @type {any} */ o) => o.key === '-e' && o.value !== null);
+      const first = info.operands.find((/** @type {any} */ o) => o.role && o.role.name === '編集の内容');
+      if (given.some((/** @type {any} */ o) => o.valueWord && o.valueWord.dynamic) || first && first.word.dynamic) return '';
+      const bad = root.CommandValues.sedScan(given.length ? given.map((/** @type {any} */ o) => o.value).join('\n') : first ? first.word.value : '').bad;
+      return !bad ? '' : bad === 'L' ? `編集の命令 ${C('L')} は、今の sed では使えないので、エラーになり、そこで止まる` : `編集の内容に、sed の命令にない ${C(bad)} があるので、エラーになり、何もしない`;
+    },
     say: (x) => {
       const prog = x.has('-e') ? sedParts(x) : x.has('-f') ? `${x.val('-f')} に書いた編集をする` : x.sed(x.word('編集の内容'));
       const files = x.role('ファイル');

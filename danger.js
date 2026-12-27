@@ -53,15 +53,20 @@
     const broken = (r) => {
       const op = `${r.fd === null ? '' : r.fd}${r.op}`;
       const t = r.target ? r.target.text : '';
+      // 2>& a.txt
+      if (r.broken === 1) { add('pitfall', r, `${C(op)} の後ろに書けるのは、番号か - だけです。ファイルの名前を書くと、エラーになります。${C(`${op.slice(0, -1)} ${t}`)} と書いてください`); return; }
       const tee = `tee ${/>>/.test(r.op) ? '-a ' : ''}${t}`;
       const way = r.op[0] === '<' ? `${C('cat')} でつないで渡してください` : r.fd !== null && r.fd !== 1 ? '書き込むファイルを 1 つにしてください' : `いくつものファイルに書くときは、${C(`${r.op[0] === '&' || r.op === '>&' ? '2>&1 ' : ''}| ${tee}`)} を使ってください`;
       add('pitfall', r, `${C(t)} は ${r.broken} つに広がりますが、${C(op)} の後ろに書けるファイルは 1 つだけなので、エラーになります。${way}`);
     };
     // > *.txt は、合うファイルの数で、することが変わる
     /** @param {ShellRedir} r */
-    const wild = (r) => {
-      if (zsh || !r.target || !r.target.glob || r.target.brace || /^<<|^[<>]&$/.test(r.op)) return;
-      add('pitfall', r, `${C(r.target.text)} に合うファイルが 2 つ以上あると、エラーになり、何も実行しません。${r.op === '<' ? '1 つもないときも、エラーになります' : `1 つもないと、${C(r.target.text)} という名前のファイルを作ります`}。ファイルの名前をそのまま書いてください`);
+    const wild = (r, /** @type {any} */ node = null) => {
+      if (zsh || !r.target || r.broken) return;
+      // sh では、> の後ろの * は広がらない
+      if (r.literal) { add('pitfall', r, `sh では、${C(r.op)} の後ろの ${C(r.target.text)} はファイルの名前に広がりません。${r.op === '<' ? `${C(r.target.text)} という名前のファイルがないと、エラーになります` : `${C(r.target.text)} という名前のファイルに書き込みます`}。ファイルの名前をそのまま書いてください`); return; }
+      if (!r.target.glob || r.target.brace || /^<</.test(r.op)) return;
+      add('pitfall', r, `${C(r.target.text)} に合うファイルが 2 つ以上あると、エラーになり、${root.CommandExplain.early(node, r) ? `${root.CommandExplain.early(node, r)}だけを実行します` : '何も実行しません'}。${r.op === '<' ? '1 つもないときも、エラーになります' : `1 つもないと、${C(r.target.text)} という名前のファイルを作ります`}。ファイルの名前をそのまま書いてください`);
     };
     for (const b of blocks) if (b.redir.broken) broken(b.redir); else wild(b.redir);
 
@@ -92,7 +97,7 @@
           if (deep && SYSTEM.test(w.value) && !w.dynamic) add('danger', w, `${C(t)} は、システムが使っている大事な場所です。中身ごと消すと、マシンが動かなくなります${w.value === '/' && !has('--no-preserve-root') ? '（GNU の rm は、/ だけは --no-preserve-root を付けないと消しません）' : ''}`);
           else if (deep && HOME.test(t)) add('danger', w, 'ホームディレクトリを中身ごと消します。自分のファイルがすべてなくなります');
           else if (deep && /^"?\$\{?[A-Za-z_]\w*\}?"?\/["*]*/.test(t) && !/:\?/.test(t)) add('danger', w, `変数が空だと、${C(t)} は / から始まる場所になり、関係のないファイルまで消します。${C('${変数:?}')} と書くと、空のときに止まります`);
-          else if (deep && /^(?:\.|\.\/|\*|\.\/\*)$/.test(w.value) && !w.quoted) add('danger', w, '今いるディレクトリの中身をすべて消します。先に pwd と ls で、場所と中身を確かめてください');
+          else if (deep && /^(?:\.|\.\/|\*|\.\/\*)$/.test(w.value) && !w.quoted && (w.glob || !/\*/.test(w.value))) add('danger', w, '今いるディレクトリの中身をすべて消します。先に pwd と ls で、場所と中身を確かめてください');
         }
         const pure = words.filter((w) => w.value !== '{}');
         if (out.filter((w) => w.level === 'danger').length === before) {
@@ -365,7 +370,7 @@
       const outs = node.redirs.filter((r) => /^>[>|]?$/.test(r.op) && r.target && !/^\/dev\//.test(r.target.value));
       const twice = outs.find((r) => r.fd === 2 && outs.some((q) => q !== r && (q.fd === null || q.fd === 1) && q.target.text === r.target.text && !(q.op === '>>' && r.op === '>>')));
       if (twice) add('pitfall', twice, `出力とエラーが、同じファイルを別々に開くので、書いたものが重なって消えることがあります。${C(`${outs.every((q) => q.op !== '>>') ? '>' : '>>'} ${twice.target.text} 2>&1`)} と書いてください`);
-      for (const r of node.redirs) wild(r);
+      for (const r of node.redirs) wild(r, node);
       // 2>&1 の順番
       const both = node.redirs.findIndex((r) => r.op === '>&' && r.fd === 2 && r.target && r.target.value === '1');
       const file = node.redirs.findIndex((r) => /^>>?$/.test(r.op) && (r.fd === null || r.fd === 1));

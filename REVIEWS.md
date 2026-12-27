@@ -593,3 +593,23 @@ Tab キーでの補完：
 - `dd < a > b` の「そのまま出力する。出力は `b` に書き込む」を、「そのまま `b` に書き込む」の 1 文にした。`cat` なども同じ
 - `virsh await`、`tmux start-server`、`openssl genrsa`、`systemd-run --scope`、`exportfs -v`、`bind -x`、`ping` の途中で通る所の文を直した
 - 見送り: `zypper search -y`（`-y` があるかを確かめられない）、`mkdir -m` と `install -m` の誤った指定
+
+## 38 回目（2cfc153 へのレビュー。ssh -J の 2 回書き、出力先の `*` の残り、dd の誤った指定、`$( )` が先に動くこと、curl の `-o` と `-O`）
+
+- `ssh -J a -J b` は、エラーになってつながない。前に `-o ProxyJump` か `-o ProxyCommand` があるときも同じ（後ろにあるときは、使われないだけ）。`ssh`、`scp`、`sftp` の `fail` にした。`-J` がなく `-o ProxyJump=` だけのときは、はじめに書いたものを、経由するマシンとして要約に書く
+- `ssh -l` のユーザーを要約に書く。前に `-o User=`、`-o Port=` や `user@host` があって使われない `-l` と `-p` は書かず、詳しい行に「付けても変わらない」と書く
+- `scp -P 22 -P 2222` で使われるのは、指摘の「はじめのもの」ではなく、あとの 2222（OpenSSH 9.6 で確かめた）。`sftp -P` も同じ。辞書に `last`（あとに書いたものだけが使われる）を足した
+- `echo x >& *.txt` にも、`> *.txt` と同じ注意を出す。`2>& a.txt` と `<& a.txt` は、番号を書く所に名前があるので、エラーになる（`redir.broken` を 1 にする）
+- `set -f`、`set -o noglob`、`bash -f`、1 行目の `#!/bin/bash -f` のあとの `*` は、広がらないものとして読む（`shell-parse.js` の `settle`）。`set +f`、`( )`、`if` の中、`&&` と `||` を見て、広がらないと決まるときだけにする。`[[ ]]` と `case` のパターンは、`set -f` でも働くので、変えない。zsh では `set -F` と `setopt noglob`
+- `sh` では、`> *.txt` の `*` は、はじめから広がらない（dash と `bash --posix` で確かめた）。`*.txt` という名前のファイルに書き込むと書き、注意の文も分けた
+- `echo $(rm x) > {a,b}` は、エラーになる前に `$( )` の中が動く。「何も実行しない」ではなく「`$( )` の中のコマンドだけを実行する」と書く。`> *.txt` の注意も同じ。`{ …; } > {a,b}` の中は動かないので、そのまま
+- `dd` の `count=xyz`、`bs=1m`、`bs=0`、`conv=foo`、`foo=bar`、`-x` などは、エラーになると書く。数の書き方と、`conv=`、`iflag=`、`oflag=`、`status=` に書けるものは、coreutils 9.4 の `dd` を動かして決めた
+- `dd if={a,b}.img` は、指摘の `if=a.img b.img` ではなく `if=a.img if=b.img` に広がる。あとの `b.img` を読むので、エラーにはならない。説明はそのまま
+- `curl` の `-o` と `-O` は、合わせて、書いた順に URL の 1 つ 1 つに付く（curl 8.5 で確かめた）。`curl -O -o a.txt URL` は `a.txt` に保存しない。`curl -O URL1 URL2` は 1 つ目だけを保存する。`--remote-name-all` は「参照のみ」になっていた
+- `gpg -r alice --sign-key bob` の `-r` は、鍵への署名では使われない（gpg 2.4.4 で確かめた）
+- `mysqladmin` の判定の理由は、続けて書いた操作のうち、変えるものだけを、要約と同じ文で書く。`flush-hosts status` と `status flush-logs` で、書き方がそろっていなかった
+- `sed` の `L` は、今の sed（4.9）ではエラーになる。`k` のような、sed にない命令も同じ。`values.js` の `sedPrints` を `sedScan` に変えて、最後まで読むようにした
+- `zypper search -y` は、zypper 1.14.68 を動かして、エラーになることを確かめた。`-y` を書けるのは、入れたり消したりする操作の後ろだけ
+- 補完で、もう書いたオプションは出さない。値を取るもの、`ssh -v` のように重ねて書けるもの、名前を途中まで打ったものは、後ろに出す
+- 直さなかったもの: `ping -c {1,2} host` の「`2` を通って」。`ping` は、宛先の前に書いたものを、途中で通る所として IP の経路の指定に入れる（`strace` で確かめた）ので、文のとおり
+- 見送り: `f() { set -f; }; f` のように、関数の中で変えた設定を、呼んだあとに続けて見ること。`mkdir -m` と `install -m` の誤った指定

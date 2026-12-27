@@ -49,6 +49,12 @@
   // zsh を決めないで呼ぶと、まず bash として読む。zsh だけの書き方があって、zsh なら読めるときは、zsh として読む
   /** @param {string} src @param {number} [base] @param {boolean | null} [zsh] @returns {ShellParsed} */
   function parse(src, base = 0, zsh = dialect) {
+    const out = choose(src, base, zsh);
+    const head = /^#!.*/.exec(src);
+    if (head || /noglob|no_glob|\bset\s[^\n;]*-\w*f/i.test(src)) settle(out.ast, { off: Boolean(head && !out.zsh && /\s-\w*f/.test(head[0])), posix: Boolean(head && /^#!\s*(?:\S*\/env\s+)?(?:\S*\/)?(?:sh|dash)\b/.test(head[0])) }, src, out.zsh);
+    return out;
+  }
+  function choose(src, base, zsh) {
     const fixed = zsh === null || zsh === undefined ? declared(src) : zsh;
     if (fixed !== null) return read(src, base, fixed);
     const bash = read(src, base, false);
@@ -670,6 +676,8 @@
       redir.target = readWord();
       // > {a,b} のように 2 つ以上に広がると、bash ではエラーになる。zsh では、どちらにも書き込む
       if (!zsh && redir.target && redir.target.brace && !/^<<[<-]?$/.test(redir.op)) { const all = braces(redir.target.text, false); if (all.n - all.empty !== 1) redir.broken = all.n - all.empty; }
+      // 2>& a.txt は、番号を書く所に名前があるので、エラーになる（>& a.txt と 1>& a.txt は、ファイルに書き込む）
+      if (!zsh && redir.target && !redir.broken && !redir.fdVar && !redir.target.dynamic && (redir.op === '<&' || redir.op === '>&' && redir.fd !== null && redir.fd !== 1) && !/^(?:\d+-?|-)$/.test(redir.target.value)) redir.broken = 1;
       span(redir, start, i);
       if (redir.op === '<<' || redir.op === '<<-') pendingHeredocs.push(redir);
       return redir;
@@ -1271,6 +1279,103 @@
     for (const r of node.redirs || []) { word(r.target); if (r.body) (r.body.inner || []).forEach(part); }
   }
 
+  // set -f（noglob）のあとの * は、ファイルの名前に広がらない。sh では、> の後ろの * も広がらない。広がらないと決まる語の glob を消す。
+  // if の中だけで set -f をしているときのように、決まらないものは、広がるとみなす
+  /** @param {any} ast @param {{ off?: boolean, posix?: boolean }} from はじめから広げないか（off）、sh で動かすか（posix） @param {string} src @param {boolean} [zsh] */
+  function settle(ast, { off = false, posix = false }, src, zsh = false) {
+    // どこかで元に戻していれば、関数と繰り返しの中では、どちらか決まらない
+    const lasting = !/\bset\s[^\n;]*\+(?:\w*f|o\s+no_?glob)|\bunsetopt\s[^\n;]*no_?glob|\bsetopt\s[^\n;]*\bglob\b/i.test(src);
+    const fix = (/** @type {any} */ w) => { w.glob = false; w.quals = undefined; };
+    const part = (/** @type {any} */ p, /** @type {boolean} */ on) => {
+      if (p.type === 'command' || p.type === 'procsub') walk(p.body, on);
+      else if (p.type === 'double') p.parts.forEach((/** @type {any} */ x) => part(x, on));
+      else if (p.type === 'param' || p.type === 'arith') (p.inner || []).forEach((/** @type {any} */ x) => part(x, on));
+      else if (p.type === 'array') p.words.forEach((/** @type {any} */ x) => word(x, on));
+    };
+    // plain は、* をファイルの名前に広げない所（[[ ]] と case）
+    const word = (/** @type {any} */ w, /** @type {boolean} */ on, plain = false) => { if (!w) return; if (on && !plain) fix(w); w.parts.forEach((/** @type {any} */ p) => part(p, on)); };
+    // set -f や set +f をしたあとの状態
+    const after = (/** @type {any} */ node, /** @type {boolean} */ on) => {
+      const name = node.words[0] && node.words[0].value;
+      const list = node.words.slice(1).map((/** @type {any} */ w) => (w.dynamic ? '' : w.value));
+      const named = (/** @type {string} */ v) => v.toLowerCase().replace(/_/g, '');
+      if (zsh && /^(?:un)?setopt$/.test(name)) { for (const v of list) if (/^(?:no)?glob$/.test(named(v))) on = (named(v) === 'noglob') === (name === 'setopt'); return on; }
+      if (name !== 'set') return on;
+      for (let k = 0; k < list.length; k++) {
+        const m = /^([-+])([A-Za-z]+)$/.exec(list[k]);
+        if (!m) break;
+        if (m[2].includes(zsh ? 'F' : 'f')) on = m[1] === '-';
+        if (m[2].endsWith('o') && named(list[++k] || '') === 'noglob') on = m[1] === '-';
+      }
+      return on;
+    };
+    /** @param {any} node @param {boolean} on @returns {boolean} */
+    function walk(node, on) {
+      if (!node) return on;
+      let end = on;
+      switch (node.type) {
+        case 'script': {
+          // && と || でつないだひとまとまりごとに見る。sure は、すべて動いたときの状態、all は、どこで止まっても広げないか
+          for (let k = 0; k < node.items.length;) {
+            let sure = end;
+            let all = true;
+            let op = null;
+            let either = false;
+            do {
+              either = either || op === '||';
+              sure = walk(node.items[k].node, either ? sure && all : sure);
+              all = all && sure;
+              op = node.items[k].op && node.items[k].op.text;
+              k++;
+            } while (k < node.items.length && /^(?:&&|\|\|)$/.test(op || ''));
+            if (op !== '&') end = all;
+          }
+          break;
+        }
+        case 'pipeline':
+          if (node.cmds.length === 1) end = walk(node.cmds[0], on);
+          else node.cmds.forEach((/** @type {any} */ x) => walk(x, on));
+          break;
+        case 'simple':
+          node.assigns.forEach((/** @type {any} */ w) => word(w, on));
+          node.words.forEach((/** @type {any} */ w) => word(w, on));
+          // eval の中を読むときに使う
+          node.still = { off: on, posix };
+          end = after(node, on);
+          break;
+        case 'subshell': walk(node.body, on); break;
+        case 'group': end = walk(node.always, walk(node.body, on)); (node.args || []).forEach((/** @type {any} */ w) => word(w, on)); break;
+        case 'func': walk(node.body, on && lasting); break;
+        case 'if': {
+          let now = on;
+          const ends = [];
+          for (const c of node.clauses) { now = walk(c.cond, now); ends.push(walk(c.body, now)); }
+          ends.push(walk(node.otherwise, now));
+          end = ends.every(Boolean);
+          break;
+        }
+        case 'loop': end = walk(node.body, walk(node.cond, on && lasting)) && on; break;
+        case 'for': case 'cfor':
+          for (const w of node.words || []) word(w, on);
+          word(node.repeat, on);
+          (node.inner || []).forEach((/** @type {any} */ p) => part(p, on));
+          end = walk(node.body, on && lasting) && on;
+          break;
+        case 'arithcmd': (node.inner || []).forEach((/** @type {any} */ p) => part(p, on)); break;
+        case 'case': word(node.word, on, true); end = node.items.map((/** @type {any} */ x) => walk(x.body, on)).every(Boolean) && on; break;
+        case 'cond': node.words.forEach((/** @type {any} */ w) => word(w, on, true)); break;
+        default:
+      }
+      for (const r of node.redirs || []) {
+        word(r.target, on);
+        if (posix && r.target && r.target.glob && /^(?:[<>]|>>|>\||<>)$/.test(r.op)) { r.target.glob = false; r.literal = true; }
+        if (r.body) (r.body.inner || []).forEach((/** @type {any} */ p) => part(p, on));
+      }
+      return end;
+    }
+    walk(ast, off);
+  }
+
   // 関数の定義をすべて fn に渡す
   function eachFunction(node, fn) {
     if (!node || typeof node !== 'object') return;
@@ -1374,8 +1479,8 @@
     const line = /^[\w./:=@%+,-]+$/.test(text) ? null : parse(`x ${text}`, base, dialect === true);
     const cmd = /** @type {any} */ (line && !line.errors.length && line.ast.items.length === 1 && line.ast.items[0].node.cmds[0]);
     const read = cmd && cmd.type === 'simple' && cmd.words.length === 2 ? cmd.words[1] : { type: 'word', parts: [{ type: 'text', value: text, start: w.start, end: w.start + text.length }], value: text, text, dynamic: false, quoted: false, glob: false, tilde: false };
-    return { ...read, start: w.start, end: w.end, brace: false, from: w };
+    return { ...read, glob: read.glob && w.glob, start: w.start, end: w.end, brace: false, from: w };
   }
 
-  root.ShellParse = { parse, braces, wordOf, within, isZsh: () => dialect === true, eachSimple, eachFunction };
+  root.ShellParse = { parse, braces, wordOf, within, isZsh: () => dialect === true, settle, eachSimple, eachFunction };
 })(typeof window !== 'undefined' ? window : globalThis);

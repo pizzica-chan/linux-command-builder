@@ -508,6 +508,7 @@
     const t = r.target ? r.target.text : '';
     const v = r.target ? r.target.value : '';
     const nul = v === '/dev/null';
+    if (r.broken === 1) return `番号を書く所に、${C(t)} と書いてあるので、エラーになる`;
     if (r.broken) return `${r.op[0] === '<' ? '読むファイル' : '出力先'}が ${r.broken} つに広がるので、エラーになる`;
     const at = r.target && r.target.glob ? meant(r.target) : C(t);
     const what = FD(r.fd === null ? (r.op[0] === '<' ? 0 : 1) : r.fd);
@@ -524,7 +525,7 @@
         if (/^\d+$/.test(v)) return sameText(r, all);
         if (v === '-') return `${what}を閉じる（コマンドが何かを出そうとすると、エラーになる）`;
         if (byNumber(r)) return `${what}を、${C(t)} の番号の所に出す`;
-        return `標準出力と標準エラー出力の両方を ${C(t)} に書き込む（もうあれば、中身は置き換わる）`;
+        return `標準出力と標準エラー出力の両方を ${at} に書き込む（もうあれば、中身は置き換わる）`;
       case '<&':
         if (v === '-') return `${what}を閉じる（コマンドが読もうとすると、エラーになる）`;
         return `${what}を${/^\d+$/.test(v) ? FD(v) : C(t)}と同じ所から読む`;
@@ -579,10 +580,24 @@
     if (r.op === '<&') return r.target.value === '-' ? ['入力を閉じる'] : [];
     return nested ? [] : [`入力として、下に書いた文（ヒアドキュメント${r.op === '<<-' ? '。行の先頭のタブは除く' : ''}）を渡す`];
   }
+  /** @param {ShellRedir} r */
+  const brokenWhy = (r) => (r.broken === 1 ? `${C(`${r.fd === null ? '' : r.fd}${r.op}`)} の後ろの ${C(r.target.text)} が番号ではないので` : `${/^</.test(r.op) ? '読むファイル' : '出力先'}の ${C(r.target.text)} が ${r.broken} つに広がるので`);
+  // 出力先が決まらずにエラーになるときでも、先に実行されるもの。引数と、それより前の出力先に書いた $( ) や <( ) の中
+  /** @param {any} node @param {ShellRedir} r @returns {string} */
+  function early(node, r) {
+    if (!node || node.type && node.type !== 'simple') return '';
+    const words = [...(node.assigns || []), ...(node.words || []), ...node.redirs.slice(0, node.redirs.indexOf(r) + 1).map((/** @type {ShellRedir} */ x) => x.target)].filter(Boolean);
+    const all = words.flatMap((/** @type {ShellWord} */ w) => innerCommands(w.parts, true));
+    const marks = [...new Set(all.map((/** @type {any} */ p) => (p.type === 'procsub' ? `${p.dir}( )` : p.tick ? '' : '$( )')))];
+    return !all.length ? '' : marks.includes('') ? '引数などの中に書いたコマンド' : `${marks.map(C).join(' と ')} の中のコマンド`;
+  }
   /** @param {{ redirs?: ShellRedir[] }} node */
   function redirSummary(node) {
     const broken = node.redirs.find((r) => r.broken);
-    if (broken) return [`ただし、${/^</.test(broken.op) ? '読むファイル' : '出力先'}の ${C(broken.target.text)} が ${broken.broken} つに広がるので、エラーになり、何も実行しない`];
+    if (broken) {
+      const first = early(node, broken);
+      return [`ただし、${brokenWhy(broken)}、エラーになり、${first ? `${first}だけを実行する` : '何も実行しない'}`];
+    }
     const mixed = redirMixed(node);
     if (mixed) return mixed;
     const out = [];
@@ -747,6 +762,7 @@
       val: (key) => { const l = find([key]).filter((o) => o.value !== null); const o = l[l.length - 1]; if (o) return valueInfo(o).text; const none = find([key]).find((x) => x.missing); return none ? blank(none) : ''; },
       vals: (key) => find([key]).filter((o) => o.value !== null || o.missing).map((o) => (o.missing ? blank(o) : valueInfo(o).text)),
       raw: (key) => { const l = find([key]).filter((o) => o.value !== null); return l.length ? l[l.length - 1].value : ''; },
+      order: (...keys) => find(keys).map((o) => o.key),
       opts: (key) => find([key]).filter((o) => o.value !== null).map((o) => ({ text: o.valueText, value: o.valueWord && !o.attached ? o.valueWord : { value: o.value, dynamic: o.valueWord && o.valueWord.dynamic } })),
       args: own.map(word),
       // parallel の ::: のあとのように、役割が決まっている引数
@@ -944,6 +960,8 @@
     // xargs の中のコマンドは、受け取った値も引数にして読んだほうで説明する
     if (info.given && env.passed) return givenText(sentence(info.given, info.given.node, { ...env, passed: false }));
     let text = mainText(info, node, env);
+    // エラーになるときは、オプションの動きを書き足さない
+    if (info.spec && text && text === root.CommandDict.failOf(info)) return text;
     // < で渡したファイルの名前を書く
     const from = env.passed ? '' : fromName(node) || (node.redirs.some((r) => /^<<-?$/.test(r.op)) ? '下に書いた文（ヒアドキュメント）' : '');
     if (from && !text.includes(from)) text = text.replace(/^(?:標準入力から)?受け取った/, `${from} から受け取った`).replace(/^標準入力(?= ?[とを] )/, `${from} `).replace(info.operands.length ? /^$/ : /^(?:プログラムなどの)?ファイル(?=の|から)/, `${from} `);
@@ -975,7 +993,7 @@
     more.push(...wrote);
     // -f a.yml -f b.yml のように、2 回以上書いたものは、値をまとめて 1 つの文にする
     const once = more.filter((o, k) => more.findIndex((p) => p.opt === o.opt) === k);
-    const notes = once.map((o) => { const same = more.filter((p) => p.opt === o.opt); if (same.length > 1 && ` ${/** @type {any} */ (use).first || ''} `.includes(` ${o.key} `)) return `${optText(o)}。あとに書いた ${join(same.slice(1).map((p) => valueInfo(p).text))} は使われない`; return same.length > 1 && o.opt.desc.includes('{v}') ? optText(o).replace(valueInfo(o).text, () => join(same.map((p) => valueInfo(p).text))) : optText(o); }).map((t) => t.replace(/（[^（）]*）$/, '').replace(/^（[^（）]*）/, '')).filter((t) => t && !/^\u0001[^\u0002]*\u0002$/.test(t));
+    const notes = once.map((o) => { const same = more.filter((p) => p.opt === o.opt); if (same.length > 1 && ` ${/** @type {any} */ (use).first || ''} `.includes(` ${o.key} `)) return `${optText(o).replace(/（[^（）]*）$/, '')}。あとに書いた ${join(same.slice(1).map((p) => valueInfo(p).text))} は使われない`; if (same.length > 1 && ` ${/** @type {any} */ (use).last || ''} `.includes(` ${o.key} `)) return `${optText(same[same.length - 1]).replace(/（[^（）]*）$/, '')}。先に書いた ${join(same.slice(0, -1).map((p) => valueInfo(p).text))} は使われない`; return same.length > 1 && o.opt.desc.includes('{v}') ? optText(o).replace(valueInfo(o).text, () => join(same.map((p) => valueInfo(p).text))) : optText(o); }).map((t) => t.replace(/（[^（）]*）$/, '').replace(/^（[^（）]*）/, '')).filter((t) => t && !/^\u0001[^\u0002]*\u0002$/.test(t));
     if (!notes.length) return text;
     if (left) notes.push(`ほかに ${left} つのオプションも付ける`);
     // 「…につなぐ（ポート 22 につなぐ）」のように、同じ言葉を繰り返さない
@@ -989,7 +1007,7 @@
   function isIdle(info, node, o) {
     const use = /** @type {any} */ (info.sub || info.spec);
     const rule = use.idle && use.idle[o.key];
-    if (typeof rule === 'function' ? rule(info) : rule && info.opts.some((p) => ` ${rule} `.includes(` ${p.key} `))) return true;
+    if (typeof rule === 'function' ? rule(info, o) : rule && info.opts.some((p) => ` ${rule} `.includes(` ${p.key} `))) return true;
     return ASSENT.test(o.opt.desc) && root.CommandEffect.of({ info, node, prev: null }).level === 'read';
   }
   // 「表示する。または、変える」のような文は、このコマンドがする側だけにする
@@ -1013,11 +1031,13 @@
   function mainText(info, node, env) {
     if (!info.nameWord) {
       const names = node.assigns.map((a) => assignText(a));
+      const bad = node.redirs.find((r) => r.broken);
+      if (bad) return `${names.length ? `${names.join('。')}。ただし、` : ''}${brokenWhy(bad)}、エラーになる`;
       if (names.length) return names.join('。');
       const out = node.redirs.find((r) => /^>/.test(r.op) && r.target && r.op !== '>&');
       const from = node.redirs.length === 1 && node.redirs[0].op === '<' && node.redirs[0].target;
       if (from && env.output) return `${C(from.text)} の中身を読む`;
-      return out && out.op !== '>>' ? `${C(out.target.text)} の中身を空にする（なければ、空のファイルを作る）` : 'ファイルを開くだけで、何も実行しない';
+      return out && out.op !== '>>' ? `${out.target.glob ? meant(out.target) : `${C(out.target.text)} `}の中身を空にする（なければ、空のファイルを作る）` : 'ファイルを開くだけで、何も実行しない';
     }
     if (info.alias) return `エイリアス ${C(info.alias.name)} を ${C(info.alias.source.trim())} に置き換えて実行する`;
     if (!info.spec) {
@@ -1459,6 +1479,16 @@
     return rows;
   }
 
+  /** @type {WeakMap<CommandInfo, string>} */
+  const refused = new WeakMap();
+  // 辞書の fail の文に書いてある、エラーのもとになった指定か
+  /** @param {CommandInfo} info @param {any} it */
+  function isRefused(info, it) {
+    if (!info.spec || it.type === 'opt' && info.spec.style !== 'dd') return false;
+    if (!refused.has(info)) refused.set(info, root.CommandDict.failOf(info));
+    const t = refused.get(info);
+    return Boolean(t) && (it.type === 'opt' ? t.startsWith(C(`${it.key}=${it.value}`)) : t.includes(C(it.name)));
+  }
   function unknownText(it) {
     if (it.reason === 'func') return `関数の中で ${C(`$${it.nth}`)} になる引数`;
     if (it.reason === 'command') return '知らないコマンドのオプションなので、説明できません';
@@ -1514,7 +1544,11 @@
           const near = it.valueSpan && !ctx.detached && it.valueSpan.start >= it.end && it.valueSpan.start - it.end <= 1 && !isScript;
           // 辞書の vain は、しないことが決まっているオプション（要約にも書かない）
           const vain = it.opt.desc && !it.missing && (ASSENT.test(it.opt.desc) || ` ${/** @type {any} */ (info.sub || info.spec || {}).vain || ''} `.includes(` ${it.key} `)) && isIdle(info, node, it);
-          const text = vain ? `${optText(it)}（ここでは、付けても変わらない）` : info.name === 'bind' && it.key === '-x' && it.value ? mainText(info, node, {}) : it.missing ? `${optText(it)}（値がまだありません）` : it.off ? `「${optText(it)}」を、しないようにする` : it.extraValue ? `${optText(it)}（値を取らないオプションなので、${C(`=${it.extraValue}`)} は要りません）` : optText(it);
+          // 2 回書いたときに、使われないほう（辞書の first と last）
+          const twins = (/** @type {string} */ side) => (` ${/** @type {any} */ (info.sub || info.spec || {})[side] || ''} `.includes(` ${it.key} `) ? info.opts.filter((o) => o.key === it.key && o.value !== null) : []);
+          const unused = it.missing ? '' : twins('first').length && twins('first')[0] !== it ? 'はじめ' : twins('last').length && twins('last').slice(-1)[0] !== it ? 'あと' : '';
+          const noted = (/** @type {string} */ t) => optText(it).replace(/）$/, '。').replace(/([^。])$/, '$1（') + `${t}）`;
+          const text = vain ? noted('ここでは、付けても変わらない') : unused ? noted(`${unused}に書いたほうが使われるので、付けても変わらない`) : isRefused(info, it) ? noted('この指定は受け付けないので、エラーになる') : info.name === 'bind' && it.key === '-x' && it.value ? mainText(info, node, {}) : it.missing ? `${optText(it)}（値がまだありません）` : it.off ? `「${optText(it)}」を、しないようにする` : it.extraValue ? `${optText(it)}（値を取らないオプションなので、${C(`=${it.extraValue}`)} は要りません）` : optText(it);
           add({ word: it.word && it.word.from && (!it.valueWord || it.attached) ? it.word : null, start: it.start, end: it.off || it.extraValue ? it.word.end : near ? it.valueSpan.end : it.end }, text, { kind: 'opt', note: tidy(v.note || ''), kids });
           // -ltn のようにまとめて書いたものも 1 つずつ - を付けて見せる
           const last = rows[rows.length - 1];
@@ -1557,7 +1591,7 @@
         case 'findsym': add(it, { '(': '条件のまとまりの始まり', ')': '条件のまとまりの終わり', '!': '次の条件が成り立たないもの', ',': '前を調べたあと、続けて次も調べる' }[it.word.value], { kind: 'op' }); break;
         case 'misplaced': add(it, '探す場所は条件より前に書きます', { kind: 'unknown' }); break;
         case 'execend': add(it, it.batch ? '-exec の終わり。見つけたものをできるだけまとめて 1 回で渡す' : '-exec の終わり。見つけたもの 1 つごとに、1 回実行する', { kind: 'op' }); break;
-        case 'unknown': add(it, unknownText(it), { kind: it.name === '--help' || it.name === '--version' ? 'opt' : it.reason === 'func' ? 'arg' : 'unknown' }); break;
+        case 'unknown': add(it, isRefused(info, it) ? 'この指定は受け付けないので、エラーになる' : unknownText(it), { kind: it.name === '--help' || it.name === '--version' ? 'opt' : it.reason === 'func' ? 'arg' : 'unknown' }); break;
         case 'unknownvalue': add(it, `${C(it.name)} の値`, { kind: 'arg' }); break;
         case 'nest': rows.push(...nestRows(ctx, it.nested, info)); break;
         default:
@@ -2003,12 +2037,12 @@
   function brokenBlocks(asts, src) {
     /** @type {{ start: number, redir: ShellRedir }[]} */
     const out = [];
-    if (!/[<>][ \t]*[^\s;|&<>]*[{*?[]/.test(src)) return out;
+    if (!/[<>]&|[<>][ \t]*[^\s;|&<>]*[{*?[]/.test(src)) return out;
     const seen = new Set();
     const go = (/** @type {any} */ n) => {
       if (!n || typeof n !== 'object' || seen.has(n)) return;
       seen.add(n);
-      if (n.type && n.type !== 'simple' && Array.isArray(n.redirs)) for (const r of n.redirs) if (r.broken || r.target && r.target.glob) out.push({ start: n.start, redir: r });
+      if (n.type && n.type !== 'simple' && Array.isArray(n.redirs)) for (const r of n.redirs) if (r.broken || r.literal || r.target && r.target.glob) out.push({ start: n.start, redir: r });
       for (const v of Object.values(n)) go(v);
     };
     asts.forEach(go);
@@ -2115,5 +2149,5 @@
     return { tell, forms, src, zsh, zshOnly: Boolean(top && top.zshOnly), asts, cron: table ? table.filter((x) => x.cron).map((x) => x.cron) : null, errors, comments, keywords, steps, rows, commands, warnings, subs };
   }
 
-  root.CommandExplain = { explain, meant, fieldName, plainText, fullText, sideText, UNARY, BINARY, opText, nextName, looksCron, tidy, TOO_DEEP };
+  root.CommandExplain = { explain, meant, early, fieldName, plainText, fullText, sideText, UNARY, BINARY, opText, nextName, looksCron, tidy, TOO_DEEP };
 })(typeof window !== 'undefined' ? window : globalThis);

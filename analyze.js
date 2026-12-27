@@ -691,6 +691,13 @@
   }
   /** @param {any} ctx @param {ShellWord} word @param {any} [extra] */
   function nestScript(ctx, word, extra) { return inShell(ctx.info, () => readNested(ctx, word, extra)); }
+  // eval は今のシェルで動くので、set -f などの続きとして読む。sh -c と bash -f -c は、新しく始まる
+  /** @param {CommandInfo} info @param {any} result @param {string} src */
+  function carry(info, result, src) {
+    const from = /^(?:eval|trap)$/.test(info.name || '') ? /** @type {any} */ (info.node).still : /^(?:sh|dash|bash)$/.test(info.name || '') ? { off: info.items.some((i) => i.name === '-f'), posix: info.name !== 'bash' || info.items.some((i) => i.name === '--posix') } : null;
+    if (from && (from.off || from.posix)) root.ShellParse.settle(result.ast, from, src);
+    return result;
+  }
   function readNested(ctx, word, extra) {
     const p = word.parts.length === 1 ? word.parts[0] : null;
     let result;
@@ -699,6 +706,7 @@
     else if (p && p.type === 'double' && !/\\/.test(word.text)) result = parse(word.text.slice(1, -1), p.start + 1);
     else if (p && p.type === 'text') result = parse(p.value, p.start);
     else { result = parse(word.value, 0); detached = true; }
+    carry(ctx.info, result, word.value);
     const nested = { type: 'script', ast: result.ast, errors: result.errors, detached, start: word.start, end: word.end, source: detached ? word.value : null, word, ...extra };
     ctx.info.nested.push(nested);
     ctx.info.items.push({ type: 'nest', start: word.start, end: word.end, nested });
@@ -720,7 +728,7 @@
     let i = info;
     while (i.nested.length === 1 && i.nested[0].type === 'command') i = i.nested[0].info;
     if (!runsInput(i)) return;
-    const result = inShell(i, () => parse(doc.body.text, doc.body.start));
+    const result = carry(i, inShell(i, () => parse(doc.body.text, doc.body.start)), doc.body.text);
     const nested = { type: 'script', ast: result.ast, errors: result.errors, detached: false, start: doc.body.start, end: doc.body.end, source: null, note: i.name === 'ssh' ? 'つないだ先のマシンで実行する' : '' };
     i.nested.push(nested);
     i.items.push({ type: 'nest', start: nested.start, end: nested.end, nested });
