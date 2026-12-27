@@ -204,7 +204,13 @@
       else if (p.type === 'arith') add(p, `${C(p.text.trim())} を計算した結果に置き換わる`, { kids: innerRows(ctx, p.inner) });
       else if (p.type === 'procsub') add(p, p.dir === '<' ? '中のコマンドの出力を、ファイルの代わりに読ませる（プロセス置換）' : 'ここに書き込んだデータを、中のコマンドの入力に渡す（プロセス置換）', { kids: p.body ? scriptRows(ctx, p.body) : [] });
       else if (p.type === 'double') p.parts.forEach((q) => visit(q, true));
-      else if (p.type === 'array') for (const x of p.words) rows.push(...wordRows(ctx, x, /^\[[^\]]*\]\+?=/.test(x.value) ? { ...opt, element: true } : opt));
+      else if (p.type === 'array') for (const x of p.words) {
+        const at = /^\[((?:[^\]"']|"[^"]*"|'[^']*')*)\](\+?)=/.exec(x.text);
+        const kids = wordRows(ctx, x, at ? { ...opt, element: true } : opt);
+        if (!at) { rows.push(...kids); continue; }
+        const val = x.text.slice(at[0].length);
+        rows.push(row(ctx, x.start, x.end, `${C(at[1])} ${/^\d+$/.test(at[1]) ? '番' : ''}の要素${at[2] ? 'に' : 'を'} ${val ? `${C(val)} ` : '空'}${at[2] ? 'を足す' : 'にする'}`.replace('  ', ' ').replace('を 空', 'を空'), { kind: 'expand', kids }));
+      }
     };
     w.parts.forEach((p) => visit(p, false));
     const past = !ctx.script && opt.names !== false && V.explainHistory(w.text);
@@ -959,13 +965,24 @@
     const shows = V.promptText(a.text.slice(a.assign.valueStart - a.start), root.ShellParse.isZsh() || /PROMPT$/.test(a.assign.name));
     return shows ? `${t}（${a.assign.name === 'RPROMPT' ? '行の右端' : 'コマンドを打つ行の頭'}に ${C(shows)} のように出る）` : t;
   }
+  // declare や export の後ろに書いた、変数か、変数=値。読めない形なら ''
+  /** @param {CommandInfo} info @param {ShellWord} w */
+  function declared(info, w) {
+    const map = info.opts.some((o) => o.key === '-A');
+    if (/^[A-Za-z_]\w*$/.test(w.text)) return `${map ? '名前で引く配列' : info.opts.some((o) => o.key === '-a') ? '配列' : '変数'} ${C(w.text)}`;
+    const m = /^([A-Za-z_]\w*)(?:\[(?:[^[\]]|\[[^\]]*\])*\])?(\+?)=/.exec(w.text);
+    if (!m) return '';
+    if (info.opts.some((o) => o.key === '-n') && !m[2]) return `変数 ${C(m[1])} を、${/^[A-Za-z_]\w*$/.test(w.text.slice(m[0].length)) ? `変数 ${C(w.text.slice(m[0].length))}` : `${C(w.text.slice(m[0].length))} という名前の変数`} の別名にする`.replace('という名前の変数 の', 'という名前の変数の');
+    const text = assignOnly(/** @type {any} */ ({ ...w, assign: { name: m[1], append: Boolean(m[2]), valueStart: w.start + m[0].length } }));
+    return map ? text.replace(/^配列/, '名前で引く配列') : text;
+  }
   /** @param {ShellWord} a */
   function assignOnly(a) {
     const off = a.assign.valueStart - a.start;
     const at = /^[A-Za-z_]\w*\[((?:[^[\]]|\[[^\]]*\])*)\]/.exec(a.text);
     const array = !at && a.parts.some((p) => p.type === 'array');
     const inner = array ? a.text.slice(off).replace(/^\(\s*|\s*\)$/g, '') : a.text.slice(off);
-    const val = array ? (inner ? named(/\s/.test(inner) ? a.text.slice(off) : inner) : '空') : valueText(a, off);
+    const val = array ? (inner ? named(/\s|^\[[^\]]*\]\+?=/.test(inner) ? a.text.slice(off) : inner) : '空') : valueText(a, off);
     const what = at ? `配列 ${C(a.assign.name)} の ${C(at[1])} 番` : `${array ? '配列' : '変数'} ${C(a.assign.name)}`;
     const list = `配列 ${C(a.assign.name)}`;
     // a[${#a[@]}]=x は、今ある要素の、次の番号に入れる
@@ -1669,11 +1686,13 @@
             // -n を付けて表示する命令がなければ、ファイルに書くだけになる
             if (role.kind === 'sed' && info.opts.some((o) => o.key === '-n') && !V.sedPrints(it.word.value)) note = note.replace(/にも書き込む/g, 'に書き込む');
           }
+          // export A=1 や declare -A m=([x]=ls) は、変数に入れる値を書く
+          if (role && role.kind === 'assign') { const own = declared(info, it.word); if (own) text = own; }
           const awsName = role && role.kind === 'assign' && /^(\w+)=/.exec(it.word.value);
           if (awsName && AWS_ENV[awsName[1]]) note = AWS_ENV[awsName[1]];
           if (role && role.kind === 'remote' && !note && /\/$/.test(it.word.value) && info.name === 'rsync' && role.name === 'コピー元') note = '最後に / があるので、ディレクトリそのものではなく、中身をコピーする';
           else if (role && role.kind === 'remote' && info.name === 'rsync' && role.name === 'コピー元' && /\/$/.test(it.word.value)) note += '。最後に / があるので、ディレクトリそのものではなく、中身をコピーする';
-          add(it, text, { kind: 'arg', note: tidy(note), kids: wordRows(ctx, it.word, { names: !(role && role.kind === 'pattern') }) });
+          add(it, text, { kind: 'arg', note: tidy(note), kids: wordRows(ctx, it.word, { names: !(role && role.kind === 'pattern'), ...(role && role.kind === 'assign' && /^\w+\+?=/.test(it.word.text) ? { quoteNote: false } : {}) }) });
           mergeSub(rows[rows.length - 1]);
           break;
         }

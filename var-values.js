@@ -33,7 +33,29 @@
   const HEAD = new RegExp(`^([A-Za-z_]\\w*)(?:\\[${INDEX}\\])?(\\+?)=`); // x=、x+=、x[0]=
   const ALL = /^[@*]$/;
 
-  const quote = (/** @type {string} */ v) => (/^[\w./=:@%+,-]+$/.test(v) ? v : `'${v.replace(/'/g, "'\\''")}'`);
+  // 値の中の、決まらない変数。c="rm -rf $x" の $x は、$ を別の文字にして持っておき、外に渡すときに戻す。c='$x' の $x は、ただの文字なので、そのまま
+  const HOLE = /(\u0005[^\u0006]*\u0006)/;
+  const hole = (/** @type {string} */ use) => `\u0005${use.replace(/\$/g, '\u0007')}\u0006`;
+  const show = (/** @type {string} */ v) => v.replace(/[\u0005\u0006]/g, '').replace(/\u0007/g, () => '$');
+  // シェルに読み直させるときの形。sed -e '…' の中の変数は、' ' をいったん閉じて書く
+  const shown = (/** @type {string} */ v) => {
+    if (!v.includes('\u0005')) return v;
+    let single = false;
+    let double = false;
+    return show(each(v, (s) => {
+      for (const c of s.replace(/\\[\s\S]/g, '')) if (c === "'" && !double) single = !single; else if (c === '"' && !single) double = !double;
+      return s;
+    }, (s) => (single ? `'"${s}"'` : s)));
+  };
+  const HOME = hole('$HOME');
+  // 引用符のない ~ で始まるもの
+  const homed = (/** @type {string} */ text, /** @type {string} */ v) => (/^~(?=\/|$)/.test(text) ? HOME + v.slice(1) : v);
+  // 値を、決まらない変数とほかの文字に分けて、それぞれを書き換える
+  const each = (/** @type {string} */ v, /** @type {(s: string) => string} */ text, /** @type {(s: string) => string} */ other = (s) => s) => v.split(HOLE).map((s, i) => (i % 2 ? other(s) : s && text(s))).join('');
+  const quote = (/** @type {string} */ v) => (/^[\w./=:@%+,-]+$/.test(v) ? v : !v ? "''" : each(v, (s) => `'${s.replace(/'/g, "'\\''")}'`, (s) => `"${s}"`));
+  // 囲まずに書いた変数の値。空白と * は働くが、引用符や ; や $ は、ただの文字になる
+  const loosely = (/** @type {string} */ v) => each(v, (s) => s.replace(/\s+/g, ' ').replace(/["'\\;|&<>()$`]/g, '\\$&').replace(/\{(?=[^{}]*(?:,|\.\.))/g, '\\{').replace(/(^| )(?=[~#]|! |!$)/g, '$1\\')).replace(/^(\w+\+?)=/, '$1\\=');
+  const inQuotes = (/** @type {string} */ v) => each(v, (s) => s.replace(/["\\$`]/g, '\\$&'));
   const itemOf = (/** @type {string} */ v) => ({ v, t: quote(v) });
   const split = (/** @type {string} */ s) => s.split(/[ \t\n]+/).filter(Boolean);
   const same = (/** @type {Value} */ a, /** @type {Value} */ b) => a === b || typeof a !== 'string' && typeof b !== 'string' && JSON.stringify(a) === JSON.stringify(b);
@@ -42,6 +64,16 @@
     const p = parts.length === 1 && parts[0].type === 'double' ? parts[0].parts : parts;
     return p.length === 1 && /^(?:command|procsub)$/.test(p[0].type) && p[0].body ? p[0].body : null;
   };
+
+  // {rm,ls} や r{m,s} を、広がったあとの言葉にする。多すぎるものは、そのまま残す
+  /** @param {any[]} words @returns {any[]} */
+  function widen(words) {
+    return words.flatMap((w) => {
+      const all = w.brace ? root.ShellParse.braces(w.text) : null;
+      if (!all || !all.wide || all.n > LONG) return [w];
+      return Array.from({ length: all.n }, (_, k) => all.at(k)).filter(Boolean).map((t) => root.ShellParse.wordOf(w, t));
+    });
+  }
 
   /** @param {any[]} asts @param {any[]} commands */
   function of(asts, commands) {
@@ -73,6 +105,8 @@
     const heads = []; // "$cmd" のように、変数で決まるコマンドの名前
     const moved = new Set(); // shift や set で、引数を変える関数
     const shells = new Set(); // bash -c '…' の中身
+    /** @type {Map<any, any>} */
+    const before = new Map(); // パイプで、1 つ前にあるもの
     const behind = new Set(); // & を付けて動かすもの
     /** @type {{ name: string, put: Put }[]} */
     const written = [];
@@ -138,24 +172,40 @@
       const text = a.value.slice(m[0].length);
       put(m[1], {
         mode: index !== null ? 'item' : m[3] ? 'append' : 'set', index, more: Boolean(m[3]), local, open: !/^[1-9]\d*$/.test(index || '') && /[$`]/.test(first ? first.text : text), loose: /[$`]/.test(array ? a.text : text), head: first || { text, value: text, dynamic: a.dynamic }, array: array || index !== null || whole,
-        from: int && !array ? number(m[3] || a.dynamic ? '' : text) : (u, depth) => (maps.get(m[1]) && array ? mapOf(list.words, u, depth) : valueOf(a, m[0].length, u, depth)),
+        from: int && !array ? number(m[3] || a.dynamic ? '' : text) : (u, depth) => (maps.get(m[1]) && array ? mapOf(list.words, u, depth) : valueOf(a, m[0].length, u, depth, /^[^=]*=~(?=\/|$)/.test(a.text))),
       }, path);
       if (index === null && !m[3]) mark(n, m[1]);
     };
     // read や mapfile が受け取る文字。<<< や < <(echo …) で渡したものだけ
     /** @param {any} n @returns {(u: Spot, depth: number) => string[] | null} */
     const fedBy = (n) => (u, depth) => {
-      const r = [...n.redirs].reverse().find((/** @type {any} */ x) => /^(?:<|<<<|<<-?)$/.test(x.op) && x.fd === null);
-      if (!r || n.assigns.length) return null;
+      const r = [...n.redirs || []].reverse().find((/** @type {any} */ x) => /^(?:<|<<<|<<-?)$/.test(x.op) && x.fd === null);
+      if (!r) return null;
       if (r.op === '<') { const body = r.target && onlyCommand(r.target.parts); return body && known(output(body, u, depth)); }
       if (r.op === '<<<') return r.target ? settled(r.target, r.target.value, u, depth) : null;
       return r.body ? known(/\$|`/.test(r.body.text) ? null : [r.body.text]) : null;
     };
-    const known = (/** @type {string[] | null} */ list) => (list && list.some((t) => /\$[\w{(]|`/.test(t)) ? null : list);
-    const receive = (/** @type {any} */ n, /** @type {string} */ name, /** @type {Frame[]} */ path) => {
+    const known = (/** @type {string[] | null} */ list) => (list && list.some((t) => /\$[\w{(]|[`\u0005]/.test(t)) ? null : list);
+    // while read x; do …; done <<< rm や、echo rm | while read x のように、外側で受け取っている文字。なければ null
+    /** @param {Frame[]} path @returns {((u: Spot, depth: number) => string[] | null) | null} */
+    const fedAround = (path) => {
+      for (let k = path.length - 1; k >= 0 && path[k].kind !== 'func'; k--) {
+        const { node, kind } = path[k];
+        if ((node.redirs || []).some((/** @type {any} */ r) => /^<(?!\()/.test(r.op) && r.fd === null)) return fedBy(node);
+        const c = kind === 'beside' ? node.node.cmds[node.node.cmds.length - 1] : node;
+        const from = kind === 'beside' || kind === 'sub' ? before.get(c) : null;
+        if (from) return (u, depth) => known(saidBy(from, where.get(from) || u, depth));
+      }
+      return null;
+    };
+    const receive = (/** @type {any} */ n, /** @type {string} */ name, /** @type {Frame[]} */ path, body = false) => {
       const lines = name !== 'read';
-      const text = fedBy(n);
-      let plain = true;
+      const outer = n.redirs.some((/** @type {any} */ r) => /^</.test(r.op) && r.fd === null) ? null : fedAround(path);
+      const text = outer || fedBy(n);
+      // IFS= read は、空白で分けない
+      const whole = n.assigns.length > 0;
+      let plain = !whole || n.assigns.every((/** @type {any} */ a) => a.value === 'IFS=');
+      let raw = lines;
       let array = lines;
       let bare = false;
       const names = [];
@@ -163,8 +213,10 @@
         const v = n.words[k].value;
         const m = /^-([a-zA-Z]+)$/.exec(v);
         if (!m || bare) { if (VAR.test(v)) names.push(v); continue; }
+        if (/^[a-z]*r/.test(m[1])) raw = true;
         const at = m[1].search(lines ? /[dnOsuCc]/ : /[apdinNtu]/);
         if (at < 0) continue;
+        if (!lines && m[1][at] === 'a' && /r/.test(m[1])) raw = true;
         if (!lines && m[1][at] === 'a') { array = true; bare = true; continue; }
         if (!/[pti]/.test(m[1][at])) plain = false;
         if (at === m[1].length - 1) k++;
@@ -174,12 +226,16 @@
       names.forEach((x, k) => {
         mark(n, x);
         put(x, {
-          read: true, array,
+          read: true, array, many: Boolean(outer),
           from: (u, depth) => {
             const got = plain ? text(u, depth) : null;
-            return got && got.map((t) => {
+            if (!got || !raw && got.some((t) => t.includes('\\'))) return null;
+            // 繰り返しの中では、1 行ずつ受け取って、最後は空になる
+            const all = !outer || lines ? got : [...new Set([...got.flatMap((t) => t.replace(/\n$/, '').split('\n')), ...(body ? [] : [''])])].slice(0, MANY + 1);
+            return all.map((t) => {
               if (lines) return t.replace(/\n$/, '').split('\n').slice(0, LONG).map(itemOf);
               const line = t.split('\n')[0];
+              if (whole) return array ? [itemOf(line)] : k ? '' : line;
               if (array) return split(line).slice(0, LONG).map(itemOf);
               const words = split(line);
               if (k < names.length - 1) return words[k] || '';
@@ -209,7 +265,8 @@
         for (const w of words.slice(1)) {
           const m = /^([A-Za-z_]\w*)(?:(?:\[[^\]]*\])?\+?=([\s\S]*))?$/.exec(w.value);
           if (!m) continue;
-          if (local) locals.set(own, (locals.get(own) || new Set()).add(m[1]));
+          // ( ) の中の local は、外の、同じ関数の中の変数を変えない
+          if (local && !path.slice(path.findIndex((f) => f.node === own) + 1).some((f) => f.kind === 'sub')) locals.set(own, (locals.get(own) || new Set()).add(m[1]));
           if (/n/.test(flags) && !/^(?:export|readonly)$/.test(name)) {
             refs.set(m[1], [...refs.get(m[1]) || [], { to: !w.dynamic && NAMED.test(m[2] || '') ? [m[2]] : [], word: w.dynamic ? w : null, at: { path, seq: ++seq }, func: local ? own : null }]);
             continue;
@@ -267,6 +324,7 @@
           const cmds = item.node.cmds || [];
           if (cmds.length < 2) { walk(item.node, item.node.coproc ? [...here, { kind: 'sub', node: item.node, at: 0 }] : here); continue; }
           // a | b の a は、別のシェルで動く。最後の b は、zsh では今のシェルで動く
+          cmds.forEach((/** @type {any} */ c, /** @type {number} */ k) => { if (k) before.set(c, cmds[k - 1]); });
           cmds.forEach((/** @type {any} */ c, /** @type {number} */ k) => walk(c, [...here, k < cmds.length - 1 ? { kind: 'sub', node: c, at: 0 } : { kind: 'beside', node: item, at: 0 }]));
           walk(item.node, here);
         }
@@ -277,22 +335,25 @@
       if (n.type === 'func' && n.name) { funcs.set(n, `f${funcs.size}`); put(`${n.name.value}()`, { from: fixed(/** @type {string} */ (funcs.get(n))) }, path); }
       const kind = n.type === 'loop' || n.type === 'for' || n.type === 'cfor' ? 'loop' : n.type === 'func' ? 'func' : /^(?:subshell|command|procsub)$/.test(n.type || '') ? 'sub' : n.type && !/^(?:pipeline|simple|word|double|assign|array|arithcmd)$/.test(n.type) ? 'other' : '';
       const inner = kind ? [...path, { kind, node: n, at: 0 }] : path;
+      // while read x; do の中では、x は必ず受け取ったものになる
+      const asks = n.type === 'loop' && n.kind === 'while' && n.cond && n.cond.items.length === 1 && n.cond.items[0].node.cmds.length === 1 ? n.cond.items[0].node.cmds[0] : null;
+      const got = asks && asks.type === 'simple' && asks.words.length && asks.words[0].value === 'read' ? asks : null;
       if (n.type === 'arithcmd') count(n.text, path, n);
       if (n.type === 'arith' && n.text) count(n.text, path, n);
       if (n.type === 'cfor') count(n.expr || '', inner, n);
       // for の変数は、中身のはじめに入る
       if (n.type === 'for' && n.name && n.body) {
         const plain = n.words && n.words.length && n.words.every((/** @type {any} */ w) => !w.dynamic && !w.glob && !w.brace);
-        const list = plain ? [...new Set(/** @type {string[]} */ (n.words.map((/** @type {any} */ w) => w.value)))] : null;
+        const list = plain ? [...new Set(/** @type {string[]} */ (n.words.map((/** @type {any} */ w) => homed(w.text, w.value))))] : null;
         // for x in "${a[@]}" は、配列の要素を 1 つずつ入れる
         // in を書かない for は、"$@" を並べたのと同じ
-        const given = n.words || [{ text: '"$@"', value: '$@', dynamic: true, parts: [] }];
+        const given = widen(n.words || [{ text: '"$@"', value: '$@', dynamic: true, parts: [] }]);
         const taken = (/** @type {Spot} */ u, /** @type {number} */ depth) => {
           const out = new Set();
           for (const w of given) {
-            const use = w.dynamic && !w.glob && !w.brace && USE.exec(w.value);
+            const use = w.dynamic && !w.glob && USE.exec(w.value);
             const v = use && use[0] === w.value && /^"/.test(w.text) ? valuesOf(use, u, depth + 1) : null;
-            const got = v ? v.list : !w.glob && !w.brace ? itemsOf([w], u, depth) : null;
+            const got = v ? v.list : w.glob || w.brace ? null : itemsOf([w], u, depth);
             if (!got || v && v.lost) vague = true;
             for (const x of got || []) if (typeof x === 'string') out.add(x); else for (const one of x) if (one) out.add(one.v);
           }
@@ -300,7 +361,7 @@
         };
         put(n.name.value, { open: !plain, loose: !plain, head: given.some((/** @type {any} */ w) => w.glob || w.brace) ? null : given, many: true, from: plain ? () => list : taken }, [...inner, { kind: 'list', node: n.body, at: -1 }]);
       }
-      for (const [k, v] of Object.entries(n)) if (k !== 'pipeline') walk(v, inner);
+      for (const [k, v] of Object.entries(n)) if (k !== 'pipeline') { if (k === 'body' && got) receive(got, 'read', [...inner, { kind: 'list', node: n.body, at: -1 }], true); walk(v, inner); }
     };
     /** @type {Map<any, Frame[]>} */
     const frames = new Map();
@@ -436,6 +497,7 @@
         if (a[k].kind === 'loop' || a[k].kind === 'func' && !(callsOf(a[k].node) || []).length) again = true;
         if (a[k].at !== b[k].at) { order = a[k].at - b[k].at; break; }
       }
+      if (!again && k && apartIn(a[k - 1].node, a[k], b[k])) return '';
       const rest = a.slice(k + (order ? 1 : 0));
       const far = b.slice(k + (order ? 1 : 0));
       // a && b & の a と b は、同じシェルで動く
@@ -453,6 +515,13 @@
       if (!order || rest.length || p.maybe) return 'may';
       // x && c=ls のように、動かないことがあるもの
       return certain(a[k].node, a[k].at, b[k].at) ? 'sure' : 'may';
+    }
+    // if と else の中や、case の別々の分かれ目のように、どちらか片方しか動かない所か
+    /** @param {any} node @param {Frame | undefined} x @param {Frame | undefined} y */
+    function apartIn(node, x, y) {
+      if (!x || !y || x.node === y.node || !/^(?:if|case)$/.test(node.type || '')) return false;
+      const bodies = node.type === 'case' ? node.items.map((/** @type {any} */ i) => i.body) : [...node.clauses.map((/** @type {any} */ c) => c.body), node.otherwise];
+      return bodies.includes(x.node) && bodies.includes(y.node) && !(node.type === 'case' && node.items.some((/** @type {any} */ i) => i.end_ && i.end_ !== ';;'));
     }
     // list の at 番目が、to 番目に着くまでに、必ず動くか
     /** @param {any} list @param {number} at @param {number} to */
@@ -516,7 +585,7 @@
         return out;
       });
     }
-    const filled = (/** @type {string} */ text, /** @type {boolean} */ dynamic, /** @type {Spot | null} */ u, /** @type {number} */ depth) => (dynamic && u && depth < DEEP ? fillAt(text, u, depth + 1, false) : [text]);
+    const filled = (/** @type {string} */ text, /** @type {boolean} */ dynamic, /** @type {Spot | null} */ u, /** @type {number} */ depth) => (dynamic && u && depth < DEEP ? fillAt(text, u, depth + 1, '') : [text]);
     /** @param {any} body @param {Spot | null} u @param {number} depth @returns {string[] | null} */
     function output(body, u, depth) {
       /** @type {string[]} */
@@ -537,22 +606,25 @@
       const body = onlyCommand(w.parts.filter((/** @type {any} */ p) => !(p.type === 'text' && w.assign !== undefined && /=$/.test(p.value))));
       if (body && /^["']?[$`<]/.test(text)) { const list = known(output(body, u, depth + 1)); return list && list.map((t) => t.replace(/\n+$/, '')); }
       if (/`/.test(text) || text.replace(new RegExp(USE.source, 'g'), '').includes('$')) return null;
-      const list = fillAt(text, u, depth + 1, false);
-      return list.some((t) => /\$/.test(t)) ? null : list;
+      const list = fillAt(text, u, depth + 1, 'hole');
+      return list.length ? list : null;
     }
 
     // 代入に書いた値。from は、値の始まり。分からなければ null
-    /** @param {any} word @param {number} from @param {Spot} u @param {number} depth @returns {Value[] | null} */
-    function valueOf(word, from, u, depth) {
+    /** @param {any} word @param {number} from @param {Spot} u @param {number} depth @param {boolean} tilde @returns {Value[] | null} */
+    function valueOf(word, from, u, depth, tilde) {
       const array = word.parts.find((/** @type {any} */ x) => x.type === 'array');
-      return array ? itemsOf(array.words, u, depth) : settled(word, word.value.slice(from), u, depth);
+      if (array) return itemsOf(array.words, u, depth);
+      const list = settled(word, word.value.slice(from), u, depth);
+      return list && tilde ? list.map((t) => HOME + t.slice(1)) : list;
     }
     // 並べた言葉。"${a[@]}" は、要素の 1 つずつになる。分からなければ null
     /** @param {any[]} words @param {Spot} u @param {number} depth @returns {Item[][] | null} */
     function itemsOf(words, u, depth) {
       /** @type {Item[][]} */
       let out = [[]];
-      for (const w of words) {
+      for (const w of widen(words)) {
+        if (w.brace) return null;
         const m = /^\[(\d+)\]=/.exec(w.value);
         if (!m && /^\[[^\]]*\]\+?=/.test(w.value) || words.length > LONG) return null;
         const bare = !/^["']/.test(w.text);
@@ -563,11 +635,11 @@
           const v = valuesOf(copy, u, depth + 1);
           items = v.lost || !v.list.length ? null : v.list.map((x) => (typeof x === 'string' ? [itemOf(x)] : x.filter(Boolean)));
         } else if (!w.dynamic) {
-          const value = m ? w.value.slice(m[0].length) : w.value;
-          items = [[{ v: value, t: m ? w.text.slice(m[0].length) : w.text }]];
+          const text = m ? w.text.slice(m[0].length) : w.text;
+          items = [[{ v: homed(text, m ? w.value.slice(m[0].length) : w.value), t: text }]];
         } else {
           const list = settled(w, m ? w.value.slice(m[0].length) : w.value, u, depth);
-          items = list && list.map((t) => (bare && !m ? split(t).map((v) => ({ v, t: v })) : [itemOf(t)]));
+          items = list && list.map((t) => (bare && !m ? split(homed(w.text, t)).map((v) => ({ v, t: loosely(v) })) : [itemOf(homed(m ? w.text.slice(m[0].length) : w.text, t))]));
         }
         if (!items) return null;
         const add = items;
@@ -702,8 +774,12 @@
         // 関数を呼んだ所での値
         out = { list: [], lost: false, fed: false };
         for (const s of callers) {
-          const given = args ? depth < DEEP ? itemsOf(s.node.words.slice(1), s, depth + 1) : null : null;
-          const v = args ? { list: given || [], lost: !given, fed: false } : lookAt(name, s, depth);
+          const before = vague;
+          vague = false;
+          const given = args && depth < DEEP ? itemsOf(s.node.words.slice(1), s, depth + 1) : null;
+          const part = vague;
+          vague = before;
+          const v = args ? { list: given || [], lost: !given || part, fed: false } : lookAt(name, s, depth);
           for (const x of v.list) if (!out.list.some((y) => same(x, y))) out.list.push(x);
           out.lost = out.lost || v.lost;
           out.fed = out.fed || v.fed;
@@ -722,26 +798,57 @@
       kept.set(id, out);
       return out;
     }
-    // 変数を、候補の値に置き換えたもの。候補がいくつかあれば、1 つずつ。row は、コマンドの行に並べるか。'bare' は、囲まずに書いた変数で、値の中の引用符が、ただの文字になるもの
-    /** @param {string} text @param {Spot} u @param {number} depth @param {boolean | 'bare'} row @returns {string[]} */
-    function fillAt(text, u, depth, row) {
-      let list = [text];
-      for (const use of new Set((text.match(new RegExp(USE.source, 'g')) || []))) {
+    // 変数を、候補の値に置き換えたもの。候補がいくつかあれば、1 つずつ。
+    // how が 'row' なら、コマンドの行として読み直せる形にする。'hole' なら、決まらない変数も値の中に残す（残せなければ、空の一覧）
+    /** @param {string} text @param {Spot} u @param {number} depth @param {'' | 'row' | 'hole'} how @returns {string[]} */
+    function fillAt(text, u, depth, how) {
+      /** @type {string[]} */
+      const uses = text.match(new RegExp(USE.source, 'g')) || [];
+      const between = text.split(new RegExp(USE.source.replace(/\((?!\?)/g, '(?:'), 'g'));
+      /** @type {Map<string, Value[]>} */
+      const known = new Map();
+      for (const use of uses) {
+        if (known.has(use)) continue;
         const v = valuesOf(/** @type {RegExpExecArray} */ (USE.exec(use)), u, depth);
         if (v.lost) vague = true;
-        const values = [...new Set(v.list.map((x) => (typeof x === 'string' ? row === 'bare' ? x.replace(/["'\\]/g, '\\$&') : x : x.filter(Boolean).map((i) => (row ? i.t : i.v)).join(' '))))];
-        if (values.length) list = list.flatMap((t) => values.map((x) => t.split(use).join(x))).slice(0, list.length > 1 ? MOST : MANY);
+        const list = v.list.map((x) => (typeof x === 'string' ? x : x.filter(Boolean)));
+        if (!list.length && how === 'hole') { if (/[\s"'\\]/.test(use)) return []; list.push(hole(use)); }
+        known.set(use, list);
       }
-      return list;
+      /** @type {Map<string, Value>[]} */
+      let sets = [new Map()];
+      for (const [use, list] of known) if (list.length) sets = sets.flatMap((s) => list.map((x) => new Map([...s, [use, x]]))).slice(0, MANY);
+      return [...new Set(sets.map((set) => {
+        let out = between[0];
+        let within = marks(out);
+        uses.forEach((use, i) => {
+          const x = set.get(use);
+          let next = between[i + 1];
+          if (x === undefined) out += use;
+          else if (how !== 'row') out += typeof x === 'string' ? x : x.map((y) => y.v).join(' ');
+          else if (typeof x === 'string') out += within ? inQuotes(x) : loosely(x);
+          else if (within && out.endsWith('"') && next.startsWith('"') && !/\*/.test(use)) {
+            // "${a[@]}" は、まわりの " " も合わせて置き換える
+            out = out.slice(0, -1) + x.map((y) => y.t).join(' ');
+            next = next.slice(1);
+            within = false;
+          } else out += within ? inQuotes(x.map((y) => y.v).join(' ')) : x.map((y) => y.t).join(' ');
+          within = within !== marks(next);
+          out += next;
+        });
+        return out;
+      }))];
     }
+    // " の中で終わるか
+    const marks = (/** @type {string} */ t) => (t.replace(/\\[\s\S]|'[^'"]*'/g, '').match(/"/g) || []).length % 2 > 0;
     // [ ] に書いた番号。後ろから数えた番号は、はじめから数えたものにする。分からなければ null
     /** @param {string} text @param {Value} v @param {Spot} u @param {number} depth @param {boolean} map @returns {number[] | null} */
     function keysOf(text, v, u, depth, map) {
       if (map) {
         const id = bare(text);
         if (/\\/.test(id)) return null;
-        const list = !/[$`]/.test(id) ? [id] : depth < DEEP ? fillAt(id, u, depth + 1, false) : [];
-        return list.length === 1 && !/[$`]/.test(list[0]) ? [keyOf(list[0])] : null;
+        const list = !/[$`]/.test(id) ? [id] : depth < DEEP ? fillAt(id, u, depth + 1, '') : [];
+        return list.length === 1 && !/[$`\u0005]/.test(list[0]) ? [keyOf(list[0])] : null;
       }
       const size = typeof v === 'string' ? 1 : v.length;
       const from = (/** @type {number} */ n) => (n < 0 ? size + n : n);
@@ -766,8 +873,8 @@
       if (/\$/.test(rest) && !/^:?[-=+?]/.test(rest)) {
         const before = vague;
         vague = false;
-        const got = depth < DEEP ? fillAt(rest, u, depth + 1, false) : [];
-        if (got.length !== 1 || vague || /\$/.test(got[0])) lost = true; else rest = got[0];
+        const got = depth < DEEP ? fillAt(rest, u, depth + 1, '') : [];
+        if (got.length !== 1 || vague || /[$\u0005]/.test(got[0])) lost = true; else rest = got[0];
         vague = before;
         if (lost) return { list, lost };
       }
@@ -788,6 +895,11 @@
       if (digits && !+name) return { list, lost: true };
       const v = lookAt(digits || ALL.test(name) ? '@' : name, u, depth);
       const at = ALL.test(name) ? name : digits ? String(+name - 1) : m[4];
+      // HOME は、書き換えていなければ、ホームディレクトリ
+      if (name === 'HOME' && !puts.has('HOME') && m[4] === undefined && !m[2]) {
+        const own = /^:?([-=+])([\s\S]*)$/.exec(rest);
+        return own && own[1] === '+' ? { list: /\$/.test(own[2]) ? [] : [bare(own[2])], lost: /\$/.test(own[2]) } : { list: rest && !own ? [] : [HOME], lost: Boolean(rest && !own) };
+      }
       const map = !digits && !ALL.test(name) && named(name, u).every((n) => maps.get(n) === true);
       const part = slice(rest);
       const test = /^(:?)([-=+])([\s\S]*)$/.exec(rest);
@@ -797,13 +909,23 @@
         if (!/\$/.test(text)) { add(text); return; }
         const before = vague;
         vague = false;
-        if (depth < DEEP) fillAt(text, u, depth + 1, false).forEach(add);
+        if (depth < DEEP) fillAt(text, u, depth + 1, 'hole').forEach(add);
         lost = lost || vague || depth >= DEEP || text.replace(new RegExp(USE.source, 'g'), '').includes('$');
         vague = before;
       };
+      const holes = (/** @type {Value} */ x) => (typeof x === 'string' ? x : x.map((i) => i && i.v).join('')).includes('\u0005');
       const one = (/** @type {Value} */ x) => {
         const none = !x.length;
-        if (m[2] === '#') add(String(typeof x === 'string' ? x.length : x.filter(Boolean).length));
+        if (rest && !test && !(part && typeof x !== 'string') && holes(x) || m[2] === '#' && typeof x === 'string' && holes(x)) add(null);
+        // ${c@P} は、値の中の変数も置き換える
+        else if (rest === '@P' && typeof x === 'string' && /\$/.test(x) && !/[\\`]|\$\(/.test(x) && depth < DEEP) {
+          const before = vague;
+          vague = false;
+          const got = fillAt(x, u, depth + 1, 'hole');
+          got.forEach(add);
+          lost = lost || vague || !got.length;
+          vague = before;
+        } else if (m[2] === '#') add(String(typeof x === 'string' ? x.length : x.filter(Boolean).length));
         else if (test && test[2] === '+') { if (none) add(''); if (!none || !test[1]) other(); } else if (test) { if (!none || !test[1]) add(x); if (none) other(); } else if (typeof x === 'string') add(change(x, rest));
         else if (part && map) add(null);
         else if (part) {
@@ -851,10 +973,20 @@
         const v = valuesOf(m, spot(c), 0);
         return !v.lost && v.list.length > 0;
       },
-      fill: (/** @type {string} */ text, /** @type {any} */ c, /** @type {boolean | 'bare'} */ row = false) => (text.includes('$') ? fillAt(text, spot(c), 0, row) : [text]),
+      fill: (/** @type {string} */ text, /** @type {any} */ c, row = false) => (text.includes('$') ? fillAt(text, spot(c), 0, row ? 'row' : '').map(shown) : [text]),
+      // bash -c "${a[@]}" で、コマンドとして読まれる 1 つ目の要素。"${a[@]}" の形でなければ null
+      first: (/** @type {string} */ text, /** @type {any} */ c) => {
+        const m = /^\$(?:(@)|\{(?:(@)|(\w+)\[@\])\})$/.exec(text);
+        if (!m) return null;
+        const name = m[3] || '@';
+        const v = lookAt(name, spot(c), 0);
+        const all = m[3] && named(name, spot(c)).every((n) => maps.get(n) === true);
+        const list = v.list.flatMap((x) => (typeof x === 'string' ? [x] : x.filter(Boolean).slice(0, all ? MANY : 1).map((i) => i.v)));
+        return { list: [...new Set(list)].map(show), lost: v.lost || !list.length };
+      },
       // echo や cat <<EOF が出力する文字と、$( ) や <( ) の出力。分からなければ null
-      said: (/** @type {any} */ node, /** @type {any} */ c) => saidBy(node, spot(c), 0),
-      output: (/** @type {any} */ body, /** @type {any} */ c) => output(body, spot(c), 0),
+      said: (/** @type {any} */ node, /** @type {any} */ c) => { const list = saidBy(node, spot(c), 0); return list && list.map(show); },
+      output: (/** @type {any} */ body, /** @type {any} */ c) => { const list = output(body, spot(c), 0); return list && list.map(show); },
     };
   }
 

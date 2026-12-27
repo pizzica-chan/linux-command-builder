@@ -5,7 +5,7 @@
  */
 'use strict';
 require('./load.js');
-const { execFileSync } = require('child_process');
+const { spawnSync } = require('child_process');
 const { explain } = globalThis.CommandExplain;
 const { VarValues } = /** @type {any} */ (globalThis);
 
@@ -44,7 +44,7 @@ function line(deep, inside) {
   const inner = () => block(deep - 1, inside);
   const plain = [
     () => `${v}=${value()}`, () => `${v}=${value()}`, () => `${v}=${value()}`, () => `${v}+=${value()}`, () => `${v}=$${name()}`,
-    () => `${array()}=(${value()} ${value()})`, () => `${array()}[${roll(3)}]=${value()}`, () => `${array()}+=(${value()})`, () => `${array()}=("\${${array()}[@]}" ${value()})`,
+    () => `${array()}=(${value()} ${value()})`, () => `${array()}[${roll(3)}]=${value()}`, () => `${array()}+=(${value()})`, () => `${array()}=({A,B} x{1..2})`, () => `${array()}=("\${${array()}[@]}" ${value()})`,
     () => `read -r ${v} <<< ${value()}`, () => `read -ra ${array()} <<< ${pick('"X Y"', '"Z"', '"$c"')}`, () => `${v}=$(echo ${pick(value(), '$c')})`, () => `${array()}=($(echo ${value()}))`,
     () => `((${v}=${roll(9)}))`, () => pick(`let ${v}=${roll(9)}`, `: "\${${v}:=Q}"`, `unset ${v}`), () => `${pick('true', 'false')} ${pick('&&', '||')} ${v}=${value()}`,
     () => (inside ? pick(`local ${v}=${value()}`, `local ${v}`, `declare ${v}=${value()}`, `local -a ${array()}`) : use()), () => (funcs.length ? call() : use()), use, use, use,
@@ -55,8 +55,9 @@ function line(deep, inside) {
     () => pick(`set -- ${value()} ${value()}`, `set -- "$@" ${value()}`, 'shift'), () => (funcs.length ? pick(`${call()} | cat`, `${call()} & wait`, `x=$(${call()}); echo "$x"`, `( ${call()} )`, `true && ${call()} & wait`, `unset -f ${pick(...funcs)}`) : use()),
   ];
   const nested = [
-    () => `if ${pick('true', 'false')}; then ${inner()}; ${pick('', `else ${inner()}; `, `else ${inner()}; `)}fi`, () => `for i in 1 2; do ${inner()}; done`, () => `for ${v} in ${pick(`${value()} ${value()}`, '"${a[@]}"', '"$c" E')}; do ${inner()}; done`,
+    () => `if ${pick('true', 'false')}; then ${inner()}; ${pick('', `else ${inner()}; `, `else ${inner()}; `)}fi`, () => `for i in 1 2; do ${inner()}; done`, () => `for ${v} in ${pick(`${value()} ${value()}`, '"${a[@]}"', '"$c" E', '{A,B}', 'x{A,B}{1..2} "$c"')}; do ${inner()}; done`,
     () => `case ${pick('x', 'y')} in x) ${inner()};; *) ${inner()};; esac`, () => `( ${inner()} )`, () => `{ ${inner()}; }`, () => `n=0; while ((n<2)); do n=$((n+1)); ${inner()}; done`,
+    () => { const what = pick(`$'A\nB C'`, '"$c"', '"X"'); const ask = `${pick('', 'IFS= ')}read -r ${pick(v, v, `${v} k`)}`; return pick(`while ${ask}; do ${inner()}; done <<< ${what}`, `echo ${what} | while ${ask}; do ${inner()}; done`, `{ ${ask}; ${ask}; ${inner()}; } <<< ${what}`); },
     () => {
       if (inside || funcs.length > 2 && roll(2)) return use();
       // ときどき、同じ名前で作り直す
@@ -82,8 +83,10 @@ for (let t = 0; t < COUNT; t++) {
   for (let i = 3 + roll(7); i > 0; i--) lines.push(line(3, false));
   lines.push(use());
   const src = lines.join('\n');
-  let out = '';
-  try { out = execFileSync('bash', ['-c', src], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000, env: { PATH: process.env.PATH } }); } catch (e) { out = String(/** @type {any} */ (e).stdout || ''); }
+  // 自分を呼び続ける関数ができることがある。深さを限って、途中で止まったものは比べない。timeout は、裏で動いているものもまとめて止める
+  const ran = spawnSync('timeout', ['-s', 'KILL', '5', 'bash', '-c', `FUNCNEST=6\n${src}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { PATH: process.env.PATH } });
+  if (ran.status === null || ran.status === 137 || /function nesting level/.test(ran.stderr || '')) continue;
+  const out = ran.stdout || '';
   /** @type {Map<string, Set<string>>} */
   const real = new Map();
   for (const l of out.split('\n')) { const m = /^([UVWYZ]\d+)\|(.*)\|$/.exec(l); if (m) real.set(m[1], (real.get(m[1]) || new Set()).add(m[2])); }

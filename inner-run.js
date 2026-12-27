@@ -246,6 +246,7 @@
   const SHARED = /^(?:\/etc\/(?:hosts|crontab|exports|environment|profile)|\/var\/spool\/cron\/(?:crontabs\/)?[^\/]+|(?:~|\/root|\/home\/[^\/]+|\$HOME|\$\{HOME\})\/\.ssh\/authorized_keys)$/;
   // ほかの人が書けると、SSH のサーバーが鍵を使わなくなるもの（sshd_config の StrictModes）。1 つ目は、ホームディレクトリ
   const LOGIN = /^(~|\/root|\/home\/[^\/]+|\$HOME|\$\{HOME\})(?:\/|\/\.ssh\/?|\/\.ssh\/authorized_keys)?$/;
+  const UNKNOWN = /^\$(?:\w+|\{[^{}]*\})$/; // 丸ごと 1 つの変数
   const EDIT = 'sed の e は、文字をそのままコマンドとして動かします。何が動くかは、読み込む中身で変わります。先に e を付けずに動かして、確かめてください';
   // その権限にすると、ほかの人が書けるか、中身を読まれるか、要る人が読めなくなるか
   /** @param {string} mode @param {string} path */
@@ -294,11 +295,14 @@
     const runText = (/** @type {any} */ c, /** @type {any} */ node, /** @type {string} */ text, /** @type {string} */ rest = '') => {
       const said = shownBy(node, c, values());
       if (said) { for (const t of said) run(node, t + rest); return; }
+      // bash -c "${a[@]}" が動かすのは、1 つ目の要素だけ
+      const first = SHELL.test(c.info.name || '') && /^"/.test(node.text || '') ? values().first(text, c) : null;
+      if (first) { for (const t of first.list) run(node, t + rest); if (first.lost) add('caution', node, LOST); return; }
       for (const t of values().fill(text, c)) if (t !== text) run(node, t + rest);
       if (unclear(text, c, values())) add('caution', node, LOST);
     };
     // その言葉が表すファイル。変数は、値が決まっているときだけ
-    const paths = (/** @type {any} */ c, /** @type {any} */ w) => (!w.dynamic ? [tidy(w.value)] : !c || !w.value.includes('$') || /`|\$\(/.test(w.value) ? [] : values().fill(w.value, c).filter((/** @type {string} */ t) => !/\$/.test(t)).map(tidy));
+    const paths = (/** @type {any} */ c, /** @type {any} */ w) => (!w.dynamic ? [tidy(w.value)] : !c || !w.value.includes('$') || /`|\$\(/.test(w.value) ? [] : values().fill(w.value, c).filter((/** @type {string} */ t) => !/\$(?!HOME\b)/.test(t)).map(tidy));
     // 大事なファイルなら、注意を出す
     const guard = (/** @type {any} */ c, /** @type {any} */ w, /** @type {string} */ level, tell = vital) => { for (const p of paths(c, w)) if (VITAL.test(p)) { add(level, w, tell(C(p))); return; } };
     // /etc/hosts のように、ほかの人やプログラムが書いた行も入っているものを、丸ごと置き換えるとき
@@ -382,7 +386,7 @@
           // $a $b / の $b も、値が分かれば置き換える
           const rests = values().fill(rest, c, true);
           // r${x} -rf / のように、文字とつないだものは、値がすべて分かるときだけ
-          for (const t of values().fill(own, c, one || 'bare')) if (t !== own && (only.length === 1 || !/\$/.test(t))) for (const r of rests) run(node, name(t) + r);
+          for (const t of values().fill(own, c, !one)) if (t !== own && !/^\S*\$(?!HOME\b)/.test(t) && (only.length === 1 || !/\$/.test(t))) for (const r of rests) run(node, name(t) + r);
         }
       }
 
@@ -402,7 +406,7 @@
         // eval "set -- $(…)" は、引数を分けて入れ直すだけ
         if (!own && !(name === 'eval' && /^set\s+--(?:\s|$)/.test(args.map((/** @type {any} */ w) => w.value).join(' '))) && (name === 'eval' ? args : args.slice(0, 1)).some((/** @type {any} */ w) => (name === 'eval' || w.parts.some((/** @type {any} */ p) => p.type === 'procsub')) && reads(w.parts))) add('caution', node, LOST);
       }
-      if (name === 'eval' && args.some((/** @type {any} */ w) => w.dynamic)) for (const t of values().fill(args.map((/** @type {any} */ w) => w.value).join(' '), c)) if (t !== args.map((/** @type {any} */ w) => w.value).join(' ')) run(node, t);
+      if (name === 'eval' && args.some((/** @type {any} */ w) => w.dynamic) && !(args.length === 1 && root.VarValues.onlyCommand(args[0].parts))) for (const t of values().fill(args.map((/** @type {any} */ w) => w.value).join(' '), c)) if (t !== args.map((/** @type {any} */ w) => w.value).join(' ')) run(node, t);
 
       if (/^(?:source|\.)$/.test(name) && args[0] && args[0].value === '/dev/stdin') stdin(c, node, add, run, values(), STDIN);
       // echo … | bash
@@ -441,12 +445,12 @@
       else if (LANG.test(name) && args[0]) for (const t of shownBy(args[0], c, values()) || []) program(name, t, (x) => run(node, x), say);
       if (/^[gmn]?awk$/.test(name) && !has('-f') && args[0]) awk(args[0].value, (t) => run(node, t), say);
       if (/^g?sed$/.test(name) && !has('--sandbox')) {
-        const codes = has('-e') ? info.opts.filter((/** @type {any} */ o) => o.key === '-e' && o.valueWord).map((/** @type {any} */ o) => o.value) : has('-f') || !args[0] ? [] : [args[0].value];
-        const { runs, opened } = root.CommandValues.sedScan(codes.join('\n'), { extended: has('-E'), part: true });
+        const codes = has('-e') ? info.opts.filter((/** @type {any} */ o) => o.key === '-e' && o.valueWord && !(o.valueWord.dynamic && UNKNOWN.test(o.value))).map((/** @type {any} */ o) => o.value) : has('-f') || !args[0] || args[0].dynamic && UNKNOWN.test(args[0].value) ? [] : [args[0].value];
+        const { runs, opened, clears } = root.CommandValues.sedScan(codes.join('\n'), { extended: has('-E'), part: true, quiet: has('-n') });
         for (const t of runs) { if (t) run(node, t); if (t === null) say('caution', EDIT); }
         for (const f of opened) if (VITAL.test(tidy(f))) say('danger', vital(C(tidy(f))));
-        // -i.bak なら、元のファイルが残る。d だけなら、すべての行が消える
-        if (has('-i') && !info.opts.some((/** @type {any} */ o) => o.key === '-i' && o.value) && /^\s*(?:1,\$)?\s*d\s*;?\s*$/.test(codes.join('\n'))) for (const w of args.slice(has('-e', '-f') ? 0 : 1)) all(c, w);
+        // -i.bak なら、元のファイルが残る
+        if (has('-i') && !info.opts.some((/** @type {any} */ o) => o.key === '-i' && o.value) && codes.length && clears) for (const w of args.slice(has('-e', '-f') ? 0 : 1)) all(c, w);
         if (has('-i') && !info.opts.some((/** @type {any} */ o) => o.key === '-i' && o.value)) for (const w of args.slice(has('-e', '-f') ? 0 : 1)) guard(c, w, 'caution');
       }
       if (/^(?:perl|ruby)$/.test(name) && code && words.some((/** @type {any} */ w) => /^-[a-zA-Z0-9]*i$/.test(w.value) && w !== code)) for (const w of words.slice(words.indexOf(code) + 1)) guard(c, w, 'caution');
@@ -535,14 +539,16 @@
   // < で渡すファイルか。< <(echo …) は、出力した文字を渡すので、数えない
   const isFile = (/** @type {any} */ r) => r.op === '<' && !(r.target && root.VarValues.onlyCommand(r.target.parts));
   const FETCH = /^(?:curl|wget)$/;
-  /** @typedef {{ list: string[] | null, net: boolean, none: boolean }} Feed list は、受け取る文字の候補。分からなければ null。none は、何も渡していないとき */
+  /** @typedef {{ list: string[] | null, net: boolean, none: boolean, near: boolean }} Feed list は、受け取る文字の候補。分からなければ null。none は、何も渡していないとき。near は、パイプではなく < や <<< で渡しているか */
   // 標準入力で受け取る文字
   /** @param {any} c @param {any} values @returns {Feed} */
   function feed(c, values) {
-    const got = (/** @type {string[] | null} */ list, net = false) => ({ list, net, none: false });
+    let near = false;
+    const got = (/** @type {string[] | null} */ list, net = false) => ({ list, net, none: false, near });
     // sudo bash の bash のように、外側のコマンドが受け取っているとき。ssh の先のシェルも同じ
     for (let up = c; up; up = up.parent) {
       const here = up.node.redirs.filter((/** @type {any} */ r) => (r.fd === null || r.fd === 0) && (/^<{1,3}$/.test(r.op) && r.target || r.op === '<<-')).pop();
+      near = Boolean(here);
       if (here && here.op === '<<<') return got(shownBy(here.target, c, values) || values.fill(here.target.value, c));
       if (here && here.op !== '<') return got(!here.body ? null : here.target.quoted ? [here.body.text] : values.fill(here.body.text, c));
       if (here) {
@@ -555,7 +561,7 @@
     }
     let top = c;
     while (!top.prev && top.parent) top = top.parent;
-    if (!top.prev) return { list: null, net: false, none: true };
+    if (!top.prev) return { list: null, net: false, none: true, near };
     const before = top.group.slice(0, top.group.findIndex((/** @type {any} */ g) => g.node === top.node));
     if (before.some((/** @type {any} */ g) => FETCH.test(g.info.name || ''))) return got(null, true);
     // 途中の tee は、受け取った文字をそのまま渡す
@@ -565,10 +571,10 @@
   // 標準入力で受け取ったものを、シェルなどが動かすとき。why は、中身が見えないときに出す文
   /** @param {any} c @param {any} node @param {Add} add @param {(node: any, code: string) => void} run @param {any} values @param {string} why */
   function stdin(c, node, add, run, values, why) {
-    const { list, net, none } = feed(c, values);
+    const { list, net, none, near } = feed(c, values);
     if (none) return;
     // < <(…) と <<< は、渡すほうだけを動かしにくいので、bash <(…) と同じ文にする
-    if (node.redirs.some((/** @type {any} */ r) => /^<{1,3}$/.test(r.op))) why = LOST;
+    if (near) why = LOST;
     if (net) { add('danger', node, NET); return; }
     if (!list) { add('caution', node, why); return; }
     // bash <<EOF の中は、もう読んでいる。変数を値に置き換えたものだけを調べる

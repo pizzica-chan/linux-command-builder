@@ -1068,10 +1068,10 @@
   add('unxz', { cat: 'archive', sum: 'xz（.xz）で圧縮したファイルを元に戻す', args: 'ファイル:path*', man: 'xz', opts: '* -k --keep | 圧縮したファイルを残す\n-f --force | 同じ名前のファイルがあっても、上書きする\n-c --stdout | 結果を標準出力に出す\n-v --verbose | 進み具合などを表示する', say: zipSay('.xz', 'xz', true) });
 
   // 名前に . がなければ、zip は .zip を、7z は .7z などを付ける
-  const zipName = (/** @type {string | undefined} */ text, end = 'zip') => {
+  const zipName = (/** @type {string | undefined} */ text, end = 'zip', always = false) => {
     const name = (text || '').replace(/[\u0001\u0002]/g, '');
     const last = name.replace(/^.*\//, '');
-    if (!last || !/^\u0001/.test(text || '') || last === '-' || /[.$*?`]/.test(last)) return text;
+    if (!last || !/^\u0001/.test(text || '') || last === '-' || (always ? /[$*?`]/ : /[.$*?`]/).test(last)) return text;
     return root.CommandValues.C(/["']$/.test(name) ? `${name.slice(0, -1)}.${end}${name.slice(-1)}` : `${name}.${end}`);
   };
   root.CommandDict.zipName = zipName;

@@ -368,11 +368,11 @@
   /**
    * sed の命令を 1 つずつ読む。prints は、-n を付けても何かを表示する命令（p、=、s///p など）があるか。
    * why は、エラーになるときの理由（sed 4.9 で確かめた）。bad は、sed にない命令の文字。
-   * opened は、エラーになる前に w で開いた、書き込み先のファイル（開いた時点で空になる）
-   * @param {string} src @param {{ extended?: boolean, part?: boolean }} [how] extended は -E があるか。part は、-f のファイルに続きがあるか
-   * @returns {{ prints: boolean, bad: string, why: string, opened: string[], runs: (string | null)[] }}
+   * opened は、エラーになる前に w で開いた、書き込み先のファイル（開いた時点で空になる）。clears は、どの行にも何も残らないか
+   * @param {string} src @param {{ extended?: boolean, part?: boolean, quiet?: boolean }} [how] extended は -E があるか。part は、-f のファイルに続きがあるか。quiet は -n があるか
+   * @returns {{ prints: boolean, bad: string, why: string, opened: string[], runs: (string | null)[], clears: boolean }}
    */
-  function sedScan(src, { extended = false, part = false } = {}) {
+  function sedScan(src, { extended = false, part = false, quiet = false } = {}) {
     let i = 0;
     let prints = false;
     /** @type {string[]} */
@@ -381,7 +381,13 @@
     /** @type {(string | null)[]} */
     const runs = [];
     let old = '';
-    const stop = (/** @type {string} */ why, bad = '') => ({ prints, bad, why, opened, runs });
+    const stop = (/** @type {string} */ why, bad = '') => ({ prints, bad, why, opened, runs, clears: !why && (gone || (quiet || blanked) && !prints) });
+    // すべての行を消す d があるか、すべての行を空にする z のあとか。それまでに、条件で飛ばすことがあれば、分からない
+    let gone = false;
+    let blanked = false;
+    let maybe = false;
+    /** @type {boolean[]} */
+    const blocks = [];
     // 行を選ぶ書き方（3、$、/…/、\%…%、+5、~4）を 1 つ読む。なければ ''、閉じていなければ null
     const address = () => {
       const m = /^(?:[+~]?\d+|[+~]|\$)/.exec(src.slice(i));
@@ -451,20 +457,26 @@
       const c = src[i++];
       if (c === undefined) return stop('することを書いていない');
       if (/[;\n]/.test(c)) return stop(`${c === ';' ? `${C(';')} の前` : '行の終わり'}に、することを書いていない`);
-      if (c === '{') { depth++; continue; }
+      const always = !not && !maybe && blocks.every(Boolean) && (!from || from === '1' && to === '$');
+      if (c === '{') { depth++; blocks.push(always); continue; }
       if (c === '#') { if (from) return stop('コメントの前に、行の指定がある'); line(); continue; }
       if (c === '}') {
         if (!depth) return stop(`${C('}')} に合う ${C('{')} がない`);
         if (from) return stop(`${C('}')} の前に、行の指定がある`);
         depth--;
+        blocks.pop();
       } else if (c === ',') return stop(`${C(',')} の使い方が正しくない`);
       else if (!/[a-zDFGHLNPQRTW=:]/.test(c) || /[fjkmou]/.test(c)) return stop(`sed の命令にない ${C(c)} がある`, c);
       // L は、読むときは通り、動かしたときにエラーになる
       if (c === 'L') old = 'L';
+      if (/[dD]/.test(c) && always && !prints) gone = true;
+      if (c === 'z' && always) blanked = true;
+      if (/[btTnNqQ]/.test(c)) maybe = true;
+      if (/[sGgxyN]/.test(c)) blanked = false;
       if (/[pPl=aicFrRe]/.test(c)) prints = true;
       if (c === 's' || c === 'y') {
         const d = src[i++];
-        if (d === undefined || d === '\n' || d === '\\') return d === '\\' ? { prints: true, bad: '', why: '', opened, runs } : stop(`${C(c)} の後ろに、置き換える中身がない`);
+        if (d === undefined || d === '\n' || d === '\\') return d === '\\' ? { prints: true, bad: '', why: '', opened, runs, clears: false } : stop(`${C(c)} の後ろに、置き換える中身がない`);
         const OPENED = `${C(`${c}${d}`)} の書き方が、終わりの ${C(d)} で閉じていない`;
         const a = until(src, i, d, c === 's');
         const b = a && until(src, a[1], d);

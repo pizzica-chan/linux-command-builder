@@ -722,7 +722,7 @@ bash	mapfile -t a < list; for x in "${a[@]}"; do echo "$x"; done	なし
 bash	args=(-l -a); ls "${args[@]}"	なし
 bash	opts=(--foo); [ -n "$x" ] && opts+=(--bar); prog "${opts[@]}"	なし
 bash	cmd=(docker run); cmd+=(--rm -it); "${cmd[@]}" ubuntu	なし
-bash	cmd=(sudo rm); cmd+=(-rf "$HOME/x"); "${cmd[@]}"	なし
+bash	cmd=(sudo rm); cmd+=(-rf "$HOME/x"); "${cmd[@]}"	危険 消す
 bash	a=(ls); a[1]=$x; "${a[@]}"	なし
 bash	f(){ local c='rm -rf /'; }; f; bash -c "$c"	注意 不明
 bash	f(){ local -n r=$1; r='rm -rf /'; }; f c; bash -c "$c"	危険 消す	PowerShell版：未対応（declare -n の別名を、まだ追っていない）
@@ -991,3 +991,32 @@ bash	7z a /etc/passwd dir	なし
 bash	sed -i d /etc/hosts	注意 消す
 bash	sed -i.bak d /etc/hosts	なし
 bash	chgrp nobody ~/.ssh/authorized_keys	なし
+
+# ----- for の並びの { }、値の中の ~ と $HOME、while read で受け取ったもの（64 回目） -----
+bash	for x in {rm,ls}; do "$x" -rf /; done	危険 消す
+bash	for x in r{m,s}; do "$x" -rf /; done	危険 消す
+bash	for i in {1..3}; do echo $i; done	なし
+bash	a=({rm,ls}); "${a[0]}" -rf /	危険 消す
+bash	set -- {rm,ls}; "$1" -rf /	危険 消す	PowerShell版：未対応（set -- で入れた引数を、まだ追っていない）
+bash	c="rm -rf $HOME"; $c	危険 消す
+bash	c="rm -rf ~"; bash -c "$c"	危険 消す
+bash	a=(rm -rf "$HOME"); "${a[@]}"	危険 消す
+bash	c="rm -rf $x"; $c	危険 消す
+bash	c="echo x; rm -rf /"; $c	なし
+bash	c='echo $(rm -rf /)'; $c	なし
+bash	c="echo x > /etc/passwd"; $c	なし
+bash	c="echo x | sh"; $c	なし
+bash	while read x; do "$x" -rf /; done <<< rm	危険 消す
+bash	echo rm | while read x; do "$x" -rf /; done	危険 消す
+bash	while IFS= read -r x; do bash -c "$x"; done <<< 'rm -rf /'	危険 消す
+bash	while read x; do echo "$x"; done <<< rm	なし
+bash	declare -A m=([a]=ls [b]="rm -rf /"); bash -c "${m[@]}"	危険 消す
+bash	a=(ls "rm -rf /"); bash -c "${a[@]}"	なし
+bash	c='rm -rf ${HOME}'; bash -c "${c@P}"	危険 消す
+bash	sudo bash < <(sed -n 1p f)	注意 不明
+bash	sed -i 'd;p' /etc/hosts	注意 消す
+bash	sed -i '{d}' /etc/hosts	注意 消す
+bash	sed -i -n '' /etc/hosts	注意 消す
+bash	sed -i z /etc/hosts	注意 消す
+bash	7z a -sae /etc/passwd dir	なし
+bash	if a; then x=rm; else x=ls; "$x" -rf /; fi	なし

@@ -814,7 +814,7 @@
     // 名前に . がなければ、作るときや中身を変えるときに、形式に合う .7z などを付ける
     const type = x.has('-t') ? x.val('-t').replace(/[\u0001\u0002]/g, '') : '7z';
     const end = /** @type {Record<string, string>} */ ({ '7z': '7z', zip: 'zip', tar: 'tar', wim: 'wim', gzip: 'gz', bzip2: 'bz2', xz: 'xz' })[type];
-    const file = (/^[aud]$/.test(x.rawArg(0)) && end && !x.has('-sae') && !x.has('-saa') ? root.CommandDict.zipName(x.arg(1), end) : x.arg(1)) || 'アーカイブ';
+    const file = (/^[aud]$/.test(x.rawArg(0)) && end && !x.has('-sae') ? root.CommandDict.zipName(x.arg(1), end, x.has('-saa')) : x.arg(1)) || 'アーカイブ';
     const rest = x.args.slice(2);
     const to = x.has('-o') ? `${x.val('-o')} の中に` : '';
     const flat = type === 'tar' || !x.has('-t') && /\.tar\u0002?$/.test(file);
