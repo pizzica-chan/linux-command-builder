@@ -146,8 +146,44 @@
 
   // ---------- 候補 ----------
 
+  // スクリプトの at の所で働いているエイリアス。書いた行の次の行から働く。関数の中で作るものは、その関数を呼んでから
+  /** @param {string} src @param {number} at @param {boolean} [zsh] @returns {Map<string, string>} */
+  function aliasesAt(src, at, zsh) {
+    /** @type {Map<string, string>} */
+    const aliases = new Map();
+    if (!/\balias\b/.test(src.slice(0, at))) return aliases;
+    const { ast, zshFile } = namesIn(src, zsh);
+    // bash のスクリプトの中では、expand_aliases を付けないと働かない。sh は、付けなくても働く
+    let live = Boolean(zshFile) || /^#!(?:.*\/(?:env[ \t]+)?(?:da|k)?sh(?=\s)|.*\bexpand_aliases\b|.*--posix\b)/.test(src);
+    /** @type {Map<string, any>} */
+    const funcs = new Map();
+    const go = (/** @type {any} */ n, /** @type {number} */ depth) => {
+      if (!n) return;
+      if (Array.isArray(n)) { for (const x of n) go(x, depth); return; }
+      // ( ) の中や、裏で動かすもの、パイプでつないだものは、外には残らない
+      if (n.type === 'subshell' || n.type === 'pipeline' && n.cmds.length > 1 || n.op && n.op.text === '&') return;
+      if (n.type === 'func') { for (const w of n.names || [n.name]) if (w) funcs.set(w.value, n.body); return; }
+      if (n.type !== 'simple') { for (const k of ['clauses', 'cond', 'node', 'cmds', 'items', 'body', 'otherwise', 'always']) go(n[k], depth); return; }
+      const words = n.words[0] && /^(?:builtin|command)$/.test(n.words[0].value) ? n.words.slice(1) : n.words;
+      if (!words.length) return;
+      const [head, ...rest] = words.map((/** @type {any} */ w) => w.value);
+      const flag = (/** @type {RegExp} */ re) => rest.some((/** @type {string} */ w) => re.test(w));
+      if (head === 'alias') {
+        for (const w of words.slice(1)) {
+          const m = /^([\w.-]+)=([^\n]+)$/.exec(w.dynamic ? w.text.replace(/^([\w.-]+=)(["'])([\s\S]*)\2$/, '$1$3') : w.value);
+          if (m) aliases.set(m[1], m[2]);
+        }
+      } else if (head === 'unalias') { if (flag(/^-a$/)) aliases.clear(); else for (const w of rest) aliases.delete(w); }
+      else if (head === 'shopt' && rest.includes('expand_aliases')) { if (flag(/^-\w*s/)) live = true; else if (flag(/^-\w*u/)) live = false; }
+      else if (head === 'set' && rest.includes('posix')) { if (flag(/^-\w*o$/)) live = true; }
+      else if (funcs.has(head) && depth < 5) go(funcs.get(head), depth + 1);
+    };
+    for (const x of ast.items) if (x.node.end <= at && src.slice(x.node.end, at).includes('\n')) go(x, 0);
+    return live ? aliases : new Map();
+  }
+
   // 関数と変数の名前。中身から決まるので、同じ中身のうちは、覚えておいたものを使う
-  /** @type {{ src: string, zsh: any, funcs: Map<string, number | null>, vars: Set<string>, aliases: Map<string, string> } | null} */
+  /** @type {{ src: string, zsh: any, funcs: Map<string, number | null>, vars: Set<string>, ast: any, zshFile: any } | null} */
   let known = null;
   /** @param {string} src @param {boolean} [zsh] */
   function namesIn(src, zsh) {
@@ -155,10 +191,8 @@
     /** @type {Map<string, number | null>} 値は、run のように、引数を別のコマンドとして動かす関数の、その引数の位置 */
     const funcs = new Map();
     const vars = new Set();
-    /** @type {Map<string, string>} */
-    const aliases = new Map();
-    known = { src, zsh, funcs, vars, aliases };
     const { ast, ...file } = root.ShellParse.parse(src, 0, zsh === undefined ? null : zsh);
+    known = { src, zsh, funcs, vars, ast, zshFile: file.zsh };
     const name = (/** @type {string} */ text) => { const m = /^["']?([A-Za-z_]\w*)(?=$|["'=[]|\+=)/.exec(text); if (m) vars.add(m[1]); };
     // (( i = 0 )) や i++
     const sums = (/** @type {string} */ text) => { for (const m of text.matchAll(/(?:^|[^\w$])([A-Za-z_]\w*)\s*(?:(?:[-+*/%&|^]|<<|>>)?=(?!=)|\+\+|--)/g)) vars.add(m[1]); };
@@ -172,14 +206,9 @@
       for (const k of ['items', 'node', 'cmds', 'body', 'clauses', 'cond', 'otherwise', 'always']) go(n[k]);
     };
     go(ast);
-    // bash のスクリプトの中では、expand_aliases を付けないと、エイリアスは働かない
-    // sh は、付けなくても働く
-    let live = file.zsh || /^#!(?:.*\/(?:env[ \t]+)?(?:da|k)?sh(?=\s)|.*\bexpand_aliases\b)/.test(src);
-    root.ShellParse.eachSimple(ast, (/** @type {any} */ n) => { if (n.words[0] && n.words[0].value === 'shopt' && n.words.some((/** @type {any} */ w) => w.value === 'expand_aliases') && n.words.some((/** @type {any} */ w) => /^-\w*s/.test(w.value))) live = true; });
     root.ShellParse.eachSimple(ast, (/** @type {any} */ n) => {
       for (const a of n.assigns) name(a.text);
       const [head, ...words] = n.words.map((/** @type {any} */ w) => w.text);
-      if (live && head === 'alias') for (const w of n.words.slice(1)) { const m = /^([\w.-]+)=([^\n]+)$/.exec(w.value); if (m && !w.dynamic) aliases.set(m[1], m[2]); }
       if (/^(?:local|export|declare|typeset|readonly)$/.test(head)) { if (!words.some((/** @type {string} */ w) => /^-\w*[fF]/.test(w))) words.forEach(name); }
       else if (/^(?:read|mapfile|readarray)$/.test(head)) {
         // -p "聞く文" のように、値を取るオプションの次の語は、名前ではない（read の -a の次は、名前）
@@ -400,7 +429,7 @@
     const start = before.length - prefix.length;
     const read = (/** @type {string} */ word) => {
       const r = root.ShellParse.parse(before.slice(0, start) + word, 0, zsh === undefined ? null : zsh);
-      return { errors: r.errors, wrong: r.errors.filter((/** @type {any} */ e) => !e.incomplete), keywords: r.keywords };
+      return { ast: r.ast, errors: r.errors, wrong: r.errors.filter((/** @type {any} */ e) => !e.incomplete), keywords: r.keywords };
     };
     const now = read('');
     /** @param {string} word @param {boolean} [loose] 中身がまだ空でもよいか */
@@ -425,6 +454,13 @@
     const KEYS = /** @type {Record<string, string>} */ (root.CommandKinds.KEYS);
     // 先に if と fi だけを書いて、あとから中身を書く人もいるので、打ち始めていれば、中身が空でも出す
     const next = ['then', 'in', 'do', 'elif', 'else', 'fi', 'done', 'esac'].filter((k) => wants.has(k) && k.startsWith(prefix) && fits(k, Boolean(prefix) && !/^(?:then|do|in)$/.test(k)));
+    // case の a) のすぐ後ろでは、まだ中身を書くので、esac は出さない
+    if (!prefix && next.includes('esac')) {
+      const empty = (/** @type {any} */ n) => Boolean(n) && typeof n === 'object' && (Array.isArray(n) ? n.some(empty)
+        : n.type === 'case' && n.end === start + 4 && n.items.length > 0 && !n.items[n.items.length - 1].body.items.length && /\)\s*$/.test(before)
+        || ['items', 'node', 'cmds', 'body', 'clauses', 'cond', 'otherwise', 'always'].some((k) => empty(n[k])));
+      if (empty(read('esac').ast)) next.splice(next.indexOf('esac'), 1);
+    }
     const first = Object.keys(OPENERS).filter((k) => k.startsWith(prefix));
     // スクリプトでは、then や done のあとは改行することが多いので、空白を足さない
     const tail = (/** @type {string} */ k) => (/^(?:fi|done|esac)$/.test(k) || script && k !== prefix && /^(?:then|do|else)$/.test(k) ? '' : ' ');
@@ -445,7 +481,7 @@
     // 長いことがあるので、カーソルのある所だけを読む。前にある文は、関数の名前のほかは、候補に関わらない
     const top = root.ShellParse.parse(src.slice(0, at), 0, zsh === undefined ? null : zsh);
     const before = shrink(src.slice(0, at), top);
-    const own = script ? namesIn(src, zsh).aliases : aliases;
+    const own = script ? aliasesAt(src, at, zsh) : aliases;
     const r = look(before + src.slice(at), before.length, { aliases: own, script, zsh: top.zsh, whole: src, past: src.slice(0, at) });
     return { ...r, start: r.start + at - before.length };
   }
@@ -525,6 +561,9 @@
       const stuck = root.ShellParse.parse(`${before.slice(0, from)}x`, 0, zsh === undefined ? null : zsh).errors.some((/** @type {any} */ e) => e.start === from && /^ここに「/.test(e.message));
       // { ls; } fi のように、構文の続きの言葉だけは書ける
       if (stuck && keys && keys.next.length) return answer(keys.start, keys.prefix, keys.next);
+      // done) のように、( がないのに ) を書いたもの
+      const last = before.slice(0, from).trimEnd().length - 1;
+      if (/[)}]/.test(before[last] || '') && root.ShellParse.parse(before.slice(0, from), 0, zsh === undefined ? null : zsh).errors.some((/** @type {any} */ e) => e.start === last && /に対応する始まりがありません/.test(e.message))) return answer(from, typed, [], `前にある「${before[last]}」に、対応する始まりがありません`);
       if (stuck) return answer(from, typed, [], 'ここには、;、&&、| のような区切りか、改行を先に書きます');
     }
     if (keys && keys.only) return answer(keys.start, keys.prefix, keys.next, keys.next.length ? '' : 'ここには、in や do のような、構文の続きを書きます');

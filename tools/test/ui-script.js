@@ -229,6 +229,7 @@ for (const t of ['if', 'if true; then', 'case $x in', 'case $x in a)', 'for', 'w
     const pick = (from, to, init) => { t.focus(); t.setSelectionRange(from, to); const stopped = key('Tab', init); return [stopped, t.value, t.selectionStart, t.selectionEnd]; };
     is('選んだ行の字下げ', pick(1, 11), [true, '  if a\n    b\n\n  c\nd', 0, 17]);
     is('字下げを戻す', pick(0, 17, { shiftKey: true }), [true, 'if a\n  b\n\nc\nd', 0, 11]);
+    is('戻すものがないとき', pick(1, 3, { shiftKey: true }), [true, 'if a\n  b\n\nc\nd', 1, 3]);
     is('行の頭まで選んだときは、その行を入れない', pick(0, 5)[1], '  if a\n  b\n\nc\nd');
     key('Escape');
     is('Esc のあとは、選んでいても次の欄へ', pick(0, 5)[0], false);

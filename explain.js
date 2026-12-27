@@ -1711,16 +1711,29 @@
   }
 
   // a && b || c の c は、a と b のどちらが失敗しても動く
+  // 長くつないだものでは、1 つずつ前にさかのぼると重いので、まとめて作っておく
+  /** @type {WeakMap<{ op: any }[], string[]>} */
+  const linkTexts = new WeakMap();
   /** @param {{ op: any }[]} items @param {number} k */
   function linkText(items, k) {
-    const op = items[k - 1].op.text;
-    if (op !== '&&' && op !== '||') return '';
-    const before = [];
-    for (let i = k - 2; i >= 0 && items[i].op && /^(?:&&|\|\|)$/.test(items[i].op.text); i--) before.push(items[i].op.text);
-    if (before.every((x) => x === op)) return '';
-    const result = op === '||' ? '失敗' : '成功';
-    if (before.some((x) => x === op)) return `ここまでの結果が${result}なら`;
-    return `ここまでの${before.length > 1 ? 'どれか' : 'どちらか'}が${result}したら`;
+    let list = linkTexts.get(items);
+    if (!list) {
+      list = [''];
+      let same = 0;
+      let other = 0;
+      let last = '';
+      for (const { op } of items) {
+        const text = op ? op.text : '';
+        if (text !== '&&' && text !== '||') { list.push(''); same = other = 0; last = ''; continue; }
+        if (last && text !== last) [same, other] = [other, same];
+        const result = text === '||' ? '失敗' : '成功';
+        list.push(!other ? '' : same ? `ここまでの結果が${result}なら` : `ここまでの${other > 1 ? 'どれか' : 'どちらか'}が${result}したら`);
+        same++;
+        last = text;
+      }
+      linkTexts.set(items, list);
+    }
+    return list[k];
   }
   /** @param {any} ctx @param {ShellScript} script @returns {Step[]} */
   function scriptSteps(ctx, script) {

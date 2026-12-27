@@ -103,8 +103,10 @@
       const last = value.indexOf('\n', value[b - 1] === '\n' ? b - 1 : b);
       const to = last < 0 ? value.length : last;
       const old = value.slice(from, to);
-      const text = old.split('\n').map((/** @type {string} */ l) => (back ? l.replace(/^(?: {1,2}|\t)/, '') : l && `  ${l}`)).join('\n');
-      if (text !== old) write(from, to, text);
+      const text = old.split('\n').map((/** @type {string} */ l) => (back ? l.replace(/^(?: {1,2}|\t)/, '') : /\S/.test(l) ? `  ${l}` : l)).join('\n');
+      // 変わるものがなければ、選んでいる所も、そのままにする
+      if (text === old) return;
+      write(from, to, text);
       input.setSelectionRange(from, from + text.length);
     }
     // 語の途中で補完するとき、カーソルの後ろに続く文字のうち、入れる文字と重なるものの数。重なりは、語の終わりか、/ や = などの区切りまでで見る
