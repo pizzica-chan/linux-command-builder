@@ -240,9 +240,28 @@
   add('msgfmt', { cat: 'dev', noman: true, sum: '訳の一覧（.po）を、プログラムが読む形式（.mo）に変える', args: 'ファイル:path+', given: ['訳の一覧 {*} を、プログラムが読む形（.mo）に変える'], opts: '* -o --output-file =ファイル:path | {v} に書き込む\n* -c --check | 書き方の誤りも調べる\n* -v --verbose | 訳した数などを表示する\n--statistics | 訳した数を表示する\n-f --use-fuzzy | 確かめていない訳も使う' });
   add('xgettext', { cat: 'dev', noman: true, sum: 'ソースコードから、訳の必要な文を取り出して一覧（.pot）を作る', args: 'ファイル:path*', given: ['{*} から、訳の必要な文を取り出して一覧を作る'], opts: '* -o --output =ファイル:path | {v} に書き込む\n* -k --keyword [=名前] | 関数 {v} に渡した文を取り出す\n* -L --language =言語 | {v} のソースコードとみなす\n* -d --default-domain =名前 | {v}.po に書き込む\n-j --join-existing | 今ある一覧に加える\n-f --files-from =ファイル:path | ファイルの一覧を {v} から読む\n--from-code =文字コード | 文字コードを {v} とする' });
   // 操作の名前も入れた、書ける引数の数。操作ごとの文（addActs）があれば、そこに出てくる引数まで
-  const VIRSH_MANY = /^(?:domstats|schedinfo|domfsfreeze|domfsthaw|checkpoint-create-as|snapshot-create-as|lxc-enter-namespace|cd|help)$/;
+  const VIRSH_MANY = /^(?:qemu-agent-command|domstats|schedinfo|domfsfreeze|domfsthaw|checkpoint-create-as|snapshot-create-as|lxc-enter-namespace|cd|help)$/;
+  // 要約には出ない引数も、名前を書かずに順に並べられるもの（libvirt のソースの表から数えた）
+  const VIRSH_MORE = /** @type {Record<string, string>} */ ({
+    2: 'freecell maxvcpus nodecpustats nodedev-list nodememstats pool-list',
+    3: 'checkpoint-create checkpoint-list console create domdisplay domhostname domsetlaunchsecstate domtime domxml-to-native find-storage-pool-sources freepages guestvcpus net-dhcp-leases nodedev-detach reboot restore secret-set-value shutdown snapshot-create snapshot-current snapshot-info snapshot-list snapshot-parent start undefine vol-dumpxml vol-key vol-path',
+    4: 'allocpages backup-begin blockjob cpu-stats detach-interface dom-fd-associate domdirtyrate-calc domfstrim domifaddr dump event iface-bridge net-event node-memory-tune nodedev-event perf pool-event qemu-monitor-event save screenshot secret-event set-user-password set-user-sshkeys vol-clone vol-resize vol-wipe',
+    5: 'domcapabilities domiftune find-storage-pool-sources-as metadata net-metadata update-memory-device vol-create-from',
+    6: 'blockpull hypervisor-cpu-compare memtune net-update vol-download vol-upload',
+    7: 'blockcommit hypervisor-cpu-baseline',
+    8: 'blkiotune iothreadset vol-create-as',
+    10: 'blockcopy',
+    11: 'migrate',
+    12: 'attach-interface',
+    22: 'pool-create-as pool-define-as',
+  });
+  // その中で、値が決まっているもの。ほかの値なら、余分な引数とみなす
+  const VIRSH_VALUE = /** @type {Record<string, RegExp>} */ ({ start: /^\d+(?:,\d+)*$/, create: /^\d+(?:,\d+)*$/, shutdown: /^(?:acpi|agent|initctl|signal|paravirt|,)+$/, reboot: /^(?:acpi|agent|initctl|signal|paravirt|,)+$/ });
   const virshLimit = (/** @type {string[]} */ own, /** @type {any} */ spec) => {
     const op = own[0] || '';
+    if (VIRSH_VALUE[op] && own.length > 2 && !VIRSH_VALUE[op].test(own[2])) return 2;
+    const more = Object.keys(VIRSH_MORE).find((n) => ` ${VIRSH_MORE[n]} `.includes(` ${op} `));
+    if (more) return Number(more);
     if (/^(?:list|nodeinfo|net-list|pool-list)$/.test(op)) return 1;
     if (/^(?:start|shutdown|destroy|reboot|suspend|resume|undefine|define|create|edit|console|dominfo|domstate|dumpxml|domiflist|domblklist|domifaddr|autostart|snapshot-list)$/.test(op)) return 2;
     const acts = (spec.acts || []).filter((/** @type {any} */ a) => a.words[0] === op);
@@ -309,7 +328,7 @@
 --cache =方法 | キャッシュの使い方を {v} にする`, say: (x) => {
     const vm = x.args.length > 1 ? `仮想マシン ${x.arg(1)} ` : '仮想マシン';
     const has = x.has;
-    return ({ await: x.raw('--condition') ? `${vm}が${{ 'domain-inactive': '止まる', 'guest-agent-available': '、中で動く連絡役（ゲストエージェント）を使えるようになる' }[x.raw('--condition')] || `、${x.val('--condition')} の状態になる`}まで待つ${x.val('--timeout') ? `（${x.val('--timeout')} 秒まで）` : ''}` : null, list: `仮想マシンの一覧を表示する${has('--all') ? '（止まっているものも含む）' : ''}`, start: `${vm}を起動する`, shutdown: `${vm}に、終了するように頼む`, destroy: `${vm}を、すぐに止める（電源を抜くのと同じ）`, reboot: `${vm}を起動し直す`, suspend: `${vm}を一時的に止める`, resume: `${vm}の動きを再開する`, numatune: `${vm}の、どのメモリを使うか（NUMA）の設定を${has('--mode', '--nodeset') ? '変える' : '表示する'}`, undefine: has('--remove-all-storage', '--storage') ? `${vm}の設定${has('--nvram') ? '、UEFI の設定のファイル（NVRAM）' : ''}と、${has('--storage') ? `ディスク ${x.val('--storage')} ` : 'つないでいるディスク'}を、中身ごと消す` : `${vm}の設定${has('--nvram') ? 'と、UEFI の設定のファイル（NVRAM）' : ''}を消す`, define: `${x.args.length > 1 ? x.arg(1) : '設定のファイル'} から仮想マシンを登録する`, create: `${x.args.length > 1 ? x.arg(1) : '設定のファイル'} から仮想マシンを作って起動する`, edit: `${vm}の設定を、エディターで開いて変える`, console: `${vm}の画面につなぐ`, dominfo: `${vm}の情報を表示する`, domstate: `${vm}の状態を表示する`, dumpxml: `${vm}の設定を表示する`, domiflist: `${vm}のネットワークインターフェースの一覧を表示する`, domblklist: `${vm}のディスクの一覧を表示する`, domifaddr: `${vm}の IP アドレスを表示する`, autostart: `${vm}を${has('--disable') ? '自動で起動しないように' : '自動で起動するように'}する`, nodeinfo: '動かしている側のマシンの情報を表示する', 'net-list': '仮想ネットワークの一覧を表示する', 'pool-list': 'ディスクを置く場所の一覧を表示する', 'snapshot-list': `${vm}の、保存した状態の一覧を表示する` })[x.rawArg(0)] || null;
+    return ({ await: x.raw('--condition') ? `${vm}が${{ 'domain-inactive': '止まる', 'guest-agent-available': '、中で動く連絡役（ゲストエージェント）を使えるようになる' }[x.raw('--condition')] || `、${x.val('--condition')} の状態になる`}まで待つ${x.val('--timeout') ? `（${x.val('--timeout')} 秒まで）` : ''}` : null, list: `仮想マシンの一覧を表示する${has('--all') ? '（止まっているものも含む）' : ''}`, start: `${vm}を起動する`, shutdown: `${vm}に、終了するように頼む`, destroy: `${vm}を、すぐに止める（電源を抜くのと同じ）`, reboot: `${vm}を起動し直す`, suspend: `${vm}を一時的に止める`, resume: `${vm}の動きを再開する`, numatune: `${vm}の、どのメモリを使うか（NUMA）の設定を${has('--mode', '--nodeset') ? '変える' : '表示する'}`, undefine: has('--remove-all-storage', '--storage') || x.args.length > 2 ? `${vm}の設定${has('--nvram') ? '、UEFI の設定のファイル（NVRAM）' : ''}と、${has('--storage') || x.args.length > 2 ? `ディスク ${x.val('--storage') || x.arg(2)} ` : 'つないでいるディスク'}を、中身ごと消す` : `${vm}の設定${has('--nvram') ? 'と、UEFI の設定のファイル（NVRAM）' : ''}を消す`, define: `${x.args.length > 1 ? x.arg(1) : '設定のファイル'} から仮想マシンを登録する`, create: `${x.args.length > 1 ? x.arg(1) : '設定のファイル'} から仮想マシンを作って起動する`, edit: `${vm}の設定を、エディターで開いて変える`, console: `${vm}の画面につなぐ`, dominfo: `${vm}の情報を表示する`, domstate: `${vm}の状態を表示する`, dumpxml: `${vm}の設定を表示する`, domiflist: `${vm}のネットワークインターフェースの一覧を表示する`, domblklist: `${vm}のディスクの一覧を表示する`, domifaddr: `${vm}の IP アドレスを表示する`, autostart: `${vm}を${has('--disable') ? '自動で起動しないように' : '自動で起動するように'}する`, nodeinfo: '動かしている側のマシンの情報を表示する', 'net-list': '仮想ネットワークの一覧を表示する', 'pool-list': 'ディスクを置く場所の一覧を表示する', 'snapshot-list': `${vm}の、保存した状態の一覧を表示する` })[x.rawArg(0)] || null;
   } });
 
   // ---------- SELinux と監査 ----------

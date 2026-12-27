@@ -185,17 +185,75 @@
   };
   // git switch と git checkout で、一緒に書けないもの（git 2.43 で確かめた）
   const switchFail = (/** @type {any} */ info, /** @type {(v: string) => string} */ C) => {
-    const has = (/** @type {string} */ n) => info.opts.some((/** @type {any} */ o) => o.name === n || o.opt.names.includes(n));
+    const find = (/** @type {string} */ n) => info.opts.find((/** @type {any} */ o) => o.name === n || o.opt.names.includes(n));
+    const had = (/** @type {string[]} */ ...list) => list.map(find).filter(Boolean).map((/** @type {any} */ o) => C(o.name));
     const file = info.sub.name === 'checkout';
-    const make = (file ? ['-b', '-B', '--orphan'] : ['-c', '-C', '--orphan']).filter(has);
     const stop = 'エラーになり、切り替えない';
-    if (make.length > 1) return `${make.map(C).join(' と ')} は、一緒に書けないので、${stop}`;
-    if (make.length && has('--detach')) return `${C(make[0])} と ${C('--detach')} は、一緒に書けないので、${stop}`;
+    const both = (/** @type {string[]} */ list) => `${list.join(' と ')} は、一緒に書けないので、${stop}`;
+    const makers = file ? ['-b', '-B', '--orphan'] : ['-c', '-C', '--orphan'];
+    const make = had(...makers);
+    const eaten = makers.map(find).find((/** @type {any} */ o) => o && /^-./.test(o.value || ''));
+    if (eaten) return `${C(eaten.name)} のすぐあとの ${C(eaten.value)} が、ブランチの名前として読まれるので、${stop}`;
     const own = info.operands;
-    if (own.some((/** @type {any} */ o) => o.word.dynamic || o.word.glob)) return '';
-    if (file) return make.length && own.length > 1 ? `ブランチを作るのと、ファイルを元に戻すのは、一緒にできないので、${stop}` : '';
-    if (own.length && make[0] === '--orphan') return `${C('--orphan')} には、元にするものを書けないので、${stop}`;
-    return own.length > 1 ? `${make.length ? '元にするもの' : '切り替える先'}を 2 つ以上書いているので、${stop}` : '';
+    // 変数は、空かもしれず、いくつになるかも分からないので、数えない
+    const sure = (/** @type {any[]} */ l) => l.filter((o) => !o.word.dynamic);
+    const why = () => {
+      const detach = had('--detach'), force = had('-f'), merge = had('-m', '--conflict'), side = had('--ours', '--theirs'), track = had('-t', '--no-track'), one = had('-p');
+      if (make.length > 1) return both(make);
+      if (make.length && detach.length) return both([make[0], detach[0]]);
+      if (find('--orphan') && track.length) return both([make[0], track[0]]);
+      if (detach.length && track.length) return both([detach[0], track[0]]);
+      if (force.length && merge.length) return both([force[0], merge[0]]);
+      if (file) {
+        // ファイルを戻すときだけのものと、ブランチを切り替えるときだけのもの
+        const back = [...side, ...had('--overlay', '--no-overlay'), ...one];
+        const move = [...make, ...detach, ...track, ...had('-l')];
+        if (side.length && (force.length || merge.length)) return both([side[0], [...force, ...merge][0]]);
+        if (one.length && (force.length || merge.length)) return both([one[0], [...force, ...merge][0]]);
+        if (one.length && find('--overlay')) return both([one[0], C('--overlay')]);
+        if (back.length && move.length) return both([move[0], back[0]]);
+        const after = info.afterDash === null ? [] : own.slice(info.afterDash);
+        const before = info.afterDash === null ? own : own.slice(0, info.afterDash);
+        if (move.length && (sure(own).length > 1 || sure(after).length)) return make.length ? `ブランチを作るのと、ファイルを元に戻すのは、一緒にできないので、${stop}` : `${C((sure(after)[0] || sure(own)[1]).word.text)} が、元に戻すファイルとして読まれ、${move[0]} とは一緒に使えないので、エラーになり、何も変わらない`;
+        if (back.length && !one.length && sure(before).length && info.afterDash !== null && !after.length) return `${back[0]} は、ブランチを切り替えるときには書けないので、${stop}`;
+        if ((side.length || merge.length) && sure(before).length && sure(after).length) return `${[...side, ...merge][0]} は、${C(sure(before)[0].word.text)} のように、戻す元を書いたときには使えないので、エラーになり、何も変わらない`;
+      }
+      if (own.length === 1 && track.length && !make.length && !own[0].word.dynamic && !/^(?:refs\/)?(?:remotes\/)?[^/]+\/./.test(own[0].word.value)) return `${track[0]} には、${C('origin/a')} のように、リモートの名前から書いたブランチが必要なので、${stop}`;
+      if (file) return '';
+      if (sure(own).length && find('--orphan')) return `${C('--orphan')} には、元にするものを書けないので、${stop}`;
+      return sure(own).length > 1 ? `${make.length ? '元にするもの' : '切り替える先'}を 2 つ以上書いているので、${stop}` : '';
+    };
+    const text = why();
+    const blank = text && makers.map(find).find((/** @type {any} */ o) => o && o.missing);
+    return blank ? `${C(blank.name)} に、ブランチの名前を書いていないので、${stop}` : text;
+  };
+  // git switch と git checkout の、-d と -t の文
+  const moveSay = (/** @type {any} */ x) => {
+    if (x.has('--detach')) return x.args.length ? `${x.arg(0)} のコミットそのものに切り替える（ブランチからは離れる）` : '今のコミットのまま、ブランチから離れる';
+    if (!x.has('-t', '--no-track') || x.args.length !== 1) return null;
+    const name = (/^(?:refs\/)?(?:remotes\/)?[^/$`]+\/([^$`]+)$/.exec(x.rawArg(0)) || [])[1];
+    return `リモートの ${x.arg(0)} から、${name ? `ブランチ ${x.code(name)}` : '同じ名前のブランチ'} を作って、切り替える`.replace('ブランチ を', 'ブランチを') + (x.has('--no-track') ? '（相手としては覚えない）' : '');
+  };
+  // ブランチではなく、ファイルだと分かる書き方
+  const FILE_LIKE = /^\.{1,2}(?:\/|$)|[*]|\/$|\.(?:txt|md|js|ts|jsx|tsx|css|html|json|ya?ml|toml|xml|csv|py|rb|go|rs|java|c|h|cpp|cs|php|sh|sql|lock|conf|cfg|ini|log|svg|png|jpg)$/;
+  const checkoutSay = (/** @type {any} */ x) => {
+    if (x.has('--orphan')) return `履歴のない、新しいブランチ ${x.val('--orphan')} を${x.args.length ? `、${x.arg(0)} の中身から` : ''}作って、切り替える`;
+    if (x.has('-b', '-B')) return `ブランチ ${x.val('-b') || x.val('-B')} を作って、切り替える${x.args.length ? `（${x.arg(0)} から作る）` : ''}`;
+    const n = x.args.length;
+    const dash = x.afterDash && x.afterDash.length === n && n > 0;
+    const file = dash || FILE_LIKE.test(x.rawArg(0) || '');
+    const side = x.order('--ours', '--theirs').pop();
+    const pick = x.has('-p') ? '1 つずつ選んで、' : '';
+    const unless = file ? '' : `。${x.arg(0)} がブランチの名前なら、エラーになる`;
+    if (side && n) return `ファイル ${x.join(x.args)} を、${/^-(?:2|-ours)$/.test(side) ? '今の' : '相手の'}ブランチの側の中身にする（今の変更は捨てる${unless}）`;
+    if (x.has('-m', '--conflict') && (n > 1 || file)) return `ファイル ${x.join(x.args)} を、ぶつかったときの状態に戻す（今の変更は捨てる${unless}）`;
+    const move = moveSay(x);
+    if (move) return move;
+    if (dash) return pick ? `${x.join(x.args)} の変更を、1 つずつ選んで捨てる` : `${x.join(x.args)} の変更を捨てて、元に戻す`;
+    if (n > 1 && !file) return `ファイル ${x.join(x.args.slice(1))} を、${pick}${x.arg(0)} の状態に戻す（今の変更は捨てる）`;
+    if (file) return pick ? `${x.join(x.args)} の作業中の変更を、1 つずつ選んで捨てる` : `${x.join(x.args)} の作業中の変更を捨てて、元に戻す`;
+    if (pick) return n ? `作業中のファイルを、${pick}${x.arg(0)} の状態に戻す（${x.arg(0)} がファイルの名前なら、その変更を 1 つずつ選んで捨てる）` : '作業中の変更を、1 つずつ選んで捨てる';
+    return n ? `${x.arg(0)} に切り替える（ファイルの名前なら、その変更を捨てて元に戻す）` : null;
   };
   add('git', { also: '-C',
     cat: 'dev',
@@ -289,8 +347,8 @@
       `, say: (x) => (x.has('-d') ? `${x.arg(0) || 'リモート'} のブランチ ${x.join(x.args.slice(1))} を消す` : `${pushRefs(x)}${x.has('-f') ? '（リモートの履歴を、手元のもので置き換える）' : x.has('--force-with-lease') ? '（自分が最後に見たときから変わっていなければ、リモートの履歴を手元のもので置き換える）' : ''}`) },
       pull: { also: '--no-ff --squash --autostash --no-commit --allow-unrelated-histories', say: (x) => { const from = x.args.length > 1 ? `${x.arg(0)} の ${x.join(x.args.slice(1))} の新しいコミット` : x.args.length ? `${x.arg(0)} の新しいコミット` : 'リモートの新しいコミット'; return x.has('-r') ? `${from}を取ってきて、手元のコミットをその後ろに付け直す` : `${from}を取ってきて、今のブランチに合わせる${x.has('--ff-only') ? '（そのまま進められるときだけ）' : ''}`; }, sum: 'リモートの新しいコミットを取ってきて、今のブランチに合わせる', args: 'リモート? ブランチ*', opts: '* -r --rebase [=方式] | 手元のコミットを、取ってきたものの後ろに付け直す\n* --ff-only | そのまま進められるときだけ合わせる\n--no-rebase | 付け直さずに、マージする\n--autostash | 作業中の変更をスタッシュに退避して、あとで戻す\n-p --prune | リモートで消えたブランチの記録を消す\n-q --quiet | 途中の知らせを表示しない\n--ff | そのまま進められるときは、マージのコミットを作らない（書かなくても同じ）\n--no-ff | いつも、マージしたことを示すコミットを作る\n--squash | 変更を 1 つにまとめる（コミットは自分でする）\n--commit | 合わせた結果をコミットする（書かなくても同じ）\n--no-commit | 合わせたあとで、コミットせずに止まる\n-e --edit | マージのコミットの説明を編集する\n--no-edit | 説明を編集しない\n--stat | 変えたファイルと行数を表示する\n-n --no-stat | 変えたファイルと行数を表示しない\n--signoff | マージのコミットの説明に、自分の署名の行を付ける\n--no-verify | マージの前の検査（フック）を動かさない\n-S --gpg-sign [=鍵] | マージのコミットに電子署名を付ける\n-s --strategy =方式 | マージの方式を {v} にする\n-X --strategy-option =方式 | ぶつかったときの扱いを {v} にする（ours、theirs など）\n--allow-unrelated-histories | 共通の祖先のない履歴どうしでもマージする\n--no-autostash | 作業中の変更を退避しない\n--all | すべてのリモートから取る\n-a --append | 取ってきたものの記録（FETCH_HEAD）に書き足す\n-f --force | 手元のブランチを上書きすることを許す\n-t --tags | すべてのタグも取る\n--no-tags | タグを取らない\n-j --jobs =数:num | 同時に {v} 個ずつ取る\n--dry-run | 実際には変えずに、することだけを表示する\n-k --keep | 取ってきたパックファイル（コミットなどをまとめて圧縮したもの）を残す\n--depth =数:num | 新しい {v} 件の履歴だけを取る\n--deepen =数:num | 取る履歴を、今より {v} 件増やす\n--unshallow | 一部だけ取っていた履歴をすべて取る\n--recurse-submodules [=方式] | サブモジュールも取ってきて、そろえる\n--set-upstream | 取ってきた相手を、次から省略したときの相手として覚える\n--verify-signatures | 電子署名の正しいコミットだけをマージする\n-v --verbose | 途中でしていることも表示する\n--progress | 画面でなくても、進み具合を表示する\n-4 --ipv4 | IPv4 だけを使う\n-6 --ipv6 | IPv6 だけを使う' },
       fetch: { say: (x) => `${x.has('--all') ? 'すべてのリモート' : x.args.length ? x.arg(0) : 'リモート'}${x.args.length || !x.has('--all') ? '' : ''} の${x.args.length > 1 ? ` ${x.join(x.args.slice(1))} の` : ''}新しいコミット${x.has('-t') ? 'とタグ' : ''}を取ってくる（今のブランチは変えない）${x.has('-p') ? '。リモートで消えたブランチの記録も消す' : ''}`, sum: 'リモートの新しいコミットを取ってくる（今のブランチは変えない）', args: 'リモート? ブランチ*', opts: '* -p --prune | リモートで消えたブランチの記録を消す\n* --all | すべてのリモートから取る\n* -t --tags | すべてのタグも取る\n--depth =数:num | 新しい {v} 件の履歴だけを取る\n--unshallow | 一部だけ取っていた履歴をすべて取る\n-f --force | 手元のブランチを上書きすることを許す\n-n --no-tags | タグを取らない\n-P --prune-tags | リモートで消えたタグも、手元から消す\n-a --append | 取ってきたものの記録（FETCH_HEAD）に書き足す\n--atomic | すべて取り込めるときだけ、手元の記録を変える\n-m --multiple | リモートをいくつも並べて指定する\n-j --jobs =数:num | 同時に {v} 個ずつ取る\n--recurse-submodules [=方式] | サブモジュールの新しいコミットも取る\n--no-recurse-submodules | サブモジュールは取らない\n--dry-run | 実際には変えずに、することだけを表示する\n--porcelain | ほかのプログラムで読みやすい形で表示する\n-k --keep | 取ってきたパックファイル（コミットなどをまとめて圧縮したもの）を残す\n-u --update-head-ok | 今のブランチを変えることも許す\n--deepen =数:num | 取る履歴を、今より {v} 件増やす\n--shallow-since =日時 | {v} より新しい履歴だけを取る\n--shallow-exclude =ブランチ | {v} からたどれる履歴を取らない\n--refetch | 手元にあるものも含めて、すべて取り直す\n--filter =条件 | {v} に当てはまる中身を、必要になるまで取らない\n--set-upstream | 取ってきた相手を、次から省略したときの相手として覚える\n--refmap =対応 | 手元の記録の付け方を {v} にする\n-q --quiet | 途中の知らせを表示しない\n-v --verbose | 途中でしていることも表示する\n--progress | 画面でなくても、進み具合を表示する\n-4 --ipv4 | IPv4 だけを使う\n-6 --ipv6 | IPv6 だけを使う' },
-      checkout: { sum: 'ブランチを切り替える。または、ファイルを元に戻す', args: 'ブランチかファイル:path*', fail: switchFail, opts: '* -b =ブランチ | ブランチ {v} を新しく作って切り替える\n-B =ブランチ | ブランチ {v} を作って（あれば作り直して）切り替える\n-f --force | 作業中の変更を捨てて切り替える\n-t --track [=方式]{direct:その名前のもの;inherit:元のブランチと同じもの} | リモートのブランチを相手として覚える\n--detach | ブランチではなく、コミットそのものに切り替える\n--ours | ぶつかったファイルを今のブランチの側にする\n--theirs | ぶつかったファイルを相手のブランチの側にする\n-p --patch | 戻す変更を、1 つずつ選ぶ\n-m --merge | 作業中の変更を、切り替え先に合わせ直しながら切り替える\n--orphan =ブランチ | 履歴のない、新しいブランチ {v} を作って切り替える\n--conflict =形式 | ぶつかった所の目印（<<<<<<< など）の付け方を {v} にする（merge、diff3 など）\n--no-track | リモートのブランチを相手として覚えない\n--guess | 手元にない名前なら、リモートの同じ名前のブランチから作る（書かなくても同じ）\n--no-guess | リモートの同じ名前のブランチから、自動で作らない\n--overlay | 指定したコミットにないファイルを消さない（書かなくても同じ）\n--no-overlay | 指定したコミットにないファイルは消す\n--ignore-other-worktrees | ほかの作業する場所で使っているブランチにも切り替える\n--recurse-submodules | サブモジュールも合わせて変える\n--no-recurse-submodules | サブモジュールは変えない\n--pathspec-from-file =ファイル:path | 対象の一覧を {v} から読む\n-l | ブランチの位置が変わった記録を作る\n-q --quiet | 途中の知らせを表示しない\n--progress | 画面でなくても、進み具合を表示する', say: (x) => (x.has('--orphan') ? `履歴のない、新しいブランチ ${x.val('--orphan')} を${x.args.length ? `、${x.arg(0)} の中身から` : ''}作って、切り替える` : x.has('-b', '-B') ? `ブランチ ${x.val('-b') || x.val('-B')} を作って、切り替える${x.args.length ? `（${x.arg(0)} から作る）` : ''}` : x.afterDash && x.afterDash.length === x.args.length ? `${x.join(x.afterDash)} の変更を捨てて、元に戻す` : x.args.length > 1 ? `ファイル ${x.join(x.args.slice(1))} を、${x.arg(0)} の状態に戻す（今の変更は捨てる）` : /^\.{1,2}(?:\/|$)|[*]|\/$/.test(x.rawArg(0) || '') ? `${x.arg(0)} の作業中の変更を捨てて、元に戻す` : x.args.length ? `${x.arg(0)} に切り替える（ファイルの名前なら、その変更を捨てて元に戻す）` : null) },
-      switch: { sum: 'ブランチを切り替える', args: (x) => (x.has('--orphan') ? '' : x.has('-c', '-C') ? '元にするもの?' : 'ブランチ?'), fail: switchFail, opts: '* -c --create =ブランチ | ブランチ {v} を新しく作って切り替える\n-C --force-create =ブランチ | ブランチ {v} を作って（あれば作り直して）切り替える\n-d --detach | ブランチではなく、コミットそのものに切り替える\n-f --force --discard-changes | 作業中の変更を捨てて切り替える\n-t --track [=方式] | リモートのブランチを相手として覚える\n-m --merge | 作業中の変更を、切り替え先に合わせ直しながら切り替える\n--orphan =ブランチ | 履歴のない、新しいブランチ {v} を作って切り替える\n--conflict =形式 | ぶつかった所の目印（<<<<<<< など）の付け方を {v} にする（merge、diff3 など）\n--no-track | リモートのブランチを相手として覚えない\n--guess | 手元にない名前なら、リモートの同じ名前のブランチから作る（書かなくても同じ）\n--no-guess | リモートの同じ名前のブランチから、自動で作らない\n--ignore-other-worktrees | ほかの作業する場所で使っているブランチにも切り替える\n--recurse-submodules | サブモジュールも合わせて変える\n-q --quiet | 途中の知らせを表示しない\n--progress | 画面でなくても、進み具合を表示する', say: (x) => (x.has('-c', '-C') ? `ブランチ ${x.val('-c') || x.val('-C')} を${x.args.length ? `、${x.arg(0)} から` : ''}作って、切り替える` : x.has('--orphan') ? `履歴のない、新しいブランチ ${x.val('--orphan')} を作って、切り替える` : x.args.length ? `ブランチ ${x.arg(0)} に切り替える` : null) },
+      checkout: { sum: 'ブランチを切り替える。または、ファイルを元に戻す', args: 'ブランチかファイル:path*', fail: switchFail, opts: '* -b =ブランチ | ブランチ {v} を新しく作って切り替える\n-B =ブランチ | ブランチ {v} を作って（あれば作り直して）切り替える\n-f --force | 作業中の変更を捨てて切り替える\n-t --track [=方式]{direct:その名前のもの;inherit:元のブランチと同じもの} | リモートのブランチを相手として覚える\n-d --detach | ブランチではなく、コミットそのものに切り替える\n-2 --ours | ぶつかったファイルを今のブランチの側にする\n-3 --theirs | ぶつかったファイルを相手のブランチの側にする\n-p --patch | 戻す変更を、1 つずつ選ぶ\n-m --merge | 作業中の変更を、切り替え先に合わせ直しながら切り替える\n--orphan =ブランチ | 履歴のない、新しいブランチ {v} を作って切り替える\n--conflict =形式 | ぶつかった所の目印（<<<<<<< など）の付け方を {v} にする（merge、diff3 など）\n--no-track | リモートのブランチを相手として覚えない\n--guess | 手元にない名前なら、リモートの同じ名前のブランチから作る（書かなくても同じ）\n--no-guess | リモートの同じ名前のブランチから、自動で作らない\n--overlay | 指定したコミットにないファイルを消さない（書かなくても同じ）\n--no-overlay | 指定したコミットにないファイルは消す\n--ignore-other-worktrees | ほかの作業する場所で使っているブランチにも切り替える\n--recurse-submodules | サブモジュールも合わせて変える\n--no-recurse-submodules | サブモジュールは変えない\n--pathspec-from-file =ファイル:path | 対象の一覧を {v} から読む\n-l | ブランチの位置が変わった記録を作る\n-q --quiet | 途中の知らせを表示しない\n--progress | 画面でなくても、進み具合を表示する', say: checkoutSay },
+      switch: { sum: 'ブランチを切り替える', args: (x) => (x.has('--orphan') ? '' : x.has('-c', '-C') ? '元にするもの?' : 'ブランチ?'), fail: switchFail, opts: '* -c --create =ブランチ | ブランチ {v} を新しく作って切り替える\n-C --force-create =ブランチ | ブランチ {v} を作って（あれば作り直して）切り替える\n-d --detach | ブランチではなく、コミットそのものに切り替える\n-f --force --discard-changes | 作業中の変更を捨てて切り替える\n-t --track [=方式] | リモートのブランチを相手として覚える\n-m --merge | 作業中の変更を、切り替え先に合わせ直しながら切り替える\n--orphan =ブランチ | 履歴のない、新しいブランチ {v} を作って切り替える\n--conflict =形式 | ぶつかった所の目印（<<<<<<< など）の付け方を {v} にする（merge、diff3 など）\n--no-track | リモートのブランチを相手として覚えない\n--guess | 手元にない名前なら、リモートの同じ名前のブランチから作る（書かなくても同じ）\n--no-guess | リモートの同じ名前のブランチから、自動で作らない\n--ignore-other-worktrees | ほかの作業する場所で使っているブランチにも切り替える\n--recurse-submodules | サブモジュールも合わせて変える\n-q --quiet | 途中の知らせを表示しない\n--progress | 画面でなくても、進み具合を表示する', say: (x) => (x.has('-c', '-C') ? `ブランチ ${x.val('-c') || x.val('-C')} を${x.args.length ? `、${x.arg(0)} から` : ''}作って、切り替える` : x.has('--orphan') ? `履歴のない、新しいブランチ ${x.val('--orphan')} を作って、切り替える` : moveSay(x) || (x.args.length ? `ブランチ ${x.arg(0)} に切り替える` : null)) },
       restore: { sum: 'ファイルの変更を捨てて、元に戻す', args: 'ファイル:path*', opts: '* -S --staged | ステージした（git add した）ものを、入っていない状態に戻す（ファイルの中身は変えない）\n* -s --source =コミット | {v} の時の中身に戻す\n-W --worktree | 作業中のファイルを戻す（指定しないときと同じ）\n-p --patch | 戻す変更を、1 つずつ選ぶ\n-2 --ours | ぶつかったファイルを今のブランチの側にする\n-3 --theirs | ぶつかったファイルを相手のブランチの側にする\n-m --merge | ぶつかった状態を作り直す\n--conflict =形式 | ぶつかった所の目印（<<<<<<< など）の付け方を {v} にする（merge、diff3 など）\n--ignore-unmerged | ぶつかったままのファイルを飛ばす\n--overlay | 元にするコミットにないファイルを消さない\n--no-overlay | 元にするコミットにないファイルは消す（書かなくても同じ）\n--recurse-submodules | サブモジュールも合わせて変える\n--pathspec-from-file =ファイル:path | 対象の一覧を {v} から読む\n-q --quiet | 途中の知らせを表示しない\n--progress | 画面でなくても、進み具合を表示する', say: (x) => (x.has('-S') && !x.has('-W') ? `${x.join(x.args) || 'ファイル'} を、ステージしていない状態（git add する前）に戻す（中身は変えない）` : `${x.join(x.args) || 'ファイル'} の作業中の変更を捨てて、${x.val('-s') ? `${x.val('-s')} の時の中身に` : '元に'}戻す`) },
       branch: { valueNext: ['--merged', '--no-merged', '--contains', '--no-contains'], also: '-v --contains --no-contains --merged --no-merged --points-at --sort --format', sum: 'ブランチの一覧を表示する。または、作ったり消したりする', args: 'ブランチ? 元にするもの?', opts: '* -d --delete | ブランチを消す（まだマージしていないものは消さない）\n* -D | ブランチをマージしていなくても消す\n* -a --all | リモートのブランチも表示する\n* -r --remotes | リモートのブランチだけを表示する\n* -m --move | ブランチの名前を変える\n* -v -vv --verbose | 最後のコミットも表示する\n--show-current | 今のブランチの名前を表示する\n-u --set-upstream-to =相手 | 相手のブランチを {v} にする\n-f --force | もうあるブランチを別のコミットに付け替える\n--merged [=コミット] | もう {v} にマージしたものだけを表示する（書かないと、今のブランチ）\n-M | ブランチの名前を同じ名前があっても変える\n-l --list [=パターン] | 一覧を表示する\n--contains [=コミット] | {v} を含むものだけを表示する（書かないと、今のコミット）\n--no-contains [=コミット] | {v} を含まないものだけを表示する（書かないと、今のコミット）\n--no-merged [=コミット] | まだ {v} にマージしていないものだけを表示する（書かないと、今のブランチ）\n--points-at =コミット | {v} を指しているものだけを表示する\n--sort =項目 | {v} の順に並べる（先頭に - を付けると逆の順。-committerdate なら新しい順）\n--format =形式 | {v} の形式で表示する\n-c --copy | ブランチを、設定や記録も一緒にコピーする\n-C | ブランチを、同じ名前があってもコピーする\n-t --track [=方式]{direct:元にしたブランチ;inherit:元にしたブランチと同じ相手} | 元にしたブランチを、送ったり取ったりする相手として覚える\n--no-track | 相手を覚えない\n--unset-upstream | 覚えている相手を消す\n--edit-description | ブランチの説明を、エディターで書く\n--create-reflog | 位置が変わった記録を作る\n-i --ignore-case | 大文字と小文字を区別せずに、並べたり選んだりする\n--abbrev [=長さ:num] | 番号を {v} 文字に短くする\n--no-abbrev | 番号を省略せずに表示する\n--column [=設定] | 列に分けて並べる\n--no-column | 1 行に 1 つ並べる\n--color [=いつ]{auto:画面に出すときだけ;always:いつも;never:付けない} | 色を付ける\n--no-color | 色を付けない\n-q --quiet | 途中の知らせを表示しない', say: (x) => {
         if (x.has('-d', '-D')) return x.has('-r') ? `リモートのブランチの、手元の記録 ${x.join(x.args)} を消す（リモートのブランチは残る）` : `ブランチ ${x.join(x.args)} を消す${x.has('-D') ? '（マージしていなくても消す）' : ''}`;

@@ -705,3 +705,20 @@ Tab キーでの補完：
 - `{pwd,whoami} a` の注意に、あとに続く `a` も入れて、`pwd whoami a` と書く
 - `host [::1]:53` のはじめの引数は、聞く相手ではなく、調べるアドレス。ポートは書けないことと、聞く相手のポートの書き方を伝える。`ping` と `traceroute` でも、ポートは書けないことを伝える
 - 見送り: `hostname a b` と `crontab a b` の判定は「変更あり」のまま。`crontab` は、2 つ目を無視して 1 つ目に置き換える版がある
+
+## 46 回目（1a1a86c へのレビュー。git checkout のエラー、virsh の正しい引数への注意、nc と ncat など）
+
+- `git checkout` で、書き方だけでエラーと決まるものを、要約に書く（`dev.js` の `switchFail`）。`--detach a b`、`-t origin/feature extra`、`-t a`、`--ours a -- b`、`-f -m a`、`-b q --ours` など。`git switch` でも `-t a` と `-f -m a` を足した
+  - オプション 2 つまでの組み合わせと引数の形、約 2200 通りを git 2.43 で動かして、正しく動くものをエラーと書いていないことを確かめた
+  - `git checkout --ours a b` は、エラーとは言い切らない。`a` がブランチならエラーで、ファイルなら 2 つとも今のブランチの側になる（マージの途中で、よく使う書き方）。「`a` がブランチの名前なら、エラーになる」と書く。`--theirs` と `-m` も同じ
+  - `git checkout a.txt b.txt` は、「`b.txt` を `a.txt` の状態に戻す」ではなく、2 つとも元に戻す。拡張子などで、ファイルと分かるときだけ
+  - `-d a`、`-t origin/feature`、`-p` の要約も、することに合わせた
+  - `git switch --orphan -c n` は、`-c` がブランチの名前として読まれる。`git switch -c n --orphan` は、名前を書いていない。理由の文をそれぞれに合わせた
+- `virsh pool-define-as p dir - - - - /tmp` の正しい引数に、注意が出ていた。libvirt のソースの表から、名前を書かずに並べられる引数の数を、すべての操作で数えて比べた。同じ誤りがほかに 80 以上の操作にあり、すべて直した（`ops.js` の `VIRSH_MORE`）
+  - `pool-define-as` の 8 つ目の `extra` も、余分な引数ではなく、`source-format` として読まれる。注意は出さない
+  - `virsh undefine a vda` の `vda` は `--storage` と同じで、ディスクを消す。要約に書き、`--storage` と同じ注意も出す
+- `ncat` を、`nc` と別の辞書にした。`--listen` などの長い名前と、`-o` や `-x` での書き込みを読む。ncat 7.94 で確かめた
+  - ポートを書かなければ 31337。範囲（`20-30`）と名前（`http`）は書けない
+- `nc -U` は、ソケットのファイルとして書く。ポートも書くとエラー
+- `nc h 0` と `nc h 70000` はエラーと書く。`nc h abc` は、サービスの名前なら通るので、そのまま。`nc -l 70000` は、OpenBSD 版ではエラーにならなかったので、そのまま
+- 見送り: `git checkout --detach f.txt` のように、名前がファイルかブランチかで決まるエラー

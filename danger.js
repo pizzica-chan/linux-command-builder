@@ -165,7 +165,7 @@
       // [::1] のように、[ ] で囲んだ IPv6 のアドレス
       if (info.spec && info.spec.cat === 'net' || node.words.some((w) => w.v6)) {
         // [ ] を外さずに、マシンの名前として探すもの（動かして確かめた）
-        const plain = /^(?:ssh|dig|host|nslookup|ping|nc|traceroute|telnet)$/.test(name || '') ? (name === 'ssh' ? words.slice(0, 1) : words) : [];
+        const plain = /^(?:ssh|dig|host|nslookup|ping|nc|ncat|traceroute|telnet)$/.test(name || '') ? (name === 'ssh' ? words.slice(0, 1) : words) : [];
         for (const w of new Set([...node.words.filter((x) => x.v6), ...words])) {
           const six = root.CommandValues.sixIn(w.value);
           if (!six || w.dynamic) continue;
@@ -175,10 +175,10 @@
           const role = info.operands.find((o) => o.word === w)?.role;
           // 聞く相手のポートは、host と nslookup ではオプションで書く
           const ask = port && words[1] === w && !words[0].dynamic ? { host: `host -p ${port} `, nslookup: `nslookup -port=${port} ` }[/** @type {'host'} */ (name)] : '';
-          const to = ask ? `${ask}${words[0].text} ${six.addr}` : `${port && /^(?:ssh|dig)$/.test(name || '') ? `-p ${port} ` : ''}${six.lead}${six.addr}${port && /^(?:nc|telnet)$/.test(name || '') ? ` ${port}` : ''}`;
+          const to = ask ? `${ask}${words[0].text} ${six.addr}` : `${port && /^(?:ssh|dig)$/.test(name || '') ? `-p ${port} ` : ''}${six.lead}${six.addr}${port && /^(?:nc|ncat|telnet)$/.test(name || '') ? ` ${port}` : ''}`;
           // echo のように、つながないコマンドでは、正しくないアドレスでも困らない
           if (!six.ok) { if (info.spec && info.spec.cat === 'net' || role && /^(?:url|host|remote)$/.test(role.kind)) add('pitfall', w, `${C(six.addr)} は、IPv6 のアドレスとして正しくありません`); }
-          else if (bare) add('pitfall', w, `${first}${first ? `引用符で囲んでも、${C(name)} は` : `${C(name)} は、IPv6 のアドレスを ${C('[ ]')} で囲むと、`}マシンの名前として探すので、見つからずにエラーになります。${C(to)} と書いてください${port && !ask && !/^(?:ssh|dig|nc|telnet)$/.test(name || '') ? `。${/^(?:host|nslookup)$/.test(name || '') ? `ここは調べるアドレスなので、ポートは書けません。聞く相手のポートは、${C(name === 'host' ? `-p ${port}` : `-port=${port}`)} と書きます` : 'ポートは書けません'}` : ''}`);
+          else if (bare) add('pitfall', w, `${first}${first ? `引用符で囲んでも、${C(name)} は` : `${C(name)} は、IPv6 のアドレスを ${C('[ ]')} で囲むと、`}マシンの名前として探すので、見つからずにエラーになります。${C(to)} と書いてください${port && !ask && !/^(?:ssh|dig|nc|ncat|telnet)$/.test(name || '') ? `。${/^(?:host|nslookup)$/.test(name || '') ? `ここは調べるアドレスなので、ポートは書けません。聞く相手のポートは、${C(name === 'host' ? `-p ${port}` : `-port=${port}`)} と書きます` : 'ポートは書けません'}` : ''}`);
           else if (first) add('pitfall', w, `${first}${C(`'${w.text}'`)} と、引用符で囲んでください`);
         }
       }
@@ -246,7 +246,7 @@
       if (name === 'deluser' && has('--remove-all-files')) add('danger', node, 'ホームディレクトリの外も含めて、そのユーザーのファイルをすべて消します。元に戻せません');
       if (name === 'rmmod' && has('-f')) add('danger', node, '使われているカーネルモジュールを無理に外すと、マシンが止まることがあります');
       if (name === 'xhost' && words.some((w) => w.value === '+')) add('danger', node, 'ネットワークの先からも、画面やキーの入力を見られるようになります');
-      if (name === 'virsh' && words[0] && words[0].value === 'undefine' && has('--remove-all-storage', '--storage')) add('danger', node, '仮想マシンの設定だけでなく、ディスクも中身ごと消します。元に戻せません。先に virsh domblklist で、消えるディスクを確かめてください');
+      if (name === 'virsh' && words[0] && words[0].value === 'undefine' && (has('--remove-all-storage', '--storage') || words.length > 2)) add('danger', node, '仮想マシンの設定だけでなく、ディスクも中身ごと消します。元に戻せません。先に virsh domblklist で、消えるディスクを確かめてください');
       if (name === 'virsh' && words[0] && words[0].value === 'destroy' && !has('--graceful')) add('caution', node, '電源を抜くのと同じ止め方なので、書きかけのデータが失われることがあります。普段は virsh shutdown を使ってください');
       if (name === 'shred') add('danger', node, '中身を上書きするので、元に戻せません');
       if (name === 'fdisk' && !has('-l', '-x', '-s') && words.length) add('caution', node, 'パーティションを変えると、中のデータを失うことがあります');

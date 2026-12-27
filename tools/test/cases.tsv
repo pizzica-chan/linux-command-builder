@@ -5378,8 +5378,8 @@ virsh setmem d 1G x	change	仮想マシン `d` のメモリを `1G` にする（
 virsh desc d a b	change	仮想マシン `d` の説明の文を、`a`、`b` にする	
 git checkout main -- a b	change	ファイル `a`、`b` を、`main` の状態に戻す（今の変更は捨てる）	danger 作業中の変更（コミットしていないもの）が消えて、元に戻せません。先に `git diff` で消えるものを確かめるか、`git stash` で退避してください
 git switch -c n --orphan m	read	`-c` と `--orphan` は、一緒に書けないので、エラーになり、切り替えない	
-git switch -c n -d	read	`-c` と `--detach` は、一緒に書けないので、エラーになり、切り替えない	
-git switch -d a	change	ブランチ `a` に切り替える	
+git switch -c n -d	read	`-c` と `-d` は、一緒に書けないので、エラーになり、切り替えない	
+git switch -d a	change	`a` のコミットそのものに切り替える（ブランチからは離れる）	
 git checkout -b n -B m	read	`-b` と `-B` は、一緒に書けないので、エラーになり、切り替えない	
 git checkout -b q a -- f	read	ブランチを作るのと、ファイルを元に戻すのは、一緒にできないので、エラーになり、切り替えない	
 git checkout -b q	change	ブランチ `q` を作って、切り替える	
@@ -5387,3 +5387,101 @@ git checkout -b q a	change	ブランチ `q` を作って、切り替える（`a`
 git checkout -B q $x f	change	ブランチ `q` を作って、切り替える（`$x` から作る）	
 git checkout --orphan q a f	read	ブランチを作るのと、ファイルを元に戻すのは、一緒にできないので、エラーになり、切り替えない	
 git checkout main --	change	`main` に切り替える（ファイルの名前なら、その変更を捨てて元に戻す）	danger 作業中の変更（コミットしていないもの）が消えて、元に戻せません。先に `git diff` で消えるものを確かめるか、`git stash` で退避してください
+git checkout f g	change	ファイル `g` を、`f` の状態に戻す（今の変更は捨てる）	
+git checkout --ours a b	change	ファイル `a`、`b` を、今のブランチの側の中身にする（今の変更は捨てる。`a` がブランチの名前なら、エラーになる）	
+git checkout --ours a.txt b.txt	change	ファイル `a.txt`、`b.txt` を、今のブランチの側の中身にする（今の変更は捨てる）	
+git checkout --ours a -- b	read	`--ours` は、`a` のように、戻す元を書いたときには使えないので、エラーになり、何も変わらない	
+git checkout --ours -- f	change	ファイル `f` を、今のブランチの側の中身にする（今の変更は捨てる）	danger 作業中の変更（コミットしていないもの）が消えて、元に戻せません。先に `git diff` で消えるものを確かめるか、`git stash` で退避してください
+git checkout --ours f	change	ファイル `f` を、今のブランチの側の中身にする（今の変更は捨てる。`f` がブランチの名前なら、エラーになる）	
+git checkout --theirs .	change	ファイル `.` を、相手のブランチの側の中身にする（今の変更は捨てる）	danger 作業中の変更（コミットしていないもの）が消えて、元に戻せません。先に `git diff` で消えるものを確かめるか、`git stash` で退避してください
+git checkout -m f g	change	ファイル `f`、`g` を、ぶつかったときの状態に戻す（今の変更は捨てる。`f` がブランチの名前なら、エラーになる）	
+git checkout -m a	change	`a` に切り替える（ファイルの名前なら、その変更を捨てて元に戻す）	
+git checkout --detach a b	read	`b` が、元に戻すファイルとして読まれ、`--detach` とは一緒に使えないので、エラーになり、何も変わらない	
+git checkout --detach -- a	read	`a` が、元に戻すファイルとして読まれ、`--detach` とは一緒に使えないので、エラーになり、何も変わらない	
+git checkout --detach a	change	`a` のコミットそのものに切り替える（ブランチからは離れる）	
+git checkout -d a	change	`a` のコミットそのものに切り替える（ブランチからは離れる）	
+git checkout -d a f	read	`f` が、元に戻すファイルとして読まれ、`-d` とは一緒に使えないので、エラーになり、何も変わらない	
+git checkout -t origin/feature	change	リモートの `origin/feature` から、ブランチ `feature` を作って、切り替える	
+git checkout -t origin/feature extra	read	`extra` が、元に戻すファイルとして読まれ、`-t` とは一緒に使えないので、エラーになり、何も変わらない	
+git checkout -t a	read	`-t` には、`origin/a` のように、リモートの名前から書いたブランチが必要なので、エラーになり、切り替えない	
+git checkout -t	change	ブランチを切り替える。または、ファイルを元に戻す（リモートのブランチを相手として覚える）	
+git checkout --no-track a	read	`--no-track` には、`origin/a` のように、リモートの名前から書いたブランチが必要なので、エラーになり、切り替えない	
+git checkout -2 f	change	ファイル `f` を、今のブランチの側の中身にする（今の変更は捨てる。`f` がブランチの名前なら、エラーになる）	
+git checkout -b q --ours	read	`-b` と `--ours` は、一緒に書けないので、エラーになり、切り替えない	
+git checkout -f -m a	read	`-f` と `-m` は、一緒に書けないので、エラーになり、切り替えない	
+git checkout -p a	change	作業中のファイルを、1 つずつ選んで、`a` の状態に戻す（`a` がファイルの名前なら、その変更を 1 つずつ選んで捨てる）	
+git checkout -p a f	change	ファイル `f` を、1 つずつ選んで、`a` の状態に戻す（今の変更は捨てる）	
+git checkout -p	change	作業中の変更を、1 つずつ選んで捨てる	
+git checkout -p -- f	change	`f` の変更を、1 つずつ選んで捨てる	danger 作業中の変更（コミットしていないもの）が消えて、元に戻せません。先に `git diff` で消えるものを確かめるか、`git stash` で退避してください
+git checkout -b	change	ブランチ〈ブランチ〉を作って、切り替える	
+git checkout -b q --orphan	read	`--orphan` に、ブランチの名前を書いていないので、エラーになり、切り替えない	
+git switch -c n --orphan	read	`--orphan` に、ブランチの名前を書いていないので、エラーになり、切り替えない	
+git switch --orphan -c n	read	`--orphan` のすぐあとの `-c` が、ブランチの名前として読まれるので、エラーになり、切り替えない	
+git switch --orphan q --no-track	read	`--orphan` と `--no-track` は、一緒に書けないので、エラーになり、切り替えない	
+git switch -t a	read	`-t` には、`origin/a` のように、リモートの名前から書いたブランチが必要なので、エラーになり、切り替えない	
+git switch -t origin/x	change	リモートの `origin/x` から、ブランチ `x` を作って、切り替える	
+git switch -t origin/x y	read	切り替える先を 2 つ以上書いているので、エラーになり、切り替えない	
+git switch -f -m a	read	`-f` と `-m` は、一緒に書けないので、エラーになり、切り替えない	
+git switch -c	change	ブランチ〈ブランチ〉を作って、切り替える	
+git checkout -b q -- f	read	ブランチを作るのと、ファイルを元に戻すのは、一緒にできないので、エラーになり、切り替えない	
+nc -U /tmp/sock extra	read	`-U` では、ソケットのファイルのほかに、ポートなどを書けないので、エラーになり、つながない	
+nc -U /tmp/sock	maybe	ソケットのファイル `/tmp/sock` につないで、データをやり取りする	
+nc -lU /tmp/sock	maybe	ソケットのファイル `/tmp/sock` で待ち受けて、受け取ったものを表示する	
+nc -lU /tmp/sock x	read	`-U` では、ソケットのファイルのほかに、ポートなどを書けないので、エラーになり、待ち受けない	
+nc -lU	maybe	TCP や UDP で、つないだり待ち受けたりして、データをやり取りする	
+nc -zU /tmp/sock	read	ソケットのファイル `/tmp/sock` につながるかを調べる	
+ncat -U /tmp/sock extra	read	`-U` では、ソケットのファイルのほかに、ポートなどを書けないので、エラーになり、つながない	
+ncat --listen a 80	maybe	`a` のポート `80` で待ち受けて、受け取ったものを表示する	
+ncat --listen 80	maybe	ポート `80` で待ち受けて、受け取ったものを表示する	
+ncat -l --ssl 443	maybe	ポート `443` で待ち受けて、受け取ったものを表示する（通信を SSL/TLS で暗号化する）	
+ncat --udp h 53	maybe	`h` のポート `53` に、UDP でつないで、データをやり取りする（TCP の代わりに UDP を使う）	
+ncat -l	maybe	ポート `31337` で待ち受けて、受け取ったものを表示する	
+ncat h	maybe	`h` のポート `31337` につないで、データをやり取りする	
+ncat h 20-30	read	`ncat` では、ポートを、`20-30` のような範囲では書けないので、エラーになり、つながない	
+ncat h http	read	`ncat` では、ポートを、`http` のような名前では書けないので、エラーになり、つながない	
+ncat -l 70000	read	ポートの番号は `0` から `65535` までなので、`70000` はエラーになり、待ち受けない	
+ncat -l 0	maybe	ポート `0` で待ち受けて、受け取ったものを表示する	
+nc h abc	maybe	`h` のポート `abc` につないで、データをやり取りする	
+nc h http	maybe	`h` のポート `http` につないで、データをやり取りする	
+nc h 0	read	ポートの番号は `1` から `65535` までなので、`0` はエラーになり、つながない	
+nc h 70000	read	ポートの番号は `1` から `65535` までなので、`70000` はエラーになり、つながない	
+nc h 1-70000	read	ポートの番号は `1` から `65535` までなので、`1-70000` はエラーになり、つながない	
+nc h	maybe	TCP や UDP で、つないだり待ち受けたりして、データをやり取りする（対象は `h`）	
+nc -z h 0	read	ポートの番号は `1` から `65535` までなので、`0` はエラーになり、つながない	
+nc -l abc	maybe	ポート `abc` で待ち受けて、受け取ったものを表示する	
+nc -l 0	maybe	ポート `0` で待ち受けて、受け取ったものを表示する	
+nc -lz 80	read	ポート `80` で待ち受けて、受け取ったものを表示する	
+nc -l a 80	maybe	`a` のポート `80` で待ち受けて、受け取ったものを表示する	
+virsh pool-define-as p dir - - - - /tmp extra	change	ディスクを置く場所を、`p` という名前と `dir` の種類で登録する	
+virsh pool-create-as p dir - - - - /tmp	change	`p` という名前と `dir` の種類で、ディスクを置く場所を作って動かす（止めると、設定は残らない）	
+nc h 22 70000	read	ポートの番号は `1` から `65535` までなので、`70000` はエラーになり、つながない	
+nc -z h 20-25	read	`h` のポート `20-25` につながるかを調べる	
+nc $h $p	maybe	`$h` のポート `$p` につないで、データをやり取りする	
+nc -U $s	maybe	ソケットのファイル `$s` につないで、データをやり取りする	
+ncat --unixsock --listen /tmp/s	maybe	ソケットのファイル `/tmp/s` で待ち受けて、受け取ったものを表示する	
+ncat -l -p 80 127.0.0.1	maybe	`127.0.0.1` のポート `80` で待ち受けて、受け取ったものを表示する	
+ncat -l a.example.com	maybe	`a.example.com` のポート `31337` で待ち受けて、受け取ったものを表示する	
+ncat -l $p	maybe	ポート `$p` で待ち受けて、受け取ったものを表示する	
+ncat -l 80	maybe	ポート `80` で待ち受けて、受け取ったものを表示する	
+ncat -o log h 80	change	`h` のポート `80` につないで、データをやり取りする（やり取りした中身を `log` にも書き込む）	
+ncat -z h 80	read	`h` のポート `80` につながるかを調べる	
+ncat -l 443 --ssl -k	maybe	ポート `443` で待ち受けて、受け取ったものを表示する（通信を SSL/TLS で暗号化する。-l のとき、接続が終わっても待ち受け続ける）	
+ncat -l 80 -e /bin/cat	maybe	ポート `80` で待ち受けて、相手に `/bin/cat` を操作させる	
+ncat [::1] 80	maybe	`[::1]` のポート `80` につないで、データをやり取りする	pitfall `ncat` は、IPv6 のアドレスを `[ ]` で囲むと、マシンの名前として探すので、見つからずにエラーになります。`::1` と書いてください
+virsh undefine a vda	change	仮想マシン `a` の設定と、ディスク `vda` を、中身ごと消す	danger 仮想マシンの設定だけでなく、ディスクも中身ごと消します。元に戻せません。先に virsh domblklist で、消えるディスクを確かめてください
+virsh shutdown a agent	change	仮想マシン `a` に、終了するように頼む	
+virsh shutdown a b	change	仮想マシン `a` に、終了するように頼む	pitfall `b` の使われ方は、このツールの辞書にありません。余分な引数として、無視されるか、エラーになることがあります
+virsh start a 3	change	仮想マシン `a` を起動する	
+virsh pool-define-as p dir - - - - /tmp	change	ディスクを置く場所を、`p` という名前と `dir` の種類で登録する	
+git checkout --theirs -- a b	change	ファイル `a`、`b` を、相手のブランチの側の中身にする（今の変更は捨てる）	danger 作業中の変更（コミットしていないもの）が消えて、元に戻せません。先に `git diff` で消えるものを確かめるか、`git stash` で退避してください
+git switch -d	change	今のコミットのまま、ブランチから離れる	
+git checkout -m a -- b	read	`-m` は、`a` のように、戻す元を書いたときには使えないので、エラーになり、何も変わらない	
+git checkout --detach $x f	change	`$x` のコミットそのものに切り替える（ブランチからは離れる）	
+git checkout -t $x	change	リモートの `$x` から、同じ名前のブランチを作って、切り替える	
+git checkout v1.2 f	change	ファイル `f` を、`v1.2` の状態に戻す（今の変更は捨てる）	
+git checkout a.txt b.txt	change	`a.txt`、`b.txt` の作業中の変更を捨てて、元に戻す	
+git checkout -l a	change	`a` に切り替える（ファイルの名前なら、その変更を捨てて元に戻す）	
+git checkout -f a.txt	change	`a.txt` の作業中の変更を捨てて、元に戻す	danger 作業中の変更（コミットしていないもの）が消えて、元に戻せません。先に `git diff` で消えるものを確かめるか、`git stash` で退避してください
+git checkout --ours a --	read	`--ours` は、ブランチを切り替えるときには書けないので、エラーになり、切り替えない	
+git checkout -p --overlay f	read	`-p` と `--overlay` は、一緒に書けないので、エラーになり、切り替えない	
+ncat -lz 80	read	`-l` と `-z` は、一緒に書けないので、エラーになり、待ち受けない	

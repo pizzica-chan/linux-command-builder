@@ -1109,22 +1109,54 @@
   });
   add('nslookup', { say: (x) => (x.args.length ? `${x.arg(0)} の${x.has('-type') ? ` ${x.val('-type')} の記録` : '名前や IP アドレス'}を DNS で調べる${x.args.length > 1 ? `（聞く相手は ${x.arg(1)}）` : ''}` : null), cat: 'net', sum: 'DNS に問い合わせて、名前や IP アドレスを調べる', args: '調べるもの? サーバー?', style: 'long', looseDash: true, opts: '* -type -query =種類 | {v} の種類の記録を調べる\n-debug | やり取りした中身も表示する' });
   add('host', { say: (x) => (x.args.length ? `${x.arg(0)} の${x.has('-t') ? ` ${x.val('-t')} の記録` : '名前や IP アドレス'}を DNS で調べる${x.args.length > 1 ? `（聞く相手は ${x.arg(1)}）` : ''}` : null), cat: 'net', sum: 'DNS に問い合わせて、名前や IP アドレスを調べる', args: '調べるもの サーバー?', opts: '* -t =種類 | {v} の種類の記録を調べる\n* -a | 詳しい情報をすべて表示する\n-v | 問い合わせと返事の中身を、すべて表示する\n-W =秒数:num | 返事を {v} 秒まで待つ' });
-  // 待ち受けるときの引数は「アドレス ポート」。ncat は、つなぐときもポートを 1 つしか書けない
+  // 待ち受けるときの引数は「アドレス ポート」。OpenBSD 版の nc と、ncat 7.94 で確かめた
   const ncFail = (/** @type {any} */ info, /** @type {(v: string) => string} */ C) => {
     const own = info.operands;
-    if (own.some((/** @type {any} */ o) => o.word.dynamic || o.word.glob)) return '';
-    const listen = info.opts.some((/** @type {any} */ o) => o.key === '-l');
-    if (listen && own.length > 2) return 'ポートを 2 つ以上書いているので、エラーになり、待ち受けない';
-    if (listen && own.length === 2 && /^\d+$/.test(own[0].word.value)) return `1 つ目の ${C(own[0].word.text)} が、待ち受けるアドレスとして読まれるので、エラーになり、待ち受けない`;
-    return !listen && own.length > 2 && info.nameWord && /ncat$/.test(info.nameWord.value) ? `${C('ncat')} では、ポートを 1 つしか書けないので、エラーになり、つながない` : '';
+    const has = (/** @type {string} */ n) => info.opts.some((/** @type {any} */ o) => o.opt.names.includes(n));
+    const ncat = info.spec.name === 'ncat', listen = has('-l');
+    const stop = `エラーになり、${listen ? '待ち受けない' : 'つながない'}`;
+    const sure = own.filter((/** @type {any} */ o) => !o.word.dynamic && !o.word.glob);
+    if (has('-U')) return sure.length > 1 ? `${C('-U')} では、ソケットのファイルのほかに、ポートなどを書けないので、${stop}` : '';
+    if (ncat && listen && has('-z')) return `${C('-l')} と ${C('-z')} は、一緒に書けないので、${stop}`;
+    if (sure.length < own.length) return '';
+    if (listen && own.length > 2) return `ポートを 2 つ以上書いているので、${stop}`;
+    if (listen && own.length === 2 && /^\d+$/.test(own[0].word.value)) return `1 つ目の ${C(own[0].word.text)} が、待ち受けるアドレスとして読まれるので、${stop}`;
+    if (!listen && own.length > 2 && ncat) return `${C('ncat')} では、ポートを 1 つしか書けないので、${stop}`;
+    // サービスの名前（http など）は、nc では通る。待ち受けるときの大きすぎる番号も、nc ではエラーにならない
+    const ports = listen ? (own.length > 1 ? own.slice(1) : ncat && /^\d+$/.test(own[0] ? own[0].word.value : '') ? own : []) : own.slice(1);
+    for (const o of ports) {
+      const v = o.word.value;
+      if (ncat && !/^\d+$/.test(v)) return `${C('ncat')} では、ポートを、${/^\d+-\d+$/.test(v) ? `${C(v)} のような範囲では書けない` : `${C(v)} のような名前では書けない`}ので、${stop}`;
+      const list = /^\d+(?:-\d+)?$/.test(v) && (ncat || !listen) ? v.split('-').map(Number) : [];
+      if (list.some((/** @type {number} */ n) => n > 65535 || !n && !ncat)) return `ポートの番号は ${C(ncat ? '0' : '1')} から ${C('65535')} までなので、${C(v)} はエラーになり、${listen ? '待ち受けない' : 'つながない'}`;
+    }
+    return '';
   };
-  add('nc ncat netcat', {
-   fail: ncFail,
-   also: '-u',
+  const ncSay = (/** @type {any} */ x) => {
+    const ncat = x.name === 'ncat', n = x.args.length;
+    const run = x.has('-e', '-c') ? `相手に ${x.val('-e') || x.val('-c')} を操作させる` : '';
+    const talk = run || 'データをやり取りする';
+    if (x.has('-U')) return n ? `ソケットのファイル ${x.arg(0)} ${x.has('-l') ? `で待ち受けて、${run || '受け取ったものを表示する'}` : x.has('-z') ? 'につながるかを調べる' : `につないで、${talk}`}` : null;
+    if (x.has('-l')) {
+      const only = ncat && n === 1 && (x.has('-p') || !/^[\d$]/.test(x.rawArg(0)));
+      const at = n > 1 || only ? `${x.arg(0)} の` : '';
+      const port = x.val('-p') || (only ? '' : x.args[n - 1]) || (ncat ? x.code('31337') : '');
+      return `${at}ポート ${port} で待ち受けて、${run || '受け取ったものを表示する'}`;
+    }
+    const port = n > 1 ? ` のポート ${x.join(x.args.slice(1))}` : ncat && n ? ` のポート ${x.code('31337')}` : '';
+    if (x.has('-z')) return `${x.arg(0) || '相手'}${port} につながるかを調べる`;
+    if (!port) return null;
+    const turn = n > 2 || /^\d+-\d+$/.test(x.rawArg(1) || '');
+    return `${x.arg(0)}${port} に${x.has('-u') ? '、UDP で' : ''}${turn ? `${x.has('-u') ? '' : '、'}1 つずつ順に` : ''}つないで、${talk}`;
+  };
+  const ncArgs = (/** @type {any} */ x) => (x.has('-U') ? 'ソケット:path?' : !x.has('-l') ? '相手:host? ポート*' : x.count > 1 ? '待ち受けるアドレス:host ポート' : x.has('-p') ? '' : 'ポート?');
+  add('nc netcat', {
+    fail: ncFail,
+    also: '-u',
     cat: 'net',
     sum: 'TCP や UDP で、つないだり待ち受けたりして、データをやり取りする',
     man: 'nc_openbsd nc',
-    args: (x) => (!x.has('-l') ? '相手:host? ポート*' : x.count > 1 ? '待ち受けるアドレス:host ポート' : x.has('-p') ? '' : 'ポート?'),
+    args: ncArgs,
     opts: `
       * -z | つながるかだけを調べて、データは送らない
       * -v | つながったかなどを表示する
@@ -1133,6 +1165,7 @@
       * -w =秒数:num | {v} 秒で待つのをやめる
       * -n | 名前を引かない（IP アドレスだけを使う）
       -p =ポート | 手元のポートを {v} にする
+      -U | ネットワークの代わりに、ソケットのファイル（同じマシンの中のプログラムどうしの通り道）を使う
       -k | -l のとき、接続が終わっても待ち受け続ける
       -4 | IPv4 だけを使う
       -6 | IPv6 だけを使う
@@ -1140,7 +1173,55 @@
       -e =コマンド | つながった相手に {v} を操作させる（版によっては使えない）
       -r | ポートを、順番どおりではなくランダムに使う
     `,
-    say: (x) => (x.has('-l') ? `${x.args.length > 1 ? `${x.arg(0)} の` : ''}ポート ${x.val('-p') || x.args[x.args.length - 1] || ''} で待ち受けて、受け取ったものを表示する` : x.has('-z') ? `${x.arg(0) || '相手'}${x.args.length > 1 ? ` のポート ${x.join(x.args.slice(1))}` : ''} につながるかを調べる` : x.args.length > 1 ? `${x.arg(0)} のポート ${x.join(x.args.slice(1))} に${x.has('-u') ? '、UDP で' : ''}${x.args.length > 2 || /^\d+-\d+$/.test(x.rawArg(1) || '') ? `${x.has('-u') ? '' : '、'}1 つずつ順に` : ''}つないで、${x.has('-e', '-c') ? `相手に ${x.val('-e') || x.val('-c')} を操作させる` : 'データをやり取りする'}` : null),
+    say: ncSay,
+  });
+  add('ncat', {
+    fail: ncFail,
+    also: '-u --ssl -k',
+    cat: 'net',
+    noman: true,
+    sum: 'TCP や UDP で、つないだり待ち受けたりして、データをやり取りする（nmap に付いてくる nc）',
+    args: (x) => (x.has('-l', '--listen') && x.count === 1 && x.has('-p') ? '待ち受けるアドレス:host' : ncArgs(x)),
+    opts: `
+      * -l --listen | つなぐ代わりに、待ち受ける
+      * -k --keep-open | -l のとき、接続が終わっても待ち受け続ける
+      * -v --verbose | つながったかなどを表示する
+      * -z | つながるかだけを調べて、データは送らない
+      * -u --udp | TCP の代わりに UDP を使う
+      * --ssl | 通信を SSL/TLS で暗号化する
+      * -p --source-port =ポート | 手元のポートを {v} にする
+      * -w --wait =時間 | つながるまで {v} だけ待つ（単位を書かなければ秒）
+      -i --idle-timeout =時間 | {v} の間やり取りがなければ終わる（単位を書かなければ秒）
+      -U --unixsock | ネットワークの代わりに、ソケットのファイル（同じマシンの中のプログラムどうしの通り道）を使う
+      -e --exec =コマンド | つながった相手に {v} を操作させる
+      -c --sh-exec =コマンド | つながった相手に、シェルで動かした {v} を操作させる
+      -n --nodns | 名前を引かない（IP アドレスだけを使う）
+      -s --source =アドレス | 手元のアドレスを {v} にする
+      -m --max-conns =数:num | 同時につなげる相手を {v} 個までにする
+      -d --delay =時間 | 読み書きのたびに {v} 待つ（単位を書かなければ秒）
+      -o --output =ファイル:path | やり取りした中身を {v} にも書き込む
+      -x --hex-dump =ファイル:path | やり取りした中身を、16 進数で {v} にも書き込む
+      -C --crlf | 行の終わりを、Windows と同じ形（CRLF）にして送る
+      -4 | IPv4 だけを使う
+      -6 | IPv6 だけを使う
+      --append-output | -o や -x のファイルを空にせず、後ろに書き足す
+      --send-only | 送るだけで、受け取ったものは無視する
+      --recv-only | 受け取るだけで、何も送らない
+      --allow =相手 | {v} からだけ、つなげるようにする
+      --deny =相手 | {v} からは、つなげないようにする
+      --broker | つながった相手どうしで、データをやり取りできるようにする
+      --chat | かんたんなチャットの場所を作る
+      --proxy =プロキシ | プロキシ {v} を通す
+      --proxy-type =種類 | プロキシの種類を {v}（http、socks4、socks5）とする
+      --proxy-auth =名前とパスワード | プロキシに {v} でログインする
+      --ssl-cert =ファイル:path | 待ち受けるときの証明書を {v} から読む
+      --ssl-key =ファイル:path | 待ち受けるときの秘密鍵を {v} から読む
+      --ssl-verify | 相手の証明書が正しいかを確かめる
+      --sctp | TCP の代わりに SCTP を使う
+      -t --telnet | telnet の決まりにも答える
+      --no-shutdown | 入力が終わっても、受け取るほうは続ける
+    `,
+    say: ncSay,
   });
   add('telnet', { given: ['{1} につなぐ（暗号化しない）', '{1} のポート {2} につなぐ（暗号化しない。つながるかを調べるのによく使う）'], cat: 'net', noman: true, sum: '相手のマシンのポートにつなぐ（暗号化しない。つながるかを調べるのによく使う）', args: '相手:host? ポート?', opts: '' });
   add('tcpdump', {

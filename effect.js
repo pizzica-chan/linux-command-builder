@@ -730,6 +730,7 @@
     ss: (x) => (x.has('-K') ? change('合った接続を切る') : READ),
     ifconfig: (x) => (x.args.length > 1 ? change('ネットワークの設定を変える') : READ),
     nc: (x) => (x.has('-z') ? READ : maybe('やり取りする中身で決まる')),
+    ncat: (x) => { const out = [writes(x.val('-o'), x.raw('-o')), writes(x.val('-x'), x.raw('-x'))].filter(Boolean); return out.length ? change(...out) : x.has('-z') ? READ : maybe('やり取りする中身で決まる'); },
     telnet: () => maybe('つないだ先で打つコマンドで決まる。つなぐだけなら、何も変わらない'),
     tcpdump: (x) => toFile(x.has('-w') && writes(x.val('-w'), x.raw('-w'))),
     hostname: (x) => (x.args.length ? change('マシンの名前を変える') : READ),
