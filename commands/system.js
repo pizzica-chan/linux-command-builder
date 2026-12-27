@@ -752,7 +752,7 @@
     --session-command =コマンド:script | コマンド {v} を、新しいセッションを作らずに動かす
     -w --whitelist-environment =変数 | -l でも、環境変数 {v} を引き継ぐ
     `,
-    say: (x) => `${x.arg(0) ? `ユーザー ${x.arg(0)}` : 'root'} に切り替え${x.has('-c') ? `て、${x.val('-c')} を実行す` : x.nested ? 'て、次のコマンドを実行す' : ''}る${x.has('-l') ? '（ログインしたときと同じ環境にする）' : ''}`,
+    say: (x) => `${x.arg(0) ? `ユーザー ${x.arg(0)}` : 'root'} に切り替え${x.has('-c') ? `て、${x.val('-c')} を実行す` : x.nested ? 'て、次のコマンドを実行す' : ''}る${x.has('-l') || x.args.length > 1 ? `（${[x.has('-l') && 'ログインしたときと同じ環境にする', x.args.length > 1 && `シェルに、引数として ${x.join(x.args.slice(1))} も渡す`].filter(Boolean).join('。')}）` : ''}`,
   });
   add('useradd', {
    also: '-g -d -u',

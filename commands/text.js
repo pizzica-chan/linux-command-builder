@@ -287,6 +287,8 @@
     const all = each.every(Boolean) || !x.sedText ? null : x.sedText(list.map((/** @type {any} */ o) => o.value));
     return all || each.map((/** @type {string | null} */ t, /** @type {number} */ k) => t || `${x.code(list[k].text)} の編集をする`).join('。続けて、');
   };
+  // 書き込むために開いただけで、中身が消えるものか
+  const spoiled = (/** @type {string} */ f) => !root.CommandValues.NOWHERE.test(f) && !root.CommandValues.DISK.test(f);
   // 書いてある編集の内容を読んだ結果。変数などが入っていて、読めないときは、誤りなしとする
   const sedRead = (/** @type {any} */ info) => {
     const none = { bad: '', why: '', opened: /** @type {string[]} */ ([]) };
@@ -319,14 +321,14 @@
     `,
     fail: (/** @type {any} */ info, /** @type {(v: string) => string} */ C) => {
       const { bad, why, opened: all } = sedRead(info);
-      const opened = all.filter((/** @type {string} */ f) => !/^\/dev\//.test(f));
+      const opened = all.filter(spoiled);
       if (!why && bad !== 'L') return '';
       const said = bad === 'L' ? `編集の命令 ${C('L')} は、今の sed では使えないので、エラーに` : `編集の内容の誤り（${why}）で、エラーに`;
       // w の書き込み先は、誤りを見つける前に開くので、元の中身が消える
       return opened.length ? `${said}なり、${bad === 'L' ? 'そこで止まる' : '編集はしない'}。ただし、書き込み先の ${opened.map(C).join('、')} は、元の中身が消える（なければ、新しくできる）` : `${said}なり、${bad === 'L' ? 'そこで止まる' : '何もしない'}`;
     },
     // エラーになっても変わるもの
-    spoils: (/** @type {any} */ info, /** @type {(v: string) => string} */ C) => sedRead(info).opened.filter((/** @type {string} */ f) => !/^\/dev\//.test(f)).map((/** @type {string} */ f) => `${C(f)} の元の中身を消す`),
+    spoils: (/** @type {any} */ info, /** @type {(v: string) => string} */ C) => sedRead(info).opened.filter(spoiled).map((/** @type {string} */ f) => `${C(f)} の元の中身を消す`),
     say: (x) => {
       const prog = x.has('-e') ? sedParts(x) : x.has('-f') ? `${x.val('-f')} に書いた編集をする` : x.sed(x.word('編集の内容'));
       const files = x.role('ファイル');
@@ -554,7 +556,7 @@
       const files = x.args.filter((a) => !into.includes(a));
       if (!x.args.length) return `${x.input}受け取ったものを、そのまま出力する`;
       const how = [files.length ? `${x.join(files)} に${x.has('-a') ? '書き足し' : `書き込み${into.length ? '（元の中身は消える）' : ''}`}` : '', into.length ? `${into.length > 1 ? 'それぞれの' : '次の'}コマンドにも渡し` : ''].filter(Boolean).join('、');
-      return `${x.input}受け取ったものを、${how}ながら${files.length && !into.length && !x.has('-a') ? '（元の中身は消える）' : ''}、${x.redirected ? 'そのまま出力する' : '標準出力にもそのまま出す'}`;
+      return `${x.input}受け取ったものを、${how}ながら${files.length && !into.length && !x.has('-a') && !x.texts.every((/** @type {ShellWord} */ w) => root.CommandValues.NOWHERE.test(w.value)) ? '（元の中身は消える）' : ''}、${x.redirected ? 'そのまま出力する' : '標準出力にもそのまま出す'}`;
     },
   });
   add('xargs', {

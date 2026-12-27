@@ -93,6 +93,15 @@
           add('pitfall', o.valueSpan, `${C(w.from.text)} はいくつかに広がりますが、${C(o.name)} の値になるのは、はじめの ${C(w.text)} だけです。${run ? `次の ${C(next.text)} は、動かすコマンドの名前として読まれます` : '残りは、別の引数になります'}${each}`);
         }
       }
+      // timeout {5,10} ls は、10 がコマンドの名前になる
+      if (c.dead !== 'redir') for (const o of info.operands) {
+        const from = o.word.from;
+        const run = from && from.brace && info.nested.find((n) => n.type === 'command' && n.info.nameWord && n.info.nameWord.from === from);
+        const next = run ? run.info.nameWord : from && from.brace && info.name === 'su' && info.operands[0] === o && info.operands[1] && info.operands[1].word.from === from ? info.operands[1].word : null;
+        if (!next || info.opts.some((x) => x.valueWord && x.valueWord.from === from)) continue;
+        add('pitfall', from, `${C(from.text)} はいくつかに広がりますが、${o.role ? o.role.name : '引数'}になるのは、はじめの ${C(o.word.text)} だけです。次の ${C(next.text)} は、${run ? '動かすコマンドの名前として読まれます' : 'シェルに渡す引数になります'}`);
+        break;
+      }
       // 実行しても動かないものに、ほかの注意は要らない
       if (c.dead && !info.foreign) continue;
       const has = (...keys) => info.opts.some((o) => keys.some((k) => o.name === k || o.opt.names.includes(k)));
@@ -126,9 +135,20 @@
         }
       }
 
-      if (zsh) for (const w of node.words) if (w.v6 && name !== 'ssh') add('pitfall', w, `zsh では、${C('[ ]')} がファイルの名前の型として読まれ、合うファイルがないと、エラーになって実行されません。${C(`'${w.text}'`)} と、引用符で囲んでください`);
-      // ssh だけは、[ ] を外さずに、マシンの名前として探す
-      if (name === 'ssh' && words[0] && /^(?:[^@]+@)?\[[0-9a-fA-F:.]*:[^\]]*\]$/.test(words[0].value)) add('pitfall', words[0], `ssh では、IPv6 のアドレスを ${C('[ ]')} で囲むと、マシンの名前として探すので、見つからずにエラーになります。${C(words[0].value.replace(/[[\]]/g, ''))} と書いてください`);
+      // [::1] のように、[ ] で囲んだ IPv6 のアドレス
+      if (info.spec && info.spec.cat === 'net' || node.words.some((w) => w.v6)) {
+        // [ ] を外さずに、マシンの名前として探すもの（動かして確かめた）
+        const plain = /^(?:ssh|dig|host|nslookup|ping|nc|traceroute|telnet)$/.test(name || '') ? (name === 'ssh' ? words.slice(0, 1) : words) : [];
+        for (const w of new Set([...node.words.filter((x) => x.v6), ...words])) {
+          const six = root.CommandValues.sixIn(w.value);
+          if (!six || w.dynamic) continue;
+          const first = zsh && w.v6 ? `zsh では、${C('[ ]')} がファイルの名前の型として読まれ、合うファイルがないと、エラーになって実行されません。` : '';
+          const bare = plain.includes(w) && !six.rest && !/:/.test(six.lead) && (name !== 'dig' || six.lead === '@');
+          if (!six.ok) add('pitfall', w, `${C(six.addr)} は、IPv6 のアドレスとして正しくありません`);
+          else if (bare) add('pitfall', w, `${first}${first ? `引用符で囲んでも、${C(name)} は` : `${C(name)} は、IPv6 のアドレスを ${C('[ ]')} で囲むと、`}マシンの名前として探すので、見つからずにエラーになります。${C(six.lead + six.addr)} と書いてください`);
+          else if (first) add('pitfall', w, `${first}${C(`'${w.text}'`)} と、引用符で囲んでください`);
+        }
+      }
       // scp a ssh://host/b は、ssh という名前のマシンとして読まれる
       if (/^(?:ssh|scp|sftp)$/.test(name || '')) {
         for (const w of name === 'scp' ? words : words.slice(0, 1)) {

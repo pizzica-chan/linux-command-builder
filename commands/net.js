@@ -475,7 +475,9 @@
     }
     const at = info.operands.find((/** @type {any} */ o, /** @type {number} */ k) => (info.name === 'scp' || !k) && !o.word.dynamic && (sshPlace(info.name, o.word.value) || { bad: false }).bad);
     if (!at) return '';
-    const six = /^\w+:\/\/(?:([^@/]+@))?\[([0-9a-fA-F:.]*:[^\]/]*)\](?::(\d+))?(?:\/(.*))?$/.exec(at.word.value);
+    const in6 = root.CommandValues.sixIn(at.word.value);
+    const six = in6 && in6.ok && /^\w+:\/\/(?:([^@/]+@))?\[([^\]/]*)\](?::(\d+))?(?:\/(.*))?$/.exec(at.word.value);
+    if (in6 && !in6.ok) return `${C(in6.addr)} は、IPv6 のアドレスとして正しくないので、${stop}`;
     if (!six) return `${C(at.word.text)} は、${C(`${info.name}://`)} の書き方が正しくないので、${stop}`;
     const port = six[3] ? `${info.name === 'ssh' ? '-p' : '-P'} ${six[3]} ` : '';
     const to = info.name === 'ssh' ? `${six[1] || ''}${six[2]}` : `'${six[1] || ''}[${six[2]}]${six[4] || info.name === 'scp' ? `:${six[4] || ''}` : ''}'`;

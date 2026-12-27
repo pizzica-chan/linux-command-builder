@@ -344,6 +344,27 @@
     n: '%sを読んだら、次の行に進む', N: '%sに、次の行を改行でつなげる', D: '%sの、最初の改行までを消してやり直す', P: '%sの、最初の改行までを表示する',
     h: '%sを覚えておく', H: '%sを、覚えておいたものの後ろに足す', g: '%sを、覚えておいたものに置き換える', z: '%sを空にする', F: '%sを読んだときに、ファイルの名前を表示する', G: '%sの後ろに、覚えておいたものを足す', x: '%sと、覚えておいたものを入れ替える',
   };
+  // 画面などに出すだけの場所
+  const SCREEN = /^\/dev\/(?:std(?:out|err)|tty\d*|console|fd\/\d+|pts\/\d+)$/;
+  // 書いても、ファイルなどが何も変わらない場所。/dev/shm/x のような、普通のファイルは入れない
+  const NOWHERE = /^(?:-|\/dev\/(?:null|zero|full|std(?:out|err)|tty\d*|console|fd\/\d+|pts\/\d+))$/;
+  // ディスクを表すもの。開くだけでは、中身は消えない
+  const DISK = /^\/dev\/(?:(?:[shv]d|xvd)[a-z]+\d*|(?:nvme|mmcblk|loop|dm-|md|sr|nbd)\d\w*|(?:mapper|disk)\/\S+)$/;
+  /**
+   * http://[::1]:80 や user@[::1] のような、[ ] で囲んだ IPv6 のアドレスを探す。
+   * addr は中身、ok は正しいアドレスか、lead は前に付けたもの、rest は後ろに付けたもの
+   * @param {string} text @returns {{ addr: string, ok: boolean, lead: string, rest: string } | null}
+   */
+  function sixIn(text) {
+    const m = /^((?:\w[\w+.-]*:(?:\/\/)?)?(?:[^@/\s]*@)?)\[(?=[^\]]*:[^\]]*:)([0-9a-fA-F:.]+)((?:%[\w.-]+)?)\](?=[:/]|$)/.exec(text);
+    if (!m) return null;
+    // 終わりの 4 つの数（1.2.3.4）は、2 組分
+    const t = m[2].replace(/(^|:)(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/, (all, a, ...n) => (n.slice(0, 4).every((x) => Number(x) < 256) ? `${a}0:0` : all));
+    const halves = t.split('::');
+    const list = halves.flatMap((h) => (h ? h.split(':') : []));
+    const ok = halves.length < 3 && list.every((g) => /^[0-9a-fA-F]{1,4}$/.test(g)) && (halves.length === 2 ? list.length < 8 : list.length === 8);
+    return { addr: m[2] + m[3], ok, lead: m[1], rest: text.slice(m[0].length) };
+  }
   /**
    * sed の命令を 1 つずつ読む。prints は、-n を付けても何かを表示する命令（p、=、s///p など）があるか。
    * why は、エラーになるときの理由（sed 4.9 で確かめた）。bad は、sed にない命令の文字。
@@ -393,7 +414,7 @@
     // w の書き込み先を読む。名前がなければ false
     const file = () => {
       const to = line();
-      if (/^\/dev\/std(?:out|err)$/.test(to)) prints = true; else if (to && !opened.includes(to)) opened.push(to);
+      if (SCREEN.test(to)) prints = true; else if (to && !opened.includes(to)) opened.push(to);
       return Boolean(to);
     };
     const NAMELESS = (/** @type {string} */ c) => `${C(c)} の後ろに、ファイルの名前がない`;
@@ -1038,5 +1059,5 @@
     return /[^\x20-\x7e]/.test(out) ? out : '';
   }
 
-  root.CommandValues = { C, promptText, SIGNALS, explainHistory, uncode, explainValue, signalName, explainSed, sedPrints, sedScan, explainAwk, awkParts, octalMode, symbolicMode, modeError, DATE };
+  root.CommandValues = { NOWHERE, DISK, sixIn, C, promptText, SIGNALS, explainHistory, uncode, explainValue, signalName, explainSed, sedPrints, sedScan, explainAwk, awkParts, octalMode, symbolicMode, modeError, DATE };
 })(typeof window !== 'undefined' ? window : globalThis);

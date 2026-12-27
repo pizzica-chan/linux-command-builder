@@ -619,7 +619,7 @@
       if (sent(r) && fd <= 2) { if (fd === 1) toFile = r; out.push(`${r.op[0] === '&' ? '出力とエラーは' : fd === 1 ? '出力は' : 'エラーは'} ${t} に渡す`); continue; }
       if (r.op === '&>' || r.op === '&>>' || (r.op === '>&' && !/^[\d-]+$/.test(r.target.value))) out.push(nul ? '出力とエラーは捨てる' : `出力とエラーは ${t} に${r.op === '&>>' ? '書き足す' : '書き込む'}`);
       else if (/^>/.test(r.op) && r.op !== '>&') {
-        if (fd === 1) { toFile = r; out.push(nul ? '出力は捨てる' : `出力は ${t} に${r.op === '>>' ? '書き足す' : '書き込む（元の中身は消える）'}`); } else if (fd === 2) out.push(nul ? 'エラーは表示しない' : `エラーは ${t} に${r.op === '>>' ? '書き足す' : '書き込む'}`);
+        if (fd === 1) { toFile = r; out.push(nul ? '出力は捨てる' : `出力は ${t} に${r.op === '>>' ? '書き足す' : V.NOWHERE.test(r.target.value) ? '書き込む' : '書き込む（元の中身は消える）'}`); } else if (fd === 2) out.push(nul ? 'エラーは表示しない' : `エラーは ${t} に${r.op === '>>' ? '書き足す' : '書き込む'}`);
       }
     }
     // echo … >&2 のように、ほかの出し先に向けたもの
@@ -1929,7 +1929,9 @@
     const s = step(ctx, node, direct ? `${assigns}${base.replace(/そのまま出力する$/, `そのまま ${direct[1]}`)}${tail.length > 1 ? `。${tail.slice(1).join('。')}` : ''}` : `${assigns}${base}${tail.length ? `。${tail.join('。')}` : ''}`);
     // エイリアスにパイプで渡したものは、中身のはじめのコマンドが受け取る
     if (info.alias && env.piped) for (const x of info.nested) if (x.type === 'script' && x.ast.items.length) /** @type {any} */ (x.ast.items[0].node).piped = true;
-    for (const n of info.nested) {
+    // エラーになって動かないものは、中のコマンドも動かない
+    const dead = Boolean(info.spec && !info.alias && info.nested.length && root.CommandDict.failOf(info));
+    for (const n of dead ? [] : info.nested) {
       // docker run イメージ のあとは、イメージの決めたプログラムに渡す引数のこともある
       if (n.type === 'command' && info.sub && info.sub.name === 'run' && /^(?:docker|podman)$/.test(info.name) && !n.info.spec && !n.info.func && !n.info.nameWord.dynamic && !n.info.nameWord.text.includes('/')) s.kids.push(step(ctx, n.node, `コンテナに ${C(n.node.words.map((w) => w.text).join(' '))} を渡す（コンテナの中のコマンドか、イメージが決めているプログラムの引数）`));
       else if (n.type === 'command' && n.info.follows) {
@@ -1947,7 +1949,7 @@
       s.text = s.text.replace(runText(o.word.run), () => list).replace(`${list}と`, () => `${list} と`);
       if (info.operands.length === 1) s.text += `（${runText({ ...o.word.run, first: [], last: null }).replace(/^ の ?/, '')}）`;
     }
-    const note = info.nested.map((n) => expandNote(info, n)).filter(Boolean)[0];
+    const note = dead ? '' : info.nested.map((n) => expandNote(info, n)).filter(Boolean)[0];
     if (note) s.text += `（${note}）`;
     // 「管理者として、次のコマンドを実行する」は、中のコマンドが 1 つなら、1 つの文にまとめる
     const one = s.kids.length === 1 && info.nested.length === 1 && (info.nested[0].type === 'command' || info.nested[0].type === 'script' && !info.alias && info.nested[0].ast.items.length === 1) && !/^(?:xargs|find|parallel|fd|fdfind)$/.test(info.name) ? s.kids[0] : null;
@@ -1962,7 +1964,7 @@
     for (const w of own) for (const c of innerCommands(w.parts)) show(c);
     // kill $(lsof -t -i:8080) や diff <(a) <(b) では、値を作るコマンドがすることも見せる。
     // sudo などの中にあるものは、中のコマンドの文に付ける
-    if (info.nameWord && !own.length) for (const w of ownWords(info, node)) for (const c of innerCommands(w.parts, true)) {
+    if (info.nameWord && !own.length) for (const w of dead ? node.words : ownWords(info, node)) for (const c of innerCommands(w.parts, true)) {
       // cd "$(dirname "$0")" のように、もう文に書いてあるものは、繰り返さない。図では、入れ子の中の簡単なものも省く
       const said = calls(ctx, c) || plain(ctx, c.body) && (ctx.script && ctx.subs || !s.text.includes((ctx.detached ? ctx.source : ctx.src).slice(c.body.start, c.body.end).trim()));
       if (c.type === 'procsub' || !said) show(c);

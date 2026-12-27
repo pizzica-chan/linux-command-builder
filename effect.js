@@ -26,7 +26,7 @@
   const maybe = (...what) => ({ level: 'maybe', what: what.filter(Boolean) });
 
   // 捨てる先や画面は、書き込んでもファイルが変わらない
-  const NOWHERE = /^(?:-|\/dev\/(?:null|stdout|stderr|tty|fd\/\d+))$/;
+  const { NOWHERE } = root.CommandValues;
   const writes = (word, raw) => (raw !== undefined && raw !== null && !NOWHERE.test(raw) ? `${word} に書き込む` : '');
   const toFile = (text) => (text ? change(text) : READ);
 
@@ -52,7 +52,7 @@
     const reads = [false, true].map((extended) => root.CommandValues.sedScan(code, { extended })).find((r) => !r.why);
     if ((/w/i.test(flags) || /(?:^|[;{}\n\d$!\s])[wW]\s+\S/.test(rest)) && !(reads && reads.opened.every((f) => NOWHERE.test(f)))) {
       // ファイルの名前まで読めたら、それを書く
-      const to = [...new Set([...(root.CommandValues.explainSed(code) || '').matchAll(/ファイル (\u0001[^\u0002]*\u0002) にも書き込む/g)].map((m) => m[1]))].filter((v) => !/^\u0001\/dev\/(?:stdout|stderr|null)\u0002$/.test(v));
+      const to = [...new Set([...(root.CommandValues.explainSed(code) || '').matchAll(/ファイル (\u0001[^\u0002]*\u0002) にも書き込む/g)].map((m) => m[1]))].filter((v) => !NOWHERE.test(v.slice(1, -1)));
       return change(to.length ? `${to.join('、')} に書き込む` : '編集の中の w で指定したファイルに書き込む');
     }
     return /e/.test(flags) || /(?:^|[;{}\n\d$!])\s*e(?:\s|$)/.test(rest) ? maybe('編集の中で、別のコマンドを動かす') : READ;
@@ -601,6 +601,9 @@
     zstd: (x) => packer(x.has('-d') ? '展開したファイルを作る' : '圧縮したファイルを作る', true)(x),
     zip: (x) => ((x.args[0] === '-' && !x.has('-m')) || (x.has('-T') && x.args.length === 1 && !x.has('-m', '-F', '-FF', '-r')) || x.has('-sf') ? READ : change(`${x.args.length ? x.arg(0) : 'zip のファイル'} を${x.has('-d') ? '変える' : '作るか、中身を加える'}`, x.has('-m') && '元のファイルを消す')),
     unzip: (x) => (x.has('-l', '-t', '-p', '-c', '-z', '-Z') || (x.has('-v') && !x.has('-d')) ? READ : change('取り出したファイルを作る')),
+
+    // 権限も写すときは、/dev/null の権限が変わる
+    cp: (x) => (x.args.length > 1 && NOWHERE.test(x.args[x.args.length - 1]) && x.args[x.args.length - 1] !== '-' && !x.has('-a', '-p', '--preserve', '-l', '-s', '-b', '-S', '-t', '--remove-destination') ? READ : change()),
 
     // ---- 文字の加工 ----
     sed: (x) => {
