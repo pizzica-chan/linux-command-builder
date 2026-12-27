@@ -447,14 +447,13 @@
   const sshPlace = (name, v) => {
     const place = (/** @type {any} */ p) => ({ host: '', user: '', port: '', path: '', uri: false, bad: false, ...p });
     if (v.startsWith(`${name}://`)) {
-      // [ ] で囲んだ IPv6 は、版によって違うので、読まない
-      if (/^\w+:\/\/(?:[^/]*@)?\[/.test(v)) return null;
+      // [ ] で囲んだ IPv6 のアドレスは、この形では受け付けない（OpenSSH の 7.8 から今まで、: のある名前を断っている）
       const m = /^\w+:\/\/(?:([^@/]+)@)?([^@:/?#\s]+)(?::([^/:@]*))?(?:\/(.*))?$/.exec(v);
       const off = !m || m[3] && portBad(m[3]) || name === 'ssh' && m[4] || name !== 'ssh' && m[3] === '';
       return place(off ? { uri: true, bad: true } : { uri: true, user: (m[1] || '').replace(/;.*/, ''), host: m[2], port: m[3] || '', path: m[4] || '' });
     }
     const m = name === 'ssh' ? /^(?:(.+)@)?([^@\s]+)()$/.exec(v) : /^(?:([^/:]+)@)?(\[[^\]/]+\]|[^/:@\s]+)(?::(.*))?$/.exec(v);
-    return !m || name === 'scp' && !/^[^/]*:/.test(v) ? null : place({ user: m[1] || '', host: m[2], path: m[3] || '' });
+    return !m || name === 'scp' && !/^[^/]*:/.test(v) ? null : place({ user: m[1] || '', host: name === 'ssh' ? m[2] : m[2].replace(/^\[(.*)\]$/, '$1'), path: m[3] || '' });
   };
   // ポートの番号に書けない値か。http のような名前は、マシンに登録してあれば使えるので、見ない
   const portBad = (/** @type {string} */ v) => (/^\s*[+-]?\d+$/.test(v) ? Number(v) < 1 || Number(v) > 65535 : !/^[\w.+-]+$/.test(v));
@@ -475,7 +474,12 @@
       if (info.name !== 'ssh' && o.key === '-l' && !(/^\s*\+?\d+$/.test(o.value) && Number(o.value) >= 1 && Number(o.value) <= 104857600)) return `${C(`-l ${o.value}`)} は、帯域の数（1〜104857600）ではないので、${stop}${info.name === 'sftp' && /^[A-Za-z_][\w.-]*$/.test(o.value) && host ? `（ユーザーは ${C(`${o.value}@${host.word.text}`)} のように書く）` : ''}`;
     }
     const at = info.operands.find((/** @type {any} */ o, /** @type {number} */ k) => (info.name === 'scp' || !k) && !o.word.dynamic && (sshPlace(info.name, o.word.value) || { bad: false }).bad);
-    return at ? `${C(at.word.text)} は、${C(`${info.name}://`)} の書き方が正しくないので、${stop}` : '';
+    if (!at) return '';
+    const six = /^\w+:\/\/(?:([^@/]+@))?\[([0-9a-fA-F:.]*:[^\]/]*)\](?::(\d+))?(?:\/(.*))?$/.exec(at.word.value);
+    if (!six) return `${C(at.word.text)} は、${C(`${info.name}://`)} の書き方が正しくないので、${stop}`;
+    const port = six[3] ? `${info.name === 'ssh' ? '-p' : '-P'} ${six[3]} ` : '';
+    const to = info.name === 'ssh' ? `${six[1] || ''}${six[2]}` : `'${six[1] || ''}[${six[2]}]${six[4] || info.name === 'scp' ? `:${six[4] || ''}` : ''}'`;
+    return `${C(`${info.name}://`)} の形では、IPv6 のアドレスを書けないので、${stop}（${C(`${port}${to}`)} のように書く）`;
   };
   // user@host の user より前に書いた -l や -o User= があるときの、実際に使われるユーザー。なければ空
   const sshGuest = (/** @type {any} */ info, /** @type {any} */ word) => {

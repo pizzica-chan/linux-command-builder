@@ -48,7 +48,9 @@
     const rest = code
       .replace(/s([^\w\s\\])(?:\\[\s\S]|(?!\1)[^\\])*\1(?:\\[\s\S]|(?!\1)[^\\])*\1(\w*)/g, (m, d, f) => { flags += f; return ' '; })
       .replace(/\/(?:\\.|[^/\\\n])*\/I?/g, '0');
-    if (/w/i.test(flags) || /(?:^|[;{}\n\d$!\s])[wW]\s+\S/.test(rest)) {
+    // 書き込み先が /dev/null などだけなら、何も変わらない
+    const reads = [false, true].map((extended) => root.CommandValues.sedScan(code, { extended })).find((r) => !r.why);
+    if ((/w/i.test(flags) || /(?:^|[;{}\n\d$!\s])[wW]\s+\S/.test(rest)) && !(reads && reads.opened.every((f) => NOWHERE.test(f)))) {
       // ファイルの名前まで読めたら、それを書く
       const to = [...new Set([...(root.CommandValues.explainSed(code) || '').matchAll(/ファイル (\u0001[^\u0002]*\u0002) にも書き込む/g)].map((m) => m[1]))].filter((v) => !/^\u0001\/dev\/(?:stdout|stderr|null)\u0002$/.test(v));
       return change(to.length ? `${to.join('、')} に書き込む` : '編集の中の w で指定したファイルに書き込む');

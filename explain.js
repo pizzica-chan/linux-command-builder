@@ -191,6 +191,7 @@
     if (opt.names !== false) {
       if (w.equals) rows.push(row(ctx, w.start, w.end, `コマンド ${C(w.equals)} の場所（${C(`/usr/bin/${w.equals}`)} など）に置き換わる`, { kind: 'expand' }));
       if (w.glob) rows.push(row(ctx, w.start, w.end, `シェルが、合うファイルの名前に広げてから渡す${globText(w, ctx.zsh)}`, { kind: 'expand', note: ctx.zsh && !/N/.test(w.quals || '') ? '合うファイルがないと、エラーになって実行されません' : '' }));
+      if (w.v6 && ctx.zsh) rows.push(row(ctx, w.start, w.end, `${C('[ ]')} を、ファイルの名前の型として読む`, { kind: 'expand', note: '合うファイルがないと、エラーになって実行されません' }));
       if (w.quals) rows.push(row(ctx, w.end - w.quals.length - (w.text.endsWith(`(#q${w.quals})`) ? 4 : 2), w.end, `ファイルを選ぶ条件。${Z.quals(w.quals)}`, { kind: 'expand' }));
       if (w.brace) rows.push(row(ctx, w.start, w.end, braceText(w), { kind: 'expand' }));
       else if (!ctx.zsh && !w.quoted && !w.dynamic && /(?:^|[^\\])\{[-+]?\d+\.\.[-+]?\d+(?:\.\.[-+]?\d+)?\}/.test(w.text)) rows.push(row(ctx, w.start, w.end, '数が多すぎるので、並びには広がらず、書いたとおりの文字として渡る', { kind: 'expand' }));

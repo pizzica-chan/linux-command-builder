@@ -318,7 +318,8 @@
     --follow-symlinks | -i のとき、シンボリックリンクの先を書き換える
     `,
     fail: (/** @type {any} */ info, /** @type {(v: string) => string} */ C) => {
-      const { bad, why, opened } = sedRead(info);
+      const { bad, why, opened: all } = sedRead(info);
+      const opened = all.filter((/** @type {string} */ f) => !/^\/dev\//.test(f));
       if (!why && bad !== 'L') return '';
       const said = bad === 'L' ? `編集の命令 ${C('L')} は、今の sed では使えないので、エラーに` : `編集の内容の誤り（${why}）で、エラーに`;
       // w の書き込み先は、誤りを見つける前に開くので、元の中身が消える

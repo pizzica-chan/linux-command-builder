@@ -97,6 +97,13 @@
     info.spec = (!info.func && info.name && (root.ShellParse.isZsh() && ZSH.get(info.name) || COMMANDS.get(info.name))) || null;
     // noglob のあとの * や ? は、ファイル名に広げられない
     if (info.name === 'noglob' && info.spec) for (const w of node.words.slice(node.words.indexOf(info.nameWord) + 1)) { w.glob = false; w.quals = undefined; }
+    // [::1] のような IPv6 のアドレスの [ ] は、合うファイルがふつうないので、書いたとおりに渡る（zsh では、エラーになる）
+    for (const w of node.words) {
+      const m = w.glob && !w.brace && V6.exec(w.text);
+      if (!m || !(m[1] || m[2] || w.text[m[0].length] === ':' || info.spec && info.spec.cat === 'net') || /[*?[]/.test(w.text.slice(m[0].length))) continue;
+      w.glob = false;
+      w.v6 = true;
+    }
     info.items.push({ type: 'name', start: words[0].start, end: words[0].end, word: words[0] });
     const ctx = { info, words, i: 1, funcs };
     if (!info.spec && words[1] && PREFIX_VAR.test(words[0].text) && !words[1].dynamic && COMMANDS.has(commandName(words[1]))) {
@@ -222,6 +229,8 @@
   }
 
   // $SUDO apt-get install や $DRY_RUN git push のように、sudo や echo を入れておいて、前に付ける変数
+  // http://[::1]、user@[::1]、[::1]:場所 のような、[ ] で囲んだ IPv6 のアドレス
+  const V6 = /^(\w[\w+.-]*:\/\/)?([^@/\s]+@)?\[(?=[^\]]*:[^\]]*:)[0-9a-fA-F:.]+(?:%[\w.-]+)?\](?=[:/]|$)/;
   const PREFIX_VAR = /^"?\$\{?(?:\w*_)?(?:SUDO|DRY|DRY_?RUN|RUN|NICE|ECHO|PREFIX|AS_ROOT|WRAPPER|MAYBE_SUDO)(?::?-)?\}?"?$/i;
   // ${path:+-C "$path"} のように、変数があるときだけオプションを付ける書き方も含む
   const OPT_VAR = /^(?:"?\$\{\w+:?\+\s*["']?-[\s\S]*\}"?|\$\{?\w*(?:OPTS|OPTIONS?|OPT|FLAGS?|_ARGS)\}?|"?\$\{\w*(?:opts|options?|flags?|args)\[@\]\}"?)$/i;

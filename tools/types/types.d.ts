@@ -30,6 +30,8 @@ interface ShellWord extends Span {
   tilde?: boolean;
   symbol?: boolean;
   /** zsh の *(.) の ( ) の中 */
+  /** [::1] のような IPv6 のアドレスで、[ ] をファイル名の型と読まないもの */
+  v6?: boolean;
   quals?: string;
   /** zsh の =ls の、コマンドの名前 */
   equals?: string;

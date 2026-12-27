@@ -74,6 +74,25 @@
       const { info, node } = c;
       now = c;
       for (const r of node.redirs) if (r.broken) broken(r);
+      // docker run -p {80,443}:80 は、はじめの 1 つだけが -p の値になる。残りのせいでエラーになるときも、わけを伝える
+      if (c.dead !== 'redir') {
+        for (const o of info.opts) {
+          const w = o.valueWord;
+          if (!w || !w.from || !w.from.brace || o.attached) continue;
+          // 同じ波括弧から広がった語を、中で動かすコマンドの分も合わせて、順に集める
+          const flat = (/** @type {any} */ i) => [...i.items.map((/** @type {any} */ x) => (x.valueWord && !x.attached ? x.valueWord : x.word)), ...i.nested.flatMap((/** @type {any} */ n) => (n.type === 'command' ? flat(n.info) : []))];
+          const same = [...new Set(flat(info).filter((x) => x && x.from === w.from))];
+          const next = same.find((x) => x !== w);
+          if (!next) continue;
+          // 何度も書けるものだけ、それぞれに付ける書き方を伝える
+          const many = /^(?:ports|volume)$/.test(o.opt.arg && o.opt.arg.kind || '') || /^(?:-[eHILRv]|--(?:env|exclude|include|header|regexp|expression))$/.test(o.key) && !/^(?:xargs|find)$/.test(info.name || '');
+          const run = info.nested.some((n) => n.type === 'command' && n.info.nameWord === next);
+          const each = info.name === 'find' && /^-i?(?:name|path)$/.test(o.key) && same.length < 5 && same.every((x) => !x.dynamic && !x.value.includes("'"))
+            ? `。どれかに合うものを探すときは、${C(`\\( ${same.map((x) => `${o.name} '${x.value}'`).join(' -o ')} \\)`)} と書いてください`
+            : many ? `。どれも ${C(o.name)} の値にするときは、${C(`${o.name}${/^--/.test(o.name) ? '=' : ''}${w.from.text}`)} と、間を空けずに書いてください` : '';
+          add('pitfall', o.valueSpan, `${C(w.from.text)} はいくつかに広がりますが、${C(o.name)} の値になるのは、はじめの ${C(w.text)} だけです。${run ? `次の ${C(next.text)} は、動かすコマンドの名前として読まれます` : '残りは、別の引数になります'}${each}`);
+        }
+      }
       // 実行しても動かないものに、ほかの注意は要らない
       if (c.dead && !info.foreign) continue;
       const has = (...keys) => info.opts.some((o) => keys.some((k) => o.name === k || o.opt.names.includes(k)));
@@ -107,15 +126,9 @@
         }
       }
 
-      // docker run -p {80,443}:80 は、はじめの 1 つだけが -p の値になる
-      for (const o of info.opts) {
-        const w = o.valueWord;
-        if (!w || !w.from || !w.from.brace || o.attached || !words.some((x) => x.from === w.from && x !== w)) continue;
-        // 何度も書けるものだけ、それぞれに付ける書き方を伝える
-        const many = /^(?:ports|volume)$/.test(o.opt.arg && o.opt.arg.kind || '') || /^(?:-[eHILRv]|--(?:env|exclude|include|header|regexp|expression))$/.test(o.key);
-        const joined = many ? `。どれも ${C(o.name)} の値にするときは、${C(`${o.name}${/^--/.test(o.name) ? '=' : ''}${w.from.text}`)} と、間を空けずに書いてください` : '';
-        add('pitfall', o.valueSpan, `${C(w.from.text)} はいくつかに広がりますが、${C(o.name)} の値になるのは、はじめの ${C(w.text)} だけです。残りは、別の引数になります${joined}`);
-      }
+      if (zsh) for (const w of node.words) if (w.v6 && name !== 'ssh') add('pitfall', w, `zsh では、${C('[ ]')} がファイルの名前の型として読まれ、合うファイルがないと、エラーになって実行されません。${C(`'${w.text}'`)} と、引用符で囲んでください`);
+      // ssh だけは、[ ] を外さずに、マシンの名前として探す
+      if (name === 'ssh' && words[0] && /^(?:[^@]+@)?\[[0-9a-fA-F:.]*:[^\]]*\]$/.test(words[0].value)) add('pitfall', words[0], `ssh では、IPv6 のアドレスを ${C('[ ]')} で囲むと、マシンの名前として探すので、見つからずにエラーになります。${C(words[0].value.replace(/[[\]]/g, ''))} と書いてください`);
       // scp a ssh://host/b は、ssh という名前のマシンとして読まれる
       if (/^(?:ssh|scp|sftp)$/.test(name || '')) {
         for (const w of name === 'scp' ? words : words.slice(0, 1)) {
