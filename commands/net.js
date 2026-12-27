@@ -1109,12 +1109,22 @@
   });
   add('nslookup', { say: (x) => (x.args.length ? `${x.arg(0)} の${x.has('-type') ? ` ${x.val('-type')} の記録` : '名前や IP アドレス'}を DNS で調べる${x.args.length > 1 ? `（聞く相手は ${x.arg(1)}）` : ''}` : null), cat: 'net', sum: 'DNS に問い合わせて、名前や IP アドレスを調べる', args: '調べるもの? サーバー?', style: 'long', looseDash: true, opts: '* -type -query =種類 | {v} の種類の記録を調べる\n-debug | やり取りした中身も表示する' });
   add('host', { say: (x) => (x.args.length ? `${x.arg(0)} の${x.has('-t') ? ` ${x.val('-t')} の記録` : '名前や IP アドレス'}を DNS で調べる${x.args.length > 1 ? `（聞く相手は ${x.arg(1)}）` : ''}` : null), cat: 'net', sum: 'DNS に問い合わせて、名前や IP アドレスを調べる', args: '調べるもの サーバー?', opts: '* -t =種類 | {v} の種類の記録を調べる\n* -a | 詳しい情報をすべて表示する\n-v | 問い合わせと返事の中身を、すべて表示する\n-W =秒数:num | 返事を {v} 秒まで待つ' });
+  // 待ち受けるときの引数は「アドレス ポート」。ncat は、つなぐときもポートを 1 つしか書けない
+  const ncFail = (/** @type {any} */ info, /** @type {(v: string) => string} */ C) => {
+    const own = info.operands;
+    if (own.some((/** @type {any} */ o) => o.word.dynamic || o.word.glob)) return '';
+    const listen = info.opts.some((/** @type {any} */ o) => o.key === '-l');
+    if (listen && own.length > 2) return 'ポートを 2 つ以上書いているので、エラーになり、待ち受けない';
+    if (listen && own.length === 2 && /^\d+$/.test(own[0].word.value)) return `1 つ目の ${C(own[0].word.text)} が、待ち受けるアドレスとして読まれるので、エラーになり、待ち受けない`;
+    return !listen && own.length > 2 && info.nameWord && /ncat$/.test(info.nameWord.value) ? `${C('ncat')} では、ポートを 1 つしか書けないので、エラーになり、つながない` : '';
+  };
   add('nc ncat netcat', {
+   fail: ncFail,
    also: '-u',
     cat: 'net',
     sum: 'TCP や UDP で、つないだり待ち受けたりして、データをやり取りする',
     man: 'nc_openbsd nc',
-    args: '相手:host? ポート*',
+    args: (x) => (!x.has('-l') ? '相手:host? ポート*' : x.count > 1 ? '待ち受けるアドレス:host ポート' : x.has('-p') ? '' : 'ポート?'),
     opts: `
       * -z | つながるかだけを調べて、データは送らない
       * -v | つながったかなどを表示する
@@ -1130,7 +1140,7 @@
       -e =コマンド | つながった相手に {v} を操作させる（版によっては使えない）
       -r | ポートを、順番どおりではなくランダムに使う
     `,
-    say: (x) => (x.has('-l') ? `ポート ${x.val('-p') || x.join(x.args) || ''} で待ち受けて、受け取ったものを表示する` : x.has('-z') ? `${x.arg(0) || '相手'}${x.args.length > 1 ? ` のポート ${x.join(x.args.slice(1))}` : ''} につながるかを調べる` : x.args.length > 1 ? `${x.arg(0)} のポート ${x.join(x.args.slice(1))} に${x.has('-u') ? '、UDP で' : ''}つないで、${x.has('-e', '-c') ? `相手に ${x.val('-e') || x.val('-c')} を操作させる` : 'データをやり取りする'}` : null),
+    say: (x) => (x.has('-l') ? `${x.args.length > 1 ? `${x.arg(0)} の` : ''}ポート ${x.val('-p') || x.args[x.args.length - 1] || ''} で待ち受けて、受け取ったものを表示する` : x.has('-z') ? `${x.arg(0) || '相手'}${x.args.length > 1 ? ` のポート ${x.join(x.args.slice(1))}` : ''} につながるかを調べる` : x.args.length > 1 ? `${x.arg(0)} のポート ${x.join(x.args.slice(1))} に${x.has('-u') ? '、UDP で' : ''}${x.args.length > 2 || /^\d+-\d+$/.test(x.rawArg(1) || '') ? `${x.has('-u') ? '' : '、'}1 つずつ順に` : ''}つないで、${x.has('-e', '-c') ? `相手に ${x.val('-e') || x.val('-c')} を操作させる` : 'データをやり取りする'}` : null),
   });
   add('telnet', { given: ['{1} につなぐ（暗号化しない）', '{1} のポート {2} につなぐ（暗号化しない。つながるかを調べるのによく使う）'], cat: 'net', noman: true, sum: '相手のマシンのポートにつなぐ（暗号化しない。つながるかを調べるのによく使う）', args: '相手:host? ポート?', opts: '' });
   add('tcpdump', {
