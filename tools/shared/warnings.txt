@@ -1124,3 +1124,25 @@ bash	dd if=a of=$(echo /dev/sda | head -1)	危険 ディスク
 bash	curl -o $(echo /etc/hosts | tac) http://a	注意 消す
 bash	c="rm -rf $(echo / | sort -u)"; $c	危険 消す
 bash	c=$(echo rm | tail -n 1); $c -rf /	危険 消す
+bash	while read -u 3 x; do "$x" -rf /; done 3<<< rm	危険 消す
+bash	while read -u 3 x; do "$x" -rf /; done 3< <(echo rm)	危険 消す
+bash	while read -u 3 x; do "$x"; done 3<<< ls	なし
+bash	while read x; do "$x" -rf /; done 3<<< rm	なし
+bash	while read -u 3 x; do "$x" -rf /; done <<< rm	なし
+bash	exec 3< <(echo rm); read -u 3 x; "$x" -rf /	危険 消す
+bash	exec 3< <(echo rm); read x <&3; "$x" -rf /	危険 消す
+bash	exec 3<<< rm; exec 4<&3; read -u 4 x; "$x" -rf /	危険 消す
+bash	exec 3<<< rm; exec 3<&-; read -u 3 x; "$x" -rf /	なし
+bash	read x 3< f <&3; "$x" -rf /	注意 不明
+bash	read x <&3 3< f; "$x" -rf /	なし
+bash	fd=3; while read -u $fd x; do "$x"; done 3< f	注意 不明
+bash	exec {fd}< f; read -u $fd x; "$x"	注意 不明
+bash	exec {fd}< <(ls); read -u $fd x; "$x"	なし
+bash	dd if=a of=$(echo /dev/sda | cut -c1-8)	危険 ディスク
+bash	dd if=a of=$(echo /dev/sda:x | cut -d: -f1)	危険 ディスク
+bash	dd if=a of=$(echo ads/ved/ | rev)	危険 ディスク
+bash	dd if=a of=$(echo /dev/sda | sed -n p)	危険 ディスク
+bash	dd if=a of=$(echo a /dev/sda | awk '{print $2}')	危険 ディスク
+bash	dd if=a of=$(echo /dev/sda | xargs echo)	危険 ディスク
+bash	sort -o $(echo /etc/hosts) /etc/hosts	なし
+bash	sort -o $(echo /etc/hosts) f	注意 消す

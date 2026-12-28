@@ -489,7 +489,11 @@
       if (/^(?:rm|unlink|truncate|shred)$/.test(name)) for (const w of args) guard(c, w, 'danger');
       if (name === 'dd') for (const w of optOf('of')) { guard(c, w, 'danger'); all(c, w); }
       // sort -o f f は、読み終えてから書くので、並べ替わるだけで消えない
-      const reread = (/** @type {any} */ w) => c.group.some((/** @type {any} */ g) => g.node.words.some((/** @type {any} */ x) => x !== w && x.start !== w.start && x.value === w.value) || g.node.redirs.some((/** @type {any} */ r) => r.op === '<' && r.target && r.target.value === w.value));
+      const reread = (/** @type {any} */ w) => {
+        const to = [w.value, ...paths(c, w)];
+        const same = (/** @type {any} */ x) => [x.value, ...paths(c, x)].some((p) => to.includes(p));
+        return c.group.some((/** @type {any} */ g) => g.node.words.some((/** @type {any} */ x) => (x.end <= w.start || x.start >= w.end) && same(x)) || g.node.redirs.some((/** @type {any} */ r) => r.op === '<' && r.target && same(r.target)));
+      };
       if (/^(?:curl|sort)$/.test(name)) for (const w of optOf('-o')) { guard(c, w, 'danger'); if (name === 'curl' || !reread(w)) all(c, w); }
       if (name === 'uniq' && args[1]) { guard(c, args[1], 'danger'); all(c, args[1]); }
       if (name === 'wget') for (const w of optOf('-O')) { guard(c, w, 'danger'); all(c, w); }
