@@ -1113,7 +1113,12 @@
         const box = /** @type {any} */ (n);
         if (!box.ast) continue;
         const at = c.node.words[c.node.words.length - 1];
-        bashOnly([box.ast], commands, box.source || src, split).forEach((x, k) => add('pitfall', box.detached ? at : x, k ? `${x.what}も bash の書き方です。sh では${x.then}` : `${x.what}は bash の書き方です。${C(`${c.info.name}${text ? ' -c' : ''}`)} で動かすので、Debian や Ubuntu などでは${x.then}。${C(text ? 'bash -c' : 'bash')} に変えると動きます`));
+        // sh -c "${a[0]}" の ${ } は、先に今のシェルが置き換えるので、sh には渡らない
+        const text0 = box.source || src;
+        const outside = text ? c.node.words.flatMap((/** @type {any} */ w) => w.parts.flatMap((/** @type {any} */ p) => (p.type === 'double' ? p.parts : [p]))).filter((/** @type {any} */ p) => /^(?:param|command|arith|procsub)$/.test(p.type)) : [];
+        const mine = (/** @type {number} */ k) => split(k) || outside.some((/** @type {any} */ p) => (box.detached ? text0.startsWith(src.slice(p.start, p.end), k) : k >= p.start && k < p.end))
+          || !text && /^\$\{/.test(text0.slice(k)) && text0[k - 1] !== '\\' && c.node.redirs.some((r) => /^<<-?$/.test(r.op) && r.target && !r.target.quoted);
+        bashOnly([box.ast], commands, text0, mine).forEach((x, k) => add('pitfall', box.detached ? at : x, k ? `${x.what}も bash の書き方です。sh では${x.then}` : `${x.what}は bash の書き方です。${C(`${c.info.name}${text ? ' -c' : ''}`)} で動かすので、Debian や Ubuntu などでは${x.then}。${C(text ? 'bash -c' : 'bash')} に変えると動きます`));
       }
     }
 

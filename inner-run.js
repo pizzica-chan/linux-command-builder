@@ -15,6 +15,7 @@
   const NET = 'ダウンロードしたものを、中身を見ずにそのまま実行します。先にファイルに保存して、中身を確かめてください';
   const REMOTE = 'ネットワークの先の相手が、このマシンでコマンドを動かせるようになります。相手と、することが分かっていないときは、動かさないでください';
   const KERNEL = '動いているカーネルの設定が、すぐに変わります。値を間違えると、通信や動作に影響することがあります。先に、今の値を cat で控えてください';
+  const EMPTY = /^変数が空だと、\u0001"?(\$\{?\w+)/;
   const DEEP = 4; // 中で動かすものを、たどる深さ
   const MANY = 400; // 1 回に調べる数
   const SHELL = /^(?:sh|bash|zsh|dash|ksh)$/;
@@ -29,6 +30,8 @@
   function warningsOf(code) {
     const has = known.get(code);
     if (has) return has;
+    // ${x:+/} が空になり、消すものがない rm -rf だけになったもの。何も起きない
+    if (/^\s*(?:sudo\s+)?rm(?:\s+-\S*)+\s*$/.test(code)) return [];
     if (depth > DEEP || left <= 0 || code.length > 20000) return [{ level: 'caution', text: LOST }];
     left--;
     depth++;
@@ -290,14 +293,15 @@
     let kept = null;
     const values = () => kept || (kept = root.VarValues.of(asts, commands));
     // 中身の注意を、node の所に出す
-    const run = (/** @type {any} */ node, /** @type {string} */ code) => { if (code.trim()) for (const w of warningsOf(code)) add(w.level, node, w.text); };
+    // c="rm -rf $x/"; $c の $x が空だと困るのは、c に入れるとき
+    const run = (/** @type {any} */ node, /** @type {string} */ code) => { if (code.trim()) for (const w of warningsOf(code)) { const m = EMPTY.exec(w.text); add(w.level, node, m && !String(node.text || src.slice(node.start, node.end)).includes(m[1]) ? w.text.replace(EMPTY, (t) => `値を入れるときに${t}`) : w.text); } };
     // 文字列を動かすもの。もとのまま読んだときの注意は、もう出ているので、変数を値に置き換えたものだけを調べる
     const runText = (/** @type {any} */ c, /** @type {any} */ node, /** @type {string} */ text, /** @type {string} */ rest = '') => {
       const said = shownBy(node, c, values());
       if (said) { for (const t of said) run(node, t + rest); return; }
       // bash -c "${a[@]}" が動かすのは、1 つ目の要素だけ
       const first = SHELL.test(c.info.name || '') && /^"/.test(node.text || '') ? values().first(text, c) : null;
-      if (first) { for (const t of first.list) run(node, t + rest); if (first.lost) add('caution', node, LOST); return; }
+      if (first) { for (const t of first.list) run(node, t + rest); if (first.lost || !first.list.length && !first.none) add('caution', node, LOST); return; }
       for (const t of values().fill(text, c)) if (t !== text) run(node, t + rest);
       if (unclear(text, c, values())) add('caution', node, LOST);
     };
@@ -306,7 +310,7 @@
     // 大事なファイルなら、注意を出す
     const guard = (/** @type {any} */ c, /** @type {any} */ w, /** @type {string} */ level, tell = vital) => { for (const p of paths(c, w)) if (VITAL.test(p)) { add(level, w, tell(C(p))); return; } };
     // /etc/hosts のように、ほかの人やプログラムが書いた行も入っているものを、丸ごと置き換えるとき
-    const all = (/** @type {any} */ c, /** @type {any} */ w) => { const own = [w.value, ...paths(c, w)].find((p) => SHARED.test(p)); if (own) add('caution', w, `${C(own)} が丸ごと置き換わり、ほかの人やプログラムが書いた行は消えます。先に控えを取ってください`); };
+    const all = (/** @type {any} */ c, /** @type {any} */ w, how = 'が丸ごと置き換わり') => { const own = [w.value, ...paths(c, w)].find((p) => SHARED.test(p)); if (own) add('caution', w, `${C(own)} ${how}、ほかの人やプログラムが書いた行${how.startsWith('の') ? 'もなくなります' : 'は消えます'}。先に控えを取ってください`); };
     const redirs = (/** @type {any[]} */ list, /** @type {any} */ c = null) => {
       for (const r of list || []) {
         const t = r.target;
@@ -360,7 +364,10 @@
           const rest = node.words.slice(node.words.indexOf(head) + 1).map((/** @type {any} */ w) => w.text).join(' ');
           // $(which rm) -rf / は、rm -rf / と同じ
           const found = cmds.length === 1 && /^(?:which|command|type|whence)$/.test(inner[0]) ? cmds[0].words.slice(1).filter((/** @type {any} */ w) => !w.value.startsWith('-')) : [];
+          // $(echo rm) -rf a は、rm -rf a と同じ
+          const told = values().output(only[0].body, c);
           if (inner.some((/** @type {string} */ n) => /^(?:.*\/)?(?:curl|wget)$/.test(n))) add('danger', head, NET);
+          else if (told) for (const t of told) run(node, `${t.replace(/\n+$/, '')} ${rest}`);
           else if (mute) run(node, rest);
           else if (found.length === 1 && !found[0].dynamic) run(node, `${found[0].text} ${rest}`);
           else if (!/^(?:which|command|type|whence|readlink|realpath)$/.test(inner[0] || '')) add('caution', head, LOST);
@@ -386,7 +393,7 @@
           // $a $b / の $b も、値が分かれば置き換える
           const rests = values().fill(rest, c, true);
           // r${x} -rf / のように、文字とつないだものは、値がすべて分かるときだけ
-          for (const t of values().fill(own, c, !one)) if (t !== own && !/^\S*\$(?!HOME\b)/.test(t) && (only.length === 1 || !/\$/.test(t))) for (const r of rests) run(node, name(t) + r);
+          for (const t of values().fill(own, c, !one)) if (t !== own && !/^(?!\$\()\S*\$(?!HOME\b)/.test(t) && (only.length === 1 || !/\$/.test(t))) for (const r of rests) run(node, name(t) + r);
         }
       }
 
@@ -446,11 +453,11 @@
       if (/^[gmn]?awk$/.test(name) && !has('-f') && args[0]) awk(args[0].value, (t) => run(node, t), say);
       if (/^g?sed$/.test(name) && !has('--sandbox')) {
         const codes = has('-e') ? info.opts.filter((/** @type {any} */ o) => o.key === '-e' && o.valueWord && !(o.valueWord.dynamic && UNKNOWN.test(o.value))).map((/** @type {any} */ o) => o.value) : has('-f') || !args[0] || args[0].dynamic && UNKNOWN.test(args[0].value) ? [] : [args[0].value];
-        const { runs, opened, clears } = root.CommandValues.sedScan(codes.join('\n'), { extended: has('-E'), part: true, quiet: has('-n') });
+        const { runs, opened, clears, most } = root.CommandValues.sedScan(codes.join('\n'), { extended: has('-E'), part: true, quiet: has('-n') });
         for (const t of runs) { if (t) run(node, t); if (t === null) say('caution', EDIT); }
         for (const f of opened) if (VITAL.test(tidy(f))) say('danger', vital(C(tidy(f))));
         // -i.bak なら、元のファイルが残る
-        if (has('-i') && !info.opts.some((/** @type {any} */ o) => o.key === '-i' && o.value) && codes.length && clears) for (const w of args.slice(has('-e', '-f') ? 0 : 1)) all(c, w);
+        if (has('-i') && !info.opts.some((/** @type {any} */ o) => o.key === '-i' && o.value) && codes.length && (clears || most)) for (const w of args.slice(has('-e', '-f') ? 0 : 1)) all(c, w, clears ? 'が丸ごと置き換わり' : 'のほとんどの行が消え');
         if (has('-i') && !info.opts.some((/** @type {any} */ o) => o.key === '-i' && o.value)) for (const w of args.slice(has('-e', '-f') ? 0 : 1)) guard(c, w, 'caution');
       }
       if (/^(?:perl|ruby)$/.test(name) && code && words.some((/** @type {any} */ w) => /^-[a-zA-Z0-9]*i$/.test(w.value) && w !== code)) for (const w of words.slice(words.indexOf(code) + 1)) guard(c, w, 'caution');

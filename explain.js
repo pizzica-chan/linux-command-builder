@@ -182,7 +182,8 @@
   const innerRows = (ctx, parts) => innerCommands(parts || []).flatMap((p) => wordRows(ctx, /** @type {any} */ ({ start: p.start, end: p.end, text: '', parts: [p] }), { names: false }));
 
   // 単語の中の特別な書き方の説明を行の一覧で返す
-  /** @param {any} ctx @param {ShellWord} w @param {{ split?: boolean, quoteNote?: boolean, names?: boolean, element?: boolean }} [opt] */
+  const ELEMENTS = 20; // 番号を書く、配列の要素の数
+  /** @param {any} ctx @param {ShellWord} w @param {{ split?: boolean, quoteNote?: boolean, names?: boolean, element?: boolean, map?: boolean }} [opt] map は、declare -A の配列か */
   function wordRows(ctx, w, opt = {}) {
     const rows = [];
     const add = (p, text, extra) => rows.push(row(ctx, p.start, p.end, text, { kind: 'expand', ...extra }));
@@ -204,12 +205,21 @@
       else if (p.type === 'arith') add(p, `${C(p.text.trim())} を計算した結果に置き換わる`, { kids: innerRows(ctx, p.inner) });
       else if (p.type === 'procsub') add(p, p.dir === '<' ? '中のコマンドの出力を、ファイルの代わりに読ませる（プロセス置換）' : 'ここに書き込んだデータを、中のコマンドの入力に渡す（プロセス置換）', { kids: p.body ? scriptRows(ctx, p.body) : [] });
       else if (p.type === 'double') p.parts.forEach((q) => visit(q, true));
-      else if (p.type === 'array') for (const x of p.words) {
+      else if (p.type === 'array') {
+        // a=(ls pwd) の ls は 0 番。zsh は 1 番から数える。いくつに広がるか分からないものがあれば、そこから先の番号は書かない
+        let no = opt.map || p.words.length > ELEMENTS || w.assign && w.assign.append ? NaN : ctx.zsh ? 1 : 0;
+        for (const x of p.words) {
         const at = /^\[((?:[^\]"']|"[^"]*"|'[^']*')*)\](\+?)=/.exec(x.text);
         const kids = wordRows(ctx, x, at ? { ...opt, element: true } : opt);
-        if (!at) { rows.push(...kids); continue; }
+        if (!at) {
+          if (x.glob || x.brace || x.dynamic && (!/^"[^]*"$/.test(x.text) || /\$(?:@|\{[^}]*@)/.test(x.text))) no = NaN;
+          if (no >= 0) rows.push(row(ctx, x.start, x.end, `${C(String(no++))} 番の要素`, { kind: 'expand', kids })); else rows.push(...kids);
+          continue;
+        }
+        no = NaN;
         const val = x.text.slice(at[0].length);
         rows.push(row(ctx, x.start, x.end, `${C(at[1])} ${/^\d+$/.test(at[1]) ? '番' : ''}の要素${at[2] ? 'に' : 'を'} ${val ? `${C(val)} ` : '空'}${at[2] ? 'を足す' : 'にする'}`.replace('  ', ' ').replace('を 空', 'を空'), { kind: 'expand', kids }));
+        }
       }
     };
     w.parts.forEach((p) => visit(p, false));
@@ -971,8 +981,13 @@
     const map = info.opts.some((o) => o.key === '-A');
     if (/^[A-Za-z_]\w*$/.test(w.text)) return `${map ? '名前で引く配列' : info.opts.some((o) => o.key === '-a') ? '配列' : '変数'} ${C(w.text)}`;
     const m = /^([A-Za-z_]\w*)(?:\[(?:[^[\]]|\[[^\]]*\])*\])?(\+?)=/.exec(w.text);
+    const out = m ? null : /^([A-Za-z_]\w*)(\+?)=([\s\S]*)$/.exec(V.outerQuote(w.text));
+    if (out && !info.opts.some((o) => /^-[aAin]$/.test(o.key || ''))) return `変数 ${C(out[1])} ${out[2] ? 'に' : 'を'} ${out[3] ? `${C(out[3])} ` : '空'}${out[2] ? 'を足す' : 'にする'}`.replace(' 空', '空');
     if (!m) return '';
     if (info.opts.some((o) => o.key === '-n') && !m[2]) return `変数 ${C(m[1])} を、${/^[A-Za-z_]\w*$/.test(w.text.slice(m[0].length)) ? `変数 ${C(w.text.slice(m[0].length))}` : `${C(w.text.slice(m[0].length))} という名前の変数`} の別名にする`.replace('という名前の変数 の', 'という名前の変数の');
+    const value = w.text.slice(m[0].length);
+    // declare -i n=1+2 には、計算した数が入る
+    if (!map && V.summed(value) && (info.name === 'integer' || info.opts.some((o) => o.key === '-i'))) return `変数 ${C(m[1])} ${m[2] ? 'に' : 'を'}、${C(value)} を計算した数${m[2] ? 'を足す' : 'にする'}`;
     const text = assignOnly(/** @type {any} */ ({ ...w, assign: { name: m[1], append: Boolean(m[2]), valueStart: w.start + m[0].length } }));
     return map ? text.replace(/^配列/, '名前で引く配列') : text;
   }
@@ -1334,6 +1349,7 @@
         if (!name && !plain.includes(+n)) plain.push(+n);
         return `〈${name.replace(/（.*）$/, '') || `\u0003${n}`}〉`;
       });
+      text = text.replace(/(〈[^〈〉]*〉)(?:、\1)+/g, '$1').replace(/([ァ-ヶー一-龠]+)(?:、〈\1〉)+/g, '$1');
       plain.sort((a, b) => a - b);
       return text.replace(/\u0003(\d+)/g, (_, n) => (plain.length > 1 ? `${plain.indexOf(+n) + 1} つ目` : '引数')).replace(/(?:名前|番号)(?=〈(?:名前|番号)〉)/g, '');
     }
@@ -1692,7 +1708,7 @@
           if (awsName && AWS_ENV[awsName[1]]) note = AWS_ENV[awsName[1]];
           if (role && role.kind === 'remote' && !note && /\/$/.test(it.word.value) && info.name === 'rsync' && role.name === 'コピー元') note = '最後に / があるので、ディレクトリそのものではなく、中身をコピーする';
           else if (role && role.kind === 'remote' && info.name === 'rsync' && role.name === 'コピー元' && /\/$/.test(it.word.value)) note += '。最後に / があるので、ディレクトリそのものではなく、中身をコピーする';
-          add(it, text, { kind: 'arg', note: tidy(note), kids: wordRows(ctx, it.word, { names: !(role && role.kind === 'pattern'), ...(role && role.kind === 'assign' && /^\w+\+?=/.test(it.word.text) ? { quoteNote: false } : {}) }) });
+          add(it, text, { kind: 'arg', note: tidy(note), kids: wordRows(ctx, it.word, { names: !(role && role.kind === 'pattern'), ...(role && role.kind === 'assign' && /^\w+\+?=/.test(it.word.text) ? { quoteNote: false, map: info.opts.some((o) => o.key === '-A') } : {}) }) });
           mergeSub(rows[rows.length - 1]);
           break;
         }

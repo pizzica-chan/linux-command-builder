@@ -368,9 +368,9 @@
   /**
    * sed の命令を 1 つずつ読む。prints は、-n を付けても何かを表示する命令（p、=、s///p など）があるか。
    * why は、エラーになるときの理由（sed 4.9 で確かめた）。bad は、sed にない命令の文字。
-   * opened は、エラーになる前に w で開いた、書き込み先のファイル（開いた時点で空になる）。clears は、どの行にも何も残らないか
+   * opened は、エラーになる前に w で開いた、書き込み先のファイル（開いた時点で空になる）。clears は、どの行にも何も残らないか。most は、1 行ほどしか残らないか
    * @param {string} src @param {{ extended?: boolean, part?: boolean, quiet?: boolean }} [how] extended は -E があるか。part は、-f のファイルに続きがあるか。quiet は -n があるか
-   * @returns {{ prints: boolean, bad: string, why: string, opened: string[], runs: (string | null)[], clears: boolean }}
+   * @returns {{ prints: boolean, bad: string, why: string, opened: string[], runs: (string | null)[], clears: boolean, most: boolean }}
    */
   function sedScan(src, { extended = false, part = false, quiet = false } = {}) {
     let i = 0;
@@ -381,11 +381,14 @@
     /** @type {(string | null)[]} */
     const runs = [];
     let old = '';
-    const stop = (/** @type {string} */ why, bad = '') => ({ prints, bad, why, opened, runs, clears: !why && (gone || (quiet || blanked) && !prints) });
+    const stop = (/** @type {string} */ why, bad = '') => ({ prints, bad, why, opened, runs, clears: !why && (gone || (quiet || blanked) && !prints), most: !why && most });
     // すべての行を消す d があるか、すべての行を空にする z のあとか。それまでに、条件で飛ばすことがあれば、分からない
     let gone = false;
     let blanked = false;
     let maybe = false;
+    // N;d や 1!d のように、行の終わりか、選んだ 1 行だけが残るものか。pulled は、飛ばすことのあるものが、N だけか
+    let most = false;
+    let pulled = true;
     /** @type {boolean[]} */
     const blocks = [];
     // 行を選ぶ書き方（3、$、/…/、\%…%、+5、~4）を 1 つ読む。なければ ''、閉じていなければ null
@@ -457,7 +460,8 @@
       const c = src[i++];
       if (c === undefined) return stop('することを書いていない');
       if (/[;\n]/.test(c)) return stop(`${c === ';' ? `${C(';')} の前` : '行の終わり'}に、することを書いていない`);
-      const always = !not && !maybe && blocks.every(Boolean) && (!from || from === '1' && to === '$');
+      const whole = !not && blocks.every(Boolean) && (!from || from === '1' && to === '$');
+      const always = whole && !maybe;
       if (c === '{') { depth++; blocks.push(always); continue; }
       if (c === '#') { if (from) return stop('コメントの前に、行の指定がある'); line(); continue; }
       if (c === '}') {
@@ -470,13 +474,16 @@
       // L は、読むときは通り、動かしたときにエラーになる
       if (c === 'L') old = 'L';
       if (/[dD]/.test(c) && always && !prints) gone = true;
+      if (c === 'd' && !prints && pulled && (whole || !maybe && blocks.every(Boolean) && (not ? !to && /^(?:\d+|\$)$/.test(from) : from === '2' && to === '$'))) most = true;
       if (c === 'z' && always) blanked = true;
-      if (/[btTnNqQ]/.test(c)) maybe = true;
+      if (/[btTnqQ]/.test(c)) pulled = false;
+      // $!N は、最後の行では動かないので、そこで終わることはない
+      if (/[btTnNqQ]/.test(c) && !(c === 'N' && not && from === '$' && !to)) maybe = true;
       if (/[sGgxyN]/.test(c)) blanked = false;
       if (/[pPl=aicFrRe]/.test(c)) prints = true;
       if (c === 's' || c === 'y') {
         const d = src[i++];
-        if (d === undefined || d === '\n' || d === '\\') return d === '\\' ? { prints: true, bad: '', why: '', opened, runs, clears: false } : stop(`${C(c)} の後ろに、置き換える中身がない`);
+        if (d === undefined || d === '\n' || d === '\\') return d === '\\' ? { prints: true, bad: '', why: '', opened, runs, clears: false, most: false } : stop(`${C(c)} の後ろに、置き換える中身がない`);
         const OPENED = `${C(`${c}${d}`)} の書き方が、終わりの ${C(d)} で閉じていない`;
         const a = until(src, i, d, c === 's');
         const b = a && until(src, a[1], d);
@@ -507,6 +514,8 @@
           const groups = groupsOf(a[0]);
           if (groups < 0) return stop(UNPAIRED);
           const refs = (b[0].replace(/\\\\/g, '').match(/\\[1-9]/g) || []).map((x) => Number(x[1]));
+          // s/.*// は、行の中身をすべて消す
+          if (always && !b[0] && /^\^?\.\*\$?$/.test(a[0]) && !/[\dpe]/.test(seen)) blanked = true;
           const lack = a[0] ? refs.find((n) => n > groups) : undefined;
           if (lack) return stop(`${C(`\\${lack}`)} に当たる ${lack} つ目の ${C(extended ? '( )' : '\\( \\)')} がない`);
         }
@@ -537,6 +546,15 @@
     if (depth && !part) return stop(`${C('{')} に合う ${C('}')} がない`);
     const lost = part ? undefined : jumps.find((n) => !marks.includes(n));
     return lost === undefined ? stop('', old) : stop(`移る先の印 ${C(lost)} がない`);
+  }
+  // declare -i の変数に入れるとき、計算をする値か。数だけのものや、$( ) と変数を 1 つだけ書いたものは、そのまま入る
+  const summed = (/** @type {string} */ v) => !/^\(/.test(v) && /[^\s\d"']/.test(v.replace(/^["']?-/, '')) && !/^["']?\$(?:\w+|\{[^{}]*\}|\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))["']?$/.test(v);
+  // "A=b c" のように、全体を囲んだものを、A="b c" の形にする。囲まなくてよければ、引用符は外す
+  /** @param {string} text */
+  function outerQuote(text) {
+    const m = /^(["'])([A-Za-z_]\w*\+?=)([\s\S]*)\1$/.exec(text);
+    if (!m || m[3].replace(/\\[\s\S]/g, '').includes(m[1])) return text;
+    return m[2] + (/^[\w./:@%+,-]*$/.test(m[3]) ? m[3] : m[1] + m[3] + m[1]);
   }
   /** @param {string} src */
   const sedPrints = (src) => sedScan(src).prints;
@@ -1086,5 +1104,5 @@
     return `${list.slice(0, SOME).join(sep)}${stop ? `${stop}${rest}` : `（${rest}）`}`;
   }
 
-  root.CommandValues = { few, MANY, SOME, NOWHERE, DISK, sixIn, C, promptText, SIGNALS, explainHistory, uncode, explainValue, signalName, explainSed, sedPrints, sedScan, explainAwk, awkParts, octalMode, symbolicMode, modeError, DATE };
+  root.CommandValues = { few, MANY, SOME, NOWHERE, DISK, sixIn, C, promptText, SIGNALS, explainHistory, uncode, explainValue, signalName, explainSed, outerQuote, summed, sedPrints, sedScan, explainAwk, awkParts, octalMode, symbolicMode, modeError, DATE };
 })(typeof window !== 'undefined' ? window : globalThis);

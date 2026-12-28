@@ -35,8 +35,10 @@
 
   // 値の中の、決まらない変数。c="rm -rf $x" の $x は、$ を別の文字にして持っておき、外に渡すときに戻す。c='$x' の $x は、ただの文字なので、そのまま
   const HOLE = /(\u0005[^\u0006]*\u0006)/;
-  const hole = (/** @type {string} */ use) => `\u0005${use.replace(/\$/g, '\u0007')}\u0006`;
-  const show = (/** @type {string} */ v) => v.replace(/[\u0005\u0006]/g, '').replace(/\u0007/g, () => '$');
+  // $(cat f) のような、出力の分からないものも同じ。中の空白や引用符も、値の区切りと間違えないように、別の文字にしておく
+  const HIDDEN = '$ \t\n"\'\\`';
+  const hole = (/** @type {string} */ use) => `\u0005${use.replace(/[$\s"'\\`]/g, (c) => (HIDDEN.includes(c) ? String.fromCharCode(0xe000 + HIDDEN.indexOf(c)) : ' '))}\u0006`;
+  const show = (/** @type {string} */ v) => v.replace(/\u0005([^\u0006]*)\u0006/g, (_, t) => t.replace(/[\ue000-\ue007]/g, (/** @type {string} */ c) => HIDDEN[c.charCodeAt(0) - 0xe000]));
   // シェルに読み直させるときの形。sed -e '…' の中の変数は、' ' をいったん閉じて書く
   const shown = (/** @type {string} */ v) => {
     if (!v.includes('\u0005')) return v;
@@ -567,7 +569,8 @@
       if (!/^(?:echo|printf|print)$/.test(name)) return null;
       while (list.length && /^-(?:[neEr]+|-)$/.test(list[0].value)) list = list.slice(1);
       if (name === 'printf') return printed(list, u, depth);
-      return filled(list.map((/** @type {any} */ w) => w.value).join(' ').replace(/\\n/g, '\n'), list.some((/** @type {any} */ w) => w.dynamic), u, depth);
+      const text = list.map((/** @type {any} */ w) => w.value).join(' ').replace(/\\n/g, '\n');
+      return u && depth < DEEP && list.some((/** @type {any} */ w) => w.dynamic) ? filledIn(list, text, u, depth + 1, '') : [text];
     }
     // printf が出力する文字。%s だけの形は、引数がなくなるまで繰り返す
     /** @param {any[]} list @param {Spot | null} u @param {number} depth @returns {string[] | null} */
@@ -605,22 +608,51 @@
       if (depth >= DEEP) return null;
       const body = onlyCommand(w.parts.filter((/** @type {any} */ p) => !(p.type === 'text' && w.assign !== undefined && /=$/.test(p.value))));
       if (body && /^["']?[$`<]/.test(text)) { const list = known(output(body, u, depth + 1)); return list && list.map((t) => t.replace(/\n+$/, '')); }
-      if (/`/.test(text) || text.replace(new RegExp(USE.source, 'g'), '').includes('$')) return null;
-      const list = fillAt(text, u, depth + 1, 'hole');
-      return list.length ? list : null;
+      const list = filledIn([w], text, u, depth + 1, 'hole');
+      return list && list.length ? list : null;
+    }
+    // words の中の $( ) を出力に、変数を値に置き換えたもの。text は、words に書いてある文字。読めない書き方があれば null
+    /** @param {any[]} words @param {string} text @param {Spot} u @param {number} depth @param {'' | 'hole'} how @returns {string[] | null} */
+    function filledIn(words, text, u, depth, how) {
+      /** @type {string[][]} */
+      const outs = [];
+      let from = 0;
+      for (const w of words) for (const p of w.parts.flatMap((/** @type {any} */ x) => (x.type === 'double' ? x.parts : [x]))) {
+        if (!/^(?:command|arith)$/.test(p.type)) continue;
+        const raw = w.text.slice(p.start - w.start, p.end - w.start);
+        const at = raw ? text.indexOf(raw, from) : -1;
+        if (at < 0) continue;
+        const list = p.type === 'command' && p.body ? known(output(p.body, u, depth)) : null;
+        if (!list) vague = true;
+        const mark = `\u0015${outs.length}\u0016`;
+        outs.push(list ? list.map((t) => t.replace(/\n+$/, '')) : [how ? hole(raw) : raw]);
+        text = text.slice(0, at) + mark + text.slice(at + raw.length);
+        from = at + mark.length;
+      }
+      if (how && /[$`]/.test(text.replace(new RegExp(USE.source, 'g'), ''))) return null;
+      let all = fillAt(text, u, depth, how);
+      outs.forEach((list, k) => { all = all.flatMap((t) => list.map((o) => t.replace(`\u0015${k}\u0016`, () => o))).slice(0, MANY); });
+      return all;
     }
 
+    // 丸ごとが、出力の分からない $( ) なら、決まらないものとして、書いてあるとおりに持っておく
+    /** @param {any} w @param {string} text @returns {string[] | null} */
+    function unsaid(w, text) {
+      if (!/^(?:\$\((?!\()[\s\S]*\)|`[^`]*`)$/.test(text) || !onlyCommand(w.parts.filter((/** @type {any} */ p) => p.type !== 'text'))) return null;
+      vague = true;
+      return [hole(text)];
+    }
     // 代入に書いた値。from は、値の始まり。分からなければ null
     /** @param {any} word @param {number} from @param {Spot} u @param {number} depth @param {boolean} tilde @returns {Value[] | null} */
     function valueOf(word, from, u, depth, tilde) {
       const array = word.parts.find((/** @type {any} */ x) => x.type === 'array');
-      if (array) return itemsOf(array.words, u, depth);
-      const list = settled(word, word.value.slice(from), u, depth);
+      if (array) return itemsOf(array.words, u, depth, true);
+      const list = settled(word, word.value.slice(from), u, depth) || unsaid(word, word.value.slice(from));
       return list && tilde ? list.map((t) => HOME + t.slice(1)) : list;
     }
-    // 並べた言葉。"${a[@]}" は、要素の 1 つずつになる。分からなければ null
-    /** @param {any[]} words @param {Spot} u @param {number} depth @returns {Item[][] | null} */
-    function itemsOf(words, u, depth) {
+    // 並べた言葉。"${a[@]}" は、要素の 1 つずつになる。分からなければ null。keep なら、出力の分からない $( ) も残す
+    /** @param {any[]} words @param {Spot} u @param {number} depth @param {boolean} [keep] @returns {Item[][] | null} */
+    function itemsOf(words, u, depth, keep) {
       /** @type {Item[][]} */
       let out = [[]];
       for (const w of widen(words)) {
@@ -638,7 +670,8 @@
           const text = m ? w.text.slice(m[0].length) : w.text;
           items = [[{ v: homed(text, m ? w.value.slice(m[0].length) : w.value), t: text }]];
         } else {
-          const list = settled(w, m ? w.value.slice(m[0].length) : w.value, u, depth);
+          const text = m ? w.value.slice(m[0].length) : w.value;
+          const list = settled(w, text, u, depth) || (keep ? unsaid(w, text) : null);
           items = list && list.map((t) => (bare && !m ? split(homed(w.text, t)).map((v) => ({ v, t: loosely(v) })) : [itemOf(homed(m ? w.text.slice(m[0].length) : w.text, t))]));
         }
         if (!items) return null;
@@ -787,6 +820,8 @@
         out.lost = out.lost || out.list.length > most;
         out.list.length = Math.min(out.list.length, most);
       } else if (func && !args && live.some(({ p }) => !funcOf(p.path))) out.lost = false;
+      // どこにも c=… がなく、c+=… だけがあるもの。はじめは空とみなす
+      if (!out.list.length && !arrays && all.every((p) => p.mode === 'append')) out = { list: [''], lost: false, fed: false };
       const order = live.map((x) => ({ ...x, late: after(x.p, u) >= 0 })).sort((x, y) => Number(x.late) - Number(y.late) || after(x.p, y.p));
       // 繰り返しで戻ってきたあとの値にも、手前にある a[0]=x が、もう一度動く
       if (order.some((x) => x.late)) order.push(...order.filter((x) => !x.late && x.p.mode === 'item' && shares(x.p.path, u.path, 'loop').length));
@@ -799,7 +834,7 @@
       return out;
     }
     // 変数を、候補の値に置き換えたもの。候補がいくつかあれば、1 つずつ。
-    // how が 'row' なら、コマンドの行として読み直せる形にする。'hole' なら、決まらない変数も値の中に残す（残せなければ、空の一覧）
+    // how が 'row' なら、コマンドの行として読み直せる形にする。'hole' なら、決まらない変数も値の中に残す
     /** @param {string} text @param {Spot} u @param {number} depth @param {'' | 'row' | 'hole'} how @returns {string[]} */
     function fillAt(text, u, depth, how) {
       /** @type {string[]} */
@@ -812,7 +847,7 @@
         const v = valuesOf(/** @type {RegExpExecArray} */ (USE.exec(use)), u, depth);
         if (v.lost) vague = true;
         const list = v.list.map((x) => (typeof x === 'string' ? x : x.filter(Boolean)));
-        if (!list.length && how === 'hole') { if (/[\s"'\\]/.test(use)) return []; list.push(hole(use)); }
+        if (!list.length && how === 'hole') list.push(hole(use));
         known.set(use, list);
       }
       /** @type {Map<string, Value>[]} */
@@ -903,10 +938,23 @@
       const map = !digits && !ALL.test(name) && named(name, u).every((n) => maps.get(n) === true);
       const part = slice(rest);
       const test = /^(:?)([-=+])([\s\S]*)$/.exec(rest);
+      // ${c@P} が、値の中の変数と $( ) を、" " の中と同じように置き換えたもの。読めなければ null
+      const reread = (/** @type {string} */ x) => {
+        if (/\\/.test(x) || /"/.test(x) && /`|\$\(/.test(x) || depth >= DEEP) return null;
+        const before = vague;
+        vague = false;
+        const parsed = /`|\$\(/.test(x) ? root.ShellParse.parse(`"${x}"`) : null;
+        const cmd = parsed && (parsed.ast || parsed).items.length === 1 && (parsed.ast || parsed).items[0].node.cmds[0];
+        const got = parsed ? cmd && cmd.words && cmd.words.length === 1 ? filledIn(cmd.words, x, u, depth + 1, 'hole') : null : fillAt(x, u, depth + 1, 'hole');
+        lost = lost || vague;
+        vague = before;
+        return got && got.length ? got : null;
+      };
       // ${f:-/etc/passwd} は、f が空なら、後ろの値になる
       const other = () => {
         const text = bare(/** @type {RegExpExecArray} */ (test)[3]);
         if (!/\$/.test(text)) { add(text); return; }
+        if (/\$\(/.test(text)) { const got = reread(text); if (got) got.forEach(add); else add(null); return; }
         const before = vague;
         vague = false;
         if (depth < DEEP) fillAt(text, u, depth + 1, 'hole').forEach(add);
@@ -918,14 +966,7 @@
         const none = !x.length;
         if (rest && !test && !(part && typeof x !== 'string') && holes(x) || m[2] === '#' && typeof x === 'string' && holes(x)) add(null);
         // ${c@P} は、値の中の変数も置き換える
-        else if (rest === '@P' && typeof x === 'string' && /\$/.test(x) && !/[\\`]|\$\(/.test(x) && depth < DEEP) {
-          const before = vague;
-          vague = false;
-          const got = fillAt(x, u, depth + 1, 'hole');
-          got.forEach(add);
-          lost = lost || vague || !got.length;
-          vague = before;
-        } else if (m[2] === '#') add(String(typeof x === 'string' ? x.length : x.filter(Boolean).length));
+        else if (rest === '@P' && typeof x === 'string' && /[$`]/.test(x)) { const got = reread(x); if (got) got.forEach(add); else add(null); } else if (m[2] === '#') add(String(typeof x === 'string' ? x.length : x.filter(Boolean).length));
         else if (test && test[2] === '+') { if (none) add(''); if (!none || !test[1]) other(); } else if (test) { if (!none || !test[1]) add(x); if (none) other(); } else if (typeof x === 'string') add(change(x, rest));
         else if (part && map) add(null);
         else if (part) {
@@ -934,7 +975,12 @@
           if (part.from < 0 && from < 0) add([]); else if (from < 0 || (part.size || 0) < 0) add(null);
           else add(x.filter((_, k) => k >= from).slice(0, part.size === null ? undefined : part.size));
         } else if (!rest) add(x);
-        else { const all = x.filter(Boolean).map((i) => { const t = change(i.v, rest); return t === null ? null : itemOf(t); }); add(all.some((i) => i === null) ? null : /** @type {Item[]} */ (all)); }
+        else if (rest === '@P' && x.some((i) => i && /[$`]/.test(i.v))) {
+          /** @type {Item[][]} */
+          let all = [[]];
+          for (const i of x) if (i) { const got = /[$`]/.test(i.v) ? reread(i.v) : [change(i.v, rest)]; all = got && !got.includes(null) ? all.flatMap((a) => got.map((t) => [...a, itemOf(String(t))])).slice(0, MOST) : []; }
+          if (all.length) all.forEach(add); else add(null);
+        } else { const all = x.filter(Boolean).map((i) => { const t = change(i.v, rest); return t === null ? null : itemOf(t); }); add(all.some((i) => i === null) ? null : /** @type {Item[]} */ (all)); }
       };
       for (const x of v.list) {
         // declare -A の配列の要素は、書いた順に並ぶとは限らない
@@ -982,7 +1028,7 @@
         const v = lookAt(name, spot(c), 0);
         const all = m[3] && named(name, spot(c)).every((n) => maps.get(n) === true);
         const list = v.list.flatMap((x) => (typeof x === 'string' ? [x] : x.filter(Boolean).slice(0, all ? MANY : 1).map((i) => i.v)));
-        return { list: [...new Set(list)].map(show), lost: v.lost || !list.length };
+        return { list: [...new Set(list)].map(show), lost: v.lost, none: !v.lost && !list.length };
       },
       // echo や cat <<EOF が出力する文字と、$( ) や <( ) の出力。分からなければ null
       said: (/** @type {any} */ node, /** @type {any} */ c) => { const list = saidBy(node, spot(c), 0); return list && list.map(show); },

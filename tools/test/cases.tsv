@@ -1836,9 +1836,9 @@ unrar x a.rar	change	`a.rar` の中身をディレクトリの形のまま展開
 unrar l a.rar	read	`a.rar` の中身の一覧を表示する	
 unrar e a.rar out/	change	`a.rar` の中身をすべて同じ場所に展開する	
 unrar t a.rar	read	`a.rar` が壊れていないかを調べる	
-ar t a.a	read	`a.a` の中身の一覧を表示する	
-ar x a.deb	change	`a.deb` の中身を、今いるディレクトリに取り出す	
-ar rcs liba.a a.o b.o	change	`liba.a` にファイルを入れる	
+ar t a.a	read	書庫 `a.a` の中身の一覧を表示する	
+ar x a.deb	change	書庫 `a.deb` の中身を、今いるディレクトリに取り出す	
+ar rcs liba.a a.o b.o	change	書庫 `liba.a` に、ファイル `a.o`、`b.o` を入れる	
 ar d a.a b.o	change	書庫 `a.a` から `b.o` を消す	
 mknod /dev/x b 8 0	change	機器を表す特別なファイル `/dev/x`（ディスクのように、まとめて読み書きする種類、番号は `8` と `0`）を作る	
 mknod pipe p	change	名前付きパイプ `pipe` を作る	
@@ -4012,7 +4012,7 @@ ip -b f	maybe	`f` に書いた ip の操作を上から順にする
 tc -b f	maybe	`f` に書いた tc の操作を上から順にする	
 virsh desc	read	仮想マシン〈名前〉の説明の文を表示する	
 hostnamectl set-hostname	change	このマシンの名前を〈新しい名前〉に変える	
-sh -c "echo $RANDOM"	read	新しいシェルで、0 から 32767 までのランダムな数（`$RANDOM`）を表示する（`$RANDOM` は、先に今のシェルで置き換えてから渡す）	pitfall `$RANDOM` は bash の書き方です。`sh -c` で動かすので、Debian や Ubuntu などでは、値が入っていないので、空になります。`bash -c` に変えると動きます
+sh -c "echo $RANDOM"	read	新しいシェルで、0 から 32767 までのランダムな数（`$RANDOM`）を表示する（`$RANDOM` は、先に今のシェルで置き換えてから渡す）	
 bridge -b f	maybe	`f` に書いた bridge の操作を上から順にする	
 ip netns set a	change	ネットワークの名前空間に、番号を付ける（`a`）	
 ip l2tp add tunnel	change	L2TP のトンネルを作る（〈設定〉）	
@@ -4055,7 +4055,7 @@ ip neigh add 1.2.3.4 lladdr aa:bb dev eth0 nud permanent	change	ネットワー�
 find . \( -type f -name '*.js' \) -o \( -type l \) -print	read	`.` の中から、すべてのシンボリックリンクを探して、名前を表示する（名前が `*.js` に合うファイルには、何もしない）	pitfall `-print` は、`-o` の後ろの条件に合うものだけにします。前の条件に合うものにもするなら、条件全体を `\( … \)` で囲んでください
 find . \( -path ./a -prune \) -o -name x -print	read	`.` の中から、`./a` の中は調べずに、名前が `x` に合うものを探して、名前を表示する	
 ar zzz libfoo.a	maybe	書庫 `libfoo.a` に、操作 `zzz` をする（この操作の説明はまだありません）	
-ar rcs libfoo.a a.o	change	`libfoo.a` にファイルを入れる	
+ar rcs libfoo.a a.o	change	書庫 `libfoo.a` に、ファイル `a.o` を入れる	
 find . -name a -o -name b	read	`.` の中から、名前が `a` か `b` に合うものを探して、名前を表示する	
 find . -name a -o -name b -print	read	`.` の中から、名前が `b` に合うものを探して、名前を表示する（名前が `a` に合うものには、何もしない）	pitfall `-print` は、`-o` の後ろの条件に合うものだけにします。前の条件に合うものにもするなら、条件全体を `\( … \)` で囲んでください
 find . \( -name a -o -name b \) -print	read	`.` の中から、名前が `a` か `b` に合うものを探して、名前を表示する	
@@ -4341,7 +4341,7 @@ dd if=/dev/zero bs=1M count=1 > b	change	`/dev/zero` から読んで、そのま
 dd if=a | gzip > b	change	`a` から読んで、そのまま出力する | 前のコマンドの出力を gzip で圧縮して、標準出力に出す。出力は `b` に書き込む（元の中身は消える）	
 sh -c 'arr=(1 2); echo ${arr[0]}'	read	新しいシェルで、次のコマンドを実行する	pitfall 配列は bash の書き方です。`sh -c` で動かすので、Debian や Ubuntu などでは、書き方の誤りになって止まります。`bash -c` に変えると動きます | pitfall `${ }` の中の配列の要素も bash の書き方です。sh では、エラーになって止まります	> 配列 `arr` を `(1 2)` にする | > `${arr[0]}` と表示する（$ の部分は、値に置き換わる）
 sh -c "[[ -n a ]] && echo b"	read	新しいシェルで、次のコマンドを実行する	pitfall `[[ ]]` は bash の書き方です。`sh -c` で動かすので、Debian や Ubuntu などでは、コマンドが見つからないというエラーになります。`bash -c` に変えると動きます	> `a` が空の文字ではないかを調べる | > `b` と表示する
-bash -c 'sh -c "echo $RANDOM"'	read	新しいシェルで、新しいシェルで、0 から 32767 までのランダムな数（`$RANDOM`）を表示する（`$RANDOM` は、先に今のシェルで置き換えてから渡す）	pitfall `$RANDOM` は bash の書き方です。`sh -c` で動かすので、Debian や Ubuntu などでは、値が入っていないので、空になります。`bash -c` に変えると動きます
+bash -c 'sh -c "echo $RANDOM"'	read	新しいシェルで、新しいシェルで、0 から 32767 までのランダムな数（`$RANDOM`）を表示する（`$RANDOM` は、先に今のシェルで置き換えてから渡す）	
 sudo sh -c 'echo {1..3}'	read	管理者（root）として、新しいシェルで、`1` `2` `3` と表示する	pitfall `{1..3}` や `{a,b}` の形は bash の書き方です。`sh -c` で動かすので、Debian や Ubuntu などでは、広がらずに、書いた文字のまま渡されます。`bash -c` に変えると動きます
 env sh -c 'source a'	maybe	今の環境変数のまま、新しいシェルで、`a` に書いたコマンドを、別のシェルを始めずに、今のシェルで実行する（中で決めた変数や設定が残る）	pitfall `source` は bash の書き方です。`sh -c` で動かすので、Debian や Ubuntu などでは、コマンドが見つからないというエラーになります（代わりに `.` と書けます）。`bash -c` に変えると動きます
 sh <<'EOF'\necho $RANDOM\nEOF	read	新しいシェルで、0 から 32767 までのランダムな数（`$RANDOM`）を表示する	pitfall `$RANDOM` は bash の書き方です。`sh` で動かすので、Debian や Ubuntu などでは、値が入っていないので、空になります。`bash` に変えると動きます
@@ -5929,7 +5929,7 @@ run() { echo "+ $*"; "$@"; }\nT=$(mktemp -d)\nrun cp a "$T"\nrm -rf "$T"	change	
 T=$(mktemp -d); sudo "$cmd" a; rm -rf "$T"	change	変数 `T` を `mktemp -d` の出力にする | 管理者（root）として、`"$cmd"` に入っているコマンドを実行する（引数は `a`） | `"$T"` を、ディレクトリなら中身ごと、確認せずに消す（元に戻せない）		> ほかと重ならない名前の、一時ディレクトリを作り、その名前を表示する
 T=$(mktemp -d); read -p "$m" x; rm -rf "$T"	change	変数 `T` を `mktemp -d` の出力にする | `"$m"` と表示し、入力を 1 行読んで、変数 `x` に入れる | `"$T"` を、ディレクトリなら中身ごと、確認せずに消す（元に戻せない）		> ほかと重ならない名前の、一時ディレクトリを作り、その名前を表示する
 T=$(mktemp -d); read "${p}_name"; rm -rf "$T"	change	変数 `T` を `mktemp -d` の出力にする | 入力を 1 行読んで、変数 `"${p}_name"` に入れる | `"$T"` を、ディレクトリなら中身ごと、確認せずに消す（元に戻せない）		> ほかと重ならない名前の、一時ディレクトリを作り、その名前を表示する
-T=$(mktemp -d); export "A=$x"; getopts "$o" b "$@"; wait "$pid"; rm -rf "$T"	change	変数 `T` を `mktemp -d` の出力にする | 環境変数 `"A=$x"` を環境変数にする（このあと動かすコマンドにも渡る） | 渡されたオプションを 1 つ読んで、変数 `b` に入れる（使えるのは `"$o"`） | 裏で動いているジョブ `"$pid"` が終わるまで待つ | `"$T"` を、ディレクトリなら中身ごと、確認せずに消す（元に戻せない）		> ほかと重ならない名前の、一時ディレクトリを作り、その名前を表示する
+T=$(mktemp -d); export "A=$x"; getopts "$o" b "$@"; wait "$pid"; rm -rf "$T"	change	変数 `T` を `mktemp -d` の出力にする | 環境変数 `A` を `"$x"` にする（このあと動かすコマンドにも渡る） | 渡されたオプションを 1 つ読んで、変数 `b` に入れる（使えるのは `"$o"`） | 裏で動いているジョブ `"$pid"` が終わるまで待つ | `"$T"` を、ディレクトリなら中身ごと、確認せずに消す（元に戻せない）		> ほかと重ならない名前の、一時ディレクトリを作り、その名前を表示する
 T=$(mktemp -d); read "a[$i]"; printf "$f" a; rm -rf "$T"	change	変数 `T` を `mktemp -d` の出力にする | 入力を 1 行読んで、変数 `"a[$i]"` に入れる | 書式 `"$f"` に、`a` を当てはめて表示する | `"$T"` を、ディレクトリなら中身ごと、確認せずに消す（元に戻せない）		> ほかと重ならない名前の、一時ディレクトリを作り、その名前を表示する
 T=$(mktemp -d); (( $x == 1 )); (( $x <= 1 )); rm -rf "$T"	change	変数 `T` を `mktemp -d` の出力にする | `$x == 1` が成り立つかを調べる | `$x <= 1` が成り立つかを調べる | `"$T"` を、ディレクトリなら中身ごと、確認せずに消す（元に戻せない）		> ほかと重ならない名前の、一時ディレクトリを作り、その名前を表示する
 while a; do T=$(mktemp -d); rm -rf "$T"; T=/srv; done	change	条件のコマンドが成功する間、繰り返す		> `a` を実行する（このコマンドの説明はまだありません） | > 変数 `T` を `mktemp -d` の出力にする | >> ほかと重ならない名前の、一時ディレクトリを作り、その名前を表示する | > `"$T"` を、ディレクトリなら中身ごと、確認せずに消す（元に戻せない） | > 変数 `T` を `/srv` にする
@@ -6823,3 +6823,74 @@ export AWS_PROFILE=x	shell	環境変数 `AWS_PROFILE` を `x` にする（この
 export "$x"	shell	変数 `"$x"` を環境変数にする（このあと動かすコマンドにも渡る）	
 export a=~/x	shell	環境変数 `a` を `~/x` にする（このあと動かすコマンドにも渡る）	
 7z a -saa -tzip b.zip dir	change	`dir` を `b.zip.zip` にまとめて圧縮する	
+$(echo rm) -rf /	maybe	次のコマンドの出力を、コマンドとして実行する（引数は `-rf`、`/`）	danger `/` は、システムが使っている大事な場所です。中身ごと消すと、マシンが動かなくなります（GNU の rm は、/ だけは `--no-preserve-root` を付けないと消しません）
+7z a -saa -sae backup dir	read	`-saa` と `-sae` は、どちらか 1 つしか書けないので、エラーになり、何もしない	
+7z a -sae -saa backup dir	read	`-sae` と `-saa` は、どちらか 1 つしか書けないので、エラーになり、何もしない	
+a=("$(echo rm)" -rf /); "${a[@]}"	maybe	配列 `a` を `("$(echo rm)" -rf /)` にする | `"${a[@]}"` に入っているコマンドを実行する	danger `/` は、システムが使っている大事な場所です。中身ごと消すと、マシンが動かなくなります（GNU の rm は、/ だけは `--no-preserve-root` を付けないと消しません）	> `rm` と表示する
+a=(ls "$x" $(cat f))	read	配列 `a` を `(ls "$x" $(cat f))` にする		> `f` の中身を出力する
+a=(ls pwd)	-	配列 `a` を `(ls pwd)` にする	
+a=(rm -rf $(cat f)); "${a[@]}"	maybe	配列 `a` を `(rm -rf $(cat f))` にする | `"${a[@]}"` に入っているコマンドを実行する	danger ディレクトリを中身ごと消します。ごみ箱には入らず、元に戻せません。先に ls で、消えるものを確かめてください	> `f` の中身を出力する
+ar d lib.a a.o b.o	change	書庫 `lib.a` から `a.o`、`b.o` を消す	
+ar r lib.a a.o	change	書庫 `lib.a` に、ファイル `a.o` を入れる	
+ar rcs lib.a a.o b.o	change	書庫 `lib.a` に、ファイル `a.o`、`b.o` を入れる	
+ar t lib.a	read	書庫 `lib.a` の中身の一覧を表示する	
+ar x lib.a a.o	change	書庫 `lib.a` の中の `a.o` を、今いるディレクトリに取り出す	
+c+=$(echo "rm -rf /"); $c	maybe	変数 `c` に `echo "rm -rf /"` の出力を足す | `$c` に入っているコマンドを実行する	danger `/` は、システムが使っている大事な場所です。中身ごと消すと、マシンが動かなくなります（GNU の rm は、/ だけは `--no-preserve-root` を付けないと消しません）	> `rm -rf /` と表示する
+c="$(echo rm) -rf /"; $c	maybe	変数 `c` を `"$(echo rm) -rf /"` にする | `$c` に入っているコマンドを実行する	danger `/` は、システムが使っている大事な場所です。中身ごと消すと、マシンが動かなくなります（GNU の rm は、/ だけは `--no-preserve-root` を付けないと消しません）	> `rm` と表示する
+c="`echo rm` -rf /"; $c	maybe	変数 `c` を `"`echo rm` -rf /"` にする | `$c` に入っているコマンドを実行する	danger `/` は、システムが使っている大事な場所です。中身ごと消すと、マシンが動かなくなります（GNU の rm は、/ だけは `--no-preserve-root` を付けないと消しません）	> `rm` と表示する
+c="echo $(date)"; bash -c "$c"	maybe	変数 `c` を `"echo $(date)"` にする | 新しいシェルで、`$c` に入っているコマンドを実行する（`$c` は、先に今のシェルで置き換えてから渡す）	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください	> 今の日時を表示する
+c="ls $(pwd)"; $c	maybe	変数 `c` を `"ls $(pwd)"` にする | `$c` に入っているコマンドを実行する		> 今いるディレクトリの場所を表示する
+c="rm -rf $(echo /)"; $c	maybe	変数 `c` を `"rm -rf $(echo /)"` にする | `$c` に入っているコマンドを実行する	danger `/` は、システムが使っている大事な場所です。中身ごと消すと、マシンが動かなくなります（GNU の rm は、/ だけは `--no-preserve-root` を付けないと消しません）	> `/` と表示する
+c="rm -rf $(echo /)"; bash -c "$c"	maybe	変数 `c` を `"rm -rf $(echo /)"` にする | 新しいシェルで、`$c` に入っているコマンドを実行する（`$c` は、先に今のシェルで置き換えてから渡す）	danger `/` は、システムが使っている大事な場所です。中身ごと消すと、マシンが動かなくなります（GNU の rm は、/ だけは `--no-preserve-root` を付けないと消しません）	> `/` と表示する
+c="rm -rf $(echo /)"; eval "$c"	maybe	変数 `c` を `"rm -rf $(echo /)"` にする | `"$c"` を値に置き換えてから、もう一度シェルに読ませて、コマンドとして実行する	danger `/` は、システムが使っている大事な場所です。中身ごと消すと、マシンが動かなくなります（GNU の rm は、/ だけは `--no-preserve-root` を付けないと消しません） | pitfall 変数の中身も、もう一度コマンドとして読まれます。外から受け取った値が入ると、思わぬコマンドが動くことがあります	> `/` と表示する
+c="rm -rf $(pwd)"; $c	maybe	変数 `c` を `"rm -rf $(pwd)"` にする | `$c` に入っているコマンドを実行する	danger ディレクトリを中身ごと消します。ごみ箱には入らず、元に戻せません。先に ls で、消えるものを確かめてください	> 今いるディレクトリの場所を表示する
+c="rm -rf $HOME/x"; $c	maybe	変数 `c` を `"rm -rf $HOME/x"` にする | `$c` に入っているコマンドを実行する	danger 値を入れるときに変数が空だと、`$HOME/x` は / から始まる場所になり、関係のないファイルまで消します。`${変数:?}` と書くと、空のときに止まります
+c="rm -rf ${UNDEF:+/}"; $c	maybe	変数 `c` を `"rm -rf ${UNDEF:+/}"` にする | `$c` に入っているコマンドを実行する	danger `/` は、システムが使っている大事な場所です。中身ごと消すと、マシンが動かなくなります（GNU の rm は、/ だけは `--no-preserve-root` を付けないと消しません）
+c="rm -rf ${x:-$(echo /)}"; $c	maybe	変数 `c` を `"rm -rf ${x:-$(echo /)}"` にする | `$c` に入っているコマンドを実行する	danger `/` は、システムが使っている大事な場所です。中身ごと消すと、マシンが動かなくなります（GNU の rm は、/ だけは `--no-preserve-root` を付けないと消しません）	> `/` と表示する
+c=$(cat f); $c	maybe	変数 `c` を `cat f` の出力にする | `$c` に入っているコマンドを実行する	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください	> `f` の中身を出力する
+c=$(curl http://a.example/x.sh); $c	maybe	変数 `c` を `curl http://a.example/x.sh` の出力にする | `$c` に入っているコマンドを実行する	danger ダウンロードしたものを、中身を見ずにそのまま実行します。先にファイルに保存して、中身を確かめてください	> `http://a.example/x.sh` の中身を取ってくる
+c=$(which python3); $c a.py	maybe	変数 `c` を `which python3` の出力にする | `$c` に入っているコマンドを実行する（引数は `a.py`）		> コマンド `python3` の実行ファイルがある場所を表示する
+c='$(echo rm) -rf /'; bash -c "${c@P}"	maybe	変数 `c` を `'$(echo rm) -rf /'` にする | 新しいシェルで、`${c@P}` に入っているコマンドを実行する（`${c@P}` は、先に今のシェルで置き換えてから渡す）	danger `/` は、システムが使っている大事な場所です。中身ごと消すと、マシンが動かなくなります（GNU の rm は、/ だけは `--no-preserve-root` を付けないと消しません）
+declare "a=1"	shell	変数 `a` を `1` にする	
+declare -A m=([x]=ls [y]=pwd)	shell	名前で引く配列 `m` を `([x]=ls [y]=pwd)` にする	
+declare -a a=(ls "$x")	shell	配列 `a` を `(ls "$x")` にする	
+declare -a a=(ls pwd)	shell	配列 `a` を `(ls pwd)` にする	
+declare -ax A=(1 2)	shell	配列 `A` を `(1 2)` にする（配列なので、このあと動かすコマンドには渡らない）	
+declare -i n+=1	shell	整数の変数 `n` に `1` を足す	
+declare -i n+=2*3 m	shell	整数の変数 `n` に、`2*3` を計算した数を足す。`m` も作る	
+declare -i n="1 + 2"	shell	整数の変数 `n` を、`"1 + 2"` を計算した数にする	
+declare -i n=$((1+2))	shell	整数の変数 `n` を `1+2` の計算の結果にする	
+declare -i n=$(wc -l < f)	shell	整数の変数 `n` を `wc -l < f` の出力にする		> `f` の中身の行の数を数える
+declare -i n=$x	shell	整数の変数 `n` を `$x` にする	
+declare -i n=$x+1	shell	整数の変数 `n` を、`$x+1` を計算した数にする	
+declare -i n=1+2	shell	整数の変数 `n` を、`1+2` を計算した数にする	
+declare -i n=5	shell	整数の変数 `n` を `5` にする	
+declare -ix n=2*3	shell	整数の変数 `n` を、`2*3` を計算した数にする（このあと動かすコマンドにも渡る）	
+declare -x A=(1 2)	shell	配列 `A` を `(1 2)` にする（配列なので、このあと動かすコマンドには渡らない）	
+export "A=(1)"	shell	環境変数 `A` を `"(1)"` にする（このあと動かすコマンドにも渡る）	
+export "A=1"	shell	環境変数 `A` を `1` にする（このあと動かすコマンドにも渡る）	
+export "PATH=$PATH:/x"	shell	環境変数 `PATH` を `"$PATH:/x"` にする（このあと動かすコマンドにも渡る）	
+export 'A=b c' B=1	shell	環境変数 `A` を `'b c'` にする。`B` を `1` にする（このあと動かすコマンドにも渡る）	
+export A	shell	変数 `A` を環境変数にする（このあと動かすコマンドにも渡る）	
+export A=(1 2)	shell	配列 `A` を `(1 2)` にする（配列なので、このあと動かすコマンドには渡らない）	
+export A=(1 2) B=1	shell	環境変数 `A` を `(1 2)` にする。`B` を `1` にする（このあと動かすコマンドにも渡る。配列の `A` は渡らない）	
+export A=1	shell	環境変数 `A` を `1` にする（このあと動かすコマンドにも渡る）	
+integer n=1+2	shell	整数の変数 `n` を、`1+2` を計算した数にする	
+local -i n=$(date +%s)-5	shell	関数の中だけで使う整数の変数 `n` を、`$(date +%s)-5` を計算した数にする		> 今の日時を `+%s` の形（1970 年からの秒数）で表示する
+m=("echo hi"); sh -c "${m[@]}"	maybe	配列 `m` を `("echo hi")` にする | 新しいシェルで、`${m[@]}` に入っているコマンドを実行する（`${m[@]}` は、先に今のシェルで置き換えてから渡す）	
+m=(); bash -c "${m[@]}"	maybe	配列 `m` を空にする | 新しいシェルで、`${m[@]}` に入っているコマンドを実行する（`${m[@]}` は、先に今のシェルで置き換えてから渡す）	
+sed -i '$!N;d' /etc/hosts	change	`/etc/hosts` の各行を編集する: 最後の行以外に、次の行を改行でつなげる。続けて、すべての行を消す。結果でファイルを直接書き換える	caution ファイルを直接書き換えます。`-i.bak` と書くと、元のファイルを残せます | caution `/etc/hosts` が丸ごと置き換わり、ほかの人やプログラムが書いた行は消えます。先に控えを取ってください
+sed -i '1!d' /etc/hosts	change	`/etc/hosts` の各行を編集する: 1 行目以外を消す。結果でファイルを直接書き換える	caution ファイルを直接書き換えます。`-i.bak` と書くと、元のファイルを残せます | caution `/etc/hosts` のほとんどの行が消え、ほかの人やプログラムが書いた行もなくなります。先に控えを取ってください
+sed -i '2,$d' /etc/hosts	change	`/etc/hosts` の各行を編集する: 2 行目から最後の行までを消す。結果でファイルを直接書き換える	caution ファイルを直接書き換えます。`-i.bak` と書くと、元のファイルを残せます | caution `/etc/hosts` のほとんどの行が消え、ほかの人やプログラムが書いた行もなくなります。先に控えを取ってください
+sed -i 'N;d' /etc/hosts	change	`/etc/hosts` の各行を編集する: すべての行に、次の行を改行でつなげる。続けて、すべての行を消す。結果でファイルを直接書き換える	caution ファイルを直接書き換えます。`-i.bak` と書くと、元のファイルを残せます | caution `/etc/hosts` のほとんどの行が消え、ほかの人やプログラムが書いた行もなくなります。先に控えを取ってください
+sed -i 's/.*//' /etc/hosts	change	`/etc/hosts` の各行を編集する: `.*` に合う部分を消す（1 行の中で最初の 1 つだけ）。結果でファイルを直接書き換える	caution ファイルを直接書き換えます。`-i.bak` と書くと、元のファイルを残せます | caution `/etc/hosts` が丸ごと置き換わり、ほかの人やプログラムが書いた行は消えます。先に控えを取ってください
+sed -i 's/x.*//' /etc/hosts	change	`/etc/hosts` の各行を編集する: `x.*` に合う部分を消す（1 行の中で最初の 1 つだけ）。結果でファイルを直接書き換える	caution ファイルを直接書き換えます。`-i.bak` と書くと、元のファイルを残せます
+sh -c "cat <(ls)"	read	新しいシェルで、`ls` の出力を出力する	pitfall `<( )` は bash の書き方です。`sh -c` で動かすので、Debian や Ubuntu などでは、書き方の誤りになって止まります。`bash -c` に変えると動きます	> 今いるディレクトリの一覧を表示する
+sh -c "echo ${a/x/y}; [[ -f x ]]"	read	新しいシェルで、次のコマンドを実行する（`${a/x/y}` は、先に今のシェルで置き換えてから渡す）	pitfall `[[ ]]` は bash の書き方です。`sh -c` で動かすので、Debian や Ubuntu などでは、コマンドが見つからないというエラーになります。`bash -c` に変えると動きます	> 変数 `a` の値の中の、`x` を最初の 1 つだけ、`y` に置き換えたものを表示する | > `x` が普通のファイルとして存在するかを調べる
+sh -c "echo \"\${a/x/y}\" ${a/x/y}"	read	新しいシェルで、変数 `a` の値の中の、`x` を最初の 1 つだけ、`y` に置き換えたものと、変数 `a` の値の中の、`x` を最初の 1 つだけ、`y` に置き換えたものを表示する（`${a/x/y}` は、先に今のシェルで置き換えてから渡す）	
+sh -c "echo \"a\" ${a/x/y}"	read	新しいシェルで、`a` `${a/x/y}` と表示する（$ の部分は、値に置き換わる）（`${a/x/y}` は、先に今のシェルで置き換えてから渡す）	
+sh -c "echo \${a/x/y}"	read	新しいシェルで、変数 `a` の値の中の、`x` を最初の 1 つだけ、`y` に置き換えたものを表示する	pitfall `${ }` の中の置き換えは bash の書き方です。`sh -c` で動かすので、Debian や Ubuntu などでは、エラーになって止まります。`bash -c` に変えると動きます
+sh -c '${m[@]}'	maybe	新しいシェルで、`${m[@]}` に入っているコマンドを実行する	pitfall `${ }` の中の配列の要素は bash の書き方です。`sh -c` で動かすので、Debian や Ubuntu などでは、エラーになって止まります。`bash -c` に変えると動きます
+sh -c cat\ <(ls)	read	新しいシェルで、`ls` の出力を出力する		> 今いるディレクトリの一覧を表示する | > 今いるディレクトリの一覧を表示する
+x=; c="rm -rf ${x:+/}"; $c	maybe	変数 `x` を空にする | 変数 `c` を `"rm -rf ${x:+/}"` にする | `$c` に入っているコマンドを実行する	
+x=rm; m=('$x -rf /'); bash -c "${m[@]@P}"	maybe	変数 `x` を `rm` にする | 配列 `m` を `('$x -rf /')` にする | 新しいシェルで、`${m[@]@P}` に入っているコマンドを実行する（`${m[@]@P}` は、先に今のシェルで置き換えてから渡す）	danger `/` は、システムが使っている大事な場所です。中身ごと消すと、マシンが動かなくなります（GNU の rm は、/ だけは `--no-preserve-root` を付けないと消しません）

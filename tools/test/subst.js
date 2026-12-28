@@ -49,6 +49,8 @@ is('図の関数の呼び出し', under('for f in $(names); do rm $f; done; name
 is('まとめた行', rows('echo `date +%F`').slice(1, 3), [`\`date +%F\` → 文字: 今の日時を \`+%F\` の形（例: 2026-01-31）で表示する ${NOTE}`, 'date → 今の日時を表示する']);
 is('名前で引く配列の要素', rows('declare -A m=([x]=*.txt); echo "${m[x]}"').filter((t) => /の要素|広げて/.test(t)), ['[x]=*.txt → `x` の要素を `*.txt` にする', '${m[x]} → 配列 `m` の `x` の要素']);
 is('変数を決めるコマンドの引数', rows('declare -A m=([x]=ls); export A=$B').filter((t) => /^(?:m|A)=/.test(t.trim())).map((t) => t.trim()), ['m=([x]=ls) → 名前で引く配列 `m` を `([x]=ls)` にする', 'A=$B → 変数 `A` を `$B` にする']);
+is('配列の要素の番号', rows('a=(ls "$x" $y pwd)').map((t) => t.trim()).filter((t) => /番の要素|^pwd/.test(t)), ['ls → `0` 番の要素', '"$x" → `1` 番の要素']);
+is('計算した数を入れる変数', rows('declare -i n=1+2; export "A=b c"').map((t) => t.trim()).filter((t) => /=/.test(t)), ['n=1+2 → 変数 `n` を、`1+2` を計算した数にする', '"A=b c" → 変数 `A` を `"b c"` にする']);
 is('同じ説明の行は出さない', rows('echo $(date)').length, 2);
 is('文字の途中', rows('x="a `date` b"')[1], `\`date\` → 今の日時を表示する ${NOTE}`);
 is('長いものは、置き換わることだけ', rows('echo $(ls; ls; ls; ls)')[1], '$(ls; ls; ls; ls) → 文字: `$(` から `)` までが、中のコマンドの出力に置き換わる（コマンド置換）');

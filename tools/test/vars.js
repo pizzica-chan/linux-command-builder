@@ -24,7 +24,7 @@ let funcs = [];
 
 // ${ } の中で、値を変えたり、一部を取り出したりする形
 const FORMS = ['${c,,}', '${c^}', '${c/A/x}', '${c//[A-C]/y}', '${c%B}', '${c#*C}', '${c%% *}', '${c:0:1}', '${c: -1}', '${c:-Q}', '${c:+P}', '${#c}', '${a[-1]}', '${a[*]:1}', '${a[*]:0:2}', '${a[*]: -2}', '${a[*],,}', '${a[*]/A/z}', '${#a[@]}', '${b[*]}', '${!k}', '$c$d', '${a[0]}x', '$1', '${2:-N}', '$*', '${*:2}',
-  '${c@Q}', '${c@E}', '${c@L}', '${a[*]@Q}', '${a[*]@u}', '${a[1]@Q}', '${*@Q}', '${m[x]}', '${m[y]}', '${m[$c]}', '${m["C D"]-@}', '${m[*]}', '${#m[@]}', '${m[x]@Q}', '${m[x],,}', '${a[$j]}'];
+  '${c@Q}', '${c@E}', '${c@L}', '${a[*]@Q}', '${a[*]@u}', '${a[1]@Q}', '${*@Q}', '${c@P}', '${a[*]@P}', '${a[0]@P}', '${m[x]}', '${m[y]}', '${m[$c]}', '${m["C D"]-@}', '${m[*]}', '${#m[@]}', '${m[x]@Q}', '${m[x],,}', '${a[$j]}'];
 // 値を見る所。U は $c、V は $d、W は配列の全部、Z は 2 つ目の要素、Y は FORMS のどれか
 function use() {
   const id = uses++;
@@ -46,6 +46,8 @@ function line(deep, inside) {
     () => `${v}=${value()}`, () => `${v}=${value()}`, () => `${v}=${value()}`, () => `${v}+=${value()}`, () => `${v}=$${name()}`,
     () => `${array()}=(${value()} ${value()})`, () => `${array()}[${roll(3)}]=${value()}`, () => `${array()}+=(${value()})`, () => `${array()}=({A,B} x{1..2})`, () => `${array()}=("\${${array()}[@]}" ${value()})`,
     () => `read -r ${v} <<< ${value()}`, () => `read -ra ${array()} <<< ${pick('"X Y"', '"Z"', '"$c"')}`, () => `${v}=$(echo ${pick(value(), '$c')})`, () => `${array()}=($(echo ${value()}))`,
+    // $( ) とほかの文字をつないだもの
+    () => pick(`${v}="X$(echo ${value()}) $(echo "$c")"`, `${v}=x\`echo ${value()}\``, `${v}+=$(echo ${value()})`, `${v}+="$(echo "$d" B)"`, `${array()}=("$(echo A)B" x$(echo ${value()}))`, `${v}="\${c:-$(echo Q)}"`, `${v}="$(echo "$d" B)-$c"`, `${v}='$d $(echo A)'`, `${array()}=('$d' '$(echo A)')`),
     () => `((${v}=${roll(9)}))`, () => pick(`let ${v}=${roll(9)}`, `: "\${${v}:=Q}"`, `unset ${v}`), () => `${pick('true', 'false')} ${pick('&&', '||')} ${v}=${value()}`,
     () => (inside ? pick(`local ${v}=${value()}`, `local ${v}`, `declare ${v}=${value()}`, `local -a ${array()}`) : use()), () => (funcs.length ? call() : use()), use, use, use,
     () => pick(`${array()}[-1]=${value()}`, `${array()}[0]+=${value()}`, `${array()}[\${#a[@]}]=${value()}`, `unset '${array()}[1]'`, `unset ${array()}`), () => `printf -v ${v} ${pick('%s', 'x%s')} ${value()}`,
