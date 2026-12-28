@@ -78,5 +78,15 @@
     return v.replace(new RegExp(swap[1] === '#' ? `^(?:${re})` : swap[1] === '%' ? `(?:${re})$` : re, swap[1] === '/' ? 'g' : ''), () => bare(swap[3] || ''));
   }
 
-  root.ShellText = { bare, slice, change };
+  // /etc//passwd や /etc/./passwd や /etc/../etc/passwd を、/etc/passwd にそろえる。/ で始まらないものは、そのまま
+  /** @param {string} path */
+  function tidy(path) {
+    if (!/^\//.test(path) || !/\/\/|\/\.\.?(?:\/|$)/.test(path)) return path;
+    /** @type {string[]} */
+    const out = [];
+    for (const p of path.split('/')) if (p === '..') out.pop(); else if (p && p !== '.') out.push(p);
+    return `/${out.join('/')}${/\/\.{0,2}$/.test(path) && out.length ? '/' : ''}`;
+  }
+
+  root.ShellText = { bare, slice, change, tidy };
 })(typeof window !== 'undefined' ? window : globalThis);

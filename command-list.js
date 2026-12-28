@@ -105,6 +105,7 @@
   const unread = (commands) => commands.some((c) => /^(?:source|\.)$/.test(c.info.name || '') || c.info.name === 'eval' && c.info.operands.some((/** @type {any} */ o) => o.word.dynamic));
   const SHELLS = /^(?:sh|bash|dash|zsh|ksh)$/;
   const ROUNDS = 100; // 値の候補の組み合わせを、いくつまで調べるか
+  const PAIRS = 3000; // 動きの種類の組み合わせを、いくつまで並べるか
   const WIDE = 400; // ROUNDS に入らないとき、危ないものを探すために、いくつまで見るか
   // key は、どの変数の何番目の候補か。way は、通ったことにした if や case の道。rest は、変数のまま見せたもの
   /** @typedef {{ words: any[], swaps: { word: any, list: string[] }[], rest: { word: any, list: string[][], lost: boolean }[], key?: Map<string, number>, way?: Map<any, any> }} Plan */
@@ -137,14 +138,33 @@
       return all.sort((p, q) => q.n - p.n).slice(0, most).map(({ x }) => x);
     } finally { scoring = false; }
   }
+  // 辞書にある名前と、記号の入った言葉のほかは、どれも同じ「知らない言葉」として見る
+  /** @type {Set<string> | null} */
+  let subs = null;
+  const kindOf = (/** @type {string} */ t) => {
+    if (!/^\w+$/.test(t)) return t;
+    if (!subs) {
+      const all = subs = new Set();
+      const go = (/** @type {any} */ s) => { if (s && s.subMap) for (const [k, v] of s.subMap) { if (all.has(k) && !v.subMap) continue; all.add(k); go(v); } };
+      for (const s of root.CommandDict.COMMANDS.values()) go(s);
+    }
+    return root.CommandDict.COMMANDS.has(t) || root.ShellScan.runner(t) || subs.has(t) || /^\d+$/.test(t) ? t : '?';
+  };
   /** 数だけの組み合わせ。はじめに、どの候補も 1 回は出るように並べ、そのあとに、残りの組み合わせを並べる
-   * @param {number[]} sizes @param {number} most @returns {number[][]} */
-  function mixes(sizes, most) {
+   * kinds は、候補ごとの、動きの種類。同じ種類の候補は、1 つずつを先に組み合わせる。知らない名前ばかりが並んでいても、危ない組み合わせを早く見つけるため
+   * @param {number[]} sizes @param {number} most @param {string[][] | null} [kinds] @returns {number[][]} */
+  function mixes(sizes, most, kinds = null) {
     const all = sizes.reduce((a, b) => Math.min(a * b, 1e6), 1);
     /** @type {Map<string, number[]>} */
     const out = new Map();
     const add = (/** @type {number[]} */ l) => { if (out.size < most) out.set(l.join(), l); };
     for (let k = 0; k < Math.max(...sizes, 1); k++) add(sizes.map((n) => k % n));
+    if (kinds) {
+      const firsts = kinds.map((l) => l.map((_, i) => i).filter((i) => l.indexOf(l[i]) === i));
+      const every = firsts.reduce((a, l) => Math.min(a * l.length, 1e6), 1);
+      most = Math.max(most, Math.min(every, PAIRS) + Math.max(...sizes, 1));
+      if (every < all) for (const l of mixes(firsts.map((x) => x.length), Math.min(every, PAIRS))) add(l.map((k, i) => firsts[i][k]));
+    }
     // 途中で打ち切っても偏らないように、飛び飛びに進む。all と、1 のほかに同じ約数のない数なら、すべてを 1 回ずつ通る
     const gcd = (/** @type {number} */ a, /** @type {number} */ b) => { while (b) [a, b] = [b, a % b]; return a; };
     let stride = Math.max(1, Math.floor(all * 0.618));
@@ -199,12 +219,13 @@
     const plain = (/** @type {string} */ t) => /^[\w@%+=:,.\/-]*$/.test(t);
     // 言葉ごとの、置き換える値の候補。null は、変数のまま
     // verb は、次の言葉がサブコマンドになりうる辞書。docker $a $b の $b は、$a の候補のどれのサブコマンドでもよい
+    let apart = false; // 関数の呼び出しごとに、分けて調べているか
     const partsOf = () => { /** @type {any[]} */ let verb = []; const under = (/** @type {string} */ v) => verb.map((x) => x.subMap && root.CommandDict.subOf(x, v)).filter(Boolean); return node.words.map((/** @type {any} */ w) => {
       if (verbs.has(w)) verb = [verbs.get(w)];
       const all = !w.dynamic || kept.has(w) ? null : outside.length && hidden(w) ? { list: passed(w) || [], lost: false } : values.pieces(w, c);
       if (!all || !all.list.length) {
         if (!/^-/.test(w.value)) verb = w.dynamic ? [] : under(w.value);
-        return { w, list: [null], rest: null };
+        return { w, list: [null], rest: apart && /^"?\$\{?[\d@*]\}?"?$/.test(w.text) && !(all && !all.lost) ? { word: w, list: [], lost: true } : null };
       }
       const subs = all.list.map((/** @type {string[]} */ l) => (l.length ? under(l[0]) : []));
       // bash -c "$c" の値は、; や | も、もう一度シェルが読む。記号のない値だけにする
@@ -241,19 +262,23 @@
     // ${a[i]} ${b[i]} は、同じ番号の要素になる
     const picks = values.indexes(node.words.filter((/** @type {any} */ w) => w.dynamic && !kept.has(w)), c);
     if (picks.length) ways.push(...ways.splice(0).flatMap((/** @type {Map<any, any>} */ way) => picks.map((/** @type {[string, string]} */ p) => new Map([...way, p]))));
+    apart = ways.length > 1 && [...ways[0].keys()].some((/** @type {any} */ k) => k.call);
     const each = ways.map((/** @type {Map<any, any>} */ way) => values.assume(way, () => {
       const parts = partsOf();
       // 同じ変数は、どこに書いても同じ値になる
       /** @type {Map<string, number>} */
       const dims = new Map();
+      /** @type {Map<string, string[]>} */
+      const kinds = new Map();
       const keys = parts.map((/** @type {any} */ p) => {
         if (p.list.length < 2) return '';
         const names = [...new Set([...p.w.text.matchAll(/\$\{?(\w+)/g)].map((m) => m[1]))];
         const key = names.length === 1 ? `${names[0]} ${JSON.stringify(values.look(names[0], c).list)} ${p.list.length}` : `${p.w.text} ${JSON.stringify(p.list)}`;
         dims.set(key, p.list.length);
+        kinds.set(key, p.list.map((/** @type {string[] | null} */ l) => (l ? l.map(kindOf).join(' ') : '$')).map((/** @type {string} */ t, /** @type {number} */ i) => `${(kinds.get(key) || [])[i] || ''} ${t}`));
         return key;
       });
-      return { way, parts, keys, names: [...dims.keys()], mixes: mixes([...dims.values()], Math.max(WIDE, ...dims.values())) };
+      return { way, parts, keys, names: [...dims.keys()], mixes: mixes([...dims.values()], Math.max(WIDE, ...dims.values()), [...kinds.values()]) };
     }));
     // どの道も 1 回は見てから、残りの組み合わせに進む
     const wide = Math.max(WIDE, ...each.map((/** @type {any} */ e) => e.mixes.length));
@@ -286,6 +311,9 @@
   // $( ) や <( ) の中のコマンドから、その外側のコマンドへ。中が 1 本のパイプのときだけ
   /** @type {WeakMap<any, Map<any, any>>} */
   const hosts = new WeakMap();
+  /** @type {WeakSet<any>} */
+  const piped = new WeakSet(); // パイプの途中の { } などの中にあるもの
+  const STAGE = 6; // パイプ全体で、いくつのコマンドまでを 1 つのまとまりにするか
   /** @param {any} ast @returns {Map<any, any>} */
   function hostsIn(ast) {
     const has = hosts.get(ast);
@@ -299,6 +327,20 @@
       for (const k in n) { const v = n[k]; if (k !== 'pipeline' && v && typeof v === 'object') { if (inner && k === 'body') go(v, null, v.items.length === 1 ? own : null); else go(v, own, host); } }
     };
     go(ast, null, null);
+    // $a | { $b; } の { } の中も、そのパイプのまとまりに入れる。中が長いものは、別々に見る
+    /** @type {(n: any, l?: any[]) => any[]} */
+    const simples = (n, l = []) => {
+      if (n.type === 'simple') { if (n.words.length) l.push(n); return l; }
+      if (!/^(?:command|procsub)$/.test(n.type || '')) for (const k in n) if (k !== 'pipeline' && n[k] && typeof n[k] === 'object') simples(n[k], l);
+      return l;
+    };
+    for (const n of seen) {
+      if (n.type !== 'pipeline' || n.cmds.length < 2 || n.cmds.every((/** @type {any} */ x) => x.type === 'simple')) continue;
+      const all = simples(n.cmds);
+      if (all.length < 2 || all.length > STAGE) continue;
+      const to = n.cmds.find((/** @type {any} */ x) => x.type === 'simple' && x.words.length) || all[0];
+      for (const x of all) if (x !== to && !n.cmds.includes(x)) { out.set(x, to); piped.add(x); }
+    }
     hosts.set(ast, out);
     return out;
   }
@@ -329,12 +371,13 @@
     const units = [...lines.values()].map((at) => {
       const sizes = at.map((i) => first[i].to.length);
       const pick = (/** @type {number[]} */ l) => l.map((k, j) => first[at[j]].to[k]);
-      const all = mixes(sizes, Math.max(WIDE, ...sizes)).map(pick).filter((l) => l.every((p, j) => l.slice(0, j).every((q) => agree(q.key, p.key) && agree(q.way, p.way))));
+      const kinds = at.length < 2 ? null : at.map((i) => first[i].to.map((p) => p.words.map((w) => (w.swapped ? kindOf(w.value) : w.text)).join(' ')));
+      const all = mixes(sizes, Math.max(WIDE, ...sizes), kinds).map(pick).filter((l) => l.every((p, j) => l.slice(0, j).every((q) => agree(q.key, p.key) && agree(q.way, p.way))));
       // 出力するものを先に、読むものを後ろに並べて読む
       const text = (/** @type {Plan[]} */ l) => {
         const line = [...new Set(at.flatMap((i) => (first[i].c.group || []).length ? /** @type {any[]} */ (first[i].c.group).map((g) => g.node) : [first[i].c.node]))].reverse();
         const own = new Map(at.map((i, j) => [first[i].c.node, l[j].words]));
-        const group = at.every((i) => first[i].c.group === first[at[0]].c.group);
+        const group = at.some((i) => piped.has(first[i].c.node)) || at.every((i) => first[i].c.group === first[at[0]].c.group);
         return (group ? line.reverse() : line).map((n) => (own.get(n) || n.words).map((/** @type {any} */ w) => w.text).join(' ')).join(' | ');
       };
       return { at, list: all.length ? riskiest(all, most, text) : mixes(sizes, Math.max(...sizes)).map(pick) };

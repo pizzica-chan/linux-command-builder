@@ -240,15 +240,7 @@
       return PUBLIC.test(path) && (!who || /[oa]/.test(who)) && (op === '-' ? /r/.test(bits) : op === '=' && !/[rugo]/.test(bits));
     })));
   }
-  // /etc//passwd や /etc/./passwd や /etc/../etc/passwd を、/etc/passwd にそろえる
-  /** @param {string} path */
-  function tidy(path) {
-    if (!/^\//.test(path) || !/\/\/|\/\.\.?(?:\/|$)/.test(path)) return path;
-    /** @type {string[]} */
-    const out = [];
-    for (const p of path.split('/')) if (p === '..') out.pop(); else if (p && p !== '.') out.push(p);
-    return `/${out.join('/')}${/\/\.{0,2}$/.test(path) && out.length ? '/' : ''}`;
-  }
+  const { tidy } = root.ShellText;
 
   /** @param {{ commands: any[], asts: any[], src: string, add: Add, at: (c: any) => void, C: (s: string) => string, values: () => any, skip?: (c: any) => boolean }} x values は、変数の値を調べるもの */
   function check({ commands, asts, src, add, at, C, values, skip = () => false }) {
@@ -272,7 +264,7 @@
     const run = (/** @type {any} */ node, /** @type {string} */ code) => { if (code.trim()) for (const w of warningsOf(code, speaks)) { const m = EMPTY.exec(w.text); add(w.level, node, m && !String(node.text || src.slice(node.start, node.end)).includes(m[1]) ? w.text.replace(EMPTY, (t) => `値を入れるときに${t}`) : w.text); } };
     const fed = root.FedRun.of({ add, run, values, program, src, inner: () => depth > 0, LOST, STDIN, FEED, NET });
     // その言葉が表すファイル。変数は、値が決まっているときだけ
-    const paths = (/** @type {any} */ c, /** @type {any} */ w) => (!w.dynamic ? [tidy(w.value)] : !c ? [] : values().texts(w, c).map(tidy));
+    const paths = (/** @type {any} */ c, /** @type {any} */ w) => values().places(w, c);
     // 大事なファイルなら、注意を出す
     const guard = (/** @type {any} */ c, /** @type {any} */ w, /** @type {string} */ level, tell = vital) => { for (const p of paths(c, w)) if (VITAL.test(p)) { add(level, w, tell(C(p))); return; } };
     // /etc/hosts のように、ほかの人やプログラムが書いた行も入っているものを、丸ごと置き換えるとき

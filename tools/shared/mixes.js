@@ -44,6 +44,14 @@ const SETS = [
   (a, b, run) => ({ src: `case $1 in p) a='${a[0]}'; b='${b[0]}';; q) a='${a[1]}'; b='${b[1]}';; *) exit 1;; esac; ${run}`, envs: [0, 1].map((i) => ({ a: a[i], b: b[i] })) }),
   (a, b, run) => ({ src: `a='${a[0]}'; b='${b[0]}'; [ x ] && a='${a[1]}'; [ y ] && b='${b[1]}'; ${run}`, envs: a.slice(0, 2).flatMap((x) => b.slice(0, 2).map((y) => ({ a: x, b: y }))) }),
   (a, b, run) => ({ src: `if x; then b='${b[0]}'; else b='${b[1]}'; fi; for a in ${a.map((v) => `'${v}'`).join(' ')}; do ${run}; done`, envs: a.flatMap((x) => b.slice(0, 2).map((y) => ({ a: x, b: y }))) }),
+  // 関数に渡すものと、関数の中で名前を決めて入れるもの
+  (a, b, run) => ({ src: `f1() { a=$1; b=$2; ${run}; }; f1 '${a[0]}' '${b[0]}'; f1 '${a[1]}' '${b[1]}'`, envs: [0, 1].map((i) => ({ a: a[i], b: b[i] })) }),
+  (a, b, run) => ({ src: `f1() { ${run.replace(/\$a/g, '$1').replace(/\$b/g, '$2')}; }; f1 '${a[0]}' '${b[0]}'; f1 '${a[1]}' '${b[1]}'`, envs: [0, 1].map((i) => ({ a: a[i], b: b[i] })) }),
+  (a, b, run) => ({ src: `set1() { ${pick(['printf -v "$1" %s "$2"', 'export "$1=$2"', 'declare -g "$1=$2"'])}; }; set1 a '${a[0]}'; set1 b '${b[0]}'; ${run}`, envs: [{ a: a[0], b: b[0] }] }),
+  // 配列の、同じ番号の要素
+  (a, b, run) => ({ src: `x=('${a[0]}' '${a[1]}'); y=('${b[0]}' '${b[1]}'); for ${pick(['i in 0 1', 'i in ${!x[@]}', '((i=0; i<2; i++))'])}; do ${run.replace(/\$a/g, '${x[i]}').replace(/\$b/g, '${y[i]}')}; done`, envs: [0, 1].map((i) => ({ a: a[i], b: b[i] })) }),
+  // 変えられない変数
+  (a, b, run) => ({ src: `readonly a='${a[0]}'\na='${a[1]}'\nb='${b[0]}'\n${run}`, envs: [{ a: a[0], b: b[0] }] }),
 ];
 
 // 候補の数が、調べる数の上限より多いとき。危ないものがどこにあっても、見つかるはず
@@ -55,9 +63,10 @@ let bad = 0;
 const seen = new Map();
 for (let k = 0; k < many * 4 && seen.size < many; k++) {
   const use = pick(USES);
-  const long = next() < 0.05 && /^(?:git|find)/.test(use.run);
+  const long = next() < 0.05 && /^(?:git|find|\$a http)/.test(use.run);
+  const wide = /^\$/.test(use.run) ? 50 : 10;
   const a = some(use.a, 2 + Math.floor(next() * 2)), b = some(use.b, 2 + Math.floor(next() * 2));
-  const { src: line, envs } = long ? SETS[0](among(a, 10, 's'), among(b, 10, '--x'), use.run) : pick(SETS)(a, b, use.run);
+  const { src: line, envs } = long ? SETS[0](among(a, wide, 's'), among(b, wide, wide > 10 ? 't' : '--x'), use.run) : pick(SETS)(a, b, use.run);
   const src = long && next() < 0.5 ? `${'ls\n'.repeat(250)}${line}` : line;
   if (seen.has(src)) continue;
   seen.set(src, src);

@@ -40,17 +40,9 @@
     const tell = add;
     const isTemp = temp ? temp() : root.TempDir.of(asts, commands, src);
     // rm -rf $(echo /) の / のように、渡る言葉が分かるものの中から、re に合うもの
-    const sent = (/** @type {any} */ w, /** @type {any} */ c, /** @type {RegExp} */ re) => (w.dynamic ? values().texts(w, c).map((/** @type {string} */ t) => t.replace(/\/{2,}/g, '/')).find((/** @type {string} */ t) => re.test(t)) : undefined);
+    const sent = (/** @type {any} */ w, /** @type {any} */ c, /** @type {RegExp} */ re) => (w.dynamic ? values().places(w, c).find((/** @type {string} */ t) => re.test(t)) : undefined);
     // 書き込む先がディスクなら、その名前
-    const disk = (/** @type {any} */ w, /** @type {any} */ c, shown = w.text) => { const to = DEVICE.test(w.value) ? shown : sent(w, c, DEVICE); return to && within(DEVICE.test(w.value) ? w.value : to) ? to : undefined; };
-    // /dev/sda/.. のように、.. で上に戻ったあとも、ディスクか
-    const within = (/** @type {string} */ t) => {
-      if (!/\/\.\.(?:\/|$)/.test(t)) return true;
-      /** @type {string[]} */
-      const out = [];
-      for (const x of t.split('/')) if (x === '..') out.pop(); else if (x && x !== '.') out.push(x);
-      return DEVICE.test(`/${out.join('/')}`);
-    };
+    const disk = (/** @type {any} */ w, /** @type {any} */ c, shown = w.text) => { const to = values().places(w, c).find((/** @type {string} */ t) => DEVICE.test(t)); return to === w.value ? shown : to; };
 
     // tar cf - d > /dev/st0 のように、まとめたものをテープに書くのは、ふつうの使い方
     const archive = (/** @type {string} */ to, /** @type {any} */ c) => root.ShellScan.media(to) === 'テープ' && [c, ...(c.group || [])].some((/** @type {any} */ g) => /^(?:g|bsd|s)?tar$|^(?:cpio|pax|dump|xfsdump)$/.test(g.info.name || ''));
@@ -82,7 +74,8 @@
         const system = (/** @type {any} */ w, /** @type {string} */ t, v = t) => add('danger', w, `${C(t)} は、システムが使っている大事な場所です。中身ごと消すと、${/^\/(?:home|opt|srv)\b/.test(v) ? 'ほかの人のファイルや、あとから入れたものも、すべてなくなります' : 'マシンが動かなくなります'}${v === '/' && !has('--no-preserve-root') ? '（GNU の rm は、/ だけは --no-preserve-root を付けないと消しません）' : ''}`);
         for (const w of words) {
           const t = w.text;
-          if (deep && SYSTEM.test(w.value) && !w.dynamic) system(w, t, w.value);
+          const far = !deep || w.dynamic ? null : values().places(w, c).find((/** @type {string} */ p) => SYSTEM.test(p) && !(w.quoted && p.includes('*')));
+          if (far) system(w, far === w.value ? t : far, far);
           else if (deep && HOME.test(t)) add('danger', w, 'ホームディレクトリを中身ごと消します。自分のファイルがすべてなくなります');
           else if (deep && /^"?\$\{?[A-Za-z_]\w*\}?"?\/["*]*/.test(t) && !/:\?/.test(t)) add('danger', w, `変数が空だと、${C(t)} は / から始まる場所になり、関係のないファイルまで消します。${C('${変数:?}')} と書くと、空のときに止まります`);
           else if (deep && /^(?:\.|\.\/|\*|\.\/\*)$/.test(w.value) && !w.quoted && (w.glob || !/\*/.test(w.value))) add('danger', w, '今いるディレクトリの中身をすべて消します。先に pwd と ls で、場所と中身を確かめてください');

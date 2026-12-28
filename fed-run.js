@@ -59,7 +59,7 @@
     }
     // 文字列を動かすもの。もとのまま読んだときの注意は、もう出ているので、変数を値に置き換えたものだけを調べる
     // 中身がダウンロードしたものなら、それを伝える。ほかの注意は要らない
-    const told = (/** @type {any} */ w) => { const body = w.parts && root.VarValues.onlyCommand(w.parts); if (!body || !values().fetched(body)) return false; add('danger', w, NET); return true; };
+    const told = (/** @type {any} */ w, /** @type {any} */ c) => { if (!values().netted(w, c)) return false; add('danger', w, NET); return true; };
     const runText = (/** @type {any} */ c, /** @type {any} */ node, /** @type {string} */ text, /** @type {string} */ rest = '') => {
       const said = shownBy(node, c, values());
       if (said) { for (const t of said) run(node, t + rest); return; }
@@ -70,7 +70,7 @@
       // bash -c "$x -rf /" の $x が、ファイルなどから読んだもののとき
       const lead = /^\s*["']?\$(?:(\w+)|\{(\w+)\})["']?\s/.exec(text);
       const from = lead && values().look(lead[1] || lead[2], c);
-      if (from && from.lost && from.fed === 'file' || unclear(text, c, values()) && !emptyOf(node, values()) && !told(node)) add('caution', node, LOST);
+      if (from && from.lost && from.fed === 'file' || unclear(text, c, values()) && !emptyOf(node, values()) && !told(node, c)) add('caution', node, LOST);
     };
     // 標準入力で受け取る文字。word は、bash /dev/fd/3 のように、名前で書いたもの
     /** @param {any} c @param {any} values @param {any} [word] @returns {Feed} */
@@ -139,7 +139,7 @@
     /** @param {string} name @param {any[]} words */
     const reads = (name, words) => {
       const at = (/** @type {any} */ w) => Boolean(w) && (w.value === '-' || door(w));
-      if (name === 'busybox') return words.length > 0 && words.length < 3 && /^(?:sh|ash)$/.test(words[0].value) && words.slice(1).every((w) => /^-s?$/.test(w.value));
+      if (name === 'busybox') return words.length > 0 && (/^(?:sh|ash)$/.test(words[0].value) ? words.length < 3 && words.slice(1).every((w) => /^-s?$/.test(w.value)) : words[0].value !== name && reads(words[0].value, words.slice(1)));
       const flag = /** @type {Record<string, string>} */ (root.ShellScan.DASHED)[name];
       if (flag === undefined) return false;
       if (flag === '-f') return words.some((w, k) => (w.value === flag ? at(words[k + 1]) : w.value === `${flag}-`));
@@ -147,6 +147,8 @@
       const own = words.filter((w) => at(w) || !/^-/.test(w.value));
       return at(own[0]) || flag === 'run' && own.length > 1 && own[0].value === flag && at(own[1]) || name === 'deno' && !words.length;
     };
+    // bash のスクリプトの中では、shopt -s expand_aliases がなければ、エイリアスは働かない
+    const aliasing = /\balias\b/.test(src) && (!/^#!.*\b(?:ba|da|k)?sh\b/.test(src) || /\bexpand_aliases\b/.test(src));
     // 1 つのコマンドを調べる。返すのは、続けて、ほかのことも調べるか
     /** @param {any} c @returns {boolean} */
     function command(c) {
@@ -156,6 +158,9 @@
       const args = info.operands.map((/** @type {any} */ o) => o.word);
       const has = (/** @type {string[]} */ ...keys) => info.opts.some((/** @type {any} */ o) => keys.includes(o.key));
 
+      // 上の行の alias go=… のあとの go
+      const alias = aliasing && !info.alias && !c.detached ? values().aliased(c) : null;
+      if (alias && alias.nodes.some((/** @type {any} */ n) => n.end <= node.start && src.slice(n.end, node.start).includes('\n'))) for (const t of alias.list) for (const rest of values().fill(node.words.slice(1).map((/** @type {any} */ w) => ` ${w.text}`).join(''), c, true)) run(node, t + rest);
       // $c や $(curl …) のように、コマンドの名前の所に書いたもの
       const head = info.nameWord;
       if (head && !info.name && head.dynamic && !(c.parent && c.parent.info.nested.some((/** @type {any} */ n) => n.type === 'script' && whole(c.parent, n, node)))) {
@@ -216,14 +221,14 @@
 
       // bash <(curl …)、bash -c "$(curl …)"、eval "$(curl …)" のように、取ってきたものを、そのまま動かすもの
       const taken = SHELL.test(name) ? (has('-c') ? info.opts.filter((/** @type {any} */ o) => o.key === '-c').map((/** @type {any} */ o) => o.valueWord) : args.slice(0, 1)) : /^(?:eval|source|\.)$/.test(name) ? args.slice(0, 1) : [];
-      taken.some((/** @type {any} */ w) => w && told(w));
+      taken.some((/** @type {any} */ w) => w && told(w, c));
 
       // bash -c "$c"、ssh h "$c"、su -c "$c"
       if (!info.alias && name !== 'trap' && name !== 'eval') for (const n of info.nested) {
         if (n.type !== 'script' || !n.detached && !/\$/.test(src.slice(n.start, n.end))) continue;
         const w = words.filter((/** @type {any} */ x) => x.dynamic && x.start < n.end && x.end > n.start);
         // 取ってきたものを動かすことは、上で伝えた
-        if (w.length !== 1 || /^\$\(\s*(?:curl|wget)\b[^|]*\)$/.test(w[0].value) && SHELL.test(name)) continue;
+        if (w.length !== 1 || values().netted(w[0], c)) { if (w.length === 1 && !SHELL.test(name)) told(w[0], c); continue; }
         // 一部だけが変数の "cd $dir && ls" も、値が分かれば調べる
         runText(c, w[0], w[0].value);
       }
@@ -232,7 +237,7 @@
         const own = args.length === 1 || name !== 'eval' ? shownBy(args[0], c, values()) : null;
         for (const t of own || []) run(node, t);
         // eval "set -- $(…)" は、引数を分けて入れ直すだけ
-        if (!own && !(name === 'eval' && /^set\s+--(?:\s|$)/.test(args.map((/** @type {any} */ w) => w.value).join(' '))) && (name === 'eval' ? args : args.slice(0, 1)).some((/** @type {any} */ w) => (name === 'eval' || w.parts.some((/** @type {any} */ p) => p.type === 'procsub')) && !emptyOf(w, values()) && !told(w) && root.VarValues.reads(w.parts))) add('caution', node, LOST);
+        if (!own && !(name === 'eval' && /^set\s+--(?:\s|$)/.test(args.map((/** @type {any} */ w) => w.value).join(' '))) && (name === 'eval' ? args : args.slice(0, 1)).some((/** @type {any} */ w) => (name === 'eval' || w.parts.some((/** @type {any} */ p) => p.type === 'procsub')) && !emptyOf(w, values()) && !told(w, c) && root.VarValues.reads(w.parts))) add('caution', node, LOST);
       }
       if (name === 'eval' && args.some((/** @type {any} */ w) => w.dynamic) && !(args.length === 1 && root.VarValues.onlyCommand(args[0].parts))) for (const t of values().fill(args.map((/** @type {any} */ w) => w.value).join(' '), c)) if (t !== args.map((/** @type {any} */ w) => w.value).join(' ')) run(node, t);
 
@@ -248,8 +253,7 @@
       const say = (/** @type {string} */ level, /** @type {string} */ text) => add(level, node, text);
       if (code) {
         for (const t of code.dynamic ? values().fill(code.value, c) : [code.value]) program(name, t, (x) => run(node, x), say);
-        const body = root.VarValues.onlyCommand(code.parts || []);
-        if (body && values().fetched(body)) add('danger', node, NET);
+        if (values().netted(code, c)) add('danger', node, NET);
         else if (code.dynamic && unclear(code.value, c, values())) add('caution', node, LOST);
       } else if (reads(name, words)) {
         // awk -f - や deno run - のように、- と書いたときに、受け取ったものを動かすもの
@@ -260,7 +264,7 @@
         if (doc) program(name, doc.body.text, (t) => run(node, t), say);
         else if (args[0] || !node.redirs.some(isFile)) stdin(c, node, add, (n, t) => program(name, t, (x) => run(n, x), say), values(), FEED, door(args[0]) ? args[0] : null);
       }
-      else if (LANG.test(name) && args[0] && root.VarValues.onlyCommand(args[0].parts || []) && values().fetched(root.VarValues.onlyCommand(args[0].parts))) add('danger', node, NET);
+      else if (LANG.test(name) && args[0] && root.VarValues.onlyCommand(args[0].parts || []) && values().netted(args[0], c)) add('danger', node, NET);
       else if (LANG.test(name) && args[0]) for (const t of shownBy(args[0], c, values()) || []) program(name, t, (x) => run(node, x), say);
       return true;
     }

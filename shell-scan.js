@@ -310,7 +310,7 @@
   // 受け取った文字を、プログラムとして動かすもの。シェルのほかは、引数がなければ、標準入力から読む。
   // 名前は、どこにあっても、番号や .exe が付いていても同じに読む（./python3.11、lua5.4、python3.exe）
   const SAME = { sh: /^(?:sh|ash|yash)$/, bash: /^r?bash(?:-?\d[\d.]*)?$/, zsh: /^r?zsh(?:-?\d[\d.]*)?$/, dash: /^dash$/, ksh: /^(?:r?ksh(?:88|93)?|mksh|pdksh|oksh|lo?ksh)$/ };
-  const LANG = /^(?:python|perl|ruby|node|php|nodejs|pythonw|py|pypy|jython|micropython|jruby|irb|lua|luajit|texlua|tclsh|wish|expect|julia|guile|ocaml|sbcl|clisp|ghci|octave|swipl|qjs|elixir|osascript|R|fish|csh|tcsh|pwsh|powershell|nu|elvish|xonsh|ts-node)[\d.]*$/;
+  const LANG = /^(?:python|perl|ruby|node|php|nodejs|pythonw|py|pypy|jython|micropython|jruby|irb|lua|luajit|texlua|tclsh|wish|expect|julia|guile|ocaml|sbcl|clisp|ghci|octave|swipl|qjs|elixir|iex|erl|scala|groovy|groovysh|racket|swift|clojure|clj|jshell|psysh|gosh|csi|osascript|R|fish|csh|tcsh|pwsh|powershell|nu|elvish|xonsh|ts-node)[\d.]*$/;
   // 引数に - や /dev/stdin を書いたときだけ、標準入力から読むもの。値は、その前に書くオプション。run は、bun run - のように、間に書けるもの
   const DASHED = { bun: 'run', deno: 'run', Rscript: '', awk: '-f', gawk: '-f', mawk: '-f', nawk: '-f', make: '-f', gmake: '-f' };
   // シェルや言語の名前を、辞書にある名前にそろえる。ほかのものは null
