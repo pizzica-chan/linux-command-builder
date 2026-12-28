@@ -146,13 +146,19 @@
 
   // ---------- 候補 ----------
 
+  /** @type {{ past: string, zsh: any, map: Map<string, string> } | null} */
+  let lastAliases = null;
   // スクリプトの at の所で働いているエイリアス（alias-scope.js）
   /** @param {string} src @param {number} at @param {boolean} [zsh] @returns {Map<string, string>} */
   const aliasesAt = (src, at, zsh) => {
     if (!/\balias\b/.test(src.slice(0, at))) return new Map();
-    const { ast, zshFile } = namesIn(src, zsh);
+    // 今の行は、まだ読んでいるところなので、そこまでの行を読む
+    const past = src.slice(0, src.lastIndexOf('\n', at - 1) + 1);
+    if (lastAliases && lastAliases.past === past && lastAliases.zsh === zsh) return lastAliases.map;
+    const file = namesIn(src, zsh).zshFile;
     // 1 行目に何も書いていないものは、bash のスクリプトとして動かすものとみなす
-    return root.AliasScope.of(ast, src, undefined, zshFile || /^#!/.test(src) ? undefined : false).before(at);
+    lastAliases = { past, zsh, map: root.AliasScope.before(past, file ? true : zsh === undefined ? null : zsh, file || /^#!/.test(src) && root.AliasScope.works(src)) };
+    return lastAliases.map;
   };
 
   // 関数と変数の名前。中身から決まるので、同じ中身のうちは、覚えておいたものを使う

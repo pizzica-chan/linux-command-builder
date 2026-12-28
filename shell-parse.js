@@ -1222,6 +1222,8 @@
           i += text.length;
           skipNewlines();
         }
+        // シェルが 1 度に読むのは、ここまで（alias は、次に読む行から効く）
+        if (!(item.op && /^(?:&&|\|\|)$/.test(item.op.text)) && /(?:^|[^\\])\n/.test(src.slice(end, i))) item.line = true;
         if (i === before) i++; // 同じ所で止まり続けないようにする
       }
       return span({ type: 'script', items }, start, Math.max(start, end));

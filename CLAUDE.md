@@ -28,6 +28,8 @@ https://github.com/pizzica-chan/powershell-command-builder
 3. もう片方も直すか、違いの列に、違ってよい理由か「未対応」を書く。未対応の一覧は `--todo` で見られる
 4. `node tools/shared/files.js --copy` で、表をもう片方に写す
 
+変数の値、`readonly`、今いる場所（`cd`）、エイリアス、`export` のように、前の行で変わるものは、すべて `var-values.js` の 1 つの仕組みで追う。`readonly` や `cd` は、仮の名前（`lock:x`、`dir:` など）の変数として入れてある。別のファイルで、正規表現や専用の処理を足して追わない。別々に追うと、`if`、関数、`eval`、`sh -c` のどれかで漏れる。直したら、`node tools/test/state.js 種` を、種を変えて何回か動かす。
+
 `tools/shared/files.txt` に並べた、同じ中身のファイル（画面の `dom.js` や `style.css`、シェルを読む `shell-parse.js`、`fd-flow.js`、`var-values.js`、`alias-scope.js`、`fed-run.js`、コマンドごとの注意の `risk.js` と `inner-run.js`、`aws-check.js` など）を直したとき：
 
 1. 片方だけの違いは、`own.js`、`own.css`、`tools/shared/app.js` に書く。この 3 つは、アプリごとに中身が違う

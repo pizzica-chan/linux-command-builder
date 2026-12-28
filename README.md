@@ -116,12 +116,12 @@ Linux のコマンドを画面で組み立て、内容を日本語で説明す�
 | `risk.js` | 元に戻せない操作と、気を付けたほうがよい操作を、`rm` や `git` などのコマンドごとに見つける。PowerShell 版と同じファイル |
 | `temp-dir.js` | `rm` で消すのが、`mktemp` で作った一時的な場所かを調べる。PowerShell 版と同じファイル |
 | `danger.js` | 間違えやすい書き方を見つけて、`risk.js` の注意と合わせる |
-| `alias-scope.js` | 同じ入力の中の `alias` が、どの行で、どの中身で効くかを調べる。PowerShell 版と同じファイル |
+| `alias-scope.js` | 同じ入力の中の `alias` が、どの行で、どの中身で効くかを答える。何が付いているかは `var-values.js` が調べる。PowerShell 版と同じファイル |
 | `fed-run.js` | パイプや `<` で受け取ったもの、ダウンロードしたもの、変数の値が、コマンドとして動くかを調べる。PowerShell 版と同じファイル |
 | `inner-run.js` | `python3 -c` や `awk` のように、文字列で渡して動かすものの中身を調べて、注意を足す。PowerShell 版と同じファイル |
 | `fd-flow.js` | 番号（標準入力の 0、`exec 3< f` の 3 など）が、どこにつながっているかを、1 つの表で調べる。PowerShell 版と同じファイル |
 | `shell-text.js` | `${c#a}` や `${c:1:2}` のように、変数の値の一部を取り出したり書き換えたりする形を読む。PowerShell 版と同じファイル |
-| `var-values.js` | 変数の値が、その場所で何になるかを調べる。PowerShell 版と同じファイル |
+| `var-values.js` | 変数の値、`readonly`、今いる場所、エイリアス、`export` が、その場所でどうなっているかを調べる。PowerShell 版と同じファイル |
 | `effect.js` | 参照のみか、変更ありかを決める |
 | `complete.js`、`complete-app.js` | Tab キーでの補完。前者が候補を探し、後者が一覧を出して入れる |
 | `kinds.js`、`kind-app.js` | マウスを乗せた所が、コマンド、変数、文字列などのどれか。前者が調べ、後者が出す |
@@ -146,6 +146,7 @@ Linux のコマンドを画面で組み立て、内容を日本語で説明す�
 | `node tools/test/subst.js` | `$(コマンド)` と `` `コマンド` `` の中の説明と、位置 |
 | `node tools/test/complete.js` | Tab キーでの補完。出した候補が、辞書のすべてのコマンドで、そのオプションとして読めるか |
 | `node tools/test/kinds.js` | マウスを乗せた所の種類。例と正解のすべてのコマンドで、どの位置でも決まるか |
+| `node tools/test/state.js` | 変数、`readonly`、今いる場所、エイリアスが、`if`、関数、`eval`、`sh -c` などのどこを通っても、本物の bash、sh、zsh と同じに読めるか。でたらめに作ったスクリプトで調べる（`node tools/test/state.js 種 本数`） |
 | `node tools/test/alias.js` | 登録したエイリアスの置き換えが、本物の bash と同じか（bash が要る） |
 | `node tools/test/ui.js` | 画面の操作。ローカル版を組み立てて開くので、ほかのファイルを読まずに動くことも確かめられる（jsdom が要る） |
 | `node tools/test/flow.js` | スクリプトの分かれ道、繰り返し、関数、つながりの読み取りと、図の文 |

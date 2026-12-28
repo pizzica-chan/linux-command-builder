@@ -86,7 +86,9 @@
       let list = [];
       for (const e of ends) {
         if (values.calm([e])) continue;
-        const got = e.kind === 'pipe' ? values.pours(e.pipe, c) : e.kind !== 'text' ? null : e.r.op === '<<<' ? shownBy(e.r.target, c, values) || values.fill(e.r.target.value, c) : !e.r.body ? null : e.r.target.quoted ? [e.r.body.text] : values.fill(e.r.body.text, c);
+        // <<< "$y" の $y は、書いてある所の値になる。受け取る側が別のシェルなら、そこには渡っていないことがある
+        const at = e.at ? { node: e.at, parent: c } : c;
+        const got = e.kind === 'pipe' ? values.pours(e.pipe, c) : e.kind !== 'text' ? null : e.r.op === '<<<' ? shownBy(e.r.target, at, values) || values.fill(e.r.target.value, at) : !e.r.body ? null : e.r.target.quoted ? [e.r.body.text] : values.fill(e.r.body.text, at);
         list = list && got && [...new Set([...list, ...got])];
       }
       return { list, net: false, none: false, near };
@@ -150,13 +152,16 @@
     // 上の行の alias で付けたもの（alias-scope.js）
     /** @type {any} */
     let scope = null;
-    const aliasing = asts.length === 1 && /\balias\b/.test(src);
-    const bodiesOf = (/** @type {any} */ c) => {
+    const aliasing = /\balias\b/.test(src);
+    /** @returns {string[]} 置き換えたあとの、コマンドの全体 */
+    const aliased = (/** @type {any} */ c) => {
       if (!aliasing) return [];
-      if (!scope) scope = root.AliasScope.of(asts[0], src, (/** @type {any} */ w, /** @type {any} */ n) => values().bodies(w, n));
-      if (c.parent && c.parent.info.name === 'eval') scope.follow(c.parent.node, c.node);
+      if (!scope) scope = root.AliasScope.of(values(), root.AliasScope.works(src));
       const here = scope.at(c.node);
-      return here ? here.list.filter((/** @type {string | null} */ t) => t !== null).map((/** @type {string} */ t) => here.full(t)) : [];
+      if (!here) return [];
+      const bodies = here.sure.filter((/** @type {string | null} */ t) => t !== null).map((/** @type {string} */ t) => here.full(t));
+      const rests = bodies.length ? values().fill(c.node.words.slice(1).map((/** @type {any} */ w) => ` ${w.text}`).join(''), c, true) : [];
+      return [...(here.line ? [here.line.text] : []), ...bodies.flatMap((/** @type {string} */ t) => rests.map((/** @type {string} */ r) => t + r))];
     };
     // 1 つのコマンドを調べる。返すのは、続けて、ほかのことも調べるか
     /** @param {any} c @returns {boolean} */
@@ -168,7 +173,7 @@
       const has = (/** @type {string[]} */ ...keys) => info.opts.some((/** @type {any} */ o) => keys.includes(o.key));
 
       // 上の行の alias go=… のあとの go
-      for (const t of bodiesOf(c)) for (const rest of values().fill(node.words.slice(1).map((/** @type {any} */ w) => ` ${w.text}`).join(''), c, true)) run(node, t + rest);
+      for (const t of aliased(c)) run(node, t);
       // $c や $(curl …) のように、コマンドの名前の所に書いたもの
       const head = info.nameWord;
       if (head && !info.name && head.dynamic && !(c.parent && c.parent.info.nested.some((/** @type {any} */ n) => n.type === 'script' && whole(c.parent, n, node)))) {

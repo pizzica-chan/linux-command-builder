@@ -54,7 +54,7 @@ interface ShellRedir extends Span {
 }
 interface ShellScript extends Span {
   type: 'script';
-  items: { node: ShellPipeline; op: (Span & { text: string; free?: boolean }) | null }[];
+  items: { node: ShellPipeline; op: (Span & { text: string; free?: boolean }) | null; line?: boolean }[];
 }
 interface ShellPipeline extends Span {
   type: 'pipeline';
@@ -126,7 +126,7 @@ interface CommandInfo {
   nameWord: ShellWord | null;
   func: boolean;
   /** 登録したエイリアス。source は、続きの引数も入れて置き換えたもの。count は、置き換えた語の数。here は、同じ入力の中で付けたものか。many は、中身の候補がいくつかあるか */
-  alias?: { name: string; text: string; source: string; count: number; here: boolean; many: boolean };
+  alias?: { name: string; text: string; source: string; count: number; here: boolean; many: boolean; line?: string[] | null; suffix?: string };
   spec: CommandSpec | null;
   sub: CommandSpec | null;
   path: CommandSpec[];

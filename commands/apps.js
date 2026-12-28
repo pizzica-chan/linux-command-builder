@@ -121,6 +121,32 @@
   });
   add('pnpm', { cat: 'dev', noman: true, sum: 'Node.js のパッケージを入れたり、package.json に書いたコマンドを動かしたりする（npm よりディスクを使わない）', args: '', opts: `-C --dir =場所:path | {v} に移ってから実行する\n--filter =名前 | {v} のパッケージだけに絞る\n-r --recursive | 中のパッケージすべてで実行する\n-v ${VERSION}`, does: 'read', subs: JSPKG('pnpm') });
   add('bun', { cat: 'dev', noman: true, sum: 'JavaScript や TypeScript を動かす。パッケージを入れることもできる', args: 'ファイル:path? 渡す引数*', given: ['JavaScript や TypeScript のファイル {1} を動かす'], opts: `* --watch | ファイルが変わるたびに、動かし直す\n--hot | 止めずに、変わった所だけを読み直す\n-v ${VERSION}`, does: 'maybe:プログラムの内容による', subs: JSPKG('bun') });
+  // プログラムを動かすだけのもの。名前、言語、コードを直接書くオプション
+  /** @type {Record<string, (x: any) => string>} brief.js に書き出すので、外の変数は使わない */
+  const ARGS = {
+    '-e': (x) => (x.has('-e') ? '渡す引数*' : 'ファイル:path? 渡す引数*'),
+    '-c': (x) => (x.has('-c') ? '渡す引数*' : 'ファイル:path? 渡す引数*'),
+    '-x': (x) => (x.has('-x') ? '渡す引数*' : 'ファイル:path? 渡す引数*'),
+    '--eval': (x) => (x.has('--eval') ? '渡す引数*' : 'ファイル:path? 渡す引数*'),
+  };
+  for (const [names, lang, code] of [
+    ['lua lua5.1 lua5.2 lua5.3 lua5.4 luajit', 'Lua', '-e'], ['tclsh wish', 'Tcl', ''], ['julia', 'Julia', '-e --eval'], ['guile', 'Scheme', '-c'], ['ocaml', 'OCaml', '-e'], ['sbcl', 'Common Lisp', '--eval'], ['clisp', 'Common Lisp', '-x'],
+    ['ghci', 'Haskell', '-e'], ['octave', 'Octave', '--eval'], ['swipl', 'Prolog', ''], ['pypy pypy3 jython micropython', 'Python', '-c'], ['jruby', 'Ruby', '-e'], ['irb', 'Ruby', ''], ['qjs', 'JavaScript', '-e --eval'], ['js mujs', 'JavaScript', ''], ['ts-node', 'TypeScript', '-e --eval'],
+    ['elixir iex', 'Elixir', '-e'], ['erl escript', 'Erlang', ''], ['scala', 'Scala', '-e'], ['groovy groovysh', 'Groovy', '-e'], ['racket', 'Racket', '-e --eval'], ['swift', 'Swift', '-e'], ['clojure clj', 'Clojure', ''], ['psysh', 'PHP', ''], ['osascript', 'AppleScript', '-e'],
+    ['R Rscript', 'R', '-e'], ['gnuplot', 'gnuplot（グラフを描く道具）', '-e'], ['fish', 'fish', '-c --command'], ['csh tcsh', 'csh', '-c'], ['pwsh powershell', 'PowerShell', '-c -Command'], ['nu', 'Nushell', '-c --commands'], ['elvish', 'Elvish', '-c'], ['xonsh', 'xonsh', '-c'],
+  ]) {
+    const key = code.split(' ')[0];
+    add(names, { cat: 'dev', noman: true, longNames: true, sum: `${lang} のプログラムを動かす`, args: ARGS[key] || 'ファイル:path? 渡す引数*', opts: key ? `* ${code} =コード:code | {v} を動かす` : '', does: 'maybe:プログラムの内容による',
+      say: (x) => {
+        if (x.strange) return null;
+        if (key && x.has(key)) return `${lang} のプログラムとして、${x.val(key)} を動かす`;
+        const dash = x.rawArg(0) === '-';
+        const own = /^\/dev\/stdin$|^\/(?:proc\/self|dev)\/fd\/0$/.test(x.rawArg(0) || '') && x.stdin;
+        if (x.args.length && !dash && !own) return `${lang} のプログラム ${x.arg(0)} を動かす${x.args.length > 1 ? `（引数は ${x.words(x.args.slice(1))}）` : ''}`;
+        const { LANG, DASHED, deaf } = root.ShellScan;
+        return own || x.stdin && (LANG.test(x.name) ? !deaf(x.name, dash ? ['-'] : []) : dash && x.name in DASHED) ? `${x.input}受け取った ${lang} のプログラムを動かす` : null;
+      } });
+  }
   add('deno', { cat: 'dev', noman: true, sum: 'JavaScript や TypeScript を、許したことだけができる形で動かす', args: '', opts: `-V ${VERSION}`, does: 'read', subs: {
     run: { sum: 'JavaScript や TypeScript のファイルを動かす', args: 'ファイル:path 渡す引数*', given: ['JavaScript や TypeScript のファイル {1} を動かす'], opts: '* -A --allow-all | すべてを許す\n* --allow-net [=相手] | ネットワークを使うことを許す\n* --allow-read [=場所] | ファイルを読むことを許す\n* --allow-write [=場所] | ファイルに書き込むことを許す\n--allow-env [=名前] | 環境変数を読むことを許す\n--allow-run [=名前] | ほかのコマンドを動かすことを許す\n--watch | ファイルが変わるたびに、動かし直す', does: 'maybe:プログラムの内容による' },
     test: { sum: 'テストを動かす', given: ['{*} に合うテストを動かす'], args: 'ファイル:path*', opts: '-A --allow-all | すべてを許す', does: 'maybe:テストの内容による' },

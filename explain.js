@@ -952,6 +952,8 @@
       // うしろのコマンドにパイプで渡しているか
       next: Boolean(node.pipeline && node.pipeline.cmds.length > node.pipeIndex + 1),
       name: info.name,
+      // 辞書にないオプションがあるか。値を取るかが分からないので、続く言葉が何かを決められない
+      strange: info.items.some((/** @type {any} */ i) => i.type === 'unknown'),
       // less +F
       plusF: node.words.some((w) => w.value === '+F'),
       // 前に付けた変数の代入。IFS=, read のときの , を取り出す
@@ -1061,21 +1063,29 @@
   }
   // readonly にした変数で、そのコマンドが変えようとして、エラーになるもの
   /** @param {any} ctx @param {any} node @param {CommandInfo | null} info @returns {string[]} */
-  function lockedIn(ctx, node, info) {
+  function lockedIn(ctx, node, info, how = 'sure') {
     if (!ctx.locks) return [];
     const name = info && info.name || '';
     const words = info && !info.func ? info.operands.map((o) => o.word) : [];
     const named = (/** @type {any[]} */ list) => list.flatMap((w) => { const m = /^([A-Za-z_]\w*)(?:\[[^\]]*\])?$/.exec(w.value); return m ? [m[1]] : []; });
     const opt = (/** @type {string} */ key) => { const o = info && info.opts.find((x) => x.key === key); return o && o.value ? [{ value: o.value }] : []; };
     const own = /^(?:declare|typeset|local|integer|float)$/.test(name);
-    const list = node.type === 'for' ? named(node.names || [node.name])
+    const sums = node.type === 'arithcmd' ? node.text : name === 'let' ? words.map((w) => w.value).join(' ') : '';
+    const list = sums ? [...sums.matchAll(/(?<![\w$])([A-Za-z_]\w*)\s*(?:(?:[-+*\/%&|^]|<<|>>)?=(?!=)|\+\+|--)|(?:\+\+|--)([A-Za-z_]\w*)/g)].map((m) => m[1] || m[2]) : node.type === 'for' ? named(node.names || [node.name])
       : own || /^(?:export|readonly)$/.test(name) ? words.flatMap((w) => { const m = /^([A-Za-z_]\w*)(?:\[[^\]]*\])?\+?=/.exec(w.value); return m ? [m[1]] : []; })
         : name === 'read' ? named([...words, ...opt('-a')]) : name === 'unset' && !info?.opts.some((o) => o.key === '-f') ? named(words)
           : name === 'printf' ? named(opt('-v')) : name === 'getopts' ? named(words.slice(1, 2)) : /^(?:mapfile|readarray)$/.test(name) ? named(words) : [];
-    const set = [...(node.assigns || []).map((/** @type {any} */ a) => a.assign.name).filter((/** @type {string} */ n) => ctx.values().locked(node, n)), ...list.filter((n) => ctx.values().locked(node, n, own))];
+    const set = [...(node.assigns || []).map((/** @type {any} */ a) => a.assign.name).filter((/** @type {string} */ n) => ctx.values().locked(node, n) === how), ...list.filter((n) => ctx.values().locked(node, n, own) === how)];
     return [...new Set(set)];
   }
   const LOCKED = 'readonly で変えられないので、エラーになる';
+  const MAYBE = '（readonly になっていれば、エラーになって、変わらない）';
+  // その代入がエラーになると、続きが動かないか。line は、その行だけ
+  /** @param {any} ctx @param {any} node @returns {'' | 'line' | 'all'} */
+  function halts(ctx, node) {
+    if (!ctx.locks || node.type !== 'simple' || node.words.length || !lockedIn(ctx, node, null).length || ctx.values().apartAt(node)) return '';
+    return /ここで終わる/.test(lockedRest(ctx, node)) ? 'all' : 'line';
+  }
   // エラーになった代入のあとに動かないもの。zsh と sh のスクリプトは、そこで終わる（bash 5.2、dash、zsh で確かめた）
   /** @param {any} ctx @param {any} node @param {boolean} [named] コマンドの前に付けたものや、export などか。bash では、同じ行の残りも動く */
   function lockedRest(ctx, node, named = false) {
@@ -1278,7 +1288,7 @@
       const locked = env.locked || [];
       const stop = node.assigns.findIndex((a) => locked.includes(a.assign.name));
       // エラーになった所から後ろの代入は、動かない
-      const names = (stop < 0 ? node.assigns : node.assigns.slice(0, stop + 1)).map((a, k) => (k === stop ? `変数 ${C(a.assign.name)} に値を入れようとするが、${LOCKED}（値は変わらない）${env.stops}` : assignText(a)));
+      const names = (stop < 0 ? node.assigns : node.assigns.slice(0, stop + 1)).map((a, k) => (k === stop ? `変数 ${C(a.assign.name)} に値を入れようとするが、${LOCKED}（値は変わらない）${env.stops}` : `${assignText(a)}${(env.maybe || []).includes(a.assign.name) ? MAYBE : ''}`));
       const bad = node.redirs.find((r) => r.broken);
       if (bad) return `${names.length ? `${names.join('。')}。ただし、` : ''}${brokenWhy(bad)}、エラーになる`;
       if (names.length) return names.join('。');
@@ -1287,7 +1297,11 @@
       if (from && env.output) return `${C(from.text)} の中身を読む`;
       return out && out.op !== '>>' ? `${out.target.glob ? meant(out.target) : `${C(out.target.text)} `}の中身を空にする（なければ、空のファイルを作る）` : 'ファイルを開くだけで、何も実行しない';
     }
+    const evaled = /** @type {any} */ (info).evaled;
+    if (evaled !== undefined) return `${info.operands.map((o) => C(o.word.text)).join(' ')} を値に置き換えた${evaled.length > 60 || evaled.includes('\n') ? 'もの' : ` ${C(evaled)} `}を、もう一度シェルに読ませて、コマンドとして実行する`;
     if (info.alias && info.alias.many) return `${C(info.alias.name)} は、上の行の alias によって、次のどれかになる`;
+    if (info.alias && info.alias.line) return `エイリアス ${join(info.alias.line.map(C))} を置き換えて、${C(info.alias.source.trim())} を実行する`;
+    if (info.alias && info.alias.suffix) return `${C(`.${info.alias.suffix}`)} で終わる名前なので、エイリアスによって ${C(info.alias.source.trim())} に置き換えて実行する`;
     if (info.alias) return `エイリアス ${C(info.alias.name)} を ${C(info.alias.source.trim())} に置き換えて実行する`;
     if (!info.spec) {
       const n = info.nameWord;
@@ -1303,7 +1317,7 @@
       const past = V.explainHistory(n.text);
       if (past) return `${past.text}を${past.print ? '、実行せずに表示する' : past.whole ? '、もう一度実行する' : 'コマンドとして実行する'}${past.rest ? `（後ろに ${C(past.rest)} を付ける）` : ''}${pass}`;
       if (n.text.includes('/')) return `${C(n.text)} を実行する${pass}`;
-      return `${C(n.text)} を実行する（${given.length ? `引数は ${join(given)}。` : ''}このコマンドの説明はまだありません）`;
+      return `${C(n.text)} を実行する（${given.length ? `引数は ${join(given)}。` : ''}${UNSAID}`;
     }
     if (root.AwsCheck.refusal(info)) return root.AwsCheck.refusal(info);
     const { kind } = root.AwsCheck.stance(info);
@@ -1746,7 +1760,7 @@
     const rows = [];
     const locked = lockedIn(ctx, node, info);
     for (const a of node.assigns) {
-      const text = locked.includes(a.assign.name) ? `変数 ${C(a.assign.name)} は ${LOCKED}（値は変わらない）` : `${assignText(a)}${node.words.length ? '（このコマンドを動かす間だけ）' : ''}`.replace('）（', '。');
+      const text = locked.includes(a.assign.name) ? `変数 ${C(a.assign.name)} は ${LOCKED}（値は変わらない）` : `${assignText(a)}${lockedIn(ctx, node, info, 'may').includes(a.assign.name) ? MAYBE : ''}${node.words.length ? '（このコマンドを動かす間だけ）' : ''}`.replace('）（', '。');
       rows.push(row(ctx, a.start, a.end, text, { kind: 'assign', kids: wordRows(ctx, a, { quoteNote: false, names: false }) }));
     }
     if (info.nameWord) {
@@ -1931,10 +1945,14 @@
     if (!words.length) return null;
     const here = ctx.scope && ctx.scope.at(node);
     const used = ctx.aliasUsed.get(node) || [];
+    // zsh の alias -g で付けた名前は、行のどこにあっても置き換わる
+    if (here && here.line && !here.line.names.some((/** @type {string} */ t) => used.includes(t))) return aliasLine(ctx, node, here.line);
     if (here && here.list.length && !used.includes(words[0].value)) {
-      const map = new Map([...ctx.aliases || [], ...here.map]);
+      const own = ctx.aliases || new Map();
+      const map = { get: (/** @type {string} */ k) => (here.map.has(k) ? here.map.get(k) : own.get(k)), has: (/** @type {string} */ k) => here.map.has(k) || own.has(k) };
       const list = here.list.filter((/** @type {string | null} */ t) => t !== null);
       const one = aliasOf(ctx, node, list[0], map, true, here.list.length > 1);
+      if (one && here.suffix) /** @type {any} */ (one.alias).suffix = here.suffix;
       // if の中で付けたもののように、効くかどうかや、中身が決まらないときは、どれも並べる
       if (one) for (const t of list.slice(1)) one.nested.push(.../** @type {any} */ (aliasOf(ctx, node, t, map, true, true)).nested);
       if (one && here.list.includes(null)) { const as = { ...node, redirs: [], assigns: [] }; one.nested.push({ type: 'command', start: words[0].start, end: words[words.length - 1].end, node: as, info: read(as, ctx.funcs), note: '' }); }
@@ -1946,8 +1964,20 @@
   }
   // 候補のうちの 1 つになるとき
   const aliasWhen = (/** @type {any} */ n) => (n.type === 'command' ? 'エイリアスが効いていないとき' : `${C(n.source.trim())} に置き換わるとき`);
+  /** @param {any} ctx @param {ShellSimple} node @param {{ text: string, names: string[] }} line @returns {CommandInfo} */
+  function aliasLine(ctx, node, { text, names }) {
+    const { words } = node;
+    const used = ctx.aliasUsed.get(node) || [];
+    const result = parse(text, 0);
+    root.ShellParse.eachSimple(result.ast, (/** @type {ShellSimple} */ n) => ctx.aliasUsed.set(n, [...used, ...names]));
+    ctx.scope.follow(node, result.ast);
+    const at = { start: words[0].start, end: words[words.length - 1].end };
+    /** @type {any} */
+    const nested = { type: 'script', ast: result.ast, errors: result.errors, detached: true, ...at, source: text, note: '', moved: [] };
+    return { node: { ...node, redirs: [], assigns: [] }, name: null, nameWord: words[0], func: false, alias: /** @type {any} */ ({ name: names[0], text, source: text, count: words.length, here: true, many: false, line: names }), spec: null, path: [], sub: null, items: [{ type: 'name', ...at, word: words[0] }], opts: [], operands: [], nested: [nested], num: null, signal: null, afterDash: null };
+  }
   // text は、はじめの名前の中身。here は、同じ入力の中で付けたものか。many は、候補がいくつかあるか
-  /** @param {any} ctx @param {ShellSimple} node @param {string} text @param {Map<string, string>} map @param {boolean} here @param {boolean} many @returns {CommandInfo} */
+  /** @param {any} ctx @param {ShellSimple} node @param {string} text @param {{ get: (k: string) => string | undefined, has: (k: string) => boolean }} map @param {boolean} here @param {boolean} many @returns {CommandInfo} */
   function aliasOf(ctx, node, text, map, here, many) {
     const words = node.words;
     // 置き換えたあとに同じ名前が出てきても、もう一度は置き換えない（alias ls='ls -F' など）
@@ -1983,9 +2013,7 @@
   function infoOf(ctx, node) {
     let info = ctx.infos.get(node);
     if (!info) {
-      info = aliasInfo(ctx, node) || read(node, ctx.funcs);
-      // eval の中でも、上の行のエイリアスは働く
-      if (ctx.scope && info.name === 'eval') for (const n of info.nested) if (n.type === 'script') ctx.scope.follow(node, n.ast);
+      info = aliasInfo(ctx, node) || ctx.early.get(node) || read(node, ctx.funcs);
       ctx.infos.set(node, info);
     }
     return info;
@@ -1999,8 +2027,11 @@
     const same = { node, info: infoOf(ctx, node), swaps: [], plans: [] };
     const at = ctx.found && node.words.some((/** @type {any} */ w) => w.dynamic) && ctx.found(node);
     // 読み込んだファイルや eval "$x" が値を入れることもあるので、そのときは決めない
-    const to = at && !ctx.unread ? root.CommandList.wordsOf(at, ctx.values(), true) : null;
-    if (!to) return same;
+    const all = at && !ctx.unread ? root.CommandList.wordsOf(at, ctx.values(), true) : null;
+    if (!all) return same;
+    // 通る道が違っても、同じ言葉になるものは、1 つにまとめる
+    /** @type {any[]} */
+    const to = [...new Map(all.map((/** @type {any} */ p) => [p.words.map((/** @type {any} */ w) => w.text).join('\u0001'), p])).values()];
     // $SUDO のように前に付けるものは、1 つの文で書ける。どの値も辞書にないコマンドなら、分けて書いても分かることが増えない
     if (to.length > 1) {
       const named = to.filter((p) => p.words[0] !== node.words[0]).map((p) => infoOf(ctx, { ...node, words: p.words }));
@@ -2048,10 +2079,14 @@
   /** @param {any} ctx @param {ShellScript} script @returns {Step[]} */
   function scriptSteps(ctx, script) {
     const steps = [];
+    /** @type {'' | 'line' | 'all'} */
+    let off = '';
     script.items.forEach((item, k) => {
       const prev = k ? script.items[k - 1].op : null;
       const list = pipelineSteps(ctx, item.node);
-      if (list.length && prev) list[0].link = linkText(script.items, k) || LINKS[prev.text] || '';
+      if (list.length && prev) list[0].link = off ? '動かない' : linkText(script.items, k) || LINKS[prev.text] || '';
+      if (item.node.cmds.length === 1) off = off || halts(ctx, item.node.cmds[0]);
+      if (off === 'line' && item.line) off = '';
       if (list.length && item.op && item.op.text === '&') list[0].text = `裏で動かす（終わるのを待たずに、先へ進む）: ${list[0].text}`;
       steps.push(...list);
     });
@@ -2198,9 +2233,11 @@
       case 'for': return step(ctx, node, add(lockedIn(ctx, node, null).length ? `変数 ${C(node.name.value)} は ${LOCKED}。次は、1 回も動かない${lockedRest(ctx, node, true)}` : forText(node).replace('繰り返す', '次を繰り返す')), inside(node.words || [], scriptSteps(ctx, node.body), '繰り返すこと'));
       case 'cfor': return node.repeat ? step(ctx, node, add(repeatText(node).replace('繰り返す', '次を繰り返す')), inside([node.repeat], scriptSteps(ctx, node.body), '繰り返すこと')) : step(ctx, node, add(`${C(node.expr.trim())} の計算に従って、次を繰り返す`), inside([asWord(node.inner)], scriptSteps(ctx, node.body), '繰り返すこと'));
       case 'case': return step(ctx, node, add(`${node.word ? saidValue(node.word) || C(node.word.text) : '値'} によって、することを分ける`), inside(node.word ? [node.word] : [], node.items.map((x) => step(ctx, x, `${x.patterns.map((w) => C(w.text)).join(' か ')} に合うとき${x.patterns.some((w) => w.text === '*') ? '（ほかのすべて）' : ''}${fallText(x)}`, scriptSteps(ctx, x.body))), ''));
-      case 'func': return step(ctx, node, `関数 ${funcNames(node)} を作る（${hookText(node)}次が動く）${node.body && node.body.redirs && node.body.redirs.length ? `。動かしたときに、${redirSummary(node.body).join('。')}` : ''}`, node.body ? (node.body.type === 'group' || node.body.type === 'subshell' ? scriptSteps(ctx, node.body.body) : [nodeStep(ctx, node.body, {})]) : []);
+      case 'func':
+        if (ctx.locks && node.name && ctx.values().locked(node, `${node.name.value}()`) === 'sure') return step(ctx, node, `関数 ${C(node.name.value)} を作り直そうとするが、${LOCKED}（前の中身のまま）`);
+        return step(ctx, node, `関数 ${funcNames(node)} を作る（${hookText(node)}次が動く）${node.body && node.body.redirs && node.body.redirs.length ? `。動かしたときに、${redirSummary(node.body).join('。')}` : ''}`, node.body ? (node.body.type === 'group' || node.body.type === 'subshell' ? scriptSteps(ctx, node.body.body) : [nodeStep(ctx, node.body, {})]) : []);
       case 'cond': { const t = testText(node.words, true); return step(ctx, node, add(t ? `${t}かを調べる`.replace('であるかを', 'かを') : '条件が成り立つかを調べる'), inside(node.words, [])); }
-      case 'arithcmd': return step(ctx, node, add(calcText(node.text.trim()) || `${C(node.text.trim())} を計算する`), inside([asWord(node.inner)], []));
+      case 'arithcmd': return step(ctx, node, add(`${calcText(node.text.trim()) || `${C(node.text.trim())} を計算する`}${lockedIn(ctx, node, null).length ? `。ただし、変数 ${join(lockedIn(ctx, node, null).map(C))} は ${LOCKED}（値は変わらない）` : lockedIn(ctx, node, null, 'may').length ? MAYBE : ''}`), inside([asWord(node.inner)], []));
       default: return step(ctx, node, '');
     }
   }
@@ -2274,6 +2311,7 @@
     const list = far ? [...new Set(w.value.match(/\$\w+|\$\{[^{}]*\}/g) || [])] : [];
     return list.length ? `${join(list.map(C), 3)} は、つないだ先の値になる` : '';
   }
+  const UNSAID = 'このコマンドの説明はまだありません）';
   const CASES = 12; // 値の組み合わせを、要約にいくつまで並べるか
   /** 「`$a` が `push`、`$b` が `--force`」のように、いつその動きになるかを書く。all は、起こりうる組み合わせの全部
    * @param {string[]} names @param {string[][]} when @param {string[][]} all @returns {{ label: string, used: string[] }} */
@@ -2289,9 +2327,10 @@
     }
     const rows = [...new Map(when.map((l) => [key(at.map((j) => l[j])), l])).values()];
     const one = (/** @type {number} */ j, /** @type {string[]} */ l) => l.reduce((t, v, k) => `${t}${k ? `${t.endsWith('\u0002') ? ' ' : ''}か${v.startsWith('\u0001') ? ' ' : ''}` : v.startsWith('\u0001') ? ' ' : ''}${v}`, `${C(names[j])} が`);
+    const few = (/** @type {number} */ j, /** @type {string[]} */ l) => (l.length > 6 ? `${one(j, l.slice(0, 5))} など ${l.length} 個のどれか` : one(j, l));
     const sets = at.map((j) => [...new Set(rows.map((l) => l[j]))]);
     const mix = sets.reduce((n, l) => n * l.length, 1);
-    const parts = mix === rows.length ? [join(at.map((j, k) => one(j, sets[k])), 99)] : rows.map((l) => join(at.map((j) => one(j, [l[j]])), 99));
+    const parts = mix === rows.length ? [join(at.map((j, k) => few(j, sets[k])), 99)] : rows.map((l) => join(at.map((j) => one(j, [l[j]])), 99));
     // どの組み合わせにも分からない値があるなら、1 つずつは並べない
     const rest = rows.length === 1 ? at.every((j) => rows[0][j] === 'ほかの値') : rows.every((l) => at.some((j) => l[j] === 'ほかの値'));
     return { label: rest ? 'ほかの値' : parts.length > 3 ? `${parts.slice(0, 3).join('、または ')} など` : parts.join('、または '), used: at.map((j) => names[j]) };
@@ -2309,7 +2348,7 @@
     const { swaps, plans, node: rest } = withValues(ctx, node);
     if (plans.length) {
       // for o in -print -delete; do find . $o; done のように、値で動きが変わるものは、それぞれを書く
-      /** @type {Map<string, { s: Step, when: string[][] }>} */
+      /** @type {Map<string, { s: Step, when: string[][], name: string }>} */
       const each = new Map();
       // 候補がいくつかあって、値で変わる言葉。変数のままのものは、「ほかの値」と書く
       const wide = [...new Map(plans.flatMap((p) => [...p.swaps, ...p.rest]).map((/** @type {any} */ x) => [x.word, x.word])).values()].sort((a, b) => a.start - b.start);
@@ -2319,12 +2358,19 @@
         // オプションやサブコマンドが分からないときは、することも分からない
         if (p.rest.some((/** @type {any} */ x) => x.lost && !x.list.length && x.word !== node.words[0])) { s.text = 'することも変わる（ここからは分からない）'; s.kids = []; }
         const key = JSON.stringify([s.text, s.kids.map((k) => k.text)]);
-        const has = each.get(key) || { s, when: [] };
+        const has = each.get(key) || { s, when: [], name: s.text.endsWith(UNSAID) && p.node.words[0].value !== node.words[0].value ? p.node.words[0].value : '' };
         each.set(key, has);
         has.when.push(wide.map((w) => pick(p, w)));
       }
       const other = (/** @type {{ when: string[][] }} */ x) => Number(x.when.every((l) => l.includes('ほかの値')));
-      const list = [...each.values()].sort((a, b) => other(a) - other(b));
+      let list = [...each.values()].sort((a, b) => other(a) - other(b));
+      // 辞書にない名前がいくつもあるときは、知っているもののあとに、1 行にまとめる
+      const strange = list.filter((x) => x.name);
+      if (new Set(strange.map((x) => x.name)).size > 2) {
+        const ends = new Set(strange.map((x) => x.s.text.slice(C(x.name).length).trim()));
+        const s = { ...strange[0].s, text: `その名前のコマンド${ends.size === 1 ? [...ends][0] : `を実行する（${UNSAID}`}`, kids: [] };
+        list = [...list.filter((x) => !x.name), { s, when: strange.flatMap((x) => x.when), name: '' }];
+      }
       if (list.length === 1) return list[0].s;
       // どの値でも同じことをする言葉は、書かない
       const said = list.map((x) => ({ s: x.s, ...whenOf(wide.map((w) => w.text), x.when, plans.map((p) => wide.map((w) => pick(p, w)))) }));
@@ -2353,6 +2399,8 @@
     const info = infoOf(ctx, node);
     const locked = lockedIn(ctx, node, info);
     if (locked.length) env = { ...env, locked, stops: lockedRest(ctx, node, Boolean(info.nameWord)) };
+    const maybe = lockedIn(ctx, node, info, 'may');
+    if (maybe.length) env = { ...env, maybe };
     const base = ctx.sourced && !info.spec ? sentence(info, node, env).replace(/このコマンドの説明はまだありません(?=）$)/, '$&。読み込んだファイルで作った関数かもしれません') : sentence(info, node, env);
     // xargs や sudo の中のコマンドも受け取る側として説明する
     const tail = info.nameWord ? [...inputSummary(node, base, info.nested.length > 0), ...redirSummary(node)] : [];
@@ -2363,7 +2411,7 @@
     if (locked.length && info.nameWord) {
       const put = node.assigns.filter((a) => locked.includes(a.assign.name)).map((a) => C(a.text));
       s.text += `。ただし、変数 ${join(locked.map(C))} は ${LOCKED}${put.length ? `（${put.join('、')} は付かない）` : ''}${env.stops}`;
-    }
+    } else if (maybe.length && info.nameWord) s.text += `。ただし、変数 ${join(maybe.map(C))} が readonly になっていれば、エラーになる`;
     // エイリアスにパイプで渡したものは、中身のはじめのコマンドが受け取る
     if (info.alias && env.piped) for (const x of info.nested) if (x.type === 'script' && x.ast.items.length) /** @type {any} */ (x.ast.items[0].node).piped = true;
     // エラーになって動かないものは、中のコマンドも動かない
@@ -2515,7 +2563,7 @@
   }
   /** @param {string} src @param {ExplainOptions} options @param {any[] | null} table @param {ShellParsed | null} top @param {boolean} zsh @returns {Explained} */
   function explainTree(src, { script = false, funcs = [], aliases }, table, top, zsh) {
-    const ctx = { zsh, src, script, infos: new Map(), detached: false, funcs: new Map(funcs), aliases, noAlias: new Set(), aliasUsed: new Map(), trimmed: new Map() };
+    const ctx = { zsh, src, script, infos: new Map(), detached: false, funcs: new Map(funcs), aliases, noAlias: new Set(), aliasUsed: new Map(), early: new Map(), trimmed: new Map() };
     const parsed = table || [{ start: 0, .../** @type {ShellParsed} */ (top) }];
     const errors = parsed.flatMap((x) => x.errors || []);
     const comments = parsed.flatMap((x) => x.comments || []);
@@ -2524,18 +2572,21 @@
     // 同じ入力の中で作った関数はコマンドより先に使われる
     root.CommandList.functionsOf(asts, ctx.funcs);
     // 上の行の alias で付けた名前は、中身に置き換えて読む。alias ls="$x -l" の $x は、置き換えずに読んだものから、値を調べる
-    if (!table && asts.length === 1 && /\balias\b/.test(src)) {
-      /** @type {any} */
-      let early = null;
-      const bodies = (/** @type {any} */ w, /** @type {any} */ n) => {
-        if (!early) {
-          const infos = new Map();
-          const infoAt = (/** @type {any} */ x) => { let i = infos.get(x); if (!i) { i = read(x, ctx.funcs); infos.set(x, i); } return i; };
-          early = root.VarValues.of(asts, root.CommandList.collect(asts, { infoOf: infoAt, infos, funcs: ctx.funcs }));
-        }
-        return early.bodies(w, n);
-      };
-      ctx.scope = root.AliasScope.of(asts[0], src, bodies);
+    /** @type {any[]} */
+    let evals = [];
+    if (/\b(?:alias|eval)\b/.test(src)) {
+      const infos = ctx.early;
+      const infoAt = (/** @type {any} */ x) => { let i = infos.get(x); if (!i) { i = read(x, ctx.funcs); infos.set(x, i); } return i; };
+      const { commands: list, values } = root.CommandList.gathered(asts, () => root.CommandList.collect(asts, { infoOf: infoAt, infos, funcs: ctx.funcs }));
+      const scope = root.AliasScope.of(values, root.AliasScope.works(src));
+      if (scope.any) ctx.scope = scope;
+      evals = root.CommandList.evalsOf(list);
+    }
+    // eval の中で作った関数も、同じ名前のコマンドより先に使われる
+    if (evals.length) {
+      const more = root.CommandList.functionsOf(evals);
+      for (const [name, at] of more) if (!ctx.funcs.has(name)) ctx.funcs.set(name, at);
+      for (const [n, i] of ctx.early) if (more.has(i.name)) ctx.early.delete(n);
     }
     const commands = root.CommandList.collect(asts, { infoOf: (n) => infoOf(ctx, n), infos: ctx.infos, funcs: ctx.funcs, noAlias: aliases ? ctx.noAlias : null });
     for (const c of commands) for (const n of c.info.nested) if (n.type === 'script') for (const e of n.errors) if (!n.detached) errors.push(e);
@@ -2545,17 +2596,17 @@
       const split = root.CommandDanger.shellSplit(asts, src);
       for (const c of commands) if (c.info.spec && c.info.spec.zsh && !c.info.func && !c.info.alias && !c.detached && c.info.name !== 'print' && !split(c.node.start) && !new RegExp(`(?:type|command -v|hash) ${c.info.name}\\b`).test(src)) c.info.foreign = true;
     }
-    root.CommandList.settle(commands, blocks);
     // 変数の値と、番号のつながり。要約と注意で、同じものを使う
     /** @type {any} */
     let known = null;
     const values = () => known || (known = root.VarValues.of(asts, commands));
+    root.CommandList.settle(commands, blocks, values);
     ctx.values = values;
     ctx.locks = /\breadonly\b|\b(?:declare|typeset|local)\s+-\w*r/.test(src);
     const places = new Map(commands.map((c) => [c.node, c]));
     ctx.found = (/** @type {any} */ n) => places.get(n) || null;
     ctx.sourced = commands.some((c) => c.info.name === 'source' || c.info.name === '.');
-    ctx.unread = root.CommandList.unread(commands);
+    ctx.unread = root.CommandList.unread(commands, values);
     if (!ctx.unread) root.CommandList.runsOf({ asts, src, commands, values, infoOf: (n) => infoOf(ctx, n) });
     const steps = [];
     const rows = [];

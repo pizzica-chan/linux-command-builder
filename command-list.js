@@ -12,6 +12,8 @@
   const { read: readInfo, wrapAt, analyze } = root.CommandAnalyze;
 
   // その入力の中で作った関数の名前と、wrapAt の番号。同じ名前で違うものを 2 つ作っていれば、番号は null
+  // eval の中身
+  const evalsOf = (/** @type {any[]} */ commands) => commands.filter((c) => c.info.name === 'eval').flatMap((c) => c.info.nested.filter((/** @type {any} */ n) => n.type === 'script').map((/** @type {any} */ n) => n.ast));
   /** @param {any[]} asts @param {Map<string, number | null>} [funcs] @returns {Map<string, number | null>} */
   function functionsOf(asts, funcs = new Map()) {
     for (const ast of asts) root.ShellParse.eachFunction(ast, (/** @type {any} */ f) => { for (const w of f.names || (f.name ? [f.name] : [])) { const at = wrapAt(f); funcs.set(w.value, funcs.has(w.value) && funcs.get(w.value) !== at ? null : at); } });
@@ -80,8 +82,8 @@
   }
 
   // 動かないものに、dead を付ける。中のものも動かない
-  /** @param {any[]} commands @param {{ start: number, redir: ShellRedir }[]} blocks */
-  function settle(commands, blocks) {
+  /** @param {any[]} commands @param {{ start: number, redir: ShellRedir }[]} blocks @param {() => any} [values] */
+  function settle(commands, blocks, values) {
     for (const c of commands) {
       if (!c.info.alias && c.info.spec && root.CommandDict.failOf(c.info)) c.dead = 'fail';
       // sh -c の中など、別の文字列として読んだものは、外側のコマンドの位置で見る
@@ -96,14 +98,40 @@
       for (const n of c.info.nested) if (n.type === 'script') root.ShellParse.eachSimple(n.ast, (/** @type {ShellSimple} */ s) => off.add(s));
       for (const x of commands) if (off.has(x.node)) x.dead = 'check';
     }
+    // readonly -f で変えられなくした関数の、作り直しの中身
+    if (values && commands.some((c) => /^(?:readonly|declare|typeset)$/.test(c.info.name || '') && c.node.words.some((/** @type {any} */ w) => /^-\w*f/.test(w.value)))) {
+      const off = new Set();
+      for (const f of values().refused()) root.ShellParse.eachSimple(f, (/** @type {ShellSimple} */ s) => off.add(s));
+      for (const x of commands) if (off.has(x.node)) x.dead = 'check';
+    }
     for (const c of commands) for (let up = c.parent; up && !c.dead; up = up.parent) if (up.dead) c.dead = up.dead;
   }
 
   // 値に置き換えないもの。[ $x = a ] は、書いた人の調べたいことを見せる
   const AS_IS = /^(?:\[|test|export|local|declare|typeset|readonly|unset|eval|integer|float)$/;
   // . ./c.sh や eval "$x" のように、中で変数の値を変えるかもしれず、中身の読めないものがあるか
-  /** @param {any[]} commands */
-  const unread = (commands) => commands.some((c) => /^(?:source|\.)$/.test(c.info.name || '') || c.info.name === 'eval' && c.info.operands.some((/** @type {any} */ o) => o.word.dynamic));
+  /** @param {any[]} commands @param {() => any} values */
+  const unread = (commands, values) => commands.some((c) => /^(?:source|\.)$/.test(c.info.name || '') || c.info.name === 'eval' && c.info.operands.some((/** @type {any} */ o) => o.word.dynamic)  && !c.info.nested.length && !values().heard(c.node));
+  // eval "$c" の中身が 1 つに決まるなら、書いてあるものと同じように、中のコマンドも集める。lists は、もう一度集める関数。返すのは、集めたものと、変数の値
+  /** @param {any[]} asts @param {() => FoundCommand[]} gather @returns {{ commands: FoundCommand[], values: any }} */
+  function gathered(asts, gather) {
+    let commands = gather();
+    let values = null;
+    for (let k = 0; k < 4 && (!values || k < 3); k++) {
+      values = root.VarValues.of(asts, commands);
+      const news = commands.filter((c) => c.info.name === 'eval' && !c.info.nested.length && values.evaled(c.node));
+      if (!news.length) break;
+      for (const c of news) {
+        const { text, ast } = values.evaled(c.node);
+        const at = { start: c.info.operands[0].start, end: c.info.operands[c.info.operands.length - 1].end };
+        /** @type {any} */ (c.info).evaled = text;
+        c.info.nested.push(/** @type {any} */ ({ type: 'script', ast, errors: [], detached: true, ...at, source: text, note: '' }));
+      }
+      commands = gather();
+      values = null;
+    }
+    return { commands, values: values || root.VarValues.of(asts, commands) };
+  }
   const SHELLS = /^(?:sh|bash|dash|zsh|ksh)$/;
   const ROUNDS = 100; // 値の候補の組み合わせを、いくつまで調べるか
   const PAIRS = 3000; // 動きの種類の組み合わせを、いくつまで並べるか
@@ -198,15 +226,11 @@
     mark(info);
     // 外側で先に置き換わる " " の中だけ。' ' の中は、いつもと同じに読む
     const inScript = Boolean(c.parent) && /** @type {any} */ (c.parent).info.nested.some((/** @type {any} */ n) => n.type === 'script' && /** @type {any} */ (c.parent).node.words.some((/** @type {any} */ w) => w.dynamic && w.start < n.end && w.end > n.start));
-    // bash -c '$c' のように、そのまま渡したものから見えるのは、その中で決めた変数と、export した変数だけ
+    // bash -c '$1' のように、そのまま渡したものの $1 は、外の $1 ではない。名前の付いた変数は、var-values.js が、export したかを見て決める
     /** @type {string[]} */
     const outside = [];
     for (let up = c.parent; up; up = up.parent) if (/^(?:ssh|su)$/.test(up.info.name || '') || SHELLS.test(up.info.name || '')) for (const w of up.node.words) if (w.quoted && !w.dynamic) outside.push(w.value);
-    const hidden = (/** @type {any} */ w) => {
-      const code = outside.find((v) => v.includes(w.text));
-      if (code === undefined) return false;
-      return [...w.text.matchAll(/\$\{?[!#]?(\w+|[@*])/g)].some(([, n]) => !/^[A-Za-z_]\w*$/.test(n) || !new RegExp(`(?<![\\w$])${n}(?:\\+?=|\\[|\\s+in\\b)|\\b(?:read|mapfile|readarray)\\b[^;|&\\n]*\\b${n}\\b`).test(code));
-    };
+    const hidden = (/** @type {any} */ w) => outside.some((v) => v.includes(w.text)) && /\$\{?[!#]?(?:\d|[@*])/.test(w.text);
     // bash -c '"$@"' _ rm -rf / の "$@" と $1 は、後ろに書いた言葉
     const passed = (/** @type {any} */ w) => {
       const m = /^"?\$\{?([1-9]|@)\}?"?$/.exec(w.text);
@@ -475,11 +499,11 @@
     if (deep < 3) for (const c of own) { const to = wordsOf(c, x.values(), calm, kept); if (to) { first.push({ c, to }); found(c.node); } }
     if (!first.length) { fn(x); return; }
     // 読めないものが、値を変えるかもしれないので、もとの形も調べる
-    if (unread(x.commands)) fn({ ...x, skip: undefined, temp: undefined });
+    if (unread(x.commands, x.values)) fn({ ...x, skip: undefined, temp: undefined });
     const asts = [...x.asts, ...x.commands.flatMap((c) => c.info.nested.filter((n) => n.type === 'script').map((/** @type {any} */ n) => n.ast))];
     // 長いスクリプトでは、候補を調べる数を減らす
     const rounds = roundsOf(first, Math.min(ROUNDS, Math.max(8, Math.floor(3000 / x.commands.length))), asts, x.values());
-    const funcs = functionsOf(x.asts);
+    const funcs = functionsOf([...x.asts, ...evalsOf(x.commands)]);
     const before = first.map(({ c }) => ({ node: c.node, words: c.node.words, foreign: c.info.foreign, name: c.info.name, line: lineOf(c, asts) }));
     const reads = x.commands.some((c) => c.node.words.some((/** @type {any} */ w, /** @type {number} */ i) => i < 3 && /^(?:read|mapfile|readarray)$/.test(w.value)));
     // どの関数にもなりうる名前が、値に置き換わってすべてなくなるか
@@ -511,7 +535,7 @@
         const key = before.map((b, i) => (loud(b, /** @type {CommandInfo} */ (infos.get(b.node))) ? `${idOf(b.node)} ${b.node.words.map((/** @type {any} */ w) => w.text).join('\u0001')}` : '')).filter(Boolean).concat(closed && before.every((b) => !b.node.words.some((/** @type {any} */ w) => opens.includes(w))) ? 'closed' : []).join('\u0002');
         const infoOf = (/** @type {any} */ n) => infos.get(n) || x.infoOf(n);
         const commands = collect(x.asts, { infoOf, infos, funcs });
-        settle(commands, blocks);
+        settle(commands, blocks, x.values);
         const world = worlds.get(key) || { values: null, all: false, done: new Set(), more: new Set() };
         worlds.set(key, world);
         // パイプごとに、どう置き換えたか
@@ -576,12 +600,13 @@
       const infos = new Map();
       const infoOf = (/** @type {any} */ n) => { let i = infos.get(n); if (!i) { i = readInfo(n, funcs); infos.set(n, i); } return i; };
       const commands = collect(asts, { infoOf, infos, funcs });
-      settle(commands, brokenBlocks(asts, src));
       /** @type {any} */
       let known = null;
-      fn({ asts, src, commands, infoOf, values: () => known || (known = root.VarValues.of(asts, commands)) });
+      const values = () => known || (known = root.VarValues.of(asts, commands));
+      settle(commands, brokenBlocks(asts, src), values);
+      fn({ asts, src, commands, infoOf, values });
     });
   }
 
-  root.CommandList = { functionsOf, collect, brokenBlocks, settle, wordsOf, mixes, caughtIn, expand, runsOf, unread, read };
+  root.CommandList = { gathered, evalsOf, functionsOf, collect, brokenBlocks, settle, wordsOf, mixes, caughtIn, expand, runsOf, unread, read };
 })(typeof window !== 'undefined' ? window : globalThis);

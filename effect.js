@@ -918,7 +918,7 @@
       loose: (...keys) => pick(keys).some((w) => w.dynamic),
       texts: (...keys) => pick(keys).map((w) => w.text),
       // どこかに変数などが入っていて、内容が決まらないか
-      dynamic: own.some((o) => o.word.dynamic) || info.opts.some((o) => o.valueWord && o.valueWord.dynamic),
+      dynamic: /** @type {any} */ (info).evaled === undefined && own.some((o) => o.word.dynamic) || info.opts.some((o) => o.valueWord && o.valueWord.dynamic),
       // set +e のように、やめるほうの書き方があるか
       off: info.items.some((i) => i.type === 'plusoff' && !/^今の設定を/.test(i.text)),
       dry: root.ShellParse.isDry(info),
