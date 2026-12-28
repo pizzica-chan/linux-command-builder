@@ -14,11 +14,11 @@
   const CODE = { python: /^-[a-zA-Z]*c$/, perl: /^-[a-zA-Z]*[eE]$/, ruby: /^-[a-zA-Z]*e$/, node: /^(?:-[ep]|-pe|--eval|--print)$/, php: /^-r$/ };
   /** @param {string} name @param {any[]} words */
   function codeOf(name, words) {
-    const own = CODE[/** @type {'python'} */ ((/^(python|perl|ruby|php|node)[\d.]*$/.exec(name) || [])[1])];
+    const own = CODE[/** @type {'python'} */ ((LANG.exec(name) || [])[1])];
     const at = own ? words.findIndex((w) => own.test(w.value)) : -1;
     return at >= 0 && words[at + 1] ? words[at + 1] : null;
   }
-  const LANG = /^(python|perl|ruby|node|php)[\d.]*$/;
+  const { LANG } = root.ShellScan;
   // 値を取らないオプション。これだけなら、プログラムを標準入力から読む
   const PLAIN = /^(?:--?|-[uBEIsSObq]+|-[wWT]|--no-warnings|--input-type=\w+)$/;  // < で渡すファイルか。< <(echo …) は、出力した文字を渡すので、数えない
   const isFile = (/** @type {any} */ r) => /^<>?$/.test(r.op) && !r.fd && !r.fdVar && !root.VarValues.poured(r);

@@ -44,6 +44,9 @@
     // 書き込む先がディスクなら、その名前
     const disk = (/** @type {any} */ w, /** @type {any} */ c, shown = w.text) => (DEVICE.test(w.value) ? shown : sent(w, c, DEVICE));
 
+    // tar cf - d > /dev/st0 のように、まとめたものをテープに書くのは、ふつうの使い方
+    const archive = (/** @type {string} */ to, /** @type {any} */ c) => root.ShellScan.media(to) === 'テープ' && [c, ...(c.group || [])].some((/** @type {any} */ g) => /^(?:g|bsd|s)?tar$|^(?:cpio|pax|dump|xfsdump)$/.test(g.info.name || ''));
+
     for (const c of commands) {
       // 実行しても動かないものに、注意は要らない
       if (c.dead && !c.info.foreign) continue;
@@ -109,7 +112,7 @@
       if (name === 'dd') {
         const of = info.opts.find((o) => o.key === 'of');
         const to = of && disk(root.VarValues.optWord(of), c, of.valueText);
-        if (of && to) add('danger', of, wipes(to).replace('データは', 'データはすべて'));
+        if (of && to && !archive(to, c)) add('danger', of, wipes(to).replace('データは', 'データはすべて'));
       }
       if ((name === 'cp' && words.length > 1) || name === 'tee') {
         for (const w of name === 'cp' ? words.slice(-1) : words) { const to = disk(w, c); if (to) add('danger', w, wipes(to)); }
@@ -292,7 +295,7 @@
         // >&ファイル は、&>ファイル と同じ（番号や - のときは、ファイルではない）
         if (!r.target || !(/^(?:>|>\||&>)$/.test(r.op) || root.ShellParse.toBoth(r))) continue;
         const dev = disk(r.target, c);
-        if (dev) add('danger', r, wipes(dev).replace(/。lsblk.*$/, ''));
+        if (dev && !archive(dev, c)) add('danger', r, wipes(dev).replace(/。lsblk.*$/, ''));
         const same = c.group || [];
         if (r.target.value !== '/dev/null' && !r.target.dynamic && same.some((x) => x.info.operands.some((o) => o.word.value === r.target.value) || x.node.redirs.some((q) => q.op === '<' && q.target && q.target.value === r.target.value)) && !/^(?:echo|printf)$/.test(name)) add('danger', r, `読む前に ${C(r.target.text)} の中身が空になります。別の名前に書き出してから、置き換えてください`);
       }

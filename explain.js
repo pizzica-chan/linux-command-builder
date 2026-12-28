@@ -2217,27 +2217,61 @@
     const list = far ? [...new Set(w.value.match(/\$\w+|\$\{[^{}]*\}/g) || [])] : [];
     return list.length ? `${join(list.map(C), 3)} は、つないだ先の値になる` : '';
   }
+  const CASES = 12; // 値の組み合わせを、要約にいくつまで並べるか
+  /** 「`$a` が `push`、`$b` が `--force`」のように、いつその動きになるかを書く。all は、起こりうる組み合わせの全部
+   * @param {string[]} names @param {string[][]} when @param {string[][]} all @returns {{ label: string, used: string[] }} */
+  function whenOf(names, when, all) {
+    const key = (/** @type {string[]} */ l) => l.join('\u0000');
+    const own = new Set(when.map(key));
+    let at = names.map((_, i) => i).filter((i) => new Set(all.map((l) => l[i])).size > 1 && names.indexOf(names[i]) === i);
+    // その言葉を見なくても、ほかの動きと見分けられるなら、書かない
+    for (const i of at.slice().reverse()) {
+      const less = at.filter((j) => j !== i);
+      const mine = new Set(when.map((l) => key(less.map((j) => l[j]))));
+      if (less.length && !all.some((l) => !own.has(key(l)) && mine.has(key(less.map((j) => l[j]))))) at = less;
+    }
+    const rows = [...new Map(when.map((l) => [key(at.map((j) => l[j])), l])).values()];
+    const one = (/** @type {number} */ j, /** @type {string[]} */ l) => l.reduce((t, v, k) => `${t}${k ? `${t.endsWith('\u0002') ? ' ' : ''}か${v.startsWith('\u0001') ? ' ' : ''}` : v.startsWith('\u0001') ? ' ' : ''}${v}`, `${C(names[j])} が`);
+    const sets = at.map((j) => [...new Set(rows.map((l) => l[j]))]);
+    const mix = sets.reduce((n, l) => n * l.length, 1);
+    const parts = mix === rows.length ? [join(at.map((j, k) => one(j, sets[k])), 99)] : rows.map((l) => join(at.map((j) => one(j, [l[j]])), 99));
+    // どの組み合わせにも分からない値があるなら、1 つずつは並べない
+    const rest = rows.length === 1 ? at.every((j) => rows[0][j] === 'ほかの値') : rows.every((l) => at.some((j) => l[j] === 'ほかの値'));
+    return { label: rest ? 'ほかの値' : parts.length > 3 ? `${parts.slice(0, 3).join('、または ')} など` : parts.join('、または '), used: at.map((j) => names[j]) };
+  }
   /** @param {any} ctx @param {ShellSimple} node @param {any} env @returns {Step} */
   function simpleStep(ctx, node, env) {
     const { swaps, plans, node: rest } = withValues(ctx, node);
     if (plans.length) {
       // for o in -print -delete; do find . $o; done のように、値で動きが変わるものは、それぞれを書く
-      /** @type {Map<string, { s: Step, when: string[], rest: boolean }>} */
+      /** @type {Map<string, { s: Step, when: string[][] }>} */
       const each = new Map();
+      // 候補がいくつかあって、値で変わる言葉。変数のままのものは、「ほかの値」と書く
+      const wide = [...new Map(plans.flatMap((p) => [...p.swaps, ...p.rest]).map((/** @type {any} */ x) => [x.word, x.word])).values()].sort((a, b) => a.start - b.start);
+      const pick = (/** @type {any} */ p, /** @type {any} */ w) => { const x = p.swaps.find((/** @type {any} */ y) => y.word === w); const r = p.rest.find((/** @type {any} */ y) => y.word === w); const l = x ? [x.list] : r && !r.lost && r.list.length < 4 ? r.list : null; return l ? l.map((/** @type {string[]} */ v) => (v.join('') ? C(v.join(' ')) : '空')).join(' か ') : 'ほかの値'; };
       for (const p of plans) {
         const s = simpleStep(ctx, p.node, env);
         // オプションやサブコマンドが分からないときは、することも分からない
-        if (!p.swaps.length && p.rest.some((/** @type {any} */ x) => x.lost && !x.list.length && x.word !== node.words[0])) { s.text = 'することも変わる（ここからは分からない）'; s.kids = []; }
+        if (p.rest.some((/** @type {any} */ x) => x.lost && !x.list.length && x.word !== node.words[0])) { s.text = 'することも変わる（ここからは分からない）'; s.kids = []; }
         const key = JSON.stringify([s.text, s.kids.map((k) => k.text)]);
-        const has = each.get(key) || { s, when: [], rest: false };
+        const has = each.get(key) || { s, when: [] };
         each.set(key, has);
-        if (p.swaps.length) has.when.push(join([...new Map(p.swaps.map((/** @type {any} */ x) => [x.word.text, `${C(x.word.text)} が${x.list.length ? ` ${C(x.list.join(' '))}` : '空'}`])).values()]));
-        else has.rest = true;
+        has.when.push(wide.map((w) => pick(p, w)));
       }
-      const list = [...each.values()];
-      if (list.length === 1 || !list.some((x) => x.when.length)) return list[0].s;
-      const names = [...new Set(plans.flatMap((p) => p.swaps.map((/** @type {any} */ x) => C(x.word.text))))];
-      return step(ctx, node, `${join(names)} の値によって、次のどれかになる`, list.map(({ s, when, rest }) => { const label = [...new Set(when), ...(rest ? ['ほかの値'] : [])].join('、または '); return { ...s, text: `${label}${label.endsWith('\u0002') ? ' ' : ''}なら、${s.text}` }; }));
+      const other = (/** @type {{ when: string[][] }} */ x) => Number(x.when.every((l) => l.includes('ほかの値')));
+      const list = [...each.values()].sort((a, b) => other(a) - other(b));
+      if (list.length === 1) return list[0].s;
+      // どの値でも同じことをする言葉は、書かない
+      const said = list.map((x) => ({ s: x.s, ...whenOf(wide.map((w) => w.text), x.when, plans.map((p) => wide.map((w) => pick(p, w)))) }));
+      const used = new Set(said.flatMap((x) => x.used));
+      const names = [...new Set(wide.map((w) => w.text))].filter((t) => used.has(t)).map(C);
+      // 多すぎるときは、元に戻せないものや、何かを動かすものを先に残す
+      const strong = (/** @type {Step} */ s) => /元に戻せない|実行する/.test(s.text + s.kids.map((k) => k.text).join());
+      const shown = said.length <= CASES ? said : said.filter((x) => strong(x.s)).slice(0, CASES);
+      for (const x of said) if (shown.length < CASES && !shown.includes(x)) shown.push(x);
+      const kids = said.filter((x) => shown.includes(x)).map(({ s, label }) => ({ ...s, text: `${label}${label.endsWith('\u0002') ? ' ' : ''}なら、${s.text}` }));
+      if (said.length > shown.length) kids.push(step(ctx, node, `ほかに、値の組み合わせが ${said.length - shown.length} 通りある`));
+      return step(ctx, node, `${join(names)} の値によって、次のどれかになる`, kids);
     }
     if (swaps.length) {
       const s = simpleStep(ctx, rest, env);

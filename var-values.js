@@ -19,6 +19,8 @@
 
   const MOST = 5; // 候補の数
   const MANY = 20; // 関数に渡した引数の、候補の数
+  const LISTED = 60; // for に並べたものの、候補の数
+  const WAYS = 12; // if と case の道の組み合わせを、いくつまで調べるか
   const DEEP = 3; // 変数の中の変数を、たどる深さ
   const LIMIT = 200000; // 見比べる回数
   const LONG = 200; // 配列の要素の数
@@ -74,11 +76,10 @@
     return out;
   };
   // setopt などが変える、zsh の動き。sh_word_split と SHWORDSPLIT は同じで、no を付けると逆になる
-  /** @param {string} name @param {any[]} words @returns {[string, boolean][]} */
-  const zshModes = (name, words) => {
+  /** @param {string} name @param {string[]} list @returns {[string, boolean][]} */
+  const zshModes = (name, list) => {
     /** @type {[string, boolean][]} */
     const out = [];
-    const list = words.map((w) => (w.dynamic ? '' : w.value));
     const one = (/** @type {string} */ v, /** @type {boolean} */ on) => { const m = /^(no)?(shwordsplit|multios)$/.exec(v.toLowerCase().replace(/_/g, '')); if (m) out.push([m[2] === 'multios' ? 'zsh:multios' : 'zsh:split', on !== Boolean(m[1])]); };
     if (/setopt$/.test(name)) { for (const v of list) if (!/^-/.test(v)) one(v, name === 'setopt'); return out; }
     if (name === 'emulate') {
@@ -94,6 +95,21 @@
       if (m[2].endsWith('o')) one(list[++k] || '', m[1] === '-');
     }
     return out;
+  };
+  // 関数の中に setopt localoptions や emulate -L があれば、変えた設定は、関数を出るときに元に戻る
+  /** @type {WeakMap<any, boolean>} */
+  const restoring = new WeakMap();
+  const keeps = (/** @type {any} */ func) => {
+    if (!func) return false;
+    let has = restoring.get(func);
+    if (has !== undefined) return has;
+    has = false;
+    root.ShellParse.eachSimple(func.body, (/** @type {any} */ n) => {
+      const [head, ...rest] = n.words.map((/** @type {any} */ w) => w.value);
+      if (head === 'emulate' && rest.some((/** @type {string} */ v) => /^-[A-Za-z]*L/.test(v)) || /^(?:setopt|set)$/.test(head || '') && rest.some((/** @type {string} */ v) => /^localoptions$/i.test(v.replace(/_/g, '')))) has = true;
+    });
+    restoring.set(func, has);
+    return has;
   };
   const same = (/** @type {Value} */ a, /** @type {Value} */ b) => a === b || typeof a !== 'string' && typeof b !== 'string' && JSON.stringify(a) === JSON.stringify(b);
   /** @param {any[]} parts 丸ごとが 1 つの $( ) なら、その中身 */
@@ -512,11 +528,22 @@
       if (name === 'set' && words[1] && (words[1].value === '--' || !/^[-+]/.test(words[1].value))) { moved.add(own); put('@', { array: true, local: Boolean(own), from: (u, depth) => itemsOf(words.slice(words[1].value === '--' ? 2 : 1), u, depth) }, path); mark(n, '@'); }
       if (name === 'shift') { moved.add(own); put('@', { mode: 'shift', array: true, local: Boolean(own), from: words[1] && !/^\d+$/.test(words[1].value) ? () => null : fixed(words[1] ? words[1].value : '1') }, path); }
       // emulate sh や setopt shwordsplit は、値の分け方と、パイプと > の両方に渡すかを変える
-      if (n.zsh && /^(?:emulate|setopt|unsetopt|set)$/.test(name)) for (const [id, on] of zshModes(name, words.slice(1))) {
-        const inside = Boolean(own) && name === 'emulate' && words.some((/** @type {any} */ w) => /^-[A-Za-z]*L/.test(w.value));
-        if (inside) locals.set(own, (locals.get(own) || new Set()).add(id));
-        put(id, { open: false, loose: false, from: fixed(on ? '1' : ''), local: inside }, path);
-        mark(n, id);
+      if (n.zsh && /^(?:emulate|setopt|unsetopt|set)$/.test(name)) {
+        const given = words.slice(1);
+        const inside = keeps(own);
+        if (inside) locals.set(own, (locals.get(own) || new Set()).add('zsh:split').add('zsh:multios'));
+        if (!given.some((/** @type {any} */ w) => w.dynamic)) for (const [id, on] of zshModes(name, given.map((/** @type {any} */ w) => w.value))) {
+          put(id, { open: false, loose: false, from: fixed(on ? '1' : ''), local: inside }, path);
+          mark(n, id);
+        }
+        // setopt $o の $o も、値が分かれば読む。どちらにも関係しない値もあれば、前のままのこともある
+        else for (const id of ['zsh:split', 'zsh:multios']) {
+          put(id, { local: inside, from: (u, depth) => {
+            const all = depth < DEEP && itemsOf(given, u, depth) || [[]];
+            return [...new Set(all.flatMap((l) => { const got = zshModes(name, l.map((x) => x.v)).filter(([k]) => k === id); return got.length ? [got[got.length - 1][1] ? '1' : ''] : lookAt(id, u, depth + 1).list; }))];
+          } }, path);
+          mark(n, id);
+        }
       }
       if (name === 'let') for (const w of words.slice(1)) count(w.value, path, n);
       // : "${c:=ls}" は、c が空のときに値を入れる
@@ -741,11 +768,12 @@
       // x && c=ls のように、動かないことがあるもの
       return certain(a[k].node, a[k].at, b[k].at) ? 'sure' : 'may';
     }
+    const bodiesOf = (/** @type {any} */ node) => (node.type === 'case' ? node.items.map((/** @type {any} */ i) => i.body) : [...node.clauses.map((/** @type {any} */ c) => c.body), node.otherwise]);
     // if と else の中や、case の別々の分かれ目のように、どちらか片方しか動かない所か
     /** @param {any} node @param {Frame | undefined} x @param {Frame | undefined} y */
     function apartIn(node, x, y) {
       if (!x || !y || x.node === y.node || !/^(?:if|case)$/.test(node.type || '')) return false;
-      const bodies = node.type === 'case' ? node.items.map((/** @type {any} */ i) => i.body) : [...node.clauses.map((/** @type {any} */ c) => c.body), node.otherwise];
+      const bodies = bodiesOf(node);
       return bodies.includes(x.node) && bodies.includes(y.node) && !(node.type === 'case' && node.items.some((/** @type {any} */ i) => i.end_ && i.end_ !== ';;'));
     }
     // list の at 番目が、to 番目に着くまでに、必ず動くか
@@ -757,7 +785,12 @@
     }
     // どの道を通っても、その変数に値を入れるか。if と else の両方で入れるものなど。途中で終わる道は、数えない
     /** @type {Map<any, Map<string, boolean>>} */
-    const full = new Map();
+    let full = new Map();
+    // if と case で、どの道を通ったことにして調べるか（assume）。node から、通る所の body へ。どれも通らないなら null
+    /** @type {Map<any, any>} */
+    let taken = new Map();
+    // p が、通らなかったことにした道の中にあるか
+    const skipped = (/** @type {Put} */ p) => taken.size > 0 && p.path.some((f, i) => { const g = p.path[i + 1]; return Boolean(g) && taken.has(f.node) && taken.get(f.node) !== g.node && bodiesOf(f.node).includes(g.node); });
     /** @param {any} n @param {string} name @returns {boolean} */
     function fills(n, name) {
       if (!n) return false;
@@ -765,7 +798,8 @@
       if (memo.has(name)) return memo.get(name);
       full.set(n, memo.set(name, false));
       let out = false;
-      if (n.type === 'script') out = n.items.some((/** @type {any} */ item, /** @type {number} */ i) => !chained(n, i) && alone(item) && fills(item.node.cmds[0], name));
+      if (taken.has(n)) out = fills(taken.get(n), name);
+      else if (n.type === 'script') out = n.items.some((/** @type {any} */ item, /** @type {number} */ i) => !chained(n, i) && alone(item) && fills(item.node.cmds[0], name));
       else if (n.type === 'simple') out = Boolean(sets.get(n) && /** @type {Set<string>} */ (sets.get(n)).has(name)) || n.words.length > 0 && /^(?:exit|return|continue|break|exec)$/.test(n.words[0].value);
       else if (n.type === 'arithcmd') out = Boolean(sets.get(n) && /** @type {Set<string>} */ (sets.get(n)).has(name));
       else if (n.type === 'group') out = fills(n.body, name);
@@ -979,7 +1013,7 @@
     }
 
     /** @type {Map<any, Map<string, Values>>} */
-    const kept2 = new Map();
+    let kept2 = new Map();
     const NONE = { list: [], lost: true, fed: UNFED };
     /** @param {string} from @param {Spot} u @param {number} depth @returns {Values} */
     function lookAt(from, u, depth) {
@@ -1002,9 +1036,10 @@
       const args = name === '@';
       // $1 や $@ は、関数ごとに別のもの。bash -c '…' の中のものは、外側で見る
       if (args && u.path.some((f) => shells.has(f.node))) return NONE;
-      const all = args ? putsOf(name).filter((p) => funcOf(p.path) === func) : putsOf(name);
+      const every = args ? putsOf(name).filter((p) => funcOf(p.path) === func) : putsOf(name);
+      const all = taken.size ? every.filter((p) => !skipped(p)) : every;
       if (!all.length && !(args && func)) return NONE;
-      const most = args || all.some((p) => p.many) ? MANY : MOST;
+      const most = all.some((p) => p.many && Array.isArray(p.head)) ? LISTED : args || all.some((p) => p.many) ? MANY : MOST;
       const kept = kept2.get(u.path) || new Map();
       const id = `${name} ${u.seq}`;
       const has = kept.get(id);
@@ -1093,7 +1128,7 @@
       }
       /** @type {Map<string, Value>[]} */
       let sets = [new Map()];
-      for (const [use, list] of known) if (list.length) sets = sets.flatMap((s) => list.map((x) => new Map([...s, [use, x]]))).slice(0, MANY);
+      for (const [use, list] of known) if (list.length) sets = sets.flatMap((s) => list.map((x) => new Map([...s, [use, x]]))).slice(0, Math.max(MANY, list.length));
       return [...new Set(sets.map((set) => {
         let out = between[0];
         let within = marks(out);
@@ -1260,7 +1295,62 @@
     sure.clear();
     kept2.clear();
 
+    // 変数の名前から、その値のもとになる変数の名前も集める
+    const sourcesOf = (/** @type {string[]} */ names) => {
+      const out = new Set(names);
+      for (const name of out) if (out.size < 30) for (const p of puts.get(name) || []) for (const m of (p.head && p.head.value || '').matchAll(/\$\{?[#!]?([A-Za-z_]\w*)/g)) out.add(m[1]);
+      return out;
+    };
+    // その中で、2 つ以上の変数の値を決めている if と case。片方だけの道の値どうしを、組み合わせないために使う
+    /** @type {Map<any, Set<string>> | null} */
+    let forks = null;
+    const forksOf = () => {
+      if (forks) return forks;
+      forks = new Map();
+      for (const name of puts.keys()) for (const p of putsOf(name)) p.path.forEach((f, i) => {
+        const g = p.path[i + 1];
+        if (g && /^(?:if|case)$/.test(f.node.type || '') && bodiesOf(f.node).includes(g.node)) /** @type {Map<any, Set<string>>} */ (forks).set(f.node, (/** @type {Map<any, Set<string>>} */ (forks).get(f.node) || new Set()).add(name));
+      });
+      for (const [node, names] of forks) if (names.size < 2 || node.type === 'case' && node.items.some((/** @type {any} */ i) => i.end_ && i.end_ !== ';;')) forks.delete(node);
+      return forks;
+    };
+    /** @type {Map<string, { full: any, kept2: any }>} */
+    const worlds = new Map();
+    /** @type {Map<any, number>} */
+    const ids = new Map();
+    const idOf = (/** @type {any} */ x) => { if (!ids.has(x)) ids.set(x, ids.size); return ids.get(x); };
+
     return {
+      // words に関わる if と case の、道の組み合わせ。それぞれは、node から、通る所の body への Map。なければ、空の Map が 1 つ
+      /** @param {any[]} words @param {any} c @returns {Map<any, any>[]} */
+      paths: (words, c) => {
+        const names = sourcesOf(words.flatMap((w) => [...w.text.matchAll(/\$\{?[#!]?([A-Za-z_]\w*)/g)].map((m) => m[1])));
+        const u = spot(c);
+        /** @type {Map<any, any>[]} */
+        let out = [new Map()];
+        if (!forksOf().size) return out;
+        for (const [node, set] of forksOf()) {
+          if (![...names].some((n) => set.has(n)) || u.path.some((f) => f.node === node)) continue;
+          // exit や return で終わる道は、通ってこない
+          const ways = bodiesOf(node).filter((/** @type {any} */ b) => b && !fills(b, '\u0000'));
+          if (node.type === 'case' ? !node.items.some((/** @type {any} */ i) => i.patterns.some((/** @type {any} */ p) => p.text === '*')) : !node.otherwise) ways.push(null);
+          if (!ways.length || out.length * ways.length > WAYS) continue;
+          out = out.flatMap((m) => ways.map((/** @type {any} */ b) => new Map([...m, [node, b]])));
+        }
+        return out;
+      },
+      // その道を通ったことにして、fn の中で値を調べる
+      /** @template T @param {Map<any, any>} way @param {() => T} fn @returns {T} */
+      assume: (way, fn) => {
+        if (!way.size) return fn();
+        const before = { taken, full, kept2 };
+        const key = [...way].map(([n, b]) => `${idOf(n)}:${idOf(b)}`).join(' ');
+        const world = worlds.get(key) || { full: new Map(), kept2: new Map() };
+        worlds.set(key, world);
+        ({ full, kept2 } = world);
+        taken = way;
+        try { return fn(); } finally { ({ taken, full, kept2 } = before); }
+      },
       look: (/** @type {string} */ name, /** @type {any} */ c) => lookAt(name, spot(c), 0),
       // 丸ごとが 1 つの変数の "$c" や "${c:-ls}" の値が、すべて分かるか。変数でなければ null
       clear: (/** @type {string} */ text, /** @type {any} */ c) => {
@@ -1325,9 +1415,12 @@
         // zsh は、setopt shwordsplit や emulate sh をしていなければ、値を空白で分けない
         const modes = !c.node.zsh ? ['1'] : cut ? ['1'] : lookAt('zsh:split', u, 0).list;
         const ifs = cut && cut.by !== undefined ? { list: [cut.by], lost: false } : lookAt('IFS', u, 0);
-        if (ifs.lost && modes.includes('1') && list.some((t) => /[^\w@%+=.\/-]/.test(back(t)))) return null;
-        const by = [...new Set(modes.flatMap((x) => (x ? ifs.lost ? [' \t\n'] : ifs.list.filter((v) => typeof v === 'string') : [''])))];
-        return done(by.flatMap((b) => list.map((t) => splitBy(t, /** @type {string} */ (b), whole).map(back))), lost);
+        // IFS=${x:-:} のように、分からない値にもなるときは、分かる値と、はじめの値で分ける
+        const marks = ifs.list.filter((v) => typeof v === 'string' && !/[$`\u0005]/.test(v));
+        const unsure = ifs.lost || marks.length < ifs.list.length;
+        if (unsure && !marks.length && modes.includes('1') && list.some((t) => /[^\w@%+=.\/-]/.test(back(t)))) return null;
+        const by = [...new Set(modes.flatMap((x) => (x ? [...marks, ...(unsure ? [' \t\n'] : [])] : [''])))];
+        return done(by.flatMap((b) => list.map((t) => splitBy(t, /** @type {string} */ (b), whole).map(back))), lost || unsure && modes.includes('1'));
       },
       // zsh で、1 つの番号をいくつもの所につなげるか。emulate sh や unsetopt multios をしたあとは、つなげない
       multios: (/** @type {any} */ node) => { const u = where.get(node); return !u || lookAt('zsh:multios', u, 0).list.includes('1'); },

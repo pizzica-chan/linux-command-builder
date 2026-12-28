@@ -104,11 +104,27 @@
   /** @param {any[]} commands */
   const unread = (commands) => commands.some((c) => /^(?:source|\.)$/.test(c.info.name || '') || c.info.name === 'eval' && c.info.operands.some((/** @type {any} */ o) => o.word.dynamic));
   const SHELLS = /^(?:sh|bash|dash|zsh|ksh)$/;
-  const ROUNDS = 20; // 値の候補を、いくつまで調べるか
-  /** @typedef {{ words: any[], swaps: { word: any, list: string[] }[], rest: { word: any, list: string[][], lost: boolean }[] }} Plan rest は、変数のまま見せたもの */
+  const ROUNDS = 100; // 値の候補の組み合わせを、いくつまで調べるか
+  // key は、どの変数の何番目の候補か。way は、通ったことにした if や case の道。rest は、変数のまま見せたもの
+  /** @typedef {{ words: any[], swaps: { word: any, list: string[] }[], rest: { word: any, list: string[][], lost: boolean }[], key?: Map<string, number>, way?: Map<any, any> }} Plan */
+  /** 数だけの組み合わせ。はじめに、どの候補も 1 回は出るように並べ、そのあとに、残りの組み合わせを並べる
+   * @param {number[]} sizes @param {number} most @returns {number[][]} */
+  function mixes(sizes, most) {
+    const all = sizes.reduce((a, b) => Math.min(a * b, 1e6), 1);
+    /** @type {Map<string, number[]>} */
+    const out = new Map();
+    const add = (/** @type {number[]} */ l) => { if (out.size < most) out.set(l.join(), l); };
+    for (let k = 0; k < Math.max(...sizes, 1); k++) add(sizes.map((n) => k % n));
+    // 途中で打ち切っても偏らないように、飛び飛びに進む。all と、1 のほかに同じ約数のない数なら、すべてを 1 回ずつ通る
+    const gcd = (/** @type {number} */ a, /** @type {number} */ b) => { while (b) [a, b] = [b, a % b]; return a; };
+    let stride = Math.max(1, Math.floor(all * 0.618));
+    while (gcd(stride, all) !== 1) stride++;
+    for (let k = 0; k < all && out.size < Math.min(all, most); k++) { let rest = k * stride % all; add(sizes.map((n) => { const i = rest % n; rest = Math.floor(rest / n); return i; })); }
+    return [...out.values()];
+  }
   /**
    * 置き換えるのは、値が空、いくつかの言葉、オプション、コマンドやサブコマンドの名前のとき。ファイルの名前などは、変数のまま見せる。
-   * 候補がいくつかあれば、plans に 1 つずつ入れる。ほかの値や、分からない値になることもあれば、変数のままの形も入れる。
+   * 候補がいくつかあれば、plans に、組み合わせを 1 つずつ入れる。同じ変数は同じ値にし、if の片方の道だけの値どうしは組み合わせない。ほかの値や、分からない値になることもあれば、変数のままの形も入れる。
    * calm なら、; や | や引用符の入った値は、変数のまま見せる。kept は、もう変数のままと決めた言葉。置き換えるものがなければ null
    * @param {FoundCommand} c @param {any} values @param {boolean} [calm] @param {Set<any>} [kept] @returns {Plan[] | null}
    */
@@ -127,7 +143,8 @@
       for (const n of i.nested) if (n.type === 'command') mark(n.info);
     };
     mark(info);
-    const inScript = Boolean(c.parent) && /** @type {any} */ (c.parent).info.nested.some((/** @type {any} */ n) => n.type === 'script');
+    // 外側で先に置き換わる " " の中だけ。' ' の中は、いつもと同じに読む
+    const inScript = Boolean(c.parent) && /** @type {any} */ (c.parent).info.nested.some((/** @type {any} */ n) => n.type === 'script' && /** @type {any} */ (c.parent).node.words.some((/** @type {any} */ w) => w.dynamic && w.start < n.end && w.end > n.start));
     // bash -c '$c' のように、そのまま渡したものから見えるのは、その中で決めた変数と、export した変数だけ
     /** @type {string[]} */
     const outside = [];
@@ -147,47 +164,113 @@
       const list = (m[1] === '@' ? rest : rest.slice(+m[1] - 1, +m[1])).map((/** @type {any} */ x) => x.value);
       return list.length ? [w.quoted ? list : list.flatMap((/** @type {string} */ t) => t.split(/\s+/)).filter(Boolean)] : null;
     };
-    /** @type {any} */
-    let verb = null;
-    const plain = (/** @type {string} */ t) => /^[\w@%+=:,.\/-]+$/.test(t);
+    const plain = (/** @type {string} */ t) => /^[\w@%+=:,.\/-]*$/.test(t);
     // 言葉ごとの、置き換える値の候補。null は、変数のまま
-    const parts = node.words.map((/** @type {any} */ w) => {
-      verb = verbs.get(w) || verb;
+    // verb は、次の言葉がサブコマンドになりうる辞書。docker $a $b の $b は、$a の候補のどれのサブコマンドでもよい
+    const partsOf = () => { /** @type {any[]} */ let verb = []; const under = (/** @type {string} */ v) => verb.map((x) => x.subMap && root.CommandDict.subOf(x, v)).filter(Boolean); return node.words.map((/** @type {any} */ w) => {
+      if (verbs.has(w)) verb = [verbs.get(w)];
       const all = !w.dynamic || kept.has(w) ? null : outside.length && hidden(w) ? { list: passed(w) || [], lost: false } : values.pieces(w, c);
       if (!all || !all.list.length) {
-        if (verb && !/^-/.test(w.value)) verb = w.dynamic || !verb.subMap ? null : root.CommandDict.subOf(verb, w.value);
+        if (!/^-/.test(w.value)) verb = w.dynamic ? [] : under(w.value);
         return { w, list: [null], rest: null };
       }
-      const from = verb;
-      const subs = from && from.subMap ? all.list.map((/** @type {string[]} */ l) => l.length && root.CommandDict.subOf(from, l[0])) : [];
+      const subs = all.list.map((/** @type {string[]} */ l) => (l.length ? under(l[0]) : []));
       // bash -c "$c" の値は、; や | も、もう一度シェルが読む。記号のない値だけにする
-      const own = all.list.filter((/** @type {string[]} */ l, /** @type {number} */ k) => (l.length !== 1 || /^[-+]./.test(l[0]) || heads.has(w) && l[0] || subs[k]) && !((inScript || calm) && !l.every(plain)));
-      verb = subs.find(Boolean) || null;
+      const own = all.list.filter((/** @type {string[]} */ l, /** @type {number} */ k) => (l.length !== 1 || /^[-+].|^[a-z]+=/.test(l[0]) || heads.has(w) && l[0] || subs[k].length) && !((inScript || calm) && !l.every(plain)));
+      // 値がオプションだけなら、サブコマンドはまだ決まらない
+      if (!all.list.every((/** @type {string[]} */ l) => !l.length || /^-/.test(l[0]))) verb = [...new Set([...heads.has(w) ? all.list.map((/** @type {string[]} */ l) => l.length === 1 && root.CommandDict.COMMANDS.get(l[0])).filter((/** @type {any} */ x) => x && x.subMap) : [], ...subs.flat()])];
       const rest = all.list.filter((/** @type {string[]} */ l) => !own.includes(l));
       const more = all.lost || rest.length > 0;
       return { w, list: [...own, ...(more || !own.length ? [null] : [])], rest: more && own.length ? { word: w, list: rest, lost: all.lost } : null };
-    });
-    const rounds = Math.min(ROUNDS, Math.max(...parts.map((p) => p.list.length)));
-    /** @type {Plan[]} */
-    const plans = [];
-    for (let k = 0; k < rounds; k++) {
+    }); };
+    /** @type {Map<string, Plan>} */
+    const plans = new Map();
+    const ways = values.paths(node.words.filter((/** @type {any} */ w) => w.dynamic && !kept.has(w)), c);
+    const each = ways.map((/** @type {Map<any, any>} */ way) => values.assume(way, () => {
+      const parts = partsOf();
+      // 同じ変数は、どこに書いても同じ値になる
+      /** @type {Map<string, number>} */
+      const dims = new Map();
+      const keys = parts.map((/** @type {any} */ p) => {
+        if (p.list.length < 2) return '';
+        const names = [...new Set([...p.w.text.matchAll(/\$\{?(\w+)/g)].map((m) => m[1]))];
+        const key = names.length === 1 ? `${names[0]} ${JSON.stringify(values.look(names[0], c).list)} ${p.list.length}` : `${p.w.text} ${JSON.stringify(p.list)}`;
+        dims.set(key, p.list.length);
+        return key;
+      });
+      return { way, parts, keys, names: [...dims.keys()], mixes: mixes([...dims.values()], ROUNDS) };
+    }));
+    // どの道も 1 回は見てから、残りの組み合わせに進む
+    for (let k = 0; plans.size < ROUNDS && each.some((/** @type {any} */ e) => k < e.mixes.length); k++) for (const { way, parts, keys, names, mixes: all } of each) {
+      if (k >= all.length || plans.size >= ROUNDS) continue;
       /** @type {Plan} */
-      const plan = { words: [], swaps: [], rest: [] };
-      for (const { w, list: each, rest } of parts) {
-        // 候補が多すぎるときも、変数のままの形は、最後に調べる
-        const list = rounds < each.length && k === rounds - 1 && rest ? null : each[k % each.length];
-        if (!list) { plan.words.push(w); if (rest) plan.rest.push(rest); continue; }
+      const plan = { words: [], swaps: [], rest: [], key: new Map(names.map((/** @type {string} */ n, /** @type {number} */ i) => [n, all[k][i]])), way };
+      parts.forEach((/** @type {any} */ { w, list: own, rest }, /** @type {number} */ i) => {
+        const list = own[keys[i] ? /** @type {number} */ (/** @type {Map<string, number>} */ (plan.key).get(keys[i])) : 0];
+        if (!list) { plan.words.push(w); if (rest) plan.rest.push(rest); return; }
         plan.swaps.push({ word: w, list });
         for (const t of list) {
           const bare = /^[\w@%+=:,.\/*?-]+$/.test(t);
           plan.words.push({ type: 'word', parts: [{ type: 'text', value: t, start: w.start, end: w.end }], value: t, text: bare ? t : `'${t.replace(/'/g, "'\\''")}'`, dynamic: false, quoted: !bare, glob: bare && !w.quoted && /[*?]/.test(t), start: w.start, end: w.end, swapped: true });
         }
-      }
-      // 前の言葉がすべて空で、次も変数のとき（$doit $cmd "$f"）は、それが動くとは言えないので、もとのまま
-      if (!plan.words.length || plan.words[0] !== node.words[0] && plan.words[0].dynamic) { plans.push({ words: node.words, swaps: [], rest: [] }); continue; }
-      plans.push(plan);
+      });
+      // 前の言葉がすべて空で、次も変数のとき（$doit $cmd "$f"）は、それが動くとは言えないので、もとのまま。次がオプションになるときも同じ
+      if (!plan.words.length || plan.words[0] !== node.words[0] && (plan.words[0].dynamic || plan.words[0].start !== node.words[0].start && /^-/.test(plan.words[0].value))) Object.assign(plan, { words: node.words, swaps: [], rest: [] });
+      const id = JSON.stringify(plan.swaps.map((x) => [x.word.start, x.list]));
+      if (!plans.has(id) || way.size) plans.set(way.size ? `${id} ${[...plans.keys()].length}` : id, plan);
     }
-    return plans.some((p) => p.swaps.length) ? plans : null;
+    const out = [...plans.values()];
+    return out.some((p) => p.swaps.length) ? out : null;
+  }
+  // 2 つのコマンドで、同じ変数は同じ値、同じ if は同じ道にする
+  /** @param {Map<any, any> | undefined} a @param {Map<any, any> | undefined} b */
+  const agree = (a, b) => { if (a && b) for (const [k, v] of b) if (a.has(k) && a.get(k) !== v) return false; return true; };
+  /**
+   * コマンドごとの候補から、1 回ごとに、どれとどれを一緒に調べるかを決める。パイプでつないだものは、すべての組み合わせを、
+   * ほかは、近くにある 2 つずつの組み合わせを、1 回は調べる。most 回で終わらなければ、そこまで
+   * @param {{ c: FoundCommand, to: Plan[] }[]} first @param {number} most @returns {Plan[][]}
+   */
+  function roundsOf(first, most) {
+    /** @type {Map<any, number[]>} */
+    const lines = new Map();
+    first.forEach(({ c }, i) => { let top = /** @type {any} */ (c); while (top.parent && !(top.group || []).some((/** @type {any} */ g) => g !== top && g.node !== top.node)) top = top.parent; const key = (top.group || [])[0] ? top.group[0].node : top.node; lines.set(key, [...lines.get(key) || [], i]); });
+    // 1 つのパイプの中の、組み合わせ
+    const units = [...lines.values()].map((at) => {
+      const list = mixes(at.map((i) => first[i].to.length), most * 4).map((l) => l.map((k, j) => first[at[j]].to[k])).filter((l) => l.every((p, j) => l.slice(0, j).every((q) => agree(q.key, p.key) && agree(q.way, p.way)))).slice(0, most);
+      return { at, list: list.length ? list : mixes(at.map((i) => first[i].to.length), Math.max(...at.map((i) => first[i].to.length))).map((l) => l.map((k, j) => first[at[j]].to[k])) };
+    });
+    /** @type {Plan[][]} */
+    const out = [];
+    const seen = new Set();
+    const NEAR = 6;
+    for (let k = 0; k < most; k++) {
+      const now = { key: new Map(), way: new Map() };
+      /** @type {Plan[]} */
+      const round = [];
+      /** @type {number[]} */
+      const picked = [];
+      let fresh = 0;
+      units.forEach(({ at, list }, u) => {
+        let best = -1, score = -1;
+        list.forEach((l, i) => {
+          if (!l.every((p) => agree(now.key, p.key) && agree(now.way, p.way))) return;
+          // どの値も 1 回は見ることを、組み合わせより先にする
+          let own = seen.has(`${u} ${i}`) ? 0 : i < 8 ? 200 - i : 100;
+          for (let v = Math.max(0, u - NEAR); v < u; v++) if (list.length > 1 && units[v].list.length > 1 && !seen.has(`${v} ${picked[v]} ${u} ${i}`)) own++;
+          if (own > score) { best = i; score = own; }
+        });
+        // どれとも合わないときは、順に
+        if (best < 0) { best = k % list.length; score = seen.has(`${u} ${best}`) ? 0 : 100; }
+        fresh += score;
+        picked.push(best);
+        seen.add(`${u} ${best}`);
+        for (let v = Math.max(0, u - NEAR); v < u; v++) seen.add(`${v} ${picked[v]} ${u} ${best}`);
+        list[best].forEach((p, j) => { round[at[j]] = p; for (const [a, b] of p.key || []) now.key.set(a, b); for (const [a, b] of p.way || []) now.way.set(a, b); });
+      });
+      if (!fresh) break;
+      out.push(round);
+    }
+    return out;
   }
   /** @template {{ asts: any[], src: string, commands: FoundCommand[], infoOf: (n: any) => CommandInfo, values: () => any }} T
    * @param {T} x @param {(x: T) => void} fn @param {boolean} [calm] @param {number} [deep] @param {Set<any>} [kept] */
@@ -201,11 +284,10 @@
     // 読めないものが、値を変えるかもしれないので、もとの形も調べる
     if (unread(x.commands)) fn(x);
     // 長いスクリプトでは、候補を調べる数を減らす
-    const rounds = Math.min(Math.max(4, Math.floor(20000 / x.commands.length)), Math.max(...first.map((s) => s.to.length)));
+    const rounds = roundsOf(first, Math.min(ROUNDS, Math.max(8, Math.floor(3000 / x.commands.length))));
     const funcs = functionsOf(x.asts);
     const before = first.map(({ c }) => ({ node: c.node, words: c.node.words, foreign: c.info.foreign }));
-    for (let k = 0; k < rounds; k++) {
-      const plans = first.map(({ to }) => to[k % to.length]);
+    for (const plans of rounds) {
       const left = new Set([...kept, ...plans.flatMap((p) => p.words.filter((w) => w.dynamic))]);
       try {
         /** @type {Map<any, CommandInfo>} */
@@ -256,5 +338,5 @@
     });
   }
 
-  root.CommandList = { functionsOf, collect, brokenBlocks, settle, wordsOf, expand, runsOf, unread, read };
+  root.CommandList = { functionsOf, collect, brokenBlocks, settle, wordsOf, mixes, expand, runsOf, unread, read };
 })(typeof window !== 'undefined' ? window : globalThis);

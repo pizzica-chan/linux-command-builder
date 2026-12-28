@@ -181,7 +181,7 @@
       if (info.spec && info.spec.plusOperand === true && words[0] && /^%/.test(words[0].value)) add('pitfall', words[0], `書式の前に + が必要です。${C(`+${words[0].text}`)} と書いてください`);
 
       // zsh だけのコマンドを、bash で動かそうとしているもの。zsh で動いているかを調べて分けているなら、そのままでよい
-      if (!zsh && info.spec && info.spec.zsh && !info.func && !split(node.start) && (/^#!/.test(src) || !/\bZSH_VERSION\b/.test(src)) && !new RegExp(`(?:type|command -v|hash) ${name}\\b`).test(src)) add('pitfall', node, `${C(name)} は zsh のコマンドで、bash にはありません`);
+      if (!zsh && !(/** @type {any} */ (node).zsh) && info.spec && info.spec.zsh && !info.func && !split(node.start) && (/^#!/.test(src) || !/\bZSH_VERSION\b/.test(src)) && !new RegExp(`(?:type|command -v|hash) ${name}\\b`).test(src)) add('pitfall', node, `${C(name)} は zsh のコマンドで、bash にはありません`);
 
       // [ a > b ] は、b というファイルを作ってしまう
       // [ の終わりの ] がないもの。$@ などで渡しているなら、分からない

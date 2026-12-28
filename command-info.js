@@ -25,9 +25,9 @@
     // /usr/bin/ls のように、決まった場所のパスで書いたとき
     const m = /^(?:\/usr\/local|\/usr)?\/s?bin\/([^/]+)$/.exec(v);
     if (m) return m[1];
-    // /opt/bin/bash や ./bash のように、ほかの場所に入れたシェルも、シェルとして動く
-    const s = /\/((?:ba|z|da|k)?sh)$/.exec(v);
-    if (s) return s[1];
+    // /opt/bin/bash や venv/bin/python3 のように、ほかの場所に入れたものも、シェルや Python として動く
+    const s = /\/([^/]+)$/.exec(v);
+    if (s && (/^(?:ba|z|da|k)?sh$/.test(s[1]) || root.ShellScan.LANG.test(s[1]))) return s[1];
     // /opt/homebrew/bin/python3 のように、パッケージの入る場所の bin にあるもの
     const p = /^\/(?:opt|nix|snap|home\/linuxbrew|run\/current-system|usr)\/(?:\S*\/)?s?bin\/([^/]+)$/.exec(v);
     if (p) return p[1];
