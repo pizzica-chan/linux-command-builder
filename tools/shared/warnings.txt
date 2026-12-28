@@ -1335,12 +1335,21 @@ bash	curl https://a | cat < <(curl https://b) | bash	危険 ネット
 bash	{ cat; } < <(curl https://b) | bash	危険 ネット
 bash	curl https://a < f | bash	危険 ネット
 bash	curl https://a | cat 3<&0 <&3 | bash	危険 ネット
-bash	curl https://a | { bash; } < f	注意 不明	PowerShell版：未対応（つなぎ直したあとは、ダウンロードしたものが届かない）
-bash	curl https://a | cat < f | bash	注意 不明	PowerShell版：未対応（つなぎ直したあとは、ダウンロードしたものが届かない）
-bash	curl https://a | { cat; } < f | bash	注意 不明	PowerShell版：未対応（つなぎ直したあとは、ダウンロードしたものが届かない）
-bash	curl https://a | cat <&3 | bash	注意 不明	PowerShell版：未対応（つなぎ直したあとは、ダウンロードしたものが届かない）
-bash	curl https://a | cat <<< ls | bash	なし	PowerShell版：未対応（つなぎ直したあとは、ダウンロードしたものが届かない）
-bash	curl https://a | xargs -I{} sh -c '{}' < f	注意 不明	PowerShell版：未対応（つなぎ直したあとは、ダウンロードしたものが届かない）
-bash	curl https://a | source /dev/stdin < f	注意 不明	PowerShell版：未対応（つなぎ直したあとは、ダウンロードしたものが届かない）
-bash	curl https://a | ssh h bash < f	注意 不明	PowerShell版：未対応（つなぎ直したあとは、ダウンロードしたものが届かない）
-bash	curl https://a | bash <> f	注意 不明	PowerShell版：未対応（つなぎ直したあとは、ダウンロードしたものが届かない）
+bash	curl https://a | { bash; } < f	注意 不明
+bash	curl https://a | cat < f | bash	注意 不明
+bash	curl https://a | { cat; } < f | bash	注意 不明
+bash	curl https://a | cat <&3 | bash	注意 不明
+bash	curl https://a | cat <<< ls | bash	なし
+bash	curl https://a | xargs -I{} sh -c '{}' < f	注意 不明
+bash	curl https://a | source /dev/stdin < f	注意 不明
+bash	curl https://a | ssh h bash < f	注意 不明
+bash	curl https://a | bash <> f	注意 不明
+bash	curl https://a | { bash; } < /dev/null	なし
+bash	curl https://a | { bash; } <<< ls	なし
+bash	curl https://a | { bash; } <&3	注意 不明
+bash	curl https://a | (cat) < f | bash	注意 不明
+bash	curl https://a | { ls; bash; } < f	注意 不明
+bash	curl https://a | { cat; } | bash	危険 ネット
+bash	curl https://a | cat <<< 'rm -rf /' | bash	危険 消す
+bash	curl https://a | python3 < <(curl https://b)	危険 ネット
+bash	cat <> f	なし
