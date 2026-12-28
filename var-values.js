@@ -62,6 +62,39 @@
   const inQuotes = (/** @type {string} */ v) => each(v, (s) => s.replace(/["\\$`]/g, '\\$&'));
   const itemOf = (/** @type {string} */ v) => ({ v, t: quote(v) });
   const split = (/** @type {string} */ s) => s.split(/[ \t\n]+/).filter(Boolean);
+  // IFS の文字で分ける。空白とタブと改行は、続いていれば 1 つの区切り、ほかの文字は、1 つずつ区切りになる。ends は、はじめと終わりの空の言葉も残すか
+  const splitBy = (/** @type {string} */ s, /** @type {string} */ ifs, ends = false) => {
+    if (!ifs) return s ? [s] : [];
+    const set = (/** @type {string[]} */ l) => (l.length ? `[${l.map((c) => c.replace(/[\\\]^-]/g, '\\$&')).join('')}]` : '(?!)');
+    const blank = set([...ifs].filter((c) => /[ \t\n]/.test(c)));
+    const mark = set([...ifs].filter((c) => !/[ \t\n]/.test(c)));
+    const t = ends ? s : s.replace(new RegExp(`^${blank}+|${blank}+$`, 'g'), '');
+    const out = t.split(new RegExp(`${blank}*${mark}${blank}*|${blank}+`));
+    if (!ends && out[out.length - 1] === '') out.pop();
+    return out;
+  };
+  // setopt などが変える、zsh の動き。sh_word_split と SHWORDSPLIT は同じで、no を付けると逆になる
+  /** @param {string} name @param {any[]} words @returns {[string, boolean][]} */
+  const zshModes = (name, words) => {
+    /** @type {[string, boolean][]} */
+    const out = [];
+    const list = words.map((w) => (w.dynamic ? '' : w.value));
+    const one = (/** @type {string} */ v, /** @type {boolean} */ on) => { const m = /^(no)?(shwordsplit|multios)$/.exec(v.toLowerCase().replace(/_/g, '')); if (m) out.push([m[2] === 'multios' ? 'zsh:multios' : 'zsh:split', on !== Boolean(m[1])]); };
+    if (/setopt$/.test(name)) { for (const v of list) if (!/^-/.test(v)) one(v, name === 'setopt'); return out; }
+    if (name === 'emulate') {
+      if (list.some((v) => /^-[A-Za-z]*[cl]/.test(v))) return out;
+      const to = list.find((v) => /^[a-z]/.test(v));
+      if (!to) return out;
+      out.push(['zsh:split', /^(?:sh|bash|ksh)$/.test(to)], ['zsh:multios', !/^(?:sh|bash|ksh|csh)$/.test(to)]);
+    }
+    for (let k = 0; k < list.length; k++) {
+      const m = /^([-+])([A-Za-z]+)$/.exec(list[k]);
+      if (!m) { if (name === 'set') break; continue; }
+      if (name === 'set' && m[2].includes('y')) out.push(['zsh:split', m[1] === '-']);
+      if (m[2].endsWith('o')) one(list[++k] || '', m[1] === '-');
+    }
+    return out;
+  };
   const same = (/** @type {Value} */ a, /** @type {Value} */ b) => a === b || typeof a !== 'string' && typeof b !== 'string' && JSON.stringify(a) === JSON.stringify(b);
   /** @param {any[]} parts 丸ごとが 1 つの $( ) なら、その中身 */
   const onlyCommand = (parts) => {
@@ -453,7 +486,7 @@
           if (/i/.test(flags) && !own) numbers.add(m[1]);
           if (/[aA]/.test(flags)) maps.set(m[1], /A/.test(flags) && maps.get(m[1]) !== false);
           if (m[2] !== undefined) assign(n, w, path, local, /[aA]/.test(flags));
-          else if (local) put(m[1], { open: false, loose: false, from: fixed(/[aA]/.test(flags) ? [] : ''), local, array: /[aA]/.test(flags) }, path);
+          else if (local) put(m[1], { open: false, loose: false, from: fixed(/[aA]/.test(flags) ? [] : m[1] === 'IFS' ? ' \t\n' : ''), local, array: /[aA]/.test(flags) }, path);
         }
       }
       let skip = 0;
@@ -467,7 +500,7 @@
         if (!m || w.dynamic) continue;
         if (drop) put(`${m[1]}()`, { from: fixed('') }, path);
         else if (m[2] !== undefined && !ALL.test(m[2])) put(m[1], { mode: 'item', index: m[2], wipe: true, array: true, open: false, loose: false, from: fixed('') }, path);
-        else { put(m[1], { wipe: true, open: false, loose: false, from: fixed('') }, path); mark(n, m[1]); }
+        else { put(m[1], m[1] === 'IFS' ? { open: false, loose: false, from: fixed(' \t\n') } : { wipe: true, open: false, loose: false, from: fixed('') }, path); mark(n, m[1]); } // IFS を消すと、はじめと同じ分け方になる
       }
       const into = name === 'printf' && words[1] && words[1].value === '-v' && words[2] ? NAMED.exec(words[2].value) : null;
       if (into) {
@@ -478,6 +511,13 @@
       // set -- a b と shift は、$1 や $@ を変える
       if (name === 'set' && words[1] && (words[1].value === '--' || !/^[-+]/.test(words[1].value))) { moved.add(own); put('@', { array: true, local: Boolean(own), from: (u, depth) => itemsOf(words.slice(words[1].value === '--' ? 2 : 1), u, depth) }, path); mark(n, '@'); }
       if (name === 'shift') { moved.add(own); put('@', { mode: 'shift', array: true, local: Boolean(own), from: words[1] && !/^\d+$/.test(words[1].value) ? () => null : fixed(words[1] ? words[1].value : '1') }, path); }
+      // emulate sh や setopt shwordsplit は、値の分け方と、パイプと > の両方に渡すかを変える
+      if (n.zsh && /^(?:emulate|setopt|unsetopt|set)$/.test(name)) for (const [id, on] of zshModes(name, words.slice(1))) {
+        const inside = Boolean(own) && name === 'emulate' && words.some((/** @type {any} */ w) => /^-[A-Za-z]*L/.test(w.value));
+        if (inside) locals.set(own, (locals.get(own) || new Set()).add(id));
+        put(id, { open: false, loose: false, from: fixed(on ? '1' : ''), local: inside }, path);
+        mark(n, id);
+      }
       if (name === 'let') for (const w of words.slice(1)) count(w.value, path, n);
       // : "${c:=ls}" は、c が空のときに値を入れる
       for (const w of words) for (const m of w.dynamic ? w.value.matchAll(/\$\{([A-Za-z_]\w*):?=([^{}$`]*)\}/g) : []) put(m[1], { from: fixed(m[2].replace(/^(["'])([\s\S]*)\1$/, '$2')), maybe: true }, path);
@@ -549,18 +589,17 @@
     /** @type {Map<any, Frame[]>} */
     const frames = new Map();
     const alone = (/** @type {any} */ item) => Boolean(item.node.cmds && item.node.cmds.length === 1 && !behind.has(item) && !item.node.coproc);
+    // はじめの状態
+    for (const a of asts) for (const [name, v] of [['IFS', ' \t\n'], ['zsh:split', ''], ['zsh:multios', '1']]) put(name, { open: false, loose: false, from: fixed(v) }, [{ kind: 'list', node: a, at: -1 }]);
     for (const a of asts) walk(a, []);
     // bash -c '…' の中は、外側のコマンドの所にあるものとして見る。中で変えても、外は変わらない
     for (const c of commands) for (const n of c.info.nested) if (n.type === 'script') {
-      apart = c.info.name !== 'eval';
+      apart = !/^(?:eval|emulate)$/.test(c.info.name || '');
       if (apart) shells.add(n);
       walk(n.ast, [...spot(c).path, { kind: apart ? 'sub' : 'other', node: n, at: 0 }]);
     }
 
     /** @param {any} c @returns {Spot} */
-    /** @type {boolean | null} */
-    let ifs = null;
-    const ownIfs = () => { if (ifs === null) ifs = commands.some((c) => !c.node.words.length && c.node.assigns.some((/** @type {any} */ a) => a.assign.name === 'IFS') || c.node.words.length > 1 && c.node.words.some((/** @type {any} */ w) => /^IFS=/.test(w.value))); return ifs; };
     function spot(c) {
       for (let up = c; up; up = up.parent) { const at = where.get(up.node); if (at) return at; }
       return { path: [], seq: Infinity };
@@ -1216,7 +1255,7 @@
       const lost = vague || !got.length || got.some((/** @type {string} */ t) => /[$`\u0005]/.test(t));
       vague = kept;
       return lost ? null : got;
-    }, asks);
+    }, asks, (/** @type {any} */ node) => { const u = where.get(node); return Boolean(u) && !lookAt('zsh:multios', /** @type {Spot} */ (u), 0).list.includes('1'); });
     spread.clear();
     sure.clear();
     kept2.clear();
@@ -1232,32 +1271,66 @@
       },
       // コマンドに渡る言葉のうち、値がすべて分かるもの。$HOME は残す
       // 変数の入った言葉が、いくつのどんな言葉になるか。値の候補ごとに返す。空の変数は []、o='-r -f' の $o は ['-r', '-f']。
-      // t="${1:-}" のように、分からない値が混じるときは null
-      /** @param {any} w @param {any} c @returns {string[][] | null} */
+      // lost は、分からない値になることもあるか。${x:--delete} は、-delete のほかに、x の値になることもある。何も分からなければ null
+      /** @param {any} w @param {any} c @returns {{ list: string[][], lost: boolean } | null} */
       pieces: (w, c) => {
         if (!w.dynamic || !w.parts.length) return null;
+        const u = spot(c);
         const fine = (/** @type {string[]} */ l) => l.every((t) => !/[\u0005$`]/.test(t));
+        // 分からない値になることもあるときの空は、t="${1:-}" のように、値がないときの備えなので、数えない
+        const done = (/** @type {string[][]} */ all, /** @type {boolean} */ lost) => {
+          const out = [...new Map(all.map((l) => [JSON.stringify(l), l])).values()].filter((l) => fine(l) && (!lost || l.length));
+          return out.length ? { list: out, lost: lost || out.length < all.length && !all.every((l) => fine(l)) } : null;
+        };
         const m = USE.exec(w.value);
         // "${a[@]}" は、要素の 1 つずつになる
         if (m && m[0] === w.value && !m[2] && !m[5] && ALL.test(m[1] || m[4] || m[3] || '')) {
-          const v = valuesOf(m, spot(c), 0);
-          const out = v.lost || !v.list.length ? [] : v.list.map((x) => (typeof x === 'string' ? x ? [x] : [] : x.filter(Boolean).map((i) => i.v)));
-          return out.length && (w.quoted ? /@/.test(m[1] || m[4] || m[3] || '') : out.every((l) => l.every((t) => !/\s/.test(t)))) && out.every(fine) ? out : null;
+          const v = valuesOf(m, u, 0);
+          const out = v.list.map((x) => (typeof x === 'string' ? x ? [x] : [] : x.filter(Boolean).map((i) => i.v)));
+          return (w.quoted ? /@/.test(m[1] || m[4] || m[3] || '') : out.every((l) => l.every((t) => !/\s/.test(t)))) ? done(out, v.lost) : null;
         }
         // "$c" は、値に空白があっても、1 つの言葉になる
         const whole = w.parts.length === 1 && w.parts[0].type === 'double';
         const parts = whole ? w.parts[0].parts : w.parts;
         if (w.quoted && !whole || !parts.every((/** @type {any} */ p) => p.type === 'param' || p.type === 'text' && /^[\w@%+=:,.\/-]*$/.test(p.value))) return null;
-        // "${a[@]:1}" は、いくつの言葉になるか分からない
-        for (const p of parts) if (p.type === 'param') { const u = USE.exec(w.text.slice(p.start - w.start, p.end - w.start)); if (!u || whole && ALL.test(u[1] || u[4] || u[3] || '') || valuesOf(u, spot(c), 0).lost) return null; }
-        const list = fillAt(w.value, spot(c), 0, '').map(shown);
-        if (!list.length || !fine(list)) return null;
-        if (whole) return list.map((t) => [t]);
-        // zsh は、値を空白で分けない。IFS を変えていれば、どこで分かれるか分からない
-        if (c.node.zsh) return list.map((t) => (t ? [t] : []));
-        if (ownIfs() && list.some((t) => /[^\w@%+=.\/-]/.test(t))) return null;
-        return list.map(split);
+        let lost = false;
+        // zsh の $=c と ${(s.:.)c} と ${(f)c} は、書いた所だけ分ける。by は、分ける文字か、丸ごとの区切り（mark）
+        /** @type {{ by?: string, mark?: string, own?: boolean } | null} */
+        let cut = null;
+        let text = '';
+        for (const p of parts) {
+          // 書いてある文字は、IFS の文字があっても、分かれない
+          if (p.type !== 'param') { text += p.value.replace(/[^\w]/g, (/** @type {string} */ ch) => String.fromCharCode(0xe100 + ch.charCodeAt(0))); continue; }
+          let use = w.text.slice(p.start - w.start, p.end - w.start);
+          if (p.z) {
+            const flags = /^(?:@|z|f|s(?:([^\w\s(<[{])([^)]*?)\1|\(([^)]*)\)|<([^>]*)>|\[([^\]]*)\]|\{([^}]*)\}))*$/.exec(p.z.flags || '');
+            if (!flags || p.z.nested || !/^[=~^]*$/.test(p.z.marks || '')) return null;
+            const each = flags[2] || flags[3] || flags[4] || flags[5] || flags[6];
+            const equals = (p.z.marks.match(/=/g) || []).length;
+            if (each) cut = { mark: each, own: true }; else if (/f/.test(p.z.flags)) cut = { mark: '\n', own: true }; else if (/z/.test(p.z.flags)) cut = { by: ' \t\n', own: true };
+            else if (equals === 1) cut = { own: true }; else if (equals) cut = { by: '', own: true };
+            use = `\${${p.prefix || ''}${p.name}${p.index || ''}${p.rest || ''}}`;
+          }
+          const m = USE.exec(use);
+          // "${a[@]:1}" は、いくつの言葉になるか分からない
+          if (!m || m[0] !== use || whole && ALL.test(m[1] || m[4] || m[3] || '')) return null;
+          lost = valuesOf(m, u, 0).lost || lost;
+          text += use;
+        }
+        const back = (/** @type {string} */ t) => t.replace(/[\ue100-\ue17f]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xe100));
+        const list = fillAt(text, u, 0, '').map(shown);
+        if (whole && !cut) return done(list.map((t) => [back(t)]), lost);
+        // 決まった文字での区切り
+        if (cut && cut.mark !== undefined) return done(list.map((t) => t.split(/** @type {any} */ (cut).mark).filter((x, k, all) => x || whole && k === all.length - 1).map(back)), lost);
+        // zsh は、setopt shwordsplit や emulate sh をしていなければ、値を空白で分けない
+        const modes = !c.node.zsh ? ['1'] : cut ? ['1'] : lookAt('zsh:split', u, 0).list;
+        const ifs = cut && cut.by !== undefined ? { list: [cut.by], lost: false } : lookAt('IFS', u, 0);
+        if (ifs.lost && modes.includes('1') && list.some((t) => /[^\w@%+=.\/-]/.test(back(t)))) return null;
+        const by = [...new Set(modes.flatMap((x) => (x ? ifs.lost ? [' \t\n'] : ifs.list.filter((v) => typeof v === 'string') : [''])))];
+        return done(by.flatMap((b) => list.map((t) => splitBy(t, /** @type {string} */ (b), whole).map(back))), lost);
       },
+      // zsh で、1 つの番号をいくつもの所につなげるか。emulate sh や unsetopt multios をしたあとは、つなげない
+      multios: (/** @type {any} */ node) => { const u = where.get(node); return !u || lookAt('zsh:multios', u, 0).list.includes('1'); },
       texts: (/** @type {any} */ w, /** @type {any} */ c) => {
         if (!w.dynamic) return [w.value];
         const plain = (/** @type {string} */ t) => !/[`]|\$(?!HOME\b)/.test(t);

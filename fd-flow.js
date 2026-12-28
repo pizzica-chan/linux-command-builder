@@ -48,8 +48,9 @@
    * @param {any[]} asts @param {any[]} commands
    * @param {(text: any, node: any) => string[] | null} fill 文字か言葉の、変数を値に置き換えたもの。分からなければ null
    * @param {Map<any, string>} asks read -u 3 の 3 のように、標準入力のほかに読む番号
+   * @param {(node: any) => boolean} [single] zsh で、emulate sh や unsetopt multios をしたあとなら true
    */
-  function of(asts, commands, fill, asks) {
+  function of(asts, commands, fill, asks, single = () => false) {
     let ids = 0;
     let steps = 0;
     /** @returns {End} */
@@ -166,7 +167,7 @@
         // {fd}< f で開いた番号は、そのコマンドが終わっても残る
         // zsh では、同じ番号に何度もつなぐと、すべてにつながる。echo a > x | cat は、x にも cat にも渡し、echo a | cat < f は、a も f も読む。
         // 数えるのは、そのコマンドに直接書いたものと、そのコマンドのパイプだけ。{ cat < f; } の外から受け継いだものは、置き換わる（動かして確かめた）
-        const both = (/** @type {string} */ d) => { const more = r.zsh && mine.has(d) && !(link && text === '-'); mine.add(d); return more ? join(ends, now.fds.get(d) || []) : ends; };
+        const both = (/** @type {string} */ d) => { const more = r.zsh && !single(n) && mine.has(d) && !(link && text === '-'); mine.add(d); return more ? join(ends, now.fds.get(d) || []) : ends; };
         for (const d of all) if (r.fdVar) now.fds.set(d, ends); else set(d, both(d));
         if (r.fdVar) now.vars.set(r.fdVar, all);
         // 3<&4- は、移したあとに 4 を閉じる

@@ -90,6 +90,10 @@ const USES = [
   (n) => `v=bash; "$v" <&${n}`,
   (n) => `z=; v=-c; $z bash $v "$(cat <&${n})"`,
   (n) => `bash -c '"$1"' _ bash <&${n}`,
+  // IFS を変えたとき、いくつかの候補
+  (n) => `(IFS=:; v=bash:-s; $v <&${n})`,
+  (n) => `for v in -s; do bash $v <&${n}; done`,
+  (n) => `v=-s; false && v=--version; bash $v <&${n}`,
 ];
 // 文字を出すもの
 const SAYS = ["echo '@'", "printf '%s\\n' '@'", 'cat p', "cat <<< '@'", "{ echo '@'; }", 'cat < p', "echo '@' | cat", 'curl -s http://x', 'curl -s http://x | cat', 'curl -s http://x | cat p', "curl -s http://x | echo '@'", 'curl -s http://x | cat < p', 'curl -s http://x | grep .'];

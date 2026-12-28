@@ -1668,7 +1668,26 @@
   // 使っている部品の説明
   /** @param {any} ctx @param {ShellSimple} node @param {any} env */
   function simpleRows(ctx, node, env) {
-    const { swaps, node: rest } = withValues(ctx, node);
+    const { swaps, plans, node: rest } = withValues(ctx, node);
+    if (plans.length) {
+      /** @type {Map<number, { word: any, said: Set<string>, rest: boolean }>} */
+      const at = new Map();
+      for (const p of plans) {
+        for (const x of p.swaps) { const has = at.get(x.word.start) || { word: x.word, said: new Set(), rest: false }; at.set(x.word.start, has); has.said.add(x.list.length ? C(x.list.join(' ')) : '空'); }
+        for (const x of p.rest) { const has = at.get(x.word.start); if (has) { for (const l of x.list) has.said.add(l.length ? C(l.join(' ')) : '空'); has.rest = has.rest || x.lost; } }
+      }
+      const seen = new Set();
+      // 値で役割が変わるので、値の候補だけを書く
+      const merge = (/** @type {any[]} */ rows) => rows.map((x) => {
+        const hit = at.get(x.start);
+        if (!hit || x.end !== hit.word.end || seen.has(hit)) return { ...x, kids: merge(x.kids || []) };
+        seen.add(hit);
+        const said = [...hit.said, ...(hit.rest ? ['ほかの値'] : [])];
+        return { ...x, text: `値は ${said.length > 6 ? `${said.slice(0, 5).join('、')} など` : said.join(' か ')}`, note: '' };
+      });
+      ctx.trimmed.set(node, { node, info: infoOf(ctx, node), swaps: [], plans: [] });
+      try { return merge(simpleRows(ctx, node, env)); } finally { ctx.trimmed.delete(node); }
+    }
     if (swaps.length) {
       // 1 つの変数がいくつかの言葉になるときも、もとの 1 か所の行にまとめる
       const at = new Map(swaps.map((x) => [x.word.start, x]));
@@ -1915,18 +1934,24 @@
     return info;
   }
 
-  // bash $o の $o が空や -s だと分かっているときは、値に置き換えてから読み直す（command-list.js の wordsOf）。値がいくつかあるときは、そのまま
-  /** @param {any} ctx @param {any} node @returns {{ node: any, info: CommandInfo, swaps: { word: any, list: string[] }[] }} */
+  // bash $o の $o が空や -s だと分かっているときは、値に置き換えてから読み直す（command-list.js の wordsOf）。値がいくつかあれば、plans に、それぞれの形を入れる
+  /** @param {any} ctx @param {any} node @returns {{ node: any, info: CommandInfo, swaps: { word: any, list: string[] }[], plans: any[] }} */
   function withValues(ctx, node) {
     const has = ctx.trimmed.get(node);
     if (has) return has;
-    const same = { node, info: infoOf(ctx, node), swaps: [] };
+    const same = { node, info: infoOf(ctx, node), swaps: [], plans: [] };
     const at = ctx.found && node.words.some((/** @type {any} */ w) => w.dynamic) && ctx.found(node);
     // 読み込んだファイルや eval "$x" が値を入れることもあるので、そのときは決めない
-    const to = at && !ctx.unread ? root.CommandList.wordsOf(at, ctx.values(), 0, true) : null;
-    if (!to || to.rounds > 1) return same;
-    const rest = { ...node, words: to.words };
-    const out = { node: rest, info: infoOf(ctx, rest), swaps: to.swaps };
+    const to = at && !ctx.unread ? root.CommandList.wordsOf(at, ctx.values(), true) : null;
+    if (!to) return same;
+    // $SUDO のように前に付けるものは、1 つの文で書ける。どの値も辞書にないコマンドなら、分けて書いても分かることが増えない
+    if (to.length > 1) {
+      const named = to.filter((p) => p.words[0] !== node.words[0]).map((p) => infoOf(ctx, { ...node, words: p.words }));
+      // echo $n や、関数に渡す値も、することは変わらない
+      if (same.info.prefix || /^(?:echo|printf|print|exit|return)$/.test(same.info.name || '') || !named.length && !same.info.spec || named.length && named.every((i) => !i.spec && !i.func)) return same;
+    }
+    const rest = { ...node, words: to[0].words };
+    const out = to.length > 1 ? { ...same, plans: to.map((p) => ({ ...p, node: { ...node, words: p.words } })) } : { node: rest, info: infoOf(ctx, rest), swaps: to[0].swaps, plans: [] };
     ctx.trimmed.set(node, out);
     return out;
   }
@@ -2025,9 +2050,9 @@
       if (k && !door && /** @type {any} */ (c).redirs.some((/** @type {ShellRedir} */ r) => /^</.test(r.op)) && !ctx.values().direct(c)) from = '';
       from = outputName(ctx, c, from);
       // curl … > x | bash は、x に書き込むので、次には何も流れない
-      if (/** @type {any} */ (c).redirs.some((/** @type {any} */ r) => !r.zsh && /^(?:&?>>?|>\|)$/.test(r.op) && !r.fdVar && (r.fd === null || r.fd === 1) && r.target && !r.target.dynamic && !/^\/(?:dev\/(?:std|fd)|proc)/.test(r.target.value))) from = '前のコマンドの出力';
+      if (/** @type {any} */ (c).redirs.some((/** @type {any} */ r) => !(r.zsh && ctx.values().multios(c)) && /^(?:&?>>?|>\|)$/.test(r.op) && !r.fdVar && (r.fd === null || r.fd === 1) && r.target && !r.target.dynamic && !/^\/(?:dev\/(?:std|fd)|proc)/.test(r.target.value))) from = '前のコマンドの出力';
       // zsh の echo a | cat < f は、a を読んでから、f も読む
-      if (k && !door && /** @type {any} */ (c).redirs.some((/** @type {any} */ r) => r.zsh && !r.fd && !r.fdVar && /^<(?!&|>)/.test(r.op))) s.text = `${s.text.replace(/。[^。]*からは何も受け取れないので、すぐに終わる/, '')}（zsh では、その前に、前のコマンドの出力も読む）`;
+      if (k && !door && /** @type {any} */ (c).redirs.some((/** @type {any} */ r) => r.zsh && ctx.values().multios(c) && !r.fd && !r.fdVar && /^<(?!&|>)/.test(r.op))) s.text = `${s.text.replace(/。[^。]*からは何も受け取れないので、すぐに終わる/, '')}（zsh では、その前に、前のコマンドの出力も読む）`;
       if (none) s.text += '（前のコマンドの出力はほかへ行くので、何も受け取らない）';
       if (k) s.link = none ? 'その出力は渡らないまま' : p.pipes[k - 1].text === '|&' ? 'その出力とエラーを渡して' : 'その出力を渡して';
       steps.push(s);
@@ -2194,7 +2219,26 @@
   }
   /** @param {any} ctx @param {ShellSimple} node @param {any} env @returns {Step} */
   function simpleStep(ctx, node, env) {
-    const { swaps, node: rest } = withValues(ctx, node);
+    const { swaps, plans, node: rest } = withValues(ctx, node);
+    if (plans.length) {
+      // for o in -print -delete; do find . $o; done のように、値で動きが変わるものは、それぞれを書く
+      /** @type {Map<string, { s: Step, when: string[], rest: boolean }>} */
+      const each = new Map();
+      for (const p of plans) {
+        const s = simpleStep(ctx, p.node, env);
+        // オプションやサブコマンドが分からないときは、することも分からない
+        if (!p.swaps.length && p.rest.some((/** @type {any} */ x) => x.lost && !x.list.length && x.word !== node.words[0])) { s.text = 'することも変わる（ここからは分からない）'; s.kids = []; }
+        const key = JSON.stringify([s.text, s.kids.map((k) => k.text)]);
+        const has = each.get(key) || { s, when: [], rest: false };
+        each.set(key, has);
+        if (p.swaps.length) has.when.push(join([...new Map(p.swaps.map((/** @type {any} */ x) => [x.word.text, `${C(x.word.text)} が${x.list.length ? ` ${C(x.list.join(' '))}` : '空'}`])).values()]));
+        else has.rest = true;
+      }
+      const list = [...each.values()];
+      if (list.length === 1 || !list.some((x) => x.when.length)) return list[0].s;
+      const names = [...new Set(plans.flatMap((p) => p.swaps.map((/** @type {any} */ x) => C(x.word.text))))];
+      return step(ctx, node, `${join(names)} の値によって、次のどれかになる`, list.map(({ s, when, rest }) => { const label = [...new Set(when), ...(rest ? ['ほかの値'] : [])].join('、または '); return { ...s, text: `${label}${label.endsWith('\u0002') ? ' ' : ''}なら、${s.text}` }; }));
+    }
     if (swaps.length) {
       const s = simpleStep(ctx, rest, env);
       s.text += `（${swapText(swaps)}）`;
@@ -2233,7 +2277,7 @@
     const note = dead ? '' : info.nested.map((n) => expandNote(info, n)).filter(Boolean)[0];
     // 値を書いたときは、いつ置き換わるかまでは書かない
     const known = /^(\u0001[^\u0002]*\u0002) は、先に/.exec(note || '');
-    if (note && !(known && s.kids.some((k) => k.text.includes(`${known[1]} は \u0001`)))) s.text += `（${note}）`;
+    if (note && !(known && s.kids.some((k) => k.text.includes(`${known[1]} は \u0001`) || k.text.includes(`${known[1]} の値によって`)))) s.text += `（${note}）`;
     // 「管理者として、次のコマンドを実行する」は、中のコマンドが 1 つなら、1 つの文にまとめる
     const one = s.kids.length === 1 && info.nested.length === 1 && (info.nested[0].type === 'command' || info.nested[0].type === 'script' && !info.alias && info.nested[0].ast.items.length === 1) && !/^(?:xargs|find|parallel|fd|fdfind)$/.test(info.name) ? s.kids[0] : null;
     if (one && /(^|、)次のコマンドを実行する(?!よう)/.test(s.text)) {

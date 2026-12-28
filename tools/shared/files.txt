@@ -25,5 +25,6 @@ tools/shared/warnings.js
 tools/shared/warnings.txt
 tools/shared/screen.js
 tools/shared/fd-bash.js
+tools/shared/split-shell.js
 tools/shared/all.js
 .github/workflows/test.yml

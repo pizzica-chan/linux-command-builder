@@ -77,7 +77,10 @@
         break;
       }
       // 辞書に役目のない引数。使い道があるかもしれないので、確かめたもののほかは言い切らない
-      const extra = c.dead || !info.spec || root.CommandDict.failOf(info) ? [] : root.CommandDict.extraArgs(info);
+      // git $s の $s のように、値で読み方が変わるものは、値に置き換えた形で見る。どの値でも余るときだけ伝える
+      const forms = c.runs ? c.runs.filter((r) => r.node.start === node.start && !(r.parent && r.parent.node.start === node.start)).map((r) => r.info) : [info];
+      const over = forms.map((i) => (c.dead || c.covered || !i.spec || root.CommandDict.failOf(i) || (i.sub || i.spec).subMap && i.operands[0] && i.operands[0].word.dynamic ? [] : root.CommandDict.extraArgs(i)));
+      const extra = over.length && over.every((l) => l.length) ? over[0] : [];
       if (extra.length) {
         const cmd = [info.name, ...info.path.map((/** @type {any} */ p) => p.name)].join(' ');
         const list = extra.map((o) => C(o.word.text));

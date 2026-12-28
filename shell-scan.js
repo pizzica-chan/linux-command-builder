@@ -56,7 +56,9 @@
   // 書いても、ファイルなどが何も変わらない場所。/dev/shm/x のような普通のファイルと、/dev/fd/3 のような、先がファイルかもしれない番号は入れない
   const NOWHERE = /^(?:-|\/dev\/(?:null|zero|full|std(?:out|err)|tty\d*|console|fd\/[12]|pts\/\d+))$/;
   // ディスクを表すもの。開くだけでは、中身は消えない
-  const DISK = /^\/dev\/(?:sd|hd|vd|xvd|nvme|mmcblk|r?disk|md|mapper\/|dm-|loop\d|nbd\d|zd\d|z?ram\d|sr\d|dasd|pmem|bcache|drbd|rbd|zvol\/|fd\d|floppy|cdrom|cdrw|dvd|root$)/;
+  const DISK = /^\/dev\/(?:sd|hd|vd|xvd|nvme|mmcblk|r?disk|md|mapper\/|dm-|loop\d|nbd\d|zd\d|z?ram\d|sr\d|dasd|pmem|bcache|drbd|rbd|zvol\/|fd\d|floppy|cdrom|cdrw|dvd|root$|scd\d|sg\d|bsg\/|mtd|ubi|block\/|cciss\/|ida\/|etherd\/|xd[a-z]|n?(?:st|ht|osst)\d|tape)/;
+  // 直接書き込む先の呼び方
+  const media = (/** @type {string} */ f) => (/^\/dev\/(?:n?(?:st|ht|osst)\d|tape)/.test(f) ? 'テープ' : 'ディスク');
   /**
    * http://[::1]:80 や user@[::1] のような、[ ] で囲んだ IPv6 のアドレスを探す。
    * addr は中身、ok は正しいアドレスか、lead は前に付けたもの、rest は後ろに付けたもの
@@ -302,5 +304,5 @@
     return s;
   }
 
-  root.ShellScan = { C, uncode, SIGNALS, signalName, until, SCREEN, NOWHERE, DISK, sixIn, sedScan, sqlParts };
+  root.ShellScan = { C, uncode, SIGNALS, signalName, until, SCREEN, NOWHERE, DISK, media, sixIn, sedScan, sqlParts };
 })(typeof window !== 'undefined' ? window : globalThis);

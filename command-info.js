@@ -25,6 +25,12 @@
     // /usr/bin/ls のように、決まった場所のパスで書いたとき
     const m = /^(?:\/usr\/local|\/usr)?\/s?bin\/([^/]+)$/.exec(v);
     if (m) return m[1];
+    // /opt/bin/bash や ./bash のように、ほかの場所に入れたシェルも、シェルとして動く
+    const s = /\/((?:ba|z|da|k)?sh)$/.exec(v);
+    if (s) return s[1];
+    // /opt/homebrew/bin/python3 のように、パッケージの入る場所の bin にあるもの
+    const p = /^\/(?:opt|nix|snap|home\/linuxbrew|run\/current-system|usr)\/(?:\S*\/)?s?bin\/([^/]+)$/.exec(v);
+    if (p) return p[1];
     // プロジェクトに入っている ./mvnw と ./gradlew は mvn と gradle と同じように使う
     const w = /^(?:\S*\/)?(mvn|gradle)w$/.exec(v);
     return w ? w[1] : v;
@@ -837,10 +843,13 @@
   // zsh として動くか。zsh --emulate sh は、sh と同じに動く
   /** @param {CommandInfo} info */
   const speaksZsh = (info) => info.name === 'zsh' && !info.opts.some((o) => o.key === '--emulate' && o.value && !/^z/.test(o.value));
+  // emulate sh -c は、今の zsh のまま、sh に近い動きになる。パイプと > の両方には渡らず、変数の値を空白で分ける
+  /** @param {CommandInfo} info */
+  const asSh = (info) => info.name === 'emulate' && info.operands.length > 0 && /^(?:sh|bash|ksh|csh)$/.test(info.operands[0].word.value);
   // zsh -c なら zsh、bash -c や sh -c なら bash の書き方で読む。ssh の先などは、中身から決める
   /** @param {CommandInfo} info @param {() => any} fn */
   function inShell(info, fn) {
-    const zsh = speaksZsh(info) ? true : /^(?:sh|bash|dash|zsh|ksh)$/.test(info.name || '') ? false : /^(?:ssh|su)$/.test(info.name || '') ? null : undefined;
+    const zsh = speaksZsh(info) ? true : /^(?:sh|bash|dash|zsh|ksh)$/.test(info.name || '') || asSh(info) ? false : /^(?:ssh|su)$/.test(info.name || '') ? null : undefined;
     return zsh === undefined ? fn() : root.ShellParse.within(zsh, fn);
   }
   /** @param {any} ctx @param {ShellWord} word @param {any} [extra] */
@@ -973,5 +982,5 @@
     for (const o of info.operands) if (o.role && o.role.kind === 'script' && !/^-?$/.test(o.word.value)) nestScript({ info }, o.word, { note: '' });
   }
 
-  root.CommandAnalyze = { speaksZsh, analyze, read, pieces, wrapAt, commandName, specPath, lookupName };
+  root.CommandAnalyze = { speaksZsh, asSh, analyze, read, pieces, wrapAt, commandName, specPath, lookupName };
 })(typeof window !== 'undefined' ? window : globalThis);

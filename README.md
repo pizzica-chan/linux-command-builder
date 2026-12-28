@@ -153,6 +153,7 @@ Linux のコマンドを画面で組み立て、内容を日本語で説明す�
 | `node tools/shared/all.js` | 環境を足さずに動くテストを、まとめて動かす。GitHub Actions でも、push のたびに動く |
 | `node tools/shared/warnings.js --both` | 同じ入力に、PowerShell 版と同じ重さと種類の注意が出るか（`warnings.txt`）。`--both` を付けなければ、こちらだけを調べる |
 | `node tools/shared/fd-bash.js` | 受け取ったものが動くときだけ、注意が出るか。つなぎ方を自動で組み合わせて、本物の bash と比べる（bash が要る） |
+| `node tools/shared/split-shell.js` | 変数の値が、いくつの言葉に分かれるか。IFS や zsh の設定を組み合わせて、本物の bash と zsh に比べる（bash と zsh が要る） |
 | `node tools/shared/files.js` | PowerShell 版と同じ中身にしたファイルが、ずれていないか。隣のフォルダーになければ、GitHub の main と比べる |
 | `node tools/shared/screen.js` | 同じ中身にした画面のファイルが、こちらで動くか（jsdom が要る） |
 | `node tools/test/show.js 'コマンド'` | 説明を端末に出す |

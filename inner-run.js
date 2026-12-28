@@ -209,8 +209,8 @@
 
   // プログラムや編集の文の中から、ファイルに書くとき。more は、書き足すだけか
   const wrote = (/** @type {string} */ f, /** @type {boolean} */ more, /** @type {(level: string, text: string) => void} */ say) => {
-    const { C, DISK } = root.ShellScan;
-    if (VITAL.test(f)) say(more ? 'caution' : 'danger', vital(C(f))); else if (DISK.test(f)) say('danger', `ディスク ${C(f)} に直接書き込みます。中のデータは失われます`);
+    const { C, DISK, media } = root.ShellScan;
+    if (VITAL.test(f)) say(more ? 'caution' : 'danger', vital(C(f))); else if (DISK.test(f)) say('danger', `${media(f)} ${C(f)} に直接書き込みます。中のデータは失われます`);
   };
 
   const OWNER = (/** @type {string} */ C) => `${C} は、システムが動くのに要るものです。持ち主や権限を間違えると、ログインや sudo ができなくなったり、ほかの人に中身を見られたり書き換えられたりします。今の持ち主と権限を、先に控えてください`;
@@ -296,7 +296,7 @@
       if (root.ShellParse.isDry(info)) continue; // 文法を調べるだけ
       redirs(node.redirs, c);
       const name = info.name || '';
-      speaks = root.CommandAnalyze.speaksZsh(info) ? true : SHELL.test(name) ? false : node.zsh || null;
+      speaks = root.CommandAnalyze.speaksZsh(info) ? true : SHELL.test(name) || root.CommandAnalyze.asSh(info) ? false : node.zsh || null;
       const words = node.words.slice(1);
       const args = info.operands.map((/** @type {any} */ o) => o.word);
       const has = (/** @type {string[]} */ ...keys) => info.opts.some((/** @type {any} */ o) => keys.includes(o.key));
