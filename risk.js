@@ -35,10 +35,10 @@
 
   /** @param {{ asts: ShellScript[], src: string, commands: FoundCommand[], values: () => any, infoOf: (node: any) => CommandInfo, add: (level: string, node: any, message: string) => void, at: (c: FoundCommand | null) => void }} x */
   function check(x) { root.CommandList.expand(x, checkAll); }
-  /** @param {{ asts: ShellScript[], src: string, commands: FoundCommand[], values: () => any, infoOf: (node: any) => CommandInfo, add: (level: string, node: any, message: string) => void, at: (c: FoundCommand | null) => void }} x */
-  function checkAll({ asts, src, commands, values, infoOf, add, at }) {
+  /** @param {{ asts: ShellScript[], src: string, commands: FoundCommand[], values: () => any, infoOf: (node: any) => CommandInfo, add: (level: string, node: any, message: string) => void, at: (c: FoundCommand | null) => void, skip?: (c: FoundCommand) => boolean, temp?: () => any }} x */
+  function checkAll({ asts, src, commands, values, infoOf, add, at, skip = () => false, temp }) {
     const tell = add;
-    const isTemp = root.TempDir.of(asts, commands, src);
+    const isTemp = temp ? temp() : root.TempDir.of(asts, commands, src);
     // rm -rf $(echo /) の / のように、渡る言葉が分かるものの中から、re に合うもの
     const sent = (/** @type {any} */ w, /** @type {any} */ c, /** @type {RegExp} */ re) => (w.dynamic ? values().texts(w, c).map((/** @type {string} */ t) => t.replace(/\/{2,}/g, '/')).find((/** @type {string} */ t) => re.test(t)) : undefined);
     // 書き込む先がディスクなら、その名前
@@ -49,7 +49,7 @@
 
     for (const c of commands) {
       // 実行しても動かないものに、注意は要らない
-      if (c.dead && !c.info.foreign) continue;
+      if (c.dead && !c.info.foreign || skip(c)) continue;
       const { info, node } = c;
       at(c);
       const has = (/** @type {string[]} */ ...keys) => info.opts.some((o) => keys.some((k) => o.name === k || o.opt.names.includes(k)));
@@ -303,7 +303,7 @@
 
     at(null);
     if (api.blocks) api.blocks({ asts, commands, add });
-    root.CommandInnerRun.check({ commands, asts, src, add, C, values, at });
+    root.CommandInnerRun.check({ commands, asts, src, add, C, values, at, skip });
     at(null);
 
     // フォーク爆弾。bash -c '…' の中も見る

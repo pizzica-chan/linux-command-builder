@@ -69,10 +69,10 @@
     if (!/[<>]&|[<>][ \t]*[^\s;|&<>]*[{*?[]/.test(src)) return out;
     const seen = new Set();
     const go = (/** @type {any} */ n) => {
-      if (!n || typeof n !== 'object' || seen.has(n)) return;
+      if (seen.has(n)) return;
       seen.add(n);
       if (n.type && n.type !== 'simple' && Array.isArray(n.redirs)) for (const r of n.redirs) if (r.broken || r.literal || r.target && r.target.glob) out.push({ start: n.start, redir: r });
-      for (const v of Object.values(n)) go(v);
+      for (const k in n) { const v = n[k]; if (v && typeof v === 'object') go(v); }
     };
     asts.forEach(go);
     return out;
@@ -225,6 +225,9 @@
   // 2 つのコマンドで、同じ変数は同じ値、同じ if は同じ道にする
   /** @param {Map<any, any> | undefined} a @param {Map<any, any> | undefined} b */
   const agree = (a, b) => { if (a && b) for (const [k, v] of b) if (a.has(k) && a.get(k) !== v) return false; return true; };
+  // そのコマンドのあるパイプの、はじめのコマンド。bash -c '…' の中なら、外側のコマンド
+  /** @param {any} c */
+  const lineOf = (c) => { let top = c; while (top.parent && !(top.group || []).some((/** @type {any} */ g) => g !== top && g.node !== top.node)) top = top.parent; return (top.group || [])[0] ? top.group[0].node : top.node; };
   /**
    * コマンドごとの候補から、1 回ごとに、どれとどれを一緒に調べるかを決める。パイプでつないだものは、すべての組み合わせを、
    * ほかは、近くにある 2 つずつの組み合わせを、1 回は調べる。most 回で終わらなければ、そこまで
@@ -233,7 +236,7 @@
   function roundsOf(first, most) {
     /** @type {Map<any, number[]>} */
     const lines = new Map();
-    first.forEach(({ c }, i) => { let top = /** @type {any} */ (c); while (top.parent && !(top.group || []).some((/** @type {any} */ g) => g !== top && g.node !== top.node)) top = top.parent; const key = (top.group || [])[0] ? top.group[0].node : top.node; lines.set(key, [...lines.get(key) || [], i]); });
+    first.forEach(({ c }, i) => { const key = lineOf(c); lines.set(key, [...lines.get(key) || [], i]); });
     // 1 つのパイプの中の、組み合わせ
     const units = [...lines.values()].map((at) => {
       const list = mixes(at.map((i) => first[i].to.length), most * 4).map((l) => l.map((k, j) => first[at[j]].to[k])).filter((l) => l.every((p, j) => l.slice(0, j).every((q) => agree(q.key, p.key) && agree(q.way, p.way)))).slice(0, most);
@@ -272,33 +275,120 @@
     }
     return out;
   }
-  /** @template {{ asts: any[], src: string, commands: FoundCommand[], infoOf: (n: any) => CommandInfo, values: () => any }} T
-   * @param {T} x @param {(x: T) => void} fn @param {boolean} [calm] @param {number} [deep] @param {Set<any>} [kept] */
-  function expand(x, fn, calm = false, deep = 0, kept = new Set()) {
+  // 置き換えると、変数の値や、関数の呼び方が変わるかもしれないもの
+  const SETS = /^(?:export|declare|typeset|local|readonly|integer|float|read|mapfile|readarray|getopts|unset|set|shift|let|setopt|unsetopt|emulate|eval|source|\.|builtin|command)$/;
+  // 受け取ったものを読むもの。ほかのコマンドの出力で、注意が変わる
+  const READS = /^(?:(?:ba|z|da|k)?sh|source|\.|eval|at|batch|parallel|xargs|ssh|su|tee|busybox|env|nc|ncat|netcat|telnet|socat)$/;
+  const inside = (/** @type {any} */ w) => Boolean(w && w.dynamic) && /`|\$\(|[<>]\(/.test(w.text || '');
+  // $( ) の中のコマンド。wide なら、<( ) の中も。同じスクリプトを何度も調べるので、読んだものは残しておく
+  /** @type {WeakMap<any, Set<any>>[]} */
+  const caught = [new WeakMap(), new WeakMap()];
+  /** @param {any} ast @param {boolean} [wide] @returns {Set<any>} */
+  function caughtIn(ast, wide = false) {
+    const has = caught[Number(wide)].get(ast);
+    if (has) return has;
+    const out = new Set(), seen = new Set();
+    const go = (/** @type {any} */ n) => {
+      if (seen.has(n)) return;
+      seen.add(n);
+      if ((n.type === 'command' || wide && n.type === 'procsub') && n.body) root.ShellParse.eachSimple(n.body, (/** @type {any} */ s) => out.add(s));
+      for (const k in n) { const v = n[k]; if (v && typeof v === 'object') go(v); }
+    };
+    go(ast);
+    caught[Number(wide)].set(ast, out);
+    return out;
+  }
+  // 値を読み直したもの。要約と注意で、同じ置き換えを調べるので、もとの値ごとに残しておく
+  /** @type {WeakMap<any, Map<string, any>>} */
+  const again = new WeakMap();
+  /** @type {WeakMap<any, number>} */
+  const ids = new WeakMap();
+  let last = 0;
+  const idOf = (/** @type {any} */ n) => { if (!ids.has(n)) ids.set(n, ++last); return /** @type {number} */ (ids.get(n)); };
+  /** @typedef {{ asts: any[], src: string, commands: FoundCommand[], infoOf: (n: any) => CommandInfo, values: () => any, skip?: (c: FoundCommand) => boolean, temp?: () => any }} Look skip は、同じ値で、もう調べたコマンド */
+  /**
+   * 変数を値に置き換えた形を、1 つずつ fn に渡す。値の組み合わせがいくつかあれば、何回も渡す。
+   * 変数の値は、置き換えで変わらないと分かるときは、調べ直さない。その回で何も変わらないコマンドには、skip が true を返す
+   * @template {Look} T @param {T} x @param {(x: T) => void} fn @param {boolean} [calm] @param {number} [deep] @param {Set<any>} [kept] 変数のままと決めた言葉
+   * @param {((c: FoundCommand) => boolean) | null} [fresh] 値の候補を調べるコマンド。なければ、すべて
+   * @param {(node: any) => void} [found] 候補のあったコマンドを伝える
+   */
+  function expand(x, fn, calm = false, deep = 0, kept = new Set(), fresh = null, found = () => {}) {
     // 中のコマンドは、外側のコマンドを読み直すと、作り直される
-    const own = x.commands.filter((c) => !c.dead && !(c.parent && c.parent.info.nested.some((n) => n.type === 'command' && n.node === c.node)) && c.node.words.some((/** @type {any} */ w) => w.dynamic && !kept.has(w)));
+    const own = x.commands.filter((c) => !c.dead && !(c.parent && c.parent.info.nested.some((n) => n.type === 'command' && n.node === c.node)) && c.node.words.some((/** @type {any} */ w) => w.dynamic && !kept.has(w)) && (!fresh || fresh(c)));
     /** @type {{ c: FoundCommand, to: Plan[] }[]} */
     const first = [];
-    if (deep < 3) for (const c of own) { const to = wordsOf(c, x.values(), calm, kept); if (to) first.push({ c, to }); }
+    if (deep < 3) for (const c of own) { const to = wordsOf(c, x.values(), calm, kept); if (to) { first.push({ c, to }); found(c.node); } }
     if (!first.length) { fn(x); return; }
     // 読めないものが、値を変えるかもしれないので、もとの形も調べる
-    if (unread(x.commands)) fn(x);
+    if (unread(x.commands)) fn({ ...x, skip: undefined, temp: undefined });
     // 長いスクリプトでは、候補を調べる数を減らす
     const rounds = roundsOf(first, Math.min(ROUNDS, Math.max(8, Math.floor(3000 / x.commands.length))));
     const funcs = functionsOf(x.asts);
-    const before = first.map(({ c }) => ({ node: c.node, words: c.node.words, foreign: c.info.foreign }));
+    const before = first.map(({ c }) => ({ node: c.node, words: c.node.words, foreign: c.info.foreign, name: c.info.name, line: lineOf(c) }));
+    const reads = x.commands.some((c) => c.node.words.some((/** @type {any} */ w, /** @type {number} */ i) => i < 3 && /^(?:read|mapfile|readarray)$/.test(w.value)));
+    // どの関数にもなりうる名前が、値に置き換わってすべてなくなるか
+    const opens = funcs.size ? x.values().opens() : [];
+    const closed = opens.length > 0 && opens.every((/** @type {any} */ w) => before.some((b) => b.words[0] === w));
+    // 変数の値が変わるかもしれない置き換えか
+    const loud = (/** @type {any} */ b, /** @type {CommandInfo} */ info) => {
+      const named = (/** @type {CommandInfo} */ n) => SETS.test(n.name || '') || n.name === 'printf' && b.node.words.some((/** @type {any} */ w) => w.value === '-v') || n.nested.some((/** @type {any} */ y) => y.type === 'script' || named(y.info));
+      const head = b.words[0].dynamic;
+      return SETS.test(b.name || '') || named(info) || head && funcs.has(b.node.words[0] && b.node.words[0].value)
+        || (x.asts.some((/** @type {any} */ a) => caughtIn(a, true).has(b.node)) || reads) && (head && x.values().speaks(info.name || '') || Boolean(b.node.pipeline) && b.node.pipeline.cmds.length > 1)
+        || b.words.some((/** @type {any} */ w) => w.dynamic && /:?=/.test(w.text)) || funcs.size > 0 && b.node.words.some((/** @type {any} */ w) => w.swapped && w.value.split(/[^\w.:-]+/).some((/** @type {string} */ t) => funcs.has(t)));
+    };
+    const blocks = brokenBlocks(x.asts, x.src);
+    // 変数の値が同じになる回を、まとめたもの。done は、その中でもう調べた、パイプと置き換え方。more は、値を読み直して分かった、置き換えるもの
+    /** @type {Map<string, { values: any, all: boolean, done: Set<string>, more: Set<any> }>} */
+    const worlds = new Map([['', { values: x.values(), all: true, done: new Set(), more: new Set() }]]);
+    // mktemp で作った場所かを調べるもの（temp-dir.js）。置き換えたコマンドの名前（決まらないものは、言葉全体）が同じなら、同じものを使う
+    /** @type {Map<string, any>} */
+    const temps = new Map();
+    const known = again.get(x.values()) || new Map();
+    again.set(x.values(), known);
     for (const plans of rounds) {
       const left = new Set([...kept, ...plans.flatMap((p) => p.words.filter((w) => w.dynamic))]);
       try {
         /** @type {Map<any, CommandInfo>} */
         const infos = new Map();
         before.forEach((b, i) => { b.node.words = [...plans[i].words]; const info = readInfo(b.node, funcs); if (b.foreign) info.foreign = b.foreign; infos.set(b.node, info); });
+        const key = before.map((b, i) => (loud(b, /** @type {CommandInfo} */ (infos.get(b.node))) ? `${idOf(b.node)} ${b.node.words.map((/** @type {any} */ w) => w.text).join('\u0001')}` : '')).filter(Boolean).concat(closed && before.every((b) => !b.node.words.some((/** @type {any} */ w) => opens.includes(w))) ? 'closed' : []).join('\u0002');
         const infoOf = (/** @type {any} */ n) => infos.get(n) || x.infoOf(n);
         const commands = collect(x.asts, { infoOf, infos, funcs });
-        settle(commands, brokenBlocks(x.asts, x.src));
-        /** @type {any} */
-        let known = null;
-        expand({ ...x, commands, infoOf, values: () => known || (known = root.VarValues.of(x.asts, commands)) }, fn, calm, deep + 1, left);
+        settle(commands, blocks);
+        const world = worlds.get(key) || { values: null, all: false, done: new Set(), more: new Set() };
+        worlds.set(key, world);
+        // パイプごとに、どう置き換えたか
+        /** @type {Map<any, string>} */
+        const how = new Map();
+        before.forEach((b, i) => how.set(b.line, `${how.get(b.line) || idOf(b.line)} ${i}:${first[i].to.indexOf(plans[i])}`));
+        const sign = (/** @type {any} */ c) => { const l = lineOf(c); return how.get(l) || String(idOf(l)); };
+        const changed = new Set(before.map((b) => b.node));
+        const under = (/** @type {any} */ c) => { for (let up = c; up; up = up.parent) if (changed.has(up.node) || world.more.has(up.node)) return true; return false; };
+        const plain = (/** @type {any} */ c) => {
+          const i = c.info;
+          // rm の注意は、消す場所を作ったコマンドから、そこまでの間に動くものでも変わる
+          if (!i.name || i.name === 'rm' || READS.test(i.name) || root.ShellScan.LANG.test(i.name) || i.foreign || c.parent && READS.test(c.parent.info.name || '') || i.nested.some((/** @type {any} */ n) => n.type === 'script')) return false;
+          const all = [...c.node.words, ...c.node.assigns, ...c.node.redirs.map((/** @type {any} */ r) => r.target)];
+          return !all.some(inside) && !(reads && all.some((w) => w && w.dynamic)) && !c.node.redirs.some((/** @type {any} */ r) => r.body);
+        };
+        const skip = (/** @type {any} */ c) => world.done.has(sign(c)) && plain(c);
+        const names = `${key}\u0003${before.map((b) => /** @type {CommandInfo} */ (infos.get(b.node)).name || b.node.words.map((/** @type {any} */ w) => w.text).join(' ')).join('\u0001')}`;
+        const temp = () => { if (!temps.has(names)) temps.set(names, root.TempDir.of(x.asts, commands, x.src)); return temps.get(names); };
+        const go = (/** @type {() => any} */ values) => expand({ ...x, commands, infoOf, values, skip, temp }, (/** @type {any} */ y) => fn(y.commands === commands ? y : { ...y, skip: undefined, temp: undefined }), calm, deep + 1, left, world.all ? under : null, (n) => world.more.add(n));
+        // 値に影響しない置き換えは、もとの形に戻して読む。その回だけの値にしないため
+        if (!world.values) world.values = known.get(key);
+        if (!world.values) {
+          const now = before.map((b) => b.node.words);
+          before.forEach((b) => { if (!loud(b, /** @type {CommandInfo} */ (infos.get(b.node)))) b.node.words = b.words; });
+          world.values = root.VarValues.of(x.asts, commands);
+          known.set(key, world.values);
+          before.forEach((b, i) => { b.node.words = now[i]; });
+        }
+        world.values.during(commands, !reads, () => go(() => world.values));
+        world.all = true;
+        for (const c of commands) world.done.add(sign(c));
       } finally { for (const b of before) b.node.words = b.words; }
     }
   }
@@ -338,5 +428,5 @@
     });
   }
 
-  root.CommandList = { functionsOf, collect, brokenBlocks, settle, wordsOf, mixes, expand, runsOf, unread, read };
+  root.CommandList = { functionsOf, collect, brokenBlocks, settle, wordsOf, mixes, caughtIn, expand, runsOf, unread, read };
 })(typeof window !== 'undefined' ? window : globalThis);

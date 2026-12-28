@@ -24,6 +24,7 @@
   let left = 0;
   /** @type {Map<string, { level: string, text: string }[]>} */
   let known = new Map();
+  let knownFor = '';
 
   // 中身を読んで、その注意を返す。zsh は、どちらの書き方で読むか。null なら、中身から決める
   /** @param {string} code @param {boolean | null} zsh */
@@ -38,7 +39,7 @@
     depth++;
     try {
       const list = root.CommandRisk.warnings(code, false, zsh);
-      known.set(key, list);
+      if (left > 0) known.set(key, list);
       return list;
     } finally { depth--; }
   }
@@ -249,19 +250,20 @@
     return `/${out.join('/')}${/\/\.{0,2}$/.test(path) && out.length ? '/' : ''}`;
   }
 
-  /** @param {{ commands: any[], asts: any[], src: string, add: Add, at: (c: any) => void, C: (s: string) => string, values: () => any }} x values は、変数の値を調べるもの */
-  function check({ commands, asts, src, add, at, C, values }) {
+  /** @param {{ commands: any[], asts: any[], src: string, add: Add, at: (c: any) => void, C: (s: string) => string, values: () => any, skip?: (c: any) => boolean }} x values は、変数の値を調べるもの */
+  function check({ commands, asts, src, add, at, C, values, skip = () => false }) {
     // x=$(…) や、ファイルに書くもの、値を見せないコマンドに渡すものは、画面に出ない
-    /** @type {Set<any> | null} */
+    /** @type {Set<any>[] | null} */
     let caught = null;
     const shown = (/** @type {any} */ c) => {
-      if (!caught) caught = caughtIn([...asts, ...commands.flatMap((x) => x.info.nested.filter((/** @type {any} */ n) => n.type === 'script').map((/** @type {any} */ n) => n.ast))]);
+      if (!caught) caught = [...asts, ...commands.flatMap((x) => x.info.nested.filter((/** @type {any} */ n) => n.type === 'script').map((/** @type {any} */ n) => n.ast))].map((a) => root.CommandList.caughtIn(a));
       const line = c.group.length ? c.group : [c];
-      if (caught.has(c.node) || line.some((/** @type {any} */ g) => g.node.redirs.some((/** @type {any} */ r) => /^&?>/.test(r.op) && r.fd !== 2))) return false;
+      if (caught.some((s) => s.has(c.node)) || line.some((/** @type {any} */ g) => g.node.redirs.some((/** @type {any} */ r) => /^&?>/.test(r.op) && r.fd !== 2))) return false;
       return !c.next || line.length > 1 && /^(?:cat|tee|jq|yq|grep|awk|sed|cut|tr|head|tail|less|more|base64|python3?|column|sort)$/.test(line[line.length - 1].info.name || '');
     };
     const outer = !depth;
-    if (outer) { left = MANY; known = new Map(); }
+    // 変数の値を変えて、同じスクリプトを何度も調べるときは、もう読んだ文字列を読み直さない
+    if (outer) { left = MANY; if (knownFor !== src) known = new Map(); knownFor = src; }
     // 中身の注意を、node の所に出す
     // c="rm -rf $x/"; $c の $x が空だと困るのは、c に入れるとき
     // zsh < f や echo … | zsh は zsh の、eval や source は、書いてある所の書き方で読む
@@ -291,7 +293,7 @@
 
     for (const c of commands) {
       const { node, info } = c;
-      if (c.dead && !info.foreign || info.items.some((/** @type {any} */ i) => i.type === 'unknown' && /^--(?:help|version)$/.test(i.name))) continue;
+      if (skip(c) || c.dead && !info.foreign || info.items.some((/** @type {any} */ i) => i.type === 'unknown' && /^--(?:help|version)$/.test(i.name))) continue;
       at(c);
       if (root.ShellParse.isDry(info)) continue; // 文法を調べるだけ
       redirs(node.redirs, c);
@@ -435,30 +437,29 @@
     at(null);
   }
 
-  // $( ) の中で動くもの
-  /** @param {any[]} asts */
-  function caughtIn(asts) {
-    const out = new Set();
-    const seen = new Set();
-    const go = (/** @type {any} */ n) => {
-      if (!n || typeof n !== 'object' || seen.has(n)) return;
-      seen.add(n);
-      if (n.type === 'command' && n.body) root.ShellParse.eachSimple(n.body, (/** @type {any} */ s) => out.add(s));
-      for (const v of Object.values(n)) go(v);
-    };
-    asts.forEach(go);
-    return out;
-  }
+  // > や < の付いた、まとまり。同じスクリプトを何度も調べるので、読んだものは残しておく
+  /** @type {WeakMap<any, any[]>} */
+  const blocks = new WeakMap();
   /** @param {any[]} asts @param {(node: any) => void} fn */
   function blocksOf(asts, fn) {
-    const seen = new Set();
-    const go = (/** @type {any} */ n) => {
-      if (!n || typeof n !== 'object' || seen.has(n)) return;
-      seen.add(n);
-      if (n.type && n.type !== 'simple' && Array.isArray(n.redirs) && n.redirs.length) fn(n);
-      for (const v of Object.values(n)) go(v);
-    };
-    asts.forEach(go);
+    const all = new Set();
+    for (const ast of asts) {
+      if (!blocks.has(ast)) {
+        /** @type {any[]} */
+        const out = [];
+        const seen = new Set();
+        const go = (/** @type {any} */ n) => {
+          if (seen.has(n)) return;
+          seen.add(n);
+          if (n.type && n.type !== 'simple' && Array.isArray(n.redirs) && n.redirs.length) out.push(n);
+          for (const k in n) { const v = n[k]; if (v && typeof v === 'object') go(v); }
+        };
+        go(ast);
+        blocks.set(ast, out);
+      }
+      for (const n of /** @type {any[]} */ (blocks.get(ast))) all.add(n);
+    }
+    all.forEach(fn);
   }
 
   root.CommandInnerRun = { check, inside: () => depth > 0 };
