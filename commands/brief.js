@@ -2521,7 +2521,7 @@
   add('qm', { args: '操作 値*', opts: o('--purge, --destroy-unreferenced-disks, --full, --name =v, --memory =v, --force') });
   add('pct', { args: '操作 値*', opts: o('--purge, --destroy-unreferenced-disks, --full, --name =v, --memory =v, --force') });
   add('lxc incus', { args: '操作 値*', opts: o('-f --force, -c --config =v, -p --profile =v, --vm') });
-  add('kopia', { cat: 'archive', args: '操作 値*', opts: o('--delete, --all, --path =v, -p --password =v') });
+  add('kopia', { cat: 'archive', args: '操作 値*', opts: o('--delete, --all, --all-snapshots-for-source, --path =v, -p --password =v') });
   add('duckdb', { cat: 'db', longNames: true, args: 'ファイル:path? SQL:code?', opts: o('-c =v, -readonly, -csv, -json, -markdown, -init =v') });
   add('clickhouse-client', { cat: 'db', opts: o('-q --query =v, -h --host =v, -d --database =v, --port =v, -u --user =v, --password [=v], -f --format =v, -n --multiquery, -t --time') });
   add('consul', { cat: 'net', longNames: true, args: '操作 値*', opts: o('-recurse, -dev, -server, -config-dir =v, -http-addr =v, -token =v') });

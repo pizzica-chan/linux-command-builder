@@ -494,7 +494,7 @@
         }
         // 引用符のない $x の中身は、== の右側ではパターンになる
         const loose = double && /^(?:==?|!=)$/.test(next.value) && r.dynamic && !r.quoted && !r.glob;
-        const pat = double && (next.value === '==' || next.value === '=' || next.value === '!=') && r.glob;
+        const pat = double && (next.value === '==' || next.value === '=' || next.value === '!=') && (r.glob || !r.quoted && /\([^()]*\)/.test(r.text.replace(/\$\{[^}]*\}|\$\(.*\)/g, '')));
         const tail = pat ? (next.value === '!=' ? 'の形式ではない' : 'の形式である') : b;
         out.push({ start: w.start, end: r.end, text: strippedTest(w, next.value, r) || `${tested(w)} ${a} ${outputOnly(r) ? tested(r) : C(r.text)} ${tail}`.replace('） が', '）が').replace(/(の出力|の中身) ([がとよ])/g, '$1$2'), hint: loose ? '右側に引用符がないので、中身の * や ? はパターンとして扱われる' : '', words: [w, r] });
         i += 3;
@@ -1329,7 +1329,7 @@
       if (/^"\$@"$|^\$@$/.test(n.text)) return `受け取った引数（${C(n.text)}）を、そのままコマンドとして実行する${pass}`;
       if (outputOnly(n)) return `次のコマンドの出力を、コマンドとして実行する${pass}`;
       if (SELF.test(n.text)) return `このスクリプト自身を、もう一度はじめから動かす${pass}`;
-      if (n.dynamic && !/[^{$(\s]\//.test(n.text)) return `${C(n.text)} に入っているコマンドを実行する${pass}`;
+      if (n.dynamic && !/[^{$(\s]\//.test(n.text)) return `${C(n.text)} に入っているコマンドを実行する${pass}${info.never ? `（ここまでの条件に合う ${C(n.text)} の値はないので、動かない）` : ''}`;
       const past = V.explainHistory(n.text);
       if (past) return `${past.text}を${past.print ? '、実行せずに表示する' : past.whole ? '、もう一度実行する' : 'コマンドとして実行する'}${past.rest ? `（後ろに ${C(past.rest)} を付ける）` : ''}${pass}`;
       if (n.text.includes('/')) return `${C(n.text)} を実行する${pass}`;

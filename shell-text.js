@@ -88,6 +88,15 @@
     return `/${out.join('/')}${/\/\.{0,2}$/.test(path) && out.length ? '/' : ''}`;
   }
 
+  // x/sub/../a を x/a にする。tidy と違い、/ で始まらない場所も読む。はじめの .. は残す
+  /** @param {string} path */
+  function level(path) {
+    /** @type {string[]} */
+    const out = [];
+    for (const p of path.split('/')) if (p === '..' && out.length && out[out.length - 1] !== '..') out.pop(); else if (p === '..' ? path[0] !== '/' : p && p !== '.') out.push(p);
+    return (path[0] === '/' ? '/' : '') + out.join('/') || '.';
+  }
+
   // 印の付いた書き方が、何になるか。printf の書式、echo -e の文字、$'…' に書いたもの。
   // 終わりの \n は、改行だと分かるので書かない
   const NAMES = /** @type {Record<string, string>} */ ({ n: '改行', t: 'タブ', r: '行の先頭に戻る印', a: '音を鳴らす印', b: '1 文字戻る印', f: '改ページ', v: '縦のタブ' });
@@ -135,5 +144,5 @@
     return [...out];
   }
 
-  root.ShellText = { bare, slice, change, tidy, marks };
+  root.ShellText = { bare, slice, change, tidy, level, marks };
 })(typeof window !== 'undefined' ? window : globalThis);

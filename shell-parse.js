@@ -85,6 +85,8 @@
     const span = (node, start, end) => {
       node.start = base + start;
       node.end = base + end;
+      // 条件と計算と、引用符のない $x の分け方は、シェルによって違う
+      if (zsh && /^(?:word|case|cond|arith|arithcmd|cfor)$/.test(node.type)) node.zsh = true;
       return node;
     };
 
@@ -1368,7 +1370,7 @@
           break;
         case 'arithcmd': (node.inner || []).forEach((/** @type {any} */ p) => part(p, on)); break;
         case 'case': word(node.word, on, true); end = node.items.map((/** @type {any} */ x) => walk(x.body, on)).every(Boolean) && on; break;
-        case 'cond': node.words.forEach((/** @type {any} */ w) => word(w, on, true)); break;
+        case 'cond': node.words.forEach((/** @type {any} */ w) => word(w, on, true)); node.still = { off: on, posix }; break;
         default:
       }
       for (const r of node.redirs || []) {

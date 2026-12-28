@@ -92,6 +92,8 @@
       if (blocks.some((b) => b.redir.broken && outer.node.start >= b.start && outer.node.end <= b.redir.start)) c.dead = 'redir';
       for (let up = c; up && c.dead !== 'redir'; up = up.parent) if (up.node.redirs.some((/** @type {ShellRedir} */ r) => r.broken)) c.dead = 'redir';
     }
+    // x=ls; [ $x = rm ] && $x のように、条件が成り立たないので、動かないもの
+    if (values) for (const c of commands) if (!c.dead && c.node.words[0] && c.node.words[0].dynamic && values().never(c.node.words[0], c)) { c.dead = 'never'; /** @type {any} */ (c.info).never = true; }
     // bash -n -c '…' は、文法を調べるだけで、動かさない
     for (const c of commands) if (root.ShellParse.isDry(c.info)) {
       const off = new Set();

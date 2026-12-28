@@ -240,7 +240,7 @@
           sqlRisk(part, (/** @type {string} */ level, /** @type {string} */ text) => add(level, place, text));
         }
       }
-      if (name === 'mongosh') {
+      if (name === 'mongosh' || name === 'mongo') {
         for (const o of info.opts.filter((q) => q.key === '--eval' && q.value)) {
           if (/\b(?:dropDatabase|drop)\s*\(/.test(o.value)) add('danger', o, '消したデータは元に戻せません。先に、バックアップがあるかを確かめてください');
           else if (/\b(?:deleteMany|remove|updateMany)\s*\(\s*\{\s*\}/.test(o.value)) add('danger', o, `条件がないので、コレクションのすべてのデータが${/updateMany/.test(o.value) ? '書き換わります' : '消えます'}。先に find で、対象のデータを確かめてください`);

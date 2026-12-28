@@ -27,7 +27,7 @@
    * @param {any} deps commands は CommandList.read の結果。places は、書いた言葉が表す場所。ほかは var-values.js の道具
    */
   function of({ commands, spot, lookAt, places, heard, given, caught, onlyCommand, optWord, callsOf, unitOf, after }) {
-    const { tidy } = root.ShellText;
+    const { level } = root.ShellText;
     /** @type {Map<any, any>} */
     let own = new Map();
     const infoOf = (/** @type {any} */ node) => { if (!own.size) own = new Map(commands.map((/** @type {any} */ c) => [c.node, c])); return own.get(node); };
@@ -123,12 +123,13 @@
       return held(name, c, depth).flatMap((t) => { const v = w.value.replace(m[0], () => t); return w.glob && !w.quoted || /[*?[]/.test(v) ? filesOf(v) : [v]; });
     };
 
-    // はじめにいた場所から見た名前。ln -s /etc x; cd x; のあとの passwd は、x/passwd
+    // はじめにいた場所から見た名前と、/ から見た名前。ln -s /etc x; cd x; のあとの passwd は、x/passwd
     /** @param {string} p @param {any} c @returns {string[]} */
     const fromStart = (p, c) => {
       if (!p || /^[\/~$]/.test(p)) return [p];
-      const at = lookAt('rel:', spot(c), 0);
-      return at.lost || !at.list.length ? [p] : at.list.map((/** @type {any} */ d) => tidy(`${d}/${p}`).replace(/^\.\//, ''));
+      const at = lookAt('rel:', spot(c), 0), top = lookAt('dir:', spot(c), 0);
+      const all = [...at.lost ? [] : at.list, ...top.lost ? [] : top.list.filter((/** @type {any} */ d) => /^\//.test(String(d)))].map((/** @type {any} */ d) => (d === '.' ? p : `${d}/${p}`));
+      return all.length ? all : [p];
     };
     // ln で作った名前と、その指す先
     /** @type {{ at: any, name: string, to: string }[] | null} */
@@ -145,8 +146,7 @@
           const last = p.replace(/\/+$/, '').replace(/^.*\//, '');
           for (const t of to ? places(to, c) : [last]) for (const name of [...to && !into && !/\/$/.test(t) ? [t] : [], ...to ? [`${t.replace(/\/+$/, '')}/${last}`] : [t]]) {
             // 相対の場所は、リンクのあるディレクトリから見たもの
-            const base = name.replace(/[^\/]*$/, '');
-            if (name !== p) for (const n of fromStart(name, c)) made.push({ at: spot(c), name: n, to: /^[\/~$]/.test(p) || !base ? p : tidy(base + p) });
+            if (name !== p) for (const n of fromStart(name, c)) made.push({ at: spot(c), name: level(n), to: /^[\/~$]/.test(p) ? p : level(n.replace(/[^\/]*$/, '') + p) });
           }
         }
       }
@@ -158,14 +158,26 @@
       if (!links().length) return [];
       const self = /^(?:rm|mv|unlink|ln|rmdir|readlink)$/.test(c.info.name || '');
       const at = spot(c);
-      /** @type {string[]} */
-      const out = [];
-      let now = [...new Set(list.flatMap((p) => [p, ...fromStart(p, c)]))];
-      for (let k = 0; k < 5 && now.length; k++) {
-        now = now.flatMap((p) => links().flatMap((l) => (after(l.at, at) >= 0 ? [] : p === l.name ? self && !k ? [] : [l.to] : p.startsWith(`${l.name}/`) ? [l.to.replace(/\/$/, '') + p.slice(l.name.length)] : []))).filter((p) => !out.includes(p) && !list.includes(p));
-        out.push(...now);
-      }
-      return out;
+      // 前から 1 つずつたどる。リンクの先に移ったあとの .. は、リンクのある所ではなく、指す先の 1 つ上になる
+      /** @param {string} path @param {number} depth @returns {{ path: string, hit: boolean }[]} */
+      const walk = (path, depth) => {
+        const parts = path.split('/');
+        const top = /^[~$]/.test(path) ? /** @type {string} */ (parts.shift()) : path[0] === '/' ? '/' : '';
+        /** @type {{ path: string, hit: boolean }[]} */
+        let now = [{ path: top, hit: false }];
+        const under = (/** @type {string} */ d, /** @type {string} */ p) => (d && d !== '/' ? `${d}/${p}` : d + p);
+        parts.forEach((p, k) => {
+          if (!p || p === '.') return;
+          now = now.flatMap((s) => {
+            if (p === '..' && s.path && !/(?:^|\/)\.\.$/.test(s.path)) return s.path === top ? top === '/' ? [s] : [] : [{ ...s, path: level(`${s.path}/..`).replace(/^\.$/, '') }];
+            const next = under(s.path, p);
+            const own = depth > 4 || self && !depth && k === parts.length - 1 ? [] : links().filter((l) => l.name === next && after(l.at, at) < 0);
+            return own.length ? own.flatMap((l) => walk(l.to, depth + 1).map((t) => ({ path: t.path, hit: true }))) : [{ ...s, path: next }];
+          }).slice(0, 8);
+        });
+        return now;
+      };
+      return [...new Set(list.flatMap((p) => fromStart(p, c)))].flatMap((p) => walk(p, 0)).filter((s) => s.hit && s.path).map((s) => s.path);
     };
     return { near, follow, found, from: (/** @type {any[]} */ ends) => from(ends, 0) };
   }

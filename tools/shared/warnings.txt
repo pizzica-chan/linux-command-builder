@@ -2357,7 +2357,7 @@ bash	ln -s /etc x; cd x && echo y > passwd	危険 大事
 bash	ln -s /etc x; cd x; cd ..; echo y > passwd	なし
 bash	ln -s /etc x; cd x; cd ..; echo y > x/passwd	危険 大事
 bash	ln -s /etc x; mkdir d; cd d; echo y > passwd	なし
-bash	ln -s /etc x; cd ./x/; rm passwd	注意 消す
+bash	ln -s /etc x; cd ./x/; rm passwd	危険 大事
 bash	cd d; ln -s /etc x; cd x; echo y > passwd	危険 大事
 bash	cd d; ln -s /etc x; cd ..; echo y > d/x/passwd	危険 大事
 bash	ln -s /etc x; f(){ cd x; }; f; echo y > passwd	危険 大事
@@ -2421,3 +2421,96 @@ bash	f(){ cd /etc; cd c || d=x; }; f; echo x > passwd	危険 大事
 bash	f(){ cd /etc; cd c || true; }; f; echo x > passwd	危険 大事
 bash	f(){ cd /etc; cd "$1" || d=x; }; f c; echo x > passwd	危険 大事
 bash	f(){ cd /etc; cd "$1" || d=x; echo x > passwd; }; f c	危険 大事
+# ----- 100 回目：条件の形と ;&、合わない条件、リンクの先、eval の前後 -----
+bash	[[ $x == @(rm|ls) ]] && $x -rf /	危険 大事
+bash	re='^rm$'; [[ $x =~ $re ]] && $x -rf /	危険 大事
+bash	case $x in rm) ;& ls) $x -rf /;; esac	危険 大事
+bash	case $x in rm) echo a;;& r*) $x -rf /;; esac	危険 大事
+bash	[ "$1" = rm ] && $1 -rf /	危険 大事
+bash	f(){ [ "$1" = rm ] && $1 -rf /; }; f "$y"	危険 大事
+bash	[ "$1" = rm ] && "$@"	なし
+bash	x=ls; [[ $x == rm ]] && $x -rf /	なし
+bash	[[ $x == rm && $x == ls ]] && $x -rf /	なし
+bash	x=ls; if [ $x = rm ]; then $x -rf /; fi	なし
+bash	x=ls; case $x in rm) $x -rf /;; esac	なし
+bash	x=ls; [[ $x == rm ]] || $x -rf /	なし
+bash	x=rm; [[ $x == ls ]] || $x -rf /	危険 大事
+bash	x=ls; [[ $x == rm ]] && rm -rf /	危険 大事
+bash	ln -s /etc x; cd x/sub; echo y > ../passwd	危険 大事
+bash	ln -s /etc x; cd x; cd sub; echo y > ../passwd	危険 大事
+bash	ln -s /etc x; echo y > x/sub/../passwd	危険 大事
+bash	mongo --eval 'db.dropDatabase()'	危険 消す
+bash	mongosh --eval 'db.dropDatabase()'	危険 消す
+bash	mongosh --eval 'db.users.drop()'	危険 消す
+bash	mongosh --eval 'db.users.deleteMany({})'	危険 消す
+bash	ninja clean	なし
+bash	ninja -t clean	なし
+bash	kopia snapshot delete --all	なし
+bash	kopia snapshot delete --all-snapshots-for-source a --delete	危険 消す
+bash	kopia snapshot delete a	なし
+bash	set -- ls; [ "$1" = rm ] && $1 -rf /	なし
+bash	f(){ [ "$1" = rm ] && $1 -rf /; }; f ls	なし
+bash	x=ls; . ./conf; $x -rf /	なし	PowerShell版：注意 不明（ほかのファイルを読み込んで動かすときも知らせる）
+bash	x=ls; . ./conf; [[ $x == rm ]] && $x -rf /	危険 大事
+bash	x=ls; myfunc; [[ $x == rm ]] && $x -rf /	危険 大事
+bash	x=ls; eval "$(cat f)"; [[ $x == rm ]] && $x -rf /	危険 大事
+bash	x=ls; read x; [[ $x == rm ]] && $x -rf /	危険 大事
+bash	x=ls; [[ $x == rm ]] && echo $x	なし
+bash	x=ls; [[ $x == rm ]] && rm -rf /$x	危険 消す
+bash	for x in rm ls; do [[ $x == cat ]] && $x /; done	なし
+bash	case $x in rm) x=ls ;& ls) $x -rf /;; esac	なし
+bash	case $x in rm) x=ls ;;& ls) $x -rf /;; esac	なし
+bash	f(){ $1 -rf /; }; f "$y"	なし	PowerShell版：注意 不明（値の決まらない変数で動かすときも知らせる）
+bash	y=rm; [ "$x" = "$y" ] && $x -rf /	危険 大事
+bash	y=rm; [[ $y == "$x" ]] && $x -rf /	危険 大事
+bash	cd /tmp; ln -s /etc x; cd x/sub; echo y > ../passwd	危険 大事
+bash	ln -s /etc x; cd x; echo y > ../etc/passwd	危険 大事
+bash	ln -s /etc x; echo y > x/../etc/passwd	危険 大事
+bash	ln -s /etc/ssh x; cd x; echo y > ../passwd	危険 大事
+bash	re="^$z\$"; [[ $x =~ $re ]] && $x -rf /	なし	PowerShell版：注意 不明（値の決まらない変数で動かすときも知らせる）
+bash	[[ $x == r@(m|mdir) ]] && $x -rf /	危険 大事
+bash	[[ $x == !(ls|cat) ]] && $x -rf /	なし	PowerShell版：注意 不明（値の決まらない変数で動かすときも知らせる）
+bash	[[ $x != !(rm) ]] && $x -rf /	なし	PowerShell版：注意 不明（値の決まらない変数で動かすときも知らせる）
+bash	#!/bin/zsh\n[[ $x == (rm|ls) ]] && $x -rf /	危険 大事
+bash	#!/bin/zsh\ncase $x in (rm|ls)) $x -rf /;; esac	危険 大事
+bash	p='r*'; [[ $x == $p ]] && $x -rf /	危険 大事
+bash	if a; then y=rm; else y=ls; fi; [ "$x" = "$y" ] && $x -rf /	危険 大事
+bash	if a; then y=rm; else y=ls; fi; [ "$x" = "$y" ] || $x -rf /	なし	PowerShell版：注意 不明（値の決まらない変数で動かすときも知らせる）
+bash	y=rm; [ "$x" != "$y" ] || $x -rf /	危険 大事
+bash	y=rm; case $x in $y) $x -rf /;; esac	危険 大事
+bash	case $x in rm|ls) ;;& ls) $x -rf /;; esac	なし
+bash	case $x in rm) ;; r*) $x -rf /;; esac	注意 止まる
+bash	case $x in rm) ;;& r?) ;& ls) $x -rf /;; esac	危険 大事
+bash	[ "$2" = rm ] && "$2" -rf /	危険 大事
+bash	[ "$1" = rm ] && shift && $1 -rf /	なし	PowerShell版：注意 不明（値の決まらない変数で動かすときも知らせる）
+bash	case $1 in rm) $1 -rf /;; esac	危険 大事
+bash	x=ls; [[ $x == rm ]] && sudo $x -rf /	なし
+bash	x=ls; [[ $x == rm ]] && bash -c "$x -rf /"	なし
+bash	kopia snapshot delete a --all-snapshots-for-source	なし
+bash	d=ls; [[ $e == a && $d == rm ]] && echo a; if [[ $c =~ $e ]] || [[ $c != W1 && $d == rm ]]; then $d /; fi	なし
+bash	#!/bin/zsh\nd=ls; if [[ $c =~ $e ]] || [[ $c != W1 && $d == rm ]]; then $d /; fi	なし
+bash	d=ls; case $c in a) eval "d=$(echo rm)";& *) $d -rf /a;; esac	危険 消す
+bash	d=ls; case $c in a) eval "d=rm";& *) $d -rf /a;; esac	危険 消す
+bash	d=ls; case $c in a) eval 'd=rm';& *) $d -rf /a;; esac	危険 消す
+bash	d=ls; case $c in a) d=$(echo rm);& *) $d -rf /a;; esac	危険 消す
+bash	d=ls; case $c in a) eval "d=$(echo rm)"; $d -rf /a;; esac	危険 消す
+bash	d=ls; eval "d=$(echo rm)"; $d -rf /a	危険 消す
+bash	d=ls; if a; then eval "d=$(echo rm)"; fi; $d -rf /a	危険 消す
+bash	d=ls; case $c in $d) eval "d=rm";; esac; $d -rf /a	危険 消す
+bash	d=ls; if eval "d=rm"; then $d -rf /a; fi	危険 消す
+bash	d=ls; while eval "d=rm"; do $d -rf /a; done	危険 消す
+bash	d=ls; if a; then echo; elif eval "d=rm"; then $d -rf /a; fi	危険 消す
+bash	#!/bin/zsh\n((c=1)); c=rm; $c -rf /tmp/a	危険 消す
+bash	#!/bin/sh\nd=rm; ! [ "$d" = W ] || [[ $c != W && $d == W ]] || $d -rf /tmp/a	危険 消す
+bash	x=ls; [[ $x == rm ]] && $x -rf / || $x /	なし
+bash	mongo --eval 'db.users.remove({})'	危険 消す
+bash	mongo --eval 'db.users.find()'	なし
+bash	#!/bin/sh\nd=rm; ! [ "$d" = W ] || $d -rf /tmp/a	なし
+bash	f(){ eval 'c=ls'; if a; then c=rm; fi; }; f; $c -rf /tmp/a	危険 消す
+bash	f(){ eval 'c=ls'; [ "$1" = x ] && c=rm; }; f x; $c -rf /tmp/a	危険 消す
+bash	d=ls; for c in rm b; do case "$c" in rm) d=$c;; esac; if [ $c = b ]; then $d -rf /tmp/a; fi; done	危険 消す
+bash	#!/bin/zsh\nc='rm x'; f() { "$1" -rf /tmp/a; }; f $c	なし
+bash	c='rm x'; f() { "$1" -rf /tmp/a; }; f $c	危険 消す
+bash	IFS=,; c='rm,x'; f() { "$1" -rf /tmp/a; }; f $c	危険 消す
+bash	c=rm; sh -c 'if [ "$c" = "" ]; then $1 -rf /tmp/a; fi' _ $c	危険 消す
+bash	d=rm; export c=$d; sh -c 'if [ "$d" = "" ]; then $c -rf /tmp/a; fi'	危険 消す

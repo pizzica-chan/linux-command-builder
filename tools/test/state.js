@@ -37,7 +37,10 @@ function script(shell) {
   const funcs = [];
   const rich = shell !== 'sh';
   // 見る所。N は変数の値、D は今いる場所、K はエイリアス
-  const see = () => pick(() => `echo "N${id()}|\${c-@}|"`, () => `echo "M${id()}|\${d-@}|"`, () => `echo "D${id()}|$PWD|"`, () => `aa K${id()}`, () => `bb K${id()}`)();
+  // 知らないコマンド（aa）があると、値を変えたかもしれないので、条件のほうを信じる。ないものも混ぜて、着かない所の答えも確かめる
+  const clear = !roll(2);
+  const known = [() => `echo "N${id()}|\${c-@}|"`, () => `echo "M${id()}|\${d-@}|"`, () => `echo "D${id()}|$PWD|"`];
+  const see = () => pick(...known, ...clear ? [] : [() => `aa K${id()}`, () => `bb K${id()}`])();
   const v = () => pick('c', 'c', 'd');
   // 条件と比べる値。合うことも、合わないこともあるように、少ない種類から選ぶ
   const few = () => pick('W1', 'W2', 'W3', 'W1');
@@ -45,8 +48,9 @@ function script(shell) {
   // 空白や > を入れずに書ける計算
   const math = () => pick('1+2', 'i+1', 'i*3-1', '7/2', '"(i+2)%3"', 'i==1', 'n+i', '2**3', '3^1', '-4', '5');
   const dir = () => pick('p', 'q', '..', 'p/q', '../q', './p/', `${TOP}`, `${TOP}/q`, 'q/..', '"$OLDPWD"', '-');
+  const stop = () => (rich ? pick(';;', ';;', ';;', ';&', shell === 'zsh' ? ';|' : ';;&') : ';;');
   const cd = () => { const to = dir(); return `cd ${to}${to === '-' ? ' >/dev/null' : ''}`; };
-  const test = () => pick(`[ "$${v()}" = ${few()} ]`, `[ "$${v()}" != ${few()} ]`, `[ -${pick('n', 'z')} "$${v()}" ]`, `! [ "$${v()}" = ${few()} ]`, `[ x$${v()} = x${few()} ]`, `test "$${v()}" = ${few()}`, `[ "$1" = ${few()} ]`, `[ $# -${pick('eq', 'gt', 'ne')} ${pick('0', '1')} ]`, rich ? `[[ $${v()} == ${pick('W*', 'V*', '?1', '*[12]', few())} ]]` : 'true', ((x) => pick(`[ ${few()} = "$${x}" ]`, `[ "$${x}" = ${few()} -o "$${x}" = ${few()} ]`, `[ "$${x}" != ${few()} -a "$${x}" != ${few()} ]`, ...(rich ? [`[[ ${few()} == $${x} ]]`, `[[ $${x} == ${few()} || $${x} == ${pick('W*', '?1', few())} ]]`, `[[ ! ( $${x} == ${few()} || $${v()} == ${few()} ) ]]`, `[[ $${x} =~ ^(W1|${few()})$ ]]`, `[[ $${x} =~ ${pick('^W', '[12]$', '^W3$')} ]]`, `[[ $c == ${few()} || $d == ${few()} && $c != ${few()} ]]`] : [])))(v()), rich ? `[[ $c != ${few()} && $d == ${few()} ]]` : 'false');
+  const test = () => pick(...rich ? [`[[ $${v()} == @(${few()}|${few()}) ]]`, `[[ $${v()} =~ $e ]]`, `[[ $${v()} == ${shell === 'zsh' ? '$~g' : '$g'} ]]`, `[[ $${v()} != @(${few()}|V*) ]]`] : [], `[ "$c" = "$d" ]`, `[ "$${v()}" != "$w" ]`, `[ "$${v()}" = ${few()} ]`, `[ "$${v()}" != ${few()} ]`, `[ -${pick('n', 'z')} "$${v()}" ]`, `! [ "$${v()}" = ${few()} ]`, `[ x$${v()} = x${few()} ]`, `test "$${v()}" = ${few()}`, `[ "$1" = ${few()} ]`, `[ $# -${pick('eq', 'gt', 'ne')} ${pick('0', '1')} ]`, rich ? `[[ $${v()} == ${pick('W*', 'V*', '?1', '*[12]', few())} ]]` : 'true', ((x) => pick(`[ ${few()} = "$${x}" ]`, `[ "$${x}" = ${few()} -o "$${x}" = ${few()} ]`, `[ "$${x}" != ${few()} -a "$${x}" != ${few()} ]`, ...(rich ? [`[[ ${few()} == $${x} ]]`, `[[ $${x} == ${few()} || $${x} == ${pick('W*', '?1', few())} ]]`, `[[ ! ( $${x} == ${few()} || $${v()} == ${few()} ) ]]`, `[[ $${x} =~ ^(W1|${few()})$ ]]`, `[[ $${x} =~ ${pick('^W', '[12]$', '^W3$')} ]]`, `[[ $c == ${few()} || $d == ${few()} && $c != ${few()} ]]`] : [])))(v()), rich ? `[[ $c != ${few()} && $d == ${few()} ]]` : 'false');
   const yes = () => pick(() => 'true', () => 'false', () => '[ "$c" = "$d" ]', () => '[ -n "$c" ]', test, test, test, test, () => `${test()} ${pick('&&', '||')} ${test()}`)();
   /** @param {{ bare: boolean, inside: boolean, loop?: boolean, plain?: boolean }} at bare は、' を使ってよい所か */
   const change = (at) => {
@@ -80,7 +84,7 @@ function script(shell) {
     return pick(
       () => `if ${yes()}; then ${end(inner())}${pick('', `else ${end(inner())}`, `elif ${yes()}; then ${end(inner())}`)}fi`,
       () => `case ${pick('x', 'y', '$c')} in x) ${end(inner())};; *) ${end(inner())};; esac`.replace(/; ;;/g, ' ;;'),
-      () => `case ${pick('$c', '$d', '"$c"', '"$1"')} in ${few()}) ${end(inner())};; ${pick('W*', '""', `${few()}|V*`, few())}) ${end(inner())};; ${pick('*', '*', 'V1*')}) ${end(inner())};; esac`.replace(/; ;;/g, ' ;;'),
+      () => `case ${pick('$c', '$d', '"$c"', '"$1"')} in ${few()}) ${end(inner())}${stop()} ${pick('W*', '""', `${few()}|V*`, few(), rich ? `@(${few()}|${few()})` : few(), '$d')}) ${end(inner())}${stop()} ${pick('*', '*', 'V1*')}) ${end(inner())};; esac`.replace(/; (?=;[;&|])/g, ' '),
       () => `if ${test()}; then ${end(inner())}else ${end(inner())}fi`, () => `if ${test()}; then ${end(inner())}fi`,
       () => `for z in 1 2; do ${end(inner({ ...at, loop: true }))}done`, () => `for ${v()} in V${id()} V${id()}; do ${end(inner({ ...at, loop: true }))}done`, () => `for ${v()} in W1 W2 W3; do ${end(inner({ ...at, loop: true }))}done`,
       () => `m=0; while [ $m -lt 2 ]; do m=$((m+1)); ${end(inner({ ...at, loop: true }))}done`, () => `{ ${end(inner())}}`, () => `( ${end(inner({ ...at, loop: false }))})`, () => `{ ${end(inner({ ...at, loop: false }))}} | cat`,
@@ -95,12 +99,12 @@ function script(shell) {
       call,
     )();
   };
-  const lines = [`cd ${TOP}`, 'c=C0; d=D0; n=0; i=1'];
-  if (rich) lines.push('r=(V1 V2 V3)');
+  const lines = [`cd ${TOP}`, 'c=C0; d=D0; n=0; i=1; w=W1'];
+  if (rich) lines.push('r=(V1 V2 V3)', "e='^W[12]$'; g='W[13]'");
   for (let k = 7 + roll(9); k > 0; k--) lines.push(line(3, { bare: true, inside: false }));
   // 終わるときに動くもの。あとで入れた値になる
   if (!roll(3)) lines.splice(2 + roll(lines.length - 2), 0, `trap 'echo "N${id()}|\${c-@}|"; echo "D${id()}|$PWD|"' EXIT`);
-  lines.push('echo "N0|${c-@}|"', 'echo "D0|$PWD|"', 'aa K0');
+  lines.push('echo "N0|${c-@}|"', 'echo "D0|$PWD|"', ...clear ? [] : ['aa K0']);
   return lines.map((l) => l.replace(/\n$/, '')).join('\n');
 }
 
@@ -137,7 +141,9 @@ function check(shell, opts, src) {
         if (!said.length && values.aliases.any && values.aliases.at(`alias:${c.node.words[0].value}`, values.aliases.line(c.node)).lost) open = true;
         continue;
       }
+      // 着いたのに、着かないと答えていないか
       const v = values.look(key[0] === 'N' ? 'c' : key[0] === 'M' ? 'd' : 'dir:', c);
+      if (v.dead) { out.wrong.push(`${key} は ${real}。着かない所と答えた`); continue; }
       if (v.lost) open = true;
       said.push(...v.list.map((/** @type {any} */ x) => (typeof x === 'string' ? x : x[0] ? x[0].v : '')));
     }

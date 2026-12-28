@@ -25,12 +25,25 @@
   }
 
   // a*、[ab]?、"x y"* のような形を、正規表現にする。読めない形なら null
-  /** @param {string} text @returns {RegExp | null} */
-  function globRe(text) {
+  /** @param {string} text @param {boolean} [group] @( の @ などを、ただの文字として読むか。ksh_glob を付けていない zsh の読み方 @returns {RegExp | null} */
+  function globRe(text, group = false) {
     let out = '';
     for (let i = 0; i < text.length; i++) {
       const c = text[i];
       const lit = (/** @type {string} */ s) => s.replace(/[.*+?^${}()|[\]\\\/]/g, '\\$&');
+      // @(rm|ls)、?(a)、*(a)、+(a)、!(a) と、zsh の (rm|ls)
+      const m = (group ? /^()\(([^()$`"'\\]*)\)/ : /^([@?*+!]?)\(([^()$`"'\\]*)\)/).exec(text.slice(i));
+      if (m) {
+        const all = m[2].split('|').map((t) => globRe(t));
+        if (all.includes(null)) return null;
+        const body = `(?:${all.map((r) => /** @type {RegExp} */ (r).source.slice(1, -1)).join('|')})`;
+        const rest = i + m[0].length;
+        // !(a) は、残りがないときだけ読める
+        if (m[1] === '!' && rest < text.length) return null;
+        out += m[1] === '!' ? `(?!${body}$)[\\s\\S]*` : body + (m[1] === '@' ? '' : m[1]);
+        i = rest - 1;
+        continue;
+      }
       if (c === '$' || c === '`' || c === '(' || c === '~' || c === '<') return null;
       if (c === '\\') { out += lit(text[++i] || ''); continue; }
       if (c === "'" || c === '"') {
@@ -50,13 +63,47 @@
     }
     try { return new RegExp(`^${out}$`); } catch (_) { return null; }
   }
-  // 1 つの形（言葉）に合うか。only は、書いてあるとおりの 1 つだけに合うとき
-  /** @param {any} w @param {boolean} glob * などを、いろいろな文字に合う印として読むか */
-  function shapeOf(w, glob) {
-    if (!w || w.dynamic || w.brace) return null;
-    if (!glob || !/[*?[(]/.test(w.text)) return /^~/.test(w.text) ? null : { ok: (/** @type {string} */ v) => v === w.value, only: /** @type {string | null} */ (w.value) };
-    const re = globRe(w.text);
-    return re && { ok: (/** @type {string} */ v) => re.test(v), only: null };
+  /**
+   * 比べる相手の形。ok は、合うか。only は、合うものがこの中だけのとき。exact は、形が 1 つに決まるか（決まらなければ、合わなかったときのことは分からない）
+   * @typedef {{ ok: (v: string) => boolean, only: string[] | null, exact: boolean }} Shape
+   */
+  /** 変数の入った言葉の、値の候補。すべては分からなければ null @typedef {(w: any) => string[] | null} Reader */
+  /** @type {Reader} */
+  const unknown = () => null;
+  /** @param {string} t @returns {Shape} */
+  const plain = (t) => ({ ok: (v) => v === t, only: [t], exact: true });
+  /** @param {string} text @param {boolean} zsh @returns {Shape | null} */
+  function patternOf(text, zsh) {
+    if (!/[*?[(\\'"]/.test(text)) return plain(text);
+    const re = globRe(text);
+    // zsh の @(rm|ls) は、setopt ksh_glob をしていなければ、@rm と @ls に合う。どちらかは分からない
+    const other = zsh && /[@?*+!]\(/.test(text) ? globRe(text, true) : re;
+    if (!re || !other) return null;
+    // r@(m|mdir) に合うのは、rm と rmdir だけ
+    const m = /^([\w.\/-]*)@?\(([\w.\/|-]*)\)([\w.\/-]*)$/.exec(text);
+    return { ok: (v) => re.test(v) || other.test(v), only: m ? m[2].split('|').map((t) => m[1] + t + m[3]) : null, exact: other === re };
+  }
+  // 候補がいくつかあるときは、そのどれかに合う
+  /** @param {(Shape | null)[]} list @returns {Shape | null} */
+  function anyOf(list) {
+    const all = /** @type {Shape[]} */ (list);
+    if (!list.length || list.includes(null)) return null;
+    return list.length === 1 ? all[0] : { ok: (v) => all.some((s) => s.ok(v)), only: all.every((s) => s.only) ? all.flatMap((s) => s.only || []) : null, exact: false };
+  }
+  const WHOLE = /^\$(?:\w+|\{\w+\})$/;
+  // 1 つの形（言葉）に合うか
+  /** @param {any} w @param {boolean} glob * などを、いろいろな文字に合う印として読むか @param {Reader} read @param {boolean} [zsh] @returns {Shape | null} */
+  function shapeOf(w, glob, read, zsh = false) {
+    if (!w || w.brace) return null;
+    if (w.dynamic) {
+      // zsh の $~g は、値を形として読むもの
+      if (/~/.test(w.text)) return null;
+      const list = glob && !w.quoted && !WHOLE.test(w.text) && /[*?[(]/.test(w.text) || w.quoted && !/^"[^"]*"$/.test(w.text) ? null : read(w);
+      // 囲まずに書いた変数の値は、形として読む。引用符は、ただの文字になる。zsh では、いつもただの文字
+      return list && anyOf(list.map((t) => (glob && !w.quoted && !zsh ? patternOf(t.replace(/['"]/g, '\\$&'), zsh) : plain(t))));
+    }
+    if (!glob || !/[*?[(]/.test(w.text)) return /^~/.test(w.text) ? null : plain(w.value);
+    return patternOf(w.text, zsh);
   }
   /** @typedef {{ yes: Fact[], no: Fact[] }} Both 成り立てば分かることと、成り立たなければ分かること */
   /** @returns {Both} */
@@ -90,19 +137,26 @@
   const COMPARE = { '-eq': (a, b) => a === b, '-ne': (a, b) => a !== b, '-gt': (a, b) => a > b, '-ge': (a, b) => a >= b, '-lt': (a, b) => a < b, '-le': (a, b) => a <= b };
 
   // [[ $x =~ 形 ]] の形。どのシェルでも同じに読む、簡単なものだけ
-  /** @param {any} w @returns {{ ok: (v: string) => boolean, only: string[] | null } | null} */
-  function regexOf(w) {
-    if (!w || w.dynamic) return null;
-    if (w.quoted && /^(["'])[^"']*\1$/.test(w.text)) return { ok: (v) => v.includes(w.value), only: null };
-    if (w.quoted || /[\\{}~]|\[[:.=]|\(\?/.test(w.text)) return null;
-    const list = /^\^(?:\(([\w|\/-]+)\)|([\w\/-]+))\$$/.exec(w.text);
-    try { const re = new RegExp(w.text); return { ok: (v) => re.test(v), only: list ? (list[1] || list[2]).split('|') : null }; } catch (_) { return null; }
+  /** @param {any} w @param {Reader} read @returns {Shape | null} */
+  function regexOf(w, read) {
+    if (!w) return null;
+    if (w.dynamic) { const list = WHOLE.test(w.text) ? read(w) : null; return list && anyOf(list.map(regexText)); }
+    if (w.quoted && /^(["'])[^"']*\1$/.test(w.text)) return { ok: (v) => v.includes(w.value), only: null, exact: true };
+    return w.quoted ? null : regexText(w.text);
+  }
+  /** @param {string} text @returns {Shape | null} */
+  function regexText(text) {
+    if (/[\\{}~]|\[[:.=]|\(\?/.test(text)) return null;
+    const list = /^\^(?:\(([\w|\/-]+)\)|([\w\/-]+))\$$/.exec(text);
+    try { const re = new RegExp(text); return { ok: (v) => re.test(v), only: list ? (list[1] || list[2]).split('|') : null, exact: true }; } catch (_) { return null; }
   }
   // [ ] や [[ ]] の中の、1 つの条件
-  /** @param {any[]} words @param {boolean} double @returns {Both} */
-  function oneOf(words, double) {
+  /** @param {any[]} words @param {boolean} double @param {Reader} read @param {boolean} zsh @returns {Both} */
+  function oneOf(words, double, read, zsh) {
     /** @param {any} u @param {(v: string) => boolean} ok @param {string[] | null} only @param {(v: string) => boolean} [anti] @param {boolean} [like] @returns {Both} */
     const told = (u, ok, only, anti, like = false) => { const v = { name: u.name, index: u.index, count: u.count }; return { yes: [{ ...v, ok, only, like }], no: [{ ...v, ok: anti || ((x) => !ok(x)), only: null }] }; };
+    // 相手の形が 1 つに決まらなければ、合わなかったときのことは分からない
+    const sure = (/** @type {Both} */ b, /** @type {Shape} */ s) => (s.exact ? b : { yes: b.yes, no: [] });
     const text = words[1] ? words[1].text : '';
     if (words.length === 1 || words.length === 2 && /^-[nz]$/.test(words[0].text)) {
       const u = useOf(words[words.length - 1]);
@@ -124,33 +178,40 @@
       return both;
     }
     if (text === '=~' && double) {
-      const u = useOf(words[0]), shape = regexOf(words[2]);
-      return u && !u.before && !u.count && shape ? told(u, shape.ok, shape.only, undefined, true) : nothing();
+      const u = useOf(words[0]), shape = regexOf(words[2], read);
+      return u && !u.before && !u.count && shape ? sure(told(u, shape.ok, shape.only, undefined, true), shape) : nothing();
     }
     if (!/^(?:==?|!=)$/.test(text)) return nothing();
     // [[ rm == $x ]] は、x を形として読む。rm に合う形のうち、分かるのは rm だけ
-    let u = useOf(words[0]), other = words[2];
-    if (!u) { u = useOf(words[2]); other = words[0]; }
-    const turned = double && other === words[0] && !words[2].quoted;
-    const shape = u && shapeOf(other, double && other === words[2]);
-    if (!u || !shape || u.count) return nothing();
-    const { before } = u;
-    // [ "x$a" = xls ] は、a が ls のとき
-    if (shape.only !== null && !shape.only.startsWith(before)) return nothing();
-    const ok = (/** @type {string} */ v) => {
-      if (shape.ok(before + v)) return true;
-      const re = turned && /[*?[]/.test(v) ? globRe(before + v) : null;
-      return Boolean(re && re.test(other.value));
-    };
-    const both = told(u, ok, shape.only === null ? null : [shape.only.slice(before.length)], undefined, true);
+    // 両側が変数なら、値の分かるほうから、もう片方のことが分かる
+    /** @type {Both} */
+    const both = nothing();
+    for (const [mine, other] of [[words[0], words[2]], [words[2], words[0]]]) {
+      const u = useOf(mine);
+      const shape = u && !u.count ? shapeOf(other, double && other === words[2], read, zsh) : null;
+      if (!u || !shape) continue;
+      const { before } = u;
+      const turned = double && other === words[0] && !mine.quoted && !zsh;
+      // [ "x$a" = xls ] は、a が ls のとき
+      const only = shape.only && shape.only.filter((t) => t.startsWith(before)).map((t) => t.slice(before.length));
+      if (only && !only.length) continue;
+      const ok = (/** @type {string} */ v) => {
+        if (shape.ok(before + v)) return true;
+        const re = turned && /[*?[]/.test(v) ? globRe(before + v) : null;
+        return Boolean(re && shape.only && shape.only.some((t) => re.test(t)));
+      };
+      const got = sure(told(u, ok, only, undefined, true), shape);
+      both.yes.push(...got.yes);
+      both.no.push(...got.no);
+    }
     return text === '!=' ? swap(both) : both;
   }
 
   /**
    * 1 つのコマンドが条件のとき、成り立てば分かること（yes）と、成り立たなければ分かること（no）
-   * @param {any} n @returns {Both}
+   * @param {any} n @param {Reader} [read] @returns {Both}
    */
-  function of(n) {
+  function of(n, read = unknown) {
     if (!isTest(n)) return nothing();
     const double = n.type === 'cond';
     /** @type {any[]} */
@@ -169,7 +230,7 @@
       if (is('(')) { k++; const a = any(); if (!is(')')) throw new Error('unread'); k++; return a; }
       const from = k;
       while (k < words.length && !is(AND) && !is(OR) && !is(')')) k++;
-      return oneOf(words.slice(from, k), double);
+      return oneOf(words.slice(from, k), double, read, Boolean(n.zsh));
     };
     // 読めない書き方なら、何も絞らない
     try { const out = any(); return k === words.length ? out : nothing(); } catch (_) { return nothing(); }
@@ -183,23 +244,30 @@
 
   /**
    * case の、その body の中で分かること
-   * @param {any} node @param {any} body @returns {Fact[]}
+   * @param {any} node @param {any} body @param {Reader} [read] @returns {Fact[]}
    */
-  function inCase(node, body) {
+  function inCase(node, body, read = unknown) {
     const u = useOf(node.word);
-    if (!u || u.before || u.count || node.items.some((/** @type {any} */ i) => i.end_ && i.end_ !== ';;')) return [];
-    /** @type {Fact[]} */
-    const out = [];
-    for (const item of node.items) {
-      const shapes = item.patterns.map((/** @type {any} */ p) => shapeOf(p, true));
+    if (!u || u.before || u.count) return [];
+    const items = node.items.map((/** @type {any} */ item) => {
+      const shapes = item.patterns.map((/** @type {any} */ p) => shapeOf(p, true, read, Boolean(node.zsh)));
       const all = !shapes.includes(null);
-      const only = all && shapes.every((/** @type {any} */ s) => s.only !== null) ? shapes.map((/** @type {any} */ s) => s.only) : null;
-      const hit = (/** @type {string} */ v) => shapes.some((/** @type {any} */ s) => s && s.ok(v));
-      if (item.body === body) return all ? [...out, { ...u, ok: hit, only, like: true }] : out;
-      // 前の分かれ目に合うものは、ここには来ない
-      if (shapes.some(Boolean)) out.push({ ...u, ok: (v) => !hit(v), only: null });
-    }
-    return out;
+      const only = all && shapes.every((/** @type {any} */ s) => s.only) ? shapes.flatMap((/** @type {any} */ s) => s.only) : null;
+      return { end: item.end_ || ';;', all, only, hit: (/** @type {string} */ v) => shapes.some((/** @type {any} */ s) => s && s.ok(v)), miss: (/** @type {string} */ v) => shapes.every((/** @type {any} */ s) => !s || !s.exact || !s.ok(v)) };
+    });
+    // ;& は、次の中身に続く。続いた先が ;; で終わるなら、そこで case を出る
+    const leaves = (/** @type {number} */ k) => { while (k < items.length - 1 && items[k].end === ';&') k++; return items[k].end !== ';;&'; };
+    /** @param {number} k @returns {Fact[]} */
+    const inside = (k) => {
+      const { all, only, hit } = items[k];
+      /** @type {Fact[]} */
+      const direct = all ? [{ ...u, ok: hit, only, like: true }] : [];
+      // 前の分かれ目に合うものは、ここには来ない。;;& なら、あとの形も調べるので、来る
+      for (let j = 0; j < k; j++) if (leaves(j)) direct.push({ ...u, ok: items[j].miss, only: null });
+      return k > 0 && items[k - 1].end === ';&' ? either(direct, inside(k - 1)) : direct;
+    };
+    const at = node.items.findIndex((/** @type {any} */ i) => i.body === body);
+    return at < 0 ? [] : inside(at);
   }
 
   // r* のような形に合うもののうち、間違えると困るコマンド。どの名前にも合うような形（*、[a-z]*）には、何も答えない
