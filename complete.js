@@ -146,41 +146,14 @@
 
   // ---------- 候補 ----------
 
-  // スクリプトの at の所で働いているエイリアス。書いた行の次の行から働く。関数の中で作るものは、その関数を呼んでから
+  // スクリプトの at の所で働いているエイリアス（alias-scope.js）
   /** @param {string} src @param {number} at @param {boolean} [zsh] @returns {Map<string, string>} */
-  function aliasesAt(src, at, zsh) {
-    /** @type {Map<string, string>} */
-    const aliases = new Map();
-    if (!/\balias\b/.test(src.slice(0, at))) return aliases;
+  const aliasesAt = (src, at, zsh) => {
+    if (!/\balias\b/.test(src.slice(0, at))) return new Map();
     const { ast, zshFile } = namesIn(src, zsh);
-    // bash のスクリプトの中では、expand_aliases を付けないと働かない。sh は、付けなくても働く
-    let live = Boolean(zshFile) || /^#!(?:.*\/(?:env[ \t]+)?(?:da|k)?sh(?=\s)|.*\bexpand_aliases\b|.*--posix\b)/.test(src);
-    /** @type {Map<string, any>} */
-    const funcs = new Map();
-    const go = (/** @type {any} */ n, /** @type {number} */ depth) => {
-      if (!n) return;
-      if (Array.isArray(n)) { for (const x of n) go(x, depth); return; }
-      // ( ) の中や、裏で動かすもの、パイプでつないだものは、外には残らない
-      if (n.type === 'subshell' || n.type === 'pipeline' && n.cmds.length > 1 || n.op && n.op.text === '&') return;
-      if (n.type === 'func') { for (const w of n.names || [n.name]) if (w) funcs.set(w.value, n.body); return; }
-      if (n.type !== 'simple') { for (const k of ['clauses', 'cond', 'node', 'cmds', 'items', 'body', 'otherwise', 'always']) go(n[k], depth); return; }
-      const words = n.words[0] && /^(?:builtin|command)$/.test(n.words[0].value) ? n.words.slice(1) : n.words;
-      if (!words.length) return;
-      const [head, ...rest] = words.map((/** @type {any} */ w) => w.value);
-      const flag = (/** @type {RegExp} */ re) => rest.some((/** @type {string} */ w) => re.test(w));
-      if (head === 'alias') {
-        for (const w of words.slice(1)) {
-          const m = /^([\w.-]+)=([^\n]+)$/.exec(w.dynamic ? w.text.replace(/^([\w.-]+=)(["'])([\s\S]*)\2$/, '$1$3') : w.value);
-          if (m) aliases.set(m[1], m[2]);
-        }
-      } else if (head === 'unalias') { if (flag(/^-a$/)) aliases.clear(); else for (const w of rest) aliases.delete(w); }
-      else if (head === 'shopt' && rest.includes('expand_aliases')) { if (flag(/^-\w*s/)) live = true; else if (flag(/^-\w*u/)) live = false; }
-      else if (head === 'set' && rest.includes('posix')) { if (flag(/^-\w*o$/)) live = true; }
-      else if (funcs.has(head) && depth < 5) go(funcs.get(head), depth + 1);
-    };
-    for (const x of ast.items) if (x.node.end <= at && src.slice(x.node.end, at).includes('\n')) go(x, 0);
-    return live ? aliases : new Map();
-  }
+    // 1 行目に何も書いていないものは、bash のスクリプトとして動かすものとみなす
+    return root.AliasScope.of(ast, src, undefined, zshFile || /^#!/.test(src) ? undefined : false).before(at);
+  };
 
   // 関数と変数の名前。中身から決まるので、同じ中身のうちは、覚えておいたものを使う
   /** @type {{ src: string, zsh: any, funcs: Map<string, number | null>, vars: Set<string>, ast: any, zshFile: any } | null} */

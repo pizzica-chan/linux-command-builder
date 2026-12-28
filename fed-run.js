@@ -36,9 +36,9 @@
    * inner は、変数の値を読み直しているときのように、標準入力が何か分からないところか。src は、もとの入力
    * @param {{ add: (level: string, node: any, text: string) => void, run: (node: any, code: string) => void, values: () => any,
    *   program: (name: string, code: string, run: (code: string) => void, say: (level: string, text: string) => void) => void,
-   *   inner: () => boolean, src: string, LOST: string, STDIN: string, FEED: string, NET: string }} x
+   *   inner: () => boolean, src: string, asts: any[], LOST: string, STDIN: string, FEED: string, NET: string }} x
    */
-  function of({ add, run, values, program, inner, src, LOST, STDIN, FEED, NET }) {
+  function of({ add, run, values, program, inner, src, asts, LOST, STDIN, FEED, NET }) {
     // 全体が 1 つの変数か、$( ) の出力で、中身が決まらないか
     // /dev/fd/$fd のように、変数で書いたものも、番号のつながりに聞く
     const door = (/** @type {any} */ w) => Boolean(w) && (DOOR.test(w.value) || w.dynamic && !w.parts.some((/** @type {any} */ p) => p.type === 'procsub') && Boolean(values().ends(null, w)));
@@ -147,8 +147,17 @@
       const own = words.filter((w) => at(w) || !/^-/.test(w.value));
       return at(own[0]) || flag === 'run' && own.length > 1 && own[0].value === flag && at(own[1]) || name === 'deno' && !words.length;
     };
-    // bash のスクリプトの中では、shopt -s expand_aliases がなければ、エイリアスは働かない
-    const aliasing = /\balias\b/.test(src) && (!/^#!.*\b(?:ba|da|k)?sh\b/.test(src) || /\bexpand_aliases\b/.test(src));
+    // 上の行の alias で付けたもの（alias-scope.js）
+    /** @type {any} */
+    let scope = null;
+    const aliasing = asts.length === 1 && /\balias\b/.test(src);
+    const bodiesOf = (/** @type {any} */ c) => {
+      if (!aliasing) return [];
+      if (!scope) scope = root.AliasScope.of(asts[0], src, (/** @type {any} */ w, /** @type {any} */ n) => values().bodies(w, n));
+      if (c.parent && c.parent.info.name === 'eval') scope.follow(c.parent.node, c.node);
+      const here = scope.at(c.node);
+      return here ? here.list.filter((/** @type {string | null} */ t) => t !== null).map((/** @type {string} */ t) => here.full(t)) : [];
+    };
     // 1 つのコマンドを調べる。返すのは、続けて、ほかのことも調べるか
     /** @param {any} c @returns {boolean} */
     function command(c) {
@@ -159,8 +168,7 @@
       const has = (/** @type {string[]} */ ...keys) => info.opts.some((/** @type {any} */ o) => keys.includes(o.key));
 
       // 上の行の alias go=… のあとの go
-      const alias = aliasing && !info.alias && !c.detached ? values().aliased(c) : null;
-      if (alias && alias.nodes.some((/** @type {any} */ n) => n.end <= node.start && src.slice(n.end, node.start).includes('\n'))) for (const t of alias.list) for (const rest of values().fill(node.words.slice(1).map((/** @type {any} */ w) => ` ${w.text}`).join(''), c, true)) run(node, t + rest);
+      for (const t of bodiesOf(c)) for (const rest of values().fill(node.words.slice(1).map((/** @type {any} */ w) => ` ${w.text}`).join(''), c, true)) run(node, t + rest);
       // $c や $(curl …) のように、コマンドの名前の所に書いたもの
       const head = info.nameWord;
       if (head && !info.name && head.dynamic && !(c.parent && c.parent.info.nested.some((/** @type {any} */ n) => n.type === 'script' && whole(c.parent, n, node)))) {
@@ -259,7 +267,7 @@
         // awk -f - や deno run - のように、- と書いたときに、受け取ったものを動かすもの
         const from = args.find(door) || words.find(door);
         stdin(c, node, add, (n, t) => program(name, t, (x) => run(n, x), say), values(), FEED, from || null);
-      } else if (LANG.test(name) && (words.every((/** @type {any} */ w) => (root.ShellScan.family(name) in CODE ? PLAIN : ANY).test(w.value)) || !has('-m') && door(args[0]))) {
+      } else if (LANG.test(name) && !root.ShellScan.deaf(name, words.map((/** @type {any} */ w) => w.value)) && (words.every((/** @type {any} */ w) => (root.ShellScan.family(name) in CODE ? PLAIN : ANY).test(w.value)) || !has('-m') && door(args[0]))) {
         const doc = root.ShellParse.docOf(node);
         if (doc) program(name, doc.body.text, (t) => run(node, t), say);
         else if (args[0] || !node.redirs.some(isFile)) stdin(c, node, add, (n, t) => program(name, t, (x) => run(n, x), say), values(), FEED, door(args[0]) ? args[0] : null);

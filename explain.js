@@ -337,7 +337,7 @@
       case 'for': {
         const kids = [];
         for (const w of node.words || []) kids.push(row(ctx, w.start, w.end, '順に入れる値', { kind: 'arg', kids: wordRows(ctx, w, { quoteNote: false }) }));
-        return wrap(forText(node), [...kids, ...block('繰り返すこと', node.body, node.body.start)]);
+        return wrap(lockedIn(ctx, node, null).length ? `変数 ${C(node.name.value)} は ${LOCKED}。中は、1 回も動かない` : forText(node), [...kids, ...block('繰り返すこと', node.body, node.body.start)]);
       }
       case 'cfor': return node.repeat ? wrap(repeatText(node), [...wordRows(ctx, node.repeat), ...block('繰り返すこと', node.body, node.body.start)]) : wrap(`${C(node.expr.trim())} の計算に従って、繰り返す`, [...innerRows(ctx, node.inner), ...block('繰り返すこと', node.body, node.body.start)]);
       case 'case': return wrap(`${node.word ? C(node.word.text) : '値'} がどのパターンに合うかで、することを分ける`, node.items.flatMap((x) => block(`${x.patterns.map((w) => C(w.text)).join(' か ')} に合うとき${x.patterns.some((w) => w.text === '*') ? '（どれにも合わなかったとき）' : ''}${fallText(x)}`, x.body, x.start)));
@@ -1059,10 +1059,39 @@
     const shows = V.promptText(a.text.slice(a.assign.valueStart - a.start), root.ShellParse.isZsh() || /PROMPT$/.test(a.assign.name));
     return shows ? `${t}（${a.assign.name === 'RPROMPT' ? '行の右端' : 'コマンドを打つ行の頭'}に ${C(shows)} のように出る）` : t;
   }
+  // readonly にした変数で、そのコマンドが変えようとして、エラーになるもの
+  /** @param {any} ctx @param {any} node @param {CommandInfo | null} info @returns {string[]} */
+  function lockedIn(ctx, node, info) {
+    if (!ctx.locks) return [];
+    const name = info && info.name || '';
+    const words = info && !info.func ? info.operands.map((o) => o.word) : [];
+    const named = (/** @type {any[]} */ list) => list.flatMap((w) => { const m = /^([A-Za-z_]\w*)(?:\[[^\]]*\])?$/.exec(w.value); return m ? [m[1]] : []; });
+    const opt = (/** @type {string} */ key) => { const o = info && info.opts.find((x) => x.key === key); return o && o.value ? [{ value: o.value }] : []; };
+    const own = /^(?:declare|typeset|local|integer|float)$/.test(name);
+    const list = node.type === 'for' ? named(node.names || [node.name])
+      : own || /^(?:export|readonly)$/.test(name) ? words.flatMap((w) => { const m = /^([A-Za-z_]\w*)(?:\[[^\]]*\])?\+?=/.exec(w.value); return m ? [m[1]] : []; })
+        : name === 'read' ? named([...words, ...opt('-a')]) : name === 'unset' && !info?.opts.some((o) => o.key === '-f') ? named(words)
+          : name === 'printf' ? named(opt('-v')) : name === 'getopts' ? named(words.slice(1, 2)) : /^(?:mapfile|readarray)$/.test(name) ? named(words) : [];
+    const set = [...(node.assigns || []).map((/** @type {any} */ a) => a.assign.name).filter((/** @type {string} */ n) => ctx.values().locked(node, n)), ...list.filter((n) => ctx.values().locked(node, n, own))];
+    return [...new Set(set)];
+  }
+  const LOCKED = 'readonly で変えられないので、エラーになる';
+  // エラーになった代入のあとに動かないもの。zsh と sh のスクリプトは、そこで終わる（bash 5.2、dash、zsh で確かめた）
+  /** @param {any} ctx @param {any} node @param {boolean} [named] コマンドの前に付けたものや、export などか。bash では、同じ行の残りも動く */
+  function lockedRest(ctx, node, named = false) {
+    if (ctx.values().apartAt(node)) return '';
+    if (ctx.zsh || /^#!.*\b(?:da|z|k)?sh\b/.test(ctx.src) && !/^#!.*\bbash\b/.test(ctx.src)) return '。スクリプトは、ここで終わる';
+    if (named) return '';
+    return /^[^\n]*[^\s;)}]/.test(ctx.src.slice(node.end).replace(/^[\s;]*(?:#[^\n]*)?/, (/** @type {string} */ t) => (t.includes('\n') ? '\n' : ''))) ? '。同じ行の残りも、動かない' : '';
+  }
   const ELEMENT = /\[(\d+)\]/;
   // declare や export の後ろに書いた、変数か、変数=値。読めない形なら ''
   /** @param {CommandInfo} info @param {ShellWord} w */
   function declared(info, w) {
+    if (info.name === 'alias') {
+      const m = /^([^\s=$`"'\\]+)=([\s\S]*)$/.exec(w.dynamic ? w.text.replace(/^([^=]*=)"([\s\S]*)"$/, '$1$2') : w.value);
+      return m ? `別名 ${C(m[1])}。中身は${m[2] ? ` ${C(m[2])}` : '空'}` : w.dynamic || w.value.includes('=') ? '' : `別名 ${C(w.value)}（中身を表示する）`;
+    }
     const map = info.opts.some((o) => o.key === '-A');
     const part = !root.ShellParse.isZsh() && /^(?:export|readonly)$/.test(info.name || '') && /^[A-Za-z_]\w*\[[^\]]+\](?=\+?=|$)/.exec(w.text);
     if (part) return `配列の要素 ${C(part[0])}（${C(info.name || '')} には書けないので、エラーになる）`;
@@ -1246,7 +1275,10 @@
   /** @param {CommandInfo} info @param {ShellSimple} node @param {any} env */
   function mainText(info, node, env) {
     if (!info.nameWord) {
-      const names = node.assigns.map((a) => assignText(a));
+      const locked = env.locked || [];
+      const stop = node.assigns.findIndex((a) => locked.includes(a.assign.name));
+      // エラーになった所から後ろの代入は、動かない
+      const names = (stop < 0 ? node.assigns : node.assigns.slice(0, stop + 1)).map((a, k) => (k === stop ? `変数 ${C(a.assign.name)} に値を入れようとするが、${LOCKED}（値は変わらない）${env.stops}` : assignText(a)));
       const bad = node.redirs.find((r) => r.broken);
       if (bad) return `${names.length ? `${names.join('。')}。ただし、` : ''}${brokenWhy(bad)}、エラーになる`;
       if (names.length) return names.join('。');
@@ -1255,6 +1287,7 @@
       if (from && env.output) return `${C(from.text)} の中身を読む`;
       return out && out.op !== '>>' ? `${out.target.glob ? meant(out.target) : `${C(out.target.text)} `}の中身を空にする（なければ、空のファイルを作る）` : 'ファイルを開くだけで、何も実行しない';
     }
+    if (info.alias && info.alias.many) return `${C(info.alias.name)} は、上の行の alias によって、次のどれかになる`;
     if (info.alias) return `エイリアス ${C(info.alias.name)} を ${C(info.alias.source.trim())} に置き換えて実行する`;
     if (!info.spec) {
       const n = info.nameWord;
@@ -1711,8 +1744,9 @@
     }
     const info = infoOf(ctx, node);
     const rows = [];
+    const locked = lockedIn(ctx, node, info);
     for (const a of node.assigns) {
-      const text = `${assignText(a)}${node.words.length ? '（このコマンドを動かす間だけ）' : ''}`.replace('）（', '。');
+      const text = locked.includes(a.assign.name) ? `変数 ${C(a.assign.name)} は ${LOCKED}（値は変わらない）` : `${assignText(a)}${node.words.length ? '（このコマンドを動かす間だけ）' : ''}`.replace('）（', '。');
       rows.push(row(ctx, a.start, a.end, text, { kind: 'assign', kids: wordRows(ctx, a, { quoteNote: false, names: false }) }));
     }
     if (info.nameWord) {
@@ -1722,12 +1756,13 @@
       let kind = 'cmd';
       if (info.alias) {
         // 続きの引数は、もとの入力の中の場所を示す
-        const n1 = /** @type {any} */ (info.nested[0]);
-        const back = (/** @type {any} */ r) => {
+        const back = (/** @type {any} */ n1) => (/** @type {any} */ r) => {
           const m = n1.moved.find((/** @type {any} */ x) => r.start >= x.from && r.end <= x.from + x.length);
-          return { ...r, ...(m ? { start: r.start - m.from + m.to, end: r.end - m.from + m.to, detached: Boolean(ctx.detached) } : {}), kids: r.kids.map(back) };
+          return { ...r, ...(m ? { start: r.start - m.from + m.to, end: r.end - m.from + m.to, detached: Boolean(ctx.detached) } : {}), kids: r.kids.map(back(n1)) };
         };
-        rows.push(row(ctx, n.start, n.end, `登録したエイリアス。${C(info.alias.text.trim())} に置き換わる`, { kind, kids: scriptRows({ ...ctx, detached: true, source: n1.source }, n1.ast).map(back) }), ...node.redirs.map((r) => redirRow(ctx, r, node.redirs)));
+        const inside = (/** @type {any} */ x) => (x.type === 'command' ? simpleRows(ctx, x.node, {}) : scriptRows({ ...ctx, detached: true, source: x.source }, x.ast).map(back(x)));
+        const many = info.alias.many && info.nested.map((x) => row(ctx, n.start, n.end, aliasWhen(x), { kind, kids: inside(x) }));
+        rows.push(row(ctx, n.start, n.end, many ? '上の行の alias によって、次のどれかになる' : `${info.alias.here ? '上の行で付けた' : '登録した'}エイリアス。${C(info.alias.text.trim())} に置き換わる`, { kind, kids: many || inside(info.nested[0]) }), ...node.redirs.map((r) => redirRow(ctx, r, node.redirs)));
         return rows;
       }
       if (info.func) text = 'この入力の中で作った関数を動かす';
@@ -1846,7 +1881,7 @@
             if (role.kind === 'sed' && info.opts.some((o) => o.key === '-n') && !V.sedPrints(it.word.value)) note = note.replace(/にも書き込む/g, 'に書き込む');
           }
           // export A=1 や declare -A m=([x]=ls) は、変数に入れる値を書く
-          if (role && role.kind === 'assign') { const own = declared(info, it.word); if (own) text = own; }
+          if (role && role.kind === 'assign') { const own = declared(info, it.word); if (own) text = own; const m = /^(\w+)/.exec(it.word.value); if (own && m && lockedIn(ctx, node, info).includes(m[1])) text = `変数 ${C(m[1])} は ${LOCKED}（値は変わらない）`; }
           const awsName = role && role.kind === 'assign' && /^(\w+)=/.exec(it.word.value);
           if (awsName && AWS_ENV[awsName[1]]) note = AWS_ENV[awsName[1]];
           if (role && role.kind === 'remote' && !note && /\/$/.test(it.word.value) && info.name === 'rsync' && role.name === 'コピー元') note = '最後に / があるので、ディレクトリそのものではなく、中身をコピーする';
@@ -1889,16 +1924,35 @@
 
   const LINKS = { ';': '終わったら', '\n': '終わったら', '&&': '成功したら', '||': '失敗したら', '&': '終わるのを待たずに' };
 
-  // 登録したエイリアスを、中身に置き換えて読んだもの。エイリアスでなければ null
+  // 登録したエイリアスと、上の行の alias で付けたもの（alias-scope.js）を、中身に置き換えて読んだもの。エイリアスでなければ null
   /** @param {any} ctx @param {ShellSimple} node @returns {CommandInfo | null} */
   function aliasInfo(ctx, node) {
+    const { words } = node;
+    if (!words.length) return null;
+    const here = ctx.scope && ctx.scope.at(node);
+    const used = ctx.aliasUsed.get(node) || [];
+    if (here && here.list.length && !used.includes(words[0].value)) {
+      const map = new Map([...ctx.aliases || [], ...here.map]);
+      const list = here.list.filter((/** @type {string | null} */ t) => t !== null);
+      const one = aliasOf(ctx, node, list[0], map, true, here.list.length > 1);
+      // if の中で付けたもののように、効くかどうかや、中身が決まらないときは、どれも並べる
+      if (one) for (const t of list.slice(1)) one.nested.push(.../** @type {any} */ (aliasOf(ctx, node, t, map, true, true)).nested);
+      if (one && here.list.includes(null)) { const as = { ...node, redirs: [], assigns: [] }; one.nested.push({ type: 'command', start: words[0].start, end: words[words.length - 1].end, node: as, info: read(as, ctx.funcs), note: '' }); }
+      return one;
+    }
+    const w = words[0];
+    if (!ctx.aliases || ctx.noAlias.has(node) || w.quoted || w.text !== w.value || used.includes(w.value) || ctx.funcs.has(w.value) || !ctx.aliases.has(w.value)) return null;
+    return aliasOf(ctx, node, ctx.aliases.get(w.value), ctx.aliases, false, false);
+  }
+  // 候補のうちの 1 つになるとき
+  const aliasWhen = (/** @type {any} */ n) => (n.type === 'command' ? 'エイリアスが効いていないとき' : `${C(n.source.trim())} に置き換わるとき`);
+  // text は、はじめの名前の中身。here は、同じ入力の中で付けたものか。many は、候補がいくつかあるか
+  /** @param {any} ctx @param {ShellSimple} node @param {string} text @param {Map<string, string>} map @param {boolean} here @param {boolean} many @returns {CommandInfo} */
+  function aliasOf(ctx, node, text, map, here, many) {
     const words = node.words;
-    if (!ctx.aliases || !words.length || ctx.noAlias.has(node)) return null;
     // 置き換えたあとに同じ名前が出てきても、もう一度は置き換えない（alias ls='ls -F' など）
     const used = ctx.aliasUsed.get(node) || [];
-    const bodyOf = (/** @type {ShellWord} */ w) => (w && !w.quoted && w.text === w.value && !used.includes(w.value) && !ctx.funcs.has(w.value) ? ctx.aliases.get(w.value) : undefined);
-    const text = bodyOf(words[0]);
-    if (text === undefined) return null;
+    const bodyOf = (/** @type {ShellWord} */ w) => (w && !w.quoted && w.text === w.value && !used.includes(w.value) && (here || !ctx.funcs.has(w.value)) ? map.get(w.value) : undefined);
     let source = text;
     let k = 1;
     // 中身が空白で終わっていると、次の語もエイリアスとして置き換わる（alias sudo='sudo ' など）
@@ -1906,7 +1960,7 @@
       // ここに入る中身の、はじめの語もエイリアスなら置き換わる
       const inner = [words[k].value];
       last = /** @type {string} */ (bodyOf(words[k]));
-      for (let m; (m = /^\s*([^\s$`=|&;()<>"'\\]+)(?=\s|$)/.exec(last)) && ctx.aliases.has(m[1]) && !inner.includes(m[1]) && !used.includes(m[1]); inner.push(m[1])) last = ctx.aliases.get(m[1]) + last.slice(m[0].length);
+      for (let m; (m = /^\s*([^\s$`=|&;()<>"'\\]+)(?=\s|$)/.exec(last)) && map.has(m[1]) && !inner.includes(m[1]) && !used.includes(m[1]); inner.push(m[1])) last = map.get(m[1]) + last.slice(m[0].length);
       source += last;
     }
     // あとに続く引数の、置き換えたあとの位置と、もとの位置
@@ -1918,10 +1972,11 @@
     }
     const result = parse(source, 0);
     root.ShellParse.eachSimple(result.ast, (/** @type {ShellSimple} */ n) => ctx.aliasUsed.set(n, [...used, words[0].value]));
+    if (ctx.scope) ctx.scope.follow(node, result.ast);
     const at = { start: words[0].start, end: words[0].end };
     /** @type {any} */
     const nested = { type: 'script', ast: result.ast, errors: result.errors, detached: true, ...at, source, note: '', moved };
-    return { node, name: null, nameWord: words[0], func: false, alias: { name: words[0].value, text, source, count: k }, spec: null, path: [], sub: null, items: [{ type: 'name', ...at, word: words[0] }], opts: [], operands: [], nested: [nested], num: null, signal: null, afterDash: null };
+    return { node, name: null, nameWord: words[0], func: false, alias: { name: words[0].value, text, source, count: k, here, many }, spec: null, path: [], sub: null, items: [{ type: 'name', ...at, word: words[0] }], opts: [], operands: [], nested: [nested], num: null, signal: null, afterDash: null };
   }
 
   /** @param {any} ctx @param {any} node @returns {CommandInfo} */
@@ -1929,6 +1984,8 @@
     let info = ctx.infos.get(node);
     if (!info) {
       info = aliasInfo(ctx, node) || read(node, ctx.funcs);
+      // eval の中でも、上の行のエイリアスは働く
+      if (ctx.scope && info.name === 'eval') for (const n of info.nested) if (n.type === 'script') ctx.scope.follow(node, n.ast);
       ctx.infos.set(node, info);
     }
     return info;
@@ -2138,7 +2195,7 @@
         const result = ends && ends.node.negated ? '失敗' : '成功';
         return step(ctx, node, add(`条件のコマンドが${result}する${node.kind === 'while' ? '間' : 'まで'}、繰り返す`), [...scriptSteps(ctx, node.cond).map((x, i) => ({ ...x, link: i ? x.link : '条件' })), ...kids.map((x, i) => ({ ...x, link: i ? x.link : 'すること' }))]);
       }
-      case 'for': return step(ctx, node, add(forText(node).replace('繰り返す', '次を繰り返す')), inside(node.words || [], scriptSteps(ctx, node.body), '繰り返すこと'));
+      case 'for': return step(ctx, node, add(lockedIn(ctx, node, null).length ? `変数 ${C(node.name.value)} は ${LOCKED}。次は、1 回も動かない${lockedRest(ctx, node, true)}` : forText(node).replace('繰り返す', '次を繰り返す')), inside(node.words || [], scriptSteps(ctx, node.body), '繰り返すこと'));
       case 'cfor': return node.repeat ? step(ctx, node, add(repeatText(node).replace('繰り返す', '次を繰り返す')), inside([node.repeat], scriptSteps(ctx, node.body), '繰り返すこと')) : step(ctx, node, add(`${C(node.expr.trim())} の計算に従って、次を繰り返す`), inside([asWord(node.inner)], scriptSteps(ctx, node.body), '繰り返すこと'));
       case 'case': return step(ctx, node, add(`${node.word ? saidValue(node.word) || C(node.word.text) : '値'} によって、することを分ける`), inside(node.word ? [node.word] : [], node.items.map((x) => step(ctx, x, `${x.patterns.map((w) => C(w.text)).join(' か ')} に合うとき${x.patterns.some((w) => w.text === '*') ? '（ほかのすべて）' : ''}${fallText(x)}`, scriptSteps(ctx, x.body))), ''));
       case 'func': return step(ctx, node, `関数 ${funcNames(node)} を作る（${hookText(node)}次が動く）${node.body && node.body.redirs && node.body.redirs.length ? `。動かしたときに、${redirSummary(node.body).join('。')}` : ''}`, node.body ? (node.body.type === 'group' || node.body.type === 'subshell' ? scriptSteps(ctx, node.body.body) : [nodeStep(ctx, node.body, {})]) : []);
@@ -2294,6 +2351,8 @@
       return s;
     }
     const info = infoOf(ctx, node);
+    const locked = lockedIn(ctx, node, info);
+    if (locked.length) env = { ...env, locked, stops: lockedRest(ctx, node, Boolean(info.nameWord)) };
     const base = ctx.sourced && !info.spec ? sentence(info, node, env).replace(/このコマンドの説明はまだありません(?=）$)/, '$&。読み込んだファイルで作った関数かもしれません') : sentence(info, node, env);
     // xargs や sudo の中のコマンドも受け取る側として説明する
     const tail = info.nameWord ? [...inputSummary(node, base, info.nested.length > 0), ...redirSummary(node)] : [];
@@ -2301,11 +2360,16 @@
     // 「そのまま出力する。出力は b に書き込む」は、1 つの文にする
     const direct = tail.length && !node.redirs.some((r) => r.broken) && /そのまま出力する$/.test(base) && /^出力は ([^。]*\u0002[^。]* ?に(?:書き込む|書き足す)[^。]*)$/.exec(tail[0]);
     const s = step(ctx, node, direct ? `${assigns}${base.replace(/そのまま出力する$/, `そのまま ${direct[1]}`)}${tail.length > 1 ? `。${tail.slice(1).join('。')}` : ''}` : `${assigns}${base}${tail.length ? `。${tail.join('。')}` : ''}`);
+    if (locked.length && info.nameWord) {
+      const put = node.assigns.filter((a) => locked.includes(a.assign.name)).map((a) => C(a.text));
+      s.text += `。ただし、変数 ${join(locked.map(C))} は ${LOCKED}${put.length ? `（${put.join('、')} は付かない）` : ''}${env.stops}`;
+    }
     // エイリアスにパイプで渡したものは、中身のはじめのコマンドが受け取る
     if (info.alias && env.piped) for (const x of info.nested) if (x.type === 'script' && x.ast.items.length) /** @type {any} */ (x.ast.items[0].node).piped = true;
     // エラーになって動かないものは、中のコマンドも動かない
     const dead = Boolean(info.spec && !info.alias && info.nested.length && root.CommandDict.failOf(info));
     for (const n of dead ? [] : info.nested) {
+      if (info.alias && info.alias.many) { s.kids.push(step(ctx, node, aliasWhen(n), n.type === 'command' ? [nodeStep(ctx, n.node, { piped: env.piped })] : scriptSteps({ ...ctx, detached: true, source: n.source }, n.ast))); continue; }
       // docker run イメージ のあとは、イメージの決めたプログラムに渡す引数のこともある
       if (n.type === 'command' && info.sub && info.sub.name === 'run' && /^(?:docker|podman)$/.test(info.name) && !n.info.spec && !n.info.func && !n.info.nameWord.dynamic && !n.info.nameWord.text.includes('/')) s.kids.push(step(ctx, n.node, `コンテナに ${C(n.node.words.map((w) => w.text).join(' '))} を渡す（コンテナの中のコマンドか、イメージが決めているプログラムの引数）`));
       else if (n.type === 'command' && n.info.follows) {
@@ -2322,6 +2386,21 @@
       const list = `${o.word.run.first.map(shown).join(' ')} … ${shown(o.word.run.last)}`;
       s.text = s.text.replace(runText(o.word.run), () => list).replace(`${list}と`, () => `${list} と`);
       if (info.operands.length === 1) s.text += `（${runText({ ...o.word.run, first: [], last: null }).replace(/^ の ?/, '')}）`;
+    }
+    // どれになっても、することが同じなら、分けずに書く
+    if (info.alias && info.alias.many) {
+      const all = s.kids.map((k) => k.kids);
+      const text = (/** @type {Step[]} */ l) => JSON.stringify(l.map(function go(k) { return [k.link, k.text, k.kids.map(go)]; }));
+      if (all[0].length === 1 && all.every((k) => text(k) === text(all[0]))) { s.text = s.text.replace(base, () => all[0][0].text); s.kids = all[0][0].kids; return s; }
+      // ls が ls --color に、local が typeset になるかもしれないだけなら、付いていないときの文に、但し書きを付ける
+      const [on, off] = info.nested;
+      const first = off && off.type === 'command' && info.nested.length === 2 && on.ast.items.length === 1 && on.ast.items[0].node.cmds.length === 1 ? on.ast.items[0].node.cmds[0] : null;
+      const to = first && first.type === 'simple' && infoOf(ctx, first).spec;
+      if (to && off.info.spec && all[1].length === 1 && (to === off.info.spec || to.cat === 'shell' && off.info.spec.cat === 'shell')) {
+        s.text = `${s.text.replace(base, () => all[1][0].text)}（上の行の alias が効いていれば、${C(on.source.trim())} に置き換わる）`;
+        s.kids = all[1][0].kids;
+      }
+      return s;
     }
     const note = dead ? '' : info.nested.map((n) => expandNote(info, n)).filter(Boolean)[0];
     // 値を書いたときは、いつ置き換わるかまでは書かない
@@ -2444,6 +2523,20 @@
     const asts = parsed.map((x) => x.ast).filter(Boolean);
     // 同じ入力の中で作った関数はコマンドより先に使われる
     root.CommandList.functionsOf(asts, ctx.funcs);
+    // 上の行の alias で付けた名前は、中身に置き換えて読む。alias ls="$x -l" の $x は、置き換えずに読んだものから、値を調べる
+    if (!table && asts.length === 1 && /\balias\b/.test(src)) {
+      /** @type {any} */
+      let early = null;
+      const bodies = (/** @type {any} */ w, /** @type {any} */ n) => {
+        if (!early) {
+          const infos = new Map();
+          const infoAt = (/** @type {any} */ x) => { let i = infos.get(x); if (!i) { i = read(x, ctx.funcs); infos.set(x, i); } return i; };
+          early = root.VarValues.of(asts, root.CommandList.collect(asts, { infoOf: infoAt, infos, funcs: ctx.funcs }));
+        }
+        return early.bodies(w, n);
+      };
+      ctx.scope = root.AliasScope.of(asts[0], src, bodies);
+    }
     const commands = root.CommandList.collect(asts, { infoOf: (n) => infoOf(ctx, n), infos: ctx.infos, funcs: ctx.funcs, noAlias: aliases ? ctx.noAlias : null });
     for (const c of commands) for (const n of c.info.nested) if (n.type === 'script') for (const e of n.errors) if (!n.detached) errors.push(e);
     const blocks = root.CommandList.brokenBlocks(asts, src);
@@ -2458,6 +2551,7 @@
     let known = null;
     const values = () => known || (known = root.VarValues.of(asts, commands));
     ctx.values = values;
+    ctx.locks = /\breadonly\b|\b(?:declare|typeset|local)\s+-\w*r/.test(src);
     const places = new Map(commands.map((c) => [c.node, c]));
     ctx.found = (/** @type {any} */ n) => places.get(n) || null;
     ctx.sourced = commands.some((c) => c.info.name === 'source' || c.info.name === '.');

@@ -313,6 +313,12 @@
   const LANG = /^(?:python|perl|ruby|node|php|nodejs|pythonw|py|pypy|jython|micropython|jruby|irb|lua|luajit|texlua|tclsh|wish|expect|julia|guile|ocaml|sbcl|clisp|ghci|octave|swipl|qjs|elixir|iex|erl|scala|groovy|groovysh|racket|swift|clojure|clj|jshell|psysh|gosh|csi|osascript|R|fish|csh|tcsh|pwsh|powershell|nu|elvish|xonsh|ts-node)[\d.]*$/;
   // 引数に - や /dev/stdin を書いたときだけ、標準入力から読むもの。値は、その前に書くオプション。run は、bun run - のように、間に書けるもの
   const DASHED = { bun: 'run', deno: 'run', Rscript: '', awk: '-f', gawk: '-f', mawk: '-f', nawk: '-f', make: '-f', gmake: '-f' };
+  // LANG のうち、この書き方では、標準入力を動かさないもの（groovy 2.4、racket 8.10、elixir 1.14 で確かめた）。値は、オプションを除いた引数
+  // racket は、何も書かなければ動かす。- は、その名前のファイルとして読む。groovy と elixir は、使い方を出して終わる
+  /** @type {Record<string, RegExp>} */
+  const DEAF = { groovy: /^-?$/, racket: /^-$/, elixir: /^-?$/ };
+  /** @param {string} name @param {string[]} words */
+  const deaf = (name, words) => Boolean(DEAF[name]) && DEAF[name].test(words.filter((w) => !/^-./.test(w)).join(' '));
   // シェルや言語の名前を、辞書にある名前にそろえる。ほかのものは null
   /** @param {string} text @returns {string | null} */
   const runner = (text) => {
@@ -323,5 +329,5 @@
   // その言語が、python や node のどれと同じか
   /** @param {string} name */
   const family = (name) => { const m = /^[A-Za-z]+/.exec(name); const n = m ? m[0] : ''; return /^(?:pythonw|py|pypy|jython|micropython)$/.test(n) ? 'python' : n === 'nodejs' ? 'node' : n === 'jruby' ? 'ruby' : n; };
-  root.ShellScan = { LANG, DASHED, runner, family, C, uncode, SIGNALS, signalName, until, SCREEN, NOWHERE, DISK, media, sixIn, sedScan, sqlParts };
+  root.ShellScan = { LANG, DASHED, deaf, runner, family, C, uncode, SIGNALS, signalName, until, SCREEN, NOWHERE, DISK, media, sixIn, sedScan, sqlParts };
 })(typeof window !== 'undefined' ? window : globalThis);

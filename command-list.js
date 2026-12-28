@@ -35,7 +35,8 @@
       root.ShellParse.eachSimple(node, (/** @type {any} */ n) => {
         const info = infoOf(n);
         const { line, group } = n.pipeline ? lineOf(n.pipeline) : { line: [], group: [] };
-        const prev = line[n.pipeIndex - 1] || null;
+        // curl … | sh の sh がエイリアスなら、置き換えたあとのはじめのコマンドが受け取る
+        const prev = line[n.pipeIndex - 1] || (!n.pipeIndex && parent && parent.info.alias && node.items && node.items[0].node.cmds[0] === n ? parent.prev : null);
         const own = { node: n, info, parent, detached, escaped: n.escaped, prev, next: Boolean(line.length > n.pipeIndex + 1 || (parent && parent.next && !n.pipeline)), group };
         commands.push(own);
         const nest = (/** @type {any} */ i, /** @type {any} */ p) => {

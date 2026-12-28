@@ -39,6 +39,47 @@ for (const src of ['a', 'a x "y z"', 'b 4', 'c 9', 'd f', 'd f g', 'd a', 'e f',
   is(`bash と同じ: ${src}  → ${text}`, run(`${HEAD}${text}`), run(`${HEAD}shopt -s expand_aliases\n${A.lines(aliases)}\n${src}`));
 }
 
+// ---------- 同じ入力の中の alias が、どの行で効くか ----------
+// でたらめに並べたスクリプトを本物のシェルで動かして、その行で動いたものが、候補に入っているかを比べる。中身が 1 つに決まるとしたものは、それだけが動くはず
+let seed = Number(process.argv[2]) || 1;
+const roll = (n) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return (seed >> 8) % n; };
+const pick = (...l) => l[roll(l.length)];
+function script() {
+  let uses = 0, bodies = 0;
+  const funcs = [];
+  const line = (deep) => {
+    const n = pick('a', 'a', 'b');
+    const inner = () => Array.from({ length: 1 + roll(3) }, () => line(deep - 1)).join(pick('\n', '; '));
+    const make = () => `alias ${n}=${pick(`'say B${++bodies}'`, `"say $V B${++bodies}"`, `'say B${++bodies}' b='say B${++bodies}'`, 'b')}`;
+    const use = () => `${n} U${++uses}`;
+    const plain = [make, make, make, use, use, use, use, () => `unalias ${n} 2>/dev/null`, () => 'unalias -a', () => `V=${pick('p', 'q')}`, () => `eval "${make().replace(/["$]/g, '\\$&')}"`, () => `${pick('true', 'false')} ${pick('&&', '||')} ${make()}`, () => (funcs.length ? pick(...funcs) : use())];
+    const nest = [() => `if ${pick('true', 'false')}; then ${inner()}; ${pick('', `else ${inner()}; `)}fi`, () => `{ ${inner()}; }`, () => `( ${inner()} )`, () => `for i in 1 2; do ${inner()}; done`, () => { const body = inner(); const f = `f${funcs.length}`; funcs.push(f); return `${f}() { ${body}; }`; }, () => `case ${pick('x', 'y')} in x) ${inner()};; esac`];
+    return pick(...(deep > 0 ? [...plain, ...nest] : plain))();
+  };
+  return Array.from({ length: 6 + roll(8) }, () => line(2)).join('\n');
+}
+const has = (/** @type {string} */ name) => { try { execFileSync(name, ['-c', ':'], { stdio: 'ignore' }); return true; } catch (_) { return false; } };
+const SHELLS = [['bash', '#!/bin/bash -O expand_aliases', ['-O', 'expand_aliases']], ['sh', '#!/bin/sh', []], ['zsh', '#!/bin/zsh', []]].filter(([n]) => has(/** @type {string} */ (n)));
+let seen = 0, fixed = 0;
+for (let t = 0; t < 240; t++) {
+  const [shell, first, opts] = /** @type {[string, string, string[]]} */ (SHELLS[t % SHELLS.length]);
+  const src = `${first}\nV=v\n${script()}`;
+  let out = '';
+  try { out = execFileSync('timeout', ['-s', 'KILL', '5', shell, ...opts], { input: src.replace(/\n/, '\nsay() { echo "$@"; }\nf0() { :; }; f1() { :; }; f2() { :; }; f3() { :; }; f4() { :; }; f5() { :; }\n'), encoding: 'utf8', stdio: ['pipe', 'pipe', 'ignore'] }); } catch (e) { out = /** @type {any} */ (e).stdout || ''; }
+  const ast = explain(src);
+  for (const m of out.matchAll(/^(?:.*? )?(B\d+) (U\d+)$/gm)) {
+    const c = ast.commands.find((x) => x.info.nameWord && /^[ab]$/.test(x.info.nameWord.text) && !(x.parent && x.parent.info.alias) && x.node.words[1] && x.node.words[1].value === m[2]);
+    if (!c) continue;
+    seen++;
+    // b のように、中身がもう 1 つのエイリアスなら、その中まで見る
+    const all = (/** @type {any} */ i) => (i.alias ? [i.alias.many ? '' : i.alias.text, ...i.nested.flatMap((/** @type {any} */ n) => (n.type === 'command' ? ['?'] : [n.source, ...ast.commands.filter((x) => x.info.alias && x.parent && x.parent.info === i).flatMap((x) => all(x.info))]))] : ['?']);
+    const got = all(c.info);
+    if (c.info.alias && !c.info.alias.many) fixed++;
+    if (!got.some((x) => new RegExp(`\\b${m[1]}\\b`).test(x))) is(`${shell} の ${m[2]} で動くのは ${m[1]}\n${src}`, got, m[1]);
+  }
+}
+is('本物のシェルと比べた数が足りる', seen > 200 && fixed > 100, true);
+
 // ---------- 説明 ----------
 const own = new Map(Object.entries({ gs: 'git status', rm: 'rm -i', up: 'sudo apt update && sudo apt upgrade -y', gl: 'git log --oneline | head', ll: 'ls -alF' }));
 const tell = (src) => { const e = explain(src, { aliases: own }); const go = (l) => l.map((s) => [plain(s.text), ...(s.kids.length ? [go(s.kids)] : [])]); return go(e.steps); };
@@ -56,6 +97,12 @@ const eachRow = (l) => l.forEach((r) => { rows.push(r); eachRow(r.kids); });
 eachRow(explain('gs -s "a b"', { aliases: own }).rows);
 is('もとの場所を指す', rows.filter((r) => !r.detached).map((r) => [r.src, r.start, r.end]), [['gs', 0, 2], ['-s', 3, 5], ['"a b"', 6, 11]]);
 is('渡さなければ、使わない', plain(explain('gs').steps[0].text), 'gs を実行する（このコマンドの説明はまだありません）');
+
+// 同じ入力の中の alias
+const level = (/** @type {string} */ s) => { const e = explain(s); return summary(e.commands, e.asts).level; };
+is('上の行の alias の判定', ['alias ls="rm -rf"\nls /tmp/a', 'alias zz=rm\nzz a', 'alias ls=rm; ls a', '#!/bin/bash\nalias ls=rm\nls a', '#!/bin/sh\nalias ls=rm\nls a', "if a; then alias ls=rm; fi\nls a"].map(level), ['change', 'change', 'shell', 'shell', 'change', 'change']);
+is('上の行の alias の要約', explain("alias rr='rm -r'\nrr a").steps.map((s) => [plain(s.text), ...s.kids.map((k) => plain(k.text))]), [['rm -r に、rr という別名を付ける'], ['エイリアス rr を rm -r a に置き換えて実行する', 'a を、ディレクトリなら中身ごと消す（元に戻せない）']]);
+is('することが同じなら、分けない', plain(explain("if a; then alias ls='ls --color=auto'; fi\nls /tmp").steps[1].text), '/tmp の一覧を表示する');
 
 // ---------- 読み書き ----------
 is('alias の行を読む', A.read("# 設定\nalias ll='ls -alF' la=\"ls -A\"\nif true; then\r\n  alias h=\"cd $HOME/x\"\nfi\nalias q='it'\\''s'\nalias\nalias ll\nexport A=1"), [{ name: 'll', text: 'ls -alF' }, { name: 'la', text: 'ls -A' }, { name: 'h', text: 'cd $HOME/x' }, { name: 'q', text: "it's" }]);

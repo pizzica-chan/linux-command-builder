@@ -7,6 +7,7 @@ shell-text.js
 shell-parse.js
 fd-flow.js
 var-values.js
+alias-scope.js
 fed-run.js
 shell-scan.js
 command-info.js

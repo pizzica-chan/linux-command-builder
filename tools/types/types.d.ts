@@ -125,8 +125,8 @@ interface CommandInfo {
   name: string;
   nameWord: ShellWord | null;
   func: boolean;
-  /** 登録したエイリアス。source は、続きの引数も入れて置き換えたもの。count は、置き換えた語の数 */
-  alias?: { name: string; text: string; source: string; count: number };
+  /** 登録したエイリアス。source は、続きの引数も入れて置き換えたもの。count は、置き換えた語の数。here は、同じ入力の中で付けたものか。many は、中身の候補がいくつかあるか */
+  alias?: { name: string; text: string; source: string; count: number; here: boolean; many: boolean };
   spec: CommandSpec | null;
   sub: CommandSpec | null;
   path: CommandSpec[];

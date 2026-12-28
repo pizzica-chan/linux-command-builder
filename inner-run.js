@@ -262,7 +262,7 @@
     /** @type {boolean | null} */
     let speaks = null;
     const run = (/** @type {any} */ node, /** @type {string} */ code) => { if (code.trim()) for (const w of warningsOf(code, speaks)) { const m = EMPTY.exec(w.text); add(w.level, node, m && !String(node.text || src.slice(node.start, node.end)).includes(m[1]) ? w.text.replace(EMPTY, (t) => `値を入れるときに${t}`) : w.text); } };
-    const fed = root.FedRun.of({ add, run, values, program, src, inner: () => depth > 0, LOST, STDIN, FEED, NET });
+    const fed = root.FedRun.of({ add, run, values, program, src, asts, inner: () => depth > 0, LOST, STDIN, FEED, NET });
     // その言葉が表すファイル。変数は、値が決まっているときだけ
     const paths = (/** @type {any} */ c, /** @type {any} */ w) => values().places(w, c);
     // 大事なファイルなら、注意を出す

@@ -862,7 +862,16 @@
     return out.length ? out.join('。') : '変数と関数の一覧を、値と一緒に表示する';
   } });
   add('unset', { cat: 'shell', builtin: true, sum: '変数や関数を消す', args: '名前+', opts: '-v | 変数を消す\n-f | 関数を消す', say: (x) => (x.args.length ? x.args.length === 1 && /^"?\$\{?\w+\}?"?$/.test(x.texts[0].text) ? `名前が ${x.arg(0)} の値になっている${x.has('-f') ? '関数' : '変数'}を消す` : `${x.has('-f') ? '関数' : '変数'} ${x.join(x.args)} を消す` : null) });
-  add('alias', { cat: 'shell', builtin: true, sum: 'コマンドに、別の短い名前を付ける（引数がないと、一覧を表示する）', args: '名前=コマンド:assign*', opts: '-p | 一覧を表示する', say: (x) => (x.args.length && x.texts.every((w) => !/=/.test(w.text) && !w.dynamic) ? `別名 ${x.join(x.args)} の中身を表示する` : x.args.length ? (/^\w[\w.-]*=./.test(x.texts[0].value) && x.args.length === 1 && !x.texts[0].dynamic ? `${x.code(x.texts[0].value.replace(/^[^=]*=/, ''))} に、${x.code(x.texts[0].value.replace(/=[^]*$/, ''))} という別名を付ける` : x.args.length === 1 && /^\w[\w.-]*=$/.test(x.texts[0].value) && !x.texts[0].dynamic ? `${x.code(x.texts[0].value.slice(0, -1))} を、何もしない別名にする` : `${x.join(x.args)} という別名を付ける`) : '付けてある別名の一覧を表示する') });
+  // alias ls='ls -F' の、名前と中身。変数の入ったものは、書いたままの形で見せる
+  /** @param {any} w @returns {string[] | null} */
+  const aliasParts = (w) => { const t = w.dynamic ? w.text.replace(/^([^=]*=)"([\s\S]*)"$/, '$1$2') : w.value; const m = /^([^\s=$`"'\\]+)=([\s\S]*)$/.exec(t); return m && [m[1], m[2]]; };
+  add('alias', { cat: 'shell', builtin: true, sum: 'コマンドに、別の短い名前を付ける（引数がないと、一覧を表示する）', args: '名前=コマンド:assign*', opts: '-p | 一覧を表示する', say: (x) => {
+    if (!x.args.length) return '付けてある別名の一覧を表示する';
+    if (x.texts.every((w) => !/=/.test(w.text) && !w.dynamic)) return `別名 ${x.join(x.args)} の中身を表示する`;
+    const list = x.texts.map(aliasParts);
+    if (list.length > 3 || !list.every(Boolean) || list.length > 1 && list.some((p) => !p[1])) return `${x.join(x.args)} という別名を付ける`;
+    return list[0][1] ? `${list.map(([name, body]) => `${x.code(body)} に、${x.code(name)}`).join('、')} という別名を付ける` : `${x.code(list[0][0])} を、何もしない別名にする`;
+  } });
   add('unalias', { cat: 'shell', builtin: true, sum: 'alias で付けた別の名前を消す', given: ['alias で付けた別の名前 {*} を消す'], args: '名前*', opts: '-a | すべて消す' });
   add('history', { modes: '-c -d -a -r -w', cat: 'shell', builtin: true, sum: 'これまでに打ったコマンドの一覧を表示する', given: ['これまでに打ったコマンドの、最後の {1} 件を表示する'], args: '件数?', opts: '* -c | 打ったコマンドの履歴をすべて消す\n* -d =番号 | {v} 番を消す\n-a | 新しく打った分を履歴のファイルに書き足す\n-r | 履歴のファイルを読み込む\n-w | 今の一覧を履歴のファイルに書き込む' });
   add('env', { also: '-i -u', cat: 'shell', style: 'posix', nest: (x) => (x.has('-S') ? undefined : 0), nestAssign: true, sum: '環境変数を表示する。または、環境変数を変えてコマンドを実行する', args: '変数=値:assign* 実行するコマンド:cmd', opts: '* -i --ignore-environment | 今の環境変数を使わずに始める\n* -u --unset =変数 | 変数 {v} を外す\n-C --chdir =場所:path | {v} に移ってから実行する\n-S --split-string =コマンド:script | {v} を空白で分けて、変数やコマンドとして実行する\n-0 --null | 改行の代わりに、ヌル文字で区切って表示する\n-v --debug | していることを詳しく表示する', say: (x) => { const list = x.role('変数=値').filter((/** @type {string} */ v) => v.includes('=')); const how = [x.has('-i') ? '今の環境変数を渡さずに' : '', list.length ? `環境変数 ${x.join(list)} を付けて` : ''].filter(Boolean).join('、'); return x.nested ? `${how || (x.has('-u', '-C') ? '環境を変えて' : '今の環境変数のまま')}、次のコマンドを実行する` : '環境変数の一覧を表示する'; } });

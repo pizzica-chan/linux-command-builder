@@ -372,16 +372,17 @@
     const box = h('div', {});
     const inSudo = B.outermost(cmd).info.name === 'sudo';
     box.append(h('div', { class: 'now-command' },
-      h('p', { class: 'now-name', html: `<code>${esc(info.nameWord.text)}</code> ${spec ? esc(sumOf(spec)) : info.alias ? `登録したエイリアス。<code>${esc(info.alias.text.trim())}</code> に置き換わる` : ''}` }),
+      h('p', { class: 'now-name', html: `<code>${esc(info.nameWord.text)}</code> ${spec ? esc(sumOf(spec)) : info.alias ? info.alias.many ? '上の行の alias によって、することが変わる' : `${info.alias.here ? '上の行で付けた' : '登録した'}エイリアス。<code>${esc(info.alias.text.trim())}</code> に置き換わる` : ''}` }),
       h('div', { class: 'now-tools' },
         h('button', { type: 'button', text: 'ほかのコマンドに替える', 'data-key': 'replace', onclick: () => openPicker('replace') }),
         // cd や関数は、シェルの中だけのものなので、sudo では動かせない
         !info.alias && (info.name !== 'sudo' || info.nested.length) && (inSudo || !(info.func || (spec && spec.builtin))) ? h('button', { type: 'button', text: inSudo ? 'sudo を外す' : 'sudo を付ける', 'data-key': 'sudo', onclick: toggleSudo }) : null,
         h('button', { type: 'button', text: 'このコマンドを消す', 'data-key': 'remove', onclick: () => commit(B.removeCommand(inputEl.value, current, now.asts), { select: 'end' }) }))));
+    if (info.alias && info.alias.many) return box;
     if (info.alias) {
       box.append(h('div', { class: 'now-tools' },
         h('button', { type: 'button', text: '中身のコマンドに置き換える', 'data-key': 'unalias', onclick: unalias }),
-        h('button', { type: 'button', text: 'エイリアスを直す', 'data-key': 'edit-alias', onclick: () => window.AliasApp.open(info.alias.name) })),
+        info.alias.here ? null : h('button', { type: 'button', text: 'エイリアスを直す', 'data-key': 'edit-alias', onclick: () => window.AliasApp.open(info.alias.name) })),
       h('p', { class: 'hint', text: 'オプションを選んで組み立てるときは、先に中身のコマンドに置き換えてください。' }));
       return box;
     }
@@ -1055,7 +1056,7 @@
     $('copy-link').hidden = framed || !/^https?:$/.test(location.protocol);
     $('copy-link').addEventListener('click', () => {
       if (!inputEl.value.trim()) { toast('コマンドがありません'); return; }
-      copy(shareUrl(), now.commands.some((c) => c.info.alias) ? '共有 URL をコピーしました。登録したエイリアスは相手に伝わらないので、中身のコマンドに置き換えてから共有してください' : '共有 URL をコピーしました。コマンドがそのまま入っているので、パスワードなどがないか確かめてから送ってください');
+      copy(shareUrl(), now.commands.some((c) => c.info.alias && !c.info.alias.here) ? '共有 URL をコピーしました。登録したエイリアスは相手に伝わらないので、中身のコマンドに置き換えてから共有してください' : '共有 URL をコピーしました。コマンドがそのまま入っているので、パスワードなどがないか確かめてから送ってください');
     });
     $('clear').addEventListener('click', () => {
       if (!inputEl.value) return;
