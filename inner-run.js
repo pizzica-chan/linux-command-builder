@@ -542,7 +542,7 @@
   const whole = (parent, nested, node) => nested.ast && nested.ast.items.length === 1 && nested.ast.items[0].node.cmds.length === 1 && nested.ast.items[0].node.cmds[0] === node && parent.node.words.some((/** @type {any} */ w) => w.dynamic && w.start < nested.end && w.end > nested.start);
 
   // < で渡すファイルか。< <(echo …) は、出力した文字を渡すので、数えない
-  const isFile = (/** @type {any} */ r) => r.op === '<' && !r.fd && !r.fdVar && !root.VarValues.poured(r);
+  const isFile = (/** @type {any} */ r) => /^<>?$/.test(r.op) && !r.fd && !r.fdVar && !root.VarValues.poured(r);
   const FETCH = /^(?:curl|wget)$/;
   /** @typedef {{ list: string[] | null, net: boolean, none: boolean, near: boolean }} Feed list は、受け取る文字の候補。分からなければ null。none は、何も渡していないとき。near は、パイプではなく < や <<< で渡しているか */
   // 標準入力で受け取る文字
@@ -552,7 +552,7 @@
     const got = (/** @type {string[] | null} */ list, net = false) => ({ list, net, none: false, near });
     // sudo bash の bash のように、外側のコマンドが受け取っているとき。ssh の先のシェルも同じ
     for (let up = c; up; up = up.parent) {
-      const here = root.ShellParse.fedBy(up.node.redirs.filter((/** @type {any} */ r) => r.op !== '<>' && (r.target || r.op === '<<-')));
+      const here = root.ShellParse.fedBy(up.node.redirs.filter((/** @type {any} */ r) => r.target || r.op === '<<-'));
       near = Boolean(here);
       // bash <&3 や bash < /dev/fd/3 は、前に exec 3<<< … などで開いたものを受け取る
       if (up.node.redirs.some((/** @type {any} */ r) => !r.fd && !r.fdVar && !/^(?:0|null)$/.test(String(root.ShellParse.linkOf(r)))) && (!here || root.ShellParse.linkOf(here) !== null)) {
@@ -562,9 +562,9 @@
         if (!here) return { list: null, net: false, none: true, near };
       }
       // /dev/null や端末からは、ファイルに書いたコマンドを読まない
-      if (here && here.op === '<' && (here.target.dynamic ? shownBy(here.target, c, values) || values.fill(here.target.value, c) : [here.target.value]).every(root.ShellParse.isQuiet)) return { list: null, net: false, none: true, near };
+      if (here && /^<>?$/.test(here.op) && (here.target.dynamic ? shownBy(here.target, c, values) || values.fill(here.target.value, c) : [here.target.value]).every(root.ShellParse.isQuiet)) return { list: null, net: false, none: true, near };
       if (here && here.op === '<<<') return got(shownBy(here.target, c, values) || values.fill(here.target.value, c));
-      if (here && here.op !== '<') return got(!here.body ? null : here.target.quoted ? [here.body.text] : values.fill(here.body.text, c));
+      if (here && !/^<>?$/.test(here.op)) return got(!here.body ? null : here.target.quoted ? [here.body.text] : values.fill(here.body.text, c));
       if (here) {
         const body = root.VarValues.poured(here);
         let net = false;
