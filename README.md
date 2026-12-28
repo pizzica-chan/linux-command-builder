@@ -110,9 +110,11 @@ Linux のコマンドを画面で組み立て、内容を日本語で説明す�
 | `explain.js` | 日本語の説明を作る |
 | `cron.js`、`cron-app.js` | cron の行を読む。後者が「cron」のタブを出す |
 | `danger.js` | 元に戻せない操作と、間違えやすい書き方を見つける |
-| `inner-run.js` | `echo … \| bash` や `bash -c "$c"` のように、文字列で渡して動かすものの中身を調べて、注意を足す |
+| `fed-run.js` | パイプや `<` で受け取ったもの、ダウンロードしたもの、変数の値が、コマンドとして動くかを調べる。PowerShell 版と同じファイル |
+| `inner-run.js` | `python3 -c` や `awk` のように、文字列で渡して動かすものの中身を調べて、注意を足す |
+| `fd-flow.js` | 番号（標準入力の 0、`exec 3< f` の 3 など）が、どこにつながっているかを、1 つの表で調べる。PowerShell 版と同じファイル |
 | `shell-text.js` | `${c#a}` や `${c:1:2}` のように、変数の値の一部を取り出したり書き換えたりする形を読む。PowerShell 版と同じファイル |
-| `var-values.js` | 変数の値が、その場所で何になるかを調べる。`inner-run.js` が使う |
+| `var-values.js` | 変数の値が、その場所で何になるかを調べる。PowerShell 版と同じファイル |
 | `effect.js` | 参照のみか、変更ありかを決める |
 | `complete.js`、`complete-app.js` | Tab キーでの補完。前者が候補を探し、後者が一覧を出して入れる |
 | `kinds.js`、`kind-app.js` | マウスを乗せた所が、コマンド、変数、文字列などのどれか。前者が調べ、後者が出す |
@@ -143,6 +145,7 @@ Linux のコマンドを画面で組み立て、内容を日本語で説明す�
 | `npx -p typescript tsc -p tools/types` | TypeScript の型チェック。JS のまま、ファイルどうしで受け渡すものの形（`tools/types/types.d.ts`）と合っているかを調べる。何も出なければ合格 |
 | `node tools/shared/all.js` | 環境を足さずに動くテストを、まとめて動かす。GitHub Actions でも、push のたびに動く |
 | `node tools/shared/warnings.js --both` | 同じ入力に、PowerShell 版と同じ重さと種類の注意が出るか（`warnings.txt`）。`--both` を付けなければ、こちらだけを調べる |
+| `node tools/shared/fd-bash.js` | 受け取ったものが動くときだけ、注意が出るか。つなぎ方を自動で組み合わせて、本物の bash と比べる（bash が要る） |
 | `node tools/shared/files.js` | PowerShell 版と同じ中身にしたファイルが、ずれていないか。隣のフォルダーになければ、GitHub の main と比べる |
 | `node tools/shared/screen.js` | 同じ中身にした画面のファイルが、こちらで動くか（jsdom が要る） |
 | `node tools/test/show.js 'コマンド'` | 説明を端末に出す |

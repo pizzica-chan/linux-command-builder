@@ -1,0 +1,251 @@
+/*
+ * パイプや < で受け取ったもの、ダウンロードしたもの、変数の値が、コマンドとして動くかを調べる。
+ * 何を受け取るかは var-values.js（番号のつながりは fd-flow.js）に聞く。Linux 版と PowerShell 版で同じファイルで、
+ * 中身が分かったものを読んで注意を出す所と、出す文は、使う側が渡す。
+ */
+(function (root) {
+  'use strict';
+
+  /** @typedef {(level: string, node: any, message: string) => void} Add */
+
+  const SHELL = /^(?:sh|bash|zsh|dash|ksh)$/;
+  const quote = (/** @type {string} */ w) => (/^[\w./=:@%+,-]+$/.test(w) ? w : `'${w.replace(/'/g, "'\\''")}'`);
+  // python3 -c や perl -e の、すぐ後ろに書いたプログラム。なければ null
+  const CODE = { python: /^-[a-zA-Z]*c$/, perl: /^-[a-zA-Z]*[eE]$/, ruby: /^-[a-zA-Z]*e$/, node: /^(?:-[ep]|-pe|--eval|--print)$/, php: /^-r$/ };
+  /** @param {string} name @param {any[]} words */
+  function codeOf(name, words) {
+    const own = CODE[/** @type {'python'} */ ((/^(python|perl|ruby|php|node)[\d.]*$/.exec(name) || [])[1])];
+    const at = own ? words.findIndex((w) => own.test(w.value)) : -1;
+    return at >= 0 && words[at + 1] ? words[at + 1] : null;
+  }
+  const LANG = /^(python|perl|ruby|node|php)[\d.]*$/;
+  // 値を取らないオプション。これだけなら、プログラムを標準入力から読む
+  const PLAIN = /^(?:--?|-[uBEIsSObq]+|-[wWT]|--no-warnings|--input-type=\w+)$/;  // < で渡すファイルか。< <(echo …) は、出力した文字を渡すので、数えない
+  const isFile = (/** @type {any} */ r) => /^<>?$/.test(r.op) && !r.fd && !r.fdVar && !root.VarValues.poured(r);
+  // 番号を、ファイルの名前で書いたもの。bash /dev/stdin は bash だけのときと、bash /dev/fd/3 は bash <&3 と同じものを読む
+  const DOOR = /^(?:\/dev\/(?:stdin|fd\/\d+)|\/proc\/self\/fd\/\d+)$/;
+  const door = (/** @type {any} */ w) => Boolean(w) && DOOR.test(w.value);
+  // 引数の丸ごとが、中のスクリプトの、この 1 つのコマンドになっているか。bash -c "$c" の $c は、外側で見る
+  /** @param {any} parent @param {any} nested @param {any} node */
+  const whole = (parent, nested, node) => nested.ast && nested.ast.items.length === 1 && nested.ast.items[0].node.cmds.length === 1 && nested.ast.items[0].node.cmds[0] === node && parent.node.words.some((/** @type {any} */ w) => w.dynamic && w.start < nested.end && w.end > nested.start);
+
+  /** @typedef {{ list: string[] | null, net: boolean, none: boolean, near: boolean }} Feed list は、受け取る文字の候補。分からなければ null。none は、何も渡していないとき。near は、パイプではなく < や <<< で渡しているか */
+
+  /**
+   * run は、動く文字を読んで、その注意を node の所に出す。program は、python3 などのプログラムの中を調べる。
+   * inner は、変数の値を読み直しているときのように、標準入力が何か分からないところか。src は、もとの入力
+   * @param {{ add: (level: string, node: any, text: string) => void, run: (node: any, code: string) => void, values: () => any,
+   *   program: (name: string, code: string, run: (code: string) => void, say: (level: string, text: string) => void) => void,
+   *   inner: () => boolean, src: string, LOST: string, STDIN: string, FEED: string, NET: string }} x
+   */
+  function of({ add, run, values, program, inner, src, LOST, STDIN, FEED, NET }) {
+    // 全体が 1 つの変数か、$( ) の出力で、中身が決まらないか
+    /** @param {string} text @param {any} c @param {any} values */
+    function unclear(text, c, values) {
+      const t = text.trim();
+      if (/^\$\((?!\()[\s\S]*\)$|^`[^`]*`$/.test(t)) return true;
+      const clear = values.clear(t, c);
+      return clear === null ? /^\$(?:\w+|\{[^}]*\})$/.test(t) : !clear;
+    }
+    // $(cat < /dev/null) のように、中身が端末や /dev/null からしか来ないか。変数の値を読み直しているときは、標準入力が何か分からないので、空と決まるものだけ
+    const emptyOf = (/** @type {any} */ w, /** @type {any} */ values) => { const body = w.parts && root.VarValues.onlyCommand(w.parts); return Boolean(body) && values.empty(body, inner()); };
+    // 言葉の丸ごとが $( ) なら、その出力。書いてあるとおりに出力するものだけ。分からなければ null
+    /** @param {any} w @param {any} c @param {any} values @returns {string[] | null} */
+    function shownBy(w, c, values) {
+      const body = w && w.parts ? root.VarValues.onlyCommand(w.parts) : null;
+      return body && values.output(body, c);
+    }
+    // 文字列を動かすもの。もとのまま読んだときの注意は、もう出ているので、変数を値に置き換えたものだけを調べる
+    // 中身がダウンロードしたものなら、それを伝える。ほかの注意は要らない
+    const told = (/** @type {any} */ w) => { const body = w.parts && root.VarValues.onlyCommand(w.parts); if (!body || !values().fetched(body)) return false; add('danger', w, NET); return true; };
+    const runText = (/** @type {any} */ c, /** @type {any} */ node, /** @type {string} */ text, /** @type {string} */ rest = '') => {
+      const said = shownBy(node, c, values());
+      if (said) { for (const t of said) run(node, t + rest); return; }
+      // bash -c "${a[@]}" が動かすのは、1 つ目の要素だけ
+      const first = SHELL.test(c.info.name || '') && /^"/.test(node.text || '') ? values().first(text, c) : null;
+      if (first) { for (const t of first.list) run(node, t + rest); if (first.lost || !first.list.length && !first.none) add('caution', node, LOST); return; }
+      for (const t of values().fill(text, c)) if (t !== text) run(node, t + rest);
+      // bash -c "$x -rf /" の $x が、ファイルなどから読んだもののとき
+      const lead = /^\s*["']?\$(?:(\w+)|\{(\w+)\})["']?\s/.exec(text);
+      const from = lead && values().look(lead[1] || lead[2], c);
+      if (from && from.lost && from.fed === 'file' || unclear(text, c, values()) && !emptyOf(node, values()) && !told(node)) add('caution', node, LOST);
+    };
+    // 標準入力で受け取る文字。word は、bash /dev/fd/3 のように、名前で書いたもの
+    /** @param {any} c @param {any} values @param {any} [word] @returns {Feed} */
+    function feed(c, values, word) {
+      const ends = values.ends(c.node, word);
+      // 自分か、外側のコマンドに < や <<< を書いているか
+      let near = false;
+      for (let up = c; up && !near; up = up.prev ? null : up.parent) near = up.node.redirs.some((/** @type {any} */ r) => /^</.test(r.op) && !r.fd && !r.fdVar && root.ShellParse.linkOf(r) !== '0');
+      near = near || ends.some((/** @type {any} */ e) => e.r || e.kind === 'lost');
+      if (values.calm(ends)) return { list: null, net: false, none: true, near };
+      if (values.net(ends)) return { list: null, net: true, none: false, near };
+      /** @type {string[] | null} */
+      let list = [];
+      for (const e of ends) {
+        if (values.calm([e])) continue;
+        const got = e.kind === 'pipe' ? values.pours(e.pipe, c) : e.kind !== 'text' ? null : e.r.op === '<<<' ? shownBy(e.r.target, c, values) || values.fill(e.r.target.value, c) : !e.r.body ? null : e.r.target.quoted ? [e.r.body.text] : values.fill(e.r.body.text, c);
+        list = list && got && [...new Set([...list, ...got])];
+      }
+      return { list, net: false, none: false, near };
+    }
+    // 標準入力で受け取ったものを、シェルなどが動かすとき。why は、中身が見えないときに出す文
+    /** @param {any} c @param {any} node @param {Add} add @param {(node: any, code: string) => void} run @param {any} values @param {string} why @param {any} [word] */
+    function stdin(c, node, add, run, values, why, word = null) {
+      const { list, net, none, near } = feed(c, values, word);
+      if (none) return;
+      // < <(…) と <<< は、渡すほうだけを動かしにくいので、bash <(…) と同じ文にする
+      if (near) why = LOST;
+      if (net) { add('danger', node, NET); return; }
+      if (!list) { add('caution', node, why); return; }
+      // bash <<EOF の中は、もう読んでいる。変数を値に置き換えたものだけを調べる
+      const read = c.info.nested.some((/** @type {any} */ n) => n.type === 'script') ? node.redirs.filter((/** @type {any} */ r) => r.body).map((/** @type {any} */ r) => r.body.text) : [];
+      for (const t of list) {
+        if (!read.includes(t)) run(node, t);
+        if (unclear(t, c, values)) add('caution', node, LOST);
+      }
+    }
+    // xargs bash -c と、xargs -I{} bash -c {}。受け取った文字が、そのままコマンドになる
+    /** @param {any} c @param {Add} add @param {(node: any, code: string) => void} run @param {any} values */
+    function fromList(c, add, run, values) {
+      const { node, info, parent } = c;
+      if (!SHELL.test(info.name || '')) return;
+      const code = info.opts.find((/** @type {any} */ o) => o.key === '-c');
+      const own = parent.info.opts.find((/** @type {any} */ o) => /^-[Ii]$/.test(o.key));
+      const mark = own ? own.value || '{}' : parent.info.name === 'parallel' ? '{}' : '';
+      const text = code && typeof code.value === 'string' ? code.value : null;
+      if (!code || text !== null && !(mark && text.includes(mark))) return;
+      const { list, net, none } = parent.info.opts.some((/** @type {any} */ o) => o.key === '-a') ? { list: null, net: false, none: false } : feed(parent, values);
+      const whole = text === null || text.trim() === mark;
+      if (net && whole) { add('danger', node, NET); return; }
+      // xargs -I{} sh -c '{} -rf /' は、受け取った文字がコマンドの名前になる。find のように、名前を並べただけのものは除く
+      const lead = !none && text !== null && text.trimStart().startsWith(`${mark} `) && values.file(values.ends(parent.node));
+      if (!list) { if (whole || lead) add('caution', node, STDIN); return; }
+      // xargs は、引用符を外してから渡す。-I なら 1 行ずつ、なければ、空白で分けたはじめの言葉がコマンドになる
+      const plainly = (/** @type {string} */ s) => (parent.info.name === 'xargs' ? s.replace(/["']/g, '') : s);
+      for (const t of list) {
+        if (unclear(t, c, values)) { if (whole || lead) add('caution', node, STDIN); continue; }
+        // -d '\n' は 1 行ずつ、-0 は \0 までを、1 つの言葉として渡す
+        const mark0 = parent.info.name === 'xargs' && parent.info.opts.find((/** @type {any} */ o) => /^-[d0]$/.test(o.key));
+        if (text === null && mark0) { for (const line of t.split(mark0.key === '-0' ? '\0' : /^\\?\\n$|^\n$/.test(mark0.value || '') ? '\n' : mark0.value || '\0').slice(0, 20)) run(node, line); continue; }
+        if (text === null) { const m = /^\s*(?:"([^"]*)"|'([^']*)'|(\S+))/.exec(t); if (m) run(node, m[1] || m[2] || m[3] || ''); continue; }
+        for (const line of t.split('\n').slice(0, 20)) if (line.trim()) run(node, text.split(mark).join(plainly(line.trim())));
+      }
+    }
+
+    // 1 つのコマンドを調べる。返すのは、続けて、ほかのことも調べるか
+    /** @param {any} c @returns {boolean} */
+    function command(c) {
+      const { node, info } = c;
+      const name = info.name || '';
+      const words = node.words.slice(1);
+      const args = info.operands.map((/** @type {any} */ o) => o.word);
+      const has = (/** @type {string[]} */ ...keys) => info.opts.some((/** @type {any} */ o) => keys.includes(o.key));
+
+      // $c や $(curl …) のように、コマンドの名前の所に書いたもの
+      const head = info.nameWord;
+      if (head && !info.name && head.dynamic && !(c.parent && c.parent.info.nested.some((/** @type {any} */ n) => n.type === 'script' && whole(c.parent, n, node)))) {
+        const only = head.parts.length === 1 && head.parts[0].type === 'double' ? head.parts[0].parts : head.parts;
+        if (only.length === 1 && only[0].type === 'command' && only[0].body) {
+          // 出力するのは、パイプの最後のコマンドだけ
+          const cmds = only[0].body.items.flatMap((/** @type {any} */ i) => i.node.cmds);
+          const ends = only[0].body.items.map((/** @type {any} */ i) => i.node.cmds[i.node.cmds.length - 1]);
+          const nameOf = (/** @type {any} */ x) => (x.words && x.words[0] ? x.words[0].value : '');
+          const inner = cmds.map(nameOf);
+          // if $(grep -q …) のように、何も出力しないもの
+          const mute = ends.every((/** @type {any} */ x) => (x.redirs || []).some((/** @type {any} */ r) => /^&?>/.test(r.op) && r.fd !== 2 && r.target && r.target.value === '/dev/null') || /^(?:true|:|false)$/.test(nameOf(x)) || /grep$/.test(nameOf(x)) && x.words.some((/** @type {any} */ w) => /^(?:-[a-zA-Z]*q[a-zA-Z]*|--quiet|--silent)$/.test(w.value)));
+          const rest = node.words.slice(node.words.indexOf(head) + 1).map((/** @type {any} */ w) => w.text).join(' ');
+          // $(which rm) -rf / は、rm -rf / と同じ
+          const found = cmds.length === 1 && /^(?:which|command|type|whence)$/.test(inner[0]) ? cmds[0].words.slice(1).filter((/** @type {any} */ w) => !w.value.startsWith('-')) : [];
+          // $(echo rm) -rf a は、rm -rf a と同じ
+          const told = values().output(only[0].body, c);
+          if (values().fetched(only[0].body)) add('danger', head, NET);
+          else if (told) for (const t of told) run(node, `${t.replace(/\n+$/, '')} ${rest}`);
+          else if (mute) run(node, rest);
+          else if (found.length === 1 && !found[0].dynamic) run(node, `${found[0].text} ${rest}`);
+          else if (!/^(?:which|command|type|whence|readlink|realpath)$/.test(inner[0] || '') && !emptyOf(head, values())) add('caution', head, LOST);
+        } else if (only.some((/** @type {any} */ p) => p.type === 'param') && only.every((/** @type {any} */ p) => /^(?:param|text)$/.test(p.type))) {
+          const own = head.value;
+          const id = own.replace(/^\$\{?|\}$/g, '');
+          // "$c" は、値に空白があっても、1 つの名前になる。"${a[@]}" と "$@" は、いくつかの言葉になる
+          const one = head.text.startsWith('"') && !(only.length === 1 && (only[0].name === '@' || /^\[@/.test(only[0].index || '')));
+          const name = one ? quote : (/** @type {string} */ v) => v;
+          // while read -r f; do "$f"; done は、並んだファイルを動かすだけなので、伝えない
+          const from = only.length === 1 ? values().look(only[0].name, c) : null;
+          const fed = from && from.lost && from.fed;
+          if (fed === 'file' || !one && fed) add('caution', head, fed === 'file' ? LOST : STDIN);
+          const rest = node.words.slice(node.words.indexOf(head) + 1).map((/** @type {any} */ w) => ` ${w.text}`).join('');
+          // bash -c '$1' _ 'rm -rf a' は、後ろに書いた 'rm -rf a' を動かす
+          const outside = c.parent && SHELL.test(c.parent.info.name || '') ? c.parent.node.words : [];
+          const at = /^[1-9]$/.test(id) ? outside.findIndex((/** @type {any} */ w) => w.quoted && !w.dynamic && w.value.includes(own)) : -1;
+          const passed = at >= 0 && outside[at + 1 + Number(id)];
+          if (passed && !passed.dynamic) run(node, name(passed.value) + rest);
+          // bash -c '$c' のように、そのまま渡したものは、子のシェルに渡る変数だけが見える
+          const up = /^[A-Za-z_]\w*$/.test(id) && c.parent && SHELL.test(c.parent.info.name || '') && c.parent.node.words.some((/** @type {any} */ w) => w.quoted && !w.dynamic && w.value.includes(own) && !new RegExp(`(?<!\\$\\{?)\\b${id}\\b`).test(w.value)) ? c.parent.node.assigns : null;
+          const put = up && up.find((/** @type {any} */ a) => a.assign.name === id && !a.assign.append && !a.dynamic);
+          if (put) run(node, put.value.slice(put.assign.valueStart - put.start) + rest);
+          if (up && !/\bexport\b|\b(?:declare|typeset)\s+-\w*x|\bset\s+(?:-\w*a|-o\s+allexport)/.test(src)) return false;
+          // $a $b / の $b も、値が分かれば置き換える
+          const rests = values().fill(rest, c, true);
+          // r${x} -rf / のように、文字とつないだものは、値がすべて分かるときだけ
+          if (one) for (const t of values().unsaid(own, c)) run(node, `"${t}"${rest}`);
+          for (const t of values().fill(own, c, !one)) if (t !== own && !/^(?!\$\()\S*\$(?!HOME\b)/.test(t) && (only.length === 1 || !/\$/.test(t))) for (const r of rests) run(node, name(t) + r);
+        } else if (only.some((/** @type {any} */ p) => p.type === 'command') && only.every((/** @type {any} */ p) => /^(?:param|text|command|arith)$/.test(p.type))) {
+          // r$(echo m) -rf / は、rm -rf / と同じ。$(brew --prefix)/bin/x のように、場所を書いたものは、伝えない
+          const rests = values().fill(node.words.slice(node.words.indexOf(head) + 1).map((/** @type {any} */ w) => ` ${w.text}`).join(''), c, true);
+          for (const { text, known } of values().joined(head, c)) {
+            if (known) for (const r of rests) run(node, (head.text.startsWith('"') ? quote(text) : text) + r);
+            else if (!text.replace(/\$\([\s\S]*\)|`[^`]*`/g, '').includes('/') && root.VarValues.reads(head.parts)) add('caution', head, LOST);
+          }
+        }
+      }
+
+      // bash <(curl …)、bash -c "$(curl …)"、eval "$(curl …)" のように、取ってきたものを、そのまま動かすもの
+      const taken = SHELL.test(name) ? (has('-c') ? info.opts.filter((/** @type {any} */ o) => o.key === '-c').map((/** @type {any} */ o) => o.valueWord) : args.slice(0, 1)) : /^(?:eval|source|\.)$/.test(name) ? args.slice(0, 1) : [];
+      taken.some((/** @type {any} */ w) => w && told(w));
+
+      // bash -c "$c"、ssh h "$c"、su -c "$c"
+      if (!info.alias && name !== 'trap' && name !== 'eval') for (const n of info.nested) {
+        if (n.type !== 'script' || !n.detached && !/\$/.test(src.slice(n.start, n.end))) continue;
+        const w = words.filter((/** @type {any} */ x) => x.dynamic && x.start < n.end && x.end > n.start);
+        // 取ってきたものを動かすことは、上で伝えた
+        if (w.length !== 1 || /^\$\(\s*(?:curl|wget)\b[^|]*\)$/.test(w[0].value) && SHELL.test(name)) continue;
+        // 一部だけが変数の "cd $dir && ls" も、値が分かれば調べる
+        runText(c, w[0], w[0].value);
+      }
+      // bash <(echo …) と、source <(echo …) は、ファイルの代わりに、出力した文字を読む
+      if (name === 'eval' || (SHELL.test(name) && !has('-c') || /^(?:source|\.)$/.test(name)) && args[0]) {
+        const own = args.length === 1 || name !== 'eval' ? shownBy(args[0], c, values()) : null;
+        for (const t of own || []) run(node, t);
+        // eval "set -- $(…)" は、引数を分けて入れ直すだけ
+        if (!own && !(name === 'eval' && /^set\s+--(?:\s|$)/.test(args.map((/** @type {any} */ w) => w.value).join(' '))) && (name === 'eval' ? args : args.slice(0, 1)).some((/** @type {any} */ w) => (name === 'eval' || w.parts.some((/** @type {any} */ p) => p.type === 'procsub')) && !emptyOf(w, values()) && !told(w) && root.VarValues.reads(w.parts))) add('caution', node, LOST);
+      }
+      if (name === 'eval' && args.some((/** @type {any} */ w) => w.dynamic) && !(args.length === 1 && root.VarValues.onlyCommand(args[0].parts))) for (const t of values().fill(args.map((/** @type {any} */ w) => w.value).join(' '), c)) if (t !== args.map((/** @type {any} */ w) => w.value).join(' ')) run(node, t);
+
+      if (/^(?:source|\.)$/.test(name) && door(args[0])) stdin(c, node, add, run, values(), STDIN, args[0]);
+      // echo … | bash と bash < f
+      if (SHELL.test(name) && !has('-c') && (!args.length || args[0].value === '-' || door(args[0]) || has('-s'))) stdin(c, node, add, run, values(), STDIN, !has('-s') && door(args[0]) ? args[0] : null);
+      // 相手で動かすものを書かない ssh h は、相手のシェルが、受け取った文字を動かす。-n や -N などは、受け取らない
+      if (name === 'ssh' && args.length === 1 && !/^(?:xargs|parallel)$/.test((c.parent && c.parent.info.name) || '') && !info.nested.some((/** @type {any} */ n) => n.type !== 'script' || words.some((/** @type {any} */ w) => w.start < n.end && w.end > n.start)) && !has('-N', '-n', '-f', '-W', '-V', '-O', '-G', '-Q', '-s') && !node.redirs.some(isFile)) stdin(c, node, add, run, values(), STDIN);
+      // at now <<< … や、echo … | at now。parallel は、コマンドを書かなければ、受け取った行を動かす
+      if ((/^(?:at|batch)$/.test(name) && !has('-f', '-l', '-r', '-d', '-c') || name === 'parallel' && !args.length && !info.nested.length && !has('-a')) && !node.redirs.some(isFile)) stdin(c, node, add, run, values(), STDIN);
+      if (/^(?:xargs|parallel)$/.test((c.parent && c.parent.info.name) || '')) fromList(c, add, run, values());
+      const code = codeOf(name, words);
+      const say = (/** @type {string} */ level, /** @type {string} */ text) => add(level, node, text);
+      if (code) {
+        for (const t of code.dynamic ? values().fill(code.value, c) : [code.value]) program(name, t, (x) => run(node, x), say);
+        if (code.dynamic && unclear(code.value, c, values())) add('caution', node, LOST);
+      } else if (LANG.test(name) && (words.every((/** @type {any} */ w) => PLAIN.test(w.value)) || !has('-m') && door(args[0]))) {
+        const doc = root.ShellParse.docOf(node);
+        if (doc) program(name, doc.body.text, (t) => run(node, t), say);
+        else if (args[0] || !node.redirs.some(isFile)) stdin(c, node, add, (n, t) => program(name, t, (x) => run(n, x), say), values(), FEED, door(args[0]) ? args[0] : null);
+      }
+      else if (LANG.test(name) && args[0]) for (const t of shownBy(args[0], c, values()) || []) program(name, t, (x) => run(node, x), say);
+      return true;
+    }
+
+    return { command, shownBy, unclear, runText };
+  }
+
+  root.FedRun = { of, codeOf, whole };
+})(typeof window !== 'undefined' ? window : globalThis);

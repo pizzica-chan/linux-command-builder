@@ -583,9 +583,6 @@
       seen.add(key);
       out.push({ level, text, start: node.start, end: node.end, detached: Boolean(node.detached) });
     };
-    // 丸ごと $(curl …) や <(curl …) の値か。$(cat <&0) のように、流れてきたものを出すときも
-    /** @param {ShellWord} w */
-    const fetched = (w) => { const body = root.VarValues.onlyCommand(w.parts); return Boolean(body) && values().fetched(body); };
 
     const split = shellSplit(asts, src);
     // > {a,b} は、書くファイルが 1 つに決まらないので、エラーになる
@@ -1039,10 +1036,6 @@
         }
       }
       if (name === 'eval' && words.some((w) => w.dynamic && /(^|[^\\])\$(?!\()/.test(w.text)) && !words.some((w) => /\$\(/.test(w.text))) add('pitfall', node, '変数の中身も、もう一度コマンドとして読まれます。外から受け取った値が入ると、思わぬコマンドが動くことがあります');
-      // bash <(curl …)、bash -c "$(curl …)"、eval "$(curl …)" のように、取ってきたものを、そのまま動かすもの
-      const run = /^(?:sh|bash|zsh|dash|ksh)$/.test(name || '') ? (has('-c') ? info.opts.filter((o) => o.key === '-c').map((o) => o.valueWord) : words.slice(0, 1)) : /^(?:eval|source|\.)$/.test(name || '') ? words.slice(0, 1) : [];
-      const got = run.find((w) => w && fetched(w));
-      if (got) add('danger', got, 'ダウンロードしたものを、中身を見ずにそのまま実行します。先にファイルに保存して、中身を確かめてください');
     }
 
     root.CommandInnerRun.check({ commands, asts, src, add, C, values, at: (/** @type {FoundCommand | null} */ c) => { now = c; } });

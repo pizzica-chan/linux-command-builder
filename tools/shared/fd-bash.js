@@ -4,15 +4,15 @@
  *   余分    bash では動かなかったのに、注意が出る
  * curl は、別の印を付けるものに替えておき、「ダウンロードしたものを動かす」という注意が、正しい所に出るかも見る。
  * 動かすのは、印を付けるだけの hit。注意を調べるときは、同じ所を rm -rf / に替えて読ませる。
- *   node tools/test/fd-bash.js            いつも同じ組み合わせ
- *   node tools/test/fd-bash.js 3000 7     3000 通り、乱数の種は 7（new と書くと、毎回違う種）
+ *   node tools/shared/fd-bash.js            いつも同じ組み合わせ
+ *   node tools/shared/fd-bash.js 3000 7     3000 通り、乱数の種は 7（new と書くと、毎回違う種）
  */
 'use strict';
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawn } = require('child_process');
-require('./load.js');
+const app = require('./app.js');
 
 const COUNT = Number(process.argv[2]) || 1200;
 const SEED = process.argv[3] === 'new' ? Date.now() % 1e9 : Number(process.argv[3]) || 1;
@@ -204,9 +204,9 @@ const run = (src) => new Promise((done) => {
       const got = said.includes('HIT');
       if (got) ran++;
       const shown = s.replace(/@/g, /#/.test(s) ? 'rm' : 'rm -rf /').replace(/#/g, ' -rf /');
-      const told = /** @type {any} */ (globalThis).CommandExplain.explain(shown).warnings.filter((/** @type {any} */ w) => w.level !== 'pitfall');
+      const told = app.warnings('bash', shown).filter((/** @type {any} */ w) => w.level !== 'pitfall' && !app.only.some((/** @type {any} */ [re]) => re.test(w.text)));
       const warned = told.length > 0;
-      const net = told.some((/** @type {any} */ w) => /^ダウンロード/.test(w.text));
+      const net = told.some((/** @type {any} */ w) => /^(?:ダウンロード|インターネットから受け取った)/.test(w.text));
       if (got && net !== said.includes('HITNET') && !(/#/.test(s) && !net)) bad.push({ s: shown, kind: net ? '余分なダウンロード' : 'ダウンロードの漏れ' });
       // coproc の番号は、( ) や | の中や、ほかのプログラムからは見えないので、つないでも届かないことがある。どこから見えるかまでは、区別していない
       // x=$(cat) のように、何も渡さずに端末から読むものは、打つものしだいなので、注意が出てもよい
