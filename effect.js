@@ -921,7 +921,7 @@
   // xargs から渡される引数の呼び方
   const HOLE = '受け取ったもの';
   // ヒアドキュメント
-  const docIn = (node) => node.redirs.find((x) => /^<<-?$/.test(x.op) && x.body);
+  const docIn = (node) => root.ShellParse.docOf(node);
 
   // 規則に渡すもの。args と raw は引用符を外した値。val と arg は説明の文に入れる形
   function helper(cmd) {

@@ -121,12 +121,13 @@
       return (/** @type {string} */ t) => (t.length > 10000 ? null : run(t));
     }
     if (/^[gmn]?awk$/.test(name)) {
-      const m = /^(?:-F ?([^\s\\|.*+?^$()[\]{}]) )?(?:(?:NR ?(==|!=|<=|>=|<|>) ?(\d+) ?)?\{ ?print(?: ?\$(\d+|NF))? ?;? ?\}|NR ?(==|!=|<=|>=|<|>) ?(\d+)|1)$/.exec(plain);
+      const m = /^(?:-F ?([^\s\\|.*+?^$()[\]{}]) )?(?:(?:(END) ?|NR ?(==|!=|<=|>=|<|>) ?(\d+) ?)?\{ ?print(?: ?\$(\d+|NF))? ?;? ?\}|NR ?(==|!=|<=|>=|<|>) ?(\d+)|1)$/.exec(plain);
       const cells = (/** @type {string} */ x) => (m && m[1] ? x.split(m[1]) : x.split(/\s+/).filter(Boolean));
       if (!m) return null;
-      const n = Number(m[3] || m[6]);
-      const fits = (/** @type {number} */ k) => ({ '==': k === n, '!=': k !== n, '<=': k <= n, '>=': k >= n, '<': k < n, '>': k > n })[m[2] || m[5] || ''] !== false;
-      return lines((l) => l.filter((_, i) => fits(i + 1)).map((x) => (!m[4] || m[4] === '0' ? x : m[4] === 'NF' ? cells(x).pop() || '' : cells(x)[Number(m[4]) - 1] || '')));
+      const n = Number(m[4] || m[7]);
+      const fits = (/** @type {number} */ k) => ({ '==': k === n, '!=': k !== n, '<=': k <= n, '>=': k >= n, '<': k < n, '>': k > n })[m[3] || m[6] || ''] !== false;
+      // END のときの $0 は、最後の行のまま
+      return lines((l) => (m[2] ? l.slice(-1) : l.filter((_, i) => fits(i + 1))).map((x) => (!m[5] || m[5] === '0' ? x : m[5] === 'NF' ? cells(x).pop() || '' : cells(x)[Number(m[5]) - 1] || '')));
     }
     const n = /^(?:(?:-n ?|--lines=|-)(\d+))?$/.exec(plain);
     if (n && name === 'head') return lines((l) => l.slice(0, Number(n[1] || 10)));
@@ -291,17 +292,23 @@
     const opened = new Map(); // exec {fd}< f や coproc で、変数に番号を入れた所
     const doorOf = (/** @type {any} */ r) => (r.fdVar ? `{${r.fdVar}}` : String(r.fd === null ? 0 : r.fd));
     // read -u 3 の 3 や、read -u $fd の $fd が指す番号。exec {fd}< f で開いたものは {fd}
-    const fdOf = (/** @type {string} */ t, /** @type {any[]} */ near, /** @type {Frame[]} */ path) => {
+    /** @param {string} t @param {any[]} near @param {Frame[]} path @param {boolean} [plus] +3 も 3 番と読むか（read -u だけ） @param {number} [limit] その所より前に入れた値だけを見る @returns {string} */
+    const fdOf = (t, near, path, plus = false, limit = Infinity) => {
       const m = /^["']?\$(?:([A-Za-z_]\w*)|\{([A-Za-z_]\w*)(?:\[0\])?\})["']?$/.exec(t);
-      if (!m) return /^\d+$/.test(t) ? String(Number(t)) : '';
+      const number = (/** @type {string} */ v) => (/^\d+$/.test(v) || plus && /^\+\d+$/.test(v) ? String(Number(v)) : '');
+      if (!m) return number(t);
       const name = m[1] || m[2];
       const own = `{${name}}`;
       if (near.some((x) => (x.redirs || []).some((/** @type {any} */ r) => doorOf(r) === own))) return own;
-      const last = (written.filter((x) => x.name === name).pop() || { put: null }).put;
+      const last = (written.filter((x) => x.name === name && x.put.own.seq < limit).pop() || { put: null }).put;
       // exec {fd}< f のあとに fd=9 と入れ直したら、9 番になる
-      if (turned.has(own) && !(last && last.own.seq > (opened.get(own) || 0) && last.own.path.every((f) => path.some((g) => g.node === f.node)))) return own;
-      const got = last && !last.open && last.from ? last.from(last.own, 0) : null;
-      return got && got.length === 1 && /^\d+$/.test(String(got[0])) ? String(Number(got[0])) : '';
+      if (turned.has(own) && (opened.get(own) || 0) < limit && !(last && last.own.seq > (opened.get(own) || 0) && last.own.path.every((f) => path.some((g) => g.node === f.node)))) return own;
+      if (!last) return '';
+      // fd=${COPROC[0]} や g=$fd のように、番号を写したもの
+      const from = last.mode === 'set' && last.head ? fdOf(last.head.text, [], path, plus, last.own.seq) : '';
+      if (from[0] === '{') return from;
+      const got = !last.open && last.from ? last.from(last.own, 0) : null;
+      return got && got.length === 1 ? number(String(got[0])) : '';
     };
     // <&3- は、3 番を移すもの。読む所は <&3 と同じ
     const movedTo = (/** @type {any} */ r) => (r.target ? r.target.value.replace(/(.)-$/, '$1') : '');
@@ -310,7 +317,7 @@
     const origin = (n, path, fd) => {
       const around = path.slice(path.map((f) => f.kind).lastIndexOf('func') + 1).reverse().map((f) => (f.kind === 'beside' && f.node.node ? f.node.node.cmds[f.node.node.cmds.length - 1] : f.node));
       const all = [n, ...around];
-      let at = fdOf(fd.replace(/^\+(?=\d)/, ''), all, path);
+      let at = fdOf(fd, all, path, true);
       for (const x of all) {
         for (const r of [...x.redirs || []].reverse()) {
           if (!/^</.test(r.op) || doorOf(r) !== at) continue;
@@ -321,6 +328,9 @@
       }
       return turned.get(at) || null;
     };
+    // 出どころから受け取る文字。分からなければ null
+    /** @param {Origin} o @param {any} u @param {number} depth @returns {string[] | null} */
+    const heard = (o, u, depth) => (o.pipe ? known(saidBy(o.pipe, where.get(o.pipe) || u, depth)) : fedBy(o.r)(u, depth));
     const isFile = (/** @type {Origin | null} */ o) => {
       if (!o || !o.pipe) return Boolean(o && o.r && fromRedir(o.r));
       let first = o.pipe;
@@ -334,18 +344,18 @@
       let plain = !whole || n.assigns.every((/** @type {any} */ a) => a.value === 'IFS=');
       let raw = lines;
       let array = lines;
-      let bare = false;
+      let into = '';
       const names = [];
       let source = '0'; // read -u 3 の 3
       for (let k = 1; k < n.words.length; k++) {
         const v = n.words[k].value;
-        const m = /^-([a-zA-Z]+\d*)$/.exec(v);
-        if (!m || bare) { if (VAR.test(v)) names.push(v); continue; }
-        if (/^[a-z]*r/.test(m[1])) raw = true;
+        const m = /^-([a-zA-Z][\s\S]*)$/.exec(v);
+        if (!m || v === '--') { if (VAR.test(v)) names.push(v); continue; }
         const at = m[1].search(lines ? /[dnOsuCc]/ : /[apdinNtu]/);
+        if ((at < 0 ? m[1] : m[1].slice(0, at)).includes('r')) raw = true;
         if (at < 0) continue;
-        if (!lines && m[1][at] === 'a' && /r/.test(m[1])) raw = true;
-        if (!lines && m[1][at] === 'a') { array = true; bare = true; continue; }
+        // -a の後ろの名前だけに入る。ほかに書いた名前には入らない
+        if (!lines && m[1][at] === 'a') { array = true; into = m[1].slice(at + 1) || (n.words[++k] || {}).value || ''; continue; }
         if (m[1][at] === 'u') source = m[1].slice(at + 1) || (n.words[k + 1] || {}).value || '';
         if (!/[ptiu]/.test(m[1][at])) plain = false;
         if (at === m[1].length - 1) k++;
@@ -355,6 +365,7 @@
       const text = from && from.pipe ? (/** @type {Spot} */ u, /** @type {number} */ depth) => known(saidBy(from.pipe, where.get(from.pipe) || u, depth)) : from && from.r ? fedBy(from.r) : () => null;
       const files = isFile(from);
       if (!names.length) names.push(lines ? 'MAPFILE' : 'REPLY');
+      if (VAR.test(into)) names.unshift(into);
       if (array) names.length = 1;
       names.forEach((x, k) => {
         mark(n, x);
@@ -379,8 +390,11 @@
       });
     };
 
+    /** @type {Map<any, Origin | null>} */
+    const joined = new Map(); // bash <&3 のように、標準入力を、ほかの番号につないだもの
     const simple = (/** @type {any} */ n, /** @type {Frame[]} */ path) => {
       where.set(n, { path, seq: ++seq });
+      if (n.redirs.some((/** @type {any} */ r) => r.op === '<&' && main(r))) joined.set(n, origin(n, path, '0'));
       const words = n.words;
       const name = words.length ? words[0].value : '';
       const own = funcOf(path);
@@ -712,7 +726,11 @@
       if (pass) { const got = known(saidBy(prev, where.get(prev) || u, depth)); const out = got && got.map(pass); return out && !out.includes(null) ? /** @type {string[]} */ (out) : null; }
       if (name === 'cat') {
         if (list.some((/** @type {any} */ w) => w.value !== '-')) return null;
-        const r = n.redirs.find((/** @type {any} */ x) => /^<<-?$/.test(x.op) && x.body || x.op === '<<<' && x.target);
+        // cat <&3 は、前に開いたものを出す
+        const other = joined.get(n);
+        if (other) return heard(other, u || where.get(n), depth);
+        const own = root.ShellParse.fedBy(n.redirs);
+        const r = own && (/^<<-?$/.test(own.op) && own.body || own.op === '<<<' && own.target) ? own : null;
         if (prev) return null;
         return !r ? null : r.op === '<<<' ? filled(r.target.value, r.target.dynamic, u, depth) : filled(r.body.text, true, u, depth);
       }
@@ -1196,6 +1214,13 @@
       },
       // echo や cat <<EOF が出力する文字と、$( ) や <( ) の出力。分からなければ null
       said: (/** @type {any} */ node, /** @type {any} */ c) => { const list = saidBy(node, spot(c), 0); return list && list.map(show); },
+      // <&3 で、標準入力を、前に開いた番号につないだとき、そこから受け取る文字。分からなければ null。ファイルか、何につないだか分からなければ undefined
+      through: (/** @type {any} */ node, /** @type {any} */ c) => {
+        const o = joined.get(node);
+        if (!o || o.r && /^<>?$/.test(o.r.op) && !(o.r.target && onlyCommand(o.r.target.parts))) return undefined;
+        const list = heard(o, spot(c), 0);
+        return list && list.map(show);
+      },
       output: (/** @type {any} */ body, /** @type {any} */ c) => { const list = output(body, spot(c), 0); return list && list.map(show); },
     };
   }

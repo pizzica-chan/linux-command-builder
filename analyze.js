@@ -855,7 +855,7 @@
   }
   // ヒアドキュメントの中身をコマンドとして読む
   function nestDoc(info, node) {
-    const doc = (node.redirs || []).find((r) => /^<<-?$/.test(r.op) && r.body);
+    const doc = root.ShellParse.docOf(node);
     if (!doc) return;
     let i = info;
     while (i.nested.length === 1 && i.nested[0].type === 'command') i = i.nested[0].info;

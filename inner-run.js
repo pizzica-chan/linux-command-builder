@@ -436,7 +436,7 @@
         for (const t of code.dynamic ? values().fill(code.value, c) : [code.value]) program(name, t, (x) => run(node, x), say);
         if (code.dynamic && unclear(code.value, c, values())) add('caution', node, LOST);
       } else if (LANG.test(name) && words.every((/** @type {any} */ w) => PLAIN.test(w.value))) {
-        const doc = node.redirs.find((/** @type {any} */ r) => /^<<-?$/.test(r.op) && r.body);
+        const doc = root.ShellParse.docOf(node);
         if (doc) program(name, doc.body.text, (t) => run(node, t), say);
         else if (!node.redirs.some(isFile)) stdin(c, node, add, (n, t) => program(name, t, (x) => run(n, x), say), values(), FEED);
       }
@@ -542,7 +542,7 @@
   const whole = (parent, nested, node) => nested.ast && nested.ast.items.length === 1 && nested.ast.items[0].node.cmds.length === 1 && nested.ast.items[0].node.cmds[0] === node && parent.node.words.some((/** @type {any} */ w) => w.dynamic && w.start < nested.end && w.end > nested.start);
 
   // < で渡すファイルか。< <(echo …) は、出力した文字を渡すので、数えない
-  const isFile = (/** @type {any} */ r) => r.op === '<' && !(r.target && root.VarValues.onlyCommand(r.target.parts));
+  const isFile = (/** @type {any} */ r) => r.op === '<' && !r.fd && !r.fdVar && !(r.target && root.VarValues.onlyCommand(r.target.parts));
   const FETCH = /^(?:curl|wget)$/;
   /** @typedef {{ list: string[] | null, net: boolean, none: boolean, near: boolean }} Feed list は、受け取る文字の候補。分からなければ null。none は、何も渡していないとき。near は、パイプではなく < や <<< で渡しているか */
   // 標準入力で受け取る文字
@@ -552,7 +552,7 @@
     const got = (/** @type {string[] | null} */ list, net = false) => ({ list, net, none: false, near });
     // sudo bash の bash のように、外側のコマンドが受け取っているとき。ssh の先のシェルも同じ
     for (let up = c; up; up = up.parent) {
-      const here = up.node.redirs.filter((/** @type {any} */ r) => (r.fd === null || r.fd === 0) && (/^<{1,3}$/.test(r.op) && r.target || r.op === '<<-')).pop();
+      const here = root.ShellParse.fedBy(up.node.redirs.filter((/** @type {any} */ r) => r.op !== '<>' && (r.target || r.op === '<<-')));
       near = Boolean(here);
       if (here && here.op === '<<<') return got(shownBy(here.target, c, values) || values.fill(here.target.value, c));
       if (here && here.op !== '<') return got(!here.body ? null : here.target.quoted ? [here.body.text] : values.fill(here.body.text, c));
@@ -561,6 +561,12 @@
         let net = false;
         if (body) root.ShellParse.eachSimple(body, (/** @type {any} */ s) => { net = net || Boolean(s.words[0]) && FETCH.test(s.words[0].value.replace(/^.*\//, '')); });
         return got(body && values.output(body, c), net);
+      }
+      // bash <&3 は、前に exec 3<<< … などで開いたものを受け取る
+      if (up.node.redirs.some((/** @type {any} */ r) => r.op === '<&' && !r.fd && !r.fdVar)) {
+        const list = values.through(up.node, c);
+        near = true;
+        return list === undefined ? { list: null, net: false, none: true, near } : got(list);
       }
       if (up.prev) break;
     }

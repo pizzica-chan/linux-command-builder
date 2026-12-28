@@ -1482,5 +1482,28 @@
     return { ...read, glob: read.glob && w.glob, start: w.start, end: w.end, brace: false, from: w };
   }
 
-  root.ShellParse = { parse, braces, wordOf, within, isZsh: () => dialect === true, settle, eachSimple, eachFunction };
+  // そのコマンドが番号 at で受け取るもの（<、<>、<<<、<<、<<- のどれか）。at が '0' なら標準入力、'{fd}' なら {fd}< で開いた番号。
+  // リダイレクトは左から順に効くので、後ろから見る。read x <&3 3< f の 3 番は、まだ f ではない。なければ null
+  /** @param {any[]} redirs @param {string} [at] @returns {any} */
+  function fedBy(redirs, at = '0') {
+    let door = at;
+    for (const r of [...(redirs || [])].reverse()) {
+      if (!/^</.test(r.op) || (r.fdVar ? `{${r.fdVar}}` : String(r.fd === null ? 0 : r.fd)) !== door) continue;
+      if (r.op !== '<&') return r;
+      if (!r.target || r.target.value === '-') return null;
+      door = doorOf(r.target.value);
+    }
+    return null;
+  }
+  // read -u の後ろや <& の後ろに書いた番号。$fd は {fd}、${COPROC[0]} は {COPROC} にする。<&3- は 3
+  /** @param {string} t */
+  function doorOf(t) {
+    const m = /^"?\$(?:([A-Za-z_]\w*)|\{([A-Za-z_]\w*)(?:\[0\])?\})"?-?$/.exec(t);
+    return m ? `{${m[1] || m[2]}}` : /^\+?\d+-?$/.test(t) ? String(parseInt(t, 10)) : t;
+  }
+  // 標準入力で受け取る、ヒアドキュメント
+  /** @param {any} node */
+  const docOf = (node) => { const r = fedBy(node.redirs); return r && /^<<-?$/.test(r.op) && r.body ? r : null; };
+
+  root.ShellParse = { fedBy, doorOf, docOf, parse, braces, wordOf, within, isZsh: () => dialect === true, settle, eachSimple, eachFunction };
 })(typeof window !== 'undefined' ? window : globalThis);

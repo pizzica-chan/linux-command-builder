@@ -1176,3 +1176,29 @@ bash	f(){ f; }; f	なし
 bash	declare -n r=c; r=ls; bash -c "$c"	なし
 bash	f(){ local -n o=$1; o=(rm -rf /); }; f a; "${a[@]}"	危険 消す
 bash	set -- ls -l; "$@"	なし
+
+# ----- 71 回目（read -a と -u、coproc の番号の写し、番号を付けた <<<） -----
+bash	exec 3< f; read -a a -u 3; "${a[0]}" -rf /	注意 不明
+bash	exec 3<<< rm; read -a a -u 3; "${a[0]}" -rf /	危険 消す
+bash	exec 3<<< 'rm -rf /'; read -ra a -u 3; "${a[@]}"	危険 消す
+bash	coproc echo rm; read -a a -u ${COPROC[0]}; "${a[0]}" -rf /	危険 消す
+bash	while read -a a -u 3; do "${a[0]}" -rf /; done 3< f	注意 不明
+bash	exec 3< f; mapfile -u 3 a; "${a[0]}" -rf /	注意 不明
+bash	mapfile a < f; "${a[0]}" -rf /	注意 不明
+bash	coproc cat f; fd=${COPROC[0]}; read -u $fd x; "$x" -rf /	注意 不明
+bash	coproc cat f; fd="${COPROC[0]}"; read x <&$fd; "$x" -rf /	注意 不明
+bash	coproc echo rm; fd=${COPROC[0]}; read -u $fd x; "$x" -rf /	危険 消す
+bash	coproc mycp { cat f; }; in=${mycp[0]} out=${mycp[1]}; read -u $in x; "$x" -rf /	注意 不明
+bash	coproc ls; fd=${COPROC[0]}; read -u $fd x; "$x"	なし
+bash	exec {fd}< f; g=$fd; fd=9; read -u $g x; "$x" -rf /	注意 不明
+bash	exec 3< f; fd=+3; read -u $fd x; "$x" -rf /	注意 不明
+bash	exec 3< f; fd=+3; read x <&$fd; "$x" -rf /	なし
+bash	dd if=a of=$(printf 'a\\n/dev/sda\\n' | awk 'END{print}')	危険 ディスク
+bash	bash 3<<< 'rm -rf /'	なし
+bash	bash 3<<E\nrm -rf /\nE	なし
+bash	bash 3<<< 'rm -rf /' <&3	危険 消す
+bash	bash <&3 3<<< 'rm -rf /'	なし
+bash	exec 3<<< 'rm -rf /'; bash <&3	危険 消す
+bash	exec 3<<< 'rm -rf /'; cat <&3 | bash	危険 消す
+bash	coproc cat f; bash <&${COPROC[0]}	注意 不明
+bash	echo 'rm -rf /' | bash <&3	なし

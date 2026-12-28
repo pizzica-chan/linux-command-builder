@@ -890,7 +890,7 @@
       /** @type {[Span, string][]} */
       const sqls = name === 'mysql' || name === 'psql' ? info.opts.filter((o) => (o.key === '-e' || o.key === '-c') && o.value).map((o) => [o, o.value]) : name === 'sqlite3' && !has('-readonly') ? words.slice(1).map((w) => [w, w.value]) : [];
       if (name === 'sqlite3' && has('-readonly') && words[1] && /^\s*(?:insert|update|delete|drop|create|alter|replace)\b/i.test(words[1].value)) add('pitfall', words[1], '読むだけの形（-readonly）で開いているので、書き込む SQL は失敗します');
-      const doc = /^(?:mysql|psql|sqlite3|sqlplus)$/.test(name) && !sqls.length && node.redirs.find((r) => /^<<-?$/.test(r.op) && r.body);
+      const doc = /^(?:mysql|psql|sqlite3|sqlplus)$/.test(name) && !sqls.length && root.ShellParse.docOf(node);
       if (doc) sqls.push([doc.body, doc.body.text]);
       for (const [place, sql] of sqls) {
         for (const part of root.CommandEffect.sqlParts(sql, name === 'mysql')) {
@@ -1127,7 +1127,7 @@
     // sh -c '…' の中に、bash だけの書き方を使っているもの
     for (const c of commands) {
       const text = c.info.opts.some((o) => o.key === '-c');
-      if (!/^(?:sh|dash)$/.test(c.info.name || '') || !text && !c.node.redirs.some((r) => /^<<-?$/.test(r.op) && r.body)) continue;
+      if (!/^(?:sh|dash)$/.test(c.info.name || '') || !text && !root.ShellParse.docOf(c.node)) continue;
       for (const n of c.info.nested) {
         const box = /** @type {any} */ (n);
         if (!box.ast) continue;
