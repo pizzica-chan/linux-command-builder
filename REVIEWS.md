@@ -1194,3 +1194,21 @@ Tab キーでの補完：
 - `bash f` と `source f`、`python3 < f` には、これまでどおり出さない
 - PowerShell 版には、前から出ている。`bash < /dev/null` と `bash < /dev/tty` にも出ていたのは、`unix.js` で出さないように直した
 - 両方の版で、`cat f | bash < /dev/stdin` は、パイプから受け取るものとして注意を出す。直す途中で見つけた
+
+## 73 回目（7da2b1e へのレビュー。番号の写し、囲みが受け取った入力、`bash -n +n`）
+
+- `shell-parse.js`：`linkOf`（`<&3`、`< /dev/fd/3`、`< /dev/stdin` がつなぐ番号）、`isQuiet`（`/dev/null` と端末）、`isDry`（文法を調べるだけか）を作り、注意と説明の両方で使う。`isDry` は、書いた順に `-n`、`+n`、`-o noexec`、`+o noexec` を見る
+- `var-values.js`、`inner-run.js`
+  - `fd=3; g=$fd` のように、数字の決まった番号を写したものも追う
+  - `bash < $(echo f)` の `$( )` は、ファイルの名前を作るもの。中身を渡す `<( )` と分けた
+  - `cat f | { exec 3<&0; bash <&3; }` のように、囲みがパイプから受け取ったものも追う。`cat f | { ls; bash; }`、`{ bash; } < f`、`exec < f; bash` にも注意を出す。これは、直す途中で見つけた
+  - `( )` やパイプの中の `exec 3< f` は、外に残さない
+  - `exec 3<<< …; bash < /dev/fd/3` は、`bash <&3` と同じに読む
+- `explain.js`、`commands/dev.js`
+  - `exec {fd}>&3-` は、3 番を閉じることも書く
+  - `read -u 3 x <<< hello` は、「読むのは番号 3 なので、文字列 hello は読まない」と書く
+  - `read -ua 3 a` は、`-u` の値が `a` になって bash がエラーにするので、そう書く
+  - `while read -a a` は、配列 `a` に入れると書く
+  - `bash < /dev/null` と `bash < /dev/tty` は、中身を実行するとは書かない
+- PowerShell 版は、指摘のうち 1 つ目、2 つ目、`-o noexec` は、もともと合っていた。ほかを直し、`echo … | (bash)` のように、後ろに `)` が付くコマンドを読めていなかったのも直した
+- 共通の表に 42 行を足した

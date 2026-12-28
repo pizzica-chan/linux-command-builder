@@ -885,7 +885,7 @@
 
     // ---- シェル ----
     source: () => maybe('スクリプトの中身で決まる。「スクリプト」のタブに中身を貼ると、することが分かる'),
-    bash: (x) => (x.has('-n') ? READ : x.nested ? PASS : maybe(x.args.length || x.has('-s') || x.piped || x.fed ? 'スクリプトの中身で決まる。「スクリプト」のタブに中身を貼ると、することが分かる' : '開いたシェルで打つコマンドで決まる。開くだけなら、何も変わらない')),
+    bash: (x) => (x.dry ? READ : x.nested ? PASS : maybe(x.args.length || x.has('-s') || x.piped || x.fed ? 'スクリプトの中身で決まる。「スクリプト」のタブに中身を貼ると、することが分かる' : '開いたシェルで打つコマンドで決まる。開くだけなら、何も変わらない')),
     eval: (x) => (x.nested && !x.dynamic ? PASS : maybe('実行する文字列の中身で決まる')),
     exec: (x) => (x.nested ? PASS : SHELL),
     env: (x) => (x.nested ? PASS : READ),
@@ -949,6 +949,7 @@
       dynamic: own.some((o) => o.word.dynamic) || info.opts.some((o) => o.valueWord && o.valueWord.dynamic),
       // set +e のように、やめるほうの書き方があるか
       off: info.items.some((i) => i.type === 'plusoff' && !/^今の設定を/.test(i.text)),
+      dry: root.ShellParse.isDry(info),
       // -- を書いたか
       dash: info.afterDash !== null,
       nested: info.nested.some((/** @type {any} */ n) => !(n.info && n.info.follows)),

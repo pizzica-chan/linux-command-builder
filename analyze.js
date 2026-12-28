@@ -443,7 +443,7 @@
         ctx.i++;
         // set +o pipefail のように、名前を次の語に書くもの
         const named = /^\+[a-zA-Z]*o$/.test(v) && words[ctx.i] && !/^[-+]/.test(words[ctx.i].value) ? words[ctx.i++] : null;
-        info.items.push({ type: 'plusoff', start: w.start, end: (named || w).end, word: w, text: spec.plusToggle(v, named ? named.value : null) });
+        info.items.push({ type: 'plusoff', start: w.start, end: (named || w).end, word: w, named: named ? named.value : null, text: spec.plusToggle(v, named ? named.value : null) });
         continue;
       }
       if (!ended && /^\+[a-zA-Z]/.test(v) && spec.optMap.has(v.slice(0, 2))) {

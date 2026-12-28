@@ -1052,7 +1052,7 @@
       const run = /^(?:sh|bash|zsh|dash|ksh)$/.test(name || '') ? (has('-c') ? info.opts.filter((o) => o.key === '-c').map((o) => o.valueWord) : words.slice(0, 1)) : /^(?:eval|source|\.)$/.test(name || '') ? words.slice(0, 1) : [];
       const got = run.find((w) => w && fetched(w));
       if (got) add('danger', got, 'ダウンロードしたものを、中身を見ずにそのまま実行します。先にファイルに保存して、中身を確かめてください');
-      if (/^\\?(?:sh|bash|zsh|dash|ksh|python[23]?|perl|ruby|node|php)$/.test(name || '') && (!words.length || words[0].value === '-' || (has('-s') && !/^(?:p|r|n)/.test(name || ''))) && !has('-c', '-e', '-E', '-m', '-n', '-p')) {
+      if (/^\\?(?:sh|bash|zsh|dash|ksh|python[23]?|perl|ruby|node|php)$/.test(name || '') && (!words.length || words[0].value === '-' || (has('-s') && !/^(?:p|r|n)/.test(name || ''))) && !has('-c', '-e', '-E', '-m', '-p') && !(/sh$/.test(name || '') ? root.ShellParse.isDry(info) : has('-n'))) {
         const from = c.pipedFrom;
         if (from && /^(?:curl|wget)$/.test(from)) add('danger', node, 'ダウンロードしたものを、中身を見ずにそのまま実行します。先にファイルに保存して、中身を確かめてください');
       }

@@ -585,8 +585,8 @@
     if (r.fdVar) {
       if (v === '-') return `変数 ${C(r.fdVar)} に入っている番号を閉じる`;
       const way = r.op === '<>' ? 'を読み書きする' : r.op[0] === '<' ? 'を読む' : r.op === '>>' ? 'の最後に書き足す' : 'に書き込む';
-      const from = /&$/.test(r.op) ? `番号 ${C(t)} と同じ所` : r.op === '<<<' ? `文字列 ${C(t)} ` : /^<</.test(r.op) ? '下に書いた文' : `${at} `;
-      return `${from}${way}ための、空いている番号を開き、変数 ${C(r.fdVar)} に入れる${/^>\|?$/.test(r.op) && !nul && !sent(r) ? '（もうあれば、中身は置き換わる）' : ''}`;
+      const from = /&$/.test(r.op) ? `番号 ${C(movedFrom(r) || t)} と同じ所` : r.op === '<<<' ? `文字列 ${C(t)} ` : /^<</.test(r.op) ? '下に書いた文' : `${at} `;
+      return `${from}${way}ための、空いている番号を開き、変数 ${C(r.fdVar)} に入れる${/^>\|?$/.test(r.op) && !nul && !sent(r) ? '（もうあれば、中身は置き換わる）' : ''}${movedFrom(r) ? `。${C(movedFrom(r))} 番は閉じる` : ''}`;
     }
     const what = FD(r.fd === null ? (r.op[0] === '<' ? 0 : 1) : r.fd);
     switch (r.op) {
@@ -652,6 +652,9 @@
     const r = (node.redirs || []).filter((x) => x.target && /^<(?:<-?|<<|&|>)?$/.test(x.op) && !x.fd && !x.fdVar).pop();
     if (!r || !r.target) return [];
     const t = C(r.target.text);
+    // read -u 3 x <<< a の a は、読まない
+    const at = readsFrom((/** @type {any} */ (node).words || []).map((/** @type {ShellWord} */ w) => w.value));
+    if (/^\d+$|^\{/.test(at) && at !== '0' && !/^(?:<&|<>)$/.test(r.op) && feedOf(node) !== r) return [`読むのは番号 ${C(at.replace(/^\{(.*)\}$/, '$$$1'))} なので、${r.op === '<<<' ? `文字列 ${t} ` : r.op === '<' ? `${t} ` : '下に書いた文（ヒアドキュメント）'}は読まない`];
     if (r.op !== '<>' && (text.includes(t) || r.op === '<' && text.includes(fromName(node)) || /ヒアドキュメント|下に書いた文|標準入力|受け取/.test(text))) return [];
     if (r.op === '<') return [r.target.value === '/dev/null' ? '入力は空にする' : `入力は ${t} から読む`];
     if (r.op === '<>') return [`${t} を、読み書きの両方ができる入力として開く`];
@@ -692,7 +695,7 @@
       if (r.fdVar) {
         const name = C(r.fdVar);
         if (r.target.value === '-') closed.push(`変数 ${name} に入っている番号を閉じる`);
-        else out.push(`${/&$/.test(r.op) ? `番号 ${t} と同じ所` : t} を、空いている番号の${{ '<': '入力', '<&': '入力', '<<<': '入力', '<>': '入力と出力' }[r.op] || '出力'}として開き、その番号を変数 ${name} に入れる${/^>\|?$/.test(r.op) && !nul && !sent(r) ? `（${t} の元の中身は消える）` : ''}`);
+        else out.push(`${/&$/.test(r.op) ? `番号 ${movedFrom(r) ? C(movedFrom(r)) : t} と同じ所` : t} を、空いている番号の${{ '<': '入力', '<&': '入力', '<<<': '入力', '<>': '入力と出力' }[r.op] || '出力'}として開き、その番号を変数 ${name} に入れる${/^>\|?$/.test(r.op) && !nul && !sent(r) ? `（${t} の元の中身は消える）` : ''}${movedFrom(r) ? `（${C(movedFrom(r))} 番は閉じる）` : ''}`);
         continue;
       }
       const fd = r.fd === null ? 1 : r.fd;
@@ -709,8 +712,8 @@
       }
     }
     // echo … >&2 のように、ほかの出し先に向けたもの
-    for (const r of node.redirs) if (r.op === '>&' && r.target && r.fd !== 2 && !(r.fd > 2) && /^\d+$/.test(r.target.value) && r.target.value !== '1') out.push(r.target.value === '2' ? '出力は標準エラー出力に出す' : `${C(r.target.value)} 番の出力に出す`);
-    for (const r of node.redirs) if (r.op === '>&' && r.target && r.fd === 2 && /^\d+$/.test(r.target.value) && !/^[12]$/.test(r.target.value)) out.push(`エラーは ${C(r.target.value)} 番の出力に出す`);
+    for (const r of node.redirs) if (r.op === '>&' && !r.fdVar && r.target && r.fd !== 2 && !(r.fd > 2) && /^\d+$/.test(r.target.value) && r.target.value !== '1') out.push(r.target.value === '2' ? '出力は標準エラー出力に出す' : `${C(r.target.value)} 番の出力に出す`);
+    for (const r of node.redirs) if (r.op === '>&' && !r.fdVar && r.target && r.fd === 2 && /^\d+$/.test(r.target.value) && !/^[12]$/.test(r.target.value)) out.push(`エラーは ${C(r.target.value)} 番の出力に出す`);
     if (errToOut) {
       const order = node.redirs.findIndex((r) => r.op === '>&' && r.fd === 2);
       const f = toFile ? node.redirs.indexOf(toFile) : -1;
@@ -803,18 +806,24 @@
   }
 
   const STDIN_DASH = new Set('cat tac nl head tail wc sort uniq shuf cut paste join comm diff sdiff diff3 cmp grep egrep fgrep zgrep zcat bzcat xzcat gzip gunzip bzip2 bunzip2 xz unxz zstd md5sum sha1sum sha224sum sha256sum sha384sum sha512sum b2sum cksum sum base64 base32 basenc od xxd awk gawk mawk nawk sed fold fmt pr expand unexpand tsort ptx less file split csplit tee_ iconv column rev bat rg ag shellcheck'.split(' '));
+  // read -u 3 や mapfile -u 3 が読む番号。書いていなければ 0
+  /** @param {string[]} texts */
+  function readsFrom(texts) {
+    const u = texts[0] === 'read' ? /^-[rseE]*u/ : /^(?:mapfile|readarray)$/.test(texts[0]) ? /^-t*u/ : null;
+    const k = u ? texts.findIndex((t) => u.test(t)) : -1;
+    return !u || k < 0 ? '0' : root.ShellParse.doorOf(texts[k].replace(u, '') || texts[k + 1] || '');
+  }
   // コマンドが読む番号に、<、<<<、<< でつないだもの。read -u 3 なら 3 番、ほかは標準入力。outer は、外側の while など
   /** @param {any} node @param {any} [outer] @returns {ShellRedir | null} */
   function feedOf(node, outer) {
     const texts = (node.words || []).map((/** @type {ShellWord} */ w) => w.value);
-    const k = /^(?:read|mapfile|readarray)$/.test(texts[0]) ? texts.findIndex((/** @type {string} */ t) => /^-[a-z]*u/.test(t)) : -1;
-    const at = k < 0 ? '0' : root.ShellParse.doorOf(texts[k].replace(/^-[a-z]*?u/, '') || texts[k + 1] || '');
+    const at = readsFrom(texts);
     const all = [...((outer && outer.redirs) || []), ...(node.redirs || [])];
     const r = root.ShellParse.fedBy(all, at);
     if (r) return r.target ? r : null;
     // $fd が何番か、ここからは分からないときは、番号を付けて開いたものとみなす
     const door = [...all].reverse().find((x) => x.op === '<&' && x.target && !x.fd && !x.fdVar);
-    return !/^\{/.test(k < 0 && door ? root.ShellParse.doorOf(door.target.value) : at) ? null : all.find((x) => /^<(?:<<|<-?)?$/.test(x.op) && x.target && (x.fdVar || x.fd)) || null;
+    return !/^\{/.test(at === '0' && door ? root.ShellParse.doorOf(door.target.value) : at) ? null : all.find((x) => /^<(?:<<|<-?)?$/.test(x.op) && x.target && (x.fdVar || x.fd)) || null;
   }
   // そのうち、< でつないだもの
   /** @param {any} node @param {any} [outer] @returns {ShellRedir | null} */
@@ -881,6 +890,7 @@
       fixed: info.operands.filter((o) => o.fixedRole === '渡すもの').map(word),
       // set +e のように、やめるほうの書き方の説明
       off: info.items.filter((i) => i.type === 'plusoff').map((i) => i.text),
+      dry: root.ShellParse.isDry(info),
       // -- の前にあった引数の数（-- がなければ null）
       dash: info.afterDash,
       // +2 のように、+ で始まる引数（+ を除いたもの）
@@ -1090,10 +1100,13 @@
   const TRIAL = /^(?:実際には|変えずに(?:試す|、すること)|変えずに、変わる|書き込まずに、試す|証明書を残さずに試す|データを入れずに、試す|取り込まずに、試す|取り出さずに、対象|作らずに、|調べずに、何をするか|入れずに、すること|まとめずに、結果|マウントしたことにするだけ|ファイルを変えずに、当てはめ)/;
   // 「変えずに、一覧を表示する」のように、代わりにすることを書いた説明
   const INSTEAD = /^(?:変えずに|入れる代わりに、|直さずに|編集せずに|移らずに|時計を(?:変え|直さ)ずに|動かさずに、書き方|実行せずに、(?:書き方|一覧|実行するもの))/;
+  // bash -n +n のように、調べるだけにするのをやめたもの
+  /** @param {CommandInfo} info */
+  const woken = (info) => info.items.some((i) => i.type === 'plusoff') && /^(?:sh|bash|zsh|dash|ksh)$/.test(info.name || '') && !root.ShellParse.isDry(info);
   // 試すだけのときは、「…するとどうなるかを、実際にはせずに調べる」の文にする。もう、そう書いてあるときは空にする
   /** @param {CommandInfo} info @param {ShellSimple} node @param {string} text */
   function trialText(info, node, text) {
-    const hit = info.opts.find((o) => o.opt && (TRIAL.test(o.opt.desc) || INSTEAD.test(o.opt.desc)));
+    const hit = !woken(info) && info.opts.find((o) => o.opt && (TRIAL.test(o.opt.desc) || INSTEAD.test(o.opt.desc)));
     if (!hit) return '';
     let main = text;
     for (let before = ''; before !== main;) { before = main; main = main.replace(/（(?:[^（）]|（[^（）]*）)*）$/, ''); }
@@ -1244,7 +1257,7 @@
     if (x.has('--help') || info.items.some((i) => i.type === 'unknown' && i.name === '--help')) return `${C(info.nameWord.text)} の使い方を表示する`;
     if (info.items.some((i) => i.type === 'unknown' && i.name === '--version') || (!info.sub && info.opts.some((o) => o.opt && /^版を表示する$/.test(o.opt.desc)))) return `${C(info.nameWord.text)} の版を表示する`;
     const use = info.sub || info.spec;
-    const modes = modeOpts(info);
+    const modes = woken(info) ? modeOpts(info).filter((o) => o.key !== '-n') : modeOpts(info);
     const alone = modes.length === 1 && use.modeSay && use.modeSay[modes[0].key];
     const text = alone && pickGiven(alone, x.args, modes[0].missing ? blank(modes[0]) : modes[0].value === null ? '' : valueInfo(modes[0]).text);
     if (text) return text;
@@ -1996,11 +2009,12 @@
         if (node.kind === 'while' && ri && ri.name === 'read') {
           const sub = file && file.target.parts.length === 1 && file.target.parts[0].type === 'procsub';
           const from = sub ? `コマンド ${C(file.target.text.replace(/^<\(\s*|\s*\)$/g, ''))} の出力を` : file ? `${C(file.target.text)}${file.target.glob ? ' に合うファイル' : ' '}を` : fed && /^<<-?$/.test(fed.op) ? '下に書いた文（ヒアドキュメント）を' : fed && fed.op === '<<<' && fed.target ? `文字列 ${C(fed.target.text)} を` : env.piped ? '受け取ったものを' : '入力を';
-          const vars = ri.operands.map((o) => C(o.word.text));
+          const list = ri.opts.find((o) => o.key === '-a' && o.valueWord);
+          const vars = list ? [C(list.value || '')] : ri.operands.map((o) => C(o.word.text));
           const sep = ri.items.find((o) => o.type === 'opt' && o.key === '-d');
           const ifs = first.type === 'simple' && first.assigns.find((/** @type {any} */ a) => a.assign.name === 'IFS');
           const split = ifs ? ifs.value.slice(ifs.assign.valueStart - ifs.start) : '';
-          return step(ctx, node, add(`${from} ${sep ? (sep.value === '' ? '1 つずつ（ヌル文字で区切って）' : `${C(sep.value || '')} で区切って 1 つずつ`) : '1 行ずつ'}${split ? `読み、${C(split)} で区切って、` : ''}変数 ${vars.join('、') || C('REPLY')} に入れて、次を繰り返す`), inside(sub ? [file.target] : [], scriptSteps(ctx, node.body), '繰り返すこと'));
+          return step(ctx, node, add(`${from} ${sep ? (sep.value === '' ? '1 つずつ（ヌル文字で区切って）' : `${C(sep.value || '')} で区切って 1 つずつ`) : '1 行ずつ'}${split ? `読み、${C(split)} で区切って、` : ''}${list ? '配列' : '変数'} ${vars.join('、') || C('REPLY')} に入れて、次を繰り返す`), inside(sub ? [file.target] : [], scriptSteps(ctx, node.body), '繰り返すこと'));
         }
         if (ri && node.kind === 'while' && ri.name === 'getopts' && ri.operands[1]) return step(ctx, node, add(`渡されたオプションを 1 つずつ変数 ${C(ri.operands[1].word.text)} に入れて、次を繰り返す`), scriptSteps(ctx, node.body));
         if (ri && node.kind === 'while' && (ri.name === 'true' || ri.name === ':')) return step(ctx, node, add('止めるまで、次を繰り返す'), scriptSteps(ctx, node.body));
@@ -2314,7 +2328,7 @@
       for (let up = c; up && c.dead !== 'redir'; up = up.parent) if (up.node.redirs.some((/** @type {ShellRedir} */ r) => r.broken)) c.dead = 'redir';
     }
     // bash -n -c '…' は、文法を調べるだけで、動かさない
-    for (const c of commands) if (/^(?:sh|bash|zsh|dash|ksh)$/.test(c.info.name || '') && c.info.opts.some((/** @type {any} */ o) => o.key === '-n')) {
+    for (const c of commands) if (root.ShellParse.isDry(c.info)) {
       const off = new Set();
       for (const n of c.info.nested) if (n.type === 'script') root.ShellParse.eachSimple(n.ast, (/** @type {ShellSimple} */ s) => off.add(s));
       for (const x of commands) if (off.has(x.node)) x.dead = 'check';

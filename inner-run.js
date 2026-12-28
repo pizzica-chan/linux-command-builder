@@ -310,7 +310,7 @@
       const { node, info } = c;
       if (c.dead && !info.foreign || info.items.some((/** @type {any} */ i) => i.type === 'unknown' && /^--(?:help|version)$/.test(i.name))) continue;
       at(c);
-      if (SHELL.test(info.name || '') && info.opts.some((/** @type {any} */ o) => o.key === '-n')) continue; // 文法を調べるだけ
+      if (root.ShellParse.isDry(info)) continue; // 文法を調べるだけ
       redirs(node.redirs, c);
       const name = info.name || '';
       const words = node.words.slice(1);
@@ -407,8 +407,8 @@
       if (name === 'eval' && args.some((/** @type {any} */ w) => w.dynamic) && !(args.length === 1 && root.VarValues.onlyCommand(args[0].parts))) for (const t of values().fill(args.map((/** @type {any} */ w) => w.value).join(' '), c)) if (t !== args.map((/** @type {any} */ w) => w.value).join(' ')) run(node, t);
 
       if (/^(?:source|\.)$/.test(name) && args[0] && args[0].value === '/dev/stdin') stdin(c, node, add, run, values(), STDIN);
-      // echo … | bash と bash < f。-n は、文法を調べるだけ
-      if (SHELL.test(name) && !has('-c', '-n') && (!args.length || args[0].value === '-' || has('-s'))) stdin(c, node, add, run, values(), STDIN);
+      // echo … | bash と bash < f
+      if (SHELL.test(name) && !has('-c') && (!args.length || args[0].value === '-' || has('-s'))) stdin(c, node, add, run, values(), STDIN);
       // at now <<< … や、echo … | at now。parallel は、コマンドを書かなければ、受け取った行を動かす
       if ((/^(?:at|batch)$/.test(name) && !has('-f', '-l', '-r', '-d', '-c') || name === 'parallel' && !args.length && !info.nested.length && !has('-a')) && !node.redirs.some(isFile)) stdin(c, node, add, run, values(), STDIN);
       if (/^(?:xargs|parallel)$/.test((c.parent && c.parent.info.name) || '')) fromList(c, add, run, values());
@@ -542,9 +542,7 @@
   const whole = (parent, nested, node) => nested.ast && nested.ast.items.length === 1 && nested.ast.items[0].node.cmds.length === 1 && nested.ast.items[0].node.cmds[0] === node && parent.node.words.some((/** @type {any} */ w) => w.dynamic && w.start < nested.end && w.end > nested.start);
 
   // < で渡すファイルか。< <(echo …) は、出力した文字を渡すので、数えない
-  const isFile = (/** @type {any} */ r) => r.op === '<' && !r.fd && !r.fdVar && !(r.target && root.VarValues.onlyCommand(r.target.parts));
-  const QUIET = /^\/dev\/(?:null|tty|pts\/\d+)$/;
-  const SAME = /^\/dev\/(?:stdin|fd\/0)$/; // もとの標準入力のまま。cat f | bash < /dev/stdin は、パイプから受け取る
+  const isFile = (/** @type {any} */ r) => r.op === '<' && !r.fd && !r.fdVar && !root.VarValues.poured(r);
   const FETCH = /^(?:curl|wget)$/;
   /** @typedef {{ list: string[] | null, net: boolean, none: boolean, near: boolean }} Feed list は、受け取る文字の候補。分からなければ null。none は、何も渡していないとき。near は、パイプではなく < や <<< で渡しているか */
   // 標準入力で受け取る文字
@@ -554,29 +552,35 @@
     const got = (/** @type {string[] | null} */ list, net = false) => ({ list, net, none: false, near });
     // sudo bash の bash のように、外側のコマンドが受け取っているとき。ssh の先のシェルも同じ
     for (let up = c; up; up = up.parent) {
-      const here = root.ShellParse.fedBy(up.node.redirs.filter((/** @type {any} */ r) => r.op !== '<>' && (r.target || r.op === '<<-') && !(r.op === '<' && SAME.test(r.target.value))));
+      const here = root.ShellParse.fedBy(up.node.redirs.filter((/** @type {any} */ r) => r.op !== '<>' && (r.target || r.op === '<<-')));
       near = Boolean(here);
+      // bash <&3 や bash < /dev/fd/3 は、前に exec 3<<< … などで開いたものを受け取る
+      if (up.node.redirs.some((/** @type {any} */ r) => !r.fd && !r.fdVar && !/^(?:0|null)$/.test(String(root.ShellParse.linkOf(r)))) && (!here || root.ShellParse.linkOf(here) !== null)) {
+        const from = values.through(up.node, c);
+        near = true;
+        if (from) return got(from.list, from.net);
+        if (!here) return { list: null, net: false, none: true, near };
+      }
       // /dev/null や端末からは、ファイルに書いたコマンドを読まない
-      if (here && here.op === '<' && QUIET.test(here.target.value)) return { list: null, net: false, none: true, near };
+      if (here && here.op === '<' && (here.target.dynamic ? shownBy(here.target, c, values) || values.fill(here.target.value, c) : [here.target.value]).every(root.ShellParse.isQuiet)) return { list: null, net: false, none: true, near };
       if (here && here.op === '<<<') return got(shownBy(here.target, c, values) || values.fill(here.target.value, c));
       if (here && here.op !== '<') return got(!here.body ? null : here.target.quoted ? [here.body.text] : values.fill(here.body.text, c));
       if (here) {
-        const body = root.VarValues.onlyCommand(here.target.parts);
+        const body = root.VarValues.poured(here);
         let net = false;
         if (body) root.ShellParse.eachSimple(body, (/** @type {any} */ s) => { net = net || Boolean(s.words[0]) && FETCH.test(s.words[0].value.replace(/^.*\//, '')); });
         return got(body && values.output(body, c), net);
-      }
-      // bash <&3 は、前に exec 3<<< … などで開いたものを受け取る
-      if (up.node.redirs.some((/** @type {any} */ r) => r.op === '<&' && !r.fd && !r.fdVar)) {
-        const list = values.through(up.node, c);
-        near = true;
-        return list === undefined ? { list: null, net: false, none: true, near } : got(list);
       }
       if (up.prev) break;
     }
     let top = c;
     while (!top.prev && top.parent) top = top.parent;
-    if (!top.prev) return { list: null, net: false, none: true, near };
+    if (!top.prev) {
+      // cat f | { bash; } や { bash; } < f のように、囲みが受け取っているもの
+      const from = values.through(top.node, c);
+      near = Boolean(from && !from.pipe);
+      return from ? got(from.list, from.net) : { list: null, net: false, none: true, near };
+    }
     const before = top.group.slice(0, top.group.findIndex((/** @type {any} */ g) => g.node === top.node));
     if (before.some((/** @type {any} */ g) => FETCH.test(g.info.name || ''))) return got(null, true);
     // 途中の tee は、受け取った文字をそのまま渡す

@@ -274,6 +274,9 @@ interface Window {
     parse(src: string, base?: number, zsh?: boolean | null): ShellParsed;
     isZsh(): boolean;
     within<T>(zsh: boolean | null, fn: () => T): T;
+    linkOf(r: any): string | null;
+    isQuiet(t: string): boolean;
+    isDry(info: any): boolean;
     fedBy(redirs: any[], at?: string): any;
     doorOf(t: string): string;
     docOf(node: any): any;

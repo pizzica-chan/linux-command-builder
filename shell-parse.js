@@ -1487,13 +1487,37 @@
   /** @param {any[]} redirs @param {string} [at] @returns {any} */
   function fedBy(redirs, at = '0') {
     let door = at;
+    let soft = null;
     for (const r of [...(redirs || [])].reverse()) {
       if (!/^</.test(r.op) || (r.fdVar ? `{${r.fdVar}}` : String(r.fd === null ? 0 : r.fd)) !== door) continue;
-      if (r.op !== '<&') return r;
-      if (!r.target || r.target.value === '-') return null;
-      door = doorOf(r.target.value);
+      const to = linkOf(r);
+      if (to === null) return r;
+      if (to === '-') return null;
+      // /dev/fd/3 の 3 番が見つからなければ、中身の分からないファイルとして扱う
+      if (r.op === '<' && to !== '0') soft = r;
+      door = doorOf(to);
     }
-    return null;
+    return soft;
+  }
+  // ほかの番号と同じ所につなぐものなら、その番号。<&3 と < /dev/fd/3 は 3、< /dev/stdin は 0。ほかは null
+  /** @param {any} r @returns {string | null} */
+  function linkOf(r) {
+    if (!r.target) return null;
+    if (r.op === '<&') return r.target.value.replace(/(.)-$/, '$1');
+    const m = r.op === '<' && /^(?:\/dev\/(?:(stdin)|fd\/(\d+))|\/proc\/self\/fd\/(\d+))$/.exec(r.target.value);
+    return m ? m[1] ? '0' : String(Number(m[2] || m[3])) : null;
+  }
+  // /dev/null や端末。ファイルに書いたものは、受け取らない
+  const isQuiet = (/** @type {string} */ t) => /^\/dev\/(?:null|tty|pts\/\d+)$/.test(t);
+  // bash -n のように、文法を調べるだけで動かさないか。あとに書いた +n で、元に戻る
+  /** @param {any} info */
+  function isDry(info) {
+    let dry = false;
+    if (/^(?:sh|bash|zsh|dash|ksh)$/.test(info.name || '')) for (const i of info.items) {
+      if (i.type === 'opt' && (i.key === '-n' || i.key === '-o' && i.value === 'noexec')) dry = true;
+      if (i.type === 'plusoff' && (/n/.test(i.word.value) || i.named === 'noexec')) dry = false;
+    }
+    return dry;
   }
   // read -u の後ろや <& の後ろに書いた番号。$fd は {fd}、${COPROC[0]} は {COPROC} にする。<&3- は 3
   /** @param {string} t */
@@ -1505,5 +1529,5 @@
   /** @param {any} node */
   const docOf = (node) => { const r = fedBy(node.redirs); return r && /^<<-?$/.test(r.op) && r.body ? r : null; };
 
-  root.ShellParse = { fedBy, doorOf, docOf, parse, braces, wordOf, within, isZsh: () => dialect === true, settle, eachSimple, eachFunction };
+  root.ShellParse = { linkOf, isQuiet, isDry, fedBy, doorOf, docOf, parse, braces, wordOf, within, isZsh: () => dialect === true, settle, eachSimple, eachFunction };
 })(typeof window !== 'undefined' ? window : globalThis);
