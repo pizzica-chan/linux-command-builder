@@ -1212,3 +1212,9 @@ Tab キーでの補完：
   - `bash < /dev/null` と `bash < /dev/tty` は、中身を実行するとは書かない
 - PowerShell 版は、指摘のうち 1 つ目、2 つ目、`-o noexec` は、もともと合っていた。ほかを直し、`echo … | (bash)` のように、後ろに `)` が付くコマンドを読めていなかったのも直した
 - 共通の表に 42 行を足した
+
+## 74 回目（PowerShell 版の `{ cat | bash; }`）
+
+- PowerShell 版の `unix.js`：`echo … | cat | bash` の `cat` や `head -1` のように、受け取った行を出すだけのものを、パイプの途中でも読む。`{ echo …; } | bash` のように、囲みが出す文字も読む。`{ head -1 | bash; }` では、Linux 版は「中身が分からない」のままで、PowerShell 版のほうが詳しい
+- `inner-run.js`：`curl … | { cat | bash; }` を、ダウンロードしたものとして注意する。比べている途中で、こちらの漏れに気づいた
+- 共通の表に 12 行を足した

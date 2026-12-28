@@ -583,6 +583,10 @@
     }
     const before = top.group.slice(0, top.group.findIndex((/** @type {any} */ g) => g.node === top.node));
     if (before.some((/** @type {any} */ g) => FETCH.test(g.info.name || ''))) return got(null, true);
+    // curl … | { cat | bash; } の cat のように、囲みが受け取ったものを、そのまま渡すもの
+    const first = before[0];
+    const outer = first && /^(?:cat|tac|tee|head|tail|sed|[gmn]?awk|[ef]?grep|cut|tr|sort|uniq|gunzip|zcat|base64)$/.test(first.info.name || '') && values.through(first.node, first);
+    if (outer && outer.net) return got(null, true);
     // 途中の tee は、受け取った文字をそのまま渡す
     const from = before.filter((/** @type {any} */ g) => g.info.name !== 'tee').pop() || top.prev;
     return got(from.node.type === 'simple' ? values.said(from.node, from) : null);
