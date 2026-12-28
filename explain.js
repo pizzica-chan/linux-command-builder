@@ -825,6 +825,25 @@
     const door = [...all].reverse().find((x) => x.op === '<&' && x.target && !x.fd && !x.fdVar);
     return !/^\{/.test(at === '0' && door ? root.ShellParse.doorOf(door.target.value) : at) ? null : all.find((x) => /^<(?:<<|<-?)?$/.test(x.op) && x.target && (x.fdVar || x.fd)) || null;
   }
+  // パイプの後ろでも、bash <&3 や read -u 3 は、パイプから読まない。読む番号を返す。閉じていれば -、パイプやファイルから読むなら空
+  /** @param {any} node @returns {string} */
+  function otherDoor(node) {
+    const first = node.type === 'loop' && node.cond.items.length === 1 ? node.cond.items[0].node.cmds[0] : null;
+    const reads = first && first.type === 'simple' ? first : node;
+    const all = [...(node.redirs || []), ...(reads === node ? [] : reads.redirs || [])];
+    if (feedOf(reads, reads === node ? null : node)) return '';
+    let door = readsFrom((reads.words || []).map((/** @type {ShellWord} */ w) => w.value));
+    let shown = door;
+    for (const r of [...all].reverse()) {
+      if (!/^</.test(r.op) || (r.fdVar ? `{${r.fdVar}}` : String(r.fd === null ? 0 : r.fd)) !== door) continue;
+      const to = root.ShellParse.linkOf(r);
+      if (to === null) return '';
+      if (to === '-') return '-';
+      shown = to;
+      door = root.ShellParse.doorOf(to);
+    }
+    return door === '0' ? '' : shown.replace(/^\{(.*)\}$/, '$$$1');
+  }
   // そのうち、< でつないだもの
   /** @param {any} node @param {any} [outer] @returns {ShellRedir | null} */
   function fileOf(node, outer) {
@@ -1939,7 +1958,9 @@
     /** @type {string} */
     let from = '';
     p.cmds.forEach((c, k) => {
-      const s = nodeStep(ctx, c, { ...env, piped: k > 0 || Boolean(p.piped) });
+      const door = k ? otherDoor(c) : '';
+      const s = nodeStep(ctx, c, { ...env, piped: door !== '-' && (k > 0 || Boolean(p.piped)) });
+      if (door) from = door === '-' ? '' : `番号 ${C(door)} の入力`;
       if (k && from) nameInput(s, from);
       from = outputName(ctx, c, from);
       if (k) s.link = p.pipes[k - 1].text === '|&' ? 'その出力とエラーを渡して' : 'その出力を渡して';
