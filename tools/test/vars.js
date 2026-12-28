@@ -57,7 +57,7 @@ function line(deep, inside) {
     () => pick(`set -- ${value()} ${value()}`, `set -- "$@" ${value()}`, 'shift'), () => (funcs.length ? pick(`${call()} | cat`, `${call()} & wait`, `x=$(${call()}); echo "$x"`, `( ${call()} )`, `true && ${call()} & wait`, `unset -f ${pick(...funcs)}`) : use()),
   ];
   const nested = [
-    () => `if ${pick('true', 'false')}; then ${inner()}; ${pick('', `else ${inner()}; `, `else ${inner()}; `)}fi`, () => `for i in 1 2; do ${inner()}; done`, () => `for ${v} in ${pick(`${value()} ${value()}`, '"${a[@]}"', '"$c" E', '{A,B}', 'x{A,B}{1..2} "$c"')}; do ${inner()}; done`,
+    () => `if ${pick('true', 'false')}; then ${inner()}; ${pick('', `else ${inner()}; `, `else ${inner()}; `)}fi`, () => `for i in 1 2; do ${inner()}; done`, () => `for ${v} in ${pick(`${value()} ${value()}`, '"${a[@]}"', '"$c" E', '$(echo A B)', '"$(echo A)" x$(echo "$c")', '{A,B}', 'x{A,B}{1..2} "$c"')}; do ${inner()}; done`,
     () => `case ${pick('x', 'y')} in x) ${inner()};; *) ${inner()};; esac`, () => `( ${inner()} )`, () => `{ ${inner()}; }`, () => `n=0; while ((n<2)); do n=$((n+1)); ${inner()}; done`,
     () => { const what = pick(`$'A\nB C'`, '"$c"', '"X"'); const ask = `${pick('', 'IFS= ')}read -r ${pick(v, v, `${v} k`)}`; return pick(`while ${ask}; do ${inner()}; done <<< ${what}`, `echo ${what} | while ${ask}; do ${inner()}; done`, `{ ${ask}; ${ask}; ${inner()}; } <<< ${what}`); },
     () => {

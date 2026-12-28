@@ -50,6 +50,7 @@ is('まとめた行', rows('echo `date +%F`').slice(1, 3), [`\`date +%F\` → �
 is('名前で引く配列の要素', rows('declare -A m=([x]=*.txt); echo "${m[x]}"').filter((t) => /の要素|広げて/.test(t)), ['[x]=*.txt → `x` の要素を `*.txt` にする', '${m[x]} → 配列 `m` の `x` の要素']);
 is('変数を決めるコマンドの引数', rows('declare -A m=([x]=ls); export A=$B').filter((t) => /^(?:m|A)=/.test(t.trim())).map((t) => t.trim()), ['m=([x]=ls) → 名前で引く配列 `m` を `([x]=ls)` にする', 'A=$B → 変数 `A` を `$B` にする']);
 is('配列の要素の番号', rows('a=(ls "$x" $y pwd)').map((t) => t.trim()).filter((t) => /番の要素|^pwd/.test(t)), ['ls → `0` 番の要素', '"$x" → `1` 番の要素']);
+is('配列に足す要素', rows('a+=(ls "$x"); declare -i b=(1+2 3)').map((t) => t.trim()).filter((t) => /要素/.test(t)), ['ls → 足す要素の 1 つ目', '"$x" → 足す要素の 2 つ目', '1+2 → `0` 番の要素（`1+2` を計算した数になる）', '3 → `1` 番の要素']);
 is('計算した数を入れる変数', rows('declare -i n=1+2; export "A=b c"').map((t) => t.trim()).filter((t) => /=/.test(t)), ['n=1+2 → 変数 `n` を、`1+2` を計算した数にする', '"A=b c" → 変数 `A` を `"b c"` にする']);
 is('同じ説明の行は出さない', rows('echo $(date)').length, 2);
 is('文字の途中', rows('x="a `date` b"')[1], `\`date\` → 今の日時を表示する ${NOTE}`);

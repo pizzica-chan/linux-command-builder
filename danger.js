@@ -616,6 +616,11 @@
     };
     for (const b of blocks) if (b.redir.broken) broken(b.redir); else wild(b.redir);
     const isTemp = tempsOf(asts, commands, src);
+    /** @type {any} */
+    let kept = null;
+    const values = () => kept || (kept = root.VarValues.of(asts, commands));
+    // rm -rf $(echo /) の / のように、渡る言葉が分かるものの中から、re に合うもの
+    const sent = (/** @type {any} */ w, /** @type {any} */ c, /** @type {RegExp} */ re) => (w.dynamic ? values().texts(w, c).map((/** @type {string} */ t) => t.replace(/\/{2,}/g, '/')).find((/** @type {string} */ t) => re.test(t)) : undefined);
 
     for (const c of commands) {
       const { info, node } = c;
@@ -697,13 +702,18 @@
       }
       if (name === 'rm' && !cleanup) {
         const before = out.filter((w) => w.level === 'danger').length;
-        const deep = has('-r');
+        const deep = has('-r') || words.some((w) => sent(w, c, /^-[a-zA-Z]*[rR]/));
+        const system = (/** @type {any} */ w, /** @type {string} */ t, v = t) => add('danger', w, `${C(t)} は、システムが使っている大事な場所です。中身ごと消すと、${/^\/(?:home|opt|srv)\b/.test(v) ? 'ほかの人のファイルや、あとから入れたものも、すべてなくなります' : 'マシンが動かなくなります'}${v === '/' && !has('--no-preserve-root') ? '（GNU の rm は、/ だけは --no-preserve-root を付けないと消しません）' : ''}`);
         for (const w of words) {
           const t = w.text;
-          if (deep && SYSTEM.test(w.value) && !w.dynamic) add('danger', w, `${C(t)} は、システムが使っている大事な場所です。中身ごと消すと、マシンが動かなくなります${w.value === '/' && !has('--no-preserve-root') ? '（GNU の rm は、/ だけは --no-preserve-root を付けないと消しません）' : ''}`);
+          if (deep && SYSTEM.test(w.value) && !w.dynamic) system(w, t, w.value);
           else if (deep && HOME.test(t)) add('danger', w, 'ホームディレクトリを中身ごと消します。自分のファイルがすべてなくなります');
           else if (deep && /^"?\$\{?[A-Za-z_]\w*\}?"?\/["*]*/.test(t) && !/:\?/.test(t)) add('danger', w, `変数が空だと、${C(t)} は / から始まる場所になり、関係のないファイルまで消します。${C('${変数:?}')} と書くと、空のときに止まります`);
           else if (deep && /^(?:\.|\.\/|\*|\.\/\*)$/.test(w.value) && !w.quoted && (w.glob || !/\*/.test(w.value))) add('danger', w, '今いるディレクトリの中身をすべて消します。先に pwd と ls で、場所と中身を確かめてください');
+          else if (deep && w.dynamic) {
+            const own = sent(w, c, SYSTEM);
+            if (own) system(w, own); else if (sent(w, c, HOME)) add('danger', w, 'ホームディレクトリを中身ごと消します。自分のファイルがすべてなくなります');
+          }
         }
         const pure = words.filter((w) => w.value !== '{}');
         if (out.filter((w) => w.level === 'danger').length === before) {
@@ -805,8 +815,9 @@
       if (name === 'truncate') add('caution', node, '縮めた分の中身は元に戻せません');
 
       if ((name === 'chmod' || name === 'chown') && has('-R')) {
-        const t = info.operands.filter((o) => o.role && o.role.name === '対象').find((o) => SYSTEM.test(o.word.value) && !o.word.dynamic);
-        if (t) add('danger', t, `${C(t.word.text)} の中身すべての${name === 'chmod' ? '権限' : '所有者'}が変わ${/^\/(?:home|opt|srv)\b/.test(t.word.value) ? 'ります' : 'り、マシンが動かなくなることがあります'}。元の状態には、簡単には戻せません`);
+        const t = info.operands.filter((o) => o.role && o.role.name === '対象').find((o) => (o.word.dynamic ? sent(o.word, c, SYSTEM) : SYSTEM.test(o.word.value)));
+        const own = t && (sent(t.word, c, SYSTEM) || t.word.value);
+        if (t && own) add('danger', t, `${C(t.word.dynamic ? own : t.word.text)} の中身すべての${name === 'chmod' ? '権限' : '所有者'}が変わ${/^\/(?:home|opt|srv)\b/.test(own) ? 'ります' : 'り、マシンが動かなくなることがあります'}。元の状態には、簡単には戻せません`);
       }
       if (name === 'chmod') {
         const s = info.operands.find((o) => o.role && o.role.name === '権限');
@@ -1039,7 +1050,7 @@
       }
     }
 
-    root.CommandInnerRun.check({ commands, asts, src, add, C, at: (/** @type {FoundCommand | null} */ c) => { now = c; } });
+    root.CommandInnerRun.check({ commands, asts, src, add, C, values, at: (/** @type {FoundCommand | null} */ c) => { now = c; } });
     now = null;
 
     // フォーク爆弾

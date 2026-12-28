@@ -796,7 +796,7 @@
     // declare -i n=1+2 には、計算した数が入る
     const sums = (m) => (x.name === 'integer' || x.has('-i')) && root.CommandValues.summed(m[3]);
     // export "A=b c" は、export A="b c" と同じ
-    const list = x.texts.map((w) => ({ w, m: /^([A-Za-z_]\w*)(\+?=)([\s\S]*)$/.exec(w.text) || /^([A-Za-z_]\w*)(\+?=)([\s\S]*)$/.exec(root.CommandValues.outerQuote(w.text)) }));
+    const list = x.texts.map((w) => ({ w, m: /^([A-Za-z_]\w*(?:\[[^\]]*\])?)(\+?=)([\s\S]*)$/.exec(w.text) || /^([A-Za-z_]\w*)(\+?=)([\s\S]*)$/.exec(root.CommandValues.outerQuote(w.text)) }));
     // export "$key=$val" のように、名前が変数に入っているもの
     const named = x.texts.length === 1 && /^"(\$(?:\w+|\{\w+\}))=([^"]*)"$/.exec(x.texts[0].text);
     if (named) return `（名前は ${x.code(named[1])} に入っている）を${named[2] ? ` ${x.code(named[2])} ` : '空'}にする`;

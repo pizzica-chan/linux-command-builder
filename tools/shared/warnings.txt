@@ -1051,3 +1051,30 @@ bash	sed -i '2,$d' /etc/hosts	注意 消す
 bash	sed -i '$!N;d' /etc/hosts	注意 消す
 bash	sed -i '1d' /etc/hosts	なし
 bash	sed -i 's/x.*//' /etc/hosts	なし
+
+# ----- つないだ $( ) と、for で並べた $( )、rm に渡る $( )（66 回目） -----
+bash	$(echo r)$(echo m) -rf /	危険 消す
+bash	r$(echo m) -rf /	危険 消す
+bash	"r$(echo m)" -rf /	危険 消す
+bash	x=r; $x$(echo m) -rf /	危険 消す
+bash	r$(cat f) -rf /	注意 不明
+bash	$(pwd)/a.sh	なし
+bash	$(brew --prefix)/bin/ls -l	なし
+bash	for x in $(cat f); do "$x" -rf /; done	注意 不明
+bash	for x in $(cat f); do $x; done	注意 不明
+bash	for x in $(cat f); do echo "$x"; done	なし
+bash	while read x; do "$x" -rf /; done < f	注意 不明
+bash	rm -rf $(echo /)	危険 消す
+bash	x=/; rm -rf $x	危険 消す
+bash	rm $(echo -rf /)	危険 消す
+bash	rm -rf /$(echo etc)	危険 消す
+bash	chmod -R 777 $(echo /)	危険 権限	PowerShell版：危険 大事（/ の権限は、大事なものを変えるという文で伝える）
+bash	echo x > $(echo /etc/passwd)	危険 大事
+bash	rm $(echo /etc/passwd)	危険 大事
+bash	sed -i '1~1d' /etc/hosts	注意 消す
+bash	sed -i '/./d' /etc/hosts	注意 消す
+bash	sed -i '/^/d' /etc/hosts	注意 消す
+bash	sed -i '3,$d' /etc/hosts	注意 消す
+bash	sed -i 's/./ /g' /etc/hosts	注意 消す
+bash	sed -i '/x/,$d' /etc/hosts	なし
+bash	sed -i '0~2d' /etc/hosts	なし

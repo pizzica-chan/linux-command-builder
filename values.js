@@ -368,7 +368,7 @@
   /**
    * sed の命令を 1 つずつ読む。prints は、-n を付けても何かを表示する命令（p、=、s///p など）があるか。
    * why は、エラーになるときの理由（sed 4.9 で確かめた）。bad は、sed にない命令の文字。
-   * opened は、エラーになる前に w で開いた、書き込み先のファイル（開いた時点で空になる）。clears は、どの行にも何も残らないか。most は、1 行ほどしか残らないか
+   * opened は、エラーになる前に w で開いた、書き込み先のファイル（開いた時点で空になる）。clears は、どの行にも何も残らないか。most は、はじめの何行かしか残らないか
    * @param {string} src @param {{ extended?: boolean, part?: boolean, quiet?: boolean }} [how] extended は -E があるか。part は、-f のファイルに続きがあるか。quiet は -n があるか
    * @returns {{ prints: boolean, bad: string, why: string, opened: string[], runs: (string | null)[], clears: boolean, most: boolean }}
    */
@@ -389,8 +389,11 @@
     // N;d や 1!d のように、行の終わりか、選んだ 1 行だけが残るものか。pulled は、飛ばすことのあるものが、N だけか
     let most = false;
     let pulled = true;
+    let stepped = false; // 1~1 のように、どの行も選ぶものか
+    const FEW = 10; // 残る行が、これまでなら、ほとんど消えるとみなす
     /** @type {boolean[]} */
     const blocks = [];
+    let re = ''; // 最後に読んだ、行を選ぶ正規表現
     // 行を選ぶ書き方（3、$、/…/、\%…%、+5、~4）を 1 つ読む。なければ ''、閉じていなければ null
     const address = () => {
       const m = /^(?:[+~]?\d+|[+~]|\$)/.exec(src.slice(i));
@@ -398,13 +401,16 @@
         i += m[0].length;
         const step = /^\d/.test(m[0]) ? /^[ \t]*~[ \t]*\d*/.exec(src.slice(i)) : null;
         if (step) i += step[0].length;
+        stepped = Boolean(step) && /~[ \t]*1$/.test(step ? step[0] : '') && Number(m[0]) <= 1;
         return !/^0+$/.test(m[0]) ? m[0] : step && /[1-9]/.test(step[0]) ? '1' : '0';
       }
+      re = '';
       const at = src[i] === '/' ? 1 : src[i] === '\\' ? 2 : 0;
       if (!at) return '';
       const r = src[i + at - 1] ? until(src, i + at, src[i + at - 1], true) : null;
       if (!r || BROKEN.test(src.slice(i + at, r[1]))) return null;
       i = r[1] + (/^(?:[ \t]*[IM])*/.exec(src.slice(r[1])) || [''])[0].length;
+      re = r[0];
       return groupsOf(r[0]) < 0 ? '(' : '/';
     };
     const line = () => { const m = (/^[^\n]*/.exec(src.slice(i)) || [''])[0]; i += m.length; return m.trim(); };
@@ -437,6 +443,7 @@
     const jumps = [];
     while (i < src.length) {
       if (/[\s;]/.test(src[i])) { i++; continue; }
+      stepped = false;
       const from = address();
       if (from === null) return stop(OPEN);
       if (from === '(') return stop(UNPAIRED);
@@ -460,7 +467,9 @@
       const c = src[i++];
       if (c === undefined) return stop('することを書いていない');
       if (/[;\n]/.test(c)) return stop(`${c === ';' ? `${C(';')} の前` : '行の終わり'}に、することを書いていない`);
-      const whole = !not && blocks.every(Boolean) && (!from || from === '1' && to === '$');
+      // 1~1、/./、/^/ のように、どの行にも（/./ は、空の行のほかに）合うもの
+      const every = !to && (stepped || from === '/' && /^(?:\^|\$|\.|(?:\^?\.\*\$?))$/.test(re));
+      const whole = !not && blocks.every(Boolean) && (!from || from === '1' && to === '$' || every);
       const always = whole && !maybe;
       if (c === '{') { depth++; blocks.push(always); continue; }
       if (c === '#') { if (from) return stop('コメントの前に、行の指定がある'); line(); continue; }
@@ -474,7 +483,7 @@
       // L は、読むときは通り、動かしたときにエラーになる
       if (c === 'L') old = 'L';
       if (/[dD]/.test(c) && always && !prints) gone = true;
-      if (c === 'd' && !prints && pulled && (whole || !maybe && blocks.every(Boolean) && (not ? !to && /^(?:\d+|\$)$/.test(from) : from === '2' && to === '$'))) most = true;
+      if (c === 'd' && !prints && pulled && (whole || !maybe && blocks.every(Boolean) && (not ? !to && /^(?:\d+|\$)$/.test(from) : Number(from) > 1 && Number(from) <= FEW && to === '$')) || c === 'd' && !prints && !maybe && blocks.every(Boolean) && not && from === '1' && Number(to) <= FEW) most = true;
       if (c === 'z' && always) blanked = true;
       if (/[btTnqQ]/.test(c)) pulled = false;
       // $!N は、最後の行では動かないので、そこで終わることはない
@@ -514,8 +523,8 @@
           const groups = groupsOf(a[0]);
           if (groups < 0) return stop(UNPAIRED);
           const refs = (b[0].replace(/\\\\/g, '').match(/\\[1-9]/g) || []).map((x) => Number(x[1]));
-          // s/.*// は、行の中身をすべて消す
-          if (always && !b[0] && /^\^?\.\*\$?$/.test(a[0]) && !/[\dpe]/.test(seen)) blanked = true;
+          // s/.*// と s/./ /g は、もとの中身をすべて消す
+          if (always && !/&|\\\d/.test(b[0]) && (/^\^?\.\*\$?$/.test(a[0]) || /^\.$/.test(a[0]) && /g/.test(seen)) && !/[\dpe]/.test(seen)) blanked = true;
           const lack = a[0] ? refs.find((n) => n > groups) : undefined;
           if (lack) return stop(`${C(`\\${lack}`)} に当たる ${lack} つ目の ${C(extended ? '( )' : '\\( \\)')} がない`);
         }

@@ -50,22 +50,6 @@
     const clear = values.clear(t, c);
     return clear === null ? /^\$(?:\w+|\{[^}]*\})$/.test(t) : !clear;
   }
-  // ファイルなどから読んだ文字を、そのまま出すもの。ssh-agent や kubectl completion のように、動かすための文を作るものとは違う
-  const READ = /^(?:cat|tac|head|tail|sed|[gmn]?awk|[ef]?grep|cut|tr|jq|yq|sort|uniq|base64|base32|xxd|rev|tee|zcat|gunzip|gzip|openssl|envsubst|echo|printf|ssh|nc|ncat|python[\d.]*|node|perl|ruby|php)$/;
-  // その $( ) や <( ) が、中身の分からない文字を出すか
-  /** @param {any[]} parts */
-  function reads(parts) {
-    for (const p of parts) {
-      if (p.type === 'double' && reads(p.parts)) return true;
-      if (!/^(?:command|procsub)$/.test(p.type) || !p.body || !p.body.items) continue;
-      for (const { node } of p.body.items) {
-        const last = node.cmds && node.cmds[node.cmds.length - 1];
-        // $(<f) は、$(cat f) と同じ
-        if (last && last.type === 'simple' && (last.words.length ? READ.test(last.words[0].value.replace(/^.*\//, '')) && !(/^(?:echo|printf)$/.test(last.words[0].value) && last.words.every((/** @type {any} */ w) => !w.dynamic)) : last.redirs.some((/** @type {any} */ r) => r.op === '<'))) return true;
-      }
-    }
-    return false;
-  }
   // 言葉の丸ごとが $( ) なら、その出力。書いてあるとおりに出力するものだけ。分からなければ null
   /** @param {any} w @param {any} c @param {any} values @returns {string[] | null} */
   function shownBy(w, c, values) {
@@ -276,8 +260,8 @@
     return `/${out.join('/')}${/\/\.{0,2}$/.test(path) && out.length ? '/' : ''}`;
   }
 
-  /** @param {{ commands: any[], asts: any[], src: string, add: Add, at: (c: any) => void, C: (s: string) => string }} x */
-  function check({ commands, asts, src, add, at, C }) {
+  /** @param {{ commands: any[], asts: any[], src: string, add: Add, at: (c: any) => void, C: (s: string) => string, values: () => any }} x values は、変数の値を調べるもの */
+  function check({ commands, asts, src, add, at, C, values }) {
     // x=$(…) や、ファイルに書くもの、値を見せないコマンドに渡すものは、画面に出ない
     /** @type {Set<any> | null} */
     let caught = null;
@@ -289,9 +273,6 @@
     };
     const outer = !depth;
     if (outer) { left = MANY; known = new Map(); }
-    /** @type {any} */
-    let kept = null;
-    const values = () => kept || (kept = root.VarValues.of(asts, commands));
     // 中身の注意を、node の所に出す
     // c="rm -rf $x/"; $c の $x が空だと困るのは、c に入れるとき
     const run = (/** @type {any} */ node, /** @type {string} */ code) => { if (code.trim()) for (const w of warningsOf(code)) { const m = EMPTY.exec(w.text); add(w.level, node, m && !String(node.text || src.slice(node.start, node.end)).includes(m[1]) ? w.text.replace(EMPTY, (t) => `値を入れるときに${t}`) : w.text); } };
@@ -306,7 +287,7 @@
       if (unclear(text, c, values())) add('caution', node, LOST);
     };
     // その言葉が表すファイル。変数は、値が決まっているときだけ
-    const paths = (/** @type {any} */ c, /** @type {any} */ w) => (!w.dynamic ? [tidy(w.value)] : !c || !w.value.includes('$') || /`|\$\(/.test(w.value) ? [] : values().fill(w.value, c).filter((/** @type {string} */ t) => !/\$(?!HOME\b)/.test(t)).map(tidy));
+    const paths = (/** @type {any} */ c, /** @type {any} */ w) => (!w.dynamic ? [tidy(w.value)] : !c ? [] : values().texts(w, c).map(tidy));
     // 大事なファイルなら、注意を出す
     const guard = (/** @type {any} */ c, /** @type {any} */ w, /** @type {string} */ level, tell = vital) => { for (const p of paths(c, w)) if (VITAL.test(p)) { add(level, w, tell(C(p))); return; } };
     // /etc/hosts のように、ほかの人やプログラムが書いた行も入っているものを、丸ごと置き換えるとき
@@ -378,7 +359,8 @@
           const one = head.text.startsWith('"') && !(only.length === 1 && (only[0].name === '@' || /^\[@/.test(only[0].index || '')));
           const name = one ? quote : (/** @type {string} */ v) => v;
           // while read -r f; do "$f"; done は、並んだファイルを動かすだけなので、伝えない
-          if (!one && only.length === 1 && values().look(only[0].name, c).fed) add('caution', head, STDIN);
+          const fed = only.length === 1 && values().look(only[0].name, c).fed;
+          if (fed === 'file' || !one && fed) add('caution', head, fed === 'file' ? LOST : STDIN);
           const rest = node.words.slice(node.words.indexOf(head) + 1).map((/** @type {any} */ w) => ` ${w.text}`).join('');
           // bash -c '$1' _ 'rm -rf a' は、後ろに書いた 'rm -rf a' を動かす
           const outside = c.parent && SHELL.test(c.parent.info.name || '') ? c.parent.node.words : [];
@@ -393,7 +375,15 @@
           // $a $b / の $b も、値が分かれば置き換える
           const rests = values().fill(rest, c, true);
           // r${x} -rf / のように、文字とつないだものは、値がすべて分かるときだけ
+          if (one) for (const t of values().unsaid(own, c)) run(node, `"${t}"${rest}`);
           for (const t of values().fill(own, c, !one)) if (t !== own && !/^(?!\$\()\S*\$(?!HOME\b)/.test(t) && (only.length === 1 || !/\$/.test(t))) for (const r of rests) run(node, name(t) + r);
+        } else if (only.some((/** @type {any} */ p) => p.type === 'command') && only.every((/** @type {any} */ p) => /^(?:param|text|command|arith)$/.test(p.type))) {
+          // r$(echo m) -rf / は、rm -rf / と同じ。$(brew --prefix)/bin/x のように、場所を書いたものは、伝えない
+          const rests = values().fill(node.words.slice(node.words.indexOf(head) + 1).map((/** @type {any} */ w) => ` ${w.text}`).join(''), c, true);
+          for (const { text, known } of values().joined(head, c)) {
+            if (known) for (const r of rests) run(node, (head.text.startsWith('"') ? quote(text) : text) + r);
+            else if (!text.replace(/\$\([\s\S]*\)|`[^`]*`/g, '').includes('/') && root.VarValues.reads(head.parts)) add('caution', head, LOST);
+          }
         }
       }
 
@@ -411,7 +401,7 @@
         const own = args.length === 1 || name !== 'eval' ? shownBy(args[0], c, values()) : null;
         for (const t of own || []) run(node, t);
         // eval "set -- $(…)" は、引数を分けて入れ直すだけ
-        if (!own && !(name === 'eval' && /^set\s+--(?:\s|$)/.test(args.map((/** @type {any} */ w) => w.value).join(' '))) && (name === 'eval' ? args : args.slice(0, 1)).some((/** @type {any} */ w) => (name === 'eval' || w.parts.some((/** @type {any} */ p) => p.type === 'procsub')) && reads(w.parts))) add('caution', node, LOST);
+        if (!own && !(name === 'eval' && /^set\s+--(?:\s|$)/.test(args.map((/** @type {any} */ w) => w.value).join(' '))) && (name === 'eval' ? args : args.slice(0, 1)).some((/** @type {any} */ w) => (name === 'eval' || w.parts.some((/** @type {any} */ p) => p.type === 'procsub')) && root.VarValues.reads(w.parts))) add('caution', node, LOST);
       }
       if (name === 'eval' && args.some((/** @type {any} */ w) => w.dynamic) && !(args.length === 1 && root.VarValues.onlyCommand(args[0].parts))) for (const t of values().fill(args.map((/** @type {any} */ w) => w.value).join(' '), c)) if (t !== args.map((/** @type {any} */ w) => w.value).join(' ')) run(node, t);
 

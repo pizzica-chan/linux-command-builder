@@ -183,7 +183,7 @@
 
   // 単語の中の特別な書き方の説明を行の一覧で返す
   const ELEMENTS = 20; // 番号を書く、配列の要素の数
-  /** @param {any} ctx @param {ShellWord} w @param {{ split?: boolean, quoteNote?: boolean, names?: boolean, element?: boolean, map?: boolean }} [opt] map は、declare -A の配列か */
+  /** @param {any} ctx @param {ShellWord} w @param {{ split?: boolean, quoteNote?: boolean, names?: boolean, element?: boolean, map?: boolean, sum?: boolean }} [opt] map は、declare -A の配列か。sum は、declare -i で、計算した数を入れるか */
   function wordRows(ctx, w, opt = {}) {
     const rows = [];
     const add = (p, text, extra) => rows.push(row(ctx, p.start, p.end, text, { kind: 'expand', ...extra }));
@@ -207,13 +207,14 @@
       else if (p.type === 'double') p.parts.forEach((q) => visit(q, true));
       else if (p.type === 'array') {
         // a=(ls pwd) の ls は 0 番。zsh は 1 番から数える。いくつに広がるか分からないものがあれば、そこから先の番号は書かない
-        let no = opt.map || p.words.length > ELEMENTS || w.assign && w.assign.append ? NaN : ctx.zsh ? 1 : 0;
+        const more = /^[^=(]*\+=/.test(w.text); // a+=(ls) は、今ある要素の後ろに足す
+        let no = opt.map || p.words.length > ELEMENTS ? NaN : ctx.zsh || more ? 1 : 0;
         for (const x of p.words) {
         const at = /^\[((?:[^\]"']|"[^"]*"|'[^']*')*)\](\+?)=/.exec(x.text);
-        const kids = wordRows(ctx, x, at ? { ...opt, element: true } : opt);
+        const kids = wordRows(ctx, x, { ...opt, element: Boolean(at) });
         if (!at) {
           if (x.glob || x.brace || x.dynamic && (!/^"[^]*"$/.test(x.text) || /\$(?:@|\{[^}]*@)/.test(x.text))) no = NaN;
-          if (no >= 0) rows.push(row(ctx, x.start, x.end, `${C(String(no++))} 番の要素`, { kind: 'expand', kids })); else rows.push(...kids);
+          if (no >= 0) rows.push(row(ctx, x.start, x.end, more ? `足す要素の ${no++} つ目` : opt.sum && V.summed(x.text) ? `${C(String(no++))} 番の要素（${C(x.text)} を計算した数になる）` : `${C(String(no++))} 番の要素`, { kind: 'expand', kids })); else rows.push(...kids);
           continue;
         }
         no = NaN;
@@ -975,6 +976,7 @@
     const shows = V.promptText(a.text.slice(a.assign.valueStart - a.start), root.ShellParse.isZsh() || /PROMPT$/.test(a.assign.name));
     return shows ? `${t}（${a.assign.name === 'RPROMPT' ? '行の右端' : 'コマンドを打つ行の頭'}に ${C(shows)} のように出る）` : t;
   }
+  const ELEMENT = /\[(\d+)\]/;
   // declare や export の後ろに書いた、変数か、変数=値。読めない形なら ''
   /** @param {CommandInfo} info @param {ShellWord} w */
   function declared(info, w) {
@@ -987,7 +989,7 @@
     if (info.opts.some((o) => o.key === '-n') && !m[2]) return `変数 ${C(m[1])} を、${/^[A-Za-z_]\w*$/.test(w.text.slice(m[0].length)) ? `変数 ${C(w.text.slice(m[0].length))}` : `${C(w.text.slice(m[0].length))} という名前の変数`} の別名にする`.replace('という名前の変数 の', 'という名前の変数の');
     const value = w.text.slice(m[0].length);
     // declare -i n=1+2 には、計算した数が入る
-    if (!map && V.summed(value) && (info.name === 'integer' || info.opts.some((o) => o.key === '-i'))) return `変数 ${C(m[1])} ${m[2] ? 'に' : 'を'}、${C(value)} を計算した数${m[2] ? 'を足す' : 'にする'}`;
+    if (!map && V.summed(value) && (info.name === 'integer' || info.opts.some((o) => o.key === '-i'))) return `${ELEMENT.test(m[0]) ? `配列 ${C(m[1])} の ${C(/** @type {RegExpExecArray} */ (ELEMENT.exec(m[0]))[1])} 番` : `変数 ${C(m[1])}`} ${m[2] ? 'に' : 'を'}、${C(value)} を計算した数${m[2] ? 'を足す' : 'にする'}`;
     const text = assignOnly(/** @type {any} */ ({ ...w, assign: { name: m[1], append: Boolean(m[2]), valueStart: w.start + m[0].length } }));
     return map ? text.replace(/^配列/, '名前で引く配列') : text;
   }
@@ -1708,7 +1710,7 @@
           if (awsName && AWS_ENV[awsName[1]]) note = AWS_ENV[awsName[1]];
           if (role && role.kind === 'remote' && !note && /\/$/.test(it.word.value) && info.name === 'rsync' && role.name === 'コピー元') note = '最後に / があるので、ディレクトリそのものではなく、中身をコピーする';
           else if (role && role.kind === 'remote' && info.name === 'rsync' && role.name === 'コピー元' && /\/$/.test(it.word.value)) note += '。最後に / があるので、ディレクトリそのものではなく、中身をコピーする';
-          add(it, text, { kind: 'arg', note: tidy(note), kids: wordRows(ctx, it.word, { names: !(role && role.kind === 'pattern'), ...(role && role.kind === 'assign' && /^\w+\+?=/.test(it.word.text) ? { quoteNote: false, map: info.opts.some((o) => o.key === '-A') } : {}) }) });
+          add(it, text, { kind: 'arg', note: tidy(note), kids: wordRows(ctx, it.word, { names: !(role && role.kind === 'pattern'), ...(role && role.kind === 'assign' && /^\w+(?:\[[^\]]*\])?\+?=/.test(it.word.text) ? { quoteNote: false, element: true, map: info.opts.some((o) => o.key === '-A'), sum: info.name === 'integer' || info.opts.some((o) => o.key === '-i') } : {}) }) });
           mergeSub(rows[rows.length - 1]);
           break;
         }
