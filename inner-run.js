@@ -386,7 +386,7 @@
         if (name === 'mv') for (const w of from) for (const p of paths(c, w)) if (VITAL.test(p) || VITAL_DIR.test(p) && (w.glob || !/\*/.test(p))) add('danger', w, vital(C(p)));
       }
       if (/^(?:rm|unlink|truncate|shred)$/.test(name)) for (const w of args) guard(c, w, 'danger');
-      if (name === 'dd') for (const w of optOf('of')) { guard(c, w, 'danger'); all(c, w); }
+      if (name === 'dd') for (const w of optOf('of').slice(-1)) { guard(c, w, 'danger'); all(c, w); }
       // sort -o f f は、読み終えてから書くので、並べ替わるだけで消えない
       const reread = (/** @type {any} */ w) => {
         const to = [w.value, ...paths(c, w)];

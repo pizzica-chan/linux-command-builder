@@ -983,6 +983,8 @@
       // if=a if=b では、最後のものだけを読む
       const past = x.vals('if').slice(0, -1);
       if (past.length) notes.push(`先に書いた ${x.join(past)} は読まない`);
+      const missed = x.vals('of').slice(0, -1);
+      if (missed.length) notes.push(`先に書いた ${x.join(missed)} には書き込まない`);
       return `${from || !x.stdin ? `${from || '標準入力'} から読んで、` : '前のコマンドの出力を、'}${x.has('of') ? `${x.val('of')} にそのまま書き込む` : 'そのまま出力する'}${notes.length ? `（${notes.join('。')}）` : ''}`;
     },
   });

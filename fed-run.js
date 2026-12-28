@@ -14,12 +14,13 @@
   const CODE = { python: /^-[a-zA-Z]*c$/, perl: /^-[a-zA-Z]*[eE]$/, ruby: /^-[a-zA-Z]*e$/, node: /^(?:-[ep]|-pe|--eval|--print)$/, php: /^-r$/ };
   /** @param {string} name @param {any[]} words */
   function codeOf(name, words) {
-    const own = CODE[/** @type {'python'} */ ((LANG.exec(name) || [])[1])];
+    const own = CODE[/** @type {'python'} */ (root.ShellScan.family(name))];
     const at = own ? words.findIndex((w) => own.test(w.value)) : -1;
     return at >= 0 && words[at + 1] ? words[at + 1] : null;
   }
   const { LANG } = root.ShellScan;
   // 値を取らないオプション。これだけなら、プログラムを標準入力から読む
+  const ANY = /^(?:-(?!-?(?:version|help|v|h|V)$)[^=\s]*)$/; // オプションだけを書いた lua や R
   const PLAIN = /^(?:--?|-[uBEIsSObq]+|-[wWT]|--no-warnings|--input-type=\w+)$/;  // < で渡すファイルか。< <(echo …) は、出力した文字を渡すので、数えない
   const isFile = (/** @type {any} */ r) => /^<>?$/.test(r.op) && !r.fd && !r.fdVar && !root.VarValues.poured(r);
   // 番号を、ファイルの名前で書いたもの。bash /dev/stdin は bash だけのときと、bash /dev/fd/3 は bash <&3 と同じものを読む
@@ -134,6 +135,18 @@
       }
     }
 
+    // - と書いたときに、標準入力のものを動かすものか。busybox sh は、sh と同じ
+    /** @param {string} name @param {any[]} words */
+    const reads = (name, words) => {
+      const at = (/** @type {any} */ w) => Boolean(w) && (w.value === '-' || door(w));
+      if (name === 'busybox') return words.length > 0 && words.length < 3 && /^(?:sh|ash)$/.test(words[0].value) && words.slice(1).every((w) => /^-s?$/.test(w.value));
+      const flag = /** @type {Record<string, string>} */ (root.ShellScan.DASHED)[name];
+      if (flag === undefined) return false;
+      if (flag === '-f') return words.some((w, k) => (w.value === flag ? at(words[k + 1]) : w.value === `${flag}-`));
+      // deno だけを書くと、受け取った行を 1 つずつ動かす
+      const own = words.filter((w) => at(w) || !/^-/.test(w.value));
+      return at(own[0]) || flag === 'run' && own.length > 1 && own[0].value === flag && at(own[1]) || name === 'deno' && !words.length;
+    };
     // 1 つのコマンドを調べる。返すのは、続けて、ほかのことも調べるか
     /** @param {any} c @returns {boolean} */
     function command(c) {
@@ -235,12 +248,19 @@
       const say = (/** @type {string} */ level, /** @type {string} */ text) => add(level, node, text);
       if (code) {
         for (const t of code.dynamic ? values().fill(code.value, c) : [code.value]) program(name, t, (x) => run(node, x), say);
-        if (code.dynamic && unclear(code.value, c, values())) add('caution', node, LOST);
-      } else if (LANG.test(name) && (words.every((/** @type {any} */ w) => PLAIN.test(w.value)) || !has('-m') && door(args[0]))) {
+        const body = root.VarValues.onlyCommand(code.parts || []);
+        if (body && values().fetched(body)) add('danger', node, NET);
+        else if (code.dynamic && unclear(code.value, c, values())) add('caution', node, LOST);
+      } else if (reads(name, words)) {
+        // awk -f - や deno run - のように、- と書いたときに、受け取ったものを動かすもの
+        const from = args.find(door) || words.find(door);
+        stdin(c, node, add, (n, t) => program(name, t, (x) => run(n, x), say), values(), FEED, from || null);
+      } else if (LANG.test(name) && (words.every((/** @type {any} */ w) => (root.ShellScan.family(name) in CODE ? PLAIN : ANY).test(w.value)) || !has('-m') && door(args[0]))) {
         const doc = root.ShellParse.docOf(node);
         if (doc) program(name, doc.body.text, (t) => run(node, t), say);
         else if (args[0] || !node.redirs.some(isFile)) stdin(c, node, add, (n, t) => program(name, t, (x) => run(n, x), say), values(), FEED, door(args[0]) ? args[0] : null);
       }
+      else if (LANG.test(name) && args[0] && root.VarValues.onlyCommand(args[0].parts || []) && values().fetched(root.VarValues.onlyCommand(args[0].parts))) add('danger', node, NET);
       else if (LANG.test(name) && args[0]) for (const t of shownBy(args[0], c, values()) || []) program(name, t, (x) => run(node, x), say);
       return true;
     }

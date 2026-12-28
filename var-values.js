@@ -19,11 +19,11 @@
 
   const MOST = 5; // 候補の数
   const MANY = 20; // 関数に渡した引数の、候補の数
-  const LISTED = 60; // for に並べたものの、候補の数
+  const LISTED = 5000; // for に並べたものの、候補の数
   const WAYS = 12; // if と case の道の組み合わせを、いくつまで調べるか
   const DEEP = 3; // 変数の中の変数を、たどる深さ
   const LIMIT = 200000; // 見比べる回数
-  const LONG = 200; // 配列の要素の数
+  const LONG = 5000; // 配列の要素の数
 
   // 決まった値を入れる組み込みのコマンド
   const DECLARE = /^(?:export|declare|typeset|local|readonly)$/;
@@ -101,13 +101,36 @@
   // 関数の中に setopt localoptions や emulate -L があれば、変えた設定は、関数を出るときに元に戻る
   /** @type {WeakMap<any, boolean>} */
   const restoring = new WeakMap();
-  const keeps = (/** @type {any} */ func) => {
+  /** @param {any} func @param {any[]} asts */
+  const keeps = (func, asts) => {
     if (!func) return false;
     let has = restoring.get(func);
     if (has !== undefined) return has;
     has = false;
+    // setopt $o の $o に入れるものと、for で並べたもの
+    /** @type {Map<string, string[]> | null} */
+    let given = null;
+    const told = (/** @type {any} */ w) => {
+      const m = /^\$(?:(\w+)|\{(\w+)\})$/.exec(w.dynamic ? w.value : '');
+      if (!m) return [w.value];
+      if (!given) {
+        const all = given = new Map();
+        const add = (/** @type {string} */ k, /** @type {string[]} */ l) => all.set(k, [...all.get(k) || [], ...l]);
+        const seen = new Set();
+        const go = (/** @type {any} */ x) => {
+          if (seen.has(x)) return;
+          seen.add(x);
+          if (x.type === 'for' && x.name && x.words) add(x.name.value, x.words.map((/** @type {any} */ y) => y.value));
+          if (x.type === 'simple') for (const y of [...x.assigns, ...x.words]) { const a = /^(\w+)=([\s\S]*)$/.exec(y.value); if (a) add(a[1], [a[2]]); }
+          for (const k in x) { const v = x[k]; if (v && typeof v === 'object') go(v); }
+        };
+        asts.forEach(go);
+      }
+      return given.get(m[1] || m[2]) || [];
+    };
     root.ShellParse.eachSimple(func.body, (/** @type {any} */ n) => {
-      const [head, ...rest] = n.words.map((/** @type {any} */ w) => w.value);
+      if (!n.words.length || !/^(?:emulate|setopt|set)$/.test(n.words[0].value)) return;
+      const [head, ...rest] = [n.words[0].value, ...n.words.slice(1).flatMap(told)];
       if (head === 'emulate' && rest.some((/** @type {string} */ v) => /^-[A-Za-z]*L/.test(v)) || /^(?:setopt|set)$/.test(head || '') && rest.some((/** @type {string} */ v) => /^localoptions$/i.test(v.replace(/_/g, '')))) has = true;
     });
     restoring.set(func, has);
@@ -257,6 +280,8 @@
     let again = false; // 別名の指す先が、あとから分かったか
     let vague = false; // 決まらない値が混じることのある変数を使ったか
 
+    // zsh の () { …; } の中で local にした変数や、localoptions で変えた設定も、そこを出ると元に戻る
+    const ownOf = (/** @type {Frame[]} */ path) => { for (let k = path.length - 1; k >= 0; k--) if (path[k].kind === 'func' || path[k].node.anon) return path[k].node; return null; };
     const funcOf = (/** @type {Frame[]} */ path) => { for (let k = path.length - 1; k >= 0; k--) if (path[k].kind === 'func') return path[k].node; return null; };
     // declare -n r=c のあとの r は、c のこと。先が分からなければ空
     /** @param {string} name @param {Spot} u @returns {string[]} */
@@ -268,7 +293,7 @@
     }
     const put = (/** @type {string} */ name, /** @type {Partial<Put>} */ x, /** @type {Frame[]} */ path) => {
       const here = { path, seq: ++seq };
-      const own = funcOf(path);
+      const own = ownOf(path);
       written.push({ name, put: { ...here, own: here, map: false, many: false, mode: 'set', index: null, more: false, wipe: false, from: () => null, maybe: false, read: () => UNFED, array: false, open: true, loose: true, head: null, ...x, local: Boolean(x.local || own && locals.has(own) && /** @type {Set<string>} */ (locals.get(own)).has(name)) } });
     };
     // 別名をたどって、変数ごとに分ける
@@ -281,7 +306,7 @@
           const id = m ? m[1] : t;
           const list = puts.get(id) || [];
           if (!list.length) puts.set(id, list);
-          const own = funcOf(p.path);
+          const own = ownOf(p.path);
           // 別名が関数の中だけのものでも、指す先は、外の変数のことがある
           const local = t === name ? p.local : Boolean(own && locals.has(own) && /** @type {Set<string>} */ (locals.get(own)).has(id));
           list.push({ ...p, map: maps.get(id) === true, local, maybe: p.maybe || to.length > 1, ...(m ? { mode: 'item', index: m[2], more: p.mode === 'append', array: true } : {}) });
@@ -480,7 +505,7 @@
       where.set(n, { path, seq: ++seq });
       const words = n.words;
       const name = words.length ? words[0].value : '';
-      const own = funcOf(path);
+      const own = ownOf(path);
       if (words.length) {
         if (words[0].dynamic && !apart) heads.push({ word: words[0], path });
         if (apart) said.add(name); else if (!words[0].dynamic) calls.set(name, [...calls.get(name) || [], { path, seq, node: n, words }]);
@@ -532,14 +557,21 @@
       // emulate sh や setopt shwordsplit は、値の分け方と、パイプと > の両方に渡すかを変える
       if (n.zsh && /^(?:emulate|setopt|unsetopt|set)$/.test(name)) {
         const given = words.slice(1);
-        const inside = keeps(own);
+        const inside = keeps(own, [...asts, ...commands.flatMap((x) => x.info.nested.filter((y) => y.type === 'script').map((y) => y.ast))]);
         if (inside) locals.set(own, (locals.get(own) || new Set()).add('zsh:split').add('zsh:multios'));
         if (!given.some((/** @type {any} */ w) => w.dynamic)) for (const [id, on] of zshModes(name, given.map((/** @type {any} */ w) => w.value))) {
           put(id, { open: false, loose: false, from: fixed(on ? '1' : ''), local: inside }, path);
           mark(n, id);
         }
+        // for o in a b; do setopt $o; done のあとは、並べた順に効いた結果になる
+        const loop = path[path.length - 2];
+        const at = path[path.length - 1];
+        if (loop && loop.kind === 'loop' && loop.node.type === 'for' && loop.node.name && at.node === loop.node.body && !(at.at > 0 && at.node.items[at.at - 1].op && /^(?:&&|\|\|)$/.test(at.node.items[at.at - 1].op.text)) && given.length === 1 && given[0].value.replace(/[{}]/g, '') === `$${loop.node.name.value}` && (loop.node.words || []).length && loop.node.words.every((/** @type {any} */ w) => !w.dynamic && !w.glob && !w.brace)) {
+          const list = loop.node.words.flatMap((/** @type {any} */ w) => zshModes(name, [w.value]));
+          ended.set(loop.node, [...ended.get(loop.node) || [], ...new Map(list).entries()].map(([id, on]) => /** @type {[string, boolean, boolean]} */ ([id, on, inside])));
+        }
         // setopt $o の $o も、値が分かれば読む。どちらにも関係しない値もあれば、前のままのこともある
-        else for (const id of ['zsh:split', 'zsh:multios']) {
+        if (given.some((/** @type {any} */ w) => w.dynamic)) for (const id of ['zsh:split', 'zsh:multios']) {
           put(id, { local: inside, from: (u, depth) => {
             const all = depth < DEEP && itemsOf(given, u, depth) || [[]];
             return [...new Set(all.flatMap((l) => { const got = zshModes(name, l.map((x) => x.v)).filter(([k]) => k === id); return got.length ? [got[got.length - 1][1] ? '1' : ''] : lookAt(id, u, depth + 1).list; }))];
@@ -614,7 +646,15 @@
         put(n.name.value, { open: !plain, loose: !plain, head: given.some((/** @type {any} */ w) => w.glob || w.brace) ? null : given, many: true, from: plain ? () => list : taken }, [...inner, { kind: 'list', node: n.body, at: -1 }]);
       }
       for (const k in n) { const v = n[k]; if (k === 'pipeline' || !v || typeof v !== 'object') continue; if (k === 'body' && got) receive(got, 'read', [...inner, { kind: 'list', node: n.body, at: -1 }], true); walk(v, inner); }
+      if (ended.has(n) && !goes(n.body)) for (const [id, on, inside] of /** @type {[string, boolean, boolean][]} */ (ended.get(n))) {
+        put(id, { open: false, loose: false, from: fixed(on ? '1' : ''), local: inside }, path);
+        mark(n, id);
+      }
     };
+    // for を終えたときに決まっている、zsh の設定
+    /** @type {Map<any, [string, boolean, boolean][]>} */
+    const ended = new Map();
+    const goes = (/** @type {any} */ body) => { let out = false; root.ShellParse.eachSimple(body, (/** @type {any} */ s) => { if (s.words.length && /^(?:break|continue|return|exit)$/.test(s.words[0].value)) out = true; }); return out; };
     /** @type {Map<any, Frame[]>} */
     const frames = new Map();
     const alone = (/** @type {any} */ item) => Boolean(item.node.cmds && item.node.cmds.length === 1 && !behind.has(item) && !item.node.coproc);
@@ -727,7 +767,7 @@
     /** @param {Put} p @param {number} from @param {string} name */
     function gone(p, from, name) {
       // 途中から関数の中だけの変数になるときは、外の変数には入れ直さない
-      const own = funcOf(p.path);
+      const own = ownOf(p.path);
       if (own && !p.local && locals.has(own) && /** @type {Set<string>} */ (locals.get(own)).has(name)) return false;
       for (let i = p.path.length - 1; i >= from; i--) {
         const f = p.path[i];
@@ -761,6 +801,7 @@
       // u が関数の中なら、( ) の中から呼ばれることもある
       if (rest.some((f) => f.kind === 'sub')) return far.some((f) => f.kind === 'func') ? 'may' : '';
       // 関数の中の local は、外には届かない
+      if (p.local && rest.some((f) => f.node.anon) && !far.some((f) => f.kind === 'func')) return '';
       if (p.local && rest.some((f) => f.kind === 'func') && !b.some((f) => f.kind === 'func')) return '';
       if (rest.some((f) => f.kind === 'func')) return !far.some((f) => f.kind === 'func') && gone(p, k + (order < 0 ? 1 : 0), name) ? '' : 'may';
       if (far.some((f) => f.kind === 'func') && order > 0) return 'may';
@@ -1038,6 +1079,8 @@
       const args = name === '@';
       // $1 や $@ は、関数ごとに別のもの。bash -c '…' の中のものは、外側で見る
       if (args && u.path.some((f) => shells.has(f.node))) return NONE;
+      // ${a[i]} の i を、1 つに決めて調べるとき
+      for (const [k, v] of taken) if (typeof k === 'string' && k.startsWith(`$${name} `)) return { list: [v], lost: false, fed: UNFED };
       const every = args ? putsOf(name).filter((p) => funcOf(p.path) === func) : putsOf(name);
       const all = taken.size ? every.filter((p) => !skipped(p)) : every;
       if (!all.length && !(args && func)) return NONE;
@@ -1425,12 +1468,24 @@
         }
         return out;
       },
+      // ${a[i]} と ${b[i]} のように、2 つ以上の言葉で添字にした変数の、値の候補。assume に渡す形にする
+      /** @param {any[]} words @param {any} c @returns {[string, string][]} */
+      indexes: (words, c) => {
+        /** @type {Map<string, number>} */
+        const used = new Map();
+        for (const w of words) for (const name of new Set([...w.text.matchAll(/\$\{\w+\[\$?\{?([A-Za-z_]\w*)\}?\]\}/g)].map((m) => m[1]))) used.set(name, (used.get(name) || 0) + 1);
+        for (const [name, n] of used) {
+          const v = n > 1 ? lookAt(name, spot(c), 0) : null;
+          if (v && !v.lost && v.list.length > 1 && v.list.length <= MANY && v.list.every((x) => typeof x === 'string' && /^-?\w+$/.test(x))) return v.list.map((x) => [`$${name} ${v.list.join()}`, /** @type {string} */ (x)]);
+        }
+        return [];
+      },
       // その道を通ったことにして、fn の中で値を調べる
       /** @template T @param {Map<any, any>} way @param {() => T} fn @returns {T} */
       assume: (way, fn) => {
         if (!way.size) return fn();
         const before = { taken, full, kept2 };
-        const key = [...way].map(([n, b]) => `${idOf(n)}:${idOf(b)}`).join(' ');
+        const key = [...way].map(([n, b]) => (typeof n === 'string' ? `${n}=${b}` : `${idOf(n)}:${idOf(b)}`)).join(' ');
         const world = worlds.get(key) || { full: new Map(), kept2: new Map() };
         worlds.set(key, world);
         ({ full, kept2 } = world);
@@ -1448,6 +1503,16 @@
         const own = new Map(worlds);
         if (!share) { kept2 = new Map(); worlds.clear(); }
         try { return fn(); } finally { ({ flow, kept2, full, passed, passing, turns, left } = before); if (!share) { worlds.clear(); for (const [k, v] of own) worlds.set(k, v); } }
+      },
+      // if や case の別々の道にあって、どちらか片方しか動かない 2 つのコマンドか
+      /** @param {any} a @param {any} b */
+      apart: (a, b) => {
+        const p = spot(a).path, q = spot(b).path;
+        for (let k = 0; k < p.length && k < q.length; k++) {
+          if (p[k].node !== q[k].node) return k > 0 && apartIn(p[k - 1].node, p[k], q[k]);
+          if (p[k].kind === 'loop' || p[k].kind === 'func') return false;
+        }
+        return false;
       },
       // どの関数にもなりうる、変数で書いた名前。words[0] を返す
       opens: () => (anyCall ? heads.filter(({ word, path }) => open(word, path, 0)).map((h) => h.word) : []),

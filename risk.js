@@ -42,7 +42,15 @@
     // rm -rf $(echo /) の / のように、渡る言葉が分かるものの中から、re に合うもの
     const sent = (/** @type {any} */ w, /** @type {any} */ c, /** @type {RegExp} */ re) => (w.dynamic ? values().texts(w, c).map((/** @type {string} */ t) => t.replace(/\/{2,}/g, '/')).find((/** @type {string} */ t) => re.test(t)) : undefined);
     // 書き込む先がディスクなら、その名前
-    const disk = (/** @type {any} */ w, /** @type {any} */ c, shown = w.text) => (DEVICE.test(w.value) ? shown : sent(w, c, DEVICE));
+    const disk = (/** @type {any} */ w, /** @type {any} */ c, shown = w.text) => { const to = DEVICE.test(w.value) ? shown : sent(w, c, DEVICE); return to && within(DEVICE.test(w.value) ? w.value : to) ? to : undefined; };
+    // /dev/sda/.. のように、.. で上に戻ったあとも、ディスクか
+    const within = (/** @type {string} */ t) => {
+      if (!/\/\.\.(?:\/|$)/.test(t)) return true;
+      /** @type {string[]} */
+      const out = [];
+      for (const x of t.split('/')) if (x === '..') out.pop(); else if (x && x !== '.') out.push(x);
+      return DEVICE.test(`/${out.join('/')}`);
+    };
 
     // tar cf - d > /dev/st0 のように、まとめたものをテープに書くのは、ふつうの使い方
     const archive = (/** @type {string} */ to, /** @type {any} */ c) => root.ShellScan.media(to) === 'テープ' && [c, ...(c.group || [])].some((/** @type {any} */ g) => /^(?:g|bsd|s)?tar$|^(?:cpio|pax|dump|xfsdump)$/.test(g.info.name || ''));
@@ -110,7 +118,8 @@
       }
 
       if (name === 'dd') {
-        const of = info.opts.find((o) => o.key === 'of');
+        // 2 つ以上書くと、最後のものだけが使われる
+        const of = info.opts.filter((o) => o.key === 'of').pop();
         const to = of && disk(root.VarValues.optWord(of), c, of.valueText);
         if (of && to && !archive(to, c)) add('danger', of, wipes(to).replace('データは', 'データはすべて'));
       }

@@ -307,6 +307,21 @@
   }
 
   // 受け取った文字を、プログラムとして動かすもの。python3.11 のように、版の番号が付くこともある
-  const LANG = /^(python|perl|ruby|node|php)[\d.]*$/;
-  root.ShellScan = { LANG, C, uncode, SIGNALS, signalName, until, SCREEN, NOWHERE, DISK, media, sixIn, sedScan, sqlParts };
+  // 受け取った文字を、プログラムとして動かすもの。シェルのほかは、引数がなければ、標準入力から読む。
+  // 名前は、どこにあっても、番号や .exe が付いていても同じに読む（./python3.11、lua5.4、python3.exe）
+  const SAME = { sh: /^(?:sh|ash|yash)$/, bash: /^r?bash(?:-?\d[\d.]*)?$/, zsh: /^r?zsh(?:-?\d[\d.]*)?$/, dash: /^dash$/, ksh: /^(?:r?ksh(?:88|93)?|mksh|pdksh|oksh|lo?ksh)$/ };
+  const LANG = /^(?:python|perl|ruby|node|php|nodejs|pythonw|py|pypy|jython|micropython|jruby|irb|lua|luajit|texlua|tclsh|wish|expect|julia|guile|ocaml|sbcl|clisp|ghci|octave|swipl|qjs|elixir|osascript|R|fish|csh|tcsh|pwsh|powershell|nu|elvish|xonsh|ts-node)[\d.]*$/;
+  // 引数に - や /dev/stdin を書いたときだけ、標準入力から読むもの。値は、その前に書くオプション。run は、bun run - のように、間に書けるもの
+  const DASHED = { bun: 'run', deno: 'run', Rscript: '', awk: '-f', gawk: '-f', mawk: '-f', nawk: '-f', make: '-f', gmake: '-f' };
+  // シェルや言語の名前を、辞書にある名前にそろえる。ほかのものは null
+  /** @param {string} text @returns {string | null} */
+  const runner = (text) => {
+    const name = text.replace(/^.*\//, '').replace(/\.exe$/i, '');
+    for (const [k, re] of Object.entries(SAME)) if (re.test(name)) return k;
+    return LANG.test(name) || name in DASHED && name !== text ? name : null;
+  };
+  // その言語が、python や node のどれと同じか
+  /** @param {string} name */
+  const family = (name) => { const m = /^[A-Za-z]+/.exec(name); const n = m ? m[0] : ''; return /^(?:pythonw|py|pypy|jython|micropython)$/.test(n) ? 'python' : n === 'nodejs' ? 'node' : n === 'jruby' ? 'ruby' : n; };
+  root.ShellScan = { LANG, DASHED, runner, family, C, uncode, SIGNALS, signalName, until, SCREEN, NOWHERE, DISK, media, sixIn, sedScan, sqlParts };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -26,6 +26,13 @@ const USES = [
   { run: 'curl -s http://x | sudo $a $b', a: ['bash', 'tee', 'cat'], b: ['-s', '-a', '-x'] },
   { run: '$a if=x $b', a: ['dd', 'echo'], b: ['of=/dev/sda', 'of=y', '-n'] },
   { run: 'cat f; $a $b a; git $a $b', a: ['push', 'rm', 'ls'], b: ['--force', '-l', '-rf'] },
+  { run: '$b < <($a http://x)', a: ['curl -s', 'cat', 'wget -qO-'], b: ['bash', 'cat', 'python3', 'wc -l'] },
+  { run: '$b <<< $($a http://x)', a: ['curl -s', 'echo'], b: ['bash', 'cat', 'sh -s'] },
+  { run: '$b <($a http://x)', a: ['curl -s', 'cat'], b: ['bash', 'cat', 'source', 'lua'] },
+  { run: '$b "$($a http://x)"', a: ['curl -s', 'echo'], b: ['eval', 'cat', 'bash -c'] },
+  { run: '$a http://x | { $b; }', a: ['curl -s', 'cat'], b: ['bash', 'cat', 'fish'] },
+  { run: '$a http://x | sort | $b', a: ['curl -s', 'cat'], b: ['bash', 'cat', 'ksh93'] },
+  { run: 'dd if=f $a $b', a: ['of=/dev/null', 'of=/dev/sda', 'bs=1M'], b: ['of=/dev/sdb', 'of=y', 'bs=2M'] },
 ];
 // 値の決め方。スクリプトと、起こりうる組み合わせ
 /** @type {((a: string[], b: string[], run: string) => { src: string, envs: Env[] })[]} */
@@ -39,13 +46,19 @@ const SETS = [
   (a, b, run) => ({ src: `if x; then b='${b[0]}'; else b='${b[1]}'; fi; for a in ${a.map((v) => `'${v}'`).join(' ')}; do ${run}; done`, envs: a.flatMap((x) => b.slice(0, 2).map((y) => ({ a: x, b: y }))) }),
 ];
 
+// 候補の数が、調べる数の上限より多いとき。危ないものがどこにあっても、見つかるはず
+/** @param {string[]} l @param {number} n @param {string} name */
+const among = (l, n, name) => { const out = Array.from({ length: n }, (_, i) => `${name}${i}`); for (const x of l) out.splice(Math.floor(next() * out.length), 0, x); return out; };
 const danger = (/** @type {string} */ src) => new Set(warnings('bash', src).filter((w) => w.level === 'danger').map((w) => w.text));
 let bad = 0;
 /** @type {Map<string, string>} */
 const seen = new Map();
 for (let k = 0; k < many * 4 && seen.size < many; k++) {
   const use = pick(USES);
-  const { src, envs } = pick(SETS)(some(use.a, 2 + Math.floor(next() * 2)), some(use.b, 2 + Math.floor(next() * 2)), use.run);
+  const long = next() < 0.05 && /^(?:git|find)/.test(use.run);
+  const a = some(use.a, 2 + Math.floor(next() * 2)), b = some(use.b, 2 + Math.floor(next() * 2));
+  const { src: line, envs } = long ? SETS[0](among(a, 10, 's'), among(b, 10, '--x'), use.run) : pick(SETS)(a, b, use.run);
+  const src = long && next() < 0.5 ? `${'ls\n'.repeat(250)}${line}` : line;
   if (seen.has(src)) continue;
   seen.set(src, src);
   const want = new Set(envs.flatMap((e) => [...danger(use.run.replace(/\$(\w)/g, (_, n) => e[n]))]));

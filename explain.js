@@ -2239,6 +2239,14 @@
     const rest = rows.length === 1 ? at.every((j) => rows[0][j] === 'ほかの値') : rows.every((l) => at.some((j) => l[j] === 'ほかの値'));
     return { label: rest ? 'ほかの値' : parts.length > 3 ? `${parts.slice(0, 3).join('、または ')} など` : parts.join('、または '), used: at.map((j) => names[j]) };
   }
+  // 変数を値に置き換えたコマンド（rest）の要約。中のスクリプトを読み直したときは、番号のつながりも読み直す
+  /** @param {any} ctx @param {ShellSimple} node @param {ShellSimple} rest @param {any} env @returns {Step} */
+  function swapped(ctx, node, rest, env) {
+    if (!ctx.found || !ctx.found(node) || !infoOf(ctx, rest).nested.some((n) => n.type === 'script')) return simpleStep(ctx, rest, env);
+    const ast = { type: 'script', items: [{ node: { type: 'pipeline', cmds: [rest] } }] };
+    const list = root.CommandList.collect([ast], { infoOf: (/** @type {any} */ n) => infoOf(ctx, n), infos: new Map(), funcs: ctx.funcs });
+    return ctx.values().during(list.map((c) => (c.node === rest ? { ...c, node } : c)), false, () => simpleStep(ctx, rest, env));
+  }
   /** @param {any} ctx @param {ShellSimple} node @param {any} env @returns {Step} */
   function simpleStep(ctx, node, env) {
     const { swaps, plans, node: rest } = withValues(ctx, node);
@@ -2250,7 +2258,7 @@
       const wide = [...new Map(plans.flatMap((p) => [...p.swaps, ...p.rest]).map((/** @type {any} */ x) => [x.word, x.word])).values()].sort((a, b) => a.start - b.start);
       const pick = (/** @type {any} */ p, /** @type {any} */ w) => { const x = p.swaps.find((/** @type {any} */ y) => y.word === w); const r = p.rest.find((/** @type {any} */ y) => y.word === w); const l = x ? [x.list] : r && !r.lost && r.list.length < 4 ? r.list : null; return l ? l.map((/** @type {string[]} */ v) => (v.join('') ? C(v.join(' ')) : '空')).join(' か ') : 'ほかの値'; };
       for (const p of plans) {
-        const s = simpleStep(ctx, p.node, env);
+        const s = swapped(ctx, node, p.node, env);
         // オプションやサブコマンドが分からないときは、することも分からない
         if (p.rest.some((/** @type {any} */ x) => x.lost && !x.list.length && x.word !== node.words[0])) { s.text = 'することも変わる（ここからは分からない）'; s.kids = []; }
         const key = JSON.stringify([s.text, s.kids.map((k) => k.text)]);
@@ -2269,12 +2277,19 @@
       const strong = (/** @type {Step} */ s) => /元に戻せない|実行する/.test(s.text + s.kids.map((k) => k.text).join());
       const shown = said.length <= CASES ? said : said.filter((x) => strong(x.s)).slice(0, CASES);
       for (const x of said) if (shown.length < CASES && !shown.includes(x)) shown.push(x);
+      // zsh で、設定しだいで値を分けるときは、値は同じで、分け方だけが違う
+      const cut = !names.length && said.length === 2 ? plans.flatMap((p) => p.swaps).find((x) => x.list.length > 1) : null;
+      if (cut) {
+        const split = (/** @type {{ s: Step }} */ x) => plans.some((p) => p.swaps.some((/** @type {any} */ y) => y.word === cut.word) && simpleStep(ctx, p.node, env).text === x.s.text);
+        const kids = said.map((x) => ({ ...x.s, text: `${split(x) ? '分けるなら' : '分けないなら'}、${x.s.text}` }));
+        return step(ctx, node, `${C(cut.word.text)} の値を空白で分けるかどうかで、次のどちらかになる`, kids);
+      }
       const kids = said.filter((x) => shown.includes(x)).map(({ s, label }) => ({ ...s, text: `${label}${label.endsWith('\u0002') ? ' ' : ''}なら、${s.text}` }));
       if (said.length > shown.length) kids.push(step(ctx, node, `ほかに、値の組み合わせが ${said.length - shown.length} 通りある`));
       return step(ctx, node, `${join(names)} の値によって、次のどれかになる`, kids);
     }
     if (swaps.length) {
-      const s = simpleStep(ctx, rest, env);
+      const s = swapped(ctx, node, rest, env);
       s.text += `（${swapText(swaps)}）`;
       return s;
     }
