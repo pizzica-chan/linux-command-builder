@@ -1668,6 +1668,8 @@
   // 使っている部品の説明
   /** @param {any} ctx @param {ShellSimple} node @param {any} env */
   function simpleRows(ctx, node, env) {
+    const { gone, node: rest } = withoutEmpty(ctx, node);
+    if (gone.length) return [...simpleRows(ctx, rest, env), ...gone.map((/** @type {any} */ w) => row(ctx, w.start, w.end, '値が空なので、書いていないのと同じになる', { kind: 'arg', kids: wordRows(ctx, w, { split: false }) }))].sort((x, y) => x.start - y.start);
     const info = infoOf(ctx, node);
     const rows = [];
     for (const a of node.assigns) {
@@ -1893,6 +1895,26 @@
     return info;
   }
 
+  // p=; bash $p のように、囲まない変数が空だと分かっているときは、その言葉がなくなるので、除いてから読み直す。
+  // [ $x = a ] は、書いた人の調べたいことを見せるので、そのままにする
+  /** @param {any} ctx @param {any} node @returns {{ node: any, info: CommandInfo, gone: any[] }} */
+  function withoutEmpty(ctx, node) {
+    const has = ctx.trimmed.get(node);
+    if (has) return has;
+    const info = infoOf(ctx, node);
+    const same = { node, info, gone: [] };
+    if (!ctx.values || info.alias || info.name === '[' || info.name === 'test' || !node.words.some((/** @type {any} */ w) => w.dynamic && !w.quoted)) return same;
+    const at = ctx.found(node);
+    // 読み込んだファイルや eval "$x" が値を入れることもあるので、そのときは決めない
+    if (!at || ctx.unread) return same;
+    const gone = node.words.filter((/** @type {any} */ w) => ctx.values().gone(w, at));
+    if (!gone.length || gone.length === node.words.length) return same;
+    const rest = { ...node, words: node.words.filter((/** @type {any} */ w) => !gone.includes(w)) };
+    const out = { node: rest, info: infoOf(ctx, rest), gone };
+    ctx.trimmed.set(node, out);
+    return out;
+  }
+
   // a && b || c の c は、a と b のどちらが失敗しても動く
   // 長くつないだものでは、1 つずつ前にさかのぼると重いので、まとめて作っておく
   /** @type {WeakMap<{ op: any }[], string[]>} */
@@ -1938,7 +1960,7 @@
   /** @param {any} ctx @param {any} c @param {string} from */
   function outputName(ctx, c, from) {
     if (c.type !== 'simple') return '前のコマンドの出力';
-    let i = infoOf(ctx, c);
+    let i = withoutEmpty(ctx, c).info;
     while (i.nested.length === 1 && i.nested[0].type === 'command' && /^(?:sudo|doas|env|nice|ionice|time|timeout|nohup|stdbuf)$/.test(i.name)) i = i.nested[0].info;
     const has = (/** @type {string[]} */ ...keys) => i.opts.some((o) => keys.includes(o.key));
     if (/^(?:tee|pv)$/.test(i.name) && from) return from;
@@ -2149,6 +2171,12 @@
   }
   /** @param {any} ctx @param {ShellSimple} node @param {any} env @returns {Step} */
   function simpleStep(ctx, node, env) {
+    const { gone, node: rest } = withoutEmpty(ctx, node);
+    if (gone.length) {
+      const s = simpleStep(ctx, rest, env);
+      s.text += `（${join([...new Set(gone.map((/** @type {any} */ w) => C(w.text)))])} は空なので、書いていないのと同じ）`;
+      return s;
+    }
     const info = infoOf(ctx, node);
     const base = ctx.sourced && !info.spec ? sentence(info, node, env).replace(/このコマンドの説明はまだありません(?=）$)/, '$&。読み込んだファイルで作った関数かもしれません') : sentence(info, node, env);
     // xargs や sudo の中のコマンドも受け取る側として説明する
@@ -2290,7 +2318,7 @@
   }
   /** @param {string} src @param {ExplainOptions} options @param {any[] | null} table @param {ShellParsed | null} top @param {boolean} zsh @returns {Explained} */
   function explainTree(src, { script = false, funcs = [], aliases }, table, top, zsh) {
-    const ctx = { zsh, src, script, infos: new Map(), detached: false, funcs: new Map(funcs), aliases, noAlias: new Set(), aliasUsed: new Map() };
+    const ctx = { zsh, src, script, infos: new Map(), detached: false, funcs: new Map(funcs), aliases, noAlias: new Set(), aliasUsed: new Map(), trimmed: new Map() };
     const parsed = table || [{ start: 0, .../** @type {ShellParsed} */ (top) }];
     const errors = parsed.flatMap((x) => x.errors || []);
     const comments = parsed.flatMap((x) => x.comments || []);
@@ -2312,7 +2340,10 @@
     let known = null;
     const values = () => known || (known = root.VarValues.of(asts, commands));
     ctx.values = values;
+    const places = new Map(commands.map((c) => [c.node, c]));
+    ctx.found = (/** @type {any} */ n) => places.get(n) || null;
     ctx.sourced = commands.some((c) => c.info.name === 'source' || c.info.name === '.');
+    ctx.unread = ctx.sourced || commands.some((c) => c.info.name === 'eval' && c.info.operands.some((o) => o.word.dynamic));
     const steps = [];
     const rows = [];
     for (const x of /** @type {any[]} */ (parsed)) {
