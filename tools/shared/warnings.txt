@@ -1078,10 +1078,12 @@ bash	sed -i '3,$d' /etc/hosts	注意 消す
 bash	sed -i 's/./ /g' /etc/hosts	注意 消す
 bash	sed -i '/x/,$d' /etc/hosts	なし
 bash	sed -i '0~2d' /etc/hosts	なし
-bash	while read x; do "$x" -rf /; done < <(cat f)	注意 不明	PowerShell版：未対応（パイプや <( ) や exec で渡した、ファイルの中身かどうかを、まだ見分けていない）
-bash	cat f | while read x; do "$x" -rf /; done	注意 不明	PowerShell版：未対応（パイプや <( ) や exec で渡した、ファイルの中身かどうかを、まだ見分けていない）
-bash	while read x; do "$x" -rf /; done <<< "$(cat f)"	注意 不明	PowerShell版：未対応（パイプや <( ) や exec で渡した、ファイルの中身かどうかを、まだ見分けていない）
-bash	exec < f; while read x; do "$x" -rf /; done	注意 不明	PowerShell版：未対応（パイプや <( ) や exec で渡した、ファイルの中身かどうかを、まだ見分けていない）
+bash	while read x; do "$x" -rf /; done < <(cat f)	注意 不明
+bash	cat f | while read x; do "$x" -rf /; done	注意 不明
+bash	while read x; do "$x" -rf /; done <<< "$(cat f)"	注意 不明
+bash	exec < f; while read x; do "$x" -rf /; done	注意 不明
+bash	exec 3< f; while read x; do "$x"; done	なし
+bash	exec < f; while read x; do "$x"; done < <(ls)	なし
 bash	find . -name '*.sh' | sort | while read f; do "$f"; done	なし
 bash	while read f; do "$f"; done < <(ls)	なし
 bash	cat f | while read x; do echo "$x"; done	なし
@@ -1094,7 +1096,9 @@ bash	tar -cf $(echo /etc/passwd) dir	危険 大事
 bash	tar -cf /dev/sda dir	危険 ディスク
 bash	rm -rf $(echo $HOME)	危険 消す
 bash	c="rm -rf $(echo / | cat)"; $c	危険 消す
-bash	sed -i '2~1d' /etc/hosts	注意 消す	PowerShell版：未対応（sed の 2~1 が、その行からあと全部だと、まだ見分けていない）
-bash	sed -i '11~1d' /etc/hosts	注意 消す	PowerShell版：未対応（sed の 2~1 が、その行からあと全部だと、まだ見分けていない）
+bash	sed -i '2~1d' /etc/hosts	注意 消す
+bash	sed -i '11~1d' /etc/hosts	注意 消す
+bash	sed -i '12~1d' /etc/hosts	なし
+bash	sed -i '2~0!d' /etc/hosts	注意 消す
 bash	sed -i '1~1!d' /etc/hosts	なし
 bash	sed -i '1~2!d' /etc/hosts	なし
