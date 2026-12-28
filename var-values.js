@@ -1214,10 +1214,10 @@
       },
       // echo や cat <<EOF が出力する文字と、$( ) や <( ) の出力。分からなければ null
       said: (/** @type {any} */ node, /** @type {any} */ c) => { const list = saidBy(node, spot(c), 0); return list && list.map(show); },
-      // <&3 で、標準入力を、前に開いた番号につないだとき、そこから受け取る文字。分からなければ null。ファイルか、何につないだか分からなければ undefined
+      // <&3 で、標準入力を、前に開いた番号につないだとき、そこから受け取る文字。分からなければ null。ファイルなら null、何につないだか分からなければ undefined
       through: (/** @type {any} */ node, /** @type {any} */ c) => {
         const o = joined.get(node);
-        if (!o || o.r && /^<>?$/.test(o.r.op) && !(o.r.target && onlyCommand(o.r.target.parts))) return undefined;
+        if (!o) return undefined;
         const list = heard(o, spot(c), 0);
         return list && list.map(show);
       },

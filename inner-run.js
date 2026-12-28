@@ -407,8 +407,8 @@
       if (name === 'eval' && args.some((/** @type {any} */ w) => w.dynamic) && !(args.length === 1 && root.VarValues.onlyCommand(args[0].parts))) for (const t of values().fill(args.map((/** @type {any} */ w) => w.value).join(' '), c)) if (t !== args.map((/** @type {any} */ w) => w.value).join(' ')) run(node, t);
 
       if (/^(?:source|\.)$/.test(name) && args[0] && args[0].value === '/dev/stdin') stdin(c, node, add, run, values(), STDIN);
-      // echo … | bash
-      if (SHELL.test(name) && !has('-c') && (!args.length || args[0].value === '-' || has('-s')) && !node.redirs.some(isFile)) stdin(c, node, add, run, values(), STDIN);
+      // echo … | bash と bash < f。-n は、文法を調べるだけ
+      if (SHELL.test(name) && !has('-c', '-n') && (!args.length || args[0].value === '-' || has('-s'))) stdin(c, node, add, run, values(), STDIN);
       // at now <<< … や、echo … | at now。parallel は、コマンドを書かなければ、受け取った行を動かす
       if ((/^(?:at|batch)$/.test(name) && !has('-f', '-l', '-r', '-d', '-c') || name === 'parallel' && !args.length && !info.nested.length && !has('-a')) && !node.redirs.some(isFile)) stdin(c, node, add, run, values(), STDIN);
       if (/^(?:xargs|parallel)$/.test((c.parent && c.parent.info.name) || '')) fromList(c, add, run, values());
@@ -543,6 +543,7 @@
 
   // < で渡すファイルか。< <(echo …) は、出力した文字を渡すので、数えない
   const isFile = (/** @type {any} */ r) => r.op === '<' && !r.fd && !r.fdVar && !(r.target && root.VarValues.onlyCommand(r.target.parts));
+  const QUIET = /^\/dev\/(?:null|tty|stdin|fd(?:\/|$)|pts\/)/;
   const FETCH = /^(?:curl|wget)$/;
   /** @typedef {{ list: string[] | null, net: boolean, none: boolean, near: boolean }} Feed list は、受け取る文字の候補。分からなければ null。none は、何も渡していないとき。near は、パイプではなく < や <<< で渡しているか */
   // 標準入力で受け取る文字
@@ -554,6 +555,8 @@
     for (let up = c; up; up = up.parent) {
       const here = root.ShellParse.fedBy(up.node.redirs.filter((/** @type {any} */ r) => r.op !== '<>' && (r.target || r.op === '<<-')));
       near = Boolean(here);
+      // /dev/null や端末からは、ファイルに書いたコマンドを読まない
+      if (here && here.op === '<' && QUIET.test(here.target.value)) return { list: null, net: false, none: true, near };
       if (here && here.op === '<<<') return got(shownBy(here.target, c, values) || values.fill(here.target.value, c));
       if (here && here.op !== '<') return got(!here.body ? null : here.target.quoted ? [here.body.text] : values.fill(here.body.text, c));
       if (here) {

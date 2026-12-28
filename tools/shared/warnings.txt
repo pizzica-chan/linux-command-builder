@@ -544,7 +544,7 @@ bash	bash x.sh -c 'rm -rf /'	なし	PowerShell版：注意 不明（ファイル
 bash	bash --version	なし
 bash	bash -xc 'rm -rf /'	危険 消す
 bash	bash -s <<< 'rm -rf /'	危険 消す
-bash	bash -s arg < a.sh	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	bash -s arg < a.sh	注意 不明
 bash	python3 < a.py	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
 bash	python3	なし
 bash	python3 -c 'print(1)'	なし
@@ -1202,3 +1202,16 @@ bash	exec 3<<< 'rm -rf /'; bash <&3	危険 消す
 bash	exec 3<<< 'rm -rf /'; cat <&3 | bash	危険 消す
 bash	coproc cat f; bash <&${COPROC[0]}	注意 不明
 bash	echo 'rm -rf /' | bash <&3	なし
+
+# ----- 72 回目（bash < f） -----
+bash	bash < f	注意 不明
+bash	sh < f	注意 不明
+bash	bash - < f	注意 不明
+bash	bash < "$f"	注意 不明
+bash	sudo bash < f	注意 不明
+bash	exec 3< f; bash <&3	注意 不明
+bash	bash -n < f	なし
+bash	bash -c ls < f	なし
+bash	bash 3< f	なし
+bash	bash < /dev/null	なし	PowerShell版：未対応（端末や /dev/null を、ファイルと同じに扱っている）
+bash	bash < /dev/tty	なし	PowerShell版：未対応（端末や /dev/null を、ファイルと同じに扱っている）

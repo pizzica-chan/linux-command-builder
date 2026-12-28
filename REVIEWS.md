@@ -1187,3 +1187,9 @@ Tab キーでの補完：
 - `commands/dev.js`：`mapfile` に `-u`、`-O`、`-C`、`-c` を足した。値を配列の名前と読み違えて、余分な引数の注意も出ていた
 - 共通の表に 24 行を足し、PowerShell 版でも、すべて合うように直した。PowerShell 版では、`mapfile` で受け取った配列も追うようにした
 - 本物のスクリプト 895 本では、両方の版とも、注意は 1 つも変わらなかった
+
+## 72 回目（`bash < f` に注意を出す）
+
+- `inner-run.js`、`var-values.js`：`bash < f`、`bash -s < f`、`exec 3< f; bash <&3` に「動かす中身は、ここからは分かりません」を出す。`sudo bash < f` には、前から出していた。`bash -n < f`（文法を調べるだけ）と、`< /dev/null`、`< /dev/tty` には出さない
+- `bash f` と `source f`、`python3 < f` には、これまでどおり出さない
+- PowerShell 版には、前から出ている。ただし `bash < /dev/null` と `bash < /dev/tty` にも出るので、共通の表に未対応と書いた
