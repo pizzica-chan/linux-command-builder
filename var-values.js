@@ -206,7 +206,7 @@
       if (r.op === '<<<') return r.target ? settled(r.target, r.target.value, u, depth) : null;
       return r.body ? known(/\$|`/.test(r.body.text) ? null : [r.body.text]) : null;
     };
-    const known = (/** @type {string[] | null} */ list) => (list && list.some((t) => /\$[\w{(]|[`\u0005]/.test(t)) ? null : list);
+    const known = (/** @type {string[] | null} */ list) => (list && list.some((t) => /\$[\w{(]|[`\u0005]/.test(t.split(HOME).join(''))) ? null : list);
     // while read x; do …; done <<< rm や、echo rm | while read x のように、外側で受け取っている文字。なければ null
     /** @param {Frame[]} path @returns {((u: Spot, depth: number) => string[] | null) | null} */
     const fedAround = (path) => {
@@ -219,16 +219,32 @@
       }
       return null;
     };
-    // 受け取る文字が、< で渡したファイルのものか
+    // 受け取る文字が、ファイルなどから読んだものか。find … | のように、名前を並べただけのものは除く
+    /** @param {any} n パイプの、いちばん前にあるもの */
+    const loads = (n) => {
+      if (!n || n.type !== 'simple') return false;
+      if (!n.words.length) return n.redirs.some((/** @type {any} */ r) => r.op === '<');
+      const name = n.words[0].value.replace(/^.*\//, '');
+      return (READ.test(name) || /^(?:curl|wget)$/.test(name)) && !(/^(?:echo|printf)$/.test(name) && n.words.every((/** @type {any} */ w) => !w.dynamic));
+    };
+    const pours = (/** @type {any[]} */ parts) => { const body = onlyCommand(parts); return Boolean(body && body.items && body.items.some((/** @type {any} */ i) => i.node.cmds && loads(i.node.cmds[0]))); };
+    const fromRedir = (/** @type {any} */ x) => (x.redirs || []).some((/** @type {any} */ r) => r.fd === null && r.target && (r.op === '<' ? !onlyCommand(r.target.parts) || pours(r.target.parts) : r.op === '<<<' && pours(r.target.parts)));
+    const isFed = (/** @type {any} */ x) => (x.redirs || []).some((/** @type {any} */ r) => /^</.test(r.op) && r.fd === null);
+    let turned = false; // exec < f のあとか
     const fromFile = (/** @type {Frame[] | null} */ path, /** @type {any} */ n) => {
-      const at = (/** @type {any} */ x) => (x.redirs || []).some((/** @type {any} */ r) => r.op === '<' && r.fd === null && !(r.target && onlyCommand(r.target.parts)));
-      return path ? path.slice(path.map((f) => f.kind).lastIndexOf('func') + 1).reverse().map((f) => f.node).filter((x) => (x.redirs || []).length || before.has(x)).slice(0, 1).some(at) : at(n);
+      const at = (/** @type {any} */ x) => {
+        if (isFed(x) || !before.has(x)) return fromRedir(x);
+        let first = x;
+        while (before.has(first)) first = before.get(first);
+        return loads(first);
+      };
+      return path ? path.slice(path.map((f) => f.kind).lastIndexOf('func') + 1).reverse().map((f) => f.node).filter((x) => isFed(x) || before.has(x)).slice(0, 1).some(at) : at(n);
     };
     const receive = (/** @type {any} */ n, /** @type {string} */ name, /** @type {Frame[]} */ path, body = false) => {
       const lines = name !== 'read';
       const outer = n.redirs.some((/** @type {any} */ r) => /^</.test(r.op) && r.fd === null) ? null : fedAround(path);
       const text = outer || fedBy(n);
-      const files = fromFile(outer ? path : null, n);
+      const files = fromFile(outer ? path : null, n) || turned && !outer && !isFed(n);
       // IFS= read は、空白で分けない
       const whole = n.assigns.length > 0;
       let plain = !whole || n.assigns.every((/** @type {any} */ a) => a.value === 'IFS=');
@@ -278,6 +294,7 @@
       const words = n.words;
       const name = words.length ? words[0].value : '';
       const own = funcOf(path);
+      if (name === 'exec' && words.length === 1 && n.redirs.some((/** @type {any} */ r) => /^<&?$/.test(r.op) && r.fd === null) && !path.some((f) => f.kind === 'sub' || f.kind === 'beside')) turned = fromRedir(n) && !n.redirs.some((/** @type {any} */ r) => r.target && /^\/dev\/(?:tty|null|stdin|fd)/.test(r.target.value));
       if (words.length) {
         if (words[0].dynamic && !apart) heads.push({ word: words[0], path });
         if (apart) said.add(name); else if (!words[0].dynamic) calls.set(name, [...calls.get(name) || [], { path, seq, node: n }]);
@@ -589,6 +606,9 @@
       if (name === 'cat') {
         if (list.some((/** @type {any} */ w) => w.value !== '-')) return null;
         const r = n.redirs.find((/** @type {any} */ x) => /^<<-?$/.test(x.op) && x.body || x.op === '<<<' && x.target);
+        // echo / | cat の cat は、受け取ったものを、そのまま出す
+        const prev = !isFed(n) && n.pipeline && n.pipeIndex > 0 ? n.pipeline.cmds[n.pipeIndex - 1] : null;
+        if (prev) return known(saidBy(prev, where.get(prev) || u, depth));
         return !r ? null : r.op === '<<<' ? filled(r.target.value, r.target.dynamic, u, depth) : filled(r.body.text, true, u, depth);
       }
       if (!/^(?:echo|printf|print)$/.test(name)) return null;
@@ -620,7 +640,9 @@
       let list = [''];
       if (!body || body.type !== 'script' || !body.items.length) return null;
       for (const [i, item] of body.items.entries()) {
-        const got = alone(item) && !(i && chained(body, i)) ? saidBy(item.node.cmds[0], where.get(item.node.cmds[0]) || u, depth) : null;
+        const cmds = item.node.cmds;
+        const last = cmds && cmds[cmds.length - 1];
+        const got = last && (alone(item) || cmds.length > 1 && !(item.op && item.op.text === '&') && !item.node.coproc) && !(i && chained(body, i)) ? saidBy(last, where.get(last) || u, depth) : null;
         if (!got) return null;
         list = list.flatMap((a) => got.map((b) => (a ? `${a}\n${b}` : b))).slice(0, MOST);
       }
@@ -1073,5 +1095,15 @@
     };
   }
 
-  root.VarValues = { of, onlyCommand, reads };
+  // of=$(echo a) や -o$x のように、つなげて書いたオプションの、値だけの言葉
+  /** @param {any} o */
+  function optWord(o) {
+    const w = o.valueWord;
+    const span = o.valueSpan;
+    if (!span || span.start === w.start) return { ...w, value: o.value };
+    const parts = w.parts.filter((/** @type {any} */ p) => p.end > span.start).map((/** @type {any} */ p) => (p.start < span.start && p.type === 'text' ? { ...p, value: p.value.slice(span.start - p.start), start: span.start } : p));
+    return { ...w, parts, value: o.value, text: o.valueText, start: span.start, end: span.end, assign: undefined };
+  }
+
+  root.VarValues = { of, onlyCommand, reads, optWord };
 })(typeof window !== 'undefined' ? window : globalThis);

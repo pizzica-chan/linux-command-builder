@@ -359,7 +359,8 @@
           const one = head.text.startsWith('"') && !(only.length === 1 && (only[0].name === '@' || /^\[@/.test(only[0].index || '')));
           const name = one ? quote : (/** @type {string} */ v) => v;
           // while read -r f; do "$f"; done は、並んだファイルを動かすだけなので、伝えない
-          const fed = only.length === 1 && values().look(only[0].name, c).fed;
+          const from = only.length === 1 ? values().look(only[0].name, c) : null;
+          const fed = from && from.lost && from.fed;
           if (fed === 'file' || !one && fed) add('caution', head, fed === 'file' ? LOST : STDIN);
           const rest = node.words.slice(node.words.indexOf(head) + 1).map((/** @type {any} */ w) => ` ${w.text}`).join('');
           // bash -c '$1' _ 'rm -rf a' は、後ろに書いた 'rm -rf a' を動かす
@@ -456,7 +457,7 @@
       const last = args[args.length - 1];
       const optOf = (/** @type {string[]} */ ...keys) => info.opts.filter((/** @type {any} */ o) => keys.includes(o.key) && o.valueWord && typeof o.value === 'string')
         // -t/etc や --target-directory=/etc のように、つなげて書いたものは、値だけを見る
-        .map((/** @type {any} */ o) => ({ dynamic: o.valueWord.dynamic, glob: o.valueWord.glob, value: o.value, start: o.valueWord.start, end: o.valueWord.end }));
+        .map(root.VarValues.optWord);
       if (name === 'tee' && args.some((/** @type {any} */ w) => paths(c, w).some((/** @type {string} */ p) => /^\/proc\/sys\/(?!vm\/drop_caches$)./.test(p)))) add('caution', node, KERNEL);
       if (name === 'tee' || name === 'sponge') for (const w of args) guard(c, w, has('-a') ? 'caution' : 'danger');
       if (name === 'tee' && !has('-a')) for (const w of args) { const own = [w.value, ...paths(c, w)].find((p) => SHARED.test(p)); if (own) add('caution', w, `${C(own)} の今の中身は、すべて消えます。行を足すだけなら ${C('tee -a')} を使ってください。書き換えるなら、先に控えを取ってください`); }
@@ -486,7 +487,7 @@
         if (name === 'mv') for (const w of from) for (const p of paths(c, w)) if (VITAL.test(p) || VITAL_DIR.test(p) && (w.glob || !/\*/.test(p))) add('danger', w, vital(C(p)));
       }
       if (/^(?:rm|unlink|truncate|shred)$/.test(name)) for (const w of args) guard(c, w, 'danger');
-      if (name === 'dd') for (const w of words) if (/^of=/.test(w.value)) { const to = { dynamic: w.dynamic, value: w.value.slice(3), start: w.start, end: w.end }; guard(c, to, 'danger'); all(c, to); }
+      if (name === 'dd') for (const w of optOf('of')) { guard(c, w, 'danger'); all(c, w); }
       if (/^(?:curl|sort)$/.test(name)) for (const w of optOf('-o')) { guard(c, w, 'danger'); if (name === 'curl') all(c, w); }
       if (name === 'wget') for (const w of optOf('-O')) { guard(c, w, 'danger'); all(c, w); }
       // sed … /etc/hosts | sponge /etc/hosts は、読んだものを書き戻すだけ

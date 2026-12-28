@@ -390,6 +390,8 @@
     let most = false;
     let pulled = true;
     let stepped = false; // 1~1 のように、どの行も選ぶものか
+    /** @type {{ first: number, step: number } | null} */
+    let jump = null; // 2~3 のように、とびとびに選ぶもの
     const FEW = 10; // 残る行が、これまでなら、ほとんど消えるとみなす
     /** @type {boolean[]} */
     const blocks = [];
@@ -401,7 +403,8 @@
         i += m[0].length;
         const step = /^\d/.test(m[0]) ? /^[ \t]*~[ \t]*\d*/.exec(src.slice(i)) : null;
         if (step) i += step[0].length;
-        stepped = Boolean(step) && /~[ \t]*1$/.test(step ? step[0] : '') && Number(m[0]) <= 1;
+        jump = step ? { first: Number(m[0]), step: Number(step[0].replace(/\D/g, '')) } : null;
+        stepped = Boolean(jump && jump.step === 1 && jump.first <= 1);
         return !/^0+$/.test(m[0]) ? m[0] : step && /[1-9]/.test(step[0]) ? '1' : '0';
       }
       re = '';
@@ -444,6 +447,7 @@
     while (i < src.length) {
       if (/[\s;]/.test(src[i])) { i++; continue; }
       stepped = false;
+      jump = null;
       const from = address();
       if (from === null) return stop(OPEN);
       if (from === '(') return stop(UNPAIRED);
@@ -483,7 +487,10 @@
       // L は、読むときは通り、動かしたときにエラーになる
       if (c === 'L') old = 'L';
       if (/[dD]/.test(c) && always && !prints) gone = true;
-      if (c === 'd' && !prints && pulled && (whole || !maybe && blocks.every(Boolean) && (not ? !to && /^(?:\d+|\$)$/.test(from) : Number(from) > 1 && Number(from) <= FEW && to === '$')) || c === 'd' && !prints && !maybe && blocks.every(Boolean) && not && from === '1' && Number(to) <= FEW) most = true;
+      // 選んだ行を消す（! があれば、選んだ行だけを残す）と、ほとんど残らないか。2~1 は 2 行目からあと、1~5 は 5 行に 1 行、2~0 は 2 行目だけを選ぶ
+      const few = jump && !to ? (not ? !jump.step || jump.step >= 5 : jump.step === 1 && jump.first > 1 && jump.first <= FEW + 1)
+        : not ? !to && /^(?:\d+|\$)$/.test(from) || from === '1' && Number(to) <= FEW : Number(from) > 1 && Number(from) <= FEW + 1 && to === '$';
+      if (c === 'd' && !prints && (pulled && whole || !maybe && blocks.every(Boolean) && few)) most = true;
       if (c === 'z' && always) blanked = true;
       if (/[btTnqQ]/.test(c)) pulled = false;
       // $!N は、最後の行では動かないので、そこで終わることはない
@@ -557,6 +564,8 @@
     return lost === undefined ? stop('', old) : stop(`移る先の印 ${C(lost)} がない`);
   }
   // declare -i の変数に入れるとき、計算をする値か。数だけのものや、$( ) と変数を 1 つだけ書いたものは、そのまま入る
+  // declare a[0] の a。値を書いていない、配列の要素の形でなければ ''
+  const unset = (/** @type {string} */ v) => (/^([A-Za-z_]\w*)\[[^\]]+\]$/.exec(v) || ['', ''])[1];
   const summed = (/** @type {string} */ v) => !/^\(/.test(v) && /[^\s\d"']/.test(v.replace(/^["']?-/, '')) && !/^["']?\$(?:\w+|\{[^{}]*\}|\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))["']?$/.test(v);
   // "A=b c" のように、全体を囲んだものを、A="b c" の形にする。囲まなくてよければ、引用符は外す
   /** @param {string} text */
@@ -1113,5 +1122,5 @@
     return `${list.slice(0, SOME).join(sep)}${stop ? `${stop}${rest}` : `（${rest}）`}`;
   }
 
-  root.CommandValues = { few, MANY, SOME, NOWHERE, DISK, sixIn, C, promptText, SIGNALS, explainHistory, uncode, explainValue, signalName, explainSed, outerQuote, summed, sedPrints, sedScan, explainAwk, awkParts, octalMode, symbolicMode, modeError, DATE };
+  root.CommandValues = { few, MANY, SOME, NOWHERE, DISK, sixIn, C, promptText, SIGNALS, explainHistory, uncode, explainValue, signalName, explainSed, outerQuote, summed, unset, sedPrints, sedScan, explainAwk, awkParts, octalMode, symbolicMode, modeError, DATE };
 })(typeof window !== 'undefined' ? window : globalThis);

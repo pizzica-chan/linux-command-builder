@@ -213,13 +213,22 @@
         const at = /^\[((?:[^\]"']|"[^"]*"|'[^']*')*)\](\+?)=/.exec(x.text);
         const kids = wordRows(ctx, x, { ...opt, element: Boolean(at) });
         if (!at) {
+          // a+=({ls,pwd}) は、広がったあとの 1 つずつが要素になる
+          const wide = x.brace && !x.dynamic && !x.glob && no >= 0 ? root.ShellParse.braces(x.text) : null;
+          if (wide && wide.wide && wide.n <= ELEMENTS) {
+            const list = Array.from({ length: wide.n }, (_, k) => wide.at(k)).filter(Boolean);
+            const end = no + list.length - 1;
+            rows.push(row(ctx, x.start, x.end, `${more ? '足す要素の ' : ''}${list.length < 4 ? list.map((t, k) => (more ? `${no + k} つ目の ${C(t)}` : `${C(String(no + k))} 番の要素の ${C(t)}`)).join('と、') : more ? `${no} つ目から ${end} つ目まで` : `${C(String(no))} 番から ${C(String(end))} 番までの要素`}に広がる`, { kind: 'expand', kids }));
+            no = end + 1;
+            continue;
+          }
           if (x.glob || x.brace || x.dynamic && (!/^"[^]*"$/.test(x.text) || /\$(?:@|\{[^}]*@)/.test(x.text))) no = NaN;
-          if (no >= 0) rows.push(row(ctx, x.start, x.end, more ? `足す要素の ${no++} つ目` : opt.sum && V.summed(x.text) ? `${C(String(no++))} 番の要素（${C(x.text)} を計算した数になる）` : `${C(String(no++))} 番の要素`, { kind: 'expand', kids })); else rows.push(...kids);
+          if (no >= 0) rows.push(row(ctx, x.start, x.end, more ? `足す要素の ${no++} つ目${opt.sum && V.summed(x.text) ? `（${C(x.text)} を計算した数になる）` : ''}` : opt.sum && V.summed(x.text) ? `${C(String(no++))} 番の要素（${C(x.text)} を計算した数になる）` : `${C(String(no++))} 番の要素`, { kind: 'expand', kids })); else rows.push(...kids);
           continue;
         }
         no = NaN;
         const val = x.text.slice(at[0].length);
-        rows.push(row(ctx, x.start, x.end, `${C(at[1])} ${/^\d+$/.test(at[1]) ? '番' : ''}の要素${at[2] ? 'に' : 'を'} ${val ? `${C(val)} ` : '空'}${at[2] ? 'を足す' : 'にする'}`.replace('  ', ' ').replace('を 空', 'を空'), { kind: 'expand', kids }));
+        rows.push(row(ctx, x.start, x.end, `${C(at[1])} ${/^\d+$/.test(at[1]) ? '番' : ''}の要素${at[2] ? 'に' : 'を'} ${val ? opt.sum && V.summed(val) ? `、${C(val)} を計算した数` : `${C(val)} ` : '空'}${at[2] ? 'を足す' : 'にする'}`.replace('  ', ' ').replace('を 空', 'を空').replace(/([をに]) 、/, '$1、'), { kind: 'expand', kids }));
         }
       }
     };
@@ -981,6 +990,9 @@
   /** @param {CommandInfo} info @param {ShellWord} w */
   function declared(info, w) {
     const map = info.opts.some((o) => o.key === '-A');
+    // declare a[0] は、要素のない配列 a を作る（bash 5.2 で確かめた）
+    const bare = !root.ShellParse.isZsh() && /^(?:declare|typeset|local)$/.test(info.name || '') ? V.unset(w.text) : '';
+    if (bare) return `${map ? '名前で引く配列' : '配列'} ${C(bare)}（要素は、まだ入らない）`;
     if (/^[A-Za-z_]\w*$/.test(w.text)) return `${map ? '名前で引く配列' : info.opts.some((o) => o.key === '-a') ? '配列' : '変数'} ${C(w.text)}`;
     const m = /^([A-Za-z_]\w*)(?:\[(?:[^[\]]|\[[^\]]*\])*\])?(\+?)=/.exec(w.text);
     const out = m ? null : /^([A-Za-z_]\w*)(\+?)=([\s\S]*)$/.exec(V.outerQuote(w.text));

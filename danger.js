@@ -621,6 +621,8 @@
     const values = () => kept || (kept = root.VarValues.of(asts, commands));
     // rm -rf $(echo /) の / のように、渡る言葉が分かるものの中から、re に合うもの
     const sent = (/** @type {any} */ w, /** @type {any} */ c, /** @type {RegExp} */ re) => (w.dynamic ? values().texts(w, c).map((/** @type {string} */ t) => t.replace(/\/{2,}/g, '/')).find((/** @type {string} */ t) => re.test(t)) : undefined);
+    // 書き込む先がディスクなら、その名前
+    const disk = (/** @type {any} */ w, /** @type {any} */ c, shown = w.text) => (DEVICE.test(w.value) ? shown : sent(w, c, DEVICE));
 
     for (const c of commands) {
       const { info, node } = c;
@@ -790,12 +792,16 @@
 
       if (name === 'dd') {
         const of = info.opts.find((o) => o.key === 'of');
-        if (of && DEVICE.test(of.value)) add('danger', of, `ディスク ${C(of.valueText)} に直接書き込みます。中のデータはすべて失われます。lsblk で、相手が正しいか確かめてください`);
+        const to = of && disk(root.VarValues.optWord(of), c, of.valueText);
+        if (of && to) add('danger', of, `ディスク ${C(to)} に直接書き込みます。中のデータはすべて失われます。lsblk で、相手が正しいか確かめてください`);
       }
       if ((name === 'cp' && words.length > 1) || name === 'tee') {
-        for (const w of name === 'cp' ? words.slice(-1) : words) if (DEVICE.test(w.value)) add('danger', w, `ディスク ${C(w.text)} に直接書き込みます。中のデータは失われます。lsblk で、相手が正しいか確かめてください`);
+        for (const w of name === 'cp' ? words.slice(-1) : words) { const to = disk(w, c); if (to) add('danger', w, `ディスク ${C(to)} に直接書き込みます。中のデータは失われます。lsblk で、相手が正しいか確かめてください`); }
       }
-      if (name === 'mv' && words.length > 1 && DEVICE.test(words[words.length - 1].value)) add('danger', words[words.length - 1], `ディスクに書き込むのではなく、ディスクを使うための特別なファイル ${C(words[words.length - 1].text)} が、普通のファイルに置き換わります`);
+      // tar -cf /dev/sda や curl -o /dev/sda のように、オプションの値で渡すもの
+      const feeds = /^(?:bsd|g)?tar$/.test(name || '') && has('-c', '-r', '-u') ? '-f' : name === 'curl' ? '-o' : name === 'wget' ? '-O' : '';
+      if (feeds) for (const o of info.opts) if (o.key === feeds && o.valueWord) { const to = disk(root.VarValues.optWord(o), c, o.valueText); if (to) add('danger', o, `ディスク ${C(to)} に直接書き込みます。中のデータは失われます。lsblk で、相手が正しいか確かめてください`); }
+      if (name === 'mv' && words.length > 1 && disk(words[words.length - 1], c)) add('danger', words[words.length - 1], `ディスクに書き込むのではなく、ディスクを使うための特別なファイル ${C(disk(words[words.length - 1], c) || '')} が、普通のファイルに置き換わります`);
       if (name === 'mv' && words.length === 2 && words[1].value === '/dev/null') add('danger', words[1], `捨てるつもりなら rm を使ってください。root で動かすと、${C('/dev/null')} が普通のファイルに置き換わり、出力を捨てる先として使えなくなります`);
       if (/^mkfs(?:\.|$)|^(?:mkswap|mke2fs|blkdiscard)$/.test(name || '') && !has('-n') && !(name === 'mkfs.xfs' && has('-N')) && !(name === 'mkswap' && info.operands.length && info.operands.every((o) => o.word && !o.word.dynamic && !/^\/dev\//.test(o.word.value)))) add('danger', node, 'ディスクの中のデータはすべて失われます。lsblk で、相手が正しいか確かめてください');
       if (name === 'hdparm' && has('--security-erase', '--security-erase-enhanced')) add('danger', node, 'ディスクの中のデータはすべて失われます。lsblk で、相手が正しいか確かめてください');
@@ -1013,7 +1019,8 @@
       for (const r of node.redirs) {
         // >&ファイル は、&>ファイル と同じ（番号や - のときは、ファイルではない）
         if (!r.target || !(/^(?:>|>\||&>)$/.test(r.op) || (r.op === '>&' && r.fd === null && !r.target.dynamic && !/^(?:\d+-?|-)$/.test(r.target.value)))) continue;
-        if (DEVICE.test(r.target.value)) add('danger', r, `ディスク ${C(r.target.text)} に直接書き込みます。中のデータは失われます`);
+        const dev = disk(r.target, c);
+        if (dev) add('danger', r, `ディスク ${C(dev)} に直接書き込みます。中のデータは失われます`);
         const same = c.group || [];
         if (r.target.value !== '/dev/null' && !r.target.dynamic && same.some((x) => x.info.operands.some((o) => o.word.value === r.target.value) || x.node.redirs.some((q) => q.op === '<' && q.target && q.target.value === r.target.value)) && !/^(?:echo|printf)$/.test(name)) add('danger', r, `読む前に ${C(r.target.text)} の中身が空になります。別の名前に書き出してから、置き換えてください`);
       }
