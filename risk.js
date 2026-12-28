@@ -36,7 +36,10 @@
   /** @param {{ asts: ShellScript[], src: string, commands: FoundCommand[], values: () => any, infoOf: (node: any) => CommandInfo, add: (level: string, node: any, message: string) => void, at: (c: FoundCommand | null) => void }} x */
   function check(x) { root.CommandList.expand(x, checkAll); }
   /** @param {{ asts: ShellScript[], src: string, commands: FoundCommand[], values: () => any, infoOf: (node: any) => CommandInfo, add: (level: string, node: any, message: string) => void, at: (c: FoundCommand | null) => void, skip?: (c: FoundCommand) => boolean, temp?: () => any }} x */
-  function checkAll({ asts, src, commands, values, infoOf, add, at, skip = () => false, temp }) {
+  function checkAll({ asts, src, commands, values, infoOf, add: put, at, skip = () => false, temp }) {
+    // --dry-run などで試すだけのコマンドか。書き間違いと、> で書き込むものは、そのときも伝える
+    let trial = false;
+    const add = (/** @type {string} */ level, /** @type {any} */ node, /** @type {string} */ message) => { if (!trial || level === 'pitfall' || node && node.op) put(level, node, message); };
     const tell = add;
     const isTemp = temp ? temp() : root.TempDir.of(asts, commands, src);
     // rm -rf $(echo /) の / のように、渡る言葉が分かるものの中から、re に合うもの
@@ -52,8 +55,11 @@
       if (c.dead && !c.info.foreign || skip(c)) continue;
       const { info, node } = c;
       at(c);
+      trial = Boolean(root.CommandDict.trialOf(info));
       const has = (/** @type {string[]} */ ...keys) => info.opts.some((o) => keys.some((k) => o.name === k || o.opt.names.includes(k)));
       const words = info.operands.map((o) => o.word);
+      // xargs rm の rm は、受け取ったものも引数になる
+      const passed = /** @type {any} */ (info).given ? /** @type {any} */ (info).given.operands.map((/** @type {any} */ o) => o.word).filter((/** @type {any} */ w) => w.hole).map((/** @type {any} */ w) => ({ ...w, start: node.start, end: node.end })) : [];
       const sub = info.path.map((s) => s.name).join(' ');
       const name = info.name;
       // 辞書ではサブコマンドを引数として書いているコマンドの、はじめの引数
@@ -64,6 +70,7 @@
       let caller = c.parent;
       while (caller && caller.parent && /^(?:sudo|doas|env|nice|ionice|nohup|time|command|busybox)$/.test(caller.info.name || '')) caller = caller.parent;
       const viaXargs = caller && caller.info.name === 'xargs';
+      root.RiskRules.check({ c, node, info, name: name || '', sub, words, has, places: (/** @type {any} */ w) => values().places(w, c), add });
       if (api.own) api.own({ c, inside: root.CommandInnerRun.inside(), add, has, words, sub, name, values, viaXargs, asts, src, commands });
       // mktemp で作った一時的な場所を消すのは、後始末なので、注意しない
       const cleanup = words.length && words.every((w) => { const v = /^"?\$(?:(\w+)|\{(\w+)(?::?\?[^{}$`]*)?\})"?$/.exec(w.text); return v && isTemp(v[1] || v[2], c); });
@@ -72,7 +79,7 @@
         const add = (/** @type {string} */ level, /** @type {any} */ w, /** @type {string} */ text) => { if (level === 'danger') hit = true; tell(level, w, text); };
         const deep = has('-r') || words.some((w) => sent(w, c, /^-[a-zA-Z]*[rR]/));
         const system = (/** @type {any} */ w, /** @type {string} */ t, v = t) => add('danger', w, `${C(t)} は、システムが使っている大事な場所です。中身ごと消すと、${/^\/(?:home|opt|srv)\b/.test(v) ? 'ほかの人のファイルや、あとから入れたものも、すべてなくなります' : 'マシンが動かなくなります'}${v === '/' && !has('--no-preserve-root') ? '（GNU の rm は、/ だけは --no-preserve-root を付けないと消しません）' : ''}`);
-        for (const w of words) {
+        for (const w of [...words, ...passed]) {
           const t = w.text;
           const far = !deep || w.dynamic ? null : values().places(w, c).find((/** @type {string} */ p) => SYSTEM.test(p) && !(w.quoted && p.includes('*')));
           if (far) system(w, far === w.value ? t : far, far);
@@ -125,7 +132,7 @@
       if (name === 'uniq' && info.operands[1]) { const w = info.operands[1].word; const to = disk(w, c); if (to) add('danger', w, wipes(to)); }
       if (name === 'mv' && words.length > 1 && disk(words[words.length - 1], c)) add('danger', words[words.length - 1], `ディスクに書き込むのではなく、ディスクを使うための特別なファイル ${C(disk(words[words.length - 1], c) || '')} が、普通のファイルに置き換わります`);
       if (name === 'mv' && words.length === 2 && words[1].value === '/dev/null') add('danger', words[1], `捨てるつもりなら rm を使ってください。root で動かすと、${C('/dev/null')} が普通のファイルに置き換わり、出力を捨てる先として使えなくなります`);
-      if (/^mkfs(?:\.|$)|^(?:mkswap|mke2fs|blkdiscard)$/.test(name || '') && !has('-n') && !(name === 'mkfs.xfs' && has('-N')) && !(name === 'mkswap' && info.operands.length && info.operands.every((o) => o.word && !o.word.dynamic && !/^\/dev\//.test(o.word.value)))) add('danger', node, 'ディスクの中のデータはすべて失われます。lsblk で、相手が正しいか確かめてください');
+      if (/^mkfs(?:\.|$)|^(?:mkswap|mke2fs|mkntfs|blkdiscard)$/.test(name || '') && !info.opts.some((o) => o.key === '-n' && o.value === null) && !(name === 'mkfs.xfs' && has('-N')) && !(name === 'mkswap' && info.operands.length && info.operands.every((o) => o.word && !o.word.dynamic && !/^\/dev\//.test(o.word.value)))) add('danger', node, 'ディスクの中のデータはすべて失われます。lsblk で、相手が正しいか確かめてください');
       if (name === 'hdparm' && has('--security-erase', '--security-erase-enhanced')) add('danger', node, 'ディスクの中のデータはすべて失われます。lsblk で、相手が正しいか確かめてください');
       if (name === 'wipefs' && has('-a') && !has('-n')) add('danger', node, 'ファイルシステムの種類を示す情報が消えて、中のデータを読めなくなります。lsblk で、相手が正しいか確かめてください');
       if (name === 'parted' && words.some((w) => /^(?:mklabel|mktable)$/.test(w.value))) add('danger', node, 'ディスクのパーティションの一覧を新しく作り直すので、中のデータを読めなくなります。lsblk で、相手が正しいか確かめてください');
@@ -302,6 +309,7 @@
         if (r.target.value !== '/dev/null' && !r.target.dynamic && same.some((x) => x.info.operands.some((o) => o.word.value === r.target.value) || x.node.redirs.some((q) => q.op === '<' && q.target && q.target.value === r.target.value)) && !/^(?:echo|printf)$/.test(name)) add('danger', r, `読む前に ${C(r.target.text)} の中身が空になります。別の名前に書き出してから、置き換えてください`);
       }
     }
+    trial = false;
 
     at(null);
     if (api.blocks) api.blocks({ asts, commands, add });

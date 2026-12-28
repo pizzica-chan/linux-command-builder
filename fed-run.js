@@ -93,6 +93,30 @@
       }
       return { list, net: false, none: false, near };
     }
+    // cron の表の行にある、コマンド。user は、ユーザーの名前も書く /etc/crontab の形か
+    /** @param {string} text @returns {string[]} */
+    const cronOf = (text, user = false) => text.split('\n').flatMap((line) => {
+      const m = /^\s*(?:@[a-z]+|(?:[\d*][^\s=]*|[A-Za-z]{3}(?:[-,][A-Za-z]{3})*)(?:\s+[\w*,\/-]+){4})\s+(.+)$/.exec(line);
+      const code = m && (user ? m[1].replace(/^[\w.-]+\s+/, '') : m[1]);
+      // % は改行になる
+      return code ? [code.replace(/(?<!\\)%[\s\S]*$/, '').replace(/\\%/g, '%')] : [];
+    });
+    // ログインや起動のときや、決まった時刻に、書いた中身が動くファイル
+    /** @param {string} path @returns {((t: string) => string[]) | null} */
+    const autoRun = (path) => (/^\/etc\/(?:crontab$|cron\.d\/.)/.test(path) ? (t) => cronOf(t, true) : /^\/var\/spool\/cron\/./.test(path) ? (t) => cronOf(t)
+      : /^(?:~|\$HOME|\/root|\/home\/[^\/]+)\/\.(?:bashrc|bash_profile|bash_login|bash_logout|profile|zshrc|zshenv|zprofile|zlogin)$|^\/etc\/(?:profile|bash\.bashrc|bashrc|zsh\/z\w+|rc\.local|profile\.d\/.|cron\.(?:hourly|daily|weekly|monthly)\/.|init\.d\/.)/.test(path) ? (t) => [t] : null);
+    // そのコマンドが、標準入力で受け取る文字のうち、分かるもの。( ) の中の、いくつかのコマンドが書き込むこともある
+    /** @param {any} c @returns {string[]} */
+    const heardBy = (c) => values().ends(c.node, null).flatMap((/** @type {any} */ e) => (e.kind === 'pipe' ? [...e.pipe.writers].flatMap((w) => values().said(w, c, true) || []) : feed(c, values()).list || []));
+    // 書き込んだものが、あとで、ひとりでに動くもの
+    /** @param {any} c @param {any[]} args */
+    const kept = (c, args) => {
+      const { node, info } = c;
+      const each = (/** @type {any} */ at, /** @type {string[]} */ texts, /** @type {(t: string) => string[]} */ read) => { for (const t of new Set(texts)) for (const code of read(t)) run(at, code); };
+      if (info.name === 'crontab' && !info.opts.some((/** @type {any} */ o) => /^-[lre]$/.test(o.key)) && (!args[0] || args[0].value === '-' || door(args[0]))) each(node, heardBy(c), (t) => cronOf(t));
+      for (const r of node.redirs || []) if (r.target && /^&?>(?!&)/.test(r.op) && r.fd !== 2) for (const p of values().places(r.target, c)) { const read = autoRun(p); if (read) each(r, values().said(node, c, true) || [], read); }
+      if (info.name === 'tee') for (const w of args) for (const p of values().places(w, c)) { const read = autoRun(p); if (read) each(w, heardBy(c), read); }
+    };
     // 標準入力で受け取ったものを、シェルなどが動かすとき。why は、中身が見えないときに出す文
     /** @param {any} c @param {any} node @param {Add} add @param {(node: any, code: string) => void} run @param {any} values @param {string} why @param {any} [word] */
     function stdin(c, node, add, run, values, why, word = null) {
@@ -152,7 +176,7 @@
     // 上の行の alias で付けたもの。中身に置き換えて読めたものは、置き換えたあとのコマンドとして調べる。ここでは、ほかの中身になることもあるので、置き換えずに読んだものを調べる
     /** @type {any} */
     let scope = null;
-    const aliasing = /\balias\b/.test(src);
+    const aliasing = /\b(?:alias|hash)\b/.test(src);
     /** @returns {string[]} 置き換えたあとの、コマンドの全体 */
     const aliased = (/** @type {any} */ c) => {
       if (!aliasing || c.info.alias) return [];
@@ -207,11 +231,6 @@
           const fed = from && from.lost && from.fed;
           if (fed === 'file' || !one && fed) add('caution', head, fed === 'file' ? LOST : STDIN);
           const rest = node.words.slice(node.words.indexOf(head) + 1).map((/** @type {any} */ w) => ` ${w.text}`).join('');
-          // bash -c '$1' _ 'rm -rf a' は、後ろに書いた 'rm -rf a' を動かす
-          const outside = c.parent && SHELL.test(c.parent.info.name || '') ? c.parent.node.words : [];
-          const at = /^[1-9]$/.test(id) ? outside.findIndex((/** @type {any} */ w) => w.quoted && !w.dynamic && w.value.includes(own)) : -1;
-          const passed = at >= 0 && outside[at + 1 + Number(id)];
-          if (passed && !passed.dynamic) run(node, name(passed.value) + rest);
           // bash -c '$c' のように、そのまま渡したものは、子のシェルに渡る変数だけが見える
           const up = /^[A-Za-z_]\w*$/.test(id) && c.parent && SHELL.test(c.parent.info.name || '') && c.parent.node.words.some((/** @type {any} */ w) => w.quoted && !w.dynamic && w.value.includes(own) && !new RegExp(`(?<!\\$\\{?)\\b${id}\\b`).test(w.value)) ? c.parent.node.assigns : null;
           const put = up && up.find((/** @type {any} */ a) => a.assign.name === id && !a.assign.append && !a.dynamic);
@@ -254,6 +273,7 @@
       }
       if (name === 'eval' && args.some((/** @type {any} */ w) => w.dynamic) && !(args.length === 1 && root.VarValues.onlyCommand(args[0].parts))) for (const t of values().fill(args.map((/** @type {any} */ w) => w.value).join(' '), c)) if (t !== args.map((/** @type {any} */ w) => w.value).join(' ')) run(node, t);
 
+      kept(c, args);
       if (/^(?:source|\.)$/.test(name) && door(args[0])) stdin(c, node, add, run, values(), STDIN, args[0]);
       // echo … | bash と bash < f
       if (SHELL.test(name) && !has('-c') && (!args.length || args[0].value === '-' || door(args[0]) || has('-s'))) stdin(c, node, add, run, values(), STDIN, !has('-s') && door(args[0]) ? args[0] : null);

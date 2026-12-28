@@ -57,6 +57,135 @@
   add('unlzma', { cat: 'archive', man: 'xz', sum: 'lzma（.lzma）で圧縮したファイルを元に戻す', args: 'ファイル:path*', say: root.CommandDict.zipSay('.lzma', 'lzma', true), opts: '* -k --keep | 圧縮したファイルを残す\n* -c --stdout --to-stdout | 結果を標準出力に出す\n-f --force | 同じ名前のファイルがあっても、上書きする\n-v --verbose | 進み具合などを表示する' });
   add('lzcat', { cat: 'view', man: 'xz', sum: 'lzma で圧縮したファイルの中身を展開して出力する', args: 'ファイル:path*', given: ['lzma で圧縮した {*} の中身を展開して出力する'], opts: '' });
   add('zipinfo', { cat: 'archive', sum: 'zip のファイルの中身の一覧を、詳しく表示する', args: 'ファイル:path 一覧に出すもの*', say: (x) => (x.args.length ? `${x.arg(0)} の中身${x.args.length > 1 ? `のうち ${x.join(x.args.slice(1))} ` : 'の一覧'}を、${x.has('-1', '-2') ? '名前だけ 1 行に 1 つずつ' : x.has('-h', '-t') && !x.has('-s', '-m', '-l', '-v') ? (x.has('-h') && x.has('-t') ? '見出しと合計だけ' : x.has('-h') ? '見出し（大きさと数）だけ' : '合計だけ') : '詳しく'}表示する${x.has('-x') ? `（${x.join(x.vals('-x'))} を除く）` : ''}`.replace('の一覧を、合計だけ', 'の、合計だけ').replace('の一覧を、見出し', 'の、見出し') : null), opts: '* -1 | 名前だけを表示する\n-2 | 名前だけを表示する（-h などの見出しも出せる）\n-s | ls -l のような短い形で表示する（書かなくても同じ）\n-x =名前:patterns | {v} に合うものを、一覧から除く\n-T | 日時を、並べ替えやすい数字の形式で表示する\n-z | アーカイブに付いているコメントも表示する\n-M | 1 画面ずつ表示する\n-l | 圧縮したあとの大きさも表示する\n-m | 縮んだ割合も表示する\n-v | もっと詳しく表示する\n-h | はじめの見出しを表示する\n-t | 終わりに合計を表示する' });
+  add('bwrap', {
+    cat: 'process', style: 'posix', nest: 0, sum: '見えるファイルやネットワークを限った場所（サンドボックス）を作って、その中でコマンドを実行する（bubblewrap）', args: '実行するコマンド:cmd', also: '--unshare-net --unshare-all --chdir',
+    pairs: { ...Object.fromEntries(['--bind', '--bind-try', '--dev-bind', '--dev-bind-try', '--ro-bind', '--ro-bind-try', '--bind-fd', '--ro-bind-fd', '--symlink', '--file', '--bind-data', '--ro-bind-data'].map((o) => [o, ['中での場所']])), '--overlay': ['作業用の場所', '中での場所'], '--setenv': ['変数に入れる値'], '--chmod': ['権限を変える場所'] },
+    opts: `
+      * --bind =場所:path | {v} を、次に書いた場所に、読み書きできる形で見せる
+      * --ro-bind =場所:path | {v} を、次に書いた場所に、読むだけにして見せる
+      * --unshare-all | プロセスの番号、ネットワーク、ホスト名などを、すべて外と分ける
+      * --unshare-net | ネットワークを分ける（中からは外につながらない）
+      * --share-net | --unshare-all を付けても、ネットワークだけは外と同じものを使う
+      * --tmpfs =中での場所:path | {v} を、終わると消える空の場所にする
+      * --die-with-parent | 起動したシェルなどが終わったら、中のプロセスも終わらせる
+      --bind-try =場所:path | {v} があれば、次に書いた場所に、読み書きできる形で見せる
+      --ro-bind-try =場所:path | {v} があれば、次に書いた場所に、読むだけにして見せる
+      --dev-bind =場所:path | {v} を、次に書いた場所に、機器のファイルも使える形で見せる
+      --dev-bind-try =場所:path | {v} があれば、次に書いた場所に、機器のファイルも使える形で見せる
+      --bind-fd =番号:num | ファイルディスクリプター {v} で開いた場所を、次に書いた場所に、読み書きできる形で見せる
+      --ro-bind-fd =番号:num | ファイルディスクリプター {v} で開いた場所を、次に書いた場所に、読むだけにして見せる
+      --remount-ro =中での場所:path | {v} を、読むだけに変える
+      --overlay-src =場所:path | 重ねて見せるもののうち、読むだけの層を {v} にする
+      --overlay =場所:path | 重ねて見せるもののうち、書き込む層を {v} にする（続けて、作業用の場所と、見せる場所を書く）
+      --tmp-overlay =中での場所:path | 重ねたものを {v} に見せる。書いた分は、終わると消える
+      --ro-overlay =中での場所:path | 重ねたものを {v} に、読むだけにして見せる
+      --proc =中での場所:path | {v} に /proc を用意する
+      --dev =中での場所:path | {v} に、最低限の機器だけの /dev を用意する
+      --mqueue =中での場所:path | {v} に、メッセージキューを用意する
+      --dir =中での場所:path | {v} にディレクトリを作る
+      --file =番号:num | ファイルディスクリプター {v} の中身を、次に書いた場所のファイルにする
+      --bind-data =番号:num | ファイルディスクリプター {v} の中身を、次に書いた場所に、読み書きできるファイルとして見せる
+      --ro-bind-data =番号:num | ファイルディスクリプター {v} の中身を、次に書いた場所に、読むだけのファイルとして見せる
+      --symlink =指す先:path | {v} を指すリンクを、次に書いた場所に作る
+      --chmod =権限:mode | 次に書いた場所の権限を {v} にする
+      --perms =権限:mode | 次に作るものの権限を {v} にする
+      --size =大きさ:num | 次に作る --tmpfs の大きさを {v} バイトまでにする
+      --unshare-user | ユーザーの番号を分ける
+      --unshare-user-try | できれば、ユーザーの番号を分ける
+      --unshare-ipc | プロセスどうしの共有を分ける
+      --unshare-pid | プロセスの番号を分ける
+      --unshare-uts | ホスト名を分ける
+      --unshare-cgroup | 使える量のルールを分ける
+      --unshare-cgroup-try | できれば、使える量のルールを分ける
+      --userns =番号:num | ファイルディスクリプター {v} の、すでにあるユーザーの名前空間を使う
+      --userns2 =番号:num | 用意ができたあと、ファイルディスクリプター {v} のユーザーの名前空間に移る
+      --pidns =番号:num | ファイルディスクリプター {v} の、すでにあるプロセスの名前空間を使う
+      --disable-userns | 中で、新しいユーザーの名前空間を作れないようにする
+      --assert-userns-disabled | 中で新しいユーザーの名前空間を作れるなら、エラーにして止める
+      --uid =番号:num | 中でのユーザーの番号を {v} にする
+      --gid =番号:num | 中でのグループの番号を {v} にする
+      --hostname =名前 | 中でのホスト名を {v} にする
+      --chdir =場所:path | {v} に移ってから実行する
+      --setenv =変数 | 次に書いた値を、環境変数 {v} に入れる
+      --unsetenv =変数 | 環境変数 {v} を消す
+      --clearenv | 環境変数を、PWD のほかはすべて消す
+      --lock-file =場所:path | 動いている間、{v} をロックしておく
+      --new-session | 端末から切り離す（中から端末に文字を打ち込まれるのを防ぐ）
+      --as-pid-1 | 間に管理用のプロセスを置かずに、コマンドを 1 番のプロセスとして動かす
+      --cap-add =権限 | 管理者の権限のうち {v} を渡す
+      --cap-drop =権限 | 管理者の権限のうち {v} を外す
+      --seccomp =番号:num | 使えるシステムコールを、ファイルディスクリプター {v} のルールで限る
+      --add-seccomp-fd =番号:num | システムコールのルールを、ファイルディスクリプター {v} から足す
+      --exec-label =ラベル | SELinux のラベルを {v} にして実行する
+      --file-label =ラベル | 作るファイルの SELinux のラベルを {v} にする
+      --args =番号:num | オプションの続きを、ファイルディスクリプター {v} から読む
+      --argv0 =名前 | コマンドの名前を {v} として渡す
+      --sync-fd =番号:num | 動いている間、ファイルディスクリプター {v} を開いておく
+      --block-fd =番号:num | ファイルディスクリプター {v} に何か届くまで、始めるのを待つ
+      --userns-block-fd =番号:num | ユーザーの名前空間ができたあと、ファイルディスクリプター {v} に何か届くまで待つ
+      --info-fd =番号:num | 中のプロセスの情報を、ファイルディスクリプター {v} に書く
+      --json-status-fd =番号:num | 始まりと終わりの情報を、JSON でファイルディスクリプター {v} に書く
+      --level-prefix | エラーの文の始めに、重さの番号を付ける
+      --version | 版を表示する
+    `,
+  });
+  add('firejail', {
+    cat: 'process', style: 'posix', nest: 0, sum: '見えるファイルやネットワークを限った場所（サンドボックス）を作って、その中でコマンドを実行する', args: '実行するコマンド:cmd', modes: '--list --tree --top --netstats --shutdown --version',
+    opts: `
+      * --private [=場所:path] | ホームディレクトリの代わりに、終わると消える空の場所を使う（場所を書くと、そこを使う）
+      * --net =機器やnone | ネットワークに {v} を使う（none なら、どこにもつながらない）
+      * --noprofile | 用意してある設定を使わない
+      * --profile =ファイル:path | 設定を {v} から読む
+      * --read-only =場所:path | {v} を、書き換えられないようにする
+      * --whitelist =場所:path | ホームディレクトリなどのうち、{v} だけを見せる
+      * --blacklist =場所:path | {v} を見えなくする
+      --read-write =場所:path | {v} を、書き換えられるようにする
+      --noblacklist =場所:path | {v} を見えなくする設定を、取り消す
+      --nowhitelist =場所:path | {v} だけを見せる設定を、取り消す
+      --bind =場所 | 「外の場所,中での場所」の {v} のとおりに見せる（管理者だけが使える）
+      --tmpfs =場所:path | {v} を、終わると消える空の場所にする
+      --overlay | 書き換えた分を、もとのファイルとは別の所にしまう
+      --overlay-tmpfs | 書き換えた分は、終わると消える
+      --private-tmp | /tmp を、終わると消える空の場所にする
+      --private-dev | /dev に、最低限の機器だけを見せる
+      --private-bin =名前 | 使えるコマンドを {v} だけにする
+      --private-etc =名前 | /etc の中で見えるものを {v} だけにする
+      --private-cache | ~/.cache を、終わると消える空の場所にする
+      --chroot =場所:path | {v} をいちばん上（/）とみなして動かす
+      --seccomp [=システムコール] | 危ないシステムコールを使えなくする
+      --caps.drop =権限 | 管理者の権限のうち {v} を外す
+      --caps.keep =権限 | 管理者の権限のうち {v} だけを残す
+      --nonewprivs | sudo などで権限が増えるのを防ぐ
+      --noroot | 管理者のユーザーを、中では使えなくする
+      --nosound | 音を使えなくする
+      --novideo | カメラなどを使えなくする
+      --no3d | 画面を速く描く機能を使えなくする
+      --nodbus | D-Bus を使えなくする
+      --nogroups | 補助のグループを外す
+      --notv | テレビのチューナーを使えなくする
+      --nou2f | セキュリティキーを使えなくする
+      --x11 [=種類] | 画面を、ほかのアプリから分ける
+      --dns =アドレス | DNS サーバーを {v} にする
+      --ip =アドレス | IP アドレスを {v} にする
+      --hostname =名前 | 中でのホスト名を {v} にする
+      --name =名前 | このサンドボックスに {v} という名前を付ける
+      --env =変数と値 | 環境変数 {v} を決める
+      --rmenv =変数 | 環境変数 {v} を消す
+      --timeout =時間 | {v}（時:分:秒）たったら終わらせる
+      --nice =数:num | 優先順位を {v} にする
+      --cpu =番号 | {v} 番の CPU だけを使う
+      --trace [=ファイル:path] | 開いたファイルなどを記録する
+      --quiet | 知らせを表示しない
+      --debug | 細かい動きも表示する
+      --join =名前 | 動いているサンドボックス {v} の中で実行する
+      --list | 動いているサンドボックスの一覧を表示する
+      --tree | 動いているサンドボックスと、その中のプロセスを、木の形で表示する
+      --top | 動いているサンドボックスの負荷を、表示し続ける
+      --netstats | 動いているサンドボックスの通信量を、表示し続ける
+      --shutdown =名前 | サンドボックス {v} を終わらせる
+      --version | 版を表示する
+    `,
+  });
   add('zipgrep', { cat: 'archive', noman: true, sum: 'zip のファイルの中のファイルから、パターンに合う行を探す', args: 'パターン:pattern ファイル:path 対象*', say: (x) => { const out = x.after('-x'); return out.length && x.args.length - out.length >= 2 ? `${x.arg(1)} の中の${x.args.length - out.length > 2 ? ` ${x.join(x.args.slice(2, x.args.length - out.length))}` : 'ファイル'}から、${x.arg(0)} に合う行を探す（${x.join(out)} を除く）` : x.args.length > 2 ? `${x.arg(1)} の中の ${x.join(x.args.slice(2))} から、${x.has('-x') ? '行全体が ' : ''}${x.arg(0)} に合う行を探す` : null; }, given: [null, '{2} の中のファイルから、{1} に合う行を探す', null], opts: '* -i | 大文字と小文字を区別しない\n* -n | 行番号も表示する\n* -v | 合わない行を選ぶ\n* -l | 合う行のあるファイルの名前だけを表示する\n-c | 合う行の数だけを表示する\n-w | 語全体が合うものだけを選ぶ\n-h | ファイルの名前を付けない\n-x | 行全体が合うものだけを選ぶ（zip のファイルのあとに書くと、続けて書いた、中のファイルを除く）' });
   add('pax', { cat: 'archive', sum: 'ファイルをまとめたもの（アーカイブ）を作る。または、取り出す', args: 'ファイル:path*', opts: '* -w | アーカイブを作る\n* -r | アーカイブから取り出す\n* -f =ファイル:path | アーカイブのファイルを {v} にする\n* -v | 名前を表示しながら進める\n-z | gzip で圧縮する\n-x =形式 | 形式を {v} にする（ustar、cpio など）\n-a | 今あるアーカイブの後ろに加える\n-d | ディレクトリの中身を対象にしない\n-k | もうあるファイルは置き換えない\n-s =置き換え | 名前を {v} のルールで置き換える\n-t | 読んだファイルの、最後に読んだ日時を元に戻す', say: (x) => {
     const f = x.has('-f') ? x.val('-f') : 'アーカイブ';

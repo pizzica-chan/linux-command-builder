@@ -7,6 +7,8 @@
  */
 'use strict';
 const { execFileSync } = require('child_process');
+const fs = require('fs');
+const path = require('path');
 require('./load.js');
 const { COMMANDS } = globalThis.CommandDict;
 const { explain } = globalThis.CommandExplain;
@@ -155,6 +157,21 @@ const CASES = [
   ['ls &', 'ls', (c, e) => B.removeCommand(e.src, c, e.asts), ''],
   ['find . -exec rm {} \\; -print', 'rm', (c, e) => B.removeCommand(e.src, c, e.asts), 'find . -print'],
   ['ls | xargs sudo rm', 'rm', (c, e) => B.removeCommand(e.src, c, e.asts), 'ls | xargs'],
+  ['cat <<E\na\nE\nls', 'cat', (c, e) => B.removeCommand(e.src, c, e.asts), 'ls'],
+  ['cat <<E\na\nE\nls', 'ls', (c, e) => B.removeCommand(e.src, c, e.asts), 'cat <<E\na\nE'],
+  ['cat <<A <<B | wc\na\nA\nb\nB\nls', 'cat', (c, e) => B.removeCommand(e.src, c, e.asts), 'wc\nls'],
+  ['wc <<F; pwd\nx\nF\nls', 'ls', (c, e) => B.removeCommand(e.src, c, e.asts), 'wc <<F; pwd\nx\nF'],
+  ['wc <<F; pwd\nx\nF\nls', 'wc', (c, e) => B.removeCommand(e.src, c, e.asts), 'pwd\nls'],
+  ["sh -c 'cd /tmp && ls'", 'cd', (c, e) => B.removeCommand(e.src, c, e.asts), "sh -c 'ls'"],
+  ["ssh h 'cd /x; ls'", 'ls', (c, e) => B.removeCommand(e.src, c, e.asts), "ssh h 'cd /x'"],
+  ["sh -c 'ls'", 'ls', (c, e) => B.removeCommand(e.src, c, e.asts), "sh -c ':'"],
+  ['echo $(for i in 1 2; do ls; done)', 'ls', (c, e) => B.removeCommand(e.src, c, e.asts), 'echo $(for i in 1 2; do :; done)'],
+  ['echo "$(date; ls)"', 'ls', (c, e) => B.removeCommand(e.src, c, e.asts), 'echo "$(date)"'],
+  ['rm -rf "$(pwd)/a"', 'pwd', (c, e) => B.removeCommand(e.src, c, e.asts), null],
+  ['chroot /x ls', 'ls', (c, e) => B.removeCommand(e.src, c, e.asts), ''],
+  ['sudo -u x ls', 'ls', (c, e) => B.removeCommand(e.src, c, e.asts), 'sudo -u x'],
+  ['sudo -u x A=1 ls a', 'ls', (c, e) => B.toggleSudo(e.src, c), 'A=1 ls a'],
+  ['A=1 ls', 'ls', (c, e) => B.toggleSudo(e.src, c), 'sudo A=1 ls'],
   // 値をいくつでも並べられるオプションは、引数のあとに置く
   ['zip -r a.zip dir', 'zip', add('-x', '*.log'), "zip -r a.zip dir -x '*.log'"],
   ['cmake --build b -j 4', 'cmake', add('--target', 'app'), 'cmake --build b -j 4 --target app'],
@@ -185,5 +202,22 @@ for (const [src, name, want] of [['if grep -q a b; then rm c; fi', 'grep', true]
   if (B.inCondition(e.asts, e.commands.find((c) => c.info.name === name)) !== want) fail('条件の中か', src, name);
 }
 console.log(`決まった書き換え: ${CASES.length} 件`);
+
+// ---------- コマンドを 1 つ消しても、構文の誤りにならず、ほかのコマンドが残るか ----------
+let removed = 0;
+const lines = fs.readFileSync(path.join(__dirname, 'cases.tsv'), 'utf8').split('\n').filter((l) => l && !l.startsWith('#')).map((l) => l.split('\t')[0].replace(/\\\\n|\\n/g, (m) => (m.length === 3 ? '\\n' : '\n')));
+for (const src of new Set(lines)) {
+  const e = explain(src);
+  if (e.errors.length || e.asts.some((a) => a.zsh)) continue;
+  for (const c of e.forms || e.commands) {
+    const r = c.info.nameWord && B.removeCommand(src, c, e.asts);
+    if (!r) continue;
+    removed++;
+    if (explain(r.text).errors.length) fail('消すと構文の誤りになる', src, r.text);
+    // ヒアドキュメントの本文が、コマンドとして残っていないか
+    for (const x of c.node.redirs) if (x.body && x.body.text && r.text.includes(src.slice(x.body.start, x.bodyEnd))) fail('ヒアドキュメントの本文が残る', src, r.text);
+  }
+}
+console.log(`コマンドを消す: ${removed} 通り`);
 console.log(bad ? `${bad} 件が違う` : 'すべて合っている');
 process.exit(bad ? 1 : 0);

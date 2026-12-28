@@ -100,7 +100,7 @@ Linux のコマンドを画面で組み立て、内容を日本語で説明す�
 | `script-examples.js` | スクリプトの例 |
 | `dom.js` | どのタブでも使う、HTML を作る関数、知らせ、コピー、色分け |
 | `shell-parse.js` | コマンドを bash か zsh の文法で読んで木にする。どちらで読むかも、ここで決める |
-| `commands/` | コマンドの辞書。書き方は `commands/base.js` の冒頭。`virsh` の操作ごとの引数の並びは `commands/virsh.js`。`virsh net-start` のように、操作の名前ごとに変わる文は `commands/acts.js` と `commands/acts-rare.js`、引数の呼び名と Tab キーで出す操作は `commands/words.js` |
+| `commands/` | コマンドの辞書。書き方は `commands/base.js` の冒頭。`virsh` の操作ごとの引数の並びは `commands/virsh.js`。`virsh net-start` のように、操作の名前ごとに変わる文は `commands/acts.js` と `commands/acts-rare.js`、引数の呼び名と Tab キーで出す操作は `commands/words.js`。あまり使わない、ハードウェアやディスクの復旧などの道具は `commands/more.js` |
 | `commands/aws.js` | AWS CLI のサービスと操作の名前の一覧。PowerShell 版と同じファイル |
 | `commands/brief.js` | 辞書のうち、注意を調べるのに要る分だけ。`node tools/test/brief.js --update` で作るので、直接は直さない。使うのは PowerShell 版だけで、この版の画面では読まない |
 | `aws-check.js` | AWS CLI（`aws`）の注意のすべて。PowerShell 版と同じファイル |
@@ -109,12 +109,14 @@ Linux のコマンドを画面で組み立て、内容を日本語で説明す�
 | `aliases.js`、`alias-app.js` | 登録したエイリアスの読み書きと、登録する画面。説明での置き換えは `explain.js` がする |
 | `command-info.js` | どの語がオプションで、どれがその値かを、辞書と照らし合わせて決める。PowerShell 版と同じファイル |
 | `command-list.js` | `sudo` や `bash -c`、`$( )` の中で動くものまで、コマンドをすべて集める。PowerShell 版と同じファイル |
-| `shell-scan.js` | `sed` の命令、SQL、シグナル、IPv6 のアドレスを読む小さな道具。PowerShell 版と同じファイル |
+| `shell-scan.js` | `sed` の命令、SQL、シグナル、IPv6 のアドレス、見えない文字を読む小さな道具。PowerShell 版と同じファイル |
 | `values.js` | オプションの値（権限の数字、日時の形、`sed` の編集の内容など）の意味を日本語にする |
 | `zsh.js` | zsh だけの書き方（変数の `${(U)x}`、ファイルの条件 `*(.om[1])`、`setopt` の設定）の説明 |
 | `explain.js` | 日本語の説明を作る |
 | `cron.js`、`cron-app.js` | cron の行を読む。後者が「cron」のタブを出す |
 | `risk.js` | 元に戻せない操作と、気を付けたほうがよい操作を、`rm` や `git` などのコマンドごとに見つける。PowerShell 版と同じファイル |
+| `risk-rules.js` | コマンドの名前と引数だけで決まる注意の表。秘密のファイルを送るもの、`ssh -o ProxyCommand` のように設定の値が動くものも、ここで見る。PowerShell 版と同じファイル |
+| `near-files.js` | `/etc/*` のような印に、大事なファイルが合うかと、`ln -s` で作ったリンクの先を調べる。PowerShell 版と同じファイル |
 | `temp-dir.js` | `rm` で消すのが、`mktemp` で作った一時的な場所かを調べる。PowerShell 版と同じファイル |
 | `danger.js` | 間違えやすい書き方を見つけて、`risk.js` の注意と合わせる |
 | `alias-scope.js` | 同じ入力の中の `alias` が、どの行で、どの中身で効くかを答える。何が付いているかは `var-values.js` が調べる。PowerShell 版と同じファイル |

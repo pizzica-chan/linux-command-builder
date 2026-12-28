@@ -1,0 +1,166 @@
+/*
+ * 言葉が表すことのあるファイルのうち、大事なものを答える。
+ * * に合うもの、find が見つけるもの、xargs が受け取るもの、ln で作った名前の指す先を、ここでまとめて扱う。
+ * どの場所が大事かの判断は、聞いたほう（inner-run.js と risk.js）がする。
+ */
+(function (root) {
+  'use strict';
+
+  // どのマシンにもあって、間違えると困るファイル。あるかどうかを確かめられないので、ここにあるものだけを答える
+  const FILES = ['/etc/passwd', '/etc/shadow', '/etc/group', '/etc/gshadow', '/etc/sudoers', '/etc/fstab', '/etc/crypttab', '/etc/hosts', '/etc/crontab', '/etc/nsswitch.conf', '/etc/ld.so.conf', '/etc/ssh/sshd_config', '/etc/default/grub', '/etc/pam.d/sudo', '/etc/sudoers.d/x', '/boot/vmlinuz', '/bin/bash', '/bin/sh', '/usr/bin/bash', '/usr/bin/sudo', '/usr/sbin/init', '/lib/libc.so.6', '/usr/lib/libc.so.6', '~/.ssh/authorized_keys'];
+  const DIRS = ['/etc', '/boot', '/usr', '/var', '/bin', '/sbin', '/lib', '/usr/bin', '/usr/sbin', '/usr/lib', '/etc/ssh', '/etc/pam.d', '/etc/sudoers.d', '/root', '/home'];
+  // 受け取った行を、変えずに出すもの
+  const SAME = /^(?:sort|uniq|tee|cat|tac|head|tail|shuf|sponge)$/;
+
+  // * や ? や [a-z] を書いた名前に合うか。path なら、* は / にも合う
+  /** @param {string} glob @returns {RegExp | null} */
+  const matcher = (glob, path = false, flags = '') => {
+    const any = path ? '[\\s\\S]' : '[^/]';
+    try {
+      return new RegExp(`^${glob.replace(/[.+^$()|\\]/g, '\\$&').replace(/\{([^{}]*,[^{}]*)\}/g, (_, t) => `(?:${t.replace(/,/g, '|')})`).replace(/[{}]/g, '\\$&').replace(/\*+/g, `${any}*`).replace(/\?/g, any).replace(/\[!/g, '[^')}$`, flags);
+    } catch (_) { return null; }
+  };
+  /** @param {string} glob @returns {string[]} */
+  const filesOf = (glob) => { const re = matcher(glob); return re ? FILES.filter((f) => re.test(f)) : []; };
+
+  /**
+   * @param {any} deps commands は CommandList.read の結果。places は、書いた言葉が表す場所。ほかは var-values.js の道具
+   */
+  function of({ commands, spot, lookAt, places, heard, given, caught, onlyCommand, optWord, callsOf, unitOf, after }) {
+    const { tidy } = root.ShellText;
+    /** @type {Map<any, any>} */
+    let own = new Map();
+    const infoOf = (/** @type {any} */ node) => { if (!own.size) own = new Map(commands.map((/** @type {any} */ c) => [c.node, c])); return own.get(node); };
+
+    // find が見つけるもの。名前と種類と深さだけで選んでいるときに、必ず見つかるものを答える
+    /** @param {any} c @returns {string[]} */
+    const found = (c) => {
+      const tests = c.info.opts.filter((/** @type {any} */ o) => !/^-(?:H|L|P|exec|execdir|ok|okdir|print0?|printf|ls|delete|quit|xdev|mount|depth|follow|noleaf|fprint0?|fprintf|warn|nowarn|daystart|ignore_readdir_race)$/.test(o.key));
+      if (c.info.items.some((/** @type {any} */ i) => i.type === 'findsym' || i.type === 'unknown') || tests.some((/** @type {any} */ o) => !/^-(?:i?name|i?path|i?wholename|type|maxdepth|mindepth)$/.test(o.key) || typeof o.value !== 'string' || o.valueWord && o.valueWord.dynamic)) return [];
+      const starts = c.info.operands.length ? c.info.operands.flatMap((/** @type {any} */ o) => places(o.word, c)) : places({ value: '.', dynamic: false }, c);
+      return [...new Set(/** @type {string[]} */ (starts.flatMap((/** @type {string} */ from) => {
+        const top = from.replace(/(?<=.)\/+$/, '').replace(/\/\.$/, '') || '/';
+        const under = top === '/' ? '/' : `${top}/`;
+        const all = [...new Set([top, ...FILES, ...DIRS])].filter((p) => p === top || p.startsWith(under));
+        return all.filter((p) => tests.every((/** @type {any} */ o) => {
+          const dir = !FILES.includes(p);
+          const deep = p === top ? 0 : p.slice(under.length).split('/').length;
+          if (o.key === '-type') return o.value.split(',').includes(dir ? 'd' : 'f');
+          if (o.key === '-maxdepth') return deep <= Number(o.value);
+          if (o.key === '-mindepth') return deep >= Number(o.value);
+          const re = matcher(o.value, true, /^-i/.test(o.key) ? 'i' : '');
+          return Boolean(re) && /** @type {RegExp} */ (re).test(/name$/.test(o.key) && !/whole/.test(o.key) ? p.replace(/^.*\/(?=.)/, '') : p);
+        }));
+      })))];
+    };
+
+    // そのコマンドが出力する、ファイルの名前
+    /** @param {any} node @param {number} depth @returns {string[]} */
+    const listed = (node, depth) => {
+      const c = infoOf(node);
+      if (!c || depth > 5) return [];
+      const name = c.info.name || '';
+      if (/^(?:find)$/.test(name)) return c.info.opts.some((/** @type {any} */ o) => /^-(?:exec|execdir|ok|okdir|printf|delete|ls|fprint0?|fprintf)$/.test(o.key)) ? [] : found(c);
+      if (/^(?:echo|printf|ls|print)$/.test(name)) return c.info.operands.flatMap((/** @type {any} */ o) => (o.word.glob || o.word.dynamic ? near(o.word, c, depth + 1) : name === 'ls' ? places(o.word, c).filter((p) => FILES.includes(p) || c.info.opts.some((/** @type {any} */ x) => x.key === '-d')) : []));
+      return SAME.test(name) && (name === 'tee' || !c.info.operands.length) ? from(given(node), depth + 1) : [];
+    };
+    /** @param {any[]} ends @param {number} depth @returns {string[]} */
+    const from = (ends, depth) => ends.flatMap((e) => (e.kind === 'pipe' ? [...e.pipe.writers].flatMap((w) => listed(w, depth)) : e.kind === 'text' && e.r.op === '<<<' && e.r.target ? near(e.r.target, infoOf(e.at), depth) : []));
+
+    // find -exec と xargs の {} に入るもの。all は、値がすべて分かっているか
+    /** @param {any} c @returns {{ mark: string, list: string[] } | null} */
+    const hole = (c) => {
+      for (let p = c.parent; p; p = p.parent) {
+        if (p.info.nested.every((/** @type {any} */ n) => n.type === 'script')) return null;
+        if (p.info.name === 'find') return { mark: '{}', list: found(p) };
+        if (p.info.name !== 'xargs') continue;
+        const mark = p.info.opts.find((/** @type {any} */ o) => /^-[Ii]$|^--replace$/.test(o.key));
+        const cut = p.info.opts.find((/** @type {any} */ o) => /^-[d0a]$/.test(o.key));
+        const ends = given(p.node);
+        const said = cut ? null : heard(ends, spot(p), 0);
+        const texts = (said || []).slice(0, 8).flatMap((/** @type {string} */ t) => (mark ? t.split('\n').map((x) => x.trim()) : t.split(/\s+/)).map((x) => x.replace(/["']/g, '')).filter((x) => x && !/[$`\u0005]/.test(x))).slice(0, 20);
+        return { mark: mark ? mark.value || '{}' : '', list: [...new Set([...texts, ...from(ends, 0)])] };
+      }
+      return null;
+    };
+
+    // $f や $1 に入ることのあるもの
+    /** @param {string} name @param {any} c @param {number} depth @returns {string[]} */
+    const held = (name, c, depth) => {
+      const u = spot(c);
+      const all = /^[@*]$/.test(name);
+      if (!all && !/^[1-9]$/.test(name)) return lookAt(`near:${name}`, u, 0).list.map(String);
+      const pick = (/** @type {any[]} */ words, /** @type {any} */ at) => (all ? words : words.slice(Number(name) - 1, Number(name))).flatMap((w) => near(w, at, depth + 1));
+      const unit = unitOf(u.path);
+      if (!unit) return [];
+      if (unit.kind === 'func') return (callsOf(unit.node) || []).slice(0, 8).flatMap((/** @type {any} */ s) => { const at = infoOf(s.node); return at ? pick(s.words.slice(1), at) : []; });
+      const at = commands.find((/** @type {any} */ x) => x.info.nested.includes(unit.node));
+      return at ? pick(argsOf(at), at) : [];
+    };
+    // sh -c '…' _ a b の a と b
+    /** @param {any} c @returns {any[]} */
+    const argsOf = (c) => {
+      const words = c.info.operands.slice(1).map((/** @type {any} */ o) => o.word);
+      const h = c.parent && hole(c);
+      // xargs は、書いた引数の後ろに足す
+      return h && !h.mark ? [...words, { hole: true, value: '{}', dynamic: false }] : words;
+    };
+
+    /** @param {any} w @param {any} c @param {number} [depth] @returns {string[]} */
+    const near = (w, c, depth = 0) => {
+      if (!w || !c || depth > 5) return [];
+      if (w.hole || !w.dynamic && w.value.includes('{}') || !w.dynamic && c.parent) {
+        const h = hole(c);
+        if (h && (w.hole ? !h.mark : h.mark && w.value.includes(h.mark))) return h.list.flatMap((t) => { const v = w.hole ? t : w.value.split(h.mark).join(t); return /[*?[]/.test(v) ? filesOf(v) : places({ value: v, dynamic: false }, c); });
+      }
+      if (!w.dynamic) return w.glob && !w.quoted ? places(w, c).flatMap(filesOf) : [];
+      const body = w.parts && onlyCommand(w.parts);
+      if (body) return from(caught(body), depth + 1);
+      const m = /\$(?:([\w@*])(?!\w)|(\w+)|\{([\w@*]+)(?:\[[@*]\])?\})/.exec(w.value);
+      const name = m && (m[1] || m[2] || m[3]);
+      if (!m || !name || /[$`]/.test(w.value.replace(m[0], ''))) return [];
+      if (!/^[\d@*]$/.test(name)) { const v = lookAt(name, spot(c), 0); if (!v.lost && v.list.every((/** @type {any} */ x) => typeof x === 'string' && !x.includes('\u0005'))) return []; }
+      return held(name, c, depth).flatMap((t) => { const v = w.value.replace(m[0], () => t); return w.glob && !w.quoted || /[*?[]/.test(v) ? filesOf(v) : [v]; });
+    };
+
+    // ln で作った名前と、その指す先
+    /** @type {{ at: any, name: string, to: string }[] | null} */
+    let made = null;
+    const links = () => {
+      if (made) return made;
+      made = [];
+      for (const c of commands) if (c.info.name === 'ln') {
+        const into = c.info.opts.find((/** @type {any} */ o) => o.key === '-t' && o.valueWord);
+        const args = c.info.operands.map((/** @type {any} */ o) => o.word);
+        const list = into || args.length < 2 ? args : args.slice(0, -1);
+        const to = into ? optWord(into) : args.length > 1 ? args[args.length - 1] : null;
+        for (const w of list) for (const p of places(w, c)) {
+          const last = p.replace(/\/+$/, '').replace(/^.*\//, '');
+          for (const t of to ? places(to, c) : [last]) for (const name of [...to && !into && !/\/$/.test(t) ? [t] : [], ...to ? [`${t.replace(/\/+$/, '')}/${last}`] : [t]]) {
+            // 相対の場所は、リンクのあるディレクトリから見たもの
+            const base = name.replace(/[^\/]*$/, '');
+            if (name !== p) made.push({ at: spot(c), name, to: /^[\/~$]/.test(p) || !base ? p : tidy(base + p) });
+          }
+        }
+      }
+      return made;
+    };
+    // リンクをたどった先。rm x や mv x y のように、リンクそのものを消したり移したりするものは、たどらない
+    /** @param {string[]} list @param {any} c @returns {string[]} */
+    const follow = (list, c) => {
+      if (!links().length) return [];
+      const self = /^(?:rm|mv|unlink|ln|rmdir|readlink)$/.test(c.info.name || '');
+      const at = spot(c);
+      /** @type {string[]} */
+      const out = [];
+      let now = list;
+      for (let k = 0; k < 5 && now.length; k++) {
+        now = now.flatMap((p) => links().flatMap((l) => (after(l.at, at) >= 0 ? [] : p === l.name ? self && !k ? [] : [l.to] : p.startsWith(`${l.name}/`) ? [l.to.replace(/\/$/, '') + p.slice(l.name.length)] : []))).filter((p) => !out.includes(p) && !list.includes(p));
+        out.push(...now);
+      }
+      return out;
+    };
+    return { near, follow, found, from: (/** @type {any[]} */ ends) => from(ends, 0) };
+  }
+  root.NearFiles = { of, filesOf };
+})(typeof window !== 'undefined' ? window : globalThis);

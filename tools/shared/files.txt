@@ -9,6 +9,7 @@ fd-flow.js
 guards.js
 var-values.js
 alias-scope.js
+near-files.js
 fed-run.js
 shell-scan.js
 command-info.js
@@ -17,6 +18,7 @@ temp-dir.js
 aws-check.js
 commands/aws-options.js
 inner-run.js
+risk-rules.js
 risk.js
 commands/aws.js
 commands/base.js

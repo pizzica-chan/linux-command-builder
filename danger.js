@@ -334,6 +334,8 @@
     // 全角の文字の混ざり込み
     const wide = findWide(src);
     if (wide.length) out.unshift({ level: 'pitfall', text: `全角の記号や空白（${[...new Set(wide.map((w) => (w.ch === '\u3000' ? '全角の空白' : w.ch)))].slice(0, 5).map((x) => (x === '全角の空白' ? x : C(x))).join('、')}）が混ざっています。シェルは、半角の記号とは別の文字として扱います`, start: wide[0].start, end: wide[0].end, fix: 'wide' });
+    const hidden = root.ShellScan.hiddenIn(src, 'シェル');
+    if (hidden) out.unshift(hidden);
 
     const order = { danger: 0, caution: 1, pitfall: 2 };
     return out.sort((a, b) => order[a.level] - order[b.level]);
@@ -505,7 +507,7 @@
     let out = '';
     let at = 0;
     for (const w of findWide(src)) { out += src.slice(at, w.start) + WIDE[w.ch]; at = w.end; }
-    return out + src.slice(at);
+    return root.ShellScan.dropHidden(out + src.slice(at));
   }
 
   function walk(node, type, fn) {

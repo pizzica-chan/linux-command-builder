@@ -390,7 +390,7 @@
       const key = ['-oN', '-oX', '-oG', '-oA', '--resume'].find((k) => x.has(k));
       return x.has('--script-updatedb') ? change('確認用のスクリプトの一覧を書き直す') : key === '-oA' ? change(`名前が ${x.val(key)} で始まるファイルに書き込む`) : key === '--resume' ? change('結果のファイルに書き足す') : toFile(key && writes(x.val(key), x.raw(key)));
     },
-    ethtool: (x) => (x.has('-s') ? change('ネットワークインターフェースの設定を変える') : READ),
+    ethtool: (x) => (x.has('-f', '-E', '-s', '-A', '-C', '-G', '-K', '-L', '-N', '-X', '-r', '--set-eee', '--set-priv-flags', '--set-fec', '--reset') ? change() : x.has('-Q', '-t') ? maybe(x.has('-t') ? '`offline` を付けると、少しの間、通信が切れる' : '後ろに書いた操作で決まる') : READ),
     'nmcli general': (x) => (x.args.length > 1 ? change('ネットワークの設定を変える') : READ),
     'nmcli connection export': (x) => (x.args[1] ? change('設定のファイルを作る') : READ),
     'nmcli networking': (x) => (/^(?:on|off)$/.test(x.args[0] || '') ? change('ネットワークを入れるか切る') : READ),
@@ -442,7 +442,7 @@
     lzma: (x) => packer(x.has('-d') ? '展開したファイルを作る' : '圧縮したファイルを作る')(x),
     unlzma: packer('展開したファイルを作る'),
     'gpg-agent': () => change('gpg-agent を動かす'),
-    ruby: (x) => (x.has('-c') || (x.has('-v') && !x.args.length && !x.has('-e')) ? READ : maybe('プログラムの中身で決まる。ファイルへの書き込み、通信、ほかのコマンドの実行があれば、変わることがある')),
+    ruby: (x) => (x.has('-i') && !x.has('-c') ? change('ファイルを直接書き換える') : x.has('-c') || (x.has('-v') && !x.args.length && !x.has('-e')) ? READ : maybe('プログラムの中身で決まる。ファイルへの書き込み、通信、ほかのコマンドの実行があれば、変わることがある')),
     pacman: (x) => (x.has('-p') || x.has('-Q', '-F') && !x.has('-y') || (x.has('-S') && x.has('-s', '-i') && !x.has('-y')) ? READ : x.has('-S', '-R', '-U', '-F') ? change(x.has('-R') ? 'パッケージを消す' : x.has('-S') && x.has('-c') ? '取ってきたファイルを消す' : 'パッケージや一覧を新しくする') : READ),
     unzstd: packer('展開したファイルを作る', true),
     compress: packer('圧縮したファイルを作る'),
@@ -473,6 +473,8 @@
     sudoedit: () => maybe('エディターで保存すると、ファイルが変わる'),
     runuser: (x) => (x.nested ? PASS : maybe('開いたシェルで打つコマンドで決まる。開くだけなら、何も変わらない')),
     ...Object.fromEntries(['pkexec', 'doas', 'unshare'].map((n) => [n, (x) => (x.nested ? PASS : n === 'doas' && x.has('-C') ? READ : maybe('開いたシェルで打つコマンドで決まる。開くだけなら、何も変わらない'))])),
+    bwrap: (x) => (x.nested ? PASS : READ),
+    firejail: (x) => (x.has('--shutdown') ? change('サンドボックスを終わらせる') : x.has('--list', '--tree', '--top', '--netstats') ? READ : x.nested ? PASS : maybe('開いたシェルで打つコマンドで決まる。開くだけなら、何も変わらない')),
     batch: () => change('動かすコマンドを予約する'),
     'mount.nfs': (x) => (x.has('-f') ? READ : change()),
     'ssh-copy-id': (x) => (x.has('-n') ? READ : change()),
@@ -642,7 +644,7 @@
     dmesg: (x) => (x.has('-C', '-c') ? change('カーネルのメッセージを消す') : x.has('-n', '-D', '-E') ? change('画面に出すメッセージの設定を変える') : READ),
 
     // ---- ユーザーとディスク ----
-    sudo: (x) => (x.has('-e') ? change('ファイルを編集する') : x.has('-l') ? READ : x.nested ? PASS : x.has('-k', '-K', '-v') ? SHELL : maybe('開いたシェルで打つコマンドで決まる。開くだけなら、何も変わらない')),
+    sudo: (x) => (x.has('-e') ? change('ファイルを編集する') : x.has('-l') ? READ : x.nested ? PASS : x.has('-k', '-K', '-v') ? SHELL : !x.has('-s', '-i') ? PASS : maybe('開いたシェルで打つコマンドで決まる。開くだけなら、何も変わらない')),
     su: (x) => (x.nested ? PASS : maybe('切り替えたあとに打つコマンドで決まる。切り替えるだけなら、何も変わらない')),
     passwd: (x) => (x.has('-S') ? READ : change('パスワードの設定を変える')),
     chage: (x) => (x.has('-l') ? READ : change()),
@@ -866,6 +868,7 @@
     date: (x) => (x.has('-s') || (x.args.length && !/^\+/.test(x.args[0])) ? change('マシンの日時を変える') : READ),
     tmux: (x) => (x.has('-V') ? READ : maybe('開いた画面でする操作で決まる。開くだけなら、何も変わらない')),
     vi: () => maybe('保存すると、ファイルが変わる'),
+    nano: (x) => (x.has('-v', '-z') ? READ : maybe('保存すると、ファイルが変わる')),
   };
   // docker-compose は、docker compose と同じ
   // commands/subs.js のように、辞書の does に書いた判定
@@ -946,10 +949,12 @@
     return t.replace(/。.*$/, '');
   };
   // 何が変わるかを、書いた名前を入れて言う文。ここにないコマンドは、説明の文の後ろに名前を付ける
+  // 同じ名前のファイルがあるとき、どうなるか
+  const clash = (/** @type {any} */ x) => { const u = x.has('-u') ? x.raw('-u') || 'older' : ''; return `（同じ名前のファイルがあれば、${x.has('-n') || /^none/.test(u) ? '何もしない' : u === 'older' ? '先のほうが古いときだけ、置き換わる' : x.has('-i') ? '確認してから、置き換わる' : '置き換わる'}）`; };
   /** @type {Record<string, (list: string, last: string, x: any) => string>} */
   const WHAT = {
-    cp: (list, last, x) => (x.has('-t') && !x.val('-t') ? '' : x.args.length > 1 || x.has('-t') ? `${x.has('-t') ? x.val('-t') : last} にファイルができる（同じ名前のファイルがあれば、置き換わる）` : ''),
-    mv: (list, last, x) => (x.args.length > 1 || x.has('-t') ? `${list} が ${x.has('-t') ? x.val('-t') : last} に移る（同じ名前のファイルがあれば、置き換わる）` : ''),
+    cp: (list, last, x) => (x.has('-t') && !x.val('-t') ? '' : x.args.length > 1 || x.has('-t') ? `${x.has('-t') ? x.val('-t') : last} にファイルができる${clash(x)}` : ''),
+    mv: (list, last, x) => (x.args.length > 1 || x.has('-t') ? `${list} が ${x.has('-t') ? x.val('-t') : last} に移る${clash(x)}` : ''),
     rm: (list) => `${list} が消える`,
     ln: (list, last, x) => (x.args.length === 2 && !x.has('-t') ? `リンク ${last} ができる` : ''),
     chmod: (list, last, x) => (x.args.length > 1 && !x.has('--reference') ? `${list.split('、').slice(1).join('、')} の権限が変わる` : ''),
@@ -1080,10 +1085,12 @@
       const said = plainOf(cmd);
       if (said && !LOOKS.test(said) && !/^(?:compinit|mysqladmin)$/.test(spec.name) && !MAKES.test(r.what[0])) r = change(said);
     }
+    // --dry-run などを付ければ、どの操作でも、実際には何も変えない
+    if (r && r.level === 'change' && root.CommandDict.trialOf(info)) r = READ;
     // 表示するだけのコマンドでも、結果や記録を書き込むファイルを指定するオプションがある
     if (r && r.level === 'read') {
-      const out = info.opts.find((o) => o.opt.arg && o.value && !root.CommandDict.unusedOpt(info, o) && !NOWHERE.test(o.value) && /\{v\} ?に書き(?:込む|足す)/.test((o.opt.desc || '').replace(/（[^）]*）/g, '')));
-      if (out) r = change(`${C(out.value)} に${/に書き足す/.test(out.opt.desc) ? '書き足す' : '書き込む'}`);
+      const out = root.CommandDict.writesOf(info).find(({ opt }) => !NOWHERE.test(opt.value));
+      if (out) r = change(`${C(out.opt.value)} に${out.add ? '書き足す' : '書き込む'}`);
     }
     // 説明のないオプションが、書き込む動きをすることがある
     const opts = info.items.find((i) => i.type === 'optvar');

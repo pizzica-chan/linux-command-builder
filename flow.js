@@ -547,18 +547,21 @@
     let k = 0;
     for (; k < run.length - 1; k++) {
       const { node } = run[k];
-      const t = node.cmds.length === 1 && !node.negated ? ctx.now.tell.test(node.cmds[0]) : null;
+      const t = ctx.now.tell.test(node);
       if (!t) break;
       tests.push(t);
       if (run[k].op.text === '||') { k++; break; }
     }
     const rest = run.slice(k);
     const op = k ? run[k - 1].op.text : '';
-    if (tests.length && (tests.length === 1 || op === '&&')) {
+    // a || b && c や a && b || c && d の終わりは、どちらの道からも動くので、2 つには分けられない
+    const or = op === '||' ? k - 1 : run.findIndex((x, n) => n >= k && x.op && x.op.text === '||');
+    const joins = or >= 0 && run.slice(or + 1, -1).some((x) => x.op && x.op.text === '&&');
+    if (tests.length && !joins) {
       const from = run[0].node.start;
       const test = describe(ctx, {}, from, run[k - 1].node.end);
       /** @type {FlowBlock} */
-      const block = { ...test, kind: 'if', short: true, question: question(tests.join('、かつ ')), inside: ctx.now.tell.insideCond({ items: run.slice(0, k) }), test: [], branches: [] };
+      const block = { ...test, kind: 'if', short: true, question: question(tests.map((t) => (tests.length > 1 && /、または、/.test(t) ? `「${t}」` : t)).join('、かつ、').replace(/」(?=、かつ、|$)/g, '」が成り立つ').replace(/が成り立つが成り立/g, 'が成り立')), inside: ctx.now.tell.insideCond({ items: run.slice(0, k) }), test: [], branches: [] };
       const yes = { label: 'はい', blocks: [] };
       const no = { label: 'いいえ', blocks: [] };
       if (op === '||') no.blocks = [readRun(ctx, rest)];
@@ -576,7 +579,9 @@
     }
     const parts = run.map((x, i) => {
       const block = readRun(ctx, [x]);
-      return { when: i ? (run[i - 1].op.text === '&&' ? 'ok' : 'ng') : '', block };
+      // && と || が混じると、前のものだけでなく、そこまでの結果で決まる
+      const when = i ? (run[i - 1].op.text === '&&' ? 'ok' : 'ng') : '';
+      return { when, whole: i > 1 && new Set(run.slice(0, i).map((x) => x.op.text)).size > 1, block };
     });
     return { kind: 'chain', parts, level: null, what: [], calls: [], warnings: [] };
   }
@@ -615,7 +620,11 @@
       cmds.forEach((c, k) => {
         if (SIMPLE.has(c.type)) { run.push(c); return; }
         flush();
+        // パイプのそれぞれは、別のシェルで動く。zsh の最後のものだけは、今のシェルで動く
+        const outer = ctx.inside;
+        if (!(ctx.now.zsh && k === cmds.length - 1)) ctx.inside = 'パイプのこの部分';
         parts.push(Object.assign(readCompound(ctx, c, p, { piped: k > 0 }), { start: c.start, end: c.end }));
+        ctx.inside = outer;
       });
       flush();
       parts.forEach((b) => { b.memo = []; });
@@ -627,13 +636,13 @@
 
   /** @param {any} ctx @param {any} p @returns {FlowBlock} */
   function readDo(ctx, p) {
-    const block = describe(ctx, { kind: 'do', start: p.start, end: Math.max(p.end, heredocEnd(p)), steps: ctx.now.tell.steps(p) }, p.start, Math.max(p.end, heredocEnd(p), p.start + 1));
+    const block = describe(ctx, { kind: 'do', start: p.start, end: Math.max(p.end, heredocEnd(p)), steps: ctx.now.tell.steps(p, ctx.inside) }, p.start, Math.max(p.end, heredocEnd(p), p.start + 1));
     notePassed(ctx, p, block.steps);
     const c = p.cmds[0];
     if (!c || p.cmds.length > 1 || c.type !== 'simple') return block;
     if (block.calls.some((x) => x.pick)) block.steps = [{ ...block.steps[0], text: `${C(ctx.pick.word)} の値と同じ名前の関数（${ctx.pick.names.map(C).join(' か ')}）を動かす`, kids: [] }];
     const info = ctx.now.tell.info(c);
-    if (JUMPS[info.name] && !(info.name === 'exec' && !info.nested.length)) block.jump = JUMPS[info.name];
+    if (JUMPS[info.name] && !(info.name === 'exec' && !info.nested.length)) block.jump = JUMPS[info.name] === 'exit' && ctx.inside ? 'leave' : JUMPS[info.name];
     if (c.redirs.length || block.warnings.length) return block;
     if (!info.nameWord || /^(?:local|export|readonly|declare|typeset|set|shopt|shift|unset)$/.test(info.name)) block.plain = 'var';
     else if (/^(?:echo|printf|print)$/.test(info.name)) block.plain = 'say';
@@ -665,11 +674,7 @@
       if (t) return { ...describe(ctx, {}, from, script.end), text: t, inside, blocks: [] };
       const only = script.items.length === 1 ? script.items[0].node : null;
       const negated = Boolean(only && only.negated);
-      if (negated) {
-        const back = only.cmds.length === 1 ? ctx.now.tell.test(only.cmds[0]) : null;
-        if (back) return { ...describe(ctx, {}, from, script.end), text: ctx.now.tell.opposite(back) || `「${back}」が成り立たない`, inside, blocks: [] };
-        only.negated = false;
-      }
+      if (negated) only.negated = false;
       const blocks = readScript(ctx, script, script.end);
       if (negated) only.negated = true;
       return { level: null, what: [], calls: [], warnings: [], text: '', negated, inside: [], blocks, many: script.items.length > 1 };
@@ -723,7 +728,7 @@
         const block = files({ kind: 'loop', text: said, test: [] });
         const first = node.cond.items.length === 1 ? node.cond.items[0].node.cmds[0] : null;
         const name = first && first.type === 'simple' ? ctx.now.tell.info(first).name : '';
-        const plain = ctx.now.tell.cond(node.cond) || (node.kind === 'while' && /^(?:read|getopts|true|:)$/.test(name) && node.cond.items[0].node.cmds.length === 1);
+        const plain = ctx.now.tell.cond(node.cond) || ctx.now.tell.always(node.cond) !== null || (node.kind === 'while' && /^(?:read|getopts)$/.test(name) && node.cond.items[0].node.cmds.length === 1);
         // while read … done < <(コマンド) の、読むもの
         block.inside = ctx.now.tell.inside((node.redirs || []).flatMap((r) => (r.op === '<' && r.target ? [r.target] : [])));
         if (plain) {
@@ -737,9 +742,9 @@
           block.inside.push(...test.inside);
           mix(block, test);
           if (test.text) block.text = `${test.text}${node.kind === 'while' ? '間' : '状態になるまで'}、繰り返す`;
-          else block.text = `次のコマンドが${(node.kind === 'while') === !test.negated ? '成功' : '失敗'}する間、繰り返す`;
+          else block.text = `${test.many ? '最後' : '次'}のコマンドが${(node.kind === 'while') === !test.negated ? '成功' : '失敗'}する間、繰り返す`;
         }
-        if (/^(?:true|:)$/.test(name) && node.kind === 'while') block.endless = true;
+        if (ctx.now.tell.always(node.cond) === (node.kind === 'while')) block.endless = true;
         block.body = inner(node.body, node.end);
         return block;
       }
@@ -755,10 +760,12 @@
         /** @type {FlowFunc} */
         const f = { name: node.name ? node.name.value : '', start: node.start, end: node.end, memo: [], calls: [], blocks: [], wraps: root.CommandAnalyze.wrapAt(node) };
         const before = ctx.model.calls.length;
-        const outer = ctx.noted;
+        const outer = ctx.noted, shell = ctx.inside;
         ctx.noted = new Set();
+        ctx.inside = node.body && node.body.type === 'subshell' ? '( ) の中' : '';
         f.blocks = body ? inner(body.body, node.end) : node.body ? [Object.assign(readPipeline(ctx, { cmds: [node.body], pipes: [], start: node.body.start, end: node.body.end }), { start: node.body.start, end: node.body.end, memo: [] })] : [];
         ctx.noted = outer;
+        ctx.inside = shell;
         f.params = node.body ? paramsOf(node.body, ctx.now) : [];
         f.calls = ctx.model.calls.slice(before);
         for (const c of f.calls) if (!c.within) c.within = f.name;
@@ -776,7 +783,13 @@
       } else if (node.anon) return files({ kind: 'group', sub: false, text: `名前のない関数として、すぐに実行する${node.args.length ? `（${node.args.map((/** @type {ShellWord} */ w) => C(w.text)).join('、')} を引数として渡す）` : ''}`, body: inner(node.body, node.end) });
       // falls through
       case 'subshell':
-        return files({ kind: 'group', sub: node.type === 'subshell', body: inner(node.body, node.end) });
+      {
+        const outer = ctx.inside;
+        if (node.type === 'subshell') ctx.inside = '( ) の中';
+        const body = inner(node.body, node.end);
+        ctx.inside = outer;
+        return files({ kind: 'group', sub: node.type === 'subshell', body });
+      }
       default:
         return describe(ctx, { kind: 'do', start: node.start, end: node.end, steps: ctx.now.tell.steps({ cmds: [node], pipes: [], timed: p.timed, negated: p.negated }) }, node.start, node.end);
     }

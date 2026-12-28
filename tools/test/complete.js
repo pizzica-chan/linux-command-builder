@@ -39,7 +39,15 @@ for (const [a, b] of [
   ['ps -o pid,pp', 'ps -o pid,ppid'], ['kubectl get po', 'kubectl get pods '], ['ip addr sh', 'ip addr show '], ['curl -X GE', 'curl -X GET '],
   ['ls', 'ls'], ['gs', 'gst '], ['gst --po', 'gst --porcelain'], ['ll --col', 'll --color'], ['cp a.txt b/c.txt && rm b/', 'cp a.txt b/c.txt && rm b/c.txt '],
   ['echo \'$HO', 'echo \'$HO'], ['gti', 'gti'], ['rm -- -r', 'rm -- -r'],
+  // 計算の式の中には、変数だけを書ける
+  ['len=1; echo $((le', 'len=1; echo $((len'], ['len=1; echo $(( (1 + le', 'len=1; echo $(( (1 + len'], ['len=1; ((le', 'len=1; ((len'], ['len=1; for ((i=0; i<le', 'len=1; for ((i=0; i<len'], ['len=1; a[le', 'len=1; a[len'], ['((gre); gre', '((gre); grep '],
+  ['echo $((gre', 'echo $((gre'], ['echo $((1+2)) | gre', 'echo $((1+2)) | grep '],
 ]) is(`${a} で 1 回押す`, press(a), b);
+// 短いオプションのまとまり
+is('ls -la の候補', names('ls -la').includes('-lah') && names('ls -la').includes('-la') === false, true);
+is('ls -la の注記', note('ls -la'), 'ここまでで、使えるオプションの組み合わせです。続けて、ほかの短いオプションもまとめて書けます');
+is('ls -lz の注記', note('ls -lz'), 'まとめて書いたうちの「-z」は、このツールの一覧にはありません');
+is('tar -czf の注記', note('tar -czf'), '「-f」のあとには「ファイル」を書きます');
 // 構文の言葉。その場所に書けるものだけを、コマンドより先に出す
 for (const [a, b] of [
   ['if true; th', 'if true; then '], ['if a; then b; els', 'if a; then b; else '], ['while a; do b; don', 'while a; do b; done'], ['for f i', 'for f in '], ['for f in a; d', 'for f in a; do '], ['case $x i', 'case $x in '],

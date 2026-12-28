@@ -72,12 +72,24 @@
     /** @type {Piece[]} */
     const pieces = [];
     const at = new Int32Array(src.length).fill(-1);
-    /** @param {number} start @param {number} end @param {string} kind @param {string} [text] @param {string} [more] */
-    const put = (start, end, kind, text = '', more = '') => {
-      const s = Math.max(0, start);
-      const e = Math.min(end, src.length);
+    // エイリアスの後ろに書いた引数は、置き換えたあとの文で読んで、もとの入力の中の場所に戻す
+    /** @type {{ from: number, to: number, length: number }[] | null} */
+    let moved = null;
+    let text = src;
+    /** @param {number} start @param {number} end */
+    const home = (start, end) => {
+      if (!moved) return { start, end };
+      const m = moved.find((x) => start >= x.from && end <= x.from + x.length);
+      return m ? { start: start - m.from + m.to, end: end - m.from + m.to } : null;
+    };
+    /** @param {number} start @param {number} end @param {string} kind @param {string} [note] @param {string} [more] */
+    const put = (start, end, kind, note = '', more = '') => {
+      const own = home(start, end);
+      if (!own) return;
+      const s = Math.max(0, own.start);
+      const e = Math.min(own.end, src.length);
       if (s >= e) return;
-      pieces.push({ start: s, end: e, kind, text, more });
+      pieces.push({ start: s, end: e, kind, text: note, more });
       at.fill(pieces.length - 1, s, e);
     };
 
@@ -128,7 +140,7 @@
     }
     /** @param {ShellWord} w */
     function assign(w) {
-      const m = ASSIGN.exec(src.slice(w.start, w.end));
+      const m = ASSIGN.exec(text.slice(w.start, w.end));
       if (!m) { word(w, 'var', w.dynamic ? '' : '変数の名前'); return; }
       const mid = w.start + m[0].length;
       const name = w.start + m[1].length;
@@ -171,7 +183,7 @@
       if (s) for (const { node } of s.items) {
         // coproc T { …; } の T
         const mark = node.coproc && node.marks[node.marks.length - 1];
-        const name = mark && /^[ \t]+(\w+)[ \t]+$/.exec(src.slice(mark.end, node.cmds.length ? node.cmds[0].start : mark.end));
+        const name = mark && /^[ \t]+(\w+)[ \t]+$/.exec(text.slice(mark.end, node.cmds.length ? node.cmds[0].start : mark.end));
         if (name) { const at = mark.end + name[0].indexOf(name[1]); put(at, at + name[1].length, 'var', '裏で動かすコマンドとやり取りするための番号が入る変数'); }
         node.cmds.forEach(command);
       }
@@ -195,7 +207,7 @@
           break;
         }
         case 'cfor': {
-          const open = src.indexOf('((', node.start);
+          const open = text.indexOf('((', node.start);
           if (node.repeat) word(node.repeat, 'num', '繰り返す回数');
           else if (open >= 0) { put(open, open + node.expr.length + 4, 'arith'); inside(node.inner); }
           script(node.body);
@@ -211,7 +223,7 @@
           break;
         case 'cond':
           sign(node.start, '[[');
-          if (src.slice(node.end - 2, node.end) === ']]') sign(node.end - 2, ']]');
+          if (text.slice(node.end - 2, node.end) === ']]') sign(node.end - 2, ']]');
           test(node.words, true);
           break;
         case 'arithcmd': put(node.start, node.end, 'arith'); inside(node.inner); break;
@@ -238,6 +250,7 @@
         test(list);
         return;
       }
+      if (info.alias) for (const x of info.nested) again(x);
       for (const it of info.items) {
         const w = it.word;
         switch (it.type) {
@@ -253,7 +266,7 @@
           case 'findsym': case 'execend': case 'end': word(w, 'op'); break;
           case 'opt':
             // --name=値 の = までを、オプションの名前とみなす
-            put(it.start, it.off || it.extraValue ? w.end : it.valueSpan && src[it.end] === '=' ? it.end + 1 : it.end, 'opt');
+            put(it.start, it.off || it.extraValue ? w.end : it.valueSpan && text[it.end] === '=' ? it.end + 1 : it.end, 'opt');
             if (it.valueSpan) word(it.valueWord || w, 'optval', '', { clip: it.valueSpan });
             break;
           case 'unknown': case 'num': case 'signal': case 'plus': case 'plusword': case 'plusoff': case 'optvar':
@@ -268,6 +281,16 @@
       }
     }
     /** @param {any} x */
+    function again(x) {
+      if (x.type !== 'script' || !x.moved || !x.moved.length) return;
+      const [oldMoved, oldText] = [moved, text];
+      // エイリアスの中のエイリアスは、2 回分をさかのぼる
+      moved = x.moved.flatMap((/** @type {any} */ m) => { const own = home(m.to, m.to + m.length); return own ? [{ ...m, to: own.start }] : []; });
+      text = x.source;
+      script(x.ast);
+      [moved, text] = [oldMoved, oldText];
+    }
+    /** @param {any} x */
     function nest(x) {
       if (x.detached) return;
       if (x.type === 'command') { simple(x.node); return; }
@@ -280,7 +303,7 @@
     const rows = [];
     const rowAt = new Int32Array(src.length).fill(-1);
     // case の値のように、「詳しく」に行がない所もある
-    const hasRow = (/** @type {Span} */ p, /** @type {RegExp} */ kind) => { for (let r = rows[rowAt[p.start]]; r; r = r.up) if (r.start <= p.start && r.end >= p.end && kind.test(r.kind)) return true; return false; };
+    const hasRow = (/** @type {Span} */ word, /** @type {RegExp} */ kind) => { const p = home(word.start, word.end); if (!p) return false; for (let r = rows[rowAt[p.start]]; r; r = r.up) if (r.start <= p.start && r.end >= p.end && kind.test(r.kind)) return true; return false; };
     /** @param {Row[]} list @param {any} up */
     const eachRow = (list, up) => {
       for (const r of list) {

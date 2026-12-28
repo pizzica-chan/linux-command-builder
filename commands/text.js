@@ -725,7 +725,7 @@
 
   add('jq', {
     cat: 'text',
-    pairAfter: ['--arg', '--argjson', '--slurpfile', '--rawfile'],
+    pairs: { '--arg': ['変数に入れる値'], '--argjson': ['変数に入れる値'], '--slurpfile': ['変数に入れる値'], '--rawfile': ['変数に入れる値'] },
     sum: 'JSON から、必要な部分を取り出したり、別の JSON に組み替えたりする',
     args: (x) => (x.has('-f') ? 'ファイル:path*' : 'フィルター:jq ファイル:path*'),
     opts: `

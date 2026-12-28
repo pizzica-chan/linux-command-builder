@@ -336,7 +336,7 @@
     return h('div', { class: 'flow' }, blocks.map((b) => blockEl(b, model, trail)));
   }
 
-  const ENDS = { exit: 'ここで終わる', return: '呼んだ所へ戻る', break: '繰り返しを抜ける', continue: '次の回へ' };
+  const ENDS = { exit: 'ここで終わる', return: '呼んだ所へ戻る', break: '繰り返しを抜ける', continue: '次の回へ', leave: 'この部分だけを終える' };
 
   /** @param {FlowBlock} b @param {FlowFile} model @param {(FlowFile | FlowFunc)[]} trail */
   function blockEl(b, model, trail) {
@@ -365,8 +365,8 @@
         return link(li, model, x);
       }))));
       case 'def': return h('div', { class: 'node' }, link(h('div', { class: 'box def' }, h('span', { text: '関数を用意する（呼ばれるまで動かない）' }), h('span', { class: 'chips' }, b.names.map((n) => h('button', { type: 'button', class: 'chip', text: n, onclick: () => jumpToFunc(model, n) }))), alertEls(b)), model, b));
-      case 'chain': return h('div', { class: 'node chain' }, memo, b.parts.map(({ when, block }) => (when
-        ? h('div', { class: 'when' }, h('span', { class: `pill ${when}`, text: when === 'ok' ? '成功したとき' : '失敗したとき' }), blockEl(block, model, trail))
+      case 'chain': return h('div', { class: 'node chain' }, memo, b.parts.map(({ when, whole, block }) => (when
+        ? h('div', { class: 'when' }, h('span', { class: `pill ${when}`, text: `${whole ? 'ここまでの結果が' : ''}${when === 'ok' ? '成功' : '失敗'}${whole ? 'の' : 'した'}とき` }), blockEl(block, model, trail))
         : blockEl(block, model, trail))), side, backTag);
       case 'pipe': return h('div', { class: 'node chain' }, memo, b.parts.map((x, k) => (k ? h('div', { class: 'when' }, h('span', { class: 'pill', text: '出力を渡す' }), blockEl(x, model, trail)) : blockEl(x, model, trail))), side, backTag);
       case 'group': return h('div', { class: 'node' }, link(h('div', { class: 'area' }, memo, h('p', { class: 'area-head', html: rich(b.text || (b.sub ? '別のシェルで動かす（中で場所や変数を変えても、外には影響しない）' : 'まとめて実行する')) }), flowEl(b.body, model, trail), io, side, backTag), model, b));

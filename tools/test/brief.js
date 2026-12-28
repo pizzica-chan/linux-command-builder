@@ -11,13 +11,13 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const { root } = require('./load.js');
-const { COMMANDS } = globalThis.CommandDict;
+const { COMMANDS, TRIAL, WRITES } = globalThis.CommandDict;
 const FILE = path.join(root, 'commands/brief.js');
 const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
 
 // 注意を調べるのに要るファイル。この順に読む
 const BASE = ['shell-parse.js', 'shell-scan.js', 'commands/base.js'];
-const REST = ['command-info.js', 'command-list.js', 'commands/aws-options.js', 'aws-check.js', 'shell-text.js', 'fd-flow.js', 'guards.js', 'var-values.js', 'alias-scope.js', 'fed-run.js', 'temp-dir.js', 'inner-run.js', 'risk.js'];
+const REST = ['command-info.js', 'command-list.js', 'commands/aws-options.js', 'aws-check.js', 'shell-text.js', 'fd-flow.js', 'guards.js', 'var-values.js', 'alias-scope.js', 'near-files.js', 'fed-run.js', 'temp-dir.js', 'inner-run.js', 'risk-rules.js', 'risk.js'];
 
 // ---------- 抜き出す ----------
 
@@ -28,7 +28,9 @@ function chosen() {
   const words = new Set([...[...code.matchAll(/'([a-z][\w.+-]*)'/g)].map((m) => m[1]), 'passwd', 'userdel', 'kill', 'pkill', 'killall', 'php', 'ruby', 'perl', 'node', 'source', '.']);
   const tests = [...code.matchAll(/(\/\^(?:\\.|\[(?:\\.|[^\]\n])*\]|[^/\n\\[])+\/)\.test\((?:name|info\.name|\w+\.info\.name|n\b)/g)].map((m) => new RegExp(m[1].slice(1, -1)));
   const nests = (s) => s.nest !== undefined || ['nestAfter', 'nestString', 'nestUntil', 'nestAssign', 'dashNest', 'evalWords'].some((k) => s[k]) || s.optList.some((o) => o.arg && o.arg.kind === 'script') || Array.isArray(s.roles) && s.roles.some((r) => r.kind === 'script') || Boolean(s.subMap) && [...s.subMap.values()].some(nests);
-  return [...new Set([...COMMANDS].filter(([n, s]) => words.has(n) || tests.some((re) => re.test(n)) || nests(s)).map(([, s]) => s))];
+  // 結果を書き込むファイルを指定できるもの
+  const saves = (s) => s.optList.some(writing) || Boolean(s.subMap) && [...s.subMap.values()].some(saves);
+  return [...new Set([...COMMANDS].filter(([n, s]) => words.has(n) || tests.some((re) => re.test(n)) || nests(s) || saves(s)).map(([, s]) => s))];
 }
 // 読み取りに使わないもの。説明の文や、変更があるかの判定など
 const SKIP = new Set(['name', 'parent', 'optList', 'optMap', 'opts', 'roles', 'args', 'subMap', 'subs', 'aliases', 'sum', 'say', 'cat', 'does', 'given', 'also', 'tail', 'words', 'noman', 'man', 'modes', 'modeSay', 'idle', 'vain', 'acts', 'ops', 'shortOps', 'each', 'argNote', 'joined', 'told', 'place', 'adds', 'says', 'saves', 'spoils', 'nestNote', 'subMan', 'first', 'last', 'base', 'verbs', 'restWords', 'sizeNote', 'raw', 'zsh', 'builtin', 'dashNames', 'plusOperand']);
@@ -51,6 +53,9 @@ function need(text) {
   return text;
 }
 const put = (v) => (typeof v === 'function' ? need(v.toString()) : v instanceof RegExp ? v.toString() : JSON.stringify(v).replace(/"/g, "'"));
+// 注意に要る、オプションの説明。書き込む先か、試すだけにするものか
+const writing = (/** @type {any} */ o) => o.arg && WRITES.test((o.desc || '').replace(/（[^）]*）/g, ''));
+const mark = (/** @type {any} */ o) => (writing(o) ? /書き足す/.test(o.desc) ? ' >>' : ' >' : TRIAL.test(o.desc || '') ? ' ?' : '');
 function shorten(spec, aliases, pad) {
   const parts = [];
   // 種類は、fd-flow.js が使うものだけ（net は、アドレスを読むのにも使う）
@@ -59,7 +64,7 @@ function shorten(spec, aliases, pad) {
   if (spec.steps) parts.push(`ops: ${put(spec.ops)}, shortOps: ${put(spec.shortOps)}`);
   if (spec.args) parts.push(`args: ${put(spec.args)}`);
   // 値の名前は使わない。中のコマンドなどの種類と、省けるかだけを残す
-  const opts = spec.optList.map((/** @type {any} */ o) => o.names.join(' ') + (o.arg ? ` ${o.arg.optional ? '[' : ''}=v${/^(?:script|cmd|patterns)$/.test(o.arg.kind) ? `:${o.arg.kind}` : ''}${o.arg.optional ? ']' : ''}` : ''));
+  const opts = spec.optList.map((/** @type {any} */ o) => o.names.join(' ') + (o.arg ? ` ${o.arg.optional ? '[' : ''}=v${/^(?:script|cmd|patterns)$/.test(o.arg.kind) ? `:${o.arg.kind}` : ''}${o.arg.optional ? ']' : ''}` : '') + mark(o));
   if (opts.length) parts.push(`opts: o(${put(opts.join(', '))})`);
   if (spec.subMap) {
     const names = new Map();
@@ -83,7 +88,10 @@ function make() {
   'use strict';
 
   const { add } = root.CommandDict;
-  const o = (/** @type {string} */ t) => t.split(', ').map((l) => \`\${l} | -\`).join('\\n');
+  // 後ろの > と >> は、書き込む先のファイルを指定するもの。? は、試すだけにするもの
+  /** @type {Record<string, string>} */
+  const TEXT = { '>': '{v} に書き込む', '>>': '{v} に書き足す', '?': '変えずに試す' };
+  const o = (/** @type {string} */ t) => t.split(', ').map((l) => { const m = / (>>?|\\?)$/.exec(l); return m ? \`\${l.slice(0, m.index)} | \${TEXT[m[1]]}\` : \`\${l} | -\`; }).join('\\n');
 ${own.join('\n')}
 
 ${adds}  for (const n of '${quiet}'.split(' ')) root.CommandDict.QUIET.add(n);

@@ -40,6 +40,8 @@ const LIST = [
   ['0 «9 * * 1-5 /a.sh', '動かす日時:9', { cron: true }], ['0 9 * * 1-5 «/a.sh', 'コマンド:/a.sh', { cron: true }],
   // ヒアドキュメント
   ['cat <<E\n$(«date)\nE', 'コマンド:date'], ["cat <<'E'\n$(«date)\nE", '文字列:$(date)\n'],  ['cat <<E\na «$x\nE', '変数:$x'], ["cat <<'E'\na «$x\nE", '文字列:a $x\n'], ['bash <<E\n«ls\nE', 'コマンド:ls'],
+  // エイリアスや、覚えさせた名前の後ろの引数
+  ['alias l=ls\nl «-l a', 'オプション:-l'], ['alias l="ls -F"\nl -l «a', '引数:a'], ['alias s="sudo "\nalias l=ls\ns l «-l', 'オプション:-l'], ['alias g=git\ng log --format=«%H', 'オプションの値:%H'], ['alias e="echo a"\ne "$«x"', '変数:$x'], ['hash -p /bin/ls l; l «-l', 'オプション:-l'],
   // 書きかけ
   ['echo "«a', '文字列:"a'], ['echo $(«ls', 'コマンド:ls'], ['«', null],
 ];

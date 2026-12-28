@@ -512,8 +512,9 @@
           }
           if (words[ctx.i] && words[ctx.i].value === '@') addOperand(ctx, words[ctx.i++], { fixedRole: '並べたものの終わり' });
         }
-        // jq の --arg 名前 値 のように、値を 2 つ取るもの
-        if (spec.pairAfter && words[ctx.i] && info.opts.slice(before).some((o) => spec.pairAfter.includes(o.key) && o.value !== null)) addOperand(ctx, words[ctx.i++], { fixedRole: '変数に入れる値' });
+        // jq の --arg 名前 値 のように、値を 2 つより多く取るもの
+        const pair = spec.pairs && info.opts.slice(before).find((o) => spec.pairs[o.key] && o.value !== null);
+        for (const role of pair ? spec.pairs[pair.key] : []) if (words[ctx.i]) addOperand(ctx, words[ctx.i++], { fixedRole: role });
         // java -jar a.jar のあとのように、ここから先はすべて引数になるもの
         if (spec.nestAfter && words[ctx.i] && info.opts.slice(before).some((o) => spec.nestAfter.includes(o.key))) { nestFrom(ctx, spec); return undefined; }
         if (spec.endAfter && info.opts.slice(before).some((o) => spec.endAfter.includes(o.key))) ended = true;

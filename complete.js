@@ -114,8 +114,34 @@
     pods: 'コンテナをまとめた単位', deployments: 'Pod を決めた数だけ動かす設定', services: 'Pod への入り口', nodes: 'Pod を動かすマシン', namespaces: '名前を分ける区切り', configmaps: '設定の値', secrets: '隠しておく値', ingress: '外からの HTTP の入り口',
     jobs: '1 回だけ動かすもの', cronjobs: '決まった時刻に動かすもの', statefulsets: 'データを持つ Pod をまとめて動かす設定', daemonsets: 'すべてのマシンで 1 つずつ動かす設定', replicasets: 'Pod の数を保つもの', persistentvolumeclaims: 'データの置き場の要求', events: '最近起きたこと', all: '主な種類をまとめて',
   };
+  // git の設定の名前
+  const GIT = {
+    'user.name': 'コミットに残す自分の名前', 'user.email': 'コミットに残す自分のメールアドレス', 'user.signingkey': 'コミットの署名に使う鍵',
+    'init.defaultBranch': '新しいリポジトリの、はじめのブランチの名前', 'core.editor': 'メッセージを書くときに開くエディター', 'core.autocrlf': '改行を Windows の形と Linux の形で変えるか',
+    'core.ignorecase': 'ファイルの名前の大文字と小文字を区別しないか', 'core.filemode': '実行できる印の変化を、変更とみなすか', 'core.quotepath': '日本語のファイル名を、番号に置き換えて表示するか', 'core.pager': '長い結果を見せるコマンド',
+    'core.sshCommand': 'ssh の代わりに動かすコマンド', 'core.hooksPath': 'フック（決まったときに動くスクリプト）の場所', 'core.excludesFile': 'いつも無視するファイルの一覧を書いた場所',
+    'pull.rebase': 'git pull で、マージの代わりにリベースするか', 'pull.ff': 'git pull で、早送りだけにするか', 'push.default': 'ブランチを書かない git push で送るもの', 'push.autoSetupRemote': 'はじめての git push で、送り先を自動で決めるか',
+    'fetch.prune': '取ってくるときに、なくなったリモートのブランチを消すか', 'rebase.autoStash': 'リベースの前に、作業中の変更を退避するか', 'merge.tool': 'ぶつかった所を直すときに使う道具', 'merge.conflictStyle': 'ぶつかった所の見せ方', 'diff.tool': '違いを見るときに使う道具',
+    'commit.gpgsign': 'コミットに、いつも署名を付けるか', 'credential.helper': 'パスワードなどを覚えておく仕組み', 'color.ui': '結果に色を付けるか', 'http.proxy': '通信で経由するプロキシ', 'http.sslVerify': 'サーバーの証明書を確かめるか', 'safe.directory': '持ち主が自分でなくても使うリポジトリの場所',
+  };
+  // ssh の設定の名前
+  const SSH = {
+    StrictHostKeyChecking: '相手が本物か（前と同じ鍵か）を確かめるか', UserKnownHostsFile: 'つないだ相手の記録を置く場所', ConnectTimeout: 'つながるまで待つ秒数', ConnectionAttempts: 'つなぐのを試す回数',
+    ServerAliveInterval: '接続が切れないように、合図を送る間隔の秒数', ServerAliveCountMax: '合図に返事がないとき、何回で切るか', BatchMode: 'パスワードなどを聞かないようにするか',
+    IdentityFile: '使う秘密鍵の場所', IdentitiesOnly: '指定した鍵だけを使うか', PasswordAuthentication: 'パスワードでのログインを使うか', PubkeyAuthentication: '鍵でのログインを使うか', PreferredAuthentications: 'ログインの方法を試す順番',
+    ProxyJump: '経由するマシン', ProxyCommand: 'つなぐときに使うコマンド', ForwardAgent: '手元の鍵を、つないだ先でも使えるようにするか', ExitOnForwardFailure: '転送を始められなければ、終わるか',
+    ControlMaster: '1 つの接続を、いくつものコマンドで使い回すか', ControlPath: '使い回す接続の置き場所', ControlPersist: '使い終わっても、接続を残しておく時間', LogLevel: '表示する知らせの細かさ', Port: 'つなぐポートの番号', User: 'ログインするユーザー', HostKeyAlgorithms: '相手の鍵の種類', RequestTTY: '端末を割り当てるか', SendEnv: 'つないだ先に渡す環境変数',
+  };
+  // sysctl で見たり変えたりするカーネルの設定
+  const KERNEL = {
+    'net.ipv4.ip_forward': '受け取った通信を、ほかのマシンへ転送するか（IPv4）', 'net.ipv6.conf.all.forwarding': '受け取った通信を、ほかのマシンへ転送するか（IPv6）', 'net.ipv6.conf.all.disable_ipv6': 'IPv6 を使わないか',
+    'net.core.somaxconn': '受け付けを待つ接続の数の上限', 'net.ipv4.tcp_max_syn_backlog': 'つなぎかけの接続の数の上限', 'net.ipv4.tcp_syncookies': 'つなぎかけの接続を大量に送る攻撃から守るか', 'net.ipv4.tcp_tw_reuse': '終わりかけの接続の番号を、使い回すか', 'net.ipv4.tcp_fin_timeout': '接続を終えるときに待つ秒数', 'net.ipv4.tcp_keepalive_time': '動きのない接続を確かめるまでの秒数', 'net.ipv4.ip_local_port_range': '自分からつなぐときに使うポートの範囲', 'net.core.rmem_max': '受け取りにためておける大きさの上限', 'net.core.wmem_max': '送りにためておける大きさの上限', 'net.ipv4.icmp_echo_ignore_all': 'ping に返事をしないか',
+    'vm.swappiness': 'メモリの中身を、どのくらいスワップに移しやすくするか', 'vm.overcommit_memory': 'メモリを、あるより多く約束してよいか', 'vm.max_map_count': '1 つのプロセスが使えるメモリの区画の数の上限', 'vm.dirty_ratio': '書き込みをメモリにためておく割合の上限', 'vm.dirty_background_ratio': 'ためた書き込みを、裏で書き始める割合', 'vm.vfs_cache_pressure': 'ファイルの情報を覚えておいたメモリを、どのくらい手放しやすくするか', 'vm.drop_caches': '覚えておいたファイルの中身を、メモリから捨てる',
+    'fs.file-max': 'マシン全体で開けるファイルの数の上限', 'fs.inotify.max_user_watches': '変化を見張れるファイルの数の上限', 'kernel.pid_max': 'プロセスの番号の上限', 'kernel.hostname': 'マシンの名前', 'kernel.panic': 'カーネルが止まったときに、再起動するまでの秒数', 'kernel.sysrq': '緊急用のキーを使えるようにするか', 'kernel.core_pattern': '異常終了の記録（コアダンプ）を置く場所', 'kernel.randomize_va_space': 'メモリの置き場所を、動かすたびに変えるか',
+  };
   /** @type {Record<string, Record<string, string>>} */
   const COMMON = {
+    'git -c': GIT, 'git config': GIT, 'ssh -o': SSH, 'scp -o': SSH, 'sftp -o': SSH, 'autossh -o': SSH, 'ssh-copy-id -o': SSH, sysctl: KERNEL,
     'ps -o': root.CommandDict.PS_COLUMNS,
     'curl -X': METHODS,
     'kubectl get': KINDS, 'kubectl describe': KINDS, 'kubectl delete': KINDS,
@@ -292,14 +318,17 @@
     return [...words].map((w) => item(w, 'このコマンドの中に、もう書いてあるもの'));
   }
 
-  /** @param {string} key @param {number} start @param {string} prefix */
-  function commonItems(key, start, prefix) {
+  /** @param {string} key @param {number} start @param {string} prefix @param {boolean} [write] 名前=値 の形で書くか */
+  function commonItems(key, start, prefix, write = false) {
     const table = Object.prototype.hasOwnProperty.call(COMMON, key) ? COMMON[key] : null;
     if (!table) return null;
     // ps -o pid,cmd のように、, で並べて書くもの
     const cut = key === 'ps -o' ? prefix.lastIndexOf(',') + 1 : 0;
     const p = prefix.slice(cut);
-    const list = Object.entries(table).filter(([k]) => k.startsWith(p)).map(([k, d]) => item(k, d, cut || key === 'ps -o' ? '' : ' '));
+    // 名前=値 の形で書くもの。ssh の設定の名前は、大文字と小文字を区別しない
+    const pair = table === SSH || key === 'git -c' || key === 'sysctl' && write;
+    const lower = table === SSH || table === GIT ? p.toLowerCase() : p;
+    const list = Object.entries(table).filter(([k]) => (table === SSH || table === GIT ? k.toLowerCase() : k).startsWith(lower) && k.length > p.length - 1).map(([k, d]) => item(k, d, key === 'ps -o' ? '' : pair ? '=' : ' '));
     return list.length ? answer(start + cut, p, list) : null;
   }
 
@@ -346,6 +375,10 @@
       const have = new Set(places.map((x) => x.text));
       const used = usedWords(src, prefix, start).filter((x) => !have.has(x.text));
       if (places.length || used.length) return answer(start, prefix, [...used, ...places], places.length ? 'よくある場所です。実際にあるかどうかは、マシンによって違います' : '');
+      // A=/etc、@/tmp、ホスト:/var のように、途中から場所を書くもの。http:// は除く
+      const m = /^(?:.*[=:@])(?=[/~])(?!\/\/)/.exec(prefix);
+      const more = m ? placeItems(prefix.slice(m[0].length)) : [];
+      if (m && more.length) return answer(start + m[0].length, prefix.slice(m[0].length), more, 'よくある場所です。実際にあるかどうかは、マシンによって違います');
     }
     return null;
   }
@@ -432,7 +465,8 @@
     }
     const KEYS = /** @type {Record<string, string>} */ (root.CommandKinds.KEYS);
     // 先に if と fi だけを書いて、あとから中身を書く人もいるので、打ち始めていれば、中身が空でも出す
-    const next = ['then', 'in', 'do', 'elif', 'else', 'fi', 'done', 'esac'].filter((k) => wants.has(k) && k.startsWith(prefix) && fits(k, Boolean(prefix) && !/^(?:then|do|in)$/.test(k)));
+    // ! のすぐ後ろは、コマンドを書く所
+    const next = /(?:^|[\s;&|({])!\s+$/.test(before.slice(0, start)) ? [] : ['then', 'in', 'do', 'elif', 'else', 'fi', 'done', 'esac'].filter((k) => wants.has(k) && k.startsWith(prefix) && fits(k, Boolean(prefix) && !/^(?:then|do|in)$/.test(k)));
     // case の a) のすぐ後ろでは、まだ中身を書くので、esac は出さない
     if (!prefix && next.includes('esac')) {
       const empty = (/** @type {any} */ n) => Boolean(n) && typeof n === 'object' && (Array.isArray(n) ? n.some(empty)
@@ -508,6 +542,24 @@
     for (const [a, b, put] of cuts) { out += text.slice(from, a) + put; from = b; }
     return out + text.slice(from);
   }
+  // $(( )) や (( )) や for (( )) や a[ ] の、閉じていない計算の式の中か。後ろの ) を補って読んでみて、決める
+  /** @param {string} before @param {boolean} [zsh] */
+  function inSum(before, zsh) {
+    if (/(?:^|[\s;&|({])[A-Za-z_]\w*\[[^\]\s"']*$|\$\{[#!]?[A-Za-z_]\w*\[[^\]"']*$/.test(before)) return true;
+    for (let open = before.lastIndexOf('(('); open >= 0; open = open ? before.lastIndexOf('((', open - 1) : -1) {
+      let depth = 2;
+      for (const c of before.slice(open + 2)) { if (c === '(') depth++; else if (c === ')' && --depth < 2) break; }
+      if (depth < 2) continue;
+      const loop = /(?:^|[\s;&|({])for\s*$/.test(before.slice(0, open));
+      const { ast } = root.ShellParse.parse(`${before}0${loop ? ';'.repeat(Math.max(0, 2 - before.slice(open).split(';').length + 1)) : ''}${')'.repeat(depth)}`, 0, zsh === undefined ? null : zsh);
+      let hit = false;
+      const go = (/** @type {any} */ n) => { if (hit || !n || typeof n !== 'object') return; if (/^(?:arith|arithcmd|cfor)$/.test(n.type) && n.start <= open && (n.type !== 'cfor' || loop) && n.end >= before.length) { hit = true; return; } for (const [k, v] of Object.entries(n)) if (k !== 'pipeline') go(v); };
+      go(ast);
+      if (hit) return true;
+    }
+    return false;
+  }
+
   /**
    * whole は、名前を探すための全体。past は、src より前に書いてあるもの
    * @param {string} src @param {number} at @param {{ aliases: Map<string, string>, script: boolean, zsh?: boolean, whole: string, past?: string }} how
@@ -525,6 +577,11 @@
       const list = [...[...own].map((n) => item(n, `この${script ? 'スクリプト' : 'コマンド'}の中で値を入れている変数`)), ...Object.entries(VARS).filter(([n]) => !own.has(n)).map(([n, d]) => item(n, d))]
         .filter((x) => x.text.startsWith(prefix)).map((x) => ({ ...x, tail: brace ? '}' : '' }));
       return answer(at - prefix.length, prefix, list, list.length ? '' : `「${prefix}」で始まる変数は、このツールの一覧にはありません`);
+    }
+    if (inSum(before, zsh)) {
+      const prefix = (/[A-Za-z_]\w*$/.exec(before) || [''])[0];
+      const list = [...namesIn(whole, zsh).vars].filter((n) => n.startsWith(prefix) && n !== prefix).map((n) => item(n, `この${script ? 'スクリプト' : 'コマンド'}の中で値を入れている変数`)).map((x) => ({ ...x, tail: '' }));
+      return answer(at - prefix.length, prefix, list, 'ここには、計算の式を書きます。変数は、$ を付けずに書けます');
     }
     // [[ ]] はコマンドではないので、下の調べ方では見つからない
     const cond = /(?:^|[\s;&|(!])\[\[\s(?:(?:(?!\]\])[^;\n])*\s)?(-\w*)$/.exec(before);
@@ -551,7 +608,8 @@
     if (keys && !keys.prefix && keys.next.some((x) => x.text === 'esac') && !keys.first.length) return answer(keys.start, '', [item('*)', 'ほかのどれにも合わないとき'), ...keys.next], 'ここには、a) や *.txt) のような、合わせるパターンも書けます');
     const found = findWord(before, script ? { script, zsh, funcs: [...made] } : undefined);
     if (!found && keys && keys.next.length) return answer(keys.start, keys.prefix, keys.next);
-    if (!found) return answer(at, '', [], 'ここに出せる候補はありません');
+    // A=/etc や for f in /etc のように、コマンドの引数ではない所
+    if (!found) return typed && !/['"\\$]/.test(typed) && valueItems(null, at - typed.length, typed, texts, aliases) || answer(at, '', [], 'ここに出せる候補はありません');
     const { info, word, redir } = found;
     const start = word.start;
     const prefix = before.slice(start);
@@ -616,6 +674,19 @@
     const sig = info.name === 'kill' && /^-[A-Z]*$/.test(prefix) && !info.operands.some((o) => o.word.end < start) ? Object.entries(SIGNALS).filter(([k]) => `-${k}`.startsWith(prefix)).map(([k, v]) => item(`-${k}`, `${k} シグナルを送る。${v[1]}`)) : [];
     const marked = /^[-+]/.test(prefix) || spec.style === 'dd';
     if (marked && !info.items.some((i) => i.type === 'end' && i.end < start)) {
+      // -la のように、短いオプションをまとめて書いているところ
+      const own = info.items.filter((i) => i.start >= start && i.start < at && (i.type === 'opt' || i.type === 'unknown'));
+      if (/^-[^-]{2,}$/.test(prefix) && own.length && own[0].type === 'opt' && (own.length > 1 || own[0].opt.arg && own[0].attached)) {
+        const bad = own.find((i) => i.type === 'unknown');
+        if (bad) return none(`まとめて書いたうちの「${bad.name.replace(MARK, '')}」は、このツールの一覧にはありません`);
+        const last = own[own.length - 1];
+        if (last.opt.arg && !last.opt.arg.optional) return none(`「${last.name}」のあとには「${last.opt.arg.name}」を書きます`);
+        const { items } = optionItems(info, '-', start);
+        const past = new Set(own.flatMap((i) => i.opt.names));
+        const more = items.flatMap((x) => { const n = x.text; return /^-[^-]$/.test(n) && !past.has(n) ? [{ ...x, text: prefix + n[1] }] : []; });
+        return answer(start, prefix, more, 'ここまでで、使えるオプションの組み合わせです。続けて、ほかの短いオプションもまとめて書けます', [prefix, ...more.map((x) => x.text)]);
+      }
+      if (prefix[0] === '+' && spec.plus) return none(info.name === 'tail' ? 'ここには、+10 のような行の番号を書けます（その行から後ろを表示します）' : info.name === 'pr' ? 'ここには、+3 のようなページの番号を書けます（そのページから始めます）' : 'ここには、+10 のような行の番号や、+/文字 のような探す文字を書けます');
       const { items, names } = optionItems(info, prefix, start);
       items.unshift(...sig);
       names.unshift(...sig.map((x) => x.text));
@@ -625,7 +696,12 @@
     const next = operand ? nextName(info, word) : '';
     const role = next ? { ...operand.role, name: next } : operand && operand.role;
     const first = operand && info.operands[0] === operand;
-    const r = (first && commonItems(specPath(spec), start, prefix)) || (operand && !next && wordItems(info, word, role, start, prefix)) || valueItems(NAMES.test(info.name) && prefix ? { ...role, kind: 'cmd' } : role, start, prefix, texts, aliases);
+    // git config set user.name のように、操作の名前のあとに書くものもある
+    const set = specPath(spec) === 'git config' && info.operands[1] === operand && /^(?:set|get|unset)$/.test(info.operands[0].word.value);
+    const common = operand && (first || set || info.name === 'sysctl') ? commonItems(specPath(spec), start, prefix, info.opts.some((o) => o.key === '-w')) : null;
+    const words = operand && !next && !set ? wordItems(info, word, role, start, prefix) : null;
+    if (common && words && specPath(spec) === 'git config') return answer(start, prefix, [...words.items, ...common.items]);
+    const r = common || words || valueItems(NAMES.test(info.name) && prefix ? { ...role, kind: 'cmd' } : role, start, prefix, texts, aliases);
     if (r) return r;
     // まだ何も打っていないときは、書けるオプションを見せる
     if (!prefix) {

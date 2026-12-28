@@ -847,11 +847,13 @@
     if (!x.args.length) return null;
     const files = x.join(x.args);
     if (x.has('-b')) return `${files} に加えた細かい権限（ACL）をすべて消す`;
-    const each = (x.raw('-m') || '').split(',').map((/** @type {string} */ e) => /^(d(?:efault)?:)?([ug]):([^:]+):([rwxX-]+)$/.exec(e));
+    const each = (x.raw('-m') || '').split(',').map((/** @type {string} */ e) => { const m = /^(d(?:efault)?:)?(u(?:ser)?|g(?:roup)?|o(?:ther)?|m(?:ask)?)(?::([^:]*))?:([rwxX-]+)$/.exec(e); return m && [m[0], m[1], m[2][0], m[3] || '', m[4]]; });
     if (!each.every(Boolean)) return `${files} の細かい権限（ACL）を${x.has('-m') ? `${x.val('-m')} に変える` : x.has('-x') ? `消す（${x.val('-x')}）` : '変える'}`;
     // d: で始まるものは、ディレクトリの中に新しく作るファイルに付く権限
-    const has = (/** @type {any} */ m) => `${m[1] ? '中に新しく作るファイルに付く、' : ''}${m[2] === 'u' ? 'ユーザー' : 'グループ'} ${x.code(m[3])} の権限（${/** @type {[RegExp, string][]} */ ([[/r/, '読み'], [/w/, '書き'], [/x/i, '実行']]).filter(([re]) => re.test(m[4])).map(([, t]) => t).join('と') || 'なし'}）`;
-    return `${files} に、${each.map(has).join('と、')}を加える`;
+    const has = (/** @type {any} */ m) => `${m[1] ? '中に新しく作るファイルに付く、' : ''}${m[2] === 'o' ? 'そのほかの人' : m[2] === 'm' ? '加えた権限の上限' : m[3] ? `${m[2] === 'u' ? 'ユーザー' : 'グループ'} ${x.code(m[3])} ` : m[2] === 'u' ? '持ち主' : '持ち主のグループ'}${m[2] === 'm' ? '' : 'の権限'}（${/** @type {[RegExp, string][]} */ ([[/r/, '読み'], [/w/, '書き'], [/x/i, '実行']]).filter(([re]) => re.test(m[4])).map(([, t]) => t).join('と') || 'なし'}）`;
+    // 持ち主やそのほかの人の権限は、もうあるものを変える
+    const named = each.every((/** @type {any} */ m) => m[3]);
+    return named ? `${files} に、${each.map(has).join('と、')}を加える` : `${files} に、${each.map(has).join('と、')}を設定する`;
   } });
   add('getfacl', { cat: 'user', sum: 'ファイルに付いている細かい権限（ACL）を表示する', args: 'ファイル:path+', opts: '-R --recursive | ディレクトリの中身もすべてたどって表示する\n-p --absolute-names | 先頭の / を取り除かずに表示する' });
 
@@ -1013,7 +1015,7 @@
     --allow-releaseinfo-change | リポジトリの名前などが変わっていても受け入れる
     --allow-remove-essential | 大事なパッケージを消すのも許す
     --allow-unauthenticated | 署名を確かめられないパッケージも入れる
-    --assume-no | すべての質問に「いいえ」と答える
+    --assume-no | 続けてよいかを聞かれたら「いいえ」と答えて、やめる
     --auto-remove --autoremove | 不要になったパッケージも一緒に消す
     --diff-only | 変更を書いたファイルだけを取る（source）
     --dsc-only | 説明のファイル（.dsc）だけを取る（source）
@@ -1158,7 +1160,7 @@
       * --enablerepo =リポジトリ | リポジトリ {v} も使う
       * --disablerepo =リポジトリ | リポジトリ {v} を使わない
       -v --verbose | 途中でしていることも表示する
-      --assumeno | 質問にすべて「いいえ」と答える
+      --assumeno | 実際にはせずに、することだけを表示する（質問にすべて「いいえ」と答える）
       -x --exclude --excludepkgs =パッケージ | {v} を対象から外す
       --nobest | いちばん新しい版でなくてもよいことにする
       --downloadonly | ダウンロードだけして、入れない

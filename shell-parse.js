@@ -22,7 +22,8 @@
   const ZSH_COMMANDS = new Set('setopt unsetopt autoload bindkey zstyle zmodload compinit bashcompinit compdef zle vared whence emulate add-zsh-hook zcompile zparseopts zformat zmv zcp zln zargs promptinit vcs_info print noglob nocorrect rehash unfunction sched where functions unhash disable limit unlimit integer float chdir ttyctl zselect strftime getln pushln add-zle-hook-widget compaudit prompt private bye ztie zcalc zsh-defer zinit zplug antigen antidote'.split(' '));
 
   // bash にもあるコマンドで、zsh だけのオプション（alias -g、typeset -U、read -q、set -o extendedglob など）を書いているか
-  const ZSH_OPTIONS = /^(?:alias[ \t]+-[gs]\b|(?:typeset|local|export|declare)[ \t]+-[A-Za-z]*[UTZLRE]|cd[ \t]+[-+]\d+[ \t]*(?:$|[;&|\n])|history[ \t]+-\d|fc[ \t]+-[WRAPIp]\b|read[ \t]+(?:-[a-zA-Z]*(?:A|q|k\d*)\b|(?:-\w+[ \t]+)*["']\w*\?)|hash[ \t]+-d[ \t]+\w+=|print[ \t]+-[lPrnz]|set[ \t]+(?:[-+][A-Za-z]+[ \t]+)*[-+][A-Za-z]*o[ \t]+(?:no_?)?(?:extended_?glob|null_?glob|no_?match|glob_?dots|prompt_?subst|auto_?cd|auto_?pushd|sh_?word_?split|share_?history|ksh_?arrays|correct(?:_?all)?|err_?return|interactive_?comments|equals|beep|hist_\w+)\b)/;
+  // read "x?聞く文" は zsh の書き方。read -p "OK? " x は、bash で聞く文を書くもの
+  const ZSH_OPTIONS = /^(?:alias[ \t]+-[gs]\b|(?:typeset|local|export|declare)[ \t]+-[A-Za-z]*[UTZLRE]|cd[ \t]+[-+]\d+[ \t]*(?:$|[;&|\n])|history[ \t]+-\d|fc[ \t]+-[WRAPIp]\b|read[ \t]+(?:-[a-zA-Z]*(?:A|q|k\d*)\b|(?:-(?!\w*[pdiau][ \t])\w+[ \t]+)*["']\w*\?)|hash[ \t]+-d[ \t]+\w+=|print[ \t]+-[lPrnz]|set[ \t]+(?:[-+][A-Za-z]+[ \t]+)*[-+][A-Za-z]*o[ \t]+(?:no_?)?(?:extended_?glob|null_?glob|no_?match|glob_?dots|prompt_?subst|auto_?cd|auto_?pushd|sh_?word_?split|share_?history|ksh_?arrays|correct(?:_?all)?|err_?return|interactive_?comments|equals|beep|hist_\w+)\b)/;
 
   // *(.om[1]) のように、ファイルの条件を書いているとみなす語。bash では *( ) が「繰り返し」になるので、迷わない形だけにする
   const ZSH_FILES = /\*\([\^,.\/@=*%rwxNDns-]*(?:[.\/@=ND]|[oO][nLmac]|[mac][Mwhms]?[-+]?\d+|L[kmp]?[-+]?\d+|\[-?\d+(?:,-?\d+)?\]|:[htre])+\)$/;
@@ -1392,32 +1393,38 @@
   // 引用符と \ と ${ } と $( ) の中の { や , は、区切りとして見ない。個数が多いことがあるので、並べた一覧は作らない
   /** @param {string} text @param {boolean} [zsh] @returns {{ n: number, empty: number, wide: boolean, at: (k: number) => string, last: string }} */
   function braces(text, zsh = dialect === true) {
+    // { の位置から、対応する } と、すぐ中の , の位置へ。入れ子が深くても、はじめに 1 度だけ調べる
+    /** @type {Map<number, { end: number, cut: number[] }>} */
+    const pairs = new Map();
+    /** @type {{ at: number, cut: number[] }[]} */
+    const open = [];
+    for (let j = 0; j < text.length; j++) {
+      const next = solid(text, j);
+      if (next > j) j = next - 1;
+      else if (text[j] === '{') open.push({ at: j, cut: [j] });
+      else if (text[j] === '}') { const p = open.pop(); if (p) pairs.set(p.at, { end: j, cut: p.cut }); } else if (text[j] === ',' && open.length) open[open.length - 1].cut.push(j);
+    }
+    return bracesIn(text, 0, text.length, pairs, zsh);
+  }
+  /** @param {string} text @param {number} from @param {number} to @param {Map<number, { end: number, cut: number[] }>} pairs @param {boolean} zsh @returns {{ n: number, empty: number, wide: boolean, at: (k: number) => string, last: string }} */
+  function bracesIn(text, from, to, pairs, zsh) {
     /** @type {{ n: number, at: (k: number) => string, last: string, empty?: number }[]} */
     const list = [];
     let plain = '';
     let wide = false;
     const flush = () => { const s = plain; if (s) list.push({ n: 1, at: () => s, last: s }); plain = ''; };
-    for (let i = 0; i < text.length; i++) {
+    for (let i = from; i < to; i++) {
       const past = solid(text, i);
       if (past > i) { plain += text.slice(i, past); i = past - 1; continue; }
       if (text[i] !== '{') { plain += text[i]; continue; }
-      let depth = 0;
-      let end = -1;
-      const cut = [i];
-      for (let j = i; j < text.length && end < 0; j++) {
-        const next = solid(text, j);
-        if (next > j) j = next - 1;
-        else if (text[j] === '{') depth++;
-        else if (text[j] === '}' && !--depth) end = j;
-        else if (text[j] === ',' && depth === 1) cut.push(j);
-      }
+      const { end, cut } = pairs.get(i) || { end: -1, cut: [i] };
       const run = end > 0 && cut.length === 1 ? sequence(text.slice(i + 1, end), zsh) : null;
       if (end < 0 || cut.length === 1 && !run) { plain += '{'; continue; }
       flush();
       wide = true;
       if (run) list.push(run);
       else {
-        const each = cut.map((c, k) => braces(text.slice(c + 1, k + 1 < cut.length ? cut[k + 1] : end), zsh));
+        const each = cut.map((c, k) => bracesIn(text, c + 1, k + 1 < cut.length ? cut[k + 1] : end, pairs, zsh));
         list.push({ n: each.reduce((a, x) => a + x.n, 0), empty: each.reduce((a, x) => a + x.empty, 0), last: each[each.length - 1].last, at: (k) => { let m = 0; while (k >= each[m].n) k -= each[m++].n; return each[m].at(k); } });
       }
       i = end;

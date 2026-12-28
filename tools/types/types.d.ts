@@ -126,7 +126,7 @@ interface CommandInfo {
   nameWord: ShellWord | null;
   func: boolean;
   /** 登録したエイリアス。source は、続きの引数も入れて置き換えたもの。count は、置き換えた語の数。here は、同じ入力の中で付けたものか。many は、中身の候補がいくつかあるか */
-  alias?: { name: string; text: string; source: string; count: number; here: boolean; many: boolean; line?: string[] | null; suffix?: string };
+  alias?: { name: string; text: string; source: string; count: number; here: boolean; many: boolean; line?: string[] | null; suffix?: string; hash?: boolean };
   spec: CommandSpec | null;
   sub: CommandSpec | null;
   path: CommandSpec[];
@@ -181,20 +181,22 @@ interface Explained {
   warnings: Warning[];
   subs: SubRange[];
   tell: {
-    steps(p: Partial<ShellPipeline>): Step[];
+    /** inside は、( ) の中などの、別のシェルで動く所のとき */
+    steps(p: Partial<ShellPipeline>, inside?: string): Step[];
     node(node: any, env?: { piped?: boolean }): string;
     cond(script: ShellScript): string | null;
     /** $( ) の中のコマンドがすること */
     inside(words: ShellWord[]): Step[];
     insideCond(script: { items: ShellScript['items'] }): Step[];
     value(word: ShellWord): string;
-    test(node: ShellCommand): string | null;
+    test(node: any): string | null;
     info(node: ShellCommand): CommandInfo;
     /** 波括弧を広げずに読んだもの */
     raw(node: ShellCommand): CommandInfo;
     redirs(node: ShellCommand): string[];
     param(p: { name: string; prefix: string; index: string; rest: string }): string;
-    opposite(text: string): string | null;
+    /** いつも同じ結果になる条件なら、その結果 */
+    always(script: ShellScript): boolean | null;
   };
 }
 

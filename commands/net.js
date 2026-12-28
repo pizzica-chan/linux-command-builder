@@ -248,7 +248,7 @@
   });
 
   add('wget', {
-   also: '-N -b --delete-after -A -R',
+   also: '-N -nc -b --delete-after -A -R',
     // 2 回書くと、あとのものだけが使われる。-o と -a も、合わせてあとのもの（wget 1.21 で確かめた）
     last: '-O -o -a -P',
     idle: { '-o': (/** @type {any} */ info, /** @type {any} */ o) => info.opts.some((/** @type {any} */ p) => p.key === '-a' && p.start > o.start), '-a': (/** @type {any} */ info, /** @type {any} */ o) => info.opts.some((/** @type {any} */ p) => p.key === '-o' && p.start > o.start) },
@@ -392,6 +392,8 @@
       const url = x.args.length ? x.join(x.args) : x.has('-i') ? `${x.val('-i')} に書いた URL` : 'URL';
       if (x.has('--spider')) return `${url} があるかどうかだけを調べる`;
       const to = x.raw('-O') === '-' ? '、標準出力に出す' : x.has('-O') ? `、${x.val('-O')} に保存する` : x.has('-P') ? `、${x.val('-P')} に保存する` : '、今いるディレクトリに保存する';
+      const body = x.has('--post-file') ? `${x.val('--post-file')} の中身` : x.has('--post-data') ? x.val('--post-data') : '';
+      if (body) return `${url} に、${body}を POST で送って、返事を${to.slice(1)}`.replace(/`を POST/, '` を POST');
       if (x.has('--method') && !/^get$/i.test(x.raw('--method') || '')) return `${url} に ${x.val('--method')} の要求を送って、返事を${to.slice(1)}`;
       return `${url} を${x.has('-r', '-m') ? '、リンクをたどってまとめて' : ''}ダウンロードして${to}`;
     },

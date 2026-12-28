@@ -166,10 +166,10 @@
     // 出ている印だけ、意味を書く
     const MEANS = { danger: '「危険」は、消えたものを戻せないなど、取り返しがつかない操作です', caution: '「注意」は、影響を確かめてから動かしてほしい操作です', pitfall: '「書き方」は、思ったとおりに動かないかもしれない書き方です' };
     const means = Object.entries(MEANS).filter(([k]) => now.warnings.some((w) => w.level === k)).map(([, t]) => t);
-    const fix = (/** @type {Warning} */ w) => (w.fix === 'wide' ? h('div', {}, h('button', {
+    const fix = (/** @type {Warning} */ w) => (w.fix === 'wide' || w.fix === 'hidden' ? h('div', {}, h('button', {
       type: 'button',
-      text: '半角に直す',
-      onclick: () => { commit({ text: window.CommandDanger.fixWide(inputEl.value) }); toast('全角の記号と空白を半角に直しました'); },
+      text: w.fix === 'wide' ? '半角に直す' : '見えない文字を消す',
+      onclick: () => { commit({ text: window.CommandDanger.fixWide(inputEl.value) }); toast(w.fix === 'wide' ? '全角の記号と空白を半角に直しました' : '見えない文字を取り除きました'); },
     })) : null);
     box.append(...alertEls(now.warnings, (el, start, end) => {
       el.addEventListener('mouseenter', () => { if (!isTouch()) setHover([start, end]); });
@@ -409,8 +409,12 @@
 
   function toggleSudo() {
     const name = current.info.name;
+    const sudo = B.outermost(current).info;
+    // sudo -u alice のように、sudo に付いていたもの
+    const lost = sudo.name === 'sudo' ? sudo.opts.map((o) => o.word.text + (o.valueWord && o.valueWord !== o.word ? ` ${o.valueWord.text}` : '')).join(' ') : '';
     const r = B.toggleSudo(inputEl.value, current);
     if (!commit(r)) return;
+    if (lost) toast(`sudo に付いていた ${lost} も外しました`);
     current = editableCommands().find((c) => c.info.name === name && c.node.start >= 0 && Math.abs(c.node.start - r.at) < 6) || current;
     renderView();
     renderBuild();

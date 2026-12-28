@@ -273,7 +273,10 @@
     const NAME = /\$(?:(\w+)|\{(\w+)\})/g;
     // 丸ごと 1 つの変数の言葉から、その名前へ
     const whole = new Map(node.words.map((/** @type {any} */ w) => [w, (/^"?\$(?:(\w+)|\{(\w+)\})"?$/.exec(w.text) || []).slice(1).find(Boolean)]));
-    const shared = new Set(node.words.filter((/** @type {any} */ w) => w.dynamic && !kept.has(w) && [...w.value.matchAll(NAME)].some((m) => node.words.some((/** @type {any} */ x) => x !== w && whole.get(x) === (m[1] || m[2])))));
+    /** @type {Map<any, any[]>} */
+    const named = new Map();
+    for (const [w, name] of whole) if (name) named.set(name, [...(named.get(name) || []).slice(0, 1), w]);
+    const shared = new Set(node.words.filter((/** @type {any} */ w) => w.dynamic && !kept.has(w) && [...w.value.matchAll(NAME)].some((m) => (named.get(m[1] || m[2]) || []).some((x) => x !== w))));
     const again = (/** @type {any} */ w, /** @type {any[]} */ parts, /** @type {string[]} */ keys, /** @type {Plan} */ plan) => {
       if (!shared.has(w)) return w;
       let sure = true;

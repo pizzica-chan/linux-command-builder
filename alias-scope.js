@@ -9,7 +9,7 @@
 
   /** @typedef {(string | null)[]} Bodies その名前の中身の候補。null は、エイリアスが付いていないとき */
   /** @typedef {{ get: (name: string) => string | undefined, has: (name: string) => boolean }} Names 中身が 1 つに決まる名前 */
-  /** @typedef {{ list: Bodies, sure: Bodies, map: Names, full: (text: string) => string, line: { text: string, names: string[] } | null, suffix: string }} Here
+  /** @typedef {{ list: Bodies, sure: Bodies, map: Names, full: (text: string) => string, line: { text: string, names: string[] } | null, suffix: string, hash: boolean }} Here
    * list は、そのコマンドの名前の候補。分からない中身になることもあれば、空。sure は、そのときも、分かるものだけを入れたもの。
    * full は、中身のはじめの言葉もエイリアスなら、それも置き換えたもの。line は、zsh の alias -g で付けた名前（names）を置き換えた、コマンドの全体。suffix は、alias -s の、名前の終わり */
 
@@ -52,6 +52,9 @@
       let own = plain(w) ? look(u, `alias:${w.value}`) : { list: [null], lost: false };
       let suffix = '';
       const set = (/** @type {Bodies} */ l) => l.some((t) => t !== null);
+      // hash -p /bin/ls x で覚えさせた x。効く所のほかは、エイリアスと同じに読む
+      let hash = false;
+      if (!set(own.list) && !w.dynamic && !origin.has(node)) { own = aliases.hashed(w.value, node); hash = set(own.list); }
       const end = tail && !set(own.list) && plain(w) ? /[^/]\.([^./]+)$/.exec(w.value) : null;
       if (end) {
         const v = look(u, `salias:${end[1]}`);
@@ -75,7 +78,7 @@
           text = map.get(m[1]) + text.slice(m[0].length);
         }
       };
-      return !set(own.list) && !line && !own.lost ? null : { list: own.lost ? [] : own.list, sure: own.list, map, full, line, suffix };
+      return !set(own.list) && !line && !own.lost ? null : { list: own.lost ? [] : own.list, sure: own.list, map, full, line, suffix, hash };
     }
     return {
       at,
@@ -100,6 +103,7 @@
       const list = here.list.filter((/** @type {string | null} */ t) => t !== null);
       const one = swapped(ctx, node, list[0], map, true, here.list.length > 1);
       if (one && here.suffix) /** @type {any} */ (one.alias).suffix = here.suffix;
+      if (one && here.hash) /** @type {any} */ (one.alias).hash = true;
       // if の中で付けたもののように、効くかどうかや、中身が決まらないときは、どれも並べる
       if (one) for (const t of list.slice(1)) one.nested.push(.../** @type {any} */ (swapped(ctx, node, t, map, true, true)).nested);
       if (one && here.list.includes(null)) { const as = { ...node, redirs: [], assigns: [] }; one.nested.push({ type: 'command', start: words[0].start, end: words[words.length - 1].end, node: as, info: root.CommandAnalyze.read(as, ctx.funcs), note: '' }); }
@@ -167,7 +171,7 @@
     /** @type {Map<any, CommandInfo>} 置き換えずに読んだもの */
     const early = new Map();
     // alias ls="$x -l" の $x は、置き換えずに読んだものから、値を調べる
-    if (/\b(?:alias|eval)\b/.test(src)) {
+    if (/\b(?:alias|eval|hash)\b/.test(src)) {
       const infoAt = (/** @type {any} */ x) => { let i = early.get(x); if (!i) { i = read(x, funcs); early.set(x, i); } return i; };
       const { commands, values } = root.CommandList.gathered(asts, () => root.CommandList.collect(asts, { infoOf: infoAt, infos: early, funcs }));
       const scope = of(values, works(src));

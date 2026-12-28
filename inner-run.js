@@ -220,21 +220,37 @@
   // 大事なファイルのあるディレクトリ。ここに展開すると、同じ名前のものが置き換わる
   const VITAL_HOME = /^\/(?:(?:etc|usr|boot|bin|sbin|lib|lib64|usr\/(?:bin|sbin|lib|lib64)|etc\/(?:pam\.d|ssh|sudoers\.d|default))\/?)?$/;
   // 丸ごと書き換えると、ほかの人や、ほかのプログラムが書いた行も消えるもの
-  const SHARED = /^(?:\/etc\/(?:hosts|crontab|exports|environment|profile)|\/var\/spool\/cron\/(?:crontabs\/)?[^\/]+|(?:~|\/root|\/home\/[^\/]+|\$HOME|\$\{HOME\})\/\.ssh\/authorized_keys)$/;
+  const SHARED = /^(?:\/etc\/(?:hosts|crontab|exports|environment|profile|bash\.bashrc|bashrc|rc\.local|resolv\.conf|sysctl\.conf|selinux\/config|zsh\/z\w+)|\/var\/spool\/cron\/(?:crontabs\/)?[^\/]+|(?:~|\/root|\/home\/[^\/]+|\$HOME|\$\{HOME\})\/\.(?:ssh\/(?:authorized_keys|config)|bashrc|bash_profile|bash_login|bash_aliases|profile|zshrc|zshenv|zprofile|vimrc|gitconfig|tmux\.conf))$/;
   // ほかの人が書けると、SSH のサーバーが鍵を使わなくなるもの（sshd_config の StrictModes）。1 つ目は、ホームディレクトリ
   const LOGIN = /^(~|\/root|\/home\/[^\/]+|\$HOME|\$\{HOME\})(?:\/|\/\.ssh\/?|\/\.ssh\/authorized_keys)?$/;
   const UNKNOWN = /^\$(?:\w+|\{[^{}]*\})$/; // 丸ごと 1 つの変数
+  // 引数に書いたファイルを変えるもの。gone は、元のファイルが消えるもの。from は、何番目の引数からファイルか。not を付けると変えず、only を付けたときだけ変える
+  const PACKED = /\.(?:gz|bz2|xz|lzma|zst|lz4|Z)$/;
+  const PACK = { gone: true, not: ['-c', '-k', '-t', '-l'] };
+  const LINES = { not: ['-n', '-i', '-O'] };
+  /** @type {Record<string, { gone?: boolean, from?: number, not: string[], only?: string[] }>} */
+  const EDITS = Object.fromEntries([
+    ...['gzip', 'gunzip', 'bzip2', 'bunzip2', 'xz', 'unxz', 'lzma', 'unlzma', 'compress', 'uncompress'].map((n) => [n, PACK]), ...['zstd', 'unzstd', 'lz4', 'unlz4'].map((n) => [n, { ...PACK, only: ['--rm'] }]),
+    ...['dos2unix', 'unix2dos'].map((n) => [n, LINES]), ['yq', { not: [], only: ['-i'], from: 1 }], ['strip', { not: ['-o'] }],
+  ]);
+  // 書き込む先を書く引数。at は、何番目か（負の数なら、後ろから）。least は、その書き方になる引数の数
+  /** @type {Record<string, { at: number, least: number }>} */
+  const SPOTS = Object.fromEntries([['xxd', { at: 1, least: 2 }], ['convert', { at: -1, least: 2 }], ['magick', { at: -1, least: 2 }], ['ffmpeg', { at: -1, least: 1 }], ['script', { at: 0, least: 1 }], ['patch', { at: 0, least: 1 }]]);
   const EDIT = 'sed の e は、文字をそのままコマンドとして動かします。何が動くかは、読み込む中身で変わります。先に e を付けずに動かして、確かめてください';
   // その権限にすると、ほかの人が書けるか、中身を読まれるか、要る人が読めなくなるか
   /** @param {string} mode @param {string} path */
   function wrongMode(mode, path) {
     const secret = /^\/etc\/(?:g?shadow|sudoers)/.test(path);
+    // 実行できないと困るコマンドと、root の権限で動くようにしてあるもの
+    const runs = /^\/(?:usr\/)?s?bin\/./.test(path);
+    const rooted = runs && /\/(?:sudo|su|mount)$/.test(path);
     if (/^[0-7]+$/.test(mode)) {
       const n = parseInt(mode, 8);
-      return Boolean(n & 0o22) || secret && Boolean(n & 4) || !(n & 0o400) && !/shadow/.test(path) || PUBLIC.test(path) && !(n & 4);
+      return Boolean(n & 0o22) || secret && Boolean(n & 4) || !(n & 0o400) && !/shadow/.test(path) || PUBLIC.test(path) && !(n & 4) || runs && !(n & 1) || rooted && !(n & 0o4000);
     }
     return mode.split(',').some((part) => [...part.matchAll(/([ugoa]*)((?:[-+=][rwxXstugo]*)+)/g)].some(([, who, acts]) => [...acts.matchAll(/([-+=])([rwxXstugo]*)/g)].some(([, op, bits]) => {
       // だれかを書かない +w は、umask の分が除かれて、ふつうは持ち主だけになる
+      if (op === '-' && (runs && /x/.test(bits) && (!who || /[oa]/.test(who)) || rooted && /s/.test(bits) && /^[ua]*$/.test(who))) return true;
       if (op !== '-' && /w/.test(bits) && /[goa]/.test(who)) return true;
       if (op !== '-' && /r/.test(bits) && secret && (!who || /[oa]/.test(who))) return true;
       return PUBLIC.test(path) && (!who || /[oa]/.test(who)) && (op === '-' ? /r/.test(bits) : op === '=' && !/[rugo]/.test(bits));
@@ -265,6 +281,8 @@
     const fed = root.FedRun.of({ add, run, values, program, src, asts, inner: () => depth > 0, LOST, STDIN, FEED, NET });
     // その言葉が表すファイル。変数は、値が決まっているときだけ
     const paths = (/** @type {any} */ c, /** @type {any} */ w) => values().places(w, c);
+    // その言葉が表す場所のうち、注意の要るもの。変数の値がいくつかあれば、それぞれ。* に合うものなどは、はじめの 1 つだけ
+    const first = (/** @type {any} */ c, /** @type {any} */ w, /** @type {(p: string) => any} */ test, /** @type {(p: string) => void} */ tell) => { const own = values().written(w, c).filter(test); for (const p of own.length ? own : paths(c, w).filter(test).slice(0, 1)) tell(p); };
     // 大事なファイルなら、注意を出す
     const guard = (/** @type {any} */ c, /** @type {any} */ w, /** @type {string} */ level, tell = vital) => { for (const p of paths(c, w)) if (VITAL.test(p)) { add(level, w, tell(C(p))); return; } };
     // /etc/hosts のように、ほかの人やプログラムが書いた行も入っているものを、丸ごと置き換えるとき
@@ -287,12 +305,13 @@
       const { node, info } = c;
       if (skip(c) || c.dead && !info.foreign || info.items.some((/** @type {any} */ i) => i.type === 'unknown' && /^--(?:help|version)$/.test(i.name))) continue;
       at(c);
-      if (root.ShellParse.isDry(info)) continue; // 文法を調べるだけ
       redirs(node.redirs, c);
+      if (root.ShellParse.isDry(info) || info.name !== 'aws' && root.CommandDict.trialOf(info)) continue; // 文法を調べるだけか、試すだけ
       const name = info.name || '';
       speaks = root.CommandAnalyze.speaksZsh(info) ? true : SHELL.test(name) || root.CommandAnalyze.asSh(info) ? false : node.zsh || null;
       const words = node.words.slice(1);
-      const args = info.operands.map((/** @type {any} */ o) => o.word);
+      // xargs rm の rm は、受け取ったものも引数になる
+      const args = (info.given || info).operands.map((/** @type {any} */ o) => (o.word.hole ? { ...o.word, start: node.start, end: node.end } : o.word));
       const has = (/** @type {string[]} */ ...keys) => info.opts.some((/** @type {any} */ o) => keys.includes(o.key));
       const far = node.redirs.some((/** @type {any} */ r) => r.target && /^\/dev\/(?:tcp|udp)\//.test(r.target.value));
 
@@ -330,6 +349,9 @@
       if (name === 'socat') for (const w of words) { const m = /^(?:exec|system):((?:[^,\\]|\\.)*)/i.exec(w.value); if (m) run(node, m[1]); }
       if (name === 'socat' && words.some((/** @type {any} */ w) => /^(?:exec|system):(?:[^,]*[\\\/\s'"])?(?:(?:(?:ba|z|da|k|a|c|tc|fi)?sh|cmd|powershell|pwsh)\b|\$SHELL\b)/i.test(w.value)) && words.some((/** @type {any} */ w) => /^(?:tcp|udp|openssl|ssl)/i.test(w.value))) add('danger', node, REMOTE);
 
+      // ssh -o ProxyCommand='…' や、GIT_SSH_COMMAND='…' git のように、値を動かすもの
+      for (const t of root.RiskRules.runs({ name, info, node, sub: info.path.map((/** @type {any} */ s) => s.name).join(' '), words: args })) run(node, t);
+
       const code = root.FedRun.codeOf(name, words);
       const say = (/** @type {string} */ level, /** @type {string} */ text) => add(level, node, text);
       if (/^[gmn]?awk$/.test(name) && !has('-f') && args[0]) awk(args[0].value, (t) => run(node, t), say);
@@ -343,6 +365,18 @@
         if (has('-i') && !info.opts.some((/** @type {any} */ o) => o.key === '-i' && o.value)) for (const w of args.slice(has('-e', '-f') ? 0 : 1)) guard(c, w, 'caution');
       }
       if (/^(?:perl|ruby)$/.test(name) && code && words.some((/** @type {any} */ w) => /^-[a-zA-Z0-9]*i$/.test(w.value) && w !== code)) for (const w of words.slice(words.indexOf(code) + 1)) guard(c, w, 'caution');
+
+      // 引数に書いたファイルを、その場で書き換えるものと、圧縮や展開をして、元のファイルを消すもの
+      const edits = EDITS[name];
+      if (edits && !has(...edits.not) && (!edits.only || has(...edits.only))) for (const w of args.slice(edits.from || 0)) guard(c, w, edits.gone ? 'danger' : 'caution');
+      if (edits && edits.gone && has('-r') && !has(...edits.not)) for (const w of args) first(c, w, (p) => VITAL_DIR.test(p), (p) => add('danger', w, vital(C(p))));
+      // gunzip x.gz は、x に書き出す
+      if (edits && edits.gone && !has('-c', '-t', '-l')) for (const w of args) { const hit = paths(c, w).filter((/** @type {string} */ p) => PACKED.test(p)).map((/** @type {string} */ p) => p.replace(PACKED, '')).find((/** @type {string} */ p) => VITAL.test(p)); if (hit) add('danger', w, vital(C(hit))); }
+      // gawk -i inplace '…' f は、f を書き換える
+      if (/^g?awk$/.test(name) && info.opts.some((/** @type {any} */ o) => o.key === '-i' && /^inplace(?:\.awk)?$/.test(o.value || ''))) for (const w of args.slice(has('-f') ? 0 : 1)) guard(c, w, 'caution');
+      // 書き込む先を、引数の決まった所に書くもの
+      const spot = SPOTS[name];
+      if (spot && args.length >= spot.least) { const w = args[spot.at < 0 ? args.length + spot.at : spot.at]; if (w) { guard(c, w, 'danger'); all(c, w); } }
 
       // 大事なファイルへの書き込みと、移動
       const last = args[args.length - 1];
@@ -365,7 +399,9 @@
         if (hit) add('danger', to, vital(C(hit)));
         else if (dir && !own.length) add('caution', to, `${C(dir)} の中の、同じ名前のファイルを上書きします。システムが動くのに要るものも、置き換わることがあります。先に ${C(tar ? `${name} -tf` : seven ? '7z l' : 'unzip -l')} で、中身の一覧を確かめてください`);
       }
-      if (/^(?:cp|mv|install|ln|rsync|scp)$/.test(name) && !has('-d', '--dry-run') && !(name === 'rsync' && has('-n'))) {
+      // cp -n は、もうあるファイルには何もしない
+      const keeps = /^(?:cp|mv)$/.test(name) && (has('-n') || info.opts.some((/** @type {any} */ o) => o.key === '-u' && /^none/.test(o.value || '')));
+      if (/^(?:cp|mv|install|ln|rsync|scp)$/.test(name) && !(name === 'install' && has('-d')) && !keeps) {
         const into = /^(?:rsync|scp)$/.test(name) ? [] : optOf('-t');
         const from = into.length ? args : args.slice(0, -1);
         const to = into[0] || (args.length > 1 ? last : null);
@@ -375,7 +411,7 @@
           const hit = paths(c, to).flatMap((/** @type {string} */ d) => from.flatMap((/** @type {any} */ w) => paths(c, w).map((/** @type {string} */ f) => tidy(`${d}/${f.replace(/^.*\/(?=.)/, '')}`)))).find((/** @type {string} */ p) => VITAL.test(p) && !/\/$/.test(p));
           if (hit && !paths(c, to).some((/** @type {string} */ p) => VITAL.test(p))) add('danger', to, vital(C(hit)));
         }
-        if (name === 'mv') for (const w of from) for (const p of paths(c, w)) if (VITAL.test(p) || VITAL_DIR.test(p) && (w.glob || !/\*/.test(p))) add('danger', w, vital(C(p)));
+        if (name === 'mv') for (const w of from) first(c, w, (p) => VITAL.test(p) || VITAL_DIR.test(p) && (w.glob || !/\*/.test(p)), (p) => add('danger', w, vital(C(p))));
       }
       if (/^(?:rm|unlink|truncate|shred)$/.test(name)) for (const w of args) guard(c, w, 'danger');
       if (name === 'dd') for (const w of optOf('of').slice(-1)) { guard(c, w, 'danger'); all(c, w); }
@@ -385,9 +421,9 @@
         const same = (/** @type {any} */ x) => [x.value, ...paths(c, x)].some((p) => to.includes(p));
         return c.group.some((/** @type {any} */ g) => g.node.words.some((/** @type {any} */ x) => (x.end <= w.start || x.start >= w.end) && same(x)) || g.node.redirs.some((/** @type {any} */ r) => r.op === '<' && r.target && same(r.target)));
       };
-      if (/^(?:curl|sort)$/.test(name)) for (const w of optOf('-o')) { guard(c, w, 'danger'); if (name === 'curl' || !reread(w)) all(c, w); }
+      // gcc -o や curl -o のように、オプションで決めた、書き込む先のファイル
+      for (const { opt, add: more } of root.CommandDict.writesOf(info)) if (opt.valueWord) { const w = root.VarValues.optWord(opt); guard(c, w, more ? 'caution' : 'danger'); if (!more && !(name === 'sort' && reread(w))) all(c, w); }
       if (name === 'uniq' && args[1]) { guard(c, args[1], 'danger'); all(c, args[1]); }
-      if (name === 'wget') for (const w of optOf('-O')) { guard(c, w, 'danger'); all(c, w); }
       // sed … /etc/hosts | sponge /etc/hosts は、読んだものを書き戻すだけ
       if (name === 'sponge' && !has('-a')) for (const w of args) if (!c.group.some((/** @type {any} */ g) => g.node !== node && g.node.words.some((/** @type {any} */ x) => x.value === w.value))) all(c, w);
       // root 以外の持ち物にするものと、ほかの人が書けるか、パスワードを読めるようにするもの
@@ -395,7 +431,7 @@
       if (like) {
         // /etc/passwd に合わせると、/etc/shadow は、だれでも読めるようになる。控えに合わせるだけなら、伝えない
         const from = tidy(String(like.value));
-        for (const w of args) for (const p of paths(c, w)) if (VITAL.test(p) && !from.replace(/^.*\//, '').startsWith(p.replace(/^.*\//, ''))) add(name === 'chmod' && PUBLIC.test(from) && wrongMode('644', p) ? 'danger' : 'caution', w, OWNER(C(p)));
+        for (const w of args) first(c, w, (p) => VITAL.test(p) && !from.replace(/^.*\//, '').startsWith(p.replace(/^.*\//, '')), (p) => add(name === 'chmod' && PUBLIC.test(from) && wrongMode('644', p) ? 'danger' : 'caution', w, OWNER(C(p))));
       } else if (/^(?:chown|chgrp)$/.test(name) && args.length > 1 && !args[0].dynamic) {
         const [user, group] = name === 'chgrp' ? ['', args[0].value] : args[0].value.split(/[:.]/);
         if (!/^(?:root|0)?$/.test(user) && !has('-R')) for (const w of args.slice(1)) for (const p of paths(c, w)) {
@@ -419,6 +455,17 @@
         if (/^[0-7]+$/.test(args[0].value) ? parseInt(args[0].value, 8) & 2 && !(parseInt(args[0].value, 8) & 0o1000) : wrongMode(args[0].value, p)) add('danger', w, `${C(p)} の中のファイルを、このマシンを使う誰でも、足したり入れ替えたりできるようになります。システムが動くのに要るファイルも入れ替えられるので、このマシンを乗っ取られることがあります`);
         else if (/^[0-7]+$/.test(args[0].value) && (parseInt(args[0].value, 8) & 5) !== 5) add('caution', w, `root 以外のユーザーが ${C(p)} の中を読めなくなります。ここにはシステムが動くのに要るものがあるので、ログインやコマンドが使えなくなることがあります`);
       }
+
+      // setfacl は、chmod と同じ見方で調べる。名前を書いたユーザーやグループの権限は、ほかの人の権限とみなす
+      if (name === 'setfacl' && !has('--test') && !has('-d')) {
+        const mode = info.opts.filter((/** @type {any} */ o) => /^(?:-m|--set)$/.test(o.key)).flatMap((/** @type {any} */ o) => (o.value || '').split(',')).map((/** @type {string} */ e) => { const m = /^(u|user|g|group|o|other)(?::([^:]*))?:([rwxX]*)-*$/.exec(e.replace(/-(?=.*[rwxX])/g, '')); return m && m[3] && !(m[1][0] === 'u' && /^(?:|root|0)$/.test(m[2] || '')) ? `${m[1][0] === 'g' && !m[2] ? 'g' : 'o'}+${m[3]}` : ''; }).filter(Boolean).join(',');
+        if (mode) for (const o of info.operands) for (const p of paths(c, o.word)) {
+          if (ENTRY.test(p) && /w/.test(mode)) add('danger', o.word, `${C(p)} の中のファイルを、その人が、足したり入れ替えたりできるようになります。システムが動くのに要るファイルも入れ替えられるので、このマシンを乗っ取られることがあります`);
+          else if (VITAL.test(p) && wrongMode(mode, p)) add('danger', o.word, OWNER(C(p)));
+        }
+      }
+
+      if (name === 'find' && has('-delete')) { const hit = values().found(c).find((/** @type {string} */ p) => VITAL.test(p)); if (hit) add('danger', node, vital(C(hit))); }
 
       if (name === 'nft' && args[0] && (args[0].value === 'flush' || /^(?:delete|destroy)$/.test(args[0].value) && args[1] && /^(?:table|chain)$/.test(args[1].value)) || name === 'ufw' && args[0] && /^(?:disable|reset)$/.test(args[0].value)) add('danger', node, '通信を止めるルールが効かなくなり、外からつながるようになることがあります。先に、今のルールの控えを取ってください');
 

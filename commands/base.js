@@ -23,6 +23,7 @@
  * eqOnly   -color=never のように、省ける値を = でだけつなぐ（ip）
  * shortEq  -f=形式 のように、短いオプションの値を = でつなげても書ける（dpkg）
  * nestAfter  そのオプションのあとがすべて別のコマンドになる（fd -x）
+ * pairs  オプションの値のあとに、さらに続く引数の役割の一覧（jq の --arg 名前 値）
  * subs   サブコマンド。中身はコマンドと同じ形
  * each   引数の 1 つ 1 つを受け取り、役割の代わりに出す説明を返す（make の CC=gcc。要らないときは null）。
  *        (値, 値を見せる形にする関数, 何番目か, 引数の一覧) を受け取る
@@ -66,7 +67,8 @@
     if (m[4]) {
       arg.choices = m[4].split(';').map((c) => {
         const k = c.indexOf(':');
-        return k < 0 ? { value: c, desc: '' } : { value: c.slice(0, k), desc: c.slice(k + 1) };
+        // = で始めると、オプションの説明の代わりになる
+        return k < 0 ? { value: c, desc: '' } : { value: c.slice(0, k), desc: c.slice(k + 1).replace(/^=/, ''), ...(c[k + 1] === '=' ? { whole: true } : {}) };
       });
     }
     return arg;
@@ -322,6 +324,27 @@
     return known.length && known.every((w) => w.length > args.length) ? [...new Set(known.map((w) => w[args.length]))] : [];
   }
 
+  // 「実際にはせずに、することだけを表示する」のような、試すだけにするオプションの説明
+  const TRIAL = /^(?:実際には|作らずに調べる|変えずに(?:試す|、すること)|変えずに、変わる|書き込まずに、試す|証明書を残さずに試す|データを入れずに、試す|取り込まずに、試す|取り出さずに、対象|作らずに、|調べずに、何をするか|入れずに、すること|まとめずに、結果|マウントしたことにするだけ|ファイルを変えずに、当てはめ)/;
+  // そのオプションが効くのは、一部の操作だけのもの
+  /** @type {Record<string, RegExp>} */
+  const TRIAL_SUBS = { systemctl: /^(?:halt|poweroff|reboot|kexec|suspend|hibernate|hybrid-sleep|suspend-then-hibernate|default|rescue|emergency|exit)$/, certbot: /^(?:|certonly|renew|run)$/ };
+  // 試すだけにするオプション。付いていれば、書いてあることは、実際には何もしない
+  /** @param {CommandInfo} info @returns {any} */
+  function trialOf(info) {
+    const own = TRIAL_SUBS[info.name || ''];
+    if (own && !own.test(info.path.map((s) => s.name).join(' '))) return null;
+    // kubectl の --dry-run=none は、付けないのと同じ
+    return info.opts.find((o) => o.opt && TRIAL.test(o.opt.desc || '') && o.value !== 'none') || null;
+  }
+
+  // 「{v} に書き込む」のような、結果や記録を書き込むファイルを指定するオプションの説明
+  const WRITES = /\{v\} ?(?:にも?書き(?:込む|足す|出す)|に保存する|という名前で保存する)|できたものの名前を \{v\} にする/;
+  // オプションで指定した、書き込む先のファイル。add は、今の中身を残して、後ろに足すもの
+  /** @param {CommandInfo} info @returns {{ opt: any, add: boolean }[]} */
+  // less -o は、パイプで受け取ったときだけ書き込む
+  const writesOf = (info) => (info.name === 'less' ? [] : info.opts).filter((o) => o.opt && o.opt.arg && o.value && !unusedOpt(info, o) && WRITES.test((o.opt.desc || '').replace(/（[^）]*）/g, ''))).map((o) => ({ opt: o, add: /書き足す/.test(o.opt.desc) }));
+
   // 書き方が合わず、実行してもエラーになるだけのときは、それを伝える文（辞書の fail）。ほかは空
   /** @param {CommandInfo} info @returns {string} */
   function failOf(info) {
@@ -410,5 +433,5 @@
   const VERSIONED = /^(python|pypy|pip|pydoc|ruby|gem|irb|erb|rake|bundle|perl|php|phpize|lua|luac|node|go|gcc|g\+\+|cpp|gcov|gfortran|clang|clang\+\+|clang-format|clang-tidy|gdb|emacs|tclsh|wish|guile|julia)-?\d+(?:\.\d+)*$/;
   /** @param {string} name @returns {string} */
   const unversioned = (name) => { const m = VERSIONED.exec(name); return m ? m[1] : name; };
-  root.CommandDict = { unversioned, COMMANDS, QUIET, CATEGORIES, descOf, sumOf, add, addSubs, addActs, addModes, addWords, addOps, addTail, addShort, subOf, actOf, opName, opValue, fullArgs, lackOp, failOf, extraArgs, idleOpt, unusedOpt, oneOutput, strangeOp, addZsh, parseArgs, ZSH, get: (name) => COMMANDS.get(name) || null };
+  root.CommandDict = { TRIAL, trialOf, WRITES, writesOf, unversioned, COMMANDS, QUIET, CATEGORIES, descOf, sumOf, add, addSubs, addActs, addModes, addWords, addOps, addTail, addShort, subOf, actOf, opName, opValue, fullArgs, lackOp, failOf, extraArgs, idleOpt, unusedOpt, oneOutput, strangeOp, addZsh, parseArgs, ZSH, get: (name) => COMMANDS.get(name) || null };
 })(typeof window !== 'undefined' ? window : globalThis);

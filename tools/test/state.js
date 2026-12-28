@@ -57,6 +57,8 @@ function script(shell) {
       () => (rich && !at.plain ? pick(`${n}=\${r[i]}`, `${n}=\${r[3-i]}`, `i=$((i%2+1))`, `((${n}=i+1))`, `${n}=\${r[i++]}; i=1`, `r=(V${id()} V${id()} V${id()} "$c")`, `read -r ${n} < <(echo V${id()})`, `declare ${n}=${value()}`, `typeset -r ${n}`) : see()),
       // 数だけを入れる変数と、計算
       () => (rich && !at.plain ? pick(`declare -i ${n}`, `declare -i ${n}=${math()}`, `declare +i ${n}`, `${n}=${math()}`, `${n}=$((${math().replace(/"/g, '')}))`, `${n}+=${math()}`, `${n}=\${r[${shell === 'zsh' ? '1' : 'i>0?0:1'}]}`, at.inside ? `local -i ${n}=${math()}` : `unset ${n} 2>/dev/null`) : see()),
+      // IFS で分けて受け取るものと、ホームディレクトリを変えてからの cd
+      () => pick(`IFS=${pick(',', ':', '" ,"', '')} read -r ${n} k <<EOF\n${pick('W1,W2', 'W1:W2,W3', ` W2 , V${id()}`, `V${id()},$d`)}\nEOF\n`, `IFS=, read -r k ${n} <<EOF\nW1,W2${pick(',W3', '', ',')}\nEOF\n`, `HOME=${TOP}/${pick('p', 'q')}; cd`, `HOME=${TOP}/p cd`, `HOME=${TOP}/q; cd ~/p`),
       () => (at.inside ? pick(`local ${n}`, `local ${n}=${value()}`, `${n}=$1`, `cd "$1" 2>/dev/null || ${n}=$1`) : see()),
       () => (at.inside ? pick(`${test()} && return`, `${test()} || return`, `${yes()} && return`, `if ${test()}; then return; fi`) : see()), () => (at.loop ? pick('break', 'continue', `${test()} && break`, `${test()} || continue`, `if ${test()}; then continue; fi`) : see()),
       () => (rich && !at.plain ? pick(`pushd ${pick('p', 'q')} >/dev/null`, `[[ -n $c ]] && ${n}=${value()}`, `${n}+=V${id()}`) : see()),
@@ -83,7 +85,8 @@ function script(shell) {
       () => (at.bare ? `eval '${inner({ ...at, bare: false })}'` : see()),
       () => (at.bare ? `k='${inner({ ...at, bare: false })}'; eval "$k"` : see()),
       () => `eval "${v()}=${value()}"`, () => `eval "alias aa='echo B${id()}'"`.replace(/'/g, at.bare ? "'" : ''),
-      () => (at.bare ? `${pick('', '', 'c=V0 ', 'env d=V0 ')}${roll(2) ? `sh -c '${inner(shut)}'` : `${shell} -c '${inner({ ...shut, plain: !rich })}'`}` : see()),
+      () => (at.bare ? `${pick('', '', 'c=V0 ', 'env d=V0 ')}${roll(2) ? `sh -c '${inner(shut)}'` : `${shell} -c '${inner({ ...shut, plain: !rich })}'`}${pick('', ` _ ${value()}`)}` : see()),
+      () => (at.bare ? `sh -c '${v()}=$${pick('1', '2', '1')}; ${inner(shut)}' _ ${value()} ${few()}` : see()),
       () => (at.bare ? `sh <<'END'\n${inner(shut)}\nEND\n` : see()),
       call,
     )();
@@ -91,6 +94,8 @@ function script(shell) {
   const lines = [`cd ${TOP}`, 'c=C0; d=D0; n=0; i=1'];
   if (rich) lines.push('r=(V1 V2 V3)');
   for (let k = 7 + roll(9); k > 0; k--) lines.push(line(3, { bare: true, inside: false }));
+  // 終わるときに動くもの。あとで入れた値になる
+  if (!roll(3)) lines.splice(2 + roll(lines.length - 2), 0, `trap 'echo "N${id()}|\${c-@}|"; echo "D${id()}|$PWD|"' EXIT`);
   lines.push('echo "N0|${c-@}|"', 'echo "D0|$PWD|"', 'aa K0');
   return lines.map((l) => l.replace(/\n$/, '')).join('\n');
 }

@@ -88,5 +88,51 @@
     return `/${out.join('/')}${/\/\.{0,2}$/.test(path) && out.length ? '/' : ''}`;
   }
 
-  root.ShellText = { bare, slice, change, tidy };
+  // 印の付いた書き方が、何になるか。printf の書式、echo -e の文字、$'…' に書いたもの。
+  // 終わりの \n は、改行だと分かるので書かない
+  const NAMES = /** @type {Record<string, string>} */ ({ n: '改行', t: 'タブ', r: '行の先頭に戻る印', a: '音を鳴らす印', b: '1 文字戻る印', f: '改ページ', v: '縦のタブ' });
+  // 続けて書くときの形と、終わりに書くときの形
+  const LOOK = /** @type {Record<string, string>} */ ({ 0: '元に戻す', 1: '太くする', 2: '薄くする', 3: '斜めにする', 4: '下線を引く', 5: '点滅させる', 7: '文字と背景の色を入れ替える' });
+  const COLORS = ['黒', '赤', '緑', '黄色', '青', '紫', '水色', '白'];
+  // \e[1;31m などの、; で区切った番号の意味。分からない番号があれば空
+  /** @param {string} list @returns {string} */
+  const looks = (list) => {
+    const out = (list || '0').split(';').map((n) => {
+      const k = Number(n || 0);
+      if (LOOK[k]) return LOOK[k];
+      const c = COLORS[k % 10];
+      return k >= 30 && k < 38 || k >= 90 && k < 98 ? `文字を${k >= 90 ? '明るい' : ''}${c}にする` : k >= 40 && k < 48 || k >= 100 && k < 108 ? `背景を${k >= 100 ? '明るい' : ''}${c}にする` : '';
+    });
+    // \e[0;31m の 0 は、前の色を消してから付けるだけなので、書かない
+    const said = out.length > 1 && out[0] === LOOK[0] ? out.slice(1) : out;
+    if (said.every(Boolean)) return `${said.map((t, i) => (i < said.length - 1 ? t.replace(/する$/, 'し').replace(/させる$/, 'させ').replace(/引く$/, '引き').replace(/替える$/, '替え').replace(/戻す$/, '戻し') : t)).join('、')}印`;
+    return /^(?:.*;)?[34]8;/.test(list) ? '色を変える印' : '';
+  };
+  /** @param {string} v @param {boolean} echo echo -e は、8 進数を \0 で始める @returns {[string, string][]} 書いたままの文字と、その意味 */
+  function marks(v, echo) {
+    /** @type {Map<string, string>} */
+    const out = new Map();
+    const octal = echo ? '0[0-7]{1,3}' : '[0-7]{1,3}';
+    const re = new RegExp(`\\\\(?:(?:e|E|0?33|x1[bB])(?:\\[([0-9;?]*)([A-Za-z]))?|x([0-9a-fA-F]{1,2})|u([0-9a-fA-F]{1,4})|U([0-9a-fA-F]{1,8})|(${octal})|([\\s\\S]))`, 'g');
+    for (const m of v.matchAll(re)) {
+      const [all, list, kind, x, u, big, o, c] = m;
+      if (c !== undefined) {
+        if (c === 'n' && m.index === v.length - 2) continue;
+        if (c === 'c') { out.set(all, 'ここで表示をやめる印'); break; }
+        if (NAMES[c]) out.set(all, NAMES[c]);
+        continue;
+      }
+      if (x || u || big || o) {
+        const code = parseInt(x || u || big || o, o ? 8 : 16);
+        const known = u || big ? code <= 0x10ffff && (code < 0xd800 || code > 0xdfff) : code < 0x7f;
+        const ch = known && code > 0x20 ? String.fromCodePoint(code) : '';
+        if (ch.trim() && !/[\x7f-\x9f]/.test(ch)) out.set(all, `「${ch}」`);
+        continue;
+      }
+      out.set(all, kind === 'm' && looks(list) || (kind === 'J' ? '画面を消す印' : kind === 'K' ? '行を消す印' : /^[ABCDHfGsu]$/.test(kind || '') ? 'カーソルを動かす印' : '画面を操作する印'));
+    }
+    return [...out];
+  }
+
+  root.ShellText = { bare, slice, change, tidy, marks };
 })(typeof window !== 'undefined' ? window : globalThis);

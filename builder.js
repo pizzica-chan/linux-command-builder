@@ -35,9 +35,18 @@
     return !r.errors.length;
   }
 
+  // 誤りのない、1 つの語として読めるか
+  function isWord(text) {
+    const { ast, errors } = parse(`x ${text}`);
+    const cmds = !errors.length && ast.items.length === 1 ? ast.items[0].node.cmds : [];
+    return cmds.length === 1 && cmds[0].type === 'simple' && cmds[0].words.length === 2 && !cmds[0].redirs.length;
+  }
+
   // value をコマンドの 1 つの語にする。not は外側の引用符と同じなので使えない引用符
   function quote(value, kind = 'text', not = '') {
-    const word = quoted(value, kind, not);
+    let word = quoted(value, kind, not);
+    // 閉じていない $( や ${ や ` は、置き換える書き方にならないので、ただの文字として囲む
+    if (word !== null && /[$`]/.test(value) && !isWord(word)) word = literal(value, not);
     return word === null || fits(word, not) ? word : null;
   }
   // 引用符の中に書いたコマンドの一部として、そのまま入れられるか
@@ -139,10 +148,10 @@
     let pos = 0;
     let at = 0;
     for (const e of list) {
-      if (e.start < pos) continue; // 消す範囲が重なったとき
-      text += src.slice(pos, e.start) + e.text;
+      if (e.end < pos || e.start < pos && e.text) continue; // 範囲が重なったとき
+      text += src.slice(pos, Math.max(pos, e.start)) + e.text;
       at = text.length;
-      pos = e.end;
+      pos = Math.max(pos, e.end);
     }
     return { text: text + src.slice(pos), at };
   }
@@ -441,44 +450,78 @@
     return apply(src, [{ start: at, end: at, text: `${op === ';' ? '' : ' '}${op} ${text}` }]);
   }
 
+  // a から b までに書いてあるヒアドキュメントの、本文の範囲。本文は、別の行にある
+  function bodiesIn(src, asts, a, b) {
+    const out = [];
+    const walk = (n) => {
+      if (!n || typeof n !== 'object') return;
+      if (Array.isArray(n)) { n.forEach(walk); return; }
+      if (n.type === 'redir' && n.body && n.bodyEnd !== undefined && n.start >= a && n.start < b) out.push({ start: n.body.start - 1, end: n.bodyEnd, text: '' });
+      for (const [key, v] of Object.entries(n)) if (key !== 'pipeline' && typeof v === 'object') walk(v);
+    };
+    walk(asts);
+    return out;
+  }
+  // コマンドの入っている並び。cond は、if や while の条件か、sub は、$( ) や <( ) の、すぐ中か
+  function listOf(roots, line) {
+    const find = (n, cond, sub) => {
+      if (!n || typeof n !== 'object') return null;
+      if (Array.isArray(n)) { for (const x of n) { const f = find(x, cond, sub); if (f) return f; } return null; }
+      if (n.type === 'script') {
+        const i = n.items.findIndex((x) => x.node === line);
+        if (i >= 0) return { items: n.items, i, cond, sub, root: roots.includes(n) };
+      }
+      for (const [key, v] of Object.entries(n)) {
+        if (key === 'pipeline' || !v || typeof v !== 'object') continue;
+        const f = find(v, key === 'cond', /^(?:command|procsub)$/.test(n.type));
+        if (f) return f;
+      }
+      return null;
+    };
+    for (const a of roots) { const f = find(a, false, false); if (f) return f; }
+    return null;
+  }
+
   // コマンドを、つないでいる印と一緒に消す
   function removeCommand(src, cmd, asts) {
     if (!editable(cmd)) return null;
     const c = outermost(cmd);
+    // 消すコマンドに付いたヒアドキュメントは、本文も消す
+    const done = (edits) => apply(src, [...edits, ...edits.flatMap((e) => bodiesIn(src, asts, e.start, e.end))]);
     // sudo や xargs の中のコマンドを消すとき
     if (c !== cmd) {
       // find -exec sudo rm {} \; や xargs sudo rm の rm だけを消すと、見つけたファイルをコマンドとして動かしてしまうので、sudo から消す
       let part = cmd;
       for (let p = cmd; p !== c; p = p.parent) if (/^(?:find|xargs|fd|fdfind|parallel)$/.test(p.parent.info.name)) part = p;
-      const owner = part.parent.info.opts.find((o) => o.opt.arg && o.opt.arg.kind === 'cmd' && o.word.end <= part.node.start && part.node.start < endOf(part.parent.info, o));
-      return apply(src, [owner ? cut(src, owner.word.start, endOf(part.parent.info, owner)) : cut(src, part.node.start, part.node.end)]);
+      const up = part.parent;
+      const owner = up.info.opts.find((o) => o.opt.arg && o.opt.arg.kind === 'cmd' && o.word.end <= part.node.start && part.node.start < endOf(up.info, o));
+      if (owner) return done([cut(src, owner.word.start, endOf(up.info, owner))]);
+      // chroot や ssh は、中のコマンドがないと、シェルを開くものに変わるので、丸ごと消す
+      const rest = { ...up.node, words: up.node.words.filter((w) => w.end <= part.node.start) };
+      const left = root.CommandEffect && root.CommandEffect.ofCommand({ ...up, node: rest, info: root.CommandAnalyze.read(rest) });
+      if (left && left.level === 'maybe' && left.what.some((t) => /打つコマンド/.test(t))) return removeCommand(src, up, asts);
+      return done([cut(src, part.node.start, part.node.end)]);
     }
     const line = c.node.pipeline;
     const k = c.node.pipeIndex;
-    if (line.cmds.length > 1) {
-      return apply(src, [k ? { start: line.cmds[k - 1].end, end: c.node.end, text: '' } : { start: c.node.start, end: line.cmds[1].start, text: '' }]);
+    if (line.cmds.length > 1) return done([k ? { start: line.cmds[k - 1].end, end: c.node.end, text: '' } : { start: c.node.start, end: line.cmds[1].start, text: '' }]);
+    // sh -c '…' の中のコマンドは、その中身から探す
+    const roots = [...asts];
+    for (let p = c.parent; p; p = p.parent) for (const n of p.info.nested) if (n.type === 'script' && n.ast && !n.detached) roots.push(n.ast);
+    const f = listOf(roots, line);
+    if (!f) return done([{ start: line.start, end: line.end, text: '' }]);
+    const { items, i } = f;
+    if (items.length < 2) {
+      // if や while の条件を消すと、いつも成り立つことになり、"$(mktemp -d)/a" の中身を消すと、/a になってしまうので、書き換えない
+      if (f.cond || f.sub) return null;
+      // if や関数や sh -c の中がコマンド 1 つだけのときは、空にすると構文の誤りになるので、何もしない : を残す
+      if (!asts.some((a) => a.items === items)) return done([{ start: line.start, end: line.end, text: /^\s*\}/.test(src.slice(line.end)) ? ':;' : ':' }]);
+      return done([{ start: line.start, end: items[0].op ? items[0].op.end : line.end, text: '' }]);
     }
-    const find = (n) => {
-      if (!n || typeof n !== 'object') return null;
-      if (n.type === 'script') {
-        const i = n.items.findIndex((x) => x.node === line);
-        if (i >= 0) return { items: n.items, i };
-      }
-      for (const [key, v] of Object.entries(n)) {
-        if (key === 'pipeline' || key === 'words') continue;
-        for (const x of Array.isArray(v) ? v : [v]) { const f = x && typeof x === 'object' && find(x.type || !x.node ? x : x.node); if (f) return f.cond === undefined ? { ...f, cond: key === 'cond' } : f; }
-      }
-      return null;
-    };
-    const f = asts.map(find).find(Boolean);
-    // if や while の条件を消すと、いつも成り立つことになってしまうので、書き換えない
-    if (f && f.items.length < 2 && f.cond) return null;
-    // if や関数などの中がコマンド 1 つだけのときは、空にすると構文の誤りになるので、何もしない : を残す
-    if (f && f.items.length < 2 && !asts.some((a) => a.items === f.items)) return apply(src, [{ start: line.start, end: line.end, text: ':' }]);
-    if (f && f.items.length < 2 && f.items[0].op) return apply(src, [{ start: line.start, end: f.items[0].op.end, text: '' }]);
-    if (!f || f.items.length < 2) return apply(src, [{ start: line.start, end: line.end, text: '' }]);
-    if (f.i) return apply(src, [{ start: f.items[f.i - 1].node.end, end: line.end, text: '' }]);
-    return apply(src, [{ start: line.start, end: f.items[1].node.start, text: '' }]);
+    if (!i) return done([{ start: line.start, end: items[1].node.start, text: '' }]);
+    // 前のコマンドのヒアドキュメントの本文は、残す
+    const from = Math.max(items[i - 1].node.end, ...bodiesIn(src, asts, 0, line.start).filter((b) => b.end <= line.start).map((b) => b.end));
+    return done([{ start: from, end: line.end, text: '' }]);
   }
 
   // 出力先など
@@ -507,7 +550,10 @@
     const c = outermost(cmd);
     if (c.info.name === 'sudo') {
       const inner = c.info.nested[0];
-      return inner ? apply(src, [{ start: c.info.nameWord.start, end: inner.start, text: '' }]) : null;
+      if (!inner) return null;
+      // sudo A=1 ls の A=1 は、ls に渡す環境変数なので、残す
+      const given = c.info.operands.filter((o) => o.word.end <= inner.start && /^[A-Za-z_]\w*=/.test(o.word.value));
+      return apply(src, [{ start: c.info.nameWord.start, end: inner.start, text: given.map((o) => `${o.word.text} `).join('') }]);
     }
     const at = c.node.start;
     return apply(src, [{ start: at, end: at, text: 'sudo ' }]);

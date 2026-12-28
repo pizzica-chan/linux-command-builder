@@ -1,6 +1,7 @@
 /*
  * 書いた文字を読む、小さな道具。PowerShell 版と同じファイル。
  *   C、uncode     文の中で、コードとして見せる所の印
+ *   hiddenIn      見えない文字が混ざっているときの注意
  *   signalName    シグナルの名前と番号
  *   sixIn         [ ] で囲んだ IPv6 のアドレス
  *   sedScan       sed の命令。書き込むファイルと、動かすコマンド、エラーになる理由など
@@ -11,8 +12,19 @@
 
   // 入力した文字を、画面でコードとして見せる印を付ける（app.js が <code> にする）
   const MAX = 80;
-  const C = (s) => `\u0001${String(s).length > MAX ? `${String(s).slice(0, MAX)}…` : s}\u0002`;
+  // 画面に出しても見えない文字は、<U+200B> のように書く。\u0001 と \u0002 は、上の印と混ざらないようにもなる。
+  // 絵文字をつなぐ \u200d は、消すと別の絵になるので、つながった絵文字ごと残す
+  const EMOJI = '\\p{Extended_Pictographic}[\\ufe0f\\u{1f3fb}-\\u{1f3ff}]*';
+  const HIDDEN = new RegExp(`(${EMOJI}(?:\\u200d${EMOJI})+)|[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\u00ad\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u2064\\u2066-\\u2069\\ufeff]`, 'gu');
+  const seen = (/** @type {string} */ s) => s.replace(HIDDEN, (c, emoji) => emoji || `<U+${c.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}>`);
+  const C = (s) => `\u0001${seen(String(s).length > MAX ? `${String(s).slice(0, MAX)}…` : String(s))}\u0002`;
   const uncode = (s) => s.replace(/[\u0001\u0002]/g, '');
+  // 文章やウェブページからコピーすると混ざることのある、見えない文字の注意。色の印に使う \u001b は、わざと書くことがあるので出さない。sh は、文の中での呼び名
+  function hiddenIn(/** @type {string} */ src, /** @type {string} */ sh) {
+    const list = [...src.matchAll(HIDDEN)].filter((m) => !m[1] && m[0] !== '\u001b');
+    return list.length ? { level: 'pitfall', text: `見えない文字（${[...new Set(list.map((m) => C(m[0])))].slice(0, 5).join('、')}）が混ざっています。${sh}は、名前や値の一部として扱うので、見た目とは違うものを指します`, start: list[0].index, end: list[0].index + 1, fix: 'hidden' } : null;
+  }
+  const dropHidden = (/** @type {string} */ src) => src.replace(HIDDEN, (c, emoji) => emoji || (c === '\u001b' ? c : ''));
 
   const SIGNALS = {
     HUP: [1, '端末などとの接続が切れたことを知らせる。設定を読み直させるのにもよく使う'],
@@ -330,5 +342,5 @@
   // その言語が、python や node のどれと同じか
   /** @param {string} name */
   const family = (name) => { const m = /^[A-Za-z]+/.exec(name); const n = m ? m[0] : ''; return /^(?:pythonw|py|pypy|jython|micropython)$/.test(n) ? 'python' : /^(?:nodejs|js|mujs)$/.test(n) ? 'node' : n === 'jruby' ? 'ruby' : n; };
-  root.ShellScan = { LANG, DASHED, deaf, runner, family, C, uncode, SIGNALS, signalName, until, SCREEN, NOWHERE, DISK, media, sixIn, sedScan, sqlParts };
+  root.ShellScan = { LANG, hiddenIn, dropHidden, DASHED, deaf, runner, family, C, uncode, SIGNALS, signalName, until, SCREEN, NOWHERE, DISK, media, sixIn, sedScan, sqlParts };
 })(typeof window !== 'undefined' ? window : globalThis);
