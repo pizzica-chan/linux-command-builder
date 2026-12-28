@@ -406,9 +406,11 @@
       }
       if (name === 'eval' && args.some((/** @type {any} */ w) => w.dynamic) && !(args.length === 1 && root.VarValues.onlyCommand(args[0].parts))) for (const t of values().fill(args.map((/** @type {any} */ w) => w.value).join(' '), c)) if (t !== args.map((/** @type {any} */ w) => w.value).join(' ')) run(node, t);
 
-      if (/^(?:source|\.)$/.test(name) && args[0] && args[0].value === '/dev/stdin') stdin(c, node, add, run, values(), STDIN);
+      if (/^(?:source|\.)$/.test(name) && args[0] && ZERO.test(args[0].value)) stdin(c, node, add, run, values(), STDIN);
       // echo … | bash と bash < f
-      if (SHELL.test(name) && !has('-c') && (!args.length || args[0].value === '-' || has('-s'))) stdin(c, node, add, run, values(), STDIN);
+      if (SHELL.test(name) && !has('-c') && (!args.length || args[0].value === '-' || ZERO.test(args[0].value) || has('-s'))) stdin(c, node, add, run, values(), STDIN);
+      // 相手で動かすものを書かない ssh h は、相手のシェルが、受け取った文字を動かす。-n や -N などは、受け取らない
+      if (name === 'ssh' && args.length === 1 && !/^(?:xargs|parallel)$/.test((c.parent && c.parent.info.name) || '') && !info.nested.some((/** @type {any} */ n) => n.type !== 'script' || words.some((/** @type {any} */ w) => w.start < n.end && w.end > n.start)) && !has('-N', '-n', '-f', '-W', '-V', '-O', '-G', '-Q', '-s') && !node.redirs.some(isFile)) stdin(c, node, add, run, values(), STDIN);
       // at now <<< … や、echo … | at now。parallel は、コマンドを書かなければ、受け取った行を動かす
       if ((/^(?:at|batch)$/.test(name) && !has('-f', '-l', '-r', '-d', '-c') || name === 'parallel' && !args.length && !info.nested.length && !has('-a')) && !node.redirs.some(isFile)) stdin(c, node, add, run, values(), STDIN);
       if (/^(?:xargs|parallel)$/.test((c.parent && c.parent.info.name) || '')) fromList(c, add, run, values());
@@ -435,7 +437,7 @@
       if (code) {
         for (const t of code.dynamic ? values().fill(code.value, c) : [code.value]) program(name, t, (x) => run(node, x), say);
         if (code.dynamic && unclear(code.value, c, values())) add('caution', node, LOST);
-      } else if (LANG.test(name) && words.every((/** @type {any} */ w) => PLAIN.test(w.value))) {
+      } else if (LANG.test(name) && (words.every((/** @type {any} */ w) => PLAIN.test(w.value)) || !has('-m') && args[0] && ZERO.test(args[0].value))) {
         const doc = root.ShellParse.docOf(node);
         if (doc) program(name, doc.body.text, (t) => run(node, t), say);
         else if (!node.redirs.some(isFile)) stdin(c, node, add, (n, t) => program(name, t, (x) => run(n, x), say), values(), FEED);
@@ -544,6 +546,8 @@
   // < で渡すファイルか。< <(echo …) は、出力した文字を渡すので、数えない
   const isFile = (/** @type {any} */ r) => /^<>?$/.test(r.op) && !r.fd && !r.fdVar && !root.VarValues.poured(r);
   const FETCH = /^(?:curl|wget)$/;
+  // 標準入力を、ファイルの名前で書いたもの。bash /dev/stdin は、bash だけのときと同じものを読む
+  const ZERO = /^(?:\/dev\/(?:stdin|fd\/0)|\/proc\/self\/fd\/0)$/;
   // <( ) の中で、ダウンロードしているか
   const pours = (/** @type {any} */ body) => {
     let net = false;

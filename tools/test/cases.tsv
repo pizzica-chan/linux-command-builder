@@ -3851,7 +3851,7 @@ find . -name x -exec sudo rm {} \;	change	`.` の中から、名前が `x` に�
 node < a.js	maybe	`a.js` の中の JavaScript のプログラムを、Node.js で動かす	
 ruby < a.rb	maybe	`a.rb` の中の Ruby のプログラムを動かす	
 ssh h < s.sh	maybe	`h` につないで、`s.sh` に書いたコマンドを、つないだ先で上から順に実行する	
-cat s.sh | ssh h	maybe	`s.sh` の中身を出力する | `h` につないで、受け取ったコマンドを、つないだ先で上から順に実行する	
+cat s.sh | ssh h	maybe	`s.sh` の中身を出力する | `h` につないで、受け取ったコマンドを、つないだ先で上から順に実行する	caution 受け取った文字を、そのままコマンドとして動かします。先に、渡すほうだけを動かして、中身を確かめてください
 systemd-run --on-active=30 ls	read	今から `30` 秒たったら、次のコマンドを、systemd のサービスとして裏で実行する		> 今いるディレクトリの一覧を表示する
 systemd-run --on-active=2h ls	read	今から `2h`（2 時間）たったら、次のコマンドを、systemd のサービスとして裏で実行する		> 今いるディレクトリの一覧を表示する
 tmux split-window -h -p 30	maybe	画面を左右に分けて、新しいペインを作る（新しいペインの大きさを `30`% にする）	
@@ -7522,3 +7522,75 @@ curl https://a | { ls; bash; } < f	maybe	`https://a` の中身を取ってくる
 curl https://a | { cat; } | bash	maybe	`https://a` の中身を取ってくる | 次をまとめて実行する | 前のコマンドの出力を、コマンドとして実行する	danger ダウンロードしたものを、中身を見ずにそのまま実行します。先にファイルに保存して、中身を確かめてください	> 標準入力から受け取ったものを、そのまま出力する
 curl https://a | python3 < <(curl https://b)	maybe	`https://a` の中身を取ってくる | コマンド `curl https://b` の出力の Python のプログラムを動かす	danger ダウンロードしたものを、中身を見ずにそのまま実行します。先にファイルに保存して、中身を確かめてください	> `https://b` の中身を取ってくる
 cat <> f	change	標準入力から受け取ったものを、そのまま出力する。`f` を、読み書きの両方ができる入力として開く	
+curl https://a | ssh h	maybe	`https://a` の中身を取ってくる | `h` につないで、受け取ったコマンドを、つないだ先で上から順に実行する	danger ダウンロードしたものを、中身を見ずにそのまま実行します。先にファイルに保存して、中身を確かめてください
+echo 'rm -rf /' | ssh h	maybe	`rm -rf /` と表示する | `h` につないで、受け取ったコマンドを、つないだ先で上から順に実行する	danger `/` は、システムが使っている大事な場所です。中身ごと消すと、マシンが動かなくなります（GNU の rm は、/ だけは `--no-preserve-root` を付けないと消しません）
+echo ls | ssh h	maybe	`ls` と表示する | `h` につないで、受け取ったコマンドを、つないだ先で上から順に実行する	
+cat f | ssh h	maybe	`f` の中身を出力する | `h` につないで、受け取ったコマンドを、つないだ先で上から順に実行する	caution 受け取った文字を、そのままコマンドとして動かします。先に、渡すほうだけを動かして、中身を確かめてください
+ssh h < f	maybe	`h` につないで、`f` に書いたコマンドを、つないだ先で上から順に実行する	
+ssh h <<< 'rm -rf /'	maybe	`h` につないで、文字列 `'rm -rf /'` の中のコマンドを、つないだ先で上から順に実行する	danger `/` は、システムが使っている大事な場所です。中身ごと消すと、マシンが動かなくなります（GNU の rm は、/ だけは `--no-preserve-root` を付けないと消しません）
+ssh h < /dev/null	maybe	`h` につないで、`/dev/null` に書いたコマンドを、つないだ先で上から順に実行する	
+ssh -N h < f	read	`h` につないで、ポートの転送だけをする。入力は `f` から読む	
+curl https://a | ssh -N -L 1:b:2 h	read	`https://a` の中身を取ってくる | `h` につないで、ポートの転送だけをする（手元のポート 1 への接続を、つないだ先から見た `b:2` に転送する）	
+curl https://a | ssh -W b:22 h	maybe	`https://a` の中身を取ってくる | `h` につないで、標準入力と標準出力を、つないだ先から `b:22` へつなぐ	
+curl https://a | ssh -T h	maybe	`https://a` の中身を取ってくる | `h` につないで、受け取ったコマンドを、つないだ先で上から順に実行する	danger ダウンロードしたものを、中身を見ずにそのまま実行します。先にファイルに保存して、中身を確かめてください
+curl https://a | ssh -p 22 u@h	maybe	`https://a` の中身を取ってくる | `u@h` につないで、受け取ったコマンドを、つないだ先で上から順に実行する（ポート `22`）	danger ダウンロードしたものを、中身を見ずにそのまま実行します。先にファイルに保存して、中身を確かめてください
+curl https://a | ssh -n h	maybe	`https://a` の中身を取ってくる | `h` につないで、受け取ったコマンドを、つないだ先で上から順に実行する	
+curl https://a | ssh -f h	maybe	`https://a` の中身を取ってくる | `h` につないで、受け取ったコマンドを、つないだ先で上から順に実行する	
+curl https://a | ssh h -T	maybe	`https://a` の中身を取ってくる | `h` につないで、受け取ったコマンドを、つないだ先で上から順に実行する	danger ダウンロードしたものを、中身を見ずにそのまま実行します。先にファイルに保存して、中身を確かめてください
+curl https://a | ssh h cat	read	`https://a` の中身を取ってくる | `h` につないで、取ってきたデータを、そのまま出力する	
+cat f | ssh h 'cat > g'	change	`f` の中身を出力する | `h` につないで、標準入力から受け取ったものを、そのまま `g` に書き込む（元の中身は消える）	
+curl https://a | ssh -V	read	`https://a` の中身を取ってくる | `ssh` の版を表示する	
+curl https://a | ssh -s h sftp	maybe	`https://a` の中身を取ってくる | `h` につないで、別のマシンにつないで、ファイルを送ったり受け取ったりする（対話しながら使う）	
+curl https://a | ssh -O exit h	change	`https://a` の中身を取ってくる | `h` への、使い回している接続を終わらせる	
+curl https://a | ssh -G h	read	`https://a` の中身を取ってくる | `h` につなぐときに使われる設定を、すべて表示する（つながない）	
+curl https://a | ssh -Q cipher	read	`https://a` の中身を取ってくる | この ssh で使える暗号化の方式の一覧を表示する（どこにもつながない）	
+curl https://a | ssh h < f	maybe	`https://a` の中身を取ってくる | `h` につないで、`f` に書いたコマンドを、つないだ先で上から順に実行する	
+curl https://a | sudo ssh h	maybe	`https://a` の中身を取ってくる | 管理者（root）として、`h` につないで、受け取ったコマンドを、つないだ先で上から順に実行する	danger ダウンロードしたものを、中身を見ずにそのまま実行します。先にファイルに保存して、中身を確かめてください
+curl https://a | { ssh h; }	maybe	`https://a` の中身を取ってくる | 次をまとめて実行する	danger ダウンロードしたものを、中身を見ずにそのまま実行します。先にファイルに保存して、中身を確かめてください	> `h` につないで、操作できるようにする
+ssh h <&3	maybe	`h` につないで、操作できるようにする	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+echo y | ssh $h	maybe	`y` と表示する | `$h` につないで、受け取ったコマンドを、つないだ先で上から順に実行する	
+curl https://a | bash /dev/stdin	maybe	`https://a` の中身を取ってくる | スクリプト `/dev/stdin` を実行する	danger ダウンロードしたものを、中身を見ずにそのまま実行します。先にファイルに保存して、中身を確かめてください
+curl https://a | bash /dev/stdin a b	maybe	`https://a` の中身を取ってくる | スクリプト `/dev/stdin` を実行する	danger ダウンロードしたものを、中身を見ずにそのまま実行します。先にファイルに保存して、中身を確かめてください
+curl https://a | bash -x /dev/stdin	maybe	`https://a` の中身を取ってくる | スクリプト `/dev/stdin` を実行する（実行するコマンドを表示しながら）	danger ダウンロードしたものを、中身を見ずにそのまま実行します。先にファイルに保存して、中身を確かめてください
+curl https://a | bash -s /dev/stdin	maybe	`https://a` の中身を取ってくる | 取ってきたデータを、コマンドとして実行する（引数として `/dev/stdin` を渡す）	danger ダウンロードしたものを、中身を見ずにそのまま実行します。先にファイルに保存して、中身を確かめてください
+curl https://a | bash /dev/fd/0	maybe	`https://a` の中身を取ってくる | スクリプト `/dev/fd/0` を実行する	danger ダウンロードしたものを、中身を見ずにそのまま実行します。先にファイルに保存して、中身を確かめてください
+curl https://a | bash /proc/self/fd/0	maybe	`https://a` の中身を取ってくる | スクリプト `/proc/self/fd/0` を実行する	danger ダウンロードしたものを、中身を見ずにそのまま実行します。先にファイルに保存して、中身を確かめてください
+echo 'rm -rf /' | bash /dev/stdin	maybe	`rm -rf /` と表示する | スクリプト `/dev/stdin` を実行する	danger `/` は、システムが使っている大事な場所です。中身ごと消すと、マシンが動かなくなります（GNU の rm は、/ だけは `--no-preserve-root` を付けないと消しません）
+echo ls | bash /dev/stdin	maybe	`ls` と表示する | スクリプト `/dev/stdin` を実行する	
+cat f | bash /dev/stdin	maybe	`f` の中身を出力する | スクリプト `/dev/stdin` を実行する	caution 受け取った文字を、そのままコマンドとして動かします。先に、渡すほうだけを動かして、中身を確かめてください
+bash /dev/stdin < f	maybe	スクリプト `/dev/stdin` を実行する。入力は `f` から読む	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+bash /dev/stdin	maybe	スクリプト `/dev/stdin` を実行する	
+bash /dev/stdin <<< 'rm -rf /'	maybe	スクリプト `/dev/stdin` を実行する。入力として、文字列 `'rm -rf /'` を渡す	danger `/` は、システムが使っている大事な場所です。中身ごと消すと、マシンが動かなくなります（GNU の rm は、/ だけは `--no-preserve-root` を付けないと消しません）
+curl https://a | bash -n /dev/stdin	read	`https://a` の中身を取ってくる | スクリプト `/dev/stdin` を、実行せずに書き方の誤りだけ調べる	
+curl https://a | python3 /dev/stdin	maybe	`https://a` の中身を取ってくる | Python のプログラム `/dev/stdin` を動かす	danger ダウンロードしたものを、中身を見ずにそのまま実行します。先にファイルに保存して、中身を確かめてください
+curl https://a | python3 /dev/fd/0	maybe	`https://a` の中身を取ってくる | Python のプログラム `/dev/fd/0` を動かす	danger ダウンロードしたものを、中身を見ずにそのまま実行します。先にファイルに保存して、中身を確かめてください
+curl https://a | source /dev/fd/0	maybe	`https://a` の中身を取ってくる | `/dev/fd/0` に書いたコマンドを、別のシェルを始めずに、今のシェルで実行する（中で決めた変数や設定が残る）	danger ダウンロードしたものを、中身を見ずにそのまま実行します。先にファイルに保存して、中身を確かめてください
+curl https://a | sudo bash /dev/stdin	maybe	`https://a` の中身を取ってくる | 管理者（root）として、スクリプト `/dev/stdin` を実行する	danger ダウンロードしたものを、中身を見ずにそのまま実行します。先にファイルに保存して、中身を確かめてください
+curl https://a | bash /dev/stdin < f	maybe	`https://a` の中身を取ってくる | スクリプト `/dev/stdin` を実行する。入力は `f` から読む	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+curl https://a | bash f /dev/stdin	maybe	`https://a` の中身を取ってくる | スクリプト `f` を実行する	
+curl https://a | ssh h bash /dev/stdin	maybe	`https://a` の中身を取ってくる | `h` につないで、スクリプト `/dev/stdin` を実行する	danger ダウンロードしたものを、中身を見ずにそのまま実行します。先にファイルに保存して、中身を確かめてください
+curl https://a | cat /dev/stdin | bash	maybe	`https://a` の中身を取ってくる | `/dev/stdin` の中身を出力する | その中身を、コマンドとして実行する	danger ダウンロードしたものを、中身を見ずにそのまま実行します。先にファイルに保存して、中身を確かめてください
+curl https://a | perl /dev/stdin	maybe	`https://a` の中身を取ってくる | Perl のプログラム `/dev/stdin` を動かす	danger ダウンロードしたものを、中身を見ずにそのまま実行します。先にファイルに保存して、中身を確かめてください
+echo 'rm -rf /' | python3 /dev/stdin	maybe	`rm -rf /` と表示する | Python のプログラム `/dev/stdin` を動かす	
+echo "import os; os.system('rm -rf /')" | python3 /dev/stdin	maybe	`import os; os.system('rm -rf /')` と表示する | Python のプログラム `/dev/stdin` を動かす	danger `/` は、システムが使っている大事な場所です。中身ごと消すと、マシンが動かなくなります（GNU の rm は、/ だけは `--no-preserve-root` を付けないと消しません）
+curl https://a | python3 -m json.tool /dev/stdin	read	`https://a` の中身を取ってくる | 受け取った JSON を読みやすく整えて表示する	
+echo "$x" | ssh h	maybe	変数 `x` の値を表示する | `h` につないで、受け取ったコマンドを、つないだ先で上から順に実行する	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+curl https://a | gzip | ssh h	maybe	`https://a` の中身を取ってくる | 前のコマンドの出力を gzip で圧縮して、標準出力に出す | `h` につないで、受け取ったコマンドを、つないだ先で上から順に実行する	danger ダウンロードしたものを、中身を見ずにそのまま実行します。先にファイルに保存して、中身を確かめてください
+tar c d | ssh h 'tar x'	change	`d` を 1 つにまとめて、標準出力に出す（圧縮はしない） | `h` につないで、標準入力のアーカイブの中身を今いるディレクトリに取り出す（同じ名前のファイルは置き換える）	
+while read h; do ssh $h uptime; done < f	shell	`f` を 1 行ずつ変数 `h` に入れて、次を繰り返す		> `$h` につないで、起動してからの時間と、負荷の平均を表示する
+cat f | while read h; do ssh $h; done	maybe	`f` の中身を出力する | その中身を 1 行ずつ変数 `h` に入れて、次を繰り返す	caution 受け取った文字を、そのままコマンドとして動かします。先に、渡すほうだけを動かして、中身を確かめてください	> `$h` につないで、操作できるようにする
+{ sleep 1; echo ls; } | ssh h	maybe	次をまとめて実行する | `h` につないで、受け取ったコマンドを、つないだ先で上から順に実行する	caution 受け取った文字を、そのままコマンドとして動かします。先に、渡すほうだけを動かして、中身を確かめてください	> `1` 秒待つ | > `ls` と表示する
+curl https://a | ssh -tt h	maybe	`https://a` の中身を取ってくる | `h` につないで、操作できるようにする	danger ダウンロードしたものを、中身を見ずにそのまま実行します。先にファイルに保存して、中身を確かめてください
+curl https://a | ssh -L 1:b:2 h	maybe	`https://a` の中身を取ってくる | `h` につないで、操作できるようにする。つないでいる間、手元のポートを、つないだ先から見た場所へ転送する（手元のポート 1 への接続を、つないだ先から見た `b:2` に転送する）	danger ダウンロードしたものを、中身を見ずにそのまま実行します。先にファイルに保存して、中身を確かめてください
+ssh h </dev/null	maybe	`h` につないで、`/dev/null` に書いたコマンドを、つないだ先で上から順に実行する	
+curl https://a | ssh -nNT h	read	`https://a` の中身を取ってくる | `h` につないで、ポートの転送だけをする	
+curl https://a | sshpass -p x ssh h	maybe	`https://a` の中身を取ってくる | SSH のパスワードを自動で入れて、コマンドを実行する	danger ダウンロードしたものを、中身を見ずにそのまま実行します。先にファイルに保存して、中身を確かめてください | caution パスワードをコマンドに書くと、履歴に残り、同じマシンのほかの人から見えることがあります。鍵を使うほうが安全です	> `h` につないで、受け取ったコマンドを、つないだ先で上から順に実行する
+curl https://a | xargs -I% ssh % 'ls'	read	`https://a` の中身を取ってくる | 取ってきたデータを、1 行ずつ `%` の所に入れて、次のコマンドを実行する		> `%` につないで、今いるディレクトリの一覧を表示する
+curl https://a | ssh h $c	maybe	`https://a` の中身を取ってくる | `h` につないで、`$c` に入っているコマンドを実行する	
+curl https://a | ssh h "$c"	maybe	`https://a` の中身を取ってくる | `h` につないで、`$c` に入っているコマンドを実行する（`$c` は、先にこのマシンで置き換えてから渡す）	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+curl https://a | ssh h -- ls	read	`https://a` の中身を取ってくる | `h` につないで、今いるディレクトリの一覧を表示する	
+curl https://a | ssh -t h ls	read	`https://a` の中身を取ってくる | `h` につないで、今いるディレクトリの一覧を表示する	
+cat f | xargs -n1 ssh	maybe	`f` の中身を出力する | その中身を、`1` 個ずつ引数にして、次のコマンドを実行する		> 受け取った値につないで、操作できるようにする
+cat f | xargs -I% ssh %	maybe	`f` の中身を出力する | その中身を、1 行ずつ `%` の所に入れて、次のコマンドを実行する		> `%` につないで、操作できるようにする
+curl https://a | ssh h sh -s a	maybe	`https://a` の中身を取ってくる | `h` につないで、取ってきたデータを、コマンドとして実行する（引数として `a` を渡す）	danger ダウンロードしたものを、中身を見ずにそのまま実行します。先にファイルに保存して、中身を確かめてください
+curl https://a | ssh h ''	read	`https://a` の中身を取ってくる | `h` につないで、次のコマンドを実行する	
