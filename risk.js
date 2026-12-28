@@ -338,11 +338,11 @@
 
   // 文字列を読んで、危険と注意だけを、重い順に返す。中で動かすものを読むとき（inner-run.js）と、PowerShell 版が使う。
   // all を付けると、risk.js と inner-run.js で見つけた、間違えやすい書き方も返す
-  /** @param {string} src @param {boolean} [all] @returns {{ level: string, text: string, start: number, end: number }[]} */
-  function warnings(src, all = false) {
+  /** @param {string} src @param {boolean} [all] @param {boolean | null} [zsh] @returns {{ level: string, text: string, start: number, end: number }[]} */
+  function warnings(src, all = false, zsh = null) {
     const { out, add, at } = collector();
     try {
-      root.CommandList.read(src, (/** @type {any} */ x) => check({ ...x, add, at }));
+      root.CommandList.read(src, (/** @type {any} */ x) => check({ ...x, add, at }), zsh);
     } catch (e) {
       // 入れ子が何千段もあると、読む処理の呼び出しが深くなりすぎて止まる
       if (!(e instanceof RangeError)) throw e;

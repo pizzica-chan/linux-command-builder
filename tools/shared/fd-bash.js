@@ -11,9 +11,11 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { spawn } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 const app = require('./app.js');
 
+// zsh がなければ、zsh の分は飛ばす
+const ZSH = !spawnSync('zsh', ['-fc', '']).error;
 const COUNT = Number(process.argv[2]) || 1200;
 const SEED = process.argv[3] === 'new' ? Date.now() % 1e9 : Number(process.argv[3]) || 1;
 let state = SEED;
@@ -68,6 +70,13 @@ const USES = [
   (n) => `bash "\${z:-/dev/fd/${n}}"`,
   (n) => `source \${z:-/dev/fd/${n}}`,
   (n) => `z=; cat \${z:-/dev/fd/${n}} | bash`,
+  (n) => `bash \${z:-\${zz:-/dev/fd/${n}}}`,
+  (n) => `v=${n}; bash \${z:-/dev/fd/$v}`,
+  (n) => `v=${n}; bash "\${z:-"\${zz:-/dev/fd/$v}"}"`,
+  (n) => `z=1; bash \${z:+/dev/fd/${n}}`,
+  (n) => (n ? `z=; bash \${z:+/dev/null} <&${n}` : 'z=; bash ${z:+/dev/null}'),
+  (n) => (n ? `z=; bash $z -s <&${n}` : 'z=; bash $z'),
+  (n) => `v=${n}; z=; cat \${z:-/dev/fd/$v} | bash`,
   (n) => `cat <&\${z:-${n}} | bash`,
   (n) => `bash /dev/fd/\${z:-${n}}`,
   (n) => `z=; read x < \${z:=/dev/fd/${n}}; "$x"#`,
@@ -141,6 +150,11 @@ const FEEDS = [
   (s, n, w) => (n ? null : `{ ${w}; } &> >(${s})`),
   (s, n, w) => (n ? null : `{ ${w}; } 1>& >(${s})`),
   (s, n, w) => (n ? null : `{ ${w}; } >& >(${s}) >&2`),
+  // zsh は、>&2 のときも、パイプに渡す。中が bash なら、渡さない
+  (s, n, w) => (!ZSH || n || /'/.test(w + s) ? null : `zsh -fc '{ ${w}; } >&2 | { ${s}; }'`),
+  (s, n, w) => (!ZSH || n || /['"$`]/.test(w + s) ? null : `zsh -fc "bash -c '{ ${w}; } >&2 | { ${s}; }'"`),
+  (s, n, w) => (!ZSH || n || /'/.test(w + s) ? null : `zsh -fc '${w} | { ${s}; } < /dev/null'`),
+  (s, n, w) => (!ZSH || n || /'/.test(w + s) ? null : `zsh -fc '{ ${w} >&2; } | { ${s}; }'`),
   // 3>& のあとに番号でないものを書くと、エラーになって動かない
   (s, n, w) => (n ? null : `{ ${w}; } 3>& >(${s}) >&3`),
   (s, n, w) => (n ? null : `exec 3>& >(${s}); ${w} >&3`),

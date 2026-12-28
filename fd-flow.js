@@ -16,8 +16,14 @@
   const WRAP = /^(?:sudo|doas|env|nice|ionice|time|timeout|nohup|stdbuf|command|builtin|exec|setsid)$/;
   // 何も出力しないもの
   const MUTE = /^(?:exec|true|false|:|cd|export|unset|shift|set|local|declare|typeset|readonly|return|exit|break|continue|sleep|wait|read|mapfile|readarray|umask|shopt|test|\[|let)$/;
-  // 中で何が動くかが、別のファイルなどで決まるもの。エラーのほうにも、何を出すか分からない
-  const RUNS = /^(?:(?:(?:python|perl|ruby|node|php|deno|bun)[\d.]*|source|\.|eval|make|ninja|npx|ssh)(?: |$)|(?:npm|yarn|pnpm) (?:run|start|test|exec)\b|(?:docker|podman|kubectl) (?:run|exec|logs)\b)/;
+  // エラーのほうに、何を出すか分からないもの。外からの返事や、別のファイルに書いた手順の出力が混ざる種類の道具と、ほかのものを動かすもの。
+  // cat や grep のように、手元のファイルを扱うだけの道具は、決まった知らせの文しか出さない
+  const LOUD = /^(?:dev|net|package|db|service)$/;
+  // curl と wget のエラーは、進み具合と知らせだけ。取ってきたものは出さない
+  const CALM_NET = /^(?:curl|wget)$/;
+  const RUNS = /^(?:source|\.|eval|expect|script|entr|pm2|virsh)$/;
+  // エラーの出力の名前。awk の print > "/dev/stderr" や、dd of=/dev/stderr
+  const ERR = /\/dev\/(?:stderr|fd\/2)\b|\/proc\/self\/fd\/2\b|>&2/;
   const DECLARE = /^(?:export|declare|typeset|local|readonly)$/;
   // 動かす数と、1 つの関数を、つながり方を変えて読む数の上限
   const STEPS = 100000;
@@ -33,6 +39,10 @@
   // /dev/fd/$fd や /proc/$$/fd/3 の、番号を書いた所。ほかは null
   /** @param {string} t @returns {string | null} */
   const doorIn = (t) => { const m = /^(?:\/dev|\/proc\/(?:self|\$\$|\$\{?BASHPID\}?))\/fd\/([^/]+)$/.exec(t); return m ? m[1] : null; };
+
+  // { } が、中だけで閉じているか。${a}/${b} を、1 つの ${…} と読まないため
+  /** @param {string} t */
+  const closed = (t) => { let n = 0; for (const c of t) { if (c === '{') n++; else if (c === '}' && --n < 0) return false; } return !n; };
 
   /**
    * @param {any[]} asts @param {any[]} commands
@@ -89,10 +99,15 @@
     // 変数を値に置き換えたもの。値の決まらない ${p:-/dev/stdin} は、代わりの値になることがある
     /** @param {any} w 言葉か、その文字 @param {any} node @returns {string[] | null} */
     const filled = (w, node) => {
-      const list = fill(w, node);
+      const text = typeof w === 'string' ? w : w.text;
+      const m = /^"?\$\{\w+:?[-=+]([\s\S]*)\}"?$/.exec(text);
+      // ${p:+…} の値が空なら、何も書いていないのと同じ
+      const got = fill(w, node), list = got && got.some(Boolean) ? got.filter(Boolean) : got;
       if (list && list.length) return list;
-      const m = /^"?\$\{\w+:?[-=+](["']?)([^"'`{}]+)\1\}"?$/.exec(typeof w === 'string' ? w : w.text);
-      return !m ? list : m[2].includes('$') ? fill(m[2], node) || [m[2]] : [m[2]];
+      if (!m || !closed(m[1])) return list;
+      const q = /^(["'])([\s\S]*)\1$/.exec(m[1]);
+      const t = q ? q[2] : m[1];
+      return t.includes('$') && !(q && q[1] === "'") ? filled(t, node) || [t] : [t];
     };
     // 3 や $fd、${COPROC[0]} が指す番号。分からなければ null
     /** @param {string} t @param {any} node @returns {string[] | null} */
@@ -118,6 +133,8 @@
       const known = w.dynamic && !script ? fill(w, node) : names;
       const other = known && known.length ? [] : [once(r || w, 'other', () => end('file', { r: r || null }))];
       return names.map((t) => {
+        const inside = doorIn(t);
+        if (inside && numberOf(t) === null) return at(doors(inside, node));
         const n = numberOf(t);
         // 開いていない番号は、中身の分からないファイルと同じ
         if (n !== null) return now.fds.get(n) || [LOST];
@@ -125,10 +142,13 @@
       }).reduce(join, /** @type {End[]} */ (other));
     };
 
+    /** @type {Map<any, string[]>} パイプがつながっている番号 */
+    const piped = new Map();
     // リダイレクトを左から順に効かせる。返すのは、変えた番号の、前のつながり
     /** @param {any} n @returns {Map<string, End[] | undefined>} */
     const connect = (n) => {
       const back = new Map();
+      const mine = new Set(piped.get(n));
       const set = (/** @type {string} */ d, /** @type {End[]} */ ends) => { if (!back.has(d)) back.set(d, now.fds.get(d)); now.fds.set(d, ends); };
       for (const r of n.redirs || []) {
         if (!r.target && !r.body) continue;
@@ -144,9 +164,10 @@
         const from = link && text !== '-' ? doors(text.replace(/(.)-$/, '$1'), n) : null;
         const ends = link ? text === '-' ? [SHUT] : at(from) : /^<<-?$|^<<<$/.test(r.op) ? [once(r, 'text', () => end('text', { r, at: n }))] : open(r.target, n, r);
         // {fd}< f で開いた番号は、そのコマンドが終わっても残る
-        // zsh の echo a > x | cat や echo a >&2 | cat は、書いた先にも、次のコマンドにも渡す
-        const both = root.ShellParse.isZsh() && !input && !(link && text === '-');
-        for (const d of all) if (r.fdVar) now.fds.set(d, ends); else set(d, both ? join(ends, (now.fds.get(d) || []).filter((e) => e.kind === 'pipe')) : ends);
+        // zsh では、同じ番号に何度もつなぐと、すべてにつながる。echo a > x | cat は、x にも cat にも渡し、echo a | cat < f は、a も f も読む。
+        // 数えるのは、そのコマンドに直接書いたものと、そのコマンドのパイプだけ。{ cat < f; } の外から受け継いだものは、置き換わる（動かして確かめた）
+        const both = (/** @type {string} */ d) => { const more = r.zsh && mine.has(d) && !(link && text === '-'); mine.add(d); return more ? join(ends, now.fds.get(d) || []) : ends; };
+        for (const d of all) if (r.fdVar) now.fds.set(d, ends); else set(d, both(d));
         if (r.fdVar) now.vars.set(r.fdVar, all);
         // 3<&4- は、移したあとに 4 を閉じる
         if (link && /.-$/.test(text)) for (const d of from || []) if (!all.includes(d)) set(d, [SHUT]);
@@ -206,8 +227,11 @@
       /** @type {{ x: any, i: any }[]} */
       const scripts = [];
       let inner = n;
+      /** @type {any[]} */
+      const chain = [];
       const nest = (/** @type {any} */ i, /** @type {any} */ node, /** @type {boolean} */ plain) => {
         note(given, node, input);
+        chain.push(i);
         if (plain) inner = node;
         for (const x of (i && i.nested) || []) if (x.type === 'command') nest(x.info, x.node, plain && WRAP.test(i.name || '')); else if (x.type === 'script' && x.ast) scripts.push({ x, i });
       };
@@ -220,12 +244,14 @@
       const passes = list.length || scripts.length && (SHELL.test(main) || main === 'eval');
       // bash /dev/fd/$fd と、p=/dev/fd/3 のあとの bash $p も、番号の先から読む
       const script1 = SHELL.test(main) || /^(?:source|\.)$/.test(main) ? inner.words.slice(1).find((/** @type {any} */ w) => !/^[-+]/.test(w.value)) : null;
-      const named = (/** @type {any} */ w) => { const list = (w === script1 || /^"?\$\{\w+:?[-=+]["']?\/(?:dev|proc)\//.test(w.text)) && /^"?\$/.test(w.text) && !/[`(]/.test(w.text) ? filled(w, n) : null; return Boolean(list && list.length) && /** @type {string[]} */ (list).every((t) => numberOf(t) !== null); };
+      const named = (/** @type {any} */ w) => { const list = (w === script1 || /^"?\$\{\w+:?[-=+][^\s]*\/(?:dev|proc)\//.test(w.text)) && /^"?\$/.test(w.text) && !/[`(]/.test(w.text) ? filled(w, n) : null; return Boolean(list && list.length) && /** @type {string[]} */ (list).every((t) => numberOf(t) !== null || doorIn(t) !== null); };
       for (const w of args) if (numberOf(w.value) !== null || w.parts.length === 1 && w.parts[0].type === 'procsub' || w.dynamic && (doorIn(w.value) !== null || named(w))) note(opened, w, open(w, n, null, w === script1));
       const out = now.fds.get('1') || [LOST];
       if (!passes && n.words.length && !MUTE.test(main)) writes(inner, out);
-      // 決まったコマンドのエラーは、知らせの文だけ。中身を知らないスクリプトは、エラーのほうにも何を出すか分からない
-      if (!list.length && (name.includes('/') || SHELL.test(main) && script1 || !scripts.length && RUNS.test([main, ...((own && own.path) || []).map((/** @type {any} */ p) => p.name)].join(' ')) || own && main && !own.spec && !own.func)) writes(inner, now.fds.get('2') || [LOST]);
+      const QUIET = root.CommandDict.QUIET;
+      // 知らせの文しか出さないと分かっているもののほかは、エラーのほうにも、何を出すか分からない
+      const loud = (/** @type {any} */ i) => Boolean(i && i.name) && !i.func && (i.spec ? LOUD.test(i.spec.cat || '') && !CALM_NET.test(i.name) : !QUIET.has(i.name)) || RUNS.test((i && i.name) || '');
+      if (!list.length && (name.includes('/') || SHELL.test(main) && script1 || !scripts.length && (chain.some(loud) || inner.words.some((/** @type {any} */ w) => ERR.test(w.value))))) writes(inner, now.fds.get('2') || [LOST]);
       if (!n.words.length && n.redirs.some((/** @type {any} */ r) => /^</.test(r.op))) writes(n, out); // $(< f)
       for (const w of args) {
         for (const p of w.parts) if (p.type === 'procsub' && p.body && p.dir === '>') writes(inner, [pipeEnd(pipeAt(p.body))]);
@@ -346,6 +372,7 @@
       cmds.forEach((/** @type {any} */ c, /** @type {number} */ k) => apart(() => {
         if (k) now.fds.set('0', [pipeEnd(pipeAt(c))]);
         if (k < cmds.length - 1) now.fds.set('1', [pipeEnd(pipeAt(cmds[k + 1]))]);
+        piped.set(c, [...(k ? ['0'] : []), ...(k < cmds.length - 1 ? ['1'] : [])]);
         command(c);
       }));
     };

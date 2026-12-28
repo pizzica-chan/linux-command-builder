@@ -1228,6 +1228,8 @@
         return !v.lost && v.list.length > 0;
       },
       // コマンドに渡る言葉のうち、値がすべて分かるもの。$HOME は残す
+      // 囲まない変数が、空だと分かっているか。空なら、その言葉は、書いていないのと同じになる
+      gone: (/** @type {any} */ w, /** @type {any} */ c) => { if (!w.dynamic || w.quoted || !/^\$/.test(w.value) || /`|\$\(/.test(w.value)) return false; const t = fillAt(w.value, spot(c), 0, '').map(shown); return t.length > 0 && !t.some(Boolean); },
       texts: (/** @type {any} */ w, /** @type {any} */ c) => {
         if (!w.dynamic) return [w.value];
         const plain = (/** @type {string} */ t) => !/[`]|\$(?!HOME\b)/.test(t);

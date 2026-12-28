@@ -403,5 +403,8 @@
   /** @param {CommandSpec} spec */
   const sumOf = (spec) => (spec.zsh && !/zsh/.test(spec.sum) ? `${spec.sum}（zsh だけ）` : spec.sum);
 
-  root.CommandDict = { COMMANDS, CATEGORIES, descOf, sumOf, add, addSubs, addActs, addModes, addWords, addOps, addTail, addShort, subOf, actOf, opName, opValue, fullArgs, lackOp, failOf, extraArgs, idleOpt, unusedOpt, oneOutput, strangeOp, addZsh, parseArgs, ZSH, get: (name) => COMMANDS.get(name) || null };
+  // 短い辞書（brief.js）に載せていないもののうち、エラーに決まった知らせの文しか出さないもの
+  /** @type {Set<string>} */
+  const QUIET = new Set();
+  root.CommandDict = { COMMANDS, QUIET, CATEGORIES, descOf, sumOf, add, addSubs, addActs, addModes, addWords, addOps, addTail, addShort, subOf, actOf, opName, opValue, fullArgs, lackOp, failOf, extraArgs, idleOpt, unusedOpt, oneOutput, strangeOp, addZsh, parseArgs, ZSH, get: (name) => COMMANDS.get(name) || null };
 })(typeof window !== 'undefined' ? window : globalThis);

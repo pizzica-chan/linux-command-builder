@@ -1972,7 +1972,7 @@
       const s = nodeStep(ctx, c, { ...env, piped: door !== '-' && (k > 0 || Boolean(p.piped)) });
       if (door) from = door === '-' ? '' : `番号 ${C(door)} の入力`;
       // cat f >&2 | bash は、前のコマンドの出力がほかへ行くので、何も受け取らない。2>&1 >/dev/null | は、エラーだけが渡る
-      const past = k && !ctx.zsh ? /** @type {any} */ (p.cmds[k - 1]).redirs : [];
+      const past = k ? /** @type {any} */ (p.cmds[k - 1]).redirs : [];
       const none = !door && past.some((/** @type {ShellRedir} */ r) => /^&?>/.test(r.op) && !r.fdVar) && !past.some((/** @type {ShellRedir} */ r) => r.op === '>&' && r.fd === 2) && p.pipes[k - 1].text !== '|&' && !ctx.values().reaches(c);
       if (none) from = '前のコマンドの出力';
       if (k && from) nameInput(s, from);
@@ -1980,7 +1980,9 @@
       if (k && !door && /** @type {any} */ (c).redirs.some((/** @type {ShellRedir} */ r) => /^</.test(r.op)) && !ctx.values().direct(c)) from = '';
       from = outputName(ctx, c, from);
       // curl … > x | bash は、x に書き込むので、次には何も流れない
-      if (!ctx.zsh && /** @type {any} */ (c).redirs.some((/** @type {ShellRedir} */ r) => /^(?:&?>>?|>\|)$/.test(r.op) && !r.fdVar && (r.fd === null || r.fd === 1) && r.target && !r.target.dynamic && !/^\/(?:dev\/(?:std|fd)|proc)/.test(r.target.value))) from = '前のコマンドの出力';
+      if (/** @type {any} */ (c).redirs.some((/** @type {any} */ r) => !r.zsh && /^(?:&?>>?|>\|)$/.test(r.op) && !r.fdVar && (r.fd === null || r.fd === 1) && r.target && !r.target.dynamic && !/^\/(?:dev\/(?:std|fd)|proc)/.test(r.target.value))) from = '前のコマンドの出力';
+      // zsh の echo a | cat < f は、a を読んでから、f も読む
+      if (k && !door && /** @type {any} */ (c).redirs.some((/** @type {any} */ r) => r.zsh && !r.fd && !r.fdVar && /^<(?!&|>)/.test(r.op))) s.text = `${s.text.replace(/。[^。]*からは何も受け取れないので、すぐに終わる/, '')}（zsh では、その前に、前のコマンドの出力も読む）`;
       if (none) s.text += '（前のコマンドの出力はほかへ行くので、何も受け取らない）';
       if (k) s.link = none ? 'その出力は渡らないまま' : p.pipes[k - 1].text === '|&' ? 'その出力とエラーを渡して' : 'その出力を渡して';
       steps.push(s);

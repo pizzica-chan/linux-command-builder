@@ -666,6 +666,7 @@
       const start = i;
       i += m[0].length;
       const redir = { type: 'redir', op: zsh ? ZSH_REDIR[m[3]] || m[3] : m[3], fd: m[1] === undefined ? null : Number(m[1]), fdVar: m[2] || null, target: null };
+      if (zsh) redir.zsh = true; // zsh -c '…' の中だけが zsh のこともあるので、書いた所に覚えさせる
       const opEnd = i;
       skipBlank();
       if (stopsWord()) {
@@ -1071,6 +1072,7 @@
     function parseSimple() {
       const start = i;
       const node = { type: 'simple', assigns: [], words: [], redirs: [] };
+      if (zsh) node.zsh = true;
       let end = i;
       for (;;) {
         skipBlank();
@@ -1510,7 +1512,7 @@
   // >&ファイル と >& >(コマンド) は、&> と同じで、出力もエラーも渡す。1>& も同じ。>&2 や >&$fd は、番号につなぐだけ
   // 3>&ファイル は、bash ではエラー。zsh では、その番号とエラーの両方を渡す（どちらも動かして確かめた）
   /** @param {any} r @returns {boolean} */
-  const toBoth = (r) => r.op === '>&' && (r.fd === null && !r.fdVar || r.fd === 1 || dialect === true) && Boolean(r.target) && !/^(?:\d+-?|-)$/.test(r.target.value) && !/^"?\$(?:\w+|\{\w+(?:\[\w+\])?\})"?-?$/.test(r.target.text);
+  const toBoth = (r) => r.op === '>&' && (r.fd === null && !r.fdVar || r.fd === 1 || Boolean(r.zsh)) && Boolean(r.target) && !/^(?:\d+-?|-)$/.test(r.target.value) && !/^"?\$(?:\w+|\{\w+(?:\[\w+\])?\})"?-?$/.test(r.target.text);
   // /dev/null や端末。ファイルに書いたものは、受け取らない
   const isQuiet = (/** @type {string} */ t) => /^\/dev\/(?:null|console|tty\w*|pts\/\d+)$/.test(t);
   // bash -n のように、文法を調べるだけで動かさないか。あとに書いた +n で、元に戻る

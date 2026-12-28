@@ -25,10 +25,11 @@
   /** @type {Map<string, { level: string, text: string }[]>} */
   let known = new Map();
 
-  // 中身を読んで、その注意を返す。bash で動かすものとして読む
-  /** @param {string} code */
-  function warningsOf(code) {
-    const has = known.get(code);
+  // 中身を読んで、その注意を返す。zsh は、どちらの書き方で読むか。null なら、中身から決める
+  /** @param {string} code @param {boolean | null} zsh */
+  function warningsOf(code, zsh) {
+    const key = `${zsh}:${code}`;
+    const has = known.get(key);
     if (has) return has;
     // ${x:+/} が空になり、消すものがない rm -rf だけになったもの。何も起きない
     if (/^\s*(?:sudo\s+)?rm(?:\s+-\S*)+\s*$/.test(code)) return [];
@@ -36,8 +37,8 @@
     left--;
     depth++;
     try {
-      const list = root.CommandRisk.warnings(code);
-      known.set(code, list);
+      const list = root.CommandRisk.warnings(code, false, zsh);
+      known.set(key, list);
       return list;
     } finally { depth--; }
   }
@@ -135,6 +136,8 @@
     return Boolean(own && new RegExp(`(?<![\\w$])${own[1]}\\s*=\\s*require\\(\\s*["'](?:node:)?child_process["']|\\bimport\\s+(?:\\*\\s*as\\s+)?${own[1]}\\s+from\\s*["'](?:node:)?child_process["']`).test(all));
   }
   // プログラムの中で書き換えるファイル。後ろは、書き足すだけか
+  // 1 や 0x241、01 | 0100 のように、数で書いた開き方。数でなければ 0（読むだけ）
+  const numeric = (/** @type {string} */ t) => { let n = 0; for (const p of t.split('|')) { const v = Number(p.trim().replace(/^0(?=[0-7]+$)/, '0o') || NaN); if (!Number.isInteger(v)) return 0; n |= v; } return n; };
   /** @param {{ text: string, bare: string }} code @returns {[string, boolean][]} */
   function written(code) {
     /** @type {[string, boolean][]} */
@@ -142,7 +145,7 @@
     const each = (/** @type {string} */ re, /** @type {(m: RegExpMatchArray) => void} */ fn) => { for (const m of code.text.matchAll(new RegExp(re, 'g'))) if (code.bare[m.index] === code.text[m.index]) fn(m); };
     if (!/["'][<>+\s]*\//.test(code.text)) return out;
     // os.open("/dev/sda", os.O_WRONLY) と、perl の sysopen(F, "/dev/sda", O_RDWR)
-    each(`\\b(?:sys)?open\\w*\\s*\\((?:\\s*[^,()"']+,)?\\s*(${TEXT})\\s*,([^()]*)`, (m) => { if (/O_(?:WRONLY|RDWR|CREAT|TRUNC|APPEND)\b/.test(m[2])) out.push([plain(m[1]), /O_APPEND/.test(m[2])]); });
+    each(`\\b(?:sys)?open\\w*\\s*\\((?:\\s*[^,()"']+,)?\\s*(${TEXT})\\s*,([^()]*)`, (m) => { const n = numeric(m[2].split(',')[0]); if (/O_(?:WRONLY|RDWR|CREAT|TRUNC|APPEND)\b/.test(m[2]) || n & 0o1103) out.push([plain(m[1]), /O_APPEND/.test(m[2]) || Boolean(n & 0o2000)]); });
     each(`\\bf?open\\w*\\s*\\(\\s*(?:file\\s*=\\s*)?(${TEXT})\\s*,\\s*(?:mode\\s*=\\s*)?["']([rwaxbt+]+)["']`, (m) => { if (/[wax+]/.test(m[2])) out.push([plain(m[1]), /a/.test(m[2])]); });
     each(`\\b(?:(?:bin)?write\\w*|append\\w*|file_put_contents|createWriteStream|truncate\\w*|unlink\\w*|remove|delete|rm\\w*)\\s*\\(\\s*(${TEXT})`, (m) => out.push([plain(m[1]), /^append/.test(m[0])]));
     each(`\\b(?:copy\\w*|cp|rename\\w*|move|mv|replace)\\s*\\([^()]*,\\s*(${TEXT})\\s*\\)`, (m) => out.push([plain(m[1]), false]));
@@ -261,7 +264,10 @@
     if (outer) { left = MANY; known = new Map(); }
     // 中身の注意を、node の所に出す
     // c="rm -rf $x/"; $c の $x が空だと困るのは、c に入れるとき
-    const run = (/** @type {any} */ node, /** @type {string} */ code) => { if (code.trim()) for (const w of warningsOf(code)) { const m = EMPTY.exec(w.text); add(w.level, node, m && !String(node.text || src.slice(node.start, node.end)).includes(m[1]) ? w.text.replace(EMPTY, (t) => `値を入れるときに${t}`) : w.text); } };
+    // zsh < f や echo … | zsh は zsh の、eval や source は、書いてある所の書き方で読む
+    /** @type {boolean | null} */
+    let speaks = null;
+    const run = (/** @type {any} */ node, /** @type {string} */ code) => { if (code.trim()) for (const w of warningsOf(code, speaks)) { const m = EMPTY.exec(w.text); add(w.level, node, m && !String(node.text || src.slice(node.start, node.end)).includes(m[1]) ? w.text.replace(EMPTY, (t) => `値を入れるときに${t}`) : w.text); } };
     const fed = root.FedRun.of({ add, run, values, program, src, inner: () => depth > 0, LOST, STDIN, FEED, NET });
     // その言葉が表すファイル。変数は、値が決まっているときだけ
     const paths = (/** @type {any} */ c, /** @type {any} */ w) => (!w.dynamic ? [tidy(w.value)] : !c ? [] : values().texts(w, c).map(tidy));
@@ -290,6 +296,7 @@
       if (root.ShellParse.isDry(info)) continue; // 文法を調べるだけ
       redirs(node.redirs, c);
       const name = info.name || '';
+      speaks = name === 'zsh' ? true : SHELL.test(name) ? false : node.zsh || null;
       const words = node.words.slice(1);
       const args = info.operands.map((/** @type {any} */ o) => o.word);
       const has = (/** @type {string[]} */ ...keys) => info.opts.some((/** @type {any} */ o) => keys.includes(o.key));

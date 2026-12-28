@@ -96,9 +96,10 @@
     for (const c of commands) for (let up = c.parent; up && !c.dead; up = up.parent) if (up.dead) c.dead = up.dead;
   }
 
-  /** @param {string} src @param {(x: { asts: any[], src: string, commands: FoundCommand[], infoOf: (n: any) => CommandInfo, values: () => any }) => void} fn */
-  function read(src, fn) {
-    const top = root.ShellParse.parse(src, 0, null);
+  /** zsh は、どちらの書き方で読むか。null なら、中身から決める
+   * @param {string} src @param {(x: { asts: any[], src: string, commands: FoundCommand[], infoOf: (n: any) => CommandInfo, values: () => any }) => void} fn @param {boolean | null} [zsh] */
+  function read(src, fn, zsh = null) {
+    const top = root.ShellParse.parse(src, 0, zsh);
     root.ShellParse.within(Boolean(top.zsh), () => {
       const asts = top.ast ? [top.ast] : [];
       const funcs = functionsOf(asts);

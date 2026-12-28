@@ -140,7 +140,15 @@
       const { node, info } = c;
       const name = info.name || '';
       const words = node.words.slice(1);
-      const args = info.operands.map((/** @type {any} */ o) => o.word);
+      // 囲まない変数が空だと、その言葉はなくなる。p=; … | bash $p は、… | bash と同じ
+      const gone = (/** @type {any} */ w) => values().gone(w, c);
+      let args = info.operands.map((/** @type {any} */ o) => o.word);
+      if ((SHELL.test(name) || LANG.test(name)) && args[0] && gone(args[0])) {
+        args = args.filter((/** @type {any} */ w) => !gone(w));
+        // bash $p -c '…' と bash $p -s は、$p がなくなると、続きがオプションになる
+        if (args[0] && /^-\w*c$/.test(args[0].value)) run(node, [node.words[0], ...words.filter((/** @type {any} */ w) => !gone(w))].map((/** @type {any} */ w) => w.text).join(' '));
+        else while (args[0] && /^-\w/.test(args[0].value)) if (/^-\w*s$/.test(args.shift().value) && SHELL.test(name)) args = []; // -s のあとは、入力を読むシェルに渡す引数
+      }
       const has = (/** @type {string[]} */ ...keys) => info.opts.some((/** @type {any} */ o) => keys.includes(o.key));
 
       // $c や $(curl …) のように、コマンドの名前の所に書いたもの
