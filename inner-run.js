@@ -544,6 +544,12 @@
   // < で渡すファイルか。< <(echo …) は、出力した文字を渡すので、数えない
   const isFile = (/** @type {any} */ r) => /^<>?$/.test(r.op) && !r.fd && !r.fdVar && !root.VarValues.poured(r);
   const FETCH = /^(?:curl|wget)$/;
+  // <( ) の中で、ダウンロードしているか
+  const pours = (/** @type {any} */ body) => {
+    let net = false;
+    if (body) root.ShellParse.eachSimple(body, (/** @type {any} */ s) => { net = net || Boolean(s.words[0]) && FETCH.test(s.words[0].value.replace(/^.*\//, '')); });
+    return net;
+  };
   /** @typedef {{ list: string[] | null, net: boolean, none: boolean, near: boolean }} Feed list は、受け取る文字の候補。分からなければ null。none は、何も渡していないとき。near は、パイプではなく < や <<< で渡しているか */
   // 標準入力で受け取る文字
   /** @param {any} c @param {any} values @returns {Feed} */
@@ -567,9 +573,7 @@
       if (here && !/^<>?$/.test(here.op)) return got(!here.body ? null : here.target.quoted ? [here.body.text] : values.fill(here.body.text, c));
       if (here) {
         const body = root.VarValues.poured(here);
-        let net = false;
-        if (body) root.ShellParse.eachSimple(body, (/** @type {any} */ s) => { net = net || Boolean(s.words[0]) && FETCH.test(s.words[0].value.replace(/^.*\//, '')); });
-        return got(body && values.output(body, c), net);
+        return got(body && values.output(body, c), pours(body));
       }
       if (up.prev) break;
     }
@@ -581,8 +585,10 @@
       near = Boolean(from && !from.pipe);
       return from ? got(from.list, from.net) : { list: null, net: false, none: true, near };
     }
-    const before = top.group.slice(0, top.group.findIndex((/** @type {any} */ g) => g.node === top.node));
-    if (before.some((/** @type {any} */ g) => FETCH.test(g.info.name || ''))) return got(null, true);
+    const all = top.group.slice(0, top.group.findIndex((/** @type {any} */ g) => g.node === top.node));
+    // curl … | cat < f | bash は、f の中身だけが届く
+    const before = all.slice(Math.max(0, all.map((/** @type {any} */ g) => root.ShellParse.awayOf(g.node.redirs)).lastIndexOf(true)));
+    if (before.some((/** @type {any} */ g) => FETCH.test(g.info.name || '') || g.node.redirs.some((/** @type {any} */ r) => !r.fd && !r.fdVar && pours(root.VarValues.poured(r))))) return got(null, true);
     // curl … | { cat | bash; } の cat のように、囲みが受け取ったものを、そのまま渡すもの
     const first = before[0];
     const outer = first && /^(?:cat|tac|tee|head|tail|sed|[gmn]?awk|[ef]?grep|cut|tr|sort|uniq|gunzip|zcat|base64)$/.test(first.info.name || '') && values.through(first.node, first);

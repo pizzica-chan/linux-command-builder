@@ -1272,7 +1272,10 @@
         const list = heard(o, spot(c), 0);
         let net = false;
         const look = (/** @type {any} */ s) => { net = net || s.words.length > 0 && /^(?:.*\/)?(?:curl|wget)$/.test(s.words[0].value); };
-        for (let p = o.pipe; p; p = before.get(p)) if (p.type === 'simple') look(p); else root.ShellParse.eachSimple(p, look);
+        for (let p = o.pipe; p; p = root.ShellParse.awayOf(p.redirs) ? null : before.get(p)) {
+          if (p.type === 'simple') look(p); else root.ShellParse.eachSimple(p, look);
+          for (const r of p.redirs || []) if (poured(r)) root.ShellParse.eachSimple(poured(r), look);
+        }
         if (o.r && poured(o.r)) root.ShellParse.eachSimple(poured(o.r), look);
         return { list: list && list.map(show), net, pipe: Boolean(o.pipe) };
       },

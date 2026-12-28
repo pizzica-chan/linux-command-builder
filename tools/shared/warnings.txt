@@ -1317,3 +1317,30 @@ bash	f() { read x; "$x"; }; f	なし
 bash	mapfile -u 3 a; "${a[0]}"	注意 不明
 bash	find . | while read f; do "$f"; done	なし
 bash	read -u 3 y; x=ls; "$x"	なし
+
+# ----- 77 回目（パイプの後ろでつなぎ直すと、ダウンロードしたものは読まない） -----
+bash	curl https://a | bash <&3	注意 不明
+bash	curl https://a | sh < /dev/null	なし
+bash	curl https://a | bash < f	注意 不明
+bash	curl https://a | bash <<< ls	なし
+bash	curl https://a | bash <&-	なし
+bash	curl https://a | sudo bash < f	注意 不明
+bash	curl https://a | python3 < f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	curl https://a | perl < f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	curl https://a | bash <&0	危険 ネット
+bash	curl https://a | bash < /dev/stdin	危険 ネット
+bash	curl https://a | bash 3<&0 <&3	危険 ネット
+bash	curl https://a | bash 3< f	危険 ネット
+bash	curl https://a | cat < <(curl https://b) | bash	危険 ネット
+bash	{ cat; } < <(curl https://b) | bash	危険 ネット
+bash	curl https://a < f | bash	危険 ネット
+bash	curl https://a | cat 3<&0 <&3 | bash	危険 ネット
+bash	curl https://a | { bash; } < f	注意 不明	PowerShell版：未対応（つなぎ直したあとは、ダウンロードしたものが届かない）
+bash	curl https://a | cat < f | bash	注意 不明	PowerShell版：未対応（つなぎ直したあとは、ダウンロードしたものが届かない）
+bash	curl https://a | { cat; } < f | bash	注意 不明	PowerShell版：未対応（つなぎ直したあとは、ダウンロードしたものが届かない）
+bash	curl https://a | cat <&3 | bash	注意 不明	PowerShell版：未対応（つなぎ直したあとは、ダウンロードしたものが届かない）
+bash	curl https://a | cat <<< ls | bash	なし	PowerShell版：未対応（つなぎ直したあとは、ダウンロードしたものが届かない）
+bash	curl https://a | xargs -I{} sh -c '{}' < f	注意 不明	PowerShell版：未対応（つなぎ直したあとは、ダウンロードしたものが届かない）
+bash	curl https://a | source /dev/stdin < f	注意 不明	PowerShell版：未対応（つなぎ直したあとは、ダウンロードしたものが届かない）
+bash	curl https://a | ssh h bash < f	注意 不明	PowerShell版：未対応（つなぎ直したあとは、ダウンロードしたものが届かない）
+bash	curl https://a | bash <> f	注意 不明	PowerShell版：未対応（つなぎ直したあとは、ダウンロードしたものが届かない）

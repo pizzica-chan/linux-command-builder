@@ -1054,7 +1054,10 @@
       if (got) add('danger', got, 'ダウンロードしたものを、中身を見ずにそのまま実行します。先にファイルに保存して、中身を確かめてください');
       if (/^\\?(?:sh|bash|zsh|dash|ksh|python[23]?|perl|ruby|node|php)$/.test(name || '') && (!words.length || words[0].value === '-' || (has('-s') && !/^(?:p|r|n)/.test(name || ''))) && !has('-c', '-e', '-E', '-m', '-p') && !(/sh$/.test(name || '') ? root.ShellParse.isDry(info) : has('-n'))) {
         const from = c.pipedFrom;
-        if (from && /^(?:curl|wget)$/.test(from)) add('danger', node, 'ダウンロードしたものを、中身を見ずにそのまま実行します。先にファイルに保存して、中身を確かめてください');
+        // curl … | sudo bash < f のように、つなぎ直しているものは、ダウンロードしたものを読まない
+        let away = false;
+        for (let up = /** @type {any} */ (c); up && !away; up = up.prev ? null : up.parent) away = root.ShellParse.awayOf(up.node.redirs);
+        if (from && !away && /^(?:curl|wget)$/.test(from)) add('danger', node, 'ダウンロードしたものを、中身を見ずにそのまま実行します。先にファイルに保存して、中身を確かめてください');
       }
     }
 
