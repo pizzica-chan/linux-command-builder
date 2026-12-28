@@ -663,7 +663,7 @@
     return nested ? [] : [`入力として、下に書いた文（ヒアドキュメント${r.op === '<<-' ? '。行の先頭のタブは除く' : ''}）を渡す`];
   }
   /** @param {ShellRedir} r */
-  const brokenWhy = (r) => (r.broken === 1 ? `${C(`${r.fd === null ? '' : r.fd}${r.op}`)} の後ろの ${C(r.target.text)} が番号ではないので` : `${/^</.test(r.op) ? '読むファイル' : '出力先'}の ${C(r.target.text)} が ${r.broken} つに広がるので`);
+  const brokenWhy = (r) => (r.broken === 1 ? `${C(`${r.fdVar ? `{${r.fdVar}}` : r.fd === null ? '' : r.fd}${r.op}`)} の後ろの ${C(r.target.text)} が番号ではないので` : `${/^</.test(r.op) ? '読むファイル' : '出力先'}の ${C(r.target.text)} が ${r.broken} つに広がるので`);
   // 出力先が決まらずにエラーになるときでも、先に実行されるもの。引数と、それより前の出力先に書いた $( ) や <( ) の中
   /** @param {any} node @param {ShellRedir} r @returns {string} */
   function early(node, r) {
@@ -695,19 +695,20 @@
       if (r.fdVar) {
         const name = C(r.fdVar);
         if (r.target.value === '-') closed.push(`変数 ${name} に入っている番号を閉じる`);
-        else out.push(`${/&$/.test(r.op) ? `番号 ${movedFrom(r) ? C(movedFrom(r)) : t} と同じ所` : t} を、空いている番号の${{ '<': '入力', '<&': '入力', '<<<': '入力', '<>': '入力と出力' }[r.op] || '出力'}として開き、その番号を変数 ${name} に入れる${/^>\|?$/.test(r.op) && !nul && !sent(r) ? `（${t} の元の中身は消える）` : ''}${movedFrom(r) ? `（${C(movedFrom(r))} 番は閉じる）` : ''}`);
+        else out.push(`${/&$/.test(r.op) && !root.ShellParse.toBoth(r) ? `番号 ${movedFrom(r) ? C(movedFrom(r)) : t} と同じ所` : t} を、空いている番号の${{ '<': '入力', '<&': '入力', '<<<': '入力', '<>': '入力と出力' }[r.op] || '出力'}として開き、その番号を変数 ${name} に入れる${/^>\|?$/.test(r.op) && !nul && !sent(r) ? `（${t} の元の中身は消える）` : ''}${movedFrom(r) ? `（${C(movedFrom(r))} 番は閉じる）` : ''}`);
         continue;
       }
       const fd = r.fd === null ? 1 : r.fd;
       if (r.fd !== null && r.fd > 2 && /^(?:>|>>|>\||<|<>|<<<|<<-?|[<>]&)$/.test(r.op)) {
+        if (root.ShellParse.toBoth(r)) { out.push(`${t} を番号 ${C(String(r.fd))} の出力として開き、エラーもそこに出す`); continue; }
         if (/&/.test(r.op)) { const n = r.target.value; const own = { 0: '標準入力', 1: '今の標準出力', 2: '今の標準エラー出力' }[n]; if (n === '-') closed.push(`番号 ${C(String(r.fd))} を閉じる`); else if (movedFrom(r)) out.push(`番号 ${C(movedFrom(r))} を、番号 ${C(String(r.fd))} に移す（${C(movedFrom(r))} 番は閉じる）`); else out.push(`番号 ${C(String(r.fd))} を、${own || `番号 ${C(r.target.text)}`}${own ? '' : ' '}と同じ所につなぐ`); continue; } else { out.push(`${r.op === '<<<' ? `文字列 ${t}` : /^<</.test(r.op) ? '下に書いた文（ヒアドキュメント）' : t}${/^<<-?$/.test(r.op) ? '' : ' '}を番号 ${C(String(r.fd))} の${/^<<|^<$/.test(r.op) ? '入力' : r.op === '<>' ? '入力と出力' : '出力'}として開く`); continue; }
       }
       if (r.op === '>&' && movedFrom(r)) { const from = movedFrom(r); out.push(`${fd === 2 ? 'エラーは' : '出力は'}${from === '1' ? '標準出力' : from === '2' ? '標準エラー出力' : ` ${C(from)} 番の出力`}に出す（${C(from)} 番は閉じる）`); continue; }
       if (byNumber(r)) { out.push(`${r.fd === 2 ? 'エラーは' : '出力は'} ${t} の番号の所に出す`); continue; }
       if (r.op === '>&' && r.target.value === '-') { out.push(`${fd === 2 ? '標準エラー出力' : '標準出力'}を閉じる（何かを出そうとすると、エラーになる）`); continue; }
-      if (sent(r) && fd <= 2) { if (fd === 1) toFile = r; out.push(`${r.op[0] === '&' || root.ShellParse.toBoth(r) ? '出力とエラーは' : fd === 1 ? '出力は' : 'エラーは'} ${t} に渡す`); continue; }
-      if (r.op === '&>' || r.op === '&>>' || (r.op === '>&' && !/^[\d-]+$/.test(r.target.value))) out.push(nul ? '出力とエラーは捨てる' : `出力とエラーは ${t} に${r.op === '&>>' ? '書き足す' : '書き込む'}`);
-      else if (/^>/.test(r.op) && r.op !== '>&') {
+      if (sent(r) && fd <= 2) { if (fd === 1) toFile = r; out.push(`${r.op[0] === '&' || root.ShellParse.toBoth(r) && fd === 1 ? '出力とエラーは' : fd === 1 ? '出力は' : 'エラーは'} ${t} に渡す`); continue; }
+      if (r.op === '&>' || r.op === '&>>' || (r.op === '>&' && fd !== 2 && !/^[\d-]+$/.test(r.target.value))) out.push(nul ? '出力とエラーは捨てる' : `出力とエラーは ${t} に${r.op === '&>>' ? '書き足す' : '書き込む'}`);
+      else if (/^>/.test(r.op) && (r.op !== '>&' || fd === 2 && root.ShellParse.toBoth(r))) {
         if (fd === 1) { toFile = r; out.push(nul ? '出力は捨てる' : `出力は ${t} に${r.op === '>>' ? '書き足す' : V.NOWHERE.test(r.target.value) ? '書き込む' : '書き込む（元の中身は消える）'}`); } else if (fd === 2) out.push(nul ? 'エラーは表示しない' : `エラーは ${t} に${r.op === '>>' ? '書き足す' : '書き込む'}`);
       }
     }
@@ -1151,8 +1152,12 @@
     const from = env.passed ? '' : fromName(node) || (/^<<-?$/.test((feedOf(node) || { op: '' }).op) ? '下に書いた文（ヒアドキュメント）' : '');
     if (from && !text.includes(from)) text = text.replace(/^(?:標準入力から)?受け取った/, `${from} から受け取った`).replace(/^標準入力(?= ?[とを] )/, `${from} `).replace(info.operands.length ? /^$/ : /^(?:プログラムなどの)?ファイル(?=の|から)/, `${from} `);
     const use = info.sub || info.spec;
-    if (!use || info.unknownSub || !info.nameWord || use.style === 'find' || /の(?:使い方|版)を表示する$/.test(text) || /^(?:help|skeleton|refused)$/.test(root.AwsCheck.stance(info).kind)) return text;
-    if (root.AwsCheck.stance(info).kind === 'dry') return `実際にはせずに、次のことをする権限があるかだけを確かめる: ${text}`;
+    // 説明がまだない操作でも、試すだけのことは書く
+    const aws = root.AwsCheck.stance(info).kind;
+    if (aws === 'dry') return `実際にはせずに、次のことをする権限があるかだけを確かめる: ${text}`;
+    const trial = aws === 'dryrun' && (info.unknownSub || !/実際に/.test(text)) && (info.unknownSub || !trialText(info, node, text));
+    if (trial) return `実際にはせずに、次のことをするとどうなるかを調べる: ${text}`;
+    if (!use || info.unknownSub || !info.nameWord || use.style === 'find' || /の(?:使い方|版)を表示する$/.test(text) || /^(?:help|skeleton|refused)$/.test(aws)) return text;
     const dry = trialText(info, node, text);
     if (dry) return dry;
     // -o Port=22 のように、値によって、書き足す文が決まるもの（辞書の says）

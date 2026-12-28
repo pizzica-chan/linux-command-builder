@@ -63,11 +63,17 @@
     'redshift get-cluster-credentials-with-iam': ['データベースのパスワード'],
   };
 
-  // 自分で作った仕組みで動く操作。--generate-cli-skeleton を付けると、エラーになる（AWS CLI 1.46 のコマンドの一覧から）
-  const CUSTOM = /^(?:(?:s3|configure|sso|history) .*|\S+ wait|cloudformation (?:package|deploy)|cloudfront sign|cloudtrail (?:(?:create|update)-subscription|validate-logs)|codeartifact login|codecommit credential-helper|configservice (?:subscribe|get-status)|datapipeline (?:list-runs|create-default-roles)|deploy (?:push|register|deregister|install|uninstall)|dlm create-default-role|ecr(?:-public)? get-login(?:-password)?|ecs deploy|eks (?:update-kubeconfig|get-token)|emr (?:add-instance-groups|describe-cluster|terminate-clusters|modify-cluster-attributes|install-applications|create-cluster|add-steps|restore-from-hbase-backup|create-hbase-backup|schedule-hbase-backup|disable-hbase-backups|create-default-roles|ssh|socks|get|put)|emr-containers update-role-trust-policy|gamelift (?:upload-build|get-game-session-log)|logs (?:tail|start-live-tail)|rds generate-db-auth-token|servicecatalog generate)$/;
+  // --generate-cli-skeleton のない操作。付けると、エラーになる（AWS CLI 1.46 の、操作ごとの引数の表から）
+  // 自分で作った仕組みで動く操作と
+  const CUSTOM = /^(?:(?:s3|configure|history) .*|sso log(?:in|out)|cloudformation (?:package|deploy)|cloudfront sign|cloudtrail (?:(?:create|update)-subscription|validate-logs)|codeartifact login|codecommit credential-helper|configservice (?:subscribe|get-status)|datapipeline (?:list-runs|create-default-roles)|deploy (?:push|register|deregister|install|uninstall)|dlm create-default-role|ecr(?:-public)? get-login(?:-password)?|ecs deploy|eks (?:update-kubeconfig|get-token)|emr (?:add-instance-groups|describe-cluster|terminate-clusters|modify-cluster-attributes|install-applications|create-cluster|add-steps|restore-from-hbase-backup|create-hbase-backup|schedule-hbase-backup|disable-hbase-backups|create-default-roles|ssh|socks|get|put)|emr-containers update-role-trust-policy|gamelift (?:upload-build|get-game-session-log)|logs (?:tail|start-live-tail)|rds generate-db-auth-token|servicecatalog generate)$/;
+  // 結果をファイルに書く操作
+  const TO_FILE = /^(?:apigateway get-(?:export|sdk)|apigatewayv2 export-api|appconfig (?:create-hosted-configuration-version|get-(?:hosted-)?configuration(?:-version)?)|appconfigdata get-latest-configuration|appsync get-introspection-schema|bedrock-agentcore invoke-agent-runtime|bedrock-runtime invoke-model|cloudfront get-(?:connection-)?function|codeartifact get-package-version-asset|codeguruprofiler get-profile|datazone get-lineage-event|ebs get-snapshot-block|geo-maps get-(?:glyphs|sprites|static-map|style-descriptor|tile)|glacier get-job-output|iam create-virtual-mfa-device|iot-data (?:delete|get|update)-thing-shadow|iotwireless get-(?:position-estimate|resource-position)|kinesis-video-archived-media get-(?:clip|media-for-fragment-list)|kinesis-video-media get-media|lakeformation get-work-unit-results|lambda invoke|lex-runtime (?:post-content|put-session)|lexv2-runtime (?:put-session|recognize-utterance)|location get-map-(?:glyphs|sprites|style-descriptor|tile)|medialive describe-input-device-thumbnail|mediastore-data get-object|medical-imaging get-image-(?:frame|set-metadata)|neptune-graph execute-query|neptunedata execute-(?:gremlin-(?:explain|profile)-query|open-cypher-explain-query)|omics get-re(?:ad-set|ference)|polly synthesize-speech|sagemaker-geospatial get-tile|(?:sagemaker-runtime|runtime\.sagemaker) invoke-endpoint|sagemakerjobruntime sample(?:-with-response-stream)?|schemas get-code-binding-source|tnb get-sol-(?:function|network)-package-(?:content|descriptor)|workmailmessageflow get-raw-message-content|s3api (?:get-object(?:-annotation|-torrent)?|select-object-content))$/;
+  // 値を取らないオプション。=true などを付けると、エラーになる
+  const FLAGS = /^--(?:debug|no-verify-ssl|no-paginate|no-sign-request|no-cli-pager|(?:no-)?cli-auto-prompt|(?:no-)?dry-run)$/;
+  const S3_FLAGS = /^--(?:dryrun|quiet|recursive|delete|force|only-show-errors|no-progress|(?:no-)?follow-symlinks|no-guess-mime-type|exact-timestamps|size-only|ignore-glacier-warnings|force-glacier-transfer|validate-same-s3-paths|human-readable|summarize)$/;
   // --dry-run のある操作。ec2 は、ほとんどにあるので、ないものを並べる（botocore のデータと、AWS CLI 1.46 で確かめた）
   const DRY = /^(?:appstream create-(?:imported|updated)-image|bcm-dashboards execute-scheduled-report|cloud9 create-environment-ec2|clouddirectory upgrade-(?:applied|published)-schema|codeartifact login|eks update-kubeconfig|elementalinference (?:dis)?associate-feed|emr get-on-cluster-app-ui-presigned-url|emr-containers update-role-trust-policy|es (?:cancel-domain-config-change|update-elasticsearch-domain-config)|imagebuilder create-(?:component|workflow)|kms (?:(?:create|retire|revoke)-grant|decrypt|encrypt|re-encrypt|derive-shared-secret|generate-(?:data-key(?:-pair)?(?:-without-plaintext)?|mac)|sign|verify(?:-mac)?)|lambda update-function-code|launch-wizard (?:create|update)-deployment|license-manager extend-license-consumption|medialive (?:(?:create|update)-channel|start-monitor-deployment)|meteringmarketplace meter-usage|mgh (?:(?:dis)?associate-(?:created-artifact|discovered-resource|source-resource)|(?:create|delete)-progress-update-stream|import-migration-task|notify-(?:application|migration-task)-state|put-resource-attributes)|migrationhub-config create-home-region-control|network-firewall (?:create|update)-(?:firewall-policy|rule-group)|opensearch (?:cancel-domain-config-change|update-domain-config)|outposts start-capacity-task|pinpoint-sms-voice-v2 send-(?:media|notify-text|notify-voice|rcs|text|voice)-message|redshift (?:create-snapshot-schedule|modify-lakehouse-configuration)|redshift-serverless update-lakehouse-configuration|ssm delete-inventory|tnb instantiate-sol-network-instance|wickr register-opentdf-config)$/;
-  const NO_DRY = /^ec2 (?:wait|allocate-hosts|assign-(?:ipv6|private-ip)-addresses|unassign-(?:ipv6|private-ip)-addresses|(?:dis)?associate-(?:iam-instance-profile|subnet-cidr-block|vpc-cidr-block)|cancel-(?:export-task|reserved-instances-listing)|create-(?:instance-export-task|reserved-instances-listing|vpn-connection-route)|delete-vpn-connection-route|describe-(?:export-tasks|host-reservation-offerings|host-reservations|hosts|iam-instance-profile-associations|id-format|identity-id-format|mac-hosts|network-interface-permissions|public-ipv4-pools|reserved-instances-(?:listings|modifications)|vpc-classic-link-dns-support)|(?:dis|en)able-vpc-classic-link-dns-support|get-host-reservation-purchase-preview|modify-(?:hosts|id-format|identity-id-format|instance-placement|reserved-instances|spot-fleet-request|subnet-attribute|vpc-attribute)|purchase-host-reservation|release-hosts|replace-iam-instance-profile-association)$/;
+  const NO_DRY = /^ec2 (?:allocate-hosts|assign-(?:ipv6|private-ip)-addresses|unassign-(?:ipv6|private-ip)-addresses|(?:dis)?associate-(?:iam-instance-profile|subnet-cidr-block|vpc-cidr-block)|cancel-(?:export-task|reserved-instances-listing)|create-(?:instance-export-task|reserved-instances-listing|vpn-connection-route)|delete-vpn-connection-route|describe-(?:export-tasks|host-reservation-offerings|host-reservations|hosts|iam-instance-profile-associations|id-format|identity-id-format|mac-hosts|network-interface-permissions|public-ipv4-pools|reserved-instances-(?:listings|modifications)|vpc-classic-link-dns-support)|(?:dis|en)able-vpc-classic-link-dns-support|get-host-reservation-purchase-preview|modify-(?:hosts|id-format|identity-id-format|instance-placement|reserved-instances|spot-fleet-request|subnet-attribute|vpc-attribute)|purchase-host-reservation|release-hosts|replace-iam-instance-profile-association)$/;
 
   // 次の語が、--exclude と --include の値になっているもの。-- で始まっていても、値として受け取る（動かして確かめた）
   /** @param {string} service @param {string[]} words @returns {number[]} その語の番号 */
@@ -95,23 +101,30 @@
     const key = `${service} ${op}`, s3 = service === 's3';
     const eaten = eatenIn(service, words);
     /** @type {string} */
-    let dry = '';
+    let dry = '', skeleton = '';
     for (const [k, w] of words.entries()) {
-      const m = /^(--[a-z-]+)(?:=([\s\S]*))?$/.exec(w);
+      const m = /^(--[a-z][a-z0-9-]*)(?:=([\s\S]*))?$/.exec(w);
       if (!m || eaten.includes(k)) continue;
+      const name = m[1];
       const none = (/** @type {string} */ why) => /** @type {{ kind: 'refused', word: string, why: string }} */ ({ kind: 'refused', word: w, why });
-      if (m[1].length > 12 && '--generate-cli-skeleton'.startsWith(m[1])) {
-        if (CUSTOM.test(key)) return none(`${C(key)} に ${C('--generate-cli-skeleton')} はない`);
-        const next = m[2] !== undefined ? m[2] : /^--/.test(words[k + 1] || '--') ? 'input' : words[k + 1];
+      // 短く書いたものは、ほかのオプションと区別がつく長さから。s3 の --g は --grants かもしれない
+      if ('--generate-cli-skeleton'.startsWith(name) && (name.length > 3 || !/^s3 (?:cp|mv|sync)$/.test(key))) {
+        if (CUSTOM.test(key) || TO_FILE.test(key)) return none(`${C(key)} に ${C(name)} はない`);
+        const next = m[2] !== undefined ? m[2] : words[k + 1] === undefined || /^--/.test(words[k + 1]) ? 'input' : words[k + 1];
         if (!/^(?:input|output|yaml-input)$/.test(next) && !/[$`\uE000]/.test(next)) return none(next ? `${C('--generate-cli-skeleton')} に ${C(next)} という値はない` : `${C('--generate-cli-skeleton')} の値が空な`);
-        return { kind: 'skeleton', word: w };
+        skeleton = w;
+        continue;
       }
-      if (m[1] === '--no-dry-run' && !s3) dry = '';
-      if (m[1].length < 5 || !'--dryrun'.startsWith(m[1]) && !'--dry-run'.startsWith(m[1]) || m[2] !== undefined) continue;
+      if (m[2] !== undefined && (FLAGS.test(name) || s3 && S3_FLAGS.test(name))) return none(`${C(name)} は値を取らないのに、${C(`=${m[2]}`)} が付いている`);
+      // --d は --debug のことなので、--dr から
+      const no = name.length > 6 && '--no-dry-run'.startsWith(name);
+      if (!no && (name.length < 4 || !'--dryrun'.startsWith(name) && !'--dry-run'.startsWith(name))) continue;
       const own = s3 ? /^s3 (?:cp|mv|rm|sync)$/.test(key) ? '--dryrun' : '' : (service === 'ec2' ? !NO_DRY.test(key) : DRY.test(key)) ? '--dry-run' : '';
-      if (!own.startsWith(m[1])) return none(`${C(key)} に ${C(m[1])} はない${own ? `（${C(own)} と書く）` : ''}`);
+      if (no) { if (!s3 && own) dry = ''; continue; }
+      if (!own.startsWith(name)) return none(`${C(key)} に ${C(name)} はない${own ? `（${C(own)} と書く）` : ''}`);
       dry = w;
     }
+    if (skeleton) return { kind: 'skeleton', word: skeleton };
     // s3 のほか、eks update-kubeconfig なども、確かめるのは権限ではなく、何が起きるか
     return dry ? { kind: CUSTOM.test(key) ? 'dryrun' : 'dry', word: dry } : { kind: '' };
   }
@@ -154,7 +167,8 @@
     // そのオプションの後ろに、空白で区切って並べた値
     const listOf = (/** @type {number} */ k) => { const l = []; while (node.words[++k] && !/^--[a-z]/.test(node.words[k].value)) l.push(node.words[k]); return l; };
 
-    if (kind !== 'skeleton' && shown()) {
+    // 試すだけのときも、結果の値は返ってこない
+    if (!kind && shown()) {
       const got = SECRET[key];
       const what = got && (!got[1] || has(got[1])) ? got[0]
         : key !== 'configure get' ? ''

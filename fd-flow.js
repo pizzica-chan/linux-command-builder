@@ -16,6 +16,8 @@
   const WRAP = /^(?:sudo|doas|env|nice|ionice|time|timeout|nohup|stdbuf|command|builtin|exec|setsid)$/;
   // 何も出力しないもの
   const MUTE = /^(?:exec|true|false|:|cd|export|unset|shift|set|local|declare|typeset|readonly|return|exit|break|continue|sleep|wait|read|mapfile|readarray|umask|shopt|test|\[|let)$/;
+  // 中で何が動くかが、別のファイルなどで決まるもの。エラーのほうにも、何を出すか分からない
+  const RUNS = /^(?:(?:(?:python|perl|ruby|node|php|deno|bun)[\d.]*|source|\.|eval|make|ninja|npx|ssh)(?: |$)|(?:npm|yarn|pnpm) (?:run|start|test|exec)\b|(?:docker|podman|kubectl) (?:run|exec|logs)\b)/;
   const DECLARE = /^(?:export|declare|typeset|local|readonly)$/;
   // 動かす数と、1 つの関数を、つながり方を変えて読む数の上限
   const STEPS = 100000;
@@ -84,6 +86,14 @@
     // 別のシェルで動くもの。中で変えたことは、外に残らない
     const apart = (/** @type {() => void} */ go) => { const kept = now; now = copy(kept); go(); now = kept; };
 
+    // 変数を値に置き換えたもの。値の決まらない ${p:-/dev/stdin} は、代わりの値になることがある
+    /** @param {any} w 言葉か、その文字 @param {any} node @returns {string[] | null} */
+    const filled = (w, node) => {
+      const list = fill(w, node);
+      if (list && list.length) return list;
+      const m = /^"?\$\{\w+:?[-=+](["']?)([^"'`{}]+)\1\}"?$/.exec(typeof w === 'string' ? w : w.text);
+      return !m ? list : m[2].includes('$') ? fill(m[2], node) || [m[2]] : [m[2]];
+    };
     // 3 や $fd、${COPROC[0]} が指す番号。分からなければ null
     /** @param {string} t @param {any} node @returns {string[] | null} */
     const doors = (t, node) => {
@@ -91,24 +101,28 @@
       const m = /^["']?\$(?:([A-Za-z_]\w*)|\{([A-Za-z_]\w*)(?:\[(\d+)\])?\})["']?$/.exec(t);
       const own = m && now.vars.get(`${m[1] || m[2]}${Number(m[3] || 0) ? `[${m[3]}]` : ''}`);
       if (own) return own;
-      const list = t.includes('$') ? fill(t, node) : null;
+      const list = t.includes('$') ? filled(t, node) : null;
       return list && list.length && list.every((x) => /^\+?\d+$/.test(x)) ? list.map((x) => String(Number(x))) : null;
     };
     const at = (/** @type {string[] | null} */ list) => (list ? list.map((d) => now.fds.get(d) || [LOST]).reduce(join) : [LOST]);
     // その名前のファイルを開いたときに、つながる先。<、bash f、source f、tee f のどれも、ここを使う
-    /** @param {any} w @param {any} node @param {any} [r] @returns {End[]} */
-    const open = (w, node, r) => {
+    // script は、bash f の f のように、動かすファイルの名前のとき。$1 で渡された分からないファイルは、数えない
+    /** @param {any} w @param {any} node @param {any} [r] @param {boolean} [script] @returns {End[]} */
+    const open = (w, node, r, script) => {
       const part = w.parts && w.parts.length === 1 && w.parts[0].type === 'procsub' && w.parts[0].body ? w.parts[0] : null;
       if (part) return [pipeEnd(pipeAt(part.body), r)];
       const door = w.dynamic ? doorIn(w.value) : null;
       if (door) return at(doors(door, node));
-      const names = w.dynamic ? fill(w, node) || [w.value] : [w.value];
+      const names = w.dynamic ? filled(w, node) || [w.value] : [w.value];
+      // ${1:-/dev/stdin} の $1 が、何かのファイルのこともある
+      const known = w.dynamic && !script ? fill(w, node) : names;
+      const other = known && known.length ? [] : [once(r || w, 'other', () => end('file', { r: r || null }))];
       return names.map((t) => {
         const n = numberOf(t);
         // 開いていない番号は、中身の分からないファイルと同じ
         if (n !== null) return now.fds.get(n) || [LOST];
         return [root.ShellParse.isQuiet(t) ? t === '/dev/null' ? CALM : TTY : once(r || w, 'file', () => end('file', { r: r || null }))];
-      }).reduce(join, /** @type {End[]} */ ([]));
+      }).reduce(join, /** @type {End[]} */ (other));
     };
 
     // リダイレクトを左から順に効かせる。返すのは、変えた番号の、前のつながり
@@ -119,18 +133,19 @@
       for (const r of n.redirs || []) {
         if (!r.target && !r.body) continue;
         const text = r.target ? r.target.value : '';
+        if (r.broken) { if (r.target) words([r.target], n); continue; } // エラーになって、つながらない
         const input = /^</.test(r.op);
         const link = /^[<>]&$/.test(r.op) && !root.ShellParse.toBoth(r);
         if (r.target) words([r.target], n);
         const own = r.fdVar && link && text === '-' ? now.vars.get(r.fdVar) || [] : null;
         // {fd}<&- は、その番号を閉じる
         if (own) { for (const d of own) now.fds.set(d, [SHUT]); continue; }
-        const all = r.fdVar ? [once(r, 'number', () => `{${++ids}}`)] : /^&>/.test(r.op) || r.op === '>&' && !link ? ['1', '2'] : [String(r.fd === null ? input ? 0 : 1 : r.fd)];
+        const all = r.fdVar ? [once(r, 'number', () => `{${++ids}}`)] : /^&>/.test(r.op) || r.op === '>&' && !link ? [...new Set([String(r.fd === null ? 1 : r.fd), '2'])] : [String(r.fd === null ? input ? 0 : 1 : r.fd)];
         const from = link && text !== '-' ? doors(text.replace(/(.)-$/, '$1'), n) : null;
         const ends = link ? text === '-' ? [SHUT] : at(from) : /^<<-?$|^<<<$/.test(r.op) ? [once(r, 'text', () => end('text', { r, at: n }))] : open(r.target, n, r);
         // {fd}< f で開いた番号は、そのコマンドが終わっても残る
-        // zsh の echo a > x | cat は、ファイルにも、次のコマンドにも渡す
-        const both = root.ShellParse.isZsh() && !link && !input;
+        // zsh の echo a > x | cat や echo a >&2 | cat は、書いた先にも、次のコマンドにも渡す
+        const both = root.ShellParse.isZsh() && !input && !(link && text === '-');
         for (const d of all) if (r.fdVar) now.fds.set(d, ends); else set(d, both ? join(ends, (now.fds.get(d) || []).filter((e) => e.kind === 'pipe')) : ends);
         if (r.fdVar) now.vars.set(r.fdVar, all);
         // 3<&4- は、移したあとに 4 を閉じる
@@ -205,12 +220,12 @@
       const passes = list.length || scripts.length && (SHELL.test(main) || main === 'eval');
       // bash /dev/fd/$fd と、p=/dev/fd/3 のあとの bash $p も、番号の先から読む
       const script1 = SHELL.test(main) || /^(?:source|\.)$/.test(main) ? inner.words.slice(1).find((/** @type {any} */ w) => !/^[-+]/.test(w.value)) : null;
-      const named = (/** @type {any} */ w) => { const list = w === script1 && /^"?\$/.test(w.text) && !/[`(]/.test(w.text) ? fill(w, n) : null; return Boolean(list && list.length) && /** @type {string[]} */ (list).every((t) => numberOf(t) !== null); };
-      for (const w of args) if (numberOf(w.value) !== null || w.parts.length === 1 && w.parts[0].type === 'procsub' || w.dynamic && (doorIn(w.value) !== null || named(w))) note(opened, w, open(w, n));
+      const named = (/** @type {any} */ w) => { const list = (w === script1 || /^"?\$\{\w+:?[-=+]["']?\/(?:dev|proc)\//.test(w.text)) && /^"?\$/.test(w.text) && !/[`(]/.test(w.text) ? filled(w, n) : null; return Boolean(list && list.length) && /** @type {string[]} */ (list).every((t) => numberOf(t) !== null); };
+      for (const w of args) if (numberOf(w.value) !== null || w.parts.length === 1 && w.parts[0].type === 'procsub' || w.dynamic && (doorIn(w.value) !== null || named(w))) note(opened, w, open(w, n, null, w === script1));
       const out = now.fds.get('1') || [LOST];
       if (!passes && n.words.length && !MUTE.test(main)) writes(inner, out);
       // 決まったコマンドのエラーは、知らせの文だけ。中身を知らないスクリプトは、エラーのほうにも何を出すか分からない
-      if (!list.length && (name.includes('/') || SHELL.test(main) && script1 || own && main && !own.spec && !own.func)) writes(inner, now.fds.get('2') || [LOST]);
+      if (!list.length && (name.includes('/') || SHELL.test(main) && script1 || !scripts.length && RUNS.test([main, ...((own && own.path) || []).map((/** @type {any} */ p) => p.name)].join(' ')) || own && main && !own.spec && !own.func)) writes(inner, now.fds.get('2') || [LOST]);
       if (!n.words.length && n.redirs.some((/** @type {any} */ r) => /^</.test(r.op))) writes(n, out); // $(< f)
       for (const w of args) {
         for (const p of w.parts) if (p.type === 'procsub' && p.body && p.dir === '>') writes(inner, [pipeEnd(pipeAt(p.body))]);

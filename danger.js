@@ -20,10 +20,10 @@
     // > {a,b} は、書くファイルが 1 つに決まらないので、エラーになる
     /** @param {ShellRedir} r */
     const broken = (r) => {
-      const op = `${r.fd === null ? '' : r.fd}${r.op}`;
+      const op = `${r.fdVar ? `{${r.fdVar}}` : r.fd === null ? '' : r.fd}${r.op}`;
       const t = r.target ? r.target.text : '';
       // 2>& a.txt
-      if (r.broken === 1) { add('pitfall', r, `${C(op)} の後ろに書けるのは、番号か - だけです。ファイルの名前を書くと、エラーになります。${C(`${op.slice(0, -1)} ${t}`)} と書いてください`); return; }
+      if (r.broken === 1) { add('pitfall', r, `${C(op)} の後ろに書けるのは、番号か - だけです。${/^[<>]\(/.test(t) ? `${C(t.slice(0, 2) + ' )')} ` : 'ファイルの名前'}を書くと、エラーになります。${C(`${op.slice(0, -1)} ${t}`)} と書いてください`); return; }
       const tee = `tee ${/>>/.test(r.op) ? '-a ' : ''}${t}`;
       const way = r.op[0] === '<' ? `${C('cat')} でつないで渡してください` : r.fd !== null && r.fd !== 1 ? '書き込むファイルを 1 つにしてください' : `いくつものファイルに書くときは、${C(`${r.op[0] === '&' || r.op === '>&' ? '2>&1 ' : ''}| ${tee}`)} を使ってください`;
       add('pitfall', r, `${C(t)} は ${r.broken} つに広がりますが、${C(op)} の後ろに書けるファイルは 1 つだけなので、エラーになります。${way}`);

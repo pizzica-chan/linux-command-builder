@@ -676,8 +676,8 @@
       redir.target = readWord();
       // > {a,b} のように 2 つ以上に広がると、bash ではエラーになる。zsh では、どちらにも書き込む
       if (!zsh && redir.target && redir.target.brace && !/^<<[<-]?$/.test(redir.op)) { const all = braces(redir.target.text, false); if (all.n - all.empty !== 1) redir.broken = all.n - all.empty; }
-      // 2>& a.txt は、番号を書く所に名前があるので、エラーになる（>& a.txt と 1>& a.txt は、ファイルに書き込む）
-      if (!zsh && redir.target && !redir.broken && !redir.fdVar && !redir.target.dynamic && (redir.op === '<&' || redir.op === '>&' && redir.fd !== null && redir.fd !== 1) && !/^(?:\d+-?|-)$/.test(redir.target.value)) redir.broken = 1;
+      // 2>& a.txt は、番号を書く所に名前があるので、エラーになる（>& a.txt と 1>& a.txt は、ファイルに書き込む）。3>& >(bash) も同じ
+      if (!zsh && redir.target && !redir.broken && (!redir.target.dynamic || redir.target.parts.length === 1 && redir.target.parts[0].type === 'procsub') && (redir.op === '<&' || redir.op === '>&' && (redir.fdVar || redir.fd !== null && redir.fd !== 1)) && !/^(?:\d+-?|-)$/.test(redir.target.value)) redir.broken = 1;
       span(redir, start, i);
       if (redir.op === '<<' || redir.op === '<<-') pendingHeredocs.push(redir);
       return redir;
@@ -1507,9 +1507,10 @@
     const m = r.op === '<' && /^(?:\/dev\/(?:(stdin)|fd\/(\d+))|\/proc\/self\/fd\/(\d+))$/.exec(r.target.value);
     return m ? m[1] ? '0' : String(Number(m[2] || m[3])) : null;
   }
-  // >&ファイル と >& >(コマンド) は、&> と同じで、出力もエラーも渡す。>&2 や >&$fd は、番号につなぐだけ
+  // >&ファイル と >& >(コマンド) は、&> と同じで、出力もエラーも渡す。1>& も同じ。>&2 や >&$fd は、番号につなぐだけ
+  // 3>&ファイル は、bash ではエラー。zsh では、その番号とエラーの両方を渡す（どちらも動かして確かめた）
   /** @param {any} r @returns {boolean} */
-  const toBoth = (r) => r.op === '>&' && r.fd === null && Boolean(r.target) && !/^(?:\d+-?|-)$/.test(r.target.value) && !/^"?\$(?:\w+|\{\w+(?:\[\w+\])?\})"?-?$/.test(r.target.text);
+  const toBoth = (r) => r.op === '>&' && (r.fd === null && !r.fdVar || r.fd === 1 || dialect === true) && Boolean(r.target) && !/^(?:\d+-?|-)$/.test(r.target.value) && !/^"?\$(?:\w+|\{\w+(?:\[\w+\])?\})"?-?$/.test(r.target.text);
   // /dev/null や端末。ファイルに書いたものは、受け取らない
   const isQuiet = (/** @type {string} */ t) => /^\/dev\/(?:null|console|tty\w*|pts\/\d+)$/.test(t);
   // bash -n のように、文法を調べるだけで動かさないか。あとに書いた +n で、元に戻る

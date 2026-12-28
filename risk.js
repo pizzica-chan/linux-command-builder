@@ -12,7 +12,7 @@
   const { C } = root.ShellScan;
   // 止めると、離れた所からつながらなくなることのあるサービス
   const LINK = /^(?:sshd?|network|networking|NetworkManager|systemd-networkd|firewalld)(?:\.service|\.socket)?$/;
-  const DEVICE = /^\/dev\/(?:sd|hd|vd|xvd|nvme|mmcblk|disk|md|mapper\/|dm-|loop\d|nbd\d|zd\d|dasd|pmem|bcache)/;
+  const DEVICE = root.ShellScan.DISK;
   const SYSTEM = /^\/(?:\*|(?:bin|boot|dev|etc|home|lib|lib64|opt|proc|root|run|sbin|srv|sys|usr|var)(?:\/\*?)?)?$/;
   const HOME = /^(?:~|\$HOME|\$\{HOME\}|"\$HOME"|"\$\{HOME\}")\/?\*?$/;
 
@@ -193,8 +193,11 @@
         }
         // podman rm -a と、docker rm $(docker ps -aq)
         const rm = /^(?:container )?rm$/.test(sub), rmi = /^(?:rmi|image rm)$/.test(sub);
-        const listed = words.some((w) => w.dynamic && /^"?(?:\$\(|`)\s*(?:sudo\s+)?(?:docker|podman)\s+(?:ps|images|(?:container|image)\s+ls)\b(?=[^|;]*\s-(?:\w*q|-quiet))(?!.*\s(?:-f|--filter|-n|-l|--last|--latest)\b)[^|;]*[)`]"?$/.test(w.text));
-        if ((rm || rmi) && (name === 'podman' && has('-a') || listed)) add(rm && has('-f') ? 'danger' : 'caution', node, rm ? `${has('-f') ? '動いているものも止めて、' : ''}コンテナがまとめて消えます。コンテナの中に書いたデータは元に戻せません。先に ${C(`${name} ps -a`)} で確かめてください` : `イメージがまとめて消えます。もう一度使うときに、取ってくるか作り直すことになります。先に ${C(`${name} images`)} で確かめてください`);
+        // $(docker ps -aq) は、すべて。$(docker ps -q) は、動いているものだけ。-f がなければ、動いているものは消せない
+        const from = words.map((w) => (w.dynamic ? /^"?(?:\$\(|`)\s*(?:sudo\s+)?(?:docker|podman)\s+(ps|images|(?:container|image)\s+ls)(\s[^|;]*)[)`]"?$/.exec(w.text) : null)).find((m) => m && /\s-(?:[a-z]*q|-quiet)/.test(m[2]) && !/\s-(?:[a-z]*[fnl]|-filter|-last|-latest)/.test(m[2]));
+        const all = name === 'podman' && has('-a') || from && (rmi || /\s-(?:[a-z]*a|-all\b)/.test(from[2]));
+        if (rm && (all || from && has('-f'))) add(has('-f') ? 'danger' : 'caution', node, `${all ? `${has('-f') ? '動いているものも止めて、' : ''}コンテナがまとめて消えます` : '動いているコンテナを、すべて止めて消します（止まっているものは残ります）'}。コンテナの中に書いたデータは元に戻せません。先に ${C(`${name} ps${all ? ' -a' : ''}`)} で確かめてください`);
+        if (rmi && all) add('caution', node, `イメージがまとめて消えます。もう一度使うときに、取ってくるか作り直すことになります。先に ${C(`${name} images`)} で確かめてください`);
         if (sub === 'volume rm') add('danger', node, 'ボリュームの中のデータは元に戻せません');
         if (sub === 'compose down' && has('-v')) add('danger', node, 'ボリュームの中のデータ（データベースの中身など）も消えて、元に戻せません');
         if (/run$/.test(sub) && has('--privileged')) add('caution', node, 'コンテナから、ホストのほとんどすべてを操作できるようになります');

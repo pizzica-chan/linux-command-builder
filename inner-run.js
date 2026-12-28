@@ -141,10 +141,13 @@
     const out = [];
     const each = (/** @type {string} */ re, /** @type {(m: RegExpMatchArray) => void} */ fn) => { for (const m of code.text.matchAll(new RegExp(re, 'g'))) if (code.bare[m.index] === code.text[m.index]) fn(m); };
     if (!/["'][<>+\s]*\//.test(code.text)) return out;
-    each(`\\bopen\\w*\\s*\\(\\s*(${TEXT})\\s*,\\s*(?:mode\\s*=\\s*)?["']([rwaxbt+]+)["']`, (m) => { if (/[wax+]/.test(m[2])) out.push([plain(m[1]), /a/.test(m[2])]); });
-    each(`\\b(?:write\\w*|append\\w*|file_put_contents|createWriteStream|truncate\\w*|unlink\\w*|remove|delete|rm\\w*)\\s*\\(\\s*(${TEXT})`, (m) => out.push([plain(m[1]), /^append/.test(m[0])]));
+    // os.open("/dev/sda", os.O_WRONLY) と、perl の sysopen(F, "/dev/sda", O_RDWR)
+    each(`\\b(?:sys)?open\\w*\\s*\\((?:\\s*[^,()"']+,)?\\s*(${TEXT})\\s*,([^()]*)`, (m) => { if (/O_(?:WRONLY|RDWR|CREAT|TRUNC|APPEND)\b/.test(m[2])) out.push([plain(m[1]), /O_APPEND/.test(m[2])]); });
+    each(`\\bf?open\\w*\\s*\\(\\s*(?:file\\s*=\\s*)?(${TEXT})\\s*,\\s*(?:mode\\s*=\\s*)?["']([rwaxbt+]+)["']`, (m) => { if (/[wax+]/.test(m[2])) out.push([plain(m[1]), /a/.test(m[2])]); });
+    each(`\\b(?:(?:bin)?write\\w*|append\\w*|file_put_contents|createWriteStream|truncate\\w*|unlink\\w*|remove|delete|rm\\w*)\\s*\\(\\s*(${TEXT})`, (m) => out.push([plain(m[1]), /^append/.test(m[0])]));
     each(`\\b(?:copy\\w*|cp|rename\\w*|move|mv|replace)\\s*\\([^()]*,\\s*(${TEXT})\\s*\\)`, (m) => out.push([plain(m[1]), false]));
     each(`\\bPath\\s*\\(\\s*(${TEXT})\\s*\\)\\s*\\.\\s*(?:write_\\w+|unlink|rename|replace)`, (m) => out.push([plain(m[1]), false]));
+    each(`\\bPath\\s*\\(\\s*(${TEXT})\\s*\\)\\s*\\.\\s*open\\s*\\(\\s*(?:mode\\s*=\\s*)?["']([rwaxbt+]+)["']`, (m) => { if (/[wax+]/.test(m[2])) out.push([plain(m[1]), /a/.test(m[2])]); });
     // perl の open(F, '>', 'a') と open(F, '>a')
     each(`\\bopen\\b[^;]*?,\\s*["'](\\+?>>?)\\s*(?:["']\\s*,\\s*["'])?([^"']+)["']`, (m) => out.push([m[2], m[1] === '>>']));
     return out;

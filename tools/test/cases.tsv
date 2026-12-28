@@ -4734,7 +4734,7 @@ gpg --recipient a --export	read	公開鍵を取り出す
 #!/bin/bash\nset -f\nwhile read l; do set +f; echo > *.a; set -f; done < x	change	* などをファイル名に広げないようにする | `x` を 1 行ずつ変数 `l` に入れて、次を繰り返す	pitfall `*.a` に合うファイルが 2 つ以上あると、エラーになり、何も実行しません。1 つもないと、`*.a` という名前のファイルを作ります。ファイルの名前をそのまま書いてください	> * などをファイル名に広げないのをやめる | > 空の行を表示する。出力は `*.a` に合うファイルに書き込む（元の中身は消える） | > * などをファイル名に広げないようにする
 #!/bin/sh\necho x > *.txt\ncat < *.c	change	`x` と出力する。出力は `*.txt` に書き込む（元の中身は消える） | `*.c` の中身を、そのまま出力する	pitfall sh では、`>` の後ろの `*.txt` はファイルの名前に広がりません。`*.txt` という名前のファイルに書き込みます。ファイルの名前をそのまま書いてください | pitfall sh では、`<` の後ろの `*.c` はファイルの名前に広がりません。`*.c` という名前のファイルがないと、エラーになります。ファイルの名前をそのまま書いてください
 #!/bin/sh\n{ rm x; } > *.log	change	次のコマンドの入出力をまとめて扱う。出力は `*.log` に書き込む（元の中身は消える）	caution 消したファイルはごみ箱に入らず、元に戻せません | pitfall sh では、`>` の後ろの `*.log` はファイルの名前に広がりません。`*.log` という名前のファイルに書き込みます。ファイルの名前をそのまま書いてください	> `x` を消す（元に戻せない）
-#!/bin/zsh\necho x 2>& foo	change	`x` と表示する。出力とエラーは `foo` に書き込む	
+#!/bin/zsh\necho x 2>& foo	change	`x` と表示する。エラーは `foo` に書き込む	
 #!/bin/zsh\nsetopt no_glob; ls *.txt	shell	zsh の設定 `no_glob` を有効にする（* などを、ファイル名に広げるのをやめる） | `*.txt` の一覧を表示する	
 (set -f); echo x > *.txt	change	( ) の中を、別のシェルで実行する（中で移った場所や変えた変数は、外に残らない） | `x` と出力する。出力は `*.txt` に合うファイルに書き込む（元の中身は消える）	pitfall `*.txt` に合うファイルが 2 つ以上あると、エラーになり、何も実行しません。1 つもないと、`*.txt` という名前のファイルを作ります。ファイルの名前をそのまま書いてください	> * などをファイル名に広げないようにする
 > *.txt	change	`*.txt` に合うファイルの中身を空にする（なければ、空のファイルを作る）	pitfall `*.txt` に合うファイルが 2 つ以上あると、エラーになり、何も実行しません。1 つもないと、`*.txt` という名前のファイルを作ります。ファイルの名前をそのまま書いてください
@@ -7708,4 +7708,34 @@ aws ec2 terminate-instances --instance-ids i-1 --generate-cli-skeleton bogus	rea
 aws secretsmanager get-secret-value --secret-id a --generate-cli-skeleton	read	AWS には何もせず、引数のひな形を表示する	
 aws s3 presign s3://b/k --generate-cli-skeleton	read	`s3 presign` に `--generate-cli-skeleton` はないので、エラーになり、何もしない	
 aws s3 rm s3://b --recursive --exclude	read	`--exclude` の値がないので、エラーになり、何もしない	
-aws eks update-kubeconfig --name a --dry-run	read	`aws` の `eks update-kubeconfig` を実行する（この操作の説明はまだありません）	
+aws eks update-kubeconfig --name a --dry-run	read	実際にはせずに、次のことをするとどうなるかを調べる: `aws` の `eks update-kubeconfig` を実行する（この操作の説明はまだありません）	
+exec 3>& >(bash); cat f >&3	maybe	このシェルの、入力や出力の行き先を変える。ただし、`3>&` の後ろの `>(bash)` が番号ではないので、エラーになり、`>( )` の中のコマンドだけを実行する | `f` の中身を出力する。`3` 番の出力に出す	pitfall `3>&` の後ろに書けるのは、番号か - だけです。`>( )` を書くと、エラーになります。`3> >(bash)` と書いてください
+cat f 1>& >(bash)	maybe	`f` の中身を出力する。出力とエラーは `>(bash)` に渡す	caution 受け取った文字を、そのままコマンドとして動かします。先に、渡すほうだけを動かして、中身を確かめてください
+cat f 2>& >(bash) 1>&2	maybe	`f` の中身を出力する。ただし、`2>&` の後ろの `>(bash)` が番号ではないので、エラーになり、`>( )` の中のコマンドだけを実行する	pitfall `2>&` の後ろに書けるのは、番号か - だけです。`>( )` を書くと、エラーになります。`2> >(bash)` と書いてください
+cat f >& >(bash) >&2	maybe	`f` の中身を出力する。出力とエラーは `>(bash)` に渡す。出力は標準エラー出力に出す	caution 受け取った文字を、そのままコマンドとして動かします。先に、渡すほうだけを動かして、中身を確かめてください
+exec {q}>& >(bash); cat f >&$q	maybe	このシェルの、入力や出力の行き先を変える。ただし、`{q}>&` の後ろの `>(bash)` が番号ではないので、エラーになり、`>( )` の中のコマンドだけを実行する | `f` の中身を出力する。出力は `$q` の番号の所に出す	pitfall `{q}>&` の後ろに書けるのは、番号か - だけです。`>( )` を書くと、エラーになります。`{q}> >(bash)` と書いてください
+curl -s http://x | bash ${p:-/dev/stdin}	maybe	`http://x` の中身を取ってくる | スクリプト `${p:-/dev/stdin}` を実行する	danger ダウンロードしたものを、中身を見ずにそのまま実行します。先にファイルに保存して、中身を確かめてください
+bash ${p:-/dev/fd/3} 3< f	maybe	スクリプト `${p:-/dev/fd/3}` を実行する。`f` を番号 `3` の入力として開く	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+cat ${1:-/dev/stdin} | bash	maybe	`${1:-/dev/stdin}` の中身を出力する | その中身を、コマンドとして実行する	caution 受け取った文字を、そのままコマンドとして動かします。先に、渡すほうだけを動かして、中身を確かめてください
+python3 x.py 2> >(bash)	maybe	Python のプログラム `x.py` を動かす。エラーは `>(bash)` に渡す	caution 受け取った文字を、そのままコマンドとして動かします。先に、渡すほうだけを動かして、中身を確かめてください
+source x.sh 2> >(bash)	maybe	`x.sh` に書いたコマンドを、別のシェルを始めずに、今のシェルで実行する（中で決めた変数や設定が残る）。エラーは `>(bash)` に渡す	caution 受け取った文字を、そのままコマンドとして動かします。先に、渡すほうだけを動かして、中身を確かめてください
+npm run x 2> >(bash)	maybe	package.json のスクリプト `x` を動かす。エラーは `>(bash)` に渡す	caution 受け取った文字を、そのままコマンドとして動かします。先に、渡すほうだけを動かして、中身を確かめてください
+python3 x.py 2> >(tee err.log)	change	Python のプログラム `x.py` を動かす。エラーは `>(tee err.log)` に渡す	
+python3 -c 'import os; os.write(os.open("/dev/sda", os.O_WRONLY), b"x")'	maybe	Python で `import os; os.write(os.open("/dev/sda", os.O_WRONLY), b"x")` を動かす	danger ディスク `/dev/sda` に直接書き込みます。中のデータは失われます
+python3 -c 'import os; os.open("/etc/passwd", os.O_RDONLY)'	maybe	Python で `import os; os.open("/etc/passwd", os.O_RDONLY)` を動かす	
+awk '{print > "/dev/ram0"}' f	change	`f` の各行で、行全体を、ファイル `/dev/ram0` に書き込む	danger ディスク `/dev/ram0` に直接書き込みます。中のデータは失われます
+docker rm -f $(docker ps -q)	change	コンテナ `docker ps -q` の出力を消す（動いていても、止めて消す）	danger 動いているコンテナを、すべて止めて消します（止まっているものは残ります）。コンテナの中に書いたデータは元に戻せません。先に `docker ps` で確かめてください
+docker rm $(docker ps -q)	change	コンテナ `docker ps -q` の出力を消す	
+docker rm -f $(docker ps -qf status=exited)	change	コンテナ `docker ps -qf status=exited` の出力を消す（動いていても、止めて消す）	
+aws s3 rm s3://b --recursive --dryrun=true	read	`--dryrun` は値を取らないのに、`=true` が付いているので、エラーになり、何もしない	
+aws s3 rm s3://b --recursive --generate	read	`s3 rm` に `--generate` はないので、エラーになり、何もしない	
+aws s3 rm s3://b --recursive --dr	read	実際にはせずに、次のことをするとどうなるかを調べる: S3 の `s3://b` の中身をすべて消す	
+aws s3 rm s3://b --recursive --d	change	S3 の `s3://b` の中身をすべて消す	danger 中のファイルがすべて消えます。先に `--dryrun` を付けて、何が起きるか確かめてください
+aws ec2 terminate-instances --instance-ids i --generate	read	AWS には何もせず、引数のひな形を表示する	
+aws ec2 terminate-instances --instance-ids i --dry-run=true	read	`--dry-run` は値を取らないのに、`=true` が付いているので、エラーになり、何もしない	
+aws ec2 terminate-instances --generate-cli-skeleton --dryrun	read	`ec2 terminate-instances` に `--dryrun` はない（`--dry-run` と書く）ので、エラーになり、何もしない	
+aws ec2 terminate-instances --instance-ids i --generate-cli-skeleton ""	read	`--generate-cli-skeleton` の値が空なので、エラーになり、何もしない	
+aws ec2 wait instance-running --generate-cli-skeleton	read	AWS には何もせず、引数のひな形を表示する	
+aws lambda invoke --function-name f o.json --generate-cli-skeleton	read	`lambda invoke` に `--generate-cli-skeleton` はないので、エラーになり、何もしない	
+aws ec2 get-password-data --instance-id i --dry-run	read	実際にはせずに、次のことをする権限があるかだけを確かめる: `aws` の `get-password-data` を実行する（この操作の説明はまだありません）	
+aws kms decrypt --ciphertext-blob x --dry-run	read	実際にはせずに、次のことをする権限があるかだけを確かめる: `aws` の `kms` を実行する（このサブコマンドの説明はまだありません）	

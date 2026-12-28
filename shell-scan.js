@@ -56,7 +56,7 @@
   // 書いても、ファイルなどが何も変わらない場所。/dev/shm/x のような普通のファイルと、/dev/fd/3 のような、先がファイルかもしれない番号は入れない
   const NOWHERE = /^(?:-|\/dev\/(?:null|zero|full|std(?:out|err)|tty\d*|console|fd\/[12]|pts\/\d+))$/;
   // ディスクを表すもの。開くだけでは、中身は消えない
-  const DISK = /^\/dev\/(?:(?:[shv]d|xvd)[a-z]+\d*|(?:nvme|mmcblk|loop|dm-|md|sr|nbd)\d\w*|(?:mapper|disk)\/\S+)$/;
+  const DISK = /^\/dev\/(?:sd|hd|vd|xvd|nvme|mmcblk|r?disk|md|mapper\/|dm-|loop\d|nbd\d|zd\d|z?ram\d|sr\d|dasd|pmem|bcache|drbd|rbd|zvol\/)/;
   /**
    * http://[::1]:80 や user@[::1] のような、[ ] で囲んだ IPv6 のアドレスを探す。
    * addr は中身、ok は正しいアドレスか、lead は前に付けたもの、rest は後ろに付けたもの

