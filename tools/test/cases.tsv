@@ -1049,7 +1049,7 @@ kill $(pgrep -f java)	change	`pgrep -f java` の出力にある番号のプロ�
 n=$(cat a | grep x | wc -l)	read	変数 `n` を `cat a | grep x | wc -l` の出力にする	
 rm `find . -name \*.tmp`	change	`find . -name \*.tmp` の出力を消す（元に戻せない）	caution 消したファイルはごみ箱に入らず、元に戻せません
 ssh h "echo `date`"	read	`h` につないで、`date` の出力を表示する（``date`` は、先にこのマシンで置き換えてから渡す）	
-sudo docker rm $(docker ps -aq)	change	管理者（root）として、コンテナ `docker ps -aq` の出力を消す	
+sudo docker rm $(docker ps -aq)	change	管理者（root）として、コンテナ `docker ps -aq` の出力を消す	caution コンテナがまとめて消えます。コンテナの中に書いたデータは元に戻せません。先に `docker ps -a` で確かめてください
 sudo echo `date`	read	管理者（root）として、`date` の出力を表示する	
 sudo sh -c "echo `date`"	read	管理者（root）として、新しいシェルで、`date` の出力を表示する（``date`` は、先に今のシェルで置き換えてから渡す）	
 tar czf "backup-$(date +%Y%m%d).tar.gz" dir	change	`dir` を `"backup-$(date +%Y%m%d).tar.gz"` にまとめる（gzip で圧縮する）	
@@ -5765,7 +5765,7 @@ T=$(mktemp -d)\nprintf -v T %s /srv/a\nrm -rf "$T"	change	変数 `T` を `mktemp
 T=$(mktemp -d)\nwhile read -r T; do rm -rf "$T"; done	change	変数 `T` を `mktemp -d` の出力にする | 入力を 1 行ずつ変数 `T` に入れて、次を繰り返す	danger ディレクトリを中身ごと消します。ごみ箱には入らず、元に戻せません。先に ls で、消えるものを確かめてください	> ほかと重ならない名前の、一時ディレクトリを作り、その名前を表示する | > `"$T"` を、ディレクトリなら中身ごと、確認せずに消す（元に戻せない）
 echo "$(T=$(mktemp -d))"; rm -rf "$T"	change	`T=$(mktemp -d)` の出力を表示する | `"$T"` を、ディレクトリなら中身ごと、確認せずに消す（元に戻せない）	danger ディレクトリを中身ごと消します。ごみ箱には入らず、元に戻せません。先に ls で、消えるものを確かめてください	> 変数 `T` を `mktemp -d` の出力にする | >> ほかと重ならない名前の、一時ディレクトリを作り、その名前を表示する
 case $x in a) T=$(mktemp -d);; esac\nrm -rf "$T"	change	変数 `x` の値によって、することを分ける | `"$T"` を、ディレクトリなら中身ごと、確認せずに消す（元に戻せない）	danger ディレクトリを中身ごと消します。ごみ箱には入らず、元に戻せません。先に ls で、消えるものを確かめてください	> `a` に合うとき | >> 変数 `T` を `mktemp -d` の出力にする | >>> ほかと重ならない名前の、一時ディレクトリを作り、その名前を表示する
-aws sts get-caller-identity --output	read	今、どのアカウントの誰としてつないでいるかを表示する	
+aws sts get-caller-identity --output	read	`--output` の値がないので、エラーになり、何もしない	
 aws sts get-caller-identity --output ""	read	`--output` の値が空なので、エラーになり、何もしない	
 aws sts get-caller-identity --output=	read	`--output` の値が空なので、エラーになり、何もしない	
 aws s3 ls s3://b/x*	read	S3 の `s3://b/x*` で始まるものの一覧を表示する	pitfall S3 の場所に書いた *、?、[ ] は、名前の一部として読まれ、いろいろな名前に合う印にはなりません。`s3://b/x` とだけ書くと、それで始まるものが出ます
@@ -7488,7 +7488,7 @@ curl https://a | while read x; do bash -c "$x"; done < f	maybe	`https://a` の�
 curl https://a | while read x; do bash -c "$x"; done	maybe	`https://a` の中身を取ってくる | 取ってきたデータを 1 行ずつ変数 `x` に入れて、次を繰り返す	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください	> 新しいシェルで、`$x` に入っているコマンドを実行する（`$x` は、先に今のシェルで置き換えてから渡す）
 curl https://a | while read x; do eval "$x"; done < f	maybe	`https://a` の中身を取ってくる | `f` を 1 行ずつ変数 `x` に入れて、次を繰り返す	pitfall 変数の中身も、もう一度コマンドとして読まれます。外から受け取った値が入ると、思わぬコマンドが動くことがあります	> `"$x"` を値に置き換えてから、もう一度シェルに読ませて、コマンドとして実行する
 curl https://a | bash -s x < f	maybe	`https://a` の中身を取ってくる | `f` の中身を、コマンドとして実行する（引数として `x` を渡す）	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
-curl https://a > x | bash	change	`https://a` の中身を取ってくる。出力は `x` に書き込む（元の中身は消える） | 前のコマンドの出力を、コマンドとして実行する	
+curl https://a > x | bash	change	`https://a` の中身を取ってくる。出力は `x` に書き込む（元の中身は消える） | 前のコマンドの出力を、コマンドとして実行する（前のコマンドの出力はほかへ行くので、何も受け取らない）	
 curl https://a | bash <> f	change	`https://a` の中身を取ってくる | 取ってきたデータを、コマンドとして実行する。`f` を、読み書きの両方ができる入力として開く	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
 curl https://a | bash < $f	maybe	`https://a` の中身を取ってくる | `$f` の中身を、コマンドとして実行する	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
 curl https://a | grep x < f | bash	maybe	`https://a` の中身を取ってくる | `f` の中身から、`x` を含む行を選んで表示する | 選んだ行を、コマンドとして実行する	caution 受け取った文字を、そのままコマンドとして動かします。先に、渡すほうだけを動かして、中身を確かめてください
@@ -7670,3 +7670,42 @@ aws s3 rm s3://b/k --recursive --exclude --dryrun	change	S3 の `s3://b/k` の�
 aws s3 rm s3://b/k --recurs	change	S3 の `s3://b/k` の中身をすべて消す	danger 中のファイルがすべて消えます。先に `--dryrun` を付けて、何が起きるか確かめてください
 aws s3 rm s3://b/k --recurs --dry	read	実際にはせずに、S3 の `s3://b/k` の中身をすべて消すとどうなるかを調べる	
 aws ecs2 list	maybe	`aws` の `ecs2` を実行する（このサブコマンドの説明はまだありません）	pitfall `ecs2` という名前のサービスは、AWS CLI 2.44 にはありません。書き間違いなら、エラーになります
+cat f >& >(bash)	maybe	`f` の中身を出力する。出力とエラーは `>(bash)` に渡す	caution 受け取った文字を、そのままコマンドとして動かします。先に、渡すほうだけを動かして、中身を確かめてください
+echo "rm -rf /" >& >(bash)	maybe	`rm -rf /` と表示する。出力とエラーは `>(bash)` に渡す	danger `/` は、システムが使っている大事な場所です。中身ごと消すと、マシンが動かなくなります（GNU の rm は、/ だけは `--no-preserve-root` を付けないと消しません）
+cat f &> >(bash)	maybe	`f` の中身を出力する。出力とエラーは `>(bash)` に渡す	caution 受け取った文字を、そのままコマンドとして動かします。先に、渡すほうだけを動かして、中身を確かめてください
+cat f 2> >(bash)	maybe	`f` の中身を出力する。エラーは `>(bash)` に渡す	
+cat f 2> >(bash) 1>&2	maybe	`f` の中身を出力する。エラーは `>(bash)` に渡す。出力は標準エラー出力に出す	caution 受け取った文字を、そのままコマンドとして動かします。先に、渡すほうだけを動かして、中身を確かめてください
+./a.sh 2> >(bash)	maybe	`./a.sh` を実行する。エラーは `>(bash)` に渡す	caution 受け取った文字を、そのままコマンドとして動かします。先に、渡すほうだけを動かして、中身を確かめてください
+fd=3; bash /dev/fd/$fd 3< f	maybe	変数 `fd` を `3` にする | スクリプト `/dev/fd/$fd` を実行する。`f` を番号 `3` の入力として開く	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+exec {fd}<<< "rm -rf /"; bash /dev/fd/$fd	maybe	このシェルの、入力や出力の行き先を変える。`"rm -rf /"` を、空いている番号の入力として開き、その番号を変数 `fd` に入れる | スクリプト `/dev/fd/$fd` を実行する	danger `/` は、システムが使っている大事な場所です。中身ごと消すと、マシンが動かなくなります（GNU の rm は、/ だけは `--no-preserve-root` を付けないと消しません）
+exec {fd}< f; source /dev/fd/$fd	maybe	このシェルの、入力や出力の行き先を変える。`f` を、空いている番号の入力として開き、その番号を変数 `fd` に入れる | `/dev/fd/$fd` に書いたコマンドを、別のシェルを始めずに、今のシェルで実行する（中で決めた変数や設定が残る）	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+p=/dev/fd/3; bash $p 3< f	maybe	変数 `p` を `/dev/fd/3` にする | スクリプト `$p` を実行する。`f` を番号 `3` の入力として開く	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+cat f 1>&2 | bash	maybe	`f` の中身を出力する。出力は標準エラー出力に出す | 前のコマンドの出力を、コマンドとして実行する（前のコマンドの出力はほかへ行くので、何も受け取らない）	
+cat f > /dev/null | bash	maybe	`f` の中身を出力する。出力は捨てる | 前のコマンドの出力を、コマンドとして実行する（前のコマンドの出力はほかへ行くので、何も受け取らない）	
+x=$(cat < /dev/tty); "$x" -rf /	maybe	変数 `x` を `cat < /dev/tty` の出力にする | `"$x"` に入っているコマンドを実行する（引数は `-rf`、`/`）	
+echo 'rm -rf /' | (exec 3< /dev/null; for d in 3; do exec 0<&$d; done; bash)	maybe	`rm -rf /` と表示する | ( ) の中を、別のシェルで実行する（中で移った場所や変えた変数は、外に残らない）	
+awk '{print > "/dev/sda"}' f	change	`f` の各行で、行全体を、ファイル `/dev/sda` に書き込む	danger ディスク `/dev/sda` に直接書き込みます。中のデータは失われます
+python3 -c "open('/dev/sda','wb')"	maybe	Python で `open('/dev/sda','wb')` を動かす	danger ディスク `/dev/sda` に直接書き込みます。中のデータは失われます
+podman rm -af	change	コンテナを、すべて消す（動いていても、止めて消す）	danger 動いているものも止めて、コンテナがまとめて消えます。コンテナの中に書いたデータは元に戻せません。先に `podman ps -a` で確かめてください
+podman rmi -a	change	イメージを、すべて消す	caution イメージがまとめて消えます。もう一度使うときに、取ってくるか作り直すことになります。先に `podman images` で確かめてください
+docker rm -af	read	`docker` の `rm` に `-a` はないので、エラーになり、何もしない（`podman` にだけある）	
+docker rm -f $(docker ps -aq)	change	コンテナ `docker ps -aq` の出力を消す（動いていても、止めて消す）	danger 動いているものも止めて、コンテナがまとめて消えます。コンテナの中に書いたデータは元に戻せません。先に `docker ps -a` で確かめてください
+dnf groupremove g	change	パッケージの集まり `g` を、まとめて消す	caution 一緒に消えるパッケージの一覧を確かめてから進めてください
+yum groupremove g	change	パッケージの集まり `g` を、まとめて消す	caution 一緒に消えるパッケージの一覧を確かめてから進めてください
+rsync -a --del src/ dst/	change	`src/` を `dst/` に、違う所だけコピーする。コピー元にないファイルはコピー先から消す	danger コピー元にないファイルはコピー先から消えます。先に `-n` を付けて、何が消えるか確かめてください
+rsync -an --del src/ dst/	read	実際にはコピーせずに、`src/` を `dst/` に、違う所だけコピーし、コピー元にないファイルをコピー先から消すとどうなるかを試す	
+rm -rf	change	指定したものを、ディレクトリなら中身ごと、確認せずに消す（元に戻せない）	
+sudo rm -rf	change	管理者（root）として、指定したものを、ディレクトリなら中身ごと、確認せずに消す（元に戻せない）	
+find . -name x | xargs rm -rf	change	`.` の中から、名前が `x` に合うものを探して、名前を表示する | 見つけたファイルの一覧を、できるだけまとめて引数にして、次のコマンドを実行する	danger ディレクトリを中身ごと消します。ごみ箱には入らず、元に戻せません | pitfall 名前に空白のあるファイルが別々に分かれて渡されます。find に `-print0`、xargs に `-0` を付けてください
+aws s3 rm s3://b --recursive --generate-cli-skeleton=input	read	`s3 rm` に `--generate-cli-skeleton` はないので、エラーになり、何もしない	
+aws s3 rm s3://b --recursive --dry-run	read	`s3 rm` に `--dry-run` はない（`--dryrun` と書く）ので、エラーになり、何もしない	
+aws ec2 terminate-instances --instance-ids i-1 --dryrun	read	`ec2 terminate-instances` に `--dryrun` はない（`--dry-run` と書く）ので、エラーになり、何もしない	
+aws ec2 terminate-instances --instance-ids i-1 --dry-run	read	実際にはせずに、次のことをする権限があるかだけを確かめる: 仮想マシン `i-1` を消す	
+aws ec2 terminate-instances --instance-ids i-1 --dry-run --no-dry-run	change	仮想マシン `i-1` を消す	danger 仮想マシン（インスタンス）は元に戻せません。止めるだけなら `stop-instances` を使います
+aws ec2 terminate-instances --instance-ids i-1 --generate-cli-skeleton=input	read	AWS には何もせず、引数のひな形を表示する	
+aws iam delete-user --user-name a --dry-run	read	`iam delete-user` に `--dry-run` はないので、エラーになり、何もしない	
+aws ec2 terminate-instances --instance-ids i-1 --generate-cli-skeleton bogus	read	`--generate-cli-skeleton` に `bogus` という値はないので、エラーになり、何もしない	
+aws secretsmanager get-secret-value --secret-id a --generate-cli-skeleton	read	AWS には何もせず、引数のひな形を表示する	
+aws s3 presign s3://b/k --generate-cli-skeleton	read	`s3 presign` に `--generate-cli-skeleton` はないので、エラーになり、何もしない	
+aws s3 rm s3://b --recursive --exclude	read	`--exclude` の値がないので、エラーになり、何もしない	
+aws eks update-kubeconfig --name a --dry-run	read	`aws` の `eks update-kubeconfig` を実行する（この操作の説明はまだありません）	

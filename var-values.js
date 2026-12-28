@@ -337,7 +337,8 @@
     // 0>&1 のように、書き込むために開いたものからは、読めない
     const calm = (/** @type {any[]} */ ends) => ends.every((e) => e.kind === 'calm' || e.kind === 'file' && e.r && /^&?>/.test(e.r.op) || e.kind === 'pipe' && trace(e.pipe, 'calm', true, () => [...e.pipe.writers].every(quiet)));
     // 端末からも受け取らず、必ず空になるか
-    const shut = (/** @type {any[]} */ ends) => calm(ends) && ends.every((e) => !e.typed && (e.kind !== 'pipe' || trace(e.pipe, 'shut', true, () => [...e.pipe.writers].every((w) => shut([...flow.given(w), ...w.words.flatMap((/** @type {any} */ x) => flow.opened(x) || [])])))));
+    // tty を付けると、/dev/tty と書いて、人が打つものを読むときも数える
+    const shut = (/** @type {any[]} */ ends, tty = false) => calm(ends) && ends.every((e) => (!e.typed || tty && e.named) && (e.kind !== 'pipe' || trace(e.pipe, tty ? 'shut2' : 'shut', true, () => [...e.pipe.writers].every((w) => shut([...flow.given(w), ...w.words.flatMap((/** @type {any} */ x) => flow.opened(x) || [])], tty)))));
     // ファイルの名前のほか、sed の編集の文なども含む、書いた言葉
     const given = (/** @type {any} */ n) => wordsOf(n).slice(1).filter((/** @type {string} */ t, /** @type {number} */ k, /** @type {string[]} */ all) => !/^-/.test(t) && !(k && /^-[ncd]$/.test(all[k - 1]) && /^(?:head|tail|cut)$/.test(nameOf(n))));
     // cat f のように、読むファイルを書いていて、受け取ったものを読まないか
@@ -1255,6 +1256,7 @@
       ends: (/** @type {any} */ node, /** @type {any} */ word = null) => (word ? flow.opened(word) : flow.given(node)),
       // パイプの前のコマンドから、そのまま受け取っているか
       direct: (/** @type {any} */ node) => flow.given(node).some((/** @type {any} */ e) => e.kind === 'pipe' && !e.r),
+      reaches: (/** @type {any} */ node) => flow.fed(node),
       calm,
       net: isNet,
       // $( ) や <( ) の中が、ダウンロードしたものを出すか
@@ -1262,8 +1264,8 @@
       file: isFile,
       // 通り道から出てくる文字。分からなければ null
       pours: (/** @type {any} */ pipe, /** @type {any} */ c) => { const list = poursOut(pipe, spot(c), 0); return list && list.map(show); },
-      // $( ) の中が、端末や /dev/null から受け取ったものを出すだけか。surely は、端末を除く
-      empty: (/** @type {any} */ body, surely = false) => (surely ? shut : calm)(flow.caught(body)),
+      // $( ) の中が、端末や /dev/null から受け取ったものを出すだけか。surely は、標準入力のままの端末を除く
+      empty: (/** @type {any} */ body, surely = false) => (surely ? shut(flow.caught(body), true) : calm(flow.caught(body))),
       output: (/** @type {any} */ body, /** @type {any} */ c) => { const list = output(body, spot(c), 0); return list && list.map(show); },
     };
   }

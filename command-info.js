@@ -409,7 +409,7 @@
 
   function takeNext(ctx, o) {
     const w = ctx.words[ctx.i];
-    if (!w) { o.missing = true; return; }
+    if (!w) { o.missing = true; if (ctx.info.spec.noDashValue) o.bare = true; return; }
     // aws では、- で始まる語は値にならない。--exclude と --include だけは、次の語をいつも値にする（どちらも、動かして確かめた）
     if (ctx.info.spec.noDashValue && !/^--(?:exclude|include)$/.test(o.key) && /^-./.test(w.value) && !/^-[\d.]+$|\s/.test(w.value)) { o.missing = o.bare = true; return; }
     ctx.i++;

@@ -24,7 +24,6 @@
   const isFile = (/** @type {any} */ r) => /^<>?$/.test(r.op) && !r.fd && !r.fdVar && !root.VarValues.poured(r);
   // 番号を、ファイルの名前で書いたもの。bash /dev/stdin は bash だけのときと、bash /dev/fd/3 は bash <&3 と同じものを読む
   const DOOR = /^(?:\/dev\/(?:stdin|fd\/\d+)|\/proc\/self\/fd\/\d+)$/;
-  const door = (/** @type {any} */ w) => Boolean(w) && DOOR.test(w.value);
   // 引数の丸ごとが、中のスクリプトの、この 1 つのコマンドになっているか。bash -c "$c" の $c は、外側で見る
   /** @param {any} parent @param {any} nested @param {any} node */
   const whole = (parent, nested, node) => nested.ast && nested.ast.items.length === 1 && nested.ast.items[0].node.cmds.length === 1 && nested.ast.items[0].node.cmds[0] === node && parent.node.words.some((/** @type {any} */ w) => w.dynamic && w.start < nested.end && w.end > nested.start);
@@ -40,6 +39,8 @@
    */
   function of({ add, run, values, program, inner, src, LOST, STDIN, FEED, NET }) {
     // 全体が 1 つの変数か、$( ) の出力で、中身が決まらないか
+    // /dev/fd/$fd のように、変数で書いたものも、番号のつながりに聞く
+    const door = (/** @type {any} */ w) => Boolean(w) && (DOOR.test(w.value) || w.dynamic && !w.parts.some((/** @type {any} */ p) => p.type === 'procsub') && Boolean(values().ends(null, w)));
     /** @param {string} text @param {any} c @param {any} values */
     function unclear(text, c, values) {
       const t = text.trim();

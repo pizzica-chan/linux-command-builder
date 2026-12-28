@@ -806,9 +806,10 @@
     say: (x) => {
       const dry = x.has('-n');
       const src = x.role('コピー元');
+      const gone = x.has('--delete', '--delete-before', '--delete-during', '--delete-delay', '--delete-after', '--delete-excluded');
       const to = `${x.join(src) || 'コピー元'} を ${x.role('コピー先')[0] || 'コピー先'} に、違う所だけコピー`;
-      if (dry) return `実際にはコピーせずに、${to}${x.has('--delete') ? 'し、コピー元にないファイルをコピー先から消' : ''}すとどうなるかを試す`.replace('コピーすと', 'コピーすると');
-      return `${to}する${x.has('--delete') ? '。コピー元にないファイルはコピー先から消す' : ''}`;
+      if (dry) return `実際にはコピーせずに、${to}${gone ? 'し、コピー元にないファイルをコピー先から消' : ''}すとどうなるかを試す`.replace('コピーすと', 'コピーすると');
+      return `${to}する${gone ? '。コピー元にないファイルはコピー先から消す' : ''}`;
     },
   });
 

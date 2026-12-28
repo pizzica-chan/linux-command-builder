@@ -452,12 +452,14 @@
   // S3 の場所を書く所に、s3:// がないもの
   const s3Fail = (/** @type {any} */ info, /** @type {(v: string) => string} */ C) => {
     const words = info.operands.map((/** @type {any} */ o) => o.word), n = info.sub.roles.length; // n は、書く場所の数
-    if (words.some((/** @type {any} */ w) => w.value === 'help')) return ''; // aws s3 rm help は、使い方を出す
+    if (root.AwsCheck.stance(info).kind) return awsFail(info, C);
     return words.length === n && words.every((/** @type {any} */ w) => !w.dynamic && !/^s3:\/\//.test(w.value)) ? `${n > 1 ? '元と先のどちらにも' : `${C(words[0].text)} の前に`} ${C('s3://')} がないので、エラーになり、何も変わらない` : awsFail(info, C);
   };
   add('aws-emulator', { cat: 'dev', noman: true, sum: 'AWS の代わりになるもの（AWS Emulator）を、このマシンの中で動かす', args: '', opts: '* -p --port =番号:num | ポート {v} で待ち受ける（書かなければ 9297）\n-b --bind =アドレス | {v} で待ち受ける（書かなければ 127.0.0.1 で、このマシンからだけつなげる）\n* -t --telemetry =値{on:送る;off:送らない} | 使われ方の記録を AWS に{v}（書かなければ、送る）\n-a --auth =値{on:確かめる;off:確かめない} | つなぐときのキーが正しいかを{v}\n--idle-timeout =秒数:num | {v} 秒の間使われなければ、終わる\n-h --help | 使い方を表示する\n-v --version | 版を表示する', say: (x) => (x.has('-h', '-v') ? null : `AWS の代わりになるもの（AWS Emulator）を、このマシンの${x.has('-b') && !/^(?:127\.|localhost$)/.test(x.raw('-b')) ? ` ${x.val('-b')} の` : '中の'}ポート ${x.val('-p') || x.code('9297')} で動かす（Ctrl+C で終わる）`), also: '-t --idle-timeout' });
   // --services の次に、別のオプションを書いたもの
   const awsFail = (/** @type {any} */ info, /** @type {(v: string) => string} */ C) => {
+    if (root.AwsCheck.stance(info).kind === 'help') return '';
+    if (root.AwsCheck.refusal(info)) return root.AwsCheck.refusal(info);
     const o = info.opts.find((/** @type {any} */ p) => p.bare);
     if (o) return `${C(o.name)} の値がないので、エラーになり、何もしない`;
     if (info.opts.some((/** @type {any} */ p) => p.key === '--output' && /^(?:--output=)?(?:""|'')?$/.test((p.valueWord || { text: '-' }).text))) return `${C('--output')} の値が空なので、エラーになり、何もしない`;

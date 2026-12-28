@@ -63,6 +63,59 @@
     'redshift get-cluster-credentials-with-iam': ['データベースのパスワード'],
   };
 
+  // 自分で作った仕組みで動く操作。--generate-cli-skeleton を付けると、エラーになる（AWS CLI 1.46 のコマンドの一覧から）
+  const CUSTOM = /^(?:(?:s3|configure|sso|history) .*|\S+ wait|cloudformation (?:package|deploy)|cloudfront sign|cloudtrail (?:(?:create|update)-subscription|validate-logs)|codeartifact login|codecommit credential-helper|configservice (?:subscribe|get-status)|datapipeline (?:list-runs|create-default-roles)|deploy (?:push|register|deregister|install|uninstall)|dlm create-default-role|ecr(?:-public)? get-login(?:-password)?|ecs deploy|eks (?:update-kubeconfig|get-token)|emr (?:add-instance-groups|describe-cluster|terminate-clusters|modify-cluster-attributes|install-applications|create-cluster|add-steps|restore-from-hbase-backup|create-hbase-backup|schedule-hbase-backup|disable-hbase-backups|create-default-roles|ssh|socks|get|put)|emr-containers update-role-trust-policy|gamelift (?:upload-build|get-game-session-log)|logs (?:tail|start-live-tail)|rds generate-db-auth-token|servicecatalog generate)$/;
+  // --dry-run のある操作。ec2 は、ほとんどにあるので、ないものを並べる（botocore のデータと、AWS CLI 1.46 で確かめた）
+  const DRY = /^(?:appstream create-(?:imported|updated)-image|bcm-dashboards execute-scheduled-report|cloud9 create-environment-ec2|clouddirectory upgrade-(?:applied|published)-schema|codeartifact login|eks update-kubeconfig|elementalinference (?:dis)?associate-feed|emr get-on-cluster-app-ui-presigned-url|emr-containers update-role-trust-policy|es (?:cancel-domain-config-change|update-elasticsearch-domain-config)|imagebuilder create-(?:component|workflow)|kms (?:(?:create|retire|revoke)-grant|decrypt|encrypt|re-encrypt|derive-shared-secret|generate-(?:data-key(?:-pair)?(?:-without-plaintext)?|mac)|sign|verify(?:-mac)?)|lambda update-function-code|launch-wizard (?:create|update)-deployment|license-manager extend-license-consumption|medialive (?:(?:create|update)-channel|start-monitor-deployment)|meteringmarketplace meter-usage|mgh (?:(?:dis)?associate-(?:created-artifact|discovered-resource|source-resource)|(?:create|delete)-progress-update-stream|import-migration-task|notify-(?:application|migration-task)-state|put-resource-attributes)|migrationhub-config create-home-region-control|network-firewall (?:create|update)-(?:firewall-policy|rule-group)|opensearch (?:cancel-domain-config-change|update-domain-config)|outposts start-capacity-task|pinpoint-sms-voice-v2 send-(?:media|notify-text|notify-voice|rcs|text|voice)-message|redshift (?:create-snapshot-schedule|modify-lakehouse-configuration)|redshift-serverless update-lakehouse-configuration|ssm delete-inventory|tnb instantiate-sol-network-instance|wickr register-opentdf-config)$/;
+  const NO_DRY = /^ec2 (?:wait|allocate-hosts|assign-(?:ipv6|private-ip)-addresses|unassign-(?:ipv6|private-ip)-addresses|(?:dis)?associate-(?:iam-instance-profile|subnet-cidr-block|vpc-cidr-block)|cancel-(?:export-task|reserved-instances-listing)|create-(?:instance-export-task|reserved-instances-listing|vpn-connection-route)|delete-vpn-connection-route|describe-(?:export-tasks|host-reservation-offerings|host-reservations|hosts|iam-instance-profile-associations|id-format|identity-id-format|mac-hosts|network-interface-permissions|public-ipv4-pools|reserved-instances-(?:listings|modifications)|vpc-classic-link-dns-support)|(?:dis|en)able-vpc-classic-link-dns-support|get-host-reservation-purchase-preview|modify-(?:hosts|id-format|identity-id-format|instance-placement|reserved-instances|spot-fleet-request|subnet-attribute|vpc-attribute)|purchase-host-reservation|release-hosts|replace-iam-instance-profile-association)$/;
+
+  // 次の語が、--exclude と --include の値になっているもの。-- で始まっていても、値として受け取る（動かして確かめた）
+  /** @param {string} service @param {string[]} words @returns {number[]} その語の番号 */
+  function eatenIn(service, words) {
+    /** @type {number[]} */
+    const out = [];
+    if (service === 's3') words.forEach((w, k) => { if (/^--(?:exclude|include)$/.test(w) && !out.includes(k) && /^--[a-z]/.test(words[k + 1] || '')) out.push(k + 1); });
+    return out;
+  }
+
+  /**
+   * 書いたことを、本当にするか。注意も、説明の文も、変更ありかどうかも、ここに聞いて決める。
+   *   help      使い方を出すだけ（aws s3 rm help）
+   *   skeleton  引数のひな形を出すだけ（--generate-cli-skeleton）
+   *   dryrun    何が起きるかを出すだけ（s3 の --dryrun、eks update-kubeconfig の --dry-run など）
+   *   dry       できる権限があるかを確かめるだけ（--dry-run）
+   *   refused   ないオプションなので、エラーになって何もしない。why は、その理由
+   * words は aws の後ろの語、args は、そのうちオプションではないもの。短く書いたオプションも読む
+   * @param {{ service: string, op: string, words: string[], args: string[] }} x @returns {{ kind: '' | 'help' | 'skeleton' | 'dryrun' | 'dry' | 'refused', word?: string, why?: string }}
+   */
+  function stanceOf({ service, op, words, args }) {
+    const { C } = root.ShellScan;
+    if (args.includes('help')) return { kind: 'help' };
+    if (!service || !op) return { kind: '' };
+    const key = `${service} ${op}`, s3 = service === 's3';
+    const eaten = eatenIn(service, words);
+    /** @type {string} */
+    let dry = '';
+    for (const [k, w] of words.entries()) {
+      const m = /^(--[a-z-]+)(?:=([\s\S]*))?$/.exec(w);
+      if (!m || eaten.includes(k)) continue;
+      const none = (/** @type {string} */ why) => /** @type {{ kind: 'refused', word: string, why: string }} */ ({ kind: 'refused', word: w, why });
+      if (m[1].length > 12 && '--generate-cli-skeleton'.startsWith(m[1])) {
+        if (CUSTOM.test(key)) return none(`${C(key)} に ${C('--generate-cli-skeleton')} はない`);
+        const next = m[2] !== undefined ? m[2] : /^--/.test(words[k + 1] || '--') ? 'input' : words[k + 1];
+        if (!/^(?:input|output|yaml-input)$/.test(next) && !/[$`\uE000]/.test(next)) return none(next ? `${C('--generate-cli-skeleton')} に ${C(next)} という値はない` : `${C('--generate-cli-skeleton')} の値が空な`);
+        return { kind: 'skeleton', word: w };
+      }
+      if (m[1] === '--no-dry-run' && !s3) dry = '';
+      if (m[1].length < 5 || !'--dryrun'.startsWith(m[1]) && !'--dry-run'.startsWith(m[1]) || m[2] !== undefined) continue;
+      const own = s3 ? /^s3 (?:cp|mv|rm|sync)$/.test(key) ? '--dryrun' : '' : (service === 'ec2' ? !NO_DRY.test(key) : DRY.test(key)) ? '--dry-run' : '';
+      if (!own.startsWith(m[1])) return none(`${C(key)} に ${C(m[1])} はない${own ? `（${C(own)} と書く）` : ''}`);
+      dry = w;
+    }
+    // s3 のほか、eks update-kubeconfig なども、確かめるのは権限ではなく、何が起きるか
+    return dry ? { kind: CUSTOM.test(key) ? 'dryrun' : 'dry', word: dry } : { kind: '' };
+  }
+
   // サービスと操作の名前。辞書にないものも読む
   /** @param {any} info @returns {{ service: string, op: string, word: any, known: boolean }} */
   function nameOf(info) {
@@ -82,19 +135,17 @@
     const { service, op, word, known } = nameOf(info);
     const un = info.path.length ? null : info.unknownSub;
     if (un && !un.dynamic && root.AwsServices && /^[a-z][\w-]*$/.test(un.value) && un.value !== 'help' && !root.AwsServices.has(un.value)) { add('pitfall', un, `${C(un.value)} という名前のサービスは、AWS CLI 2.44 にはありません。書き間違いなら、エラーになります`); return; }
-    if (!op || op === 'help' || info.operands.some((/** @type {any} */ o) => o.word.value === 'help')) return;
+    if (!op || op === 'help') return;
     const ops = root.AwsOps && root.AwsOps.get(service);
     if (!known && ops && word && !word.dynamic && !ops.has(op)) add('pitfall', word, `${C(service)} に ${C(op)} という操作は、AWS CLI 2.44 にはありません。書き間違いなら、エラーになります`);
     const key = `${service} ${op}`;
     const S3 = /^s3 (?:cp|mv|sync)$/.test(key);
 
-    // --exclude と --include は、次の語が -- で始まっていても、値として受け取る
-    /** @type {Set<any>} */
-    const eaten = new Set();
-    for (const [k, w] of node.words.entries()) {
-      const next = node.words[k + 1];
-      if (service !== 's3' || !/^--(?:exclude|include)$/.test(w.value) || eaten.has(w) || !next || !/^--[a-z]/.test(next.value)) continue;
-      eaten.add(next);
+    const { kind } = stance(info);
+    if (kind === 'help' || kind === 'refused') return;
+    const eaten = new Set(eatenIn(service, node.words.map((/** @type {any} */ w) => w.value)).map((k) => node.words[k]));
+    for (const next of eaten) {
+      const w = node.words[node.words.indexOf(next) - 1];
       add('pitfall', w, `${C(w.value)} の値がないので、次の ${C(next.value)} が値になります。${C(next.value)} は効きません${next.value === '--dryrun' ? '。確かめるだけのつもりでも、本当に実行されます' : ''}`);
     }
     // 辞書にない操作では、オプションも引数として読むので、書いた語も見る。--dry のように、短く書いたものも同じ
@@ -103,7 +154,7 @@
     // そのオプションの後ろに、空白で区切って並べた値
     const listOf = (/** @type {number} */ k) => { const l = []; while (node.words[++k] && !/^--[a-z]/.test(node.words[k].value)) l.push(node.words[k]); return l; };
 
-    if (shown()) {
+    if (kind !== 'skeleton' && shown()) {
       const got = SECRET[key];
       const what = got && (!got[1] || has(got[1])) ? got[0]
         : key !== 'configure get' ? ''
@@ -113,8 +164,7 @@
     }
     if (key === 's3 presign') { const o = opt('--expires-in'); add('caution', node, `この URL を知っている人は、${o && o.value ? `${C(o.value)} 秒` : '1 時間'}たつまで、誰でもファイルを取れます。渡す相手にだけ送り、ログなどに残さないようにしてください`); }
 
-    // 何が起きるかを見るだけのときと、引数のひな形を出すだけのとき
-    if (!has('--dry-run') && !has('--dryrun') && !has('--generate-cli-skeleton')) {
+    if (!kind) {
       const DRY = `先に ${C('--dryrun')} を付けて、何が起きるか確かめてください`;
       if (key === 's3 rm') add(has('--recursive') ? 'danger' : 'caution', node, has('--recursive') ? `中のファイルがすべて消えます。${DRY}` : 'S3 から消したものは、バケットに前の版を残す設定がなければ、元に戻せません');
       if (key === 's3 sync' && has('--delete')) add('caution', node, `元にないファイルは先から消えます。元の場所を間違えると、先のものがすべて消えることもあります。${DRY}`);
@@ -136,7 +186,7 @@
         if (o && doc && isShell(doc.value)) { const list = commandsOf(o.value); run(o.valueWord, list && list.join('\n')); }
       }
     }
-    if (has('--no-verify-ssl')) add('caution', node.words.find((/** @type {any} */ w) => w.value === '--no-verify-ssl') || node, '相手が本物の AWS かを確かめずにつなぐので、偽物でも気づけません');
+    if (kind !== 'skeleton' && has('--no-verify-ssl')) add('caution', node.words.find((/** @type {any} */ w) => w.value === '--no-verify-ssl') || node, '相手が本物の AWS かを確かめずにつなぐので、偽物でも気づけません');
 
     // いくつも並べるオプションの値を、, でつないだもの。Key=a,Values=b の形は、1 つの値の中の区切り
     for (const [k, w] of node.words.entries()) {
@@ -144,7 +194,7 @@
     }
 
     // AWS CLI 2 は、--payload の値を base64 として読む
-    if (key === 'lambda invoke' && !node.words.some((/** @type {any} */ w) => /^--cli-binary-format(?:=|$)/.test(w.value))) {
+    if (key === 'lambda invoke' && !kind && !node.words.some((/** @type {any} */ w) => /^--cli-binary-format(?:=|$)/.test(w.value))) {
       const p = opt('--payload');
       const v = p ? p.value || '' : '';
       const file = /^file:/.test(v);
@@ -160,13 +210,17 @@
     }
   }
 
-  // 使い方（aws s3 rm help）や、引数のひな形を出すだけで、何もしないか。'help'、'skeleton'、'' のどれか
-  /** @param {any} info @returns {string} */
-  function idle(info) {
-    if (info.name !== 'aws') return '';
-    if (info.operands.some((/** @type {any} */ o) => o.word.value === 'help')) return 'help';
-    return info.node.words.some((/** @type {any} */ w) => w.value === '--generate-cli-skeleton') ? 'skeleton' : '';
+  // 辞書と照らし合わせたコマンドについて、stanceOf を聞く。aws でなければ、kind は ''
+  /** @param {any} info @returns {ReturnType<typeof stanceOf>} */
+  function stance(info) {
+    if (info.name !== 'aws' || !info.node) return { kind: '' };
+    const { service, op } = nameOf(info);
+    return stanceOf({ service, op, words: info.node.words.map((/** @type {any} */ w) => w.value), args: info.operands.map((/** @type {any} */ o) => o.word.value) });
   }
 
-  root.AwsCheck = { check, idle, commandsOf, isShell };
+  // ないオプションなどでエラーになるときの文。説明がまだない操作でも分かる
+  /** @param {any} info */
+  const refusal = (info) => { const { kind, why } = stance(info); return kind === 'refused' ? `${why}ので、エラーになり、何もしない` : ''; };
+
+  root.AwsCheck = { check, stance, refusal, stanceOf, commandsOf, isShell };
 })(typeof window !== 'undefined' ? window : globalThis);

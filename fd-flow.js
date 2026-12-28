@@ -7,8 +7,8 @@
   'use strict';
 
   /** @typedef {{ id: number, writers: Set<any> }} Pipe 通り道。| と <( ) と >( ) と coproc。writers は、書き込むコマンド */
-  /** つながる先。calm は、端末や /dev/null のように、書いてあるものを受け取らない所。lost は、分からない所。r は、つないだ < や <<<、at は、それを書いたコマンド。shut は、閉じた番号。typed は、端末
-   * @typedef {{ id: number, kind: 'calm' | 'lost' | 'file' | 'text' | 'pipe', r?: any, pipe?: Pipe, shut?: boolean, typed?: boolean, at?: any }} End */
+  /** つながる先。calm は、端末や /dev/null のように、書いてあるものを受け取らない所。lost は、分からない所。r は、つないだ < や <<<、at は、それを書いたコマンド。shut は、閉じた番号。typed は、端末。named は、/dev/tty と書いたもの
+   * @typedef {{ id: number, kind: 'calm' | 'lost' | 'file' | 'text' | 'pipe', r?: any, pipe?: Pipe, shut?: boolean, typed?: boolean, named?: boolean, at?: any }} End */
   /** @typedef {{ fds: Map<string, End[]>, vars: Map<string, string[]> }} State vars は、番号の入った変数。{fd}< f で決まる番号は、書いた所ごとに別の名前にする */
 
   const SHELL = /^(?:sh|bash|zsh|dash|ksh)$/;
@@ -28,6 +28,10 @@
     return !m ? null : m[1] ? { stdin: '0', stdout: '1', stderr: '2' }[/** @type {'stdin'} */ (m[1])] : String(Number(m[2] || m[3]));
   }
 
+  // /dev/fd/$fd や /proc/$$/fd/3 の、番号を書いた所。ほかは null
+  /** @param {string} t @returns {string | null} */
+  const doorIn = (t) => { const m = /^(?:\/dev|\/proc\/(?:self|\$\$|\$\{?BASHPID\}?))\/fd\/([^/]+)$/.exec(t); return m ? m[1] : null; };
+
   /**
    * @param {any[]} asts @param {any[]} commands
    * @param {(text: any, node: any) => string[] | null} fill 文字か言葉の、変数を値に置き換えたもの。分からなければ null
@@ -39,6 +43,7 @@
     /** @returns {End} */
     const end = (/** @type {End['kind']} */ kind, /** @type {Partial<End>} */ more = {}) => ({ id: ++ids, kind, ...more });
     const TYPED = end('calm', { typed: true }); // 端末。人が打つもの
+    const TTY = end('calm', { typed: true, named: true });
     const CALM = end('calm');
     const SHUT = end('calm', { shut: true });
     const LOST = end('lost');
@@ -95,12 +100,14 @@
     const open = (w, node, r) => {
       const part = w.parts && w.parts.length === 1 && w.parts[0].type === 'procsub' && w.parts[0].body ? w.parts[0] : null;
       if (part) return [pipeEnd(pipeAt(part.body), r)];
+      const door = w.dynamic ? doorIn(w.value) : null;
+      if (door) return at(doors(door, node));
       const names = w.dynamic ? fill(w, node) || [w.value] : [w.value];
       return names.map((t) => {
         const n = numberOf(t);
         // 開いていない番号は、中身の分からないファイルと同じ
         if (n !== null) return now.fds.get(n) || [LOST];
-        return [root.ShellParse.isQuiet(t) ? t === '/dev/null' ? CALM : TYPED : once(r || w, 'file', () => end('file', { r: r || null }))];
+        return [root.ShellParse.isQuiet(t) ? t === '/dev/null' ? CALM : TTY : once(r || w, 'file', () => end('file', { r: r || null }))];
       }).reduce(join, /** @type {End[]} */ ([]));
     };
 
@@ -113,7 +120,7 @@
         if (!r.target && !r.body) continue;
         const text = r.target ? r.target.value : '';
         const input = /^</.test(r.op);
-        const link = /^[<>]&$/.test(r.op) && !(r.op === '>&' && r.fd === null && !r.target.dynamic && !/^(?:\d+-?|-)$/.test(text));
+        const link = /^[<>]&$/.test(r.op) && !root.ShellParse.toBoth(r);
         if (r.target) words([r.target], n);
         const own = r.fdVar && link && text === '-' ? now.vars.get(r.fdVar) || [] : null;
         // {fd}<&- は、その番号を閉じる
@@ -190,15 +197,20 @@
         for (const x of (i && i.nested) || []) if (x.type === 'command') nest(x.info, x.node, plain && WRAP.test(i.name || '')); else if (x.type === 'script' && x.ast) scripts.push({ x, i });
       };
       nest(info, n, true);
-      for (const w of args) if (numberOf(w.value) !== null || w.parts.length === 1 && w.parts[0].type === 'procsub') note(opened, w, open(w, n));
       if (asks.has(n)) note(opened, n, at(doors(/** @type {string} */ (asks.get(n)), n)));
       const own = infos.get(inner) || info;
       const main = inner === n ? name : (own && own.name) || '';
       const list = funcs.get(name) || [];
       // 中に書いたものが、代わりに書き込む
       const passes = list.length || scripts.length && (SHELL.test(main) || main === 'eval');
+      // bash /dev/fd/$fd と、p=/dev/fd/3 のあとの bash $p も、番号の先から読む
+      const script1 = SHELL.test(main) || /^(?:source|\.)$/.test(main) ? inner.words.slice(1).find((/** @type {any} */ w) => !/^[-+]/.test(w.value)) : null;
+      const named = (/** @type {any} */ w) => { const list = w === script1 && /^"?\$/.test(w.text) && !/[`(]/.test(w.text) ? fill(w, n) : null; return Boolean(list && list.length) && /** @type {string[]} */ (list).every((t) => numberOf(t) !== null); };
+      for (const w of args) if (numberOf(w.value) !== null || w.parts.length === 1 && w.parts[0].type === 'procsub' || w.dynamic && (doorIn(w.value) !== null || named(w))) note(opened, w, open(w, n));
       const out = now.fds.get('1') || [LOST];
       if (!passes && n.words.length && !MUTE.test(main)) writes(inner, out);
+      // 決まったコマンドのエラーは、知らせの文だけ。中身を知らないスクリプトは、エラーのほうにも何を出すか分からない
+      if (!list.length && (name.includes('/') || SHELL.test(main) && script1 || own && main && !own.spec && !own.func)) writes(inner, now.fds.get('2') || [LOST]);
       if (!n.words.length && n.redirs.some((/** @type {any} */ r) => /^</.test(r.op))) writes(n, out); // $(< f)
       for (const w of args) {
         for (const p of w.parts) if (p.type === 'procsub' && p.body && p.dir === '>') writes(inner, [pipeEnd(pipeAt(p.body))]);
@@ -236,7 +248,8 @@
     });
 
     const maybe = (/** @type {() => void} */ go) => { unsure++; go(); unsure--; };
-    const loop = (/** @type {() => void} */ go) => maybe(() => {
+    // surely は、1 周目が必ず動くとき
+    const loop = (/** @type {() => void} */ go, surely = false) => maybe(() => {
       // 2 周目は、1 周目で変えたつながりのまま動く
       for (let k = 0; k < 2; k++) {
         const kept = now;
@@ -244,9 +257,15 @@
         now = copy(kept);
         go();
         const same = mark() === key;
-        now = same ? kept : either(kept, now);
+        now = same ? kept : surely && !k ? now : either(kept, now);
         if (same) return;
       }
+    });
+    // for d in 3 のように、書いてある値が 1 つでもあれば、必ず 1 回は動く。途中で抜けるものは、どこまで動くか分からない
+    const sureOf = (/** @type {any} */ n) => once(n, 'sure', () => {
+      let left = false;
+      root.ShellParse.eachSimple(n.body, (/** @type {any} */ s) => { if (s.words.length && /^(?:break|continue|return|exit)$/.test(s.words[0].value)) left = true; });
+      return !left && !n.select && (n.words || []).some((/** @type {any} */ w) => !w.dynamic && !w.glob);
     });
     const command = (/** @type {any} */ n) => {
       if (!n) return;
@@ -279,7 +298,7 @@
           break;
         }
         case 'loop': loop(() => { script(n.cond); script(n.body); }); break;
-        case 'for': words(n.words || [], n); if (n.name) now.vars.delete(n.name.value); loop(() => script(n.body)); break;
+        case 'for': words(n.words || [], n); if (n.name) now.vars.delete(n.name.value); loop(() => script(n.body), sureOf(n)); break;
         case 'cfor': loop(() => script(n.body)); break;
         case 'case': {
           words([n.word], n);
@@ -341,6 +360,8 @@
       given: (/** @type {any} */ node) => given.get(node) || [TYPED],
       // /dev/fd/3 や <( ) と書いた言葉か、read -u 3 が読むもの。ただのファイルの名前なら null
       opened: (/** @type {any} */ key) => opened.get(key) || null,
+      // パイプでつないだ前のコマンドが、本当に何かを渡すか。cat f >&2 | bash は、何も渡さない
+      fed: (/** @type {any} */ node) => (given.get(node) || [LOST]).some((/** @type {End} */ e) => e.kind !== 'pipe' || /** @type {Pipe} */ (e.pipe).writers.size > 0),
       // $( ) の中が出力するものの通り道。変数の値を読み直した所のように、ここで動かしていないものは、分からない
       /** @returns {End[]} */
       caught: (/** @type {any} */ body) => (made.has(body) ? [pipeEnd(pipeAt(body))] : [LOST]),

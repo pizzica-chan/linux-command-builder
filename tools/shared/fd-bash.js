@@ -57,6 +57,13 @@ const USES = [
   (n) => `xargs -I{} sh -c '{}#' <&${n}`,
   (n) => `bash <(cat <&${n})`,
   (n) => `source <(cat /dev/fd/${n})`,
+  // 番号を、変数で書いたもの
+  (n) => `v=${n}; bash /dev/fd/$v`,
+  (n) => `v=${n}; source "/dev/fd/\${v}"`,
+  (n) => `exec {v}<&${n}; bash /dev/fd/$v`,
+  (n) => `v=/dev/fd/${n}; bash "$v"`,
+  (n) => `v=${n}; cat /dev/fd/$v | bash`,
+  (n) => `v=${n}; read x < /dev/fd/$v; "$x"#`,
 ];
 // 文字を出すもの
 const SAYS = ["echo '@'", "printf '%s\\n' '@'", 'cat p', "cat <<< '@'", "{ echo '@'; }", 'cat < p', "echo '@' | cat", 'curl -s http://x', 'curl -s http://x | cat', 'curl -s http://x | cat p', "curl -s http://x | echo '@'", 'curl -s http://x | cat < p', 'curl -s http://x | grep .'];
@@ -121,6 +128,13 @@ const FEEDS = [
   (s, n, w) => (n ? null : `${w} | cat | { ${s}; }`),
   (s, n, w) => (n ? null : `${w} | cat < /dev/null | { ${s}; }`),
   (s, n, w) => (n ? null : `${w} > >(${s})`),
+  // 出力もエラーも渡すもの、エラーだけを渡すもの、順番で行き先が変わるもの
+  (s, n, w) => (n ? null : `{ ${w}; } >& >(${s})`),
+  (s, n, w) => (n ? null : `{ ${w}; } &> >(${s})`),
+  (s, n, w) => (n ? null : `{ ${w}; } 2> >(${s}) > /dev/null`),
+  (s, n, w) => (n ? null : `{ ${w}; } 2> >(${s}) >&2`),
+  (s, n, w) => (n ? null : `{ ${w}; } >&2 2> >(${s})`),
+  (s, n, w) => (n ? null : `{ ${w}; } >&2 | { ${s}; }`),
   (s, n, w) => (n ? null : `exec 6> >(${s}); ${w} >&6; exec 6>&-`),
   (s, n, w) => (n ? null : `{ ${w}; } 6> >(${s}) >&6`),
   (s, n, w) => (n ? null : `exec 9>&1; coproc { ${s}; } >&9; ${w} >&\${COPROC[1]}; eval "exec \${COPROC[1]}>&-"`),
@@ -163,7 +177,9 @@ const add = (/** @type {string | null} */ s) => { if (s) cases.add(s); serial = 
 for (const use of USES) for (const feed of FEEDS) for (const n of [0, 3]) add(feed(use(n), n, SAYS[0]));
 for (const wrap of WRAPS) for (const feed of FEEDS) for (const n of [0, 3]) { const [s, at] = wrap(USES[n ? 0 : 8](n), n, n ? 4 : 5); add(feed(s, at, SAYS[0])); }
 for (const say of SAYS) for (const feed of FEEDS) for (const n of [0, 3]) add(feed(USES[0](n), n, say));
-for (let k = 0; cases.size < COUNT && k < COUNT * 20; k++) {
+// 上の決まった組み合わせのほかに、COUNT 通りを足す
+const fixed = cases.size;
+for (let k = 0; cases.size < fixed + COUNT && k < COUNT * 20; k++) {
   let n = pick([0, 0, 3, 4]);
   let s = pick(USES)(n);
   for (let d = rand(4); d > 0; d--) [s, n] = pick(WRAPS)(s, n, pick([0, 3, 4, 5].filter((x) => x !== n)));

@@ -1507,6 +1507,9 @@
     const m = r.op === '<' && /^(?:\/dev\/(?:(stdin)|fd\/(\d+))|\/proc\/self\/fd\/(\d+))$/.exec(r.target.value);
     return m ? m[1] ? '0' : String(Number(m[2] || m[3])) : null;
   }
+  // >&ファイル と >& >(コマンド) は、&> と同じで、出力もエラーも渡す。>&2 や >&$fd は、番号につなぐだけ
+  /** @param {any} r @returns {boolean} */
+  const toBoth = (r) => r.op === '>&' && r.fd === null && Boolean(r.target) && !/^(?:\d+-?|-)$/.test(r.target.value) && !/^"?\$(?:\w+|\{\w+(?:\[\w+\])?\})"?-?$/.test(r.target.text);
   // /dev/null や端末。ファイルに書いたものは、受け取らない
   const isQuiet = (/** @type {string} */ t) => /^\/dev\/(?:null|console|tty\w*|pts\/\d+)$/.test(t);
   // bash -n のように、文法を調べるだけで動かさないか。あとに書いた +n で、元に戻る
@@ -1529,5 +1532,5 @@
   /** @param {any} node */
   const docOf = (node) => { const r = fedBy(node.redirs); return r && /^<<-?$/.test(r.op) && r.body ? r : null; };
 
-  root.ShellParse = { linkOf, isQuiet, isDry, fedBy, doorOf, docOf, parse, braces, wordOf, within, isZsh: () => dialect === true, settle, eachSimple, eachFunction };
+  root.ShellParse = { linkOf, toBoth, isQuiet, isDry, fedBy, doorOf, docOf, parse, braces, wordOf, within, isZsh: () => dialect === true, settle, eachSimple, eachFunction };
 })(typeof window !== 'undefined' ? window : globalThis);

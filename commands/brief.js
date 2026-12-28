@@ -74,6 +74,8 @@
   };
   const WITH_ARG = /^(?:create|drop|kill|password)$/;
   const awsFail = (/** @type {any} */ info, /** @type {(v: string) => string} */ C) => {
+    if (root.AwsCheck.stance(info).kind === 'help') return '';
+    if (root.AwsCheck.refusal(info)) return root.AwsCheck.refusal(info);
     const o = info.opts.find((/** @type {any} */ p) => p.bare);
     if (o) return `${C(o.name)} の値がないので、エラーになり、何もしない`;
     if (info.opts.some((/** @type {any} */ p) => p.key === '--output' && /^(?:--output=)?(?:""|'')?$/.test((p.valueWord || { text: '-' }).text))) return `${C('--output')} の値が空なので、エラーになり、何もしない`;
@@ -359,6 +361,10 @@
     'downgrade dg': { args: 'パッケージ+' },
     'group grp': { args: '操作 集まり*' },
     'groupinstall': { args: '集まり+' },
+    'groupremove grouperase': { args: '集まり+' },
+    'groupupdate groupupgrade': { args: '集まり+' },
+    'grouplist': {},
+    'groupinfo': { args: '集まり+' },
     'module': { args: '操作 モジュール*' },
     'repoquery': { args: 'パッケージ*' },
   } });
@@ -380,6 +386,10 @@
     'downgrade dg': { args: 'パッケージ+' },
     'group grp': { args: '操作 集まり*' },
     'groupinstall': { args: '集まり+' },
+    'groupremove grouperase': { args: '集まり+' },
+    'groupupdate groupupgrade': { args: '集まり+' },
+    'grouplist': {},
+    'groupinfo': { args: '集まり+' },
     'module': { args: '操作 モジュール*' },
     'repoquery': { args: 'パッケージ*' },
   } });
@@ -779,9 +789,9 @@
     'unpause': { args: 'コンテナ+' },
     'restart': { args: 'コンテナ+', opts: o('-t --timeout --time =v') },
     'kill': { args: 'コンテナ+', opts: o('-s --signal =v') },
-    'rm': { args: 'コンテナ+', opts: o('-f --force, -v --volumes') },
+    'rm': { fail: (/** @type {any} */ info, /** @type {(v: string) => string} */ C) => (info.name === 'docker' && info.opts.some((/** @type {any} */ o) => o.key === '-a') ? `${C('docker')} の ${C(info.path.map((/** @type {any} */ p) => p.name).join(' '))} に ${C('-a')} はないので、エラーになり、何もしない（${C('podman')} にだけある）` : ''), args: 'コンテナ+', opts: o('-f --force, -a --all, -v --volumes') },
     'images': { args: 'イメージ?', opts: o('-a --all, -q --quiet, -f --filter =v, --format =v') },
-    'rmi': { args: 'イメージ+', opts: o('-f --force') },
+    'rmi': { fail: (/** @type {any} */ info, /** @type {(v: string) => string} */ C) => (info.name === 'docker' && info.opts.some((/** @type {any} */ o) => o.key === '-a') ? `${C('docker')} の ${C(info.path.map((/** @type {any} */ p) => p.name).join(' '))} に ${C('-a')} はないので、エラーになり、何もしない（${C('podman')} にだけある）` : ''), args: 'イメージ+', opts: o('-f --force, -a --all') },
     'pull': { args: 'イメージ', opts: o('-a --all-tags, -q --quiet, --platform =v') },
     'push': { args: 'イメージ', opts: o('-a --all-tags, -q --quiet') },
     'build': { args: '場所:path', opts: o('-t --tag =v, -f --file =v, --no-cache, --build-arg =v, --pull, --target =v, --platform =v, -q --quiet') },
@@ -806,7 +816,7 @@
       'exec': { style: 'posix', nest: 1, args: 'コンテナ 実行するコマンド:cmd', opts: o('-i --interactive, -t --tty, -u --user =v, -e --env =v, -w --workdir =v, -d --detach') },
       'logs': { args: 'コンテナ', opts: o('-f --follow, -n --tail =v, -t --timestamps, --since =v, --until =v') },
       'stop': { args: 'コンテナ+', opts: o('-t --timeout --time =v') },
-      'rm remove': { args: 'コンテナ+', opts: o('-f --force, -v --volumes') },
+      'rm remove': { fail: (/** @type {any} */ info, /** @type {(v: string) => string} */ C) => (info.name === 'docker' && info.opts.some((/** @type {any} */ o) => o.key === '-a') ? `${C('docker')} の ${C(info.path.map((/** @type {any} */ p) => p.name).join(' '))} に ${C('-a')} はないので、エラーになり、何もしない（${C('podman')} にだけある）` : ''), args: 'コンテナ+', opts: o('-f --force, -a --all, -v --volumes') },
       'prune': { opts: o('-f --force') },
       'start': { args: 'コンテナ+', opts: o('-a --attach, -i --interactive') },
       'restart': { args: 'コンテナ+', opts: o('-t --timeout --time =v') },
@@ -829,7 +839,7 @@
     } },
     'image': { subs: {
       'ls list': { args: 'イメージ?', opts: o('-a --all, -q --quiet, -f --filter =v, --format =v') },
-      'rm remove': { args: 'イメージ+', opts: o('-f --force') },
+      'rm remove': { fail: (/** @type {any} */ info, /** @type {(v: string) => string} */ C) => (info.name === 'docker' && info.opts.some((/** @type {any} */ o) => o.key === '-a') ? `${C('docker')} の ${C(info.path.map((/** @type {any} */ p) => p.name).join(' '))} に ${C('-a')} はないので、エラーになり、何もしない（${C('podman')} にだけある）` : ''), args: 'イメージ+', opts: o('-f --force, -a --all') },
       'build': { args: '場所:path', opts: o('-t --tag =v, -f --file =v, --no-cache, --build-arg =v, --pull, --target =v, --platform =v, -q --quiet') },
       'prune': { opts: o('-a --all, --filter =v, -f --force') },
       'inspect': { args: '対象+', opts: o('-f --format =v, -s --size') },
@@ -1277,6 +1287,8 @@
   add('perl', { shortOptional: ['-i'], args: (x) => (x.has('-e', '-E') ? 'ファイル:path*' : 'スクリプト:path? 渡す引数*'), opts: o('-e =v, -n, -p, -i [=v], -E =v, -l, -a, -w, -c, -v') });
   add('php', { style: 'posix', args: 'スクリプト:path? 渡す引数*', opts: o('-r =v, -l, -v --version, -i, -m, -S =v, -t =v, -d =v, --ini, -a --interactive, -b --bindpath =v, -c --php-ini =v, -n --no-php-ini, -e, -f --file =v, -H --hide-args, -B --process-begin =v:script, -R --process-code =v:script, -F --process-file =v, -E --process-end =v:script, -s --syntax-highlight, -w --strip, -z --zend-extension =v, --rf --rfunction =v, --rc --rclass =v, --re --rextension =v, --ri --rextinfo =v') });
   add('aws', { noDashValue: true, fail: (/** @type {any} */ info, /** @type {(v: string) => string} */ C) => {
+    if (root.AwsCheck.stance(info).kind === 'help') return '';
+    if (root.AwsCheck.refusal(info)) return root.AwsCheck.refusal(info);
     const o = info.opts.find((/** @type {any} */ p) => p.bare);
     if (o) return `${C(o.name)} の値がないので、エラーになり、何もしない`;
     if (info.opts.some((/** @type {any} */ p) => p.key === '--output' && /^(?:--output=)?(?:""|'')?$/.test((p.valueWord || { text: '-' }).text))) return `${C('--output')} の値が空なので、エラーになり、何もしない`;
@@ -1296,32 +1308,32 @@
       'ls': { fail: (/** @type {any} */ info, /** @type {(v: string) => string} */ C) => { const w = info.operands[0] && info.operands[0].word; return w && !w.dynamic && /^\.{1,2}(?:\/|$)/.test(w.value) ? `${C(w.text)} は、S3 の場所として正しくないので、エラーになり、何も表示しない` : awsFail(info, C); }, args: '場所?', opts: o('--recursive, --human-readable, --summarize') },
       'cp': { fail: (/** @type {any} */ info, /** @type {(v: string) => string} */ C) => {
     const words = info.operands.map((/** @type {any} */ o) => o.word), n = info.sub.roles.length; // n は、書く場所の数
-    if (words.some((/** @type {any} */ w) => w.value === 'help')) return ''; // aws s3 rm help は、使い方を出す
+    if (root.AwsCheck.stance(info).kind) return awsFail(info, C);
     return words.length === n && words.every((/** @type {any} */ w) => !w.dynamic && !/^s3:\/\//.test(w.value)) ? `${n > 1 ? '元と先のどちらにも' : `${C(words[0].text)} の前に`} ${C('s3://')} がないので、エラーになり、何も変わらない` : awsFail(info, C);
   }, args: 'コピー元 コピー先', opts: o('--recursive, --dryrun, --exclude =v, --include =v, --acl =v, --storage-class =v, --sse =v, --content-type =v, --cache-control =v, --quiet, --only-show-errors, --no-progress, --no-follow-symlinks') },
       'mv': { fail: (/** @type {any} */ info, /** @type {(v: string) => string} */ C) => {
     const words = info.operands.map((/** @type {any} */ o) => o.word), n = info.sub.roles.length; // n は、書く場所の数
-    if (words.some((/** @type {any} */ w) => w.value === 'help')) return ''; // aws s3 rm help は、使い方を出す
+    if (root.AwsCheck.stance(info).kind) return awsFail(info, C);
     return words.length === n && words.every((/** @type {any} */ w) => !w.dynamic && !/^s3:\/\//.test(w.value)) ? `${n > 1 ? '元と先のどちらにも' : `${C(words[0].text)} の前に`} ${C('s3://')} がないので、エラーになり、何も変わらない` : awsFail(info, C);
   }, args: '移動元 移動先', opts: o('--recursive, --dryrun, --exclude =v, --include =v, --acl =v, --storage-class =v, --sse =v, --content-type =v, --cache-control =v, --quiet, --only-show-errors, --no-progress, --no-follow-symlinks') },
       'sync': { fail: (/** @type {any} */ info, /** @type {(v: string) => string} */ C) => {
     const words = info.operands.map((/** @type {any} */ o) => o.word), n = info.sub.roles.length; // n は、書く場所の数
-    if (words.some((/** @type {any} */ w) => w.value === 'help')) return ''; // aws s3 rm help は、使い方を出す
+    if (root.AwsCheck.stance(info).kind) return awsFail(info, C);
     return words.length === n && words.every((/** @type {any} */ w) => !w.dynamic && !/^s3:\/\//.test(w.value)) ? `${n > 1 ? '元と先のどちらにも' : `${C(words[0].text)} の前に`} ${C('s3://')} がないので、エラーになり、何も変わらない` : awsFail(info, C);
   }, args: 'コピー元 コピー先', opts: o('--delete, --size-only, --exact-timestamps, --dryrun, --exclude =v, --include =v, --acl =v, --storage-class =v, --sse =v, --content-type =v, --cache-control =v, --quiet, --only-show-errors, --no-progress, --no-follow-symlinks') },
       'rm': { fail: (/** @type {any} */ info, /** @type {(v: string) => string} */ C) => {
     const words = info.operands.map((/** @type {any} */ o) => o.word), n = info.sub.roles.length; // n は、書く場所の数
-    if (words.some((/** @type {any} */ w) => w.value === 'help')) return ''; // aws s3 rm help は、使い方を出す
+    if (root.AwsCheck.stance(info).kind) return awsFail(info, C);
     return words.length === n && words.every((/** @type {any} */ w) => !w.dynamic && !/^s3:\/\//.test(w.value)) ? `${n > 1 ? '元と先のどちらにも' : `${C(words[0].text)} の前に`} ${C('s3://')} がないので、エラーになり、何も変わらない` : awsFail(info, C);
   }, args: '場所', opts: o('--recursive, --dryrun, --exclude =v, --include =v, --quiet') },
       'mb': { fail: (/** @type {any} */ info, /** @type {(v: string) => string} */ C) => {
     const words = info.operands.map((/** @type {any} */ o) => o.word), n = info.sub.roles.length; // n は、書く場所の数
-    if (words.some((/** @type {any} */ w) => w.value === 'help')) return ''; // aws s3 rm help は、使い方を出す
+    if (root.AwsCheck.stance(info).kind) return awsFail(info, C);
     return words.length === n && words.every((/** @type {any} */ w) => !w.dynamic && !/^s3:\/\//.test(w.value)) ? `${n > 1 ? '元と先のどちらにも' : `${C(words[0].text)} の前に`} ${C('s3://')} がないので、エラーになり、何も変わらない` : awsFail(info, C);
   }, args: '場所' },
       'rb': { fail: (/** @type {any} */ info, /** @type {(v: string) => string} */ C) => {
     const words = info.operands.map((/** @type {any} */ o) => o.word), n = info.sub.roles.length; // n は、書く場所の数
-    if (words.some((/** @type {any} */ w) => w.value === 'help')) return ''; // aws s3 rm help は、使い方を出す
+    if (root.AwsCheck.stance(info).kind) return awsFail(info, C);
     return words.length === n && words.every((/** @type {any} */ w) => !w.dynamic && !/^s3:\/\//.test(w.value)) ? `${n > 1 ? '元と先のどちらにも' : `${C(words[0].text)} の前に`} ${C('s3://')} がないので、エラーになり、何も変わらない` : awsFail(info, C);
   }, args: '場所', opts: o('--force') },
       'presign': { args: '場所', opts: o('--expires-in =v') },

@@ -326,6 +326,7 @@
   /** @param {CommandInfo} info @returns {string} */
   function failOf(info) {
     if (info.foreign && info.spec) return `${root.ShellScan.C(info.spec.name)} は bash や sh にないので、エラーになり、何もしない`;
+    if (info.unknownSub && info.name === 'aws') return root.AwsCheck.refusal(info);
     const C = root.ShellScan.C;
     // --no-hard のようにないオプションや、--forc のようにどれのことか決まらないもの（command-info.js が見分ける）
     const bad = info.items.find((i) => i.none || i.vague || i.cut);

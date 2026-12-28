@@ -674,11 +674,13 @@
   /** @param {string} v @param {(v: string) => string} code */
   const agoText = (v, code) => { const m = /^(\d+)([smh])$/.exec(v); return m ? `${m[1]} ${{ s: '秒', m: '分', h: '時間' }[m[2]]}前` : `${code(v)} `; };
   const C_LOGS = { sum: 'コンテナが出力したログを表示する', args: 'コンテナ', opts: '* -f --follow | 新しく出たログをそのまま表示し続ける\n* -n --tail =行数 | 最後の {v} 行だけを表示する\n* -t --timestamps | 日時も表示する\n--since =日時 | {v} 以降のログだけを表示する\n--until =日時 | {v} までのログだけを表示する', say: (x) => { const n = x.raw('--tail'); return `${x.args.length ? `コンテナ ${x.join(x.args)} の` : ''}${x.raw('--since') ? `、${agoText(x.raw('--since'), x.code)}からの` : ''}${x.raw('--until') ? `${x.raw('--since') ? '' : '、'}${agoText(x.raw('--until'), x.code)}までの` : ''}ログを${n && n !== 'all' ? `最後の ${x.val('--tail')} 行${x.has('-f') ? 'から' : 'だけ'}` : ''}表示${x.has('-f') ? 'し続ける（Ctrl+C で終わる）' : 'する'}`; } };
-  const C_RM = { sum: 'コンテナを消す', args: CON, opts: '* -f --force | 動いていても、止めて消す\n* -v --volumes | コンテナに付いている、名前のないボリュームも消す' };
+  // -a（すべて）は、podman にだけある
+  const onlyPodman = (/** @type {any} */ info, /** @type {(v: string) => string} */ C) => (info.name === 'docker' && info.opts.some((/** @type {any} */ o) => o.key === '-a') ? `${C('docker')} の ${C(info.path.map((/** @type {any} */ p) => p.name).join(' '))} に ${C('-a')} はないので、エラーになり、何もしない（${C('podman')} にだけある）` : '');
+  const C_RM = { fail: onlyPodman, say: (x) => (x.has('-a') && !x.args.length ? `コンテナを、すべて消す${x.has('-f') ? '（動いていても、止めて消す）' : ''}` : null), sum: 'コンテナを消す', args: CON, opts: '* -f --force | 動いていても、止めて消す\n-a --all | すべてのコンテナを消す（podman だけ）\n* -v --volumes | コンテナに付いている、名前のないボリュームも消す' };
   const C_STOP = { sum: 'コンテナを止める', args: CON, opts: '-t --timeout --time =秒数:num | {v} 秒待っても止まらなければ、強制的に終わらせる' };
   const C_PRUNE = { sum: '止まっているコンテナをすべて消す', args: '', opts: '-f --force | 確認しない' };
   const I_LS = { sum: '手元にあるイメージの一覧を表示する', given: ['手元にあるイメージのうち、{1} の一覧を表示する'], args: 'イメージ?', opts: '* -a --all | 途中で作られたイメージも表示する\n* -q --quiet | 番号だけを表示する\n-f --filter =条件 | {v} に合うものだけを表示する\n--format =形式 | {v} の形式で表示する' };
-  const I_RM = { say: (x) => (x.args.length ? `イメージ ${x.join(x.args)} を消す` : null), sum: 'イメージを消す', args: 'イメージ+', opts: '* -f --force | 使われていても消す' };
+  const I_RM = { fail: onlyPodman, say: (x) => (x.has('-a') && !x.args.length ? 'イメージを、すべて消す' : x.args.length ? `イメージ ${x.join(x.args)} を消す` : null), sum: 'イメージを消す', args: 'イメージ+', opts: '* -f --force | 使われていても消す\n-a --all | すべてのイメージを消す（podman だけ）' };
   const I_BUILD = { also: '--no-cache --target --build-arg --pull', sum: 'Dockerfile から、イメージを作る', args: '場所:path', man: 'docker-build docker-image-build', opts: '* -t --tag =名前 | イメージの名前とタグを {v} にする\n* -f --file =ファイル:path | Dockerfile として {v} を使う\n* --no-cache | 前に作ったときの途中の結果を使わない\n* --build-arg =変数=値 | 作るときの変数 {v} を渡す\n--pull | 元にするイメージの新しいものをいつも取りに行く\n--target =段階 | {v} の段階まで作る\n--platform =種類 | {v} の種類のイメージを作る\n-q --quiet | 終わったら番号だけを表示する', say: (x) => `${x.val('-f') || 'Dockerfile'} から、イメージ${x.val('-t') ? ` ${x.val('-t')} ` : ''}を作る（使うファイルは ${x.arg(0) || '指定した場所'} から読む）` };
   add('docker podman', {
     cat: 'dev',

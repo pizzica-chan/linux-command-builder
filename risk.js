@@ -77,11 +77,13 @@
           }
         }
         const pure = words.filter((w) => w.value !== '{}');
+        // xargs rm や parallel rm ::: a のように、外側のコマンドが引数を足すもの。sudo rm は、何も足さない
+        const given = () => { for (let p = c.detached ? null : caller; p; p = p.detached ? null : p.parent) if (/^(?:xargs|find|fd|parallel)$/.test(p.info.name || '') || p.info.func) return true; return false; };
         if (!hit) {
-          if (deep) add('danger', node, `ディレクトリを中身ごと消します。ごみ箱には入らず、元に戻せません${pure.length ? '。先に ls で、消えるものを確かめてください' : ''}`);
+          if (!words.length && !given()) { /* 引数のない rm は、何も消さない */ }
+          else if (deep) add('danger', node, `ディレクトリを中身ごと消します。ごみ箱には入らず、元に戻せません${pure.length ? '。先に ls で、消えるものを確かめてください' : ''}`);
           else if (viaXargs || (caller && caller.info.name === 'find')) add('danger', node, 'まとめて消します。元に戻せません。先に rm を ls に変えて、対象を確かめてください');
-          // 引数のない rm は、エラーになって何も消さない。parallel rm ::: a のように、外側のコマンドから受け取るものは別
-          else if (words.length || caller && !c.detached && caller.info.nested.some((n) => n.type === 'command')) add('caution', node, '消したファイルはごみ箱に入らず、元に戻せません');
+          else add('caution', node, '消したファイルはごみ箱に入らず、元に戻せません');
         }
       }
 
@@ -189,6 +191,10 @@
           const look = { system: 'docker ps -a', container: 'docker ps -a', image: 'docker images', network: 'docker network ls', volume: 'docker volume ls' }[/** @type {'system'} */ (sub.split(' ')[0])];
           add(vol ? 'danger' : 'caution', node, `${gone}${vol && sub !== 'volume prune' ? 'と、使っていないボリューム' : ''}が消えます。${lost ? `${lost}。` : ''}先に ${C(look.replace('docker', name))} で確かめてください`);
         }
+        // podman rm -a と、docker rm $(docker ps -aq)
+        const rm = /^(?:container )?rm$/.test(sub), rmi = /^(?:rmi|image rm)$/.test(sub);
+        const listed = words.some((w) => w.dynamic && /^"?(?:\$\(|`)\s*(?:sudo\s+)?(?:docker|podman)\s+(?:ps|images|(?:container|image)\s+ls)\b(?=[^|;]*\s-(?:\w*q|-quiet))(?!.*\s(?:-f|--filter|-n|-l|--last|--latest)\b)[^|;]*[)`]"?$/.test(w.text));
+        if ((rm || rmi) && (name === 'podman' && has('-a') || listed)) add(rm && has('-f') ? 'danger' : 'caution', node, rm ? `${has('-f') ? '動いているものも止めて、' : ''}コンテナがまとめて消えます。コンテナの中に書いたデータは元に戻せません。先に ${C(`${name} ps -a`)} で確かめてください` : `イメージがまとめて消えます。もう一度使うときに、取ってくるか作り直すことになります。先に ${C(`${name} images`)} で確かめてください`);
         if (sub === 'volume rm') add('danger', node, 'ボリュームの中のデータは元に戻せません');
         if (sub === 'compose down' && has('-v')) add('danger', node, 'ボリュームの中のデータ（データベースの中身など）も消えて、元に戻せません');
         if (/run$/.test(sub) && has('--privileged')) add('caution', node, 'コンテナから、ホストのほとんどすべてを操作できるようになります');
@@ -251,7 +257,7 @@
       if (/^(?:init|telinit)$/.test(name || '') && /^[06]$/.test(verb)) add('caution', node, stopNote(verb === '6' ? 'reboot' : 'off'));
       if (name === 'systemctl' && /^(?:stop|disable|mask)$/.test(sub) && words.some((w) => LINK.test(w.value)) || name === 'service' && LINK.test(verb) && words[1] && words[1].value === 'stop') add('danger', node, '離れた所からつないでいると、つながらなくなることがあります');
       if ((name === 'iptables' || name === 'ip6tables') && (has('-F') || has('-P'))) add('danger', node, '離れた所からつないでいると、つながらなくなることがあります');
-      if (name === 'rsync' && info.opts.some((o) => /^--delete/.test(o.name)) && !has('-n')) add('danger', node, 'コピー元にないファイルはコピー先から消えます。先に -n を付けて、何が消えるか確かめてください');
+      if (name === 'rsync' && info.opts.some((o) => o.opt && o.opt.names.some((/** @type {string} */ n) => /^--delete/.test(n))) && !has('-n')) add('danger', node, 'コピー元にないファイルはコピー先から消えます。先に -n を付けて、何が消えるか確かめてください');
       if (name === 'gpg' && has('--delete-secret-keys', '--delete-secret-and-public-key')) add('danger', node, '秘密鍵を消すと、その鍵で暗号化したものを元に戻せなくなります。先に --export-secret-keys で書き出して、保存しておいてください');
       if (name === 'firewall-cmd' && has('--panic-on', '--complete-reload', '--reset-to-defaults')) add('danger', node, '離れた所からつないでいると、つながらなくなることがあります');
       if (name === 'rclone' && !has('-n')) {
@@ -269,7 +275,7 @@
       if (name === 'sed' && info.opts.some((o) => o.key === '-i' && !o.value) && !viaXargs) add('caution', node, `ファイルを直接書き換えます。${C('-i.bak')} と書くと、元のファイルを残せます`);
       if (name === 'apk' && sub === 'del' || name === 'zypper' && sub === 'remove') add('caution', node, '一緒に消えるパッケージの一覧を確かめてから進めてください');
       if (name === 'dnf' || name === 'yum' || name === 'apt' || name === 'apt-get') {
-        if (/^(?:purge|autoremove|remove|erase)$/.test(sub) || sub === 'group' && verb === 'remove') add('caution', node, '一緒に消えるパッケージの一覧を確かめてから進めてください');
+        if (/^(?:purge|autoremove|remove|erase|groupremove|grouperase)$/.test(sub) || sub === 'group' && verb === 'remove') add('caution', node, '一緒に消えるパッケージの一覧を確かめてから進めてください');
       }
 
       // grep x a | tee a のように、読んでいる途中のファイルに書き込むもの
@@ -277,7 +283,7 @@
       // 出力先が、読んでいるファイルと同じ
       for (const r of node.redirs) {
         // >&ファイル は、&>ファイル と同じ（番号や - のときは、ファイルではない）
-        if (!r.target || !(/^(?:>|>\||&>)$/.test(r.op) || (r.op === '>&' && r.fd === null && !r.target.dynamic && !/^(?:\d+-?|-)$/.test(r.target.value)))) continue;
+        if (!r.target || !(/^(?:>|>\||&>)$/.test(r.op) || root.ShellParse.toBoth(r))) continue;
         const dev = disk(r.target, c);
         if (dev) add('danger', r, `ディスク ${C(dev)} に直接書き込みます。中のデータは失われます`);
         const same = c.group || [];

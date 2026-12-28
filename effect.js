@@ -669,8 +669,8 @@
     dpkg: (x) => (x.has('--dry-run') ? READ : x.has('-b', '-e', '-X') ? change(x.has('-b') ? '.deb のファイルを作る' : 'ファイルを取り出す') : x.has('-A', '--clear-avail', '--clear-selections', '--forget-old-unavail', '--remove-architecture') ? change('パッケージの記録や印を変える') : x.has('--fsys-tarfile', '-f', '-p', '--yet-to-unpack', '--force-help') ? READ : x.has('--unpack', '--triggers-only', '--add-architecture', '--set-selections') ? change('パッケージの状態を変える') : x.has('-i', '-r', '-P', '-x', '--configure') ? change(x.has('-i') ? 'パッケージを入れる' : x.has('-x') ? 'ファイルを取り出す' : x.has('--configure') ? 'パッケージの設定を終える' : 'パッケージを消す') : x.has('-l', '-L', '-S', '-s', '-c', '-I', '--get-selections', '-V', '-C', '--print-architecture', '--print-foreign-architectures', '--compare-versions', '--validate-version') ? READ : maybe('することを決めるオプションがない')),
     ...Object.fromEntries(['dnf', 'yum'].flatMap((d) => [
       [d, () => maybe('操作の種類で決まる。一覧や表示なら見るだけ、追加、変更、削除なら変わる')],
-      ...['search', 'info', 'list', 'provides', 'check-update', 'repolist', 'repoquery'].map((n) => [`${d} ${n}`, READ]),
-      ...['install', 'update', 'remove', 'clean', 'makecache', 'autoremove', 'reinstall', 'downgrade', 'groupinstall'].map((n) => [`${d} ${n}`, (x) => (x.has('--assumeno') ? READ : change())]),
+      ...['search', 'info', 'list', 'provides', 'check-update', 'repolist', 'repoquery', 'grouplist', 'groupinfo'].map((n) => [`${d} ${n}`, READ]),
+      ...['install', 'update', 'remove', 'clean', 'makecache', 'autoremove', 'reinstall', 'downgrade', 'groupinstall', 'groupremove', 'groupupdate'].map((n) => [`${d} ${n}`, (x) => (x.has('--assumeno') ? READ : change())]),
       [`${d} history`, (x) => (/^(?:undo|redo|rollback|store|replay)$/.test(x.args[0] || '') ? change('前の操作を取り消すか、やり直す') : READ)],
       [`${d} group`, (x) => (/^(?:list|info|summary)$/.test(x.args[0] || 'summary') ? READ : change('グループのパッケージを変える'))],
       [`${d} module`, (x) => (/^(?:list|info|provides|repoquery)$/.test(x.args[0] || '') ? READ : x.args.length ? change('モジュールの設定やパッケージを変える') : maybe('操作の種類で決まる。一覧や表示なら見るだけ、追加、変更、削除なら変わる'))],
@@ -1054,7 +1054,7 @@
     const past = !spec && explainHistory(info.nameWord.text);
     if (past) return past.print ? READ : maybe('前に打ったコマンドがすることで決まる');
     if (!spec) return maybe(/^(?:[.~]{0,2}|\$\w+)\//.test(info.nameWord.text) ? `${C(info.nameWord.text)} の中身で決まる。スクリプトなら、「スクリプト」のタブに中身を貼ると、することが分かる` : `${C(info.nameWord.text)} はこのツールの辞書にないので、判定できない。${C(`${info.nameWord.text} --help`)} や ${C(`man ${info.nameWord.text}`)} で確かめる必要がある`);
-    if (root.AwsCheck.idle(info)) return READ;
+    if (root.AwsCheck.stance(info).kind) return READ;
     const aws = awsVerb(info);
     if (aws) return aws;
     if (info.unknownSub && info.unknownSub.text === 'help') return READ;

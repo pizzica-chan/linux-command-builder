@@ -124,7 +124,7 @@
     if (/^(?:perl|ruby)/.test(name) && /(?<![\w.$])eval\s+[$@]?\w/.test(bare)) lost = true;
     if (lost) say('caution', LOST);
     if (/\bsocket\b/i.test(bare) && (/\b(?:dup2|pty|spawn)\b/.test(bare) || /\/bin\/(?:ba)?sh/.test(code.text))) say('danger', REMOTE);
-    for (const [path, more] of written(code)) if (VITAL.test(tidy(path))) say(more ? 'caution' : 'danger', vital(root.ShellScan.C(tidy(path))));
+    for (const [path, more] of written(code)) wrote(tidy(path), more, say);
   }
   // require('child_process').exec( と、cp = require('child_process') のあとの cp.exec( か
   /** @param {string} name @param {string} before @param {string} all */
@@ -189,7 +189,7 @@
     }
     for (const m of bare.matchAll(/\bprintf?\b[^;{}\n|>]*(>>?)\s*("\u0004*")/g)) {
       const to = tidy(plain(text.slice(m.index + m[0].length - m[2].length, m.index + m[0].length)));
-      if (VITAL.test(to)) say(m[1] === '>>' ? 'caution' : 'danger', vital(root.ShellScan.C(to)));
+      wrote(to, m[1] === '>>', say);
     }
   }
 
@@ -200,6 +200,12 @@
   // 誰でも読めないと困り、誰でも書けると危ないディレクトリ
   const ENTRY = /^\/(?:(?:bin|sbin|etc|lib|lib64|usr|usr\/(?:bin|sbin|lib|lib64|local|local\/bin)|var)\/?)?$/;
   const vital = (/** @type {string} */ C) => `${C} は、システムが動くのに要るものです。書き間違えたり、なくなったりすると、ログインできなくなったり、起動しなくなったりします。先に控えを取ってください`;
+
+  // プログラムや編集の文の中から、ファイルに書くとき。more は、書き足すだけか
+  const wrote = (/** @type {string} */ f, /** @type {boolean} */ more, /** @type {(level: string, text: string) => void} */ say) => {
+    const { C, DISK } = root.ShellScan;
+    if (VITAL.test(f)) say(more ? 'caution' : 'danger', vital(C(f))); else if (DISK.test(f)) say('danger', `ディスク ${C(f)} に直接書き込みます。中のデータは失われます`);
+  };
 
   const OWNER = (/** @type {string} */ C) => `${C} は、システムが動くのに要るものです。持ち主や権限を間違えると、ログインや sudo ができなくなったり、ほかの人に中身を見られたり書き換えられたりします。今の持ち主と権限を、先に控えてください`;
   // だれでも読めないと、ログインやほとんどのコマンドが動かなくなるもの
@@ -327,7 +333,7 @@
         const codes = has('-e') ? info.opts.filter((/** @type {any} */ o) => o.key === '-e' && o.valueWord && !(o.valueWord.dynamic && UNKNOWN.test(o.value))).map((/** @type {any} */ o) => o.value) : has('-f') || !args[0] || args[0].dynamic && UNKNOWN.test(args[0].value) ? [] : [args[0].value];
         const { runs, opened, clears, most } = root.ShellScan.sedScan(codes.join('\n'), { extended: has('-E'), part: true, quiet: has('-n') });
         for (const t of runs) { if (t) run(node, t); if (t === null) say('caution', EDIT); }
-        for (const f of opened) if (VITAL.test(tidy(f))) say('danger', vital(C(tidy(f)))); else if (root.ShellScan.DISK.test(f)) say('danger', `ディスク ${C(f)} に直接書き込みます。中のデータは失われます`);
+        for (const f of opened) wrote(tidy(f), false, say);
         // -i.bak なら、元のファイルが残る
         if (has('-i') && !info.opts.some((/** @type {any} */ o) => o.key === '-i' && o.value) && codes.length && (clears || most)) for (const w of args.slice(has('-e', '-f') ? 0 : 1)) all(c, w, clears ? 'が丸ごと置き換わり' : 'のほとんどの行が消え');
         if (has('-i') && !info.opts.some((/** @type {any} */ o) => o.key === '-i' && o.value)) for (const w of args.slice(has('-e', '-f') ? 0 : 1)) guard(c, w, 'caution');

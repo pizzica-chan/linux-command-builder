@@ -705,7 +705,7 @@
       if (r.op === '>&' && movedFrom(r)) { const from = movedFrom(r); out.push(`${fd === 2 ? 'エラーは' : '出力は'}${from === '1' ? '標準出力' : from === '2' ? '標準エラー出力' : ` ${C(from)} 番の出力`}に出す（${C(from)} 番は閉じる）`); continue; }
       if (byNumber(r)) { out.push(`${r.fd === 2 ? 'エラーは' : '出力は'} ${t} の番号の所に出す`); continue; }
       if (r.op === '>&' && r.target.value === '-') { out.push(`${fd === 2 ? '標準エラー出力' : '標準出力'}を閉じる（何かを出そうとすると、エラーになる）`); continue; }
-      if (sent(r) && fd <= 2) { if (fd === 1) toFile = r; out.push(`${r.op[0] === '&' ? '出力とエラーは' : fd === 1 ? '出力は' : 'エラーは'} ${t} に渡す`); continue; }
+      if (sent(r) && fd <= 2) { if (fd === 1) toFile = r; out.push(`${r.op[0] === '&' || root.ShellParse.toBoth(r) ? '出力とエラーは' : fd === 1 ? '出力は' : 'エラーは'} ${t} に渡す`); continue; }
       if (r.op === '&>' || r.op === '&>>' || (r.op === '>&' && !/^[\d-]+$/.test(r.target.value))) out.push(nul ? '出力とエラーは捨てる' : `出力とエラーは ${t} に${r.op === '&>>' ? '書き足す' : '書き込む'}`);
       else if (/^>/.test(r.op) && r.op !== '>&') {
         if (fd === 1) { toFile = r; out.push(nul ? '出力は捨てる' : `出力は ${t} に${r.op === '>>' ? '書き足す' : V.NOWHERE.test(r.target.value) ? '書き込む' : '書き込む（元の中身は消える）'}`); } else if (fd === 2) out.push(nul ? 'エラーは表示しない' : `エラーは ${t} に${r.op === '>>' ? '書き足す' : '書き込む'}`);
@@ -1151,7 +1151,8 @@
     const from = env.passed ? '' : fromName(node) || (/^<<-?$/.test((feedOf(node) || { op: '' }).op) ? '下に書いた文（ヒアドキュメント）' : '');
     if (from && !text.includes(from)) text = text.replace(/^(?:標準入力から)?受け取った/, `${from} から受け取った`).replace(/^標準入力(?= ?[とを] )/, `${from} `).replace(info.operands.length ? /^$/ : /^(?:プログラムなどの)?ファイル(?=の|から)/, `${from} `);
     const use = info.sub || info.spec;
-    if (!use || info.unknownSub || !info.nameWord || use.style === 'find' || /の(?:使い方|版)を表示する$/.test(text) || root.AwsCheck.idle(info)) return text;
+    if (!use || info.unknownSub || !info.nameWord || use.style === 'find' || /の(?:使い方|版)を表示する$/.test(text) || /^(?:help|skeleton|refused)$/.test(root.AwsCheck.stance(info).kind)) return text;
+    if (root.AwsCheck.stance(info).kind === 'dry') return `実際にはせずに、次のことをする権限があるかだけを確かめる: ${text}`;
     const dry = trialText(info, node, text);
     if (dry) return dry;
     // -o Port=22 のように、値によって、書き足す文が決まるもの（辞書の says）
@@ -1266,9 +1267,10 @@
       if (n.text.includes('/')) return `${C(n.text)} を実行する${pass}`;
       return `${C(n.text)} を実行する（${given.length ? `引数は ${join(given)}。` : ''}このコマンドの説明はまだありません）`;
     }
-    const idle = root.AwsCheck.idle(info);
-    if (idle === 'skeleton') return 'AWS には何もせず、引数のひな形を表示する';
-    if (idle) return `${C(info.nameWord.text)} の使い方を表示する`;
+    if (root.AwsCheck.refusal(info)) return root.AwsCheck.refusal(info);
+    const { kind } = root.AwsCheck.stance(info);
+    if (kind === 'skeleton') return 'AWS には何もせず、引数のひな形を表示する';
+    if (kind === 'help') return `${C(info.nameWord.text)} の使い方を表示する`;
     const op = root.CommandEffect.awsOp(info);
     if (op) return `${C(info.nameWord.text)} の ${C(op === info.unknownSub.text ? op : `${info.unknownSub.text} ${op}`)} を実行する（この操作の説明はまだありません）`;
     if (info.unknownSub && info.unknownSub.text === 'help') return `${C(info.nameWord.text)} の使い方を表示する`;
@@ -1964,13 +1966,18 @@
       const door = k ? otherDoor(c) : '';
       const s = nodeStep(ctx, c, { ...env, piped: door !== '-' && (k > 0 || Boolean(p.piped)) });
       if (door) from = door === '-' ? '' : `番号 ${C(door)} の入力`;
+      // cat f >&2 | bash は、前のコマンドの出力がほかへ行くので、何も受け取らない。2>&1 >/dev/null | は、エラーだけが渡る
+      const past = k && !ctx.zsh ? /** @type {any} */ (p.cmds[k - 1]).redirs : [];
+      const none = !door && past.some((/** @type {ShellRedir} */ r) => /^&?>/.test(r.op) && !r.fdVar) && !past.some((/** @type {ShellRedir} */ r) => r.op === '>&' && r.fd === 2) && p.pipes[k - 1].text !== '|&' && !ctx.values().reaches(c);
+      if (none) from = '前のコマンドの出力';
       if (k && from) nameInput(s, from);
       // curl … | cat < f | bash で次に流れるのは、取ってきたデータではなく、f の中身
       if (k && !door && /** @type {any} */ (c).redirs.some((/** @type {ShellRedir} */ r) => /^</.test(r.op)) && !ctx.values().direct(c)) from = '';
       from = outputName(ctx, c, from);
       // curl … > x | bash は、x に書き込むので、次には何も流れない
       if (!ctx.zsh && /** @type {any} */ (c).redirs.some((/** @type {ShellRedir} */ r) => /^(?:&?>>?|>\|)$/.test(r.op) && !r.fdVar && (r.fd === null || r.fd === 1) && r.target && !r.target.dynamic && !/^\/(?:dev\/(?:std|fd)|proc)/.test(r.target.value))) from = '前のコマンドの出力';
-      if (k) s.link = p.pipes[k - 1].text === '|&' ? 'その出力とエラーを渡して' : 'その出力を渡して';
+      if (none) s.text += '（前のコマンドの出力はほかへ行くので、何も受け取らない）';
+      if (k) s.link = none ? 'その出力は渡らないまま' : p.pipes[k - 1].text === '|&' ? 'その出力とエラーを渡して' : 'その出力を渡して';
       steps.push(s);
     });
     if (steps.length && p.timed) steps[0].text = `かかった時間を計りながら、${steps[0].text}`;

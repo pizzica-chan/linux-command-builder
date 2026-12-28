@@ -1501,7 +1501,7 @@ bash	python3 -c "import os; os.system('rm -rf %s' % d)"	危険 消す
 bash	python3 -c "import subprocess; subprocess.run('ls ' + d, shell=True)"	なし
 bash	rm	なし
 bash	rm -f	なし
-bash	sudo rm -f	注意 消す
+bash	sudo rm -f	なし
 bash	parallel rm ::: a b	注意 消す
 bash	find . -name a | xargs rm	危険 消す
 bash	virsh undefine a --remove-all-storage	危険 消す
@@ -1557,3 +1557,43 @@ bash	sed -i 's/a/b' f	なし
 同じ	aws ecs execute-command --cluster c --task t --interactive --command "$cmd"	注意 不明
 同じ	aws ecs execute-command --cluster c --task t --interactive --command "rm -rf $dir"	危険 消す
 同じ	aws s3api delete-object --bucket b --key k	注意 消す
+# ----- 番号のつながりと、85 回目に漏れていたもの -----
+bash	cat f >& >(bash)	注意 不明
+bash	echo "rm -rf /" >& >(bash)	危険 消す
+bash	cat f &> >(bash)	注意 不明
+bash	cat f 2> >(bash)	なし
+bash	cat f 2> >(bash) 1>&2	注意 不明
+bash	./a.sh 2> >(bash)	注意 不明
+bash	fd=3; bash /dev/fd/$fd 3< f	注意 不明
+bash	exec {fd}<<< "rm -rf /"; bash /dev/fd/$fd	危険 消す
+bash	exec {fd}< f; source /dev/fd/$fd	注意 不明
+bash	p=/dev/fd/3; bash $p 3< f	注意 不明
+bash	cat f 1>&2 | bash	なし
+bash	cat f > /dev/null | bash	なし
+bash	x=$(cat < /dev/tty); "$x" -rf /	なし
+bash	echo 'rm -rf /' | (exec 3< /dev/null; for d in 3; do exec 0<&$d; done; bash)	なし
+bash	awk '{print > "/dev/sda"}' f	危険 消す
+bash	python3 -c "open('/dev/sda','wb')"	危険 消す
+bash	podman rm -af	危険 消す
+bash	podman rmi -a	注意 消す
+bash	docker rm -af	なし
+bash	docker rm -f $(docker ps -aq)	危険 消す
+bash	dnf groupremove g	注意 消す
+bash	yum groupremove g	注意 消す
+bash	rsync -a --del src/ dst/	危険 消す
+bash	rsync -an --del src/ dst/	なし
+bash	rm -rf	なし
+bash	sudo rm -rf	なし
+bash	find . -name x | xargs rm -rf	危険 消す
+# ----- 試すだけのオプションと、ないオプション -----
+同じ	aws s3 rm s3://b --recursive --generate-cli-skeleton=input	間違い エラー
+同じ	aws s3 rm s3://b --recursive --dry-run	間違い エラー
+同じ	aws ec2 terminate-instances --instance-ids i-1 --dryrun	間違い エラー
+同じ	aws ec2 terminate-instances --instance-ids i-1 --dry-run --no-dry-run	危険 消す
+同じ	aws ec2 terminate-instances --instance-ids i-1 --generate-cli-skeleton=input	なし
+同じ	aws ec2 terminate-instances --instance-ids i-1 --generate-cli-skeleton bogus	間違い エラー
+同じ	aws secretsmanager get-secret-value --secret-id a --generate-cli-skeleton	なし
+同じ	aws s3 presign s3://b/k --generate-cli-skeleton	間違い エラー
+同じ	aws s3 rm s3://b --recursive --exclude	間違い エラー
+同じ	aws eks update-kubeconfig --name a --dry-run	なし
+同じ	aws iam delete-user --user-name a --dry-run	間違い エラー
