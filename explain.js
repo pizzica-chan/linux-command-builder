@@ -16,6 +16,7 @@
 
   // 日本語の文字と、英数字やコードの間の空白をそろえる。コードの中身は変えない
   const JA = 'ぁ-んァ-ヶー一-龠々';
+  /** @type {[RegExp, string][]} */
   const RULES = [
     [/ +/g, ' '],
     [new RegExp(`([${JA}、。（）「」]) (?=[${JA}（「、。）])`, 'g'), '$1'],
@@ -27,10 +28,14 @@
   // 必ず値を取るオプションの値が、まだ書いてないとき。「〈行数〉」のように、何を書くかを入れる
   const blank = (o) => `〈${o.opt && o.opt.arg ? o.opt.arg.name : '値'}〉`;
   const valueShown = (o) => (o.missing ? blank(o) : C(o.valueText));
+  // bash の /dev/tcp/相手/番号 は、ファイルではなく、ネットワークの先
+  const WIRE = /\u0001"?\/dev\/(?:tcp|udp)\/([^/\u0002]+)\/([^/"\u0002]+)"?\u0002(\s*(?:に(?:書き込みながら|書き込む|書き足す|書き出す)(?:（(?:元の中身は消える|もうあれば、中身は置き換わる)）)?|の(?:最後に書き足す|中身)))?/g;
+  /** @param {string} s @returns {string} */
+  const wired = (s) => (!s.includes('/dev/') ? s : s.replace(WIRE, (...m) => { const act = m[3] || ''; return `ネットワークの先（\u0001${m[1]}\u0002 の \u0001${m[2]}\u0002 番）${!act ? '' : /の中身$/.test(act) ? 'から届くもの' : /ながら/.test(act) ? 'に送りながら' : 'に送る'}`; }));
   function tidy(s) {
     const codes = [];
     // 空白 1 つだけの値は、見えないので言葉で書く
-    let t = s.replace(/\u0001( |' '|" ")\u0002/g, '空白').replace(/\u0001[^\u0002]*\u0002/g, (c) => { codes.push(c); return '\u0001'; });
+    let t = wired(s).replace(/\u0001( |' '|" ")\u0002/g, '空白').replace(/\u0001[^\u0002]*\u0002/g, (c) => { codes.push(c); return '\u0001'; });
     // 「文字列 x から受け取ったもの」は、文字列 x そのもののこと
     t = t.replace(/文字列 \u0001 から受け取ったもの/g, '文字列 \u0001').replace(/の値から受け取ったもの/g, 'の値')
       // < で渡したファイルと、<< で渡した文
@@ -724,7 +729,7 @@
     if (errToOut) {
       const order = node.redirs.findIndex((r) => r.op === '>&' && r.fd === 2);
       const f = toFile ? node.redirs.indexOf(toFile) : -1;
-      out.push(f >= 0 && f < order ? (/^(?:>\(|\/dev\/)/.test(toFile && toFile.target ? toFile.target.text : '') ? 'エラーも同じ所に出す' : 'エラーも同じファイルに書き込む') : f > order ? 'エラーは、ファイルではなく、画面などの元の行き先に出す' : 'エラーも出力と一緒にする');
+      out.push(f >= 0 && f < order ? (/^"?(?:>\(|\/dev\/)/.test(toFile && toFile.target ? toFile.target.text : '') ? 'エラーも同じ所に出す' : 'エラーも同じファイルに書き込む') : f > order ? 'エラーは、ファイルではなく、画面などの元の行き先に出す' : 'エラーも出力と一緒にする');
     }
     return out.concat(closed);
   }
@@ -1305,7 +1310,7 @@
       const out = node.redirs.find((r) => /^>/.test(r.op) && r.target && r.op !== '>&');
       const from = node.redirs.length === 1 && node.redirs[0].op === '<' && node.redirs[0].target;
       if (from && env.output) return `${C(from.text)} の中身を読む`;
-      return out && out.op !== '>>' ? `${out.target.glob ? meant(out.target) : `${C(out.target.text)} `}の中身を空にする（なければ、空のファイルを作る）` : 'ファイルを開くだけで、何も実行しない';
+      return out && out.op !== '>>' ? `${out.target.glob ? meant(out.target) : `${C(out.target.text)} `}の中身を空にする（なければ、空のファイルを作る）` : node.redirs.some((r) => r.target && /^\/dev\/(?:tcp|udp)\//.test(r.target.value)) ? 'ネットワークの先につながるかを試すだけで、何も送らない' : 'ファイルを開くだけで、何も実行しない';
     }
     const evaled = /** @type {any} */ (info).evaled;
     if (evaled !== undefined) return `${info.operands.map((o) => C(o.word.text)).join(' ')} を値に置き換えた${evaled.length > 60 || evaled.includes('\n') ? 'もの' : ` ${C(evaled)} `}を、もう一度シェルに読ませて、コマンドとして実行する`;
@@ -2045,11 +2050,11 @@
     if (/^(?:(?:bsd)?tar|gzip|bzip2|xz|zstd)$/.test(i.name)) return has('-d', '-x') ? '元に戻したデータ' : has('-t', '-l') ? '中の一覧' : OUTPUT[i.name.replace(/^bsd/, '')];
     if (i.name === 'git' && i.sub) return { log: 'コミットの履歴', diff: has('--name-only', '--name-status') ? 'ファイルの一覧' : has('--stat', '--shortstat') ? '変更の量' : '差分', status: '変更の一覧', branch: 'ブランチの一覧', 'ls-files': 'ファイルの一覧', show: 'コミットの内容' }[i.sub.name] || '前のコマンドの出力';
     if (i.name === 'lsof' && has('-t')) return 'プロセスの番号';
-    if (i.sub && /^(?:docker|podman)$/.test(i.name) && has('-q') && /^(?:ps|images|ls)$/.test(i.sub.name)) {
+    if (i.sub && /^(?:docker|podman|nerdctl)$/.test(i.name) && has('-q') && /^(?:ps|images|ls)$/.test(i.sub.name)) {
       const kind = i.sub.name === 'images' ? 'image' : i.path.map((p) => p.name).find((n) => /^(?:image|volume|network)$/.test(n || '')) || '';
       return { image: 'イメージの番号', volume: 'ボリュームの名前', network: 'ネットワークの番号' }[kind] || 'コンテナの番号';
     }
-    if (i.sub && /^(?:docker|podman|kubectl)$/.test(i.name)) return i.sub.name === 'logs' ? 'ログ' : /^(?:ps|images|get|ls)$/.test(i.sub.name) ? '一覧' : '前のコマンドの出力';
+    if (i.sub && /^(?:docker|podman|nerdctl|kubectl)$/.test(i.name)) return i.sub.name === 'logs' ? 'ログ' : /^(?:ps|images|get|ls)$/.test(i.sub.name) ? '一覧' : '前のコマンドの出力';
     return OUTPUT[i.name] || '前のコマンドの出力';
   }
   // 文の「受け取ったもの」を、何を受け取ったのかが分かる名前にする
@@ -2283,6 +2288,7 @@
     [/^\/etc\/(?:rc\.local$|(?:rc\.d\/)?init\.d(?:\/|$))/, 'マシンが起動するときに動く'],
     [/^\/etc\/xdg\/autostart(?:\/|$)|^~\/\.config\/autostart(?:\/|$)/, 'デスクトップにログインするたびに動く'],
     [/^(?:\/etc|\/usr\/lib|\/lib)\/systemd\/(?:system|user)(?:\/|$)|^~\/\.config\/systemd\/user(?:\/|$)/, 'systemd のサービスなどの設定になる'],
+    [/^\/etc\/ld\.so\.conf(?:$|\.d(?:\/|$))/, 'どのプログラムも部品（ライブラリー）を探す場所になる'],
     [/^(?:\/etc|\/usr\/lib|\/lib)\/udev\/rules\.d(?:\/|$)/, '機器をつないだときなどに使われる'],
   ];
   /** @param {any} node @param {CommandInfo} info @returns {string} */
@@ -2378,7 +2384,7 @@
       // 辞書にない名前は、知っているもののあとに書く。いくつもあるときは、1 行にまとめる
       list.sort((a, b) => other(a) - other(b) || Number(Boolean(a.name)) - Number(Boolean(b.name)));
       const strange = list.filter((x) => x.name);
-      if (new Set(strange.map((x) => x.name)).size > 2) {
+      if (new Set(strange.map((x) => x.name)).size > 1) {
         const ends = new Set(strange.map((x) => x.s.text.slice(C(x.name).length).trim()));
         const s = { ...strange[0].s, text: `その名前のコマンド${ends.size === 1 ? [...ends][0] : `を実行する（${UNSAID}`}`, kids: [] };
         list = [...list.filter((x) => !x.name), { s, when: strange.flatMap((x) => x.when), name: '' }];
@@ -2389,7 +2395,7 @@
       const used = new Set(said.flatMap((x) => x.used));
       const names = [...new Set(wide.map((w) => w.text))].filter((t) => used.has(t)).map(C);
       // 多すぎるときは、元に戻せないものや、何かを動かすものを先に残す
-      const strong = (/** @type {Step} */ s) => /元に戻せない|実行する/.test(s.text + s.kids.map((k) => k.text).join());
+      const strong = (/** @type {Step} */ s) => !s.text.endsWith(UNSAID) && /元に戻せない|実行する/.test(s.text + s.kids.map((k) => k.text).join());
       const shown = said.length <= CASES ? said : said.filter((x) => strong(x.s)).slice(0, CASES);
       for (const x of said) if (shown.length < CASES && !shown.includes(x)) shown.push(x);
       // zsh で、設定しだいで値を分けるときは、値は同じで、分け方だけが違う
@@ -2431,7 +2437,7 @@
     for (const n of dead ? [] : info.nested) {
       if (info.alias && info.alias.many) { s.kids.push(step(ctx, node, aliasWhen(n), n.type === 'command' ? [nodeStep(ctx, n.node, { piped: env.piped })] : scriptSteps({ ...ctx, detached: true, source: n.source }, n.ast))); continue; }
       // docker run イメージ のあとは、イメージの決めたプログラムに渡す引数のこともある
-      if (n.type === 'command' && info.sub && info.sub.name === 'run' && /^(?:docker|podman)$/.test(info.name) && !n.info.spec && !n.info.func && !n.info.nameWord.dynamic && !n.info.nameWord.text.includes('/')) s.kids.push(step(ctx, n.node, `コンテナに ${C(n.node.words.map((w) => w.text).join(' '))} を渡す（コンテナの中のコマンドか、イメージが決めているプログラムの引数）`));
+      if (n.type === 'command' && info.sub && info.sub.name === 'run' && /^(?:docker|podman|nerdctl)$/.test(info.name) && !n.info.spec && !n.info.func && !n.info.nameWord.dynamic && !n.info.nameWord.text.includes('/')) s.kids.push(step(ctx, n.node, `コンテナに ${C(n.node.words.map((w) => w.text).join(' '))} を渡す（コンテナの中のコマンドか、イメージが決めているプログラムの引数）`));
       else if (n.type === 'command' && n.info.follows) {
         const next = nodeStep(ctx, n.node, {});
         next.text = `続けて、${next.text}`;

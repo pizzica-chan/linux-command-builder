@@ -20,9 +20,13 @@ const roll = require('../shared/random.js')(FROM);
 const pick = (...list) => list[roll(list.length)];
 
 // cd の先。どこにいても p と q があるように、入れ子にして作る
-const TOP = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'state-')));
-process.on('exit', () => fs.rmSync(TOP, { recursive: true, force: true }));
+// cd ../q で、ほかの人の /tmp/q に移ったり、移れなかったりしないように、1 つ上にも p と q を作る
+const BASE = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'state-')));
+const TOP = path.join(BASE, 'w', 'w');
+process.on('exit', () => fs.rmSync(BASE, { recursive: true, force: true }));
+fs.mkdirSync(TOP, { recursive: true });
 const grow = (/** @type {string} */ at, /** @type {number} */ deep) => { if (deep) for (const n of ['p', 'q']) { fs.mkdirSync(path.join(at, n)); grow(path.join(at, n), deep - 1); } };
+for (const n of ['p', 'q']) fs.mkdirSync(path.join(BASE, 'w', n));
 grow(TOP, 6);
 
 /** @param {'bash' | 'sh' | 'zsh'} shell */
@@ -42,7 +46,7 @@ function script(shell) {
   const math = () => pick('1+2', 'i+1', 'i*3-1', '7/2', '"(i+2)%3"', 'i==1', 'n+i', '2**3', '3^1', '-4', '5');
   const dir = () => pick('p', 'q', '..', 'p/q', '../q', './p/', `${TOP}`, `${TOP}/q`, 'q/..', '"$OLDPWD"', '-');
   const cd = () => { const to = dir(); return `cd ${to}${to === '-' ? ' >/dev/null' : ''}`; };
-  const test = () => pick(`[ "$${v()}" = ${few()} ]`, `[ "$${v()}" != ${few()} ]`, `[ -${pick('n', 'z')} "$${v()}" ]`, `! [ "$${v()}" = ${few()} ]`, `[ x$${v()} = x${few()} ]`, `test "$${v()}" = ${few()}`, `[ "$1" = ${few()} ]`, `[ $# -${pick('eq', 'gt', 'ne')} ${pick('0', '1')} ]`, rich ? `[[ $${v()} == ${pick('W*', 'V*', '?1', '*[12]', few())} ]]` : 'true', rich ? `[[ $c != ${few()} && $d == ${few()} ]]` : 'false');
+  const test = () => pick(`[ "$${v()}" = ${few()} ]`, `[ "$${v()}" != ${few()} ]`, `[ -${pick('n', 'z')} "$${v()}" ]`, `! [ "$${v()}" = ${few()} ]`, `[ x$${v()} = x${few()} ]`, `test "$${v()}" = ${few()}`, `[ "$1" = ${few()} ]`, `[ $# -${pick('eq', 'gt', 'ne')} ${pick('0', '1')} ]`, rich ? `[[ $${v()} == ${pick('W*', 'V*', '?1', '*[12]', few())} ]]` : 'true', ((x) => pick(`[ ${few()} = "$${x}" ]`, `[ "$${x}" = ${few()} -o "$${x}" = ${few()} ]`, `[ "$${x}" != ${few()} -a "$${x}" != ${few()} ]`, ...(rich ? [`[[ ${few()} == $${x} ]]`, `[[ $${x} == ${few()} || $${x} == ${pick('W*', '?1', few())} ]]`, `[[ ! ( $${x} == ${few()} || $${v()} == ${few()} ) ]]`, `[[ $${x} =~ ^(W1|${few()})$ ]]`, `[[ $${x} =~ ${pick('^W', '[12]$', '^W3$')} ]]`, `[[ $c == ${few()} || $d == ${few()} && $c != ${few()} ]]`] : [])))(v()), rich ? `[[ $c != ${few()} && $d == ${few()} ]]` : 'false');
   const yes = () => pick(() => 'true', () => 'false', () => '[ "$c" = "$d" ]', () => '[ -n "$c" ]', test, test, test, test, () => `${test()} ${pick('&&', '||')} ${test()}`)();
   /** @param {{ bare: boolean, inside: boolean, loop?: boolean, plain?: boolean }} at bare は、' を使ってよい所か */
   const change = (at) => {

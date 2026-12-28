@@ -37,7 +37,7 @@ for (const [a, b] of [
   ['ls | gre', 'ls | grep '], ['xargs gre', 'xargs grep '], ['for f in *; do gre', 'for f in *; do grep '], ['if gre', 'if grep '], ['docker compose u', 'docker compose up '],
   ['kill -s TE', 'kill -s TERM '], ['dd i', 'dd i'], ['dd of', 'dd of'], ['dd cou', 'dd count='], ['git st^ -s', 'git st -s'], ['git sta^ -s', 'git sta -s'], ['man gre', 'man grep '],
   ['ps -o pid,pp', 'ps -o pid,ppid'], ['kubectl get po', 'kubectl get pods '], ['ip addr sh', 'ip addr show '], ['curl -X GE', 'curl -X GET '],
-  ['ls', 'ls'], ['gs', 'gst '], ['gst --po', 'gst --porcelain'], ['ll --col', 'll --color'], ['cp a.txt b/c.txt && rm b/', 'cp a.txt b/c.txt && rm b/c.txt '],
+  ['ls', 'ls'], ['gs', 'gs'], ['gst', 'gst '], ['gst --po', 'gst --porcelain'], ['ll --col', 'll --color'], ['cp a.txt b/c.txt && rm b/', 'cp a.txt b/c.txt && rm b/c.txt '],
   ['echo \'$HO', 'echo \'$HO'], ['gti', 'gti'], ['rm -- -r', 'rm -- -r'],
   // 計算の式の中には、変数だけを書ける
   ['len=1; echo $((le', 'len=1; echo $((len'], ['len=1; echo $(( (1 + le', 'len=1; echo $(( (1 + len'], ['len=1; ((le', 'len=1; ((len'], ['len=1; for ((i=0; i<le', 'len=1; for ((i=0; i<len'], ['len=1; a[le', 'len=1; a[len'], ['((gre); gre', '((gre); grep '],

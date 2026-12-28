@@ -117,7 +117,8 @@
     for (const m of v.matchAll(re)) {
       const [all, list, kind, x, u, big, o, c] = m;
       if (c !== undefined) {
-        if (c === 'n' && m.index === v.length - 2) continue;
+        // 終わりの改行は、ふつうのことなので、ほかに書くことがあるときだけ
+        if (c === 'n' && m.index === v.length - 2) { if (out.size) out.set(all, NAMES[c]); continue; }
         if (c === 'c') { out.set(all, 'ここで表示をやめる印'); break; }
         if (NAMES[c]) out.set(all, NAMES[c]);
         continue;

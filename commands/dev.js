@@ -684,7 +684,7 @@
   const I_BUILD = { also: '--no-cache --target --build-arg --pull', sum: 'Dockerfile から、イメージを作る', args: '場所:path', man: 'docker-build docker-image-build', opts: '* -t --tag =名前 | イメージの名前とタグを {v} にする\n* -f --file =ファイル:path | Dockerfile として {v} を使う\n* --no-cache | 前に作ったときの途中の結果を使わない\n* --build-arg =変数=値 | 作るときの変数 {v} を渡す\n--pull | 元にするイメージの新しいものをいつも取りに行く\n--target =段階 | {v} の段階まで作る\n--check | 作らずに、Dockerfile の書き方に、よくない所がないかを調べる\n--platform =種類 | {v} の種類のイメージを作る\n-q --quiet | 終わったら番号だけを表示する', say: (x) => `${x.val('-f') || 'Dockerfile'} から、イメージ${x.val('-t') ? ` ${x.val('-t')} ` : ''}を作る（使うファイルは ${x.arg(0) || '指定した場所'} から読む）` };
   // docker compose の --dry-run は、compose の後ろにも、down などの後ろにも書ける
   const tryable = (/** @type {Record<string, any>} */ subs) => Object.fromEntries(Object.entries(subs).map(([k, v]) => { const d = typeof v === 'string' ? { sum: v, args: '' } : v; return [k, { ...d, opts: `${d.opts ? `${d.opts}\n` : ''}--dry-run | 変えずに、することだけを表示する` }]; }));
-  add('docker podman', {
+  add('docker podman nerdctl', {
     cat: 'dev',
     sum: 'コンテナ（アプリを動かすための、分けられた環境）を、作ったり、動かしたり、止めたりする',
     style: 'posix',

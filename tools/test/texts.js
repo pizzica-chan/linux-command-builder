@@ -8,7 +8,7 @@ const { COMMANDS } = globalThis.CommandDict;
 const { explain } = globalThis.CommandExplain;
 const { summary } = globalThis.CommandEffect;
 const B = globalThis.CommandBuilder;
-const BROKEN = /undefined|\bnull\b(?!）| なら)|NaN|\{v\}|\[object|。。|、、|、。|をを|にに(?!ある)|がが|はは|（）|\u0001\u0002/;
+const BROKEN = /undefined|\bnull\b(?!）| なら)|NaN|\{v\}|\[object|。。|、、|、。|をを|にに(?!ある)|がが|はは|（）|[\u0001\u0002]/;
 // 言葉が抜けて、助詞だけが残った文
 const HOLE = /^\s*(?:[をにがのへ、]|から|と同じ|で、)|（(?:[をにがへ、]|から)(?!あ)|[をへ]\s*に(?:する|変える)|から\s*を(?!）)|([^\s（）「」、。]{2,})([をに])\1\2|、 ?を|[^るたいなうくぐすつぬぶむもこ]のを/;
 const SAMPLES = ['a', '10', 'a b', '$X'];
@@ -26,7 +26,7 @@ function look(src) {
     const r = summary(e.commands, e.asts);
     if (r) texts.push(...r.what);
     // 入力した文字（コード）の中は見ない
-    const t = texts.find((x) => { const s = x && x.replace(/\u0001[^\u0001\u0002]+\u0002/g, 'X'); return s && (BROKEN.test(s) || HOLE.test(s)); });
+    const t = texts.find((x) => { const s = x && x.replace(/\u0001[^\u0001\u0002]+\u0002/g, 'X'); return s && (BROKEN.test(s) || HOLE.test(s) || /<U\+000[12]>/.test(x)); });
     if (t !== undefined) bad.set(t, src);
   } catch (err) { bad.set(err.stack.split('\n').slice(0, 3).join(' '), src); }
 }

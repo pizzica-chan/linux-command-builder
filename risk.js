@@ -198,7 +198,7 @@
       if (name === 'nmap' && !has('--iflist', '-sL', '--script-updatedb') || name === 'ab' || name === 'iperf3' && !has('-s')) add('caution', node, '許可のない相手に使うと、攻撃とみなされることがあります。自分のマシンか、許可をもらった相手だけに使ってください');
       if (name === 'gpasswd' && has('-M')) add('caution', node, '書いていないユーザーはグループから外れます');
       if (name === 'sysctl' && words.some((w) => /=/.test(w.value))) add('caution', node, `再起動すると元に戻ります。残すには ${C('/etc/sysctl.d/')} のファイルに書きます`);
-      if (name === 'docker' || name === 'podman') {
+      if (name === 'docker' || name === 'podman' || name === 'nerdctl') {
         if (/^(?:system|volume|image|container|network) prune$/.test(sub)) {
           const vol = has('--volumes') || sub === 'volume prune';
           const image = has('-a') ? 'どのコンテナも使っていないイメージのすべて' : '名前のないイメージ';
@@ -210,7 +210,13 @@
         // podman rm -a と、docker rm $(docker ps -aq)
         const rm = /^(?:container )?rm$/.test(sub), rmi = /^(?:rmi|image rm)$/.test(sub);
         // $(docker ps -aq) は、すべて。$(docker ps -q) は、動いているものだけ。-f がなければ、動いているものは消せない
-        const from = words.map((w) => (w.dynamic ? /^"?(?:\$\(|`)\s*(?:sudo\s+)?(?:docker|podman)\s+(ps|images|(?:container|image)\s+ls)(\s[^|;]*)[)`]"?$/.exec(w.text) : null)).find((m) => m && /\s-(?:[a-z]*q|-quiet)/.test(m[2]) && !/\s-(?:[a-z]*[fnl]|-filter|-last|-latest)/.test(m[2]));
+        // docker ps -aq | xargs docker rm -f も、同じ
+        const line = viaXargs ? caller.group || [] : [];
+        const before = line[line.findIndex((/** @type {any} */ g) => g.node === caller.node) - 1];
+        const piped = before && !words.length && /^(?:docker|podman|nerdctl)$/.test(before.info.name || '') ? /^(?:docker|podman|nerdctl)\s+(ps|images|(?:container|image)\s+ls)((?:\s[^|;]*)?)$/.exec(before.node.words.map((/** @type {any} */ w) => w.text).join(' ')) : null;
+        const every = (/** @type {RegExpExecArray | null | undefined} */ m) => m && /\s-(?:[a-z]*q|-quiet)/.test(m[2]) && !/\s-(?:[a-z]*[fnl]|-filter|-last|-latest)/.test(m[2]);
+        const inline = words.map((w) => (w.dynamic ? /^"?(?:\$\(|`)\s*(?:sudo\s+)?(?:docker|podman|nerdctl)\s+(ps|images|(?:container|image)\s+ls)(\s[^|;]*)[)`]"?$/.exec(w.text) : null)).find(every);
+        const from = inline || (every(piped) ? piped : null);
         const all = name === 'podman' && has('-a') || from && (rmi || /\s-(?:[a-z]*a|-all\b)/.test(from[2]));
         if (rm && (all || from && has('-f'))) add(has('-f') ? 'danger' : 'caution', node, `${all ? `${has('-f') ? '動いているものも止めて、' : ''}コンテナがまとめて消えます` : '動いているコンテナを、すべて止めて消します（止まっているものは残ります）'}。コンテナの中に書いたデータは元に戻せません。先に ${C(`${name} ps${all ? ' -a' : ''}`)} で確かめてください`);
         if (rmi && all) add('caution', node, `イメージがまとめて消えます。もう一度使うときに、取ってくるか作り直すことになります。先に ${C(`${name} images`)} で確かめてください`);
@@ -226,8 +232,8 @@
         if (has('-a')) add('caution', node, `パスワードをコマンドに書くと、履歴に残り、同じマシンのほかの人から見えることがあります。環境変数 REDISCLI_AUTH${name === 'valkey-cli' ? '（新しい版では VALKEYCLI_AUTH）' : ''} で渡すほうが安全です`);
       }
       /** @type {[Span, string][]} */
-      const sqls = /^(?:mysql|mariadb|psql)$/.test(name || '') ? info.opts.filter((o) => (o.key === '-e' || o.key === '-c') && o.value).map((o) => [o, o.value]) : name === 'sqlite3' && !has('-readonly') ? words.slice(1).map((w) => [w, w.value]) : [];
-      const doc = /^(?:mysql|mariadb|psql|sqlite3|sqlplus)$/.test(name) && !sqls.length && root.ShellParse.docOf(node);
+      const sqls = /^(?:mysql|mariadb|psql|clickhouse-client)$/.test(name || '') || name === 'duckdb' && has('-c') && !has('-readonly') ? info.opts.filter((o) => (o.key === '-e' || o.key === '-c' || o.key === '-q' && name === 'clickhouse-client') && o.value).map((o) => [o, o.value]) : /^(?:sqlite3|duckdb)$/.test(name || '') && !has('-readonly') ? words.slice(1).map((w) => [w, w.value]) : [];
+      const doc = /^(?:mysql|mariadb|psql|sqlite3|sqlplus|duckdb|clickhouse-client)$/.test(name) && !sqls.length && root.ShellParse.docOf(node);
       if (doc) sqls.push([doc.body, doc.body.text]);
       for (const [place, sql] of sqls) {
         for (const part of root.ShellScan.sqlParts(sql, /^m/.test(name || ''))) {
@@ -244,7 +250,7 @@
       if (name === 'pg_restore' && has('-c') && has('-d')) add('danger', node, '今あるテーブルなどを消してから戻します。接続先が合っているか確かめてください');
       if (/^mongo(?:restore|import)$/.test(name || '') && has('--drop') && !has('--dryRun')) add('danger', node, `今あるコレクションを消してから${name === 'mongoimport' ? '入れます' : '戻します'}。接続先が合っているか確かめてください`);
       if (name === 'sqlplus' && words[0] && /^[^/@]+\/[^@]/.test(words[0].value)) add('caution', words[0], `パスワードをコマンドに書くと、履歴に残り、同じマシンのほかの人から見えることがあります。${C(words[0].value.replace(/\/[^@]*/, ''))} のように省くと、聞いてくれます`);
-      if (/^(?:mongosh|mongodump|mongorestore|mongoexport|mongoimport|psql|pg_dump|pg_restore)$/.test(name || '') && [...words.map((w) => w.value), ...info.opts.map((o) => o.value)].some((v) => /^(?:mongodb(?:\+srv)?|postgres(?:ql)?):\/\/[^/@\s:]+:[^/@\s]+@/.test(v || ''))) add('caution', node, '接続先の URL にパスワードを書くと、履歴に残り、同じマシンのほかの人から見えることがあります');
+      if (/^(?:mongosh|mongo|mongodump|mongorestore|mongoexport|mongoimport|psql|pg_dump|pg_restore)$/.test(name || '') && [...words.map((w) => w.value), ...info.opts.map((o) => o.value)].some((v) => /^(?:mongodb(?:\+srv)?|postgres(?:ql)?):\/\/[^/@\s:]+:[^/@\s]+@/.test(v || ''))) add('caution', node, '接続先の URL にパスワードを書くと、履歴に残り、同じマシンのほかの人から見えることがあります');
 
       if (name === 'kubectl') {
         if (sub === 'delete' && !has('--dry-run')) add(has('--all') || words.some((w) => /^(?:ns|namespaces?|pvc|persistentvolumeclaims?|pv)(?:\/|$)/.test(w.value)) ? 'danger' : 'caution', node, has('--all') ? 'その種類のものがすべて消えます' : words.some((w) => /^(?:ns|namespaces?)(?:\/|$)/.test(w.value)) ? '名前空間の中のものがすべて消えて、元に戻せません' : words.some((w) => /^(?:pvc|persistentvolumeclaims?|pv)(?:\/|$)/.test(w.value)) ? '保存しているデータも消えることがあります' : `接続先が合っているか、先に ${C('kubectl config current-context')} で確かめてください`);

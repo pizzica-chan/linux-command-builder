@@ -496,11 +496,8 @@
       const up = part.parent;
       const owner = up.info.opts.find((o) => o.opt.arg && o.opt.arg.kind === 'cmd' && o.word.end <= part.node.start && part.node.start < endOf(up.info, o));
       if (owner) return done([cut(src, owner.word.start, endOf(up.info, owner))]);
-      // chroot や ssh は、中のコマンドがないと、シェルを開くものに変わるので、丸ごと消す
-      const rest = { ...up.node, words: up.node.words.filter((w) => w.end <= part.node.start) };
-      const left = root.CommandEffect && root.CommandEffect.ofCommand({ ...up, node: rest, info: root.CommandAnalyze.read(rest) });
-      if (left && left.level === 'maybe' && left.what.some((t) => /打つコマンド/.test(t))) return removeCommand(src, up, asts);
-      return done([cut(src, part.node.start, part.node.end)]);
+      // 中のコマンドがないと、ssh はシェルを開き、xargs は echo を動かし、env は一覧を出し、sudo はエラーになる。残すと別の動きになるので、丸ごと消す
+      return removeCommand(src, up, asts);
     }
     const line = c.node.pipeline;
     const k = c.node.pipeIndex;

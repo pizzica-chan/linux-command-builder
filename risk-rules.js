@@ -21,6 +21,20 @@
   const SHIELDS = /^(?:kernel[./](?:randomize_va_space|kptr_restrict|dmesg_restrict|yama[./]ptrace_scope|unprivileged_bpf_disabled|modules_disabled|perf_event_paranoid)|fs[./]protected_\w+|net[./]ipv4[./](?:tcp_syncookies|conf[./][\w*]+[./]rp_filter))$/;
   const WEAK = '攻撃から守る設定が弱くなります。調べものが終わったら、元の値に戻してください';
 
+  // -A INPUT -j DROP のように、相手やポートで絞らずに、すべての通信を止めるルール。絞っていても、ssh の番号だけなら同じ
+  /** @param {any} x */
+  const shuts = (x) => {
+    const val = (/** @type {string} */ k) => (x.info.opts.find((/** @type {any} */ o) => o.key === k) || {}).value || '';
+    const free = { '-p': /^(?:tcp|all)$/, '--dport': /^(?:22|ssh)$/, '-s': /^0\.0\.0\.0\/0$/, '-d': /^0\.0\.0\.0\/0$/, '-m': /^(?:tcp|comment)$/ };
+    return /^(?:INPUT|OUTPUT|FORWARD)$/.test(val('-A') || val('-I')) && /^(?:DROP|REJECT)$/.test(val('-j')) && !x.node.words.some((/** @type {any} */ w) => w.value === '!')
+      && x.info.opts.every((/** @type {any} */ o) => /^(?:-A|-I|-j|-w|-v|--reject-with|--comment)$/.test(o.key) || o.key === '-t' && o.value === 'filter' || Object.prototype.hasOwnProperty.call(free, o.key) && free[/** @type {'-p'} */ (o.key)].test(o.value || ''));
+  };
+  // 中にデータの入っているものを消す操作
+  const CLOUD = /(?:^|[ -])(?:instances?|disks?|sql|databases?|db|clusters?|projects?|buckets?|vm|group|account|server|aks|container|blob|share|vault|cosmosdb|snapshots?|volumes?|filestore|secrets?|keys?)(?: [\w-]+)* (?:delete|delete-batch|purge)(?: |$)|^storage (?:rm|buckets delete)\b.*(?:\*|gs:\/\/[^\/ ]+\/?$)/;
+  const GONE = '消したものは、元に戻せないことがあります。先に、名前と対象が合っているか確かめてください';
+  /** @param {any} x */
+  const allKeys = (x) => /^del\b/.test(x.text) && x.has('--prefix', '--from-key') && (!x.words[1] || x.words[1].value === '' || x.words[1].value === '/');
+
   /**
    * x.text は、操作の名前と、オプションを除いた引数を、空白でつないだもの。x.has は、そのオプションがあるか
    * @type {{ on: string, when?: (x: any) => any, level: string, say: string | ((x: any) => string) }[]}
@@ -30,6 +44,7 @@
     { on: 'ip', when: (x) => /^l\w* s\w* .*\bdown\b|^r\w* (?:d|del|delete) default\b|^(?:r|ro\w*|a|ad\w*) f(?:l(?:u(?:sh?)?)?)?\b(?!.* cache\b)/.test(x.text), level: 'danger', say: CUT },
     { on: 'ifconfig', when: (x) => /\bdown$/.test(x.text), level: 'danger', say: CUT },
     { on: 'ifdown', level: 'danger', say: CUT },
+    ...['iptables', 'ip6tables'].map((on) => ({ on, when: shuts, level: 'danger', say: `${CUT}。先に、ssh の通信を通すルールがあることを確かめてください` })),
     { on: 'route', when: (x) => /^del\b.*\bdefault\b/.test(x.text), level: 'danger', say: CUT },
     { on: 'nmcli', when: (x) => /^(?:n\w* off|d\w* (?:disconnect|down)|c\w* down|r\w* (?:all|wifi|wwan) off)\b/.test(x.text), level: 'danger', say: CUT },
     { on: 'networkctl', when: (x) => /^down\b/.test(x.text), level: 'danger', say: CUT },
@@ -53,7 +68,40 @@
     { on: 'git', when: (x) => x.info.opts.some((/** @type {any} */ o) => o.key === '-c' && /^http\.(?:\S+\.)?sslverify=(?:false|0|no|off)$/i.test(o.value || '')), level: 'caution', say: CERT },
     { on: 'npm', when: (x) => /^(?:config )?set strict-ssl[= ]false$/.test(x.text), level: 'caution', say: CERT },
     { on: 'pip', when: (x) => x.has('--trusted-host'), level: 'caution', say: CERT },
+    { on: 'semanage', when: (x) => /^permissive\b/.test(x.text) && x.has('-a'), level: 'caution', say: 'この種類のプログラムについては、SELinux が止めるはずの操作も、記録するだけになり、止まらなくなります。調べものが終わったら、-d で戻してください' },
+    { on: 'fail2ban-client', when: (x) => /^(?:stop$|unban --all$)/.test(x.node.words.slice(1).map((/** @type {any} */ w) => w.value).join(' ')), level: 'caution', say: '締め出していた相手のすべてが、またつなげるようになります' },
+    { on: 'insmod', level: 'caution', say: 'カーネルの一部として動くので、中身が悪いと、マシンが止まったり、すべてを操作されたりします。どこから手に入れたものか、先に確かめてください' },
+    { on: 'modprobe', when: (x) => x.has('-r') && !x.has('-n'), level: 'caution', say: 'その部品を使っている機器（ネットワークやディスクなど）が、使えなくなることがあります。先に lsmod で、何に使われているかを確かめてください' },
+    // ---------- クラウドや仮想マシンのものを消すもの ----------
+    { on: 'gcloud', when: (x) => CLOUD.test(x.text), level: 'danger', say: () => `中のデータごと消えて、元に戻せないことがあります。先に ${C('gcloud config list')} でプロジェクトを、${C('describe')} で相手を確かめてください` },
+    { on: 'gcloud', when: (x) => !CLOUD.test(x.text) && (/ (?:delete|destroy)(?: |$)/.test(x.text) || /^storage rm\b/.test(x.text)), level: 'caution', say: GONE },
+    { on: 'az', when: (x) => CLOUD.test(x.text), level: 'danger', say: () => `中のデータごと消えて、元に戻せないことがあります。先に ${C('az account show')} で契約を、${C('show')} で相手を確かめてください` },
+    { on: 'az', when: (x) => !CLOUD.test(x.text) && / (?:delete|delete-batch|purge)(?: |$)/.test(x.text), level: 'caution', say: GONE },
+    { on: 'gsutil', when: (x) => x.sub === 'rm', level: 'danger', say: (x) => `${x.has('-r') ? '中のファイルがまとめて' : 'ファイルが'}消えて、元に戻せないことがあります。先に ${C('gsutil ls')} で、対象を確かめてください` },
+    { on: 'gsutil', when: (x) => x.sub === 'rsync' && x.has('-d') && !x.has('-n'), level: 'danger', say: 'コピー元にないファイルはコピー先から消えます。先に -n を付けて、何が消えるか確かめてください' },
+    ...['qm', 'pct'].flatMap((on) => [
+      { on, when: (/** @type {any} */ x) => /^destroy\b/.test(x.text), level: 'danger', say: () => `ディスクの中のデータごと消えて、元に戻せません。先に ${C(`${on} config`)} で、番号が合っているか確かめてください` },
+      { on, when: (/** @type {any} */ x) => /^rollback\b/.test(x.text), level: 'caution', say: '記録したあとの変更は、すべて消えます' },
+    ]),
+    ...['lxc', 'incus'].map((on) => ({ on, when: (/** @type {any} */ x) => /^(?:delete|rm|storage volume delete|storage delete)\b/.test(x.text), level: 'danger', say: '中のデータごと消えて、元に戻せません。先に、名前が合っているか確かめてください' })),
+    { on: 'pulumi', when: (x) => /^(?:destroy|down)\b/.test(x.text), level: 'danger', say: () => `作ったものがすべて消えます。先に ${C('pulumi destroy --preview-only')} で、何が消えるか確かめてください` },
+    { on: 'pulumi', when: (x) => /^stack rm\b/.test(x.text), level: 'caution', say: '環境の記録が消えるので、作ったものが残っていても、Pulumi では扱えなくなります' },
+    { on: 'cdk', when: (x) => /^destroy\b/.test(x.text), level: 'danger', say: () => `作ったものがまとめて消えます。先に ${C('cdk list')} で、対象を確かめてください` },
+    { on: 'sam', when: (x) => /^delete\b/.test(x.text), level: 'danger', say: '公開したアプリと、一緒に作ったものがまとめて消えます。先に、名前が合っているか確かめてください' },
+    { on: 'firebase', when: (x) => /^(?:firestore|database|functions|hosting):(?:delete|remove|databases:delete|disable)\b/.test(x.text), level: 'danger', say: '公開しているものやデータが消えて、元に戻せないことがあります。先に、対象とプロジェクトを確かめてください' },
+    { on: 'fly', when: (x) => /^(?:apps|volumes|machines?|postgres|mpg) destroy\b/.test(x.text), level: 'danger', say: 'アプリやデータが消えて、元に戻せません。先に、名前が合っているか確かめてください' },
+    { on: 'netlify', when: (x) => /^sites:delete\b/.test(x.text), level: 'danger', say: '公開しているサイトが消えます。先に、名前が合っているか確かめてください' },
+    { on: 'vercel', when: (x) => /^(?:rm|remove|projects? rm|env rm)\b/.test(x.text), level: 'caution', say: '公開しているものや設定が消えます。先に、名前が合っているか確かめてください' },
+    { on: 'consul', when: (x) => /^kv delete\b/.test(x.text) && x.has('-recurse'), level: 'danger', say: () => `当てはまる値がまとめて消えて、元に戻せません。先に ${C('consul kv export')} で控えを取ってください` },
+    { on: 'kopia', when: (x) => /^snapshot delete\b/.test(x.text) && x.has('--delete'), level: 'danger', say: () => `消したバックアップは元に戻せません。先に ${C('--delete')} を付けずに動かして、消えるものを確かめてください` },
+    // ---------- 値や鍵を消すもの ----------
+    { on: 'etcdctl', when: allKeys, level: 'danger', say: () => `すべてのキーが消えます。Kubernetes が使っている etcd なら、クラスター全体が動かなくなります。先に ${C('etcdctl snapshot save')} で控えを取ってください` },
+    { on: 'etcdctl', when: (x) => /^del\b/.test(x.text) && x.has('--prefix', '--from-key') && !allKeys(x), level: 'caution', say: () => `当てはまるキーがまとめて消えて、元に戻せません。先に ${C('etcdctl get --keys-only')} に同じものを付けて、何が消えるか確かめてください` },
+    { on: 'vault', when: (x) => /^(?:kv (?:destroy|metadata delete)|delete|secrets disable)\b/.test(x.text), level: 'danger', say: '消した値は、元に戻せません。使っているプログラムが動かなくなることもあるので、場所が合っているか、先に確かめてください' },
+    { on: 'vault', when: (x) => /^kv delete\b/.test(x.text), level: 'caution', say: () => `使っているプログラムが、この値を読めなくなります。版を残す設定（KV の版 2）なら ${C('vault kv undelete')} で戻せますが、版 1 では戻せません` },
     // ---------- ディスク ----------
+    { on: 'swapoff', when: (x) => x.has('-a') || x.words.length > 0, level: 'caution', say: () => `空いているメモリが足りないと、動いているプログラムが止められることがあります。先に ${C('free -h')} で、空きを確かめてください` },
+    { on: 'xfs_repair', when: (x) => !x.has('-n', '-V', '-L') && x.words.length > 0, level: 'caution', say: 'マウントしたまま直すと、データが壊れることがあります。先にマウントを外し、-n を付けて、何が直されるかを確かめてください' },
     { on: 'cryptsetup', when: (x) => /^(?:luksErase|erase)\b/.test(x.text), level: 'danger', say: '鍵がすべて消えて、中のデータを、二度と読めなくなります。機器の名前が合っているか確かめてください' },
     { on: 'cryptsetup', when: (x) => /^(?:luksKillSlot|luksRemoveKey)\b/.test(x.text), level: 'caution', say: KEYS },
     { on: 'mdadm', when: (x) => x.has('--zero-superblock'), level: 'danger', say: 'RAID の情報が消えて、組み立て直せなくなります。先に、どの RAID でも使っていないことを、mdadm --examine で確かめてください' },
@@ -88,11 +136,12 @@
 
   // ---------- 秘密の入ったファイル ----------
 
-  const HOME = '(?:~|\\$HOME|\\$\\{HOME\\}|/root|/home/[^/]+)';
+  const HOME = '(?:~[\\w.-]*|\\$HOME|\\$\\{HOME\\}|/root|/home/[^/]+)';
   // 公開鍵や known_hosts は除く
   const SECRET = new RegExp(`^(?:${HOME}/(?:\\.ssh(?:/(?:\\*|id_[^/]*(?<!\\.pub)|[^/]*\\.pem)?)?|\\.aws(?:/(?:credentials)?)?|\\.gnupg(?:/.*)?|\\.kube(?:/(?:config)?)?|\\.docker/config\\.json|\\.netrc|\\.pgpass|\\.my\\.cnf|\\.git-credentials|\\.config/(?:gcloud|gh)(?:/.*)?|\\.password-store(?:/.*)?)|/etc/(?:g?shadow|sudoers|ssh/ssh_host_\\w+_key|krb5\\.keytab)|/proc/[^/]+/environ)$`);
   const SENT = (/** @type {string} */ c) => `${c} には、鍵やパスワードが入っています。受け取った人は、あなたとしてログインしたり、つないだりできます。送る先が合っているか、先に確かめてください`;
   const ENV = '環境変数には、パスワードやトークンが入っていることがあります。送る先が合っているか、先に確かめてください';
+  const NET = /^\/dev\/(?:tcp|udp)\/[^/]+\/[^/]+$/;
   // 受け取ったものを、ほかのマシンへ送るもの
   /** @param {any} info */
   const sends = (info) => {
@@ -106,10 +155,12 @@
 
   // 環境変数。前に付けたコマンドのときは、そのコマンドの名前。null なら、どれでも
   /** @type {Record<string, RegExp | null>} */
-  const ENVS = { GIT_SSH_COMMAND: /^git$/, GIT_PAGER: /^git$/, GIT_EDITOR: /^git$/, GIT_EXTERNAL_DIFF: /^git$/, GIT_SEQUENCE_EDITOR: /^git$/, GIT_ASKPASS: /^git$/, PAGER: /^(?:git|man|systemctl|journalctl|psql|mysql)$/, MANPAGER: /^man$/, EDITOR: /^(?:git|crontab|visudo|sudoedit|less|systemctl)$/, VISUAL: /^(?:git|crontab|visudo|sudoedit|less|systemctl)$/, SYSTEMD_EDITOR: /^systemctl$/, PROMPT_COMMAND: null, RSYNC_RSH: /^rsync$/, BROWSER: null };
+  const ENVS = { GIT_SSH_COMMAND: /^git$/, GIT_PAGER: /^git$/, GIT_EDITOR: /^git$/, GIT_EXTERNAL_DIFF: /^git$/, GIT_SEQUENCE_EDITOR: /^git$/, GIT_ASKPASS: /^git$/, PAGER: /^(?:git|man|systemctl|journalctl|psql|mysql)$/, LESSOPEN: /^(?:less|man|git|systemctl|journalctl|psql)$/, LESSCLOSE: /^(?:less|man|git|systemctl|journalctl|psql)$/, MANPAGER: /^man$/, EDITOR: /^(?:git|crontab|visudo|sudoedit|less|systemctl)$/, VISUAL: /^(?:git|crontab|visudo|sudoedit|less|systemctl)$/, SYSTEMD_EDITOR: /^systemctl$/, PROMPT_COMMAND: null, RSYNC_RSH: /^rsync$/, BROWSER: null };
   const GIT_RUNS = /^(?:core\.(?:sshcommand|pager|editor|fsmonitor)|diff\.external|sequence\.editor|gpg\.program|(?:diff|merge|difftool|mergetool)\.[^=]+\.(?:command|cmd|driver|textconv)|filter\.[^=]+\.(?:clean|smudge|process)|pager\.[\w-]+)$/i;
   /** @param {string} key @param {string} v @returns {string} */
   const gitRuns = (key, v) => (GIT_RUNS.test(key) && !/^(?:true|false|)$/.test(v) ? v : /^(?:alias\.|credential\.(?:.*\.)?helper$)/i.test(key) && v[0] === '!' ? v.slice(1) : '');
+  // LESSOPEN は、| や || や |- で始まると、出力を読む
+  const opened = (/** @type {string} */ key, /** @type {string} */ v) => (key === 'LESSOPEN' ? v.replace(/^\s*\|{0,2}-?/, '') : v);
   /** そのコマンドが、オプションの値などから動かすもの @param {any} x @returns {string[]} */
   function runs({ name, info, node, sub, words }) {
     /** @type {string[]} */
@@ -128,9 +179,9 @@
     for (const a of node.assigns) {
       const m = /^(\w+)=([\s\S]*)$/.exec(a.value);
       const who = m && Object.prototype.hasOwnProperty.call(ENVS, m[1]) ? ENVS[m[1]] : undefined;
-      if (m && who !== undefined && (!who || !node.words.length || who.test(name))) out.push(m[2]);
+      if (m && who !== undefined && (!who || !node.words.length || who.test(name))) out.push(opened(m[1], m[2]));
     }
-    if (name === 'export') for (const w of node.words.slice(1)) { const m = /^(\w+)=([\s\S]*)$/.exec(w.value); if (m && Object.prototype.hasOwnProperty.call(ENVS, m[1])) out.push(m[2]); }
+    if (name === 'export') for (const w of node.words.slice(1)) { const m = /^(\w+)=([\s\S]*)$/.exec(w.value); if (m && Object.prototype.hasOwnProperty.call(ENVS, m[1])) out.push(opened(m[1], m[2])); }
     return out.filter((t) => /\s/.test(t.trim()));
   }
 
@@ -143,7 +194,7 @@
     const text = [...info.path.map((/** @type {any} */ s) => s.name), ...words.map((w) => w.value)].join(' ');
     const more = { ...x, text, acl: name === 'setfacl' ? info.opts.filter((/** @type {any} */ o) => /^(?:-m|--set)$/.test(o.key)).map((/** @type {any} */ o) => o.value || '') : [] };
     if (/^partclone\.(?!info|chkimg)/.test(name) && (name === 'partclone.restore' || has('-r', '-b')) && info.opts.some((/** @type {any} */ o) => /^-[oO]$/.test(o.key) && root.ShellScan.DISK.test(o.value || ''))) add('danger', node, OVER);
-    for (const r of BY.get(name.replace(/^pip3$/, 'pip')) || []) if (!r.when || r.when(more)) add(r.level, node, typeof r.say === 'function' ? r.say(more) : r.say);
+    for (const r of BY.get(({ pip3: 'pip', flyctl: 'fly', ntl: 'netlify' })[/** @type {'pip3'} */ (name)] || name) || []) if (!r.when || r.when(more)) add(r.level, node, typeof r.say === 'function' ? r.say(more) : r.say);
 
     // 秘密の入ったファイルを、引数に書いて送るもの
     const secret = (/** @type {any} */ w) => places(w).find((/** @type {string} */ p) => SECRET.test(p));
@@ -154,11 +205,13 @@
     if (/^(?:scp|rsync)$/.test(name) && words.length > 1 && /^[^/]*:/.test(last.value) && !has('-n', '--dry-run')) for (const w of words.slice(0, -1)) { const hit = !/^[^/]*:/.test(w.value) && secret(w); if (hit) add('caution', w, SENT(C(hit))); }
     if (name === 'aws' && /^s3 (?:cp|mv|sync)$/.test(x.sub) && /^s3:/.test(last ? last.value : '')) for (const w of words.slice(0, -1)) { const hit = secret(w); if (hit) add('caution', w, SENT(C(hit))); }
     // cat 鍵 | nc h 1 のように、パイプや < で渡して送るもの
-    if (sends(info) && !(name === 'ssh' && !info.nested.length && !words[0])) {
-      const level = name === 'ssh' ? 'caution' : 'danger';
+    // bash の > /dev/tcp/相手/番号 は、ネットワークの先へ送る
+    const net = node.redirs.some((/** @type {any} */ r) => /^(?:&?>|>>|>\||<>|>&)/.test(r.op) && r.target && NET.test(r.target.value)) || name === 'tee' && words.some((w) => NET.test(w.value));
+    if (net || sends(info) && !(name === 'ssh' && !info.nested.length && !words[0])) {
+      const level = name === 'ssh' && !net ? 'caution' : 'danger';
       const group = c.group || [];
       const at = group.findIndex((/** @type {any} */ g) => g.node === node);
-      for (const g of group.slice(0, Math.max(0, at))) {
+      for (const g of [...group.slice(0, Math.max(0, at)), ...(net ? [c] : [])]) {
         if (/^(?:env|printenv)$/.test(g.info.name || '') && !g.info.nested.length && !g.info.operands.length) add(level, g.node, ENV);
         if (/^(?:cat|tar|base64|gzip|zip|head|tail|grep|sed|awk|xxd|openssl|cpio)$/.test(g.info.name || '')) for (const o of g.info.operands) { const hit = secret(o.word); if (hit) add(level, o.word, SENT(C(hit))); }
       }
@@ -166,7 +219,7 @@
     }
 
     // /dev/mem は、動いているメモリそのもの
-    const MEM = /^\/dev\/(?:mem|kmem|port)$/;
+    const MEM = /^\/dev\/(?:mem|kmem|port)$|^\/proc\/(?:kcore|(?:\d+|self|\$[$\w]+|\$\{\w+\})\/mem)$/;
     const into = [...node.redirs.filter((/** @type {any} */ r) => />/.test(r.op) && r.target).map((/** @type {any} */ r) => r.target), ...name === 'dd' ? info.opts.filter((/** @type {any} */ o) => o.key === 'of').map((/** @type {any} */ o) => ({ ...o, value: o.value })) : name === 'tee' ? words : []];
     if (into.some((w) => MEM.test(w.value || ''))) add('danger', node, '動いているメモリに直接書き込むので、マシンがすぐに止まることがあります');
     else if (words.some((w) => MEM.test(w.value)) || name === 'dd' && info.opts.some((/** @type {any} */ o) => o.key === 'if' && MEM.test(o.value || ''))) add('caution', node, 'メモリの中身には、パスワードや鍵が入っていることがあります');

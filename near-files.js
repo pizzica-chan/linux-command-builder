@@ -123,6 +123,13 @@
       return held(name, c, depth).flatMap((t) => { const v = w.value.replace(m[0], () => t); return w.glob && !w.quoted || /[*?[]/.test(v) ? filesOf(v) : [v]; });
     };
 
+    // はじめにいた場所から見た名前。ln -s /etc x; cd x; のあとの passwd は、x/passwd
+    /** @param {string} p @param {any} c @returns {string[]} */
+    const fromStart = (p, c) => {
+      if (!p || /^[\/~$]/.test(p)) return [p];
+      const at = lookAt('rel:', spot(c), 0);
+      return at.lost || !at.list.length ? [p] : at.list.map((/** @type {any} */ d) => tidy(`${d}/${p}`).replace(/^\.\//, ''));
+    };
     // ln で作った名前と、その指す先
     /** @type {{ at: any, name: string, to: string }[] | null} */
     let made = null;
@@ -139,7 +146,7 @@
           for (const t of to ? places(to, c) : [last]) for (const name of [...to && !into && !/\/$/.test(t) ? [t] : [], ...to ? [`${t.replace(/\/+$/, '')}/${last}`] : [t]]) {
             // 相対の場所は、リンクのあるディレクトリから見たもの
             const base = name.replace(/[^\/]*$/, '');
-            if (name !== p) made.push({ at: spot(c), name, to: /^[\/~$]/.test(p) || !base ? p : tidy(base + p) });
+            if (name !== p) for (const n of fromStart(name, c)) made.push({ at: spot(c), name: n, to: /^[\/~$]/.test(p) || !base ? p : tidy(base + p) });
           }
         }
       }
@@ -153,7 +160,7 @@
       const at = spot(c);
       /** @type {string[]} */
       const out = [];
-      let now = list;
+      let now = [...new Set(list.flatMap((p) => [p, ...fromStart(p, c)]))];
       for (let k = 0; k < 5 && now.length; k++) {
         now = now.flatMap((p) => links().flatMap((l) => (after(l.at, at) >= 0 ? [] : p === l.name ? self && !k ? [] : [l.to] : p.startsWith(`${l.name}/`) ? [l.to.replace(/\/$/, '') + p.slice(l.name.length)] : []))).filter((p) => !out.includes(p) && !list.includes(p));
         out.push(...now);

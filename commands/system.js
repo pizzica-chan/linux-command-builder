@@ -1045,7 +1045,7 @@
   const APT_SUBS = {
     update: '入れられるパッケージの一覧を、最新のものに取り直す（入っているパッケージは新しくしない）',
     upgrade: '入っているパッケージを、すべて新しくする（今あるパッケージは消さない）',
-    install: { sum: 'パッケージを入れる（もう入っていれば新しくする）', args: PKG },
+    install: { sum: 'パッケージを入れる（もう入っていれば新しくする）', args: PKG, say: (x) => (x.has('--assume-no') && x.args.length ? `パッケージ ${x.join(x.args)} を入れる（ほかのパッケージも一緒に変わるときは、何もせずにやめる）` : null) },
     remove: { sum: 'パッケージを消す（設定ファイルは残す）', args: PKG, say: (x) => (x.has('--purge') ? `${x.args.length ? `パッケージ ${x.join(x.args)} ` : 'パッケージ'}を、設定ファイルも含めて消す` : null) },
     purge: { sum: 'パッケージを設定ファイルも含めて消す', args: PKG },
     autoremove: '自動で入ったもののうち、もう不要なパッケージを消す',

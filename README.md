@@ -45,7 +45,7 @@ Linux のコマンドを画面で組み立て、内容を日本語で説明す�
 
 ## 対応しているコマンド
 
-977 のコマンドと、1342 のサブコマンド（`git commit`、`docker run`、`kubectl get` など）です。coreutils、bash と zsh の組み込みコマンド、POSIX にあって今の Linux で使うもの、資格試験（LPIC と LinuC のレベル 1）の範囲のコマンドは、今の Linux で使わないものを除いて入っています。
+1041 のコマンドと、1567 のサブコマンド（`git commit`、`docker run`、`kubectl get` など）です。coreutils、bash と zsh の組み込みコマンド、POSIX にあって今の Linux で使うもの、資格試験（LPIC と LinuC のレベル 1）の範囲のコマンドは、今の Linux で使わないものを除いて入っています。
 
 | 分類 | コマンド |
 |---|---|
@@ -61,7 +61,7 @@ Linux のコマンドを画面で組み立て、内容を日本語で説明す�
 | ディスク | du df ncdu mount umount findmnt lsblk blkid fdisk parted mkfs dd fsck pvs vgs lvs lvextend resize2fs xfs_growfs mdadm smartctl quota repquota xfs_repair btrfs grub-install など |
 | ソフトウェアの導入 | apt apt-get dpkg dnf yum rpm apk snap pip zypper pacman aptitude dpkg-reconfigure ldconfig conda gem など |
 | データベース | mysql mysqldump mysqladmin mysqlbinlog psql pg_dump pg_restore sqlite3 sqlplus expdp impdp lsnrctl mongosh mongodump mongorestore redis-cli valkey-cli など |
-| 開発 | git svn docker podman docker-compose kubectl java javac jar keytool jstack jcmd jmap jstat mvn gradle npm npx node python3 perl php gcc openssl gpg make cmake gdb nm strace go cargo terraform ansible-playbook aws など |
+| 開発 | git svn docker podman docker-compose kubectl java javac jar keytool jstack jcmd jmap jstat mvn gradle npm npx node python3 perl php gcc openssl gpg make cmake gdb nm strace go cargo terraform ansible-playbook aws など。クラウドの gcloud az gsutil pulumi cdk、公開の firebase vercel netlify fly、ほかに brew nerdctl lxc qm duckdb など |
 | シェルの機能 | echo printf cd export source set alias history env test read bash date bc man help tmux など。zsh だけのものは setopt autoload bindkey zstyle print whence zmv など。パイプ、リダイレクト、変数、`if`、`for`、`while`、関数などの構文も読めます |
 
 辞書にないコマンドとオプションは「説明はまだありません」のように出し、意味を推測しません。
@@ -100,7 +100,7 @@ Linux のコマンドを画面で組み立て、内容を日本語で説明す�
 | `script-examples.js` | スクリプトの例 |
 | `dom.js` | どのタブでも使う、HTML を作る関数、知らせ、コピー、色分け |
 | `shell-parse.js` | コマンドを bash か zsh の文法で読んで木にする。どちらで読むかも、ここで決める |
-| `commands/` | コマンドの辞書。書き方は `commands/base.js` の冒頭。`virsh` の操作ごとの引数の並びは `commands/virsh.js`。`virsh net-start` のように、操作の名前ごとに変わる文は `commands/acts.js` と `commands/acts-rare.js`、引数の呼び名と Tab キーで出す操作は `commands/words.js`。あまり使わない、ハードウェアやディスクの復旧などの道具は `commands/more.js` |
+| `commands/` | コマンドの辞書。書き方は `commands/base.js` の冒頭。`virsh` の操作ごとの引数の並びは `commands/virsh.js`。`virsh net-start` のように、操作の名前ごとに変わる文は `commands/acts.js` と `commands/acts-rare.js`、引数の呼び名と Tab キーで出す操作は `commands/words.js`。あまり使わない、ハードウェアやディスクの復旧などの道具は `commands/more.js`、クラウドの道具と、別に入れて使う開発の道具は `commands/cloud.js` |
 | `commands/aws.js` | AWS CLI のサービスと操作の名前の一覧。PowerShell 版と同じファイル |
 | `commands/brief.js` | 辞書のうち、注意を調べるのに要る分だけ。`node tools/test/brief.js --update` で作るので、直接は直さない。使うのは PowerShell 版だけで、この版の画面では読まない |
 | `aws-check.js` | AWS CLI（`aws`）の注意のすべて。PowerShell 版と同じファイル |

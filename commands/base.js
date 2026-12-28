@@ -329,13 +329,15 @@
   // そのオプションが効くのは、一部の操作だけのもの
   /** @type {Record<string, RegExp>} */
   const TRIAL_SUBS = { systemctl: /^(?:halt|poweroff|reboot|kexec|suspend|hibernate|hybrid-sleep|suspend-then-hibernate|default|rescue|emergency|exit)$/, certbot: /^(?:|certonly|renew|run)$/ };
+  // apt で、必ず質問をする操作。--assume-no を付けると、何もしない。install は、頼んだものだけで済むときは質問をしないので、本当に入る（apt 2.8 で確かめた）
+  const ASKS = /^(?:remove|purge|autoremove|upgrade|full-upgrade|dist-upgrade)$/;
   // 試すだけにするオプション。付いていれば、書いてあることは、実際には何もしない
   /** @param {CommandInfo} info @returns {any} */
   function trialOf(info) {
     const own = TRIAL_SUBS[info.name || ''];
     if (own && !own.test(info.path.map((s) => s.name).join(' '))) return null;
     // kubectl の --dry-run=none は、付けないのと同じ
-    return info.opts.find((o) => o.opt && TRIAL.test(o.opt.desc || '') && o.value !== 'none') || null;
+    return info.opts.find((o) => o.opt && (TRIAL.test(o.opt.desc || '') || o.opt.names.includes('--assume-no') && ASKS.test(info.path.map((s) => s.name).join(' '))) && o.value !== 'none') || null;
   }
 
   // 「{v} に書き込む」のような、結果や記録を書き込むファイルを指定するオプションの説明
@@ -430,7 +432,7 @@
   /** @type {Set<string>} */
   const QUIET = new Set();
   // python3.12 や gcc-13 のように、版の番号を付けた名前の、番号のない名前。番号を付けて入れることの多いものだけ
-  const VERSIONED = /^(python|pypy|pip|pydoc|ruby|gem|irb|erb|rake|bundle|perl|php|phpize|lua|luac|node|go|gcc|g\+\+|cpp|gcov|gfortran|clang|clang\+\+|clang-format|clang-tidy|gdb|emacs|tclsh|wish|guile|julia)-?\d+(?:\.\d+)*$/;
+  const VERSIONED = /^(python|pypy|pip|pydoc|ruby|gem|irb|erb|rake|bundle|perl|php|phpize|lua|luac|node|go|gcc|g\+\+|cpp|gcov|gfortran|clang|clang\+\+|clang-format|clang-tidy|gdb|emacs|tclsh|wish|guile|julia|js|gnuplot|octave)-?\d+(?:\.\d+)*$/;
   /** @param {string} name @returns {string} */
   const unversioned = (name) => { const m = VERSIONED.exec(name); return m ? m[1] : name; };
   root.CommandDict = { TRIAL, trialOf, WRITES, writesOf, unversioned, COMMANDS, QUIET, CATEGORIES, descOf, sumOf, add, addSubs, addActs, addModes, addWords, addOps, addTail, addShort, subOf, actOf, opName, opValue, fullArgs, lackOp, failOf, extraArgs, idleOpt, unusedOpt, oneOutput, strangeOp, addZsh, parseArgs, ZSH, get: (name) => COMMANDS.get(name) || null };

@@ -423,6 +423,8 @@
       };
       // gcc -o や curl -o のように、オプションで決めた、書き込む先のファイル
       for (const { opt, add: more } of root.CommandDict.writesOf(info)) if (opt.valueWord) { const w = root.VarValues.optWord(opt); guard(c, w, more ? 'caution' : 'danger'); if (!more && !(name === 'sort' && reread(w))) all(c, w); }
+      // git config --file f a b は、f を書き換える
+      if (name === 'git' && info.path.some((/** @type {any} */ s) => s.name === 'config') && (args.length > 1 || info.path.length > 1 && !info.path.some((/** @type {any} */ s) => /^(?:get|list)$/.test(s.name)) || has('--unset', '--unset-all', '--add', '--replace-all', '--remove-section', '--rename-section', '-e'))) for (const w of optOf('-f')) guard(c, w, 'danger');
       if (name === 'uniq' && args[1]) { guard(c, args[1], 'danger'); all(c, args[1]); }
       // sed … /etc/hosts | sponge /etc/hosts は、読んだものを書き戻すだけ
       if (name === 'sponge' && !has('-a')) for (const w of args) if (!c.group.some((/** @type {any} */ g) => g.node !== node && g.node.words.some((/** @type {any} */ x) => x.value === w.value))) all(c, w);

@@ -19,6 +19,53 @@
 
   // ---------- ネットワーク ----------
 
+  // bash の細かい動き方の設定（bash 5.2）
+  addWords('shopt', `
+    globstar | ** を、中のディレクトリまですべてに合わせる
+    nullglob | * に合うファイルがないとき、何もなかったことにする（ふつうは、書いたままの文字になる）
+    failglob | * に合うファイルがないとき、エラーにする
+    dotglob | * を、. で始まるファイルにも合わせる
+    extglob | !(a) や *(a) のような、細かい形も使えるようにする
+    nocaseglob | ファイル名のパターンで、大文字と小文字を区別しない
+    nocasematch | case や [[ ]] で比べるとき、大文字と小文字を区別しない
+    expand_aliases | スクリプトの中でも、エイリアス（別名）を使えるようにする
+    lastpipe | パイプの最後のコマンドを、今のシェルで動かす
+    inherit_errexit | $( ) の中でも、set -e の設定を引き継ぐ
+    autocd | ディレクトリの名前だけを打つと、cd で移る
+    cdspell | cd で書いた名前の小さな間違いを、直して移る
+    dirspell | Tab で補うとき、ディレクトリの名前の小さな間違いを直す
+    direxpand | Tab で補うとき、変数などを値に置き換える
+    cdable_vars | cd に書いた名前のディレクトリがないとき、同じ名前の変数の値に移る
+    checkwinsize | コマンドのたびに、端末の大きさ（LINES と COLUMNS）を調べ直す
+    checkjobs | 動いているものがあるときは、終わる前に知らせる
+    checkhash | 覚えておいたコマンドの場所を、動かす前に確かめる
+    histappend | 履歴のファイルを、上書きせずに書き足す
+    histverify | ! で呼び出した履歴を、すぐに動かさずに、まず見せる
+    histreedit | ! で呼び出すのに失敗したとき、書き直せるようにする
+    cmdhist | 何行かに分けて打ったものを、履歴では 1 つにまとめる
+    lithist | 何行かに分けて打ったものを、改行のまま履歴に残す
+    huponexit | ログインしたシェルを終えるとき、裏で動いているものも終わらせる
+    execfail | exec で動かせなかったとき、シェルを終わらない
+    extdebug | デバッグのための動き方にする
+    localvar_inherit | local で作る変数に、外の同じ名前の変数の値を引き継ぐ
+    localvar_unset | 外の関数の変数を unset したとき、消えたままにする
+    promptvars | プロンプト（PS1 など）の中の変数を、値に置き換える
+    progcomp | コマンドごとに決めた、Tab での補い方を使う
+    sourcepath | source に書いた名前を、PATH の中からも探す
+    xpg_echo | echo で、いつも \\n などを読む
+    globasciiranges | [a-z] を、文字の番号の順で読む
+    globskipdots | * などを、. と .. には合わせない
+    patsub_replacement | 変数の文字を置き換えるとき、置き換えたあとの文字の中の & を、合った部分にする
+    interactive_comments | 打ち込むときも、# のあとをコメントとみなす
+    shift_verbose | shift で動かせる引数がないとき、エラーを表示する
+    gnu_errfmt | エラーを、GNU のほかの道具と同じ形で表示する
+    mailwarn | 前に見たあとで開かれたメールの箱を知らせる
+    no_empty_cmd_completion | 何も打っていないときの Tab で、コマンドを探さない
+    hostcomplete | Tab で、@ のあとにマシンの名前を補う
+    force_fignore | Tab で補うとき、FIGNORE に書いた終わり方のものを、いつも除く
+    varredir_close | シェルに番号を選ばせて開いたものを、コマンドのあとで閉じる
+  `, /^設定/);
+
   addWords('ufw', `
     from | 送り元を指定する | 送り元
     to | 宛先を指定する | 宛先

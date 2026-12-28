@@ -275,7 +275,7 @@
 
   // --rm=false のように、値を取らないオプションに =false などを付けると、付けないのと同じになるコマンド
   const SWITCH_OFF = { go: /^(?:false|f|0)$/i, mysql: /^(?:false|off|0)$/i };
-  const SWITCHES = { ...Object.fromEntries(['docker', 'docker-compose', 'podman', 'kubectl', 'helm', 'gh', 'crictl', 'minikube'].map((n) => [n, 'go'])), ...Object.fromEntries(['mysql', 'mysqldump', 'mysqladmin', 'mysqlcheck', 'mysqlimport', 'mysqlshow', 'mysqlbinlog', 'mariadb', 'mariadb-dump'].map((n) => [n, 'mysql'])) };
+  const SWITCHES = { ...Object.fromEntries(['docker', 'docker-compose', 'podman', 'nerdctl', 'kubectl', 'helm', 'gh', 'crictl', 'minikube'].map((n) => [n, 'go'])), ...Object.fromEntries(['mysql', 'mysqldump', 'mysqladmin', 'mysqlcheck', 'mysqlimport', 'mysqlshow', 'mysqlbinlog', 'mariadb', 'mariadb-dump'].map((n) => [n, 'mysql'])) };
 
   const push = (info, item) => {
     info.items.push(item);
@@ -494,7 +494,8 @@
         else if (opt.arg && (!opt.arg.optional || wantsNext(spec, name, ctx))) takeNext(ctx, o);
         continue;
       }
-      if (looksOpt && !(spec.dashOperand && spec.dashOperand.test(v)) && !(spec.numericArgs && /^-\d/.test(v)) && !(spec.looseDash && !spec.optMap.has(v.replace(/=.*/, '')) && !/^-/.test(v))) {
+      // brew --prefix のように、- で始まるサブコマンドは、下で読む
+      if (looksOpt && !(!count && spec.subMap && spec.subMap.has(v)) && !(spec.dashOperand && spec.dashOperand.test(v)) && !(spec.numericArgs && /^-\d/.test(v)) && !(spec.looseDash && !spec.optMap.has(v.replace(/=.*/, '')) && !/^-/.test(v))) {
         // echo -x のように、知らないオプションは普通の文字になるコマンド
         if (spec.onlyKnown && !(v.length > 1 && [...v.slice(1)].every((c) => spec.optMap.has(`-${c}`)))) { ended = true; continue; }
         if (style === 'ps' && readPsWord(ctx, spec, w)) continue;

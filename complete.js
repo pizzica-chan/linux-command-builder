@@ -621,11 +621,23 @@
       return { ...r, start: start + 1 + r.start };
     }
     if (info.name === 'date' && /^["']?\+[^$`\\]*$/.test(prefix)) { const r = dateItems(start, prefix); if (r) return r; }
+    // << や <<< の後ろは、引用符で囲んでも同じ
+    if (/^<</.test(redir) && /^["']/.test(prefix)) return none(redir === '<<<' ? 'ここには、コマンドに渡す文字列を書きます' : 'ここには、文の終わりの印（EOF など）を書きます。引用符で囲むと、中の $ などを、書いたまま渡します');
+    // trap の 1 つ目は、動かすコマンド。1 つだけ書いたときはシグナルとして読まれるが、まだ書いている途中
+    if (info.name === 'trap' && info.operands[0] && info.operands[0].word === word && !info.opts.length && prefix[0] !== '-') return answer(start, prefix, prefix ? [] : optionItems(info, '', start).items.filter((x) => x.text[0] === '-'), 'ここには、動かすコマンドを、引用符で囲んで書きます。そのあとに、INT や EXIT のような、いつ動かすかを書きます');
+    if (info.name === 'trap' && info.operands.length > 1 && !info.opts.length && /^[A-Z]*$/.test(prefix)) {
+      const when = [['EXIT', 'シェルやスクリプトが終わるとき'], ['ERR', 'コマンドが失敗したとき'], ['DEBUG', 'コマンドを動かす前に、毎回'], ...Object.entries(SIGNALS).filter(([k]) => !/^(?:KILL|STOP)$/.test(k)).map(([k, v]) => [k, v[1]])];
+      return answer(start, prefix, when.filter(([k]) => k.startsWith(prefix)).map(([k, v]) => item(k, v)), 'ここには、いつ動かすかを書きます');
+    }
+    // set +o の後ろは、set -o と同じ名前
+    if (info.name === 'set') { const off = info.items.find((i) => i.type === 'plusoff' && i.end === word.end && i.start < start); if (off) { const o = info.spec.optMap.get('-o'); const r = valueItems(o.arg, start, prefix, texts, aliases); if (r) return r; } }
     // 引用符の中は、書いた文字がそのまま値になるので、候補を出さない
     const quoted = /^["'][^"'\\`$]*$/.test(prefix) && !redir && (info.opts.find((o) => o.valueWord === word && o.opt.arg) || info.operands.find((o) => o.word === word));
     const what = quoted && ('role' in quoted ? quoted.role : quoted.opt.arg);
     if (what && what.kind !== 'path') return none(say(what));
     if (/['"\\`$]/.test(prefix)) return none('引用符や $ のある所には、候補を出せません');
+    if (redir === '<<' || redir === '<<-') return none('ここには、文の終わりの印（EOF など）を書きます。次の行から、その印だけを書いた行の前までが、コマンドに渡ります');
+    if (redir === '<<<') return none('ここには、コマンドに渡す文字列を書きます');
     if (redir) return valueItems({ name: 'ファイル', kind: 'path' }, start, prefix, texts, aliases) || none(say({ name: 'ファイル', kind: 'path' }));
     if (info.nameWord === word) {
       if (/^[/~.]/.test(prefix)) return valueItems({ name: 'コマンド', kind: 'path' }, start, prefix, texts, aliases) || none('マシンの中のファイルは見えないので、候補を出せません');
@@ -703,6 +715,9 @@
     if (common && words && specPath(spec) === 'git config') return answer(start, prefix, [...words.items, ...common.items]);
     const r = common || words || valueItems(NAMES.test(info.name) && prefix ? { ...role, kind: 'cmd' } : role, start, prefix, texts, aliases);
     if (r) return r;
+    // ulimit -n や taskset -c のように、すぐ前のオプションが、次に書く値を決めるもの
+    const asked = info.items.filter((i) => i.type === 'opt' && i.end < start).pop();
+    if (!prefix && asked && ASKED[info.name] && ASKED[info.name].test(asked.name) && asked.end === before.slice(0, start).trimEnd().length) return none(info.name === 'make' ? 'ここには、同時に動かす数を書けます（書かないと、数を決めずに動かします）' : say(role));
     // まだ何も打っていないときは、書けるオプションを見せる
     if (!prefix) {
       const { items, names } = optionItems(info, '', start);
@@ -738,8 +753,12 @@
     return q === "'";
   }
 
+  // 次に書く値を決めるオプション
+  /** @type {Record<string, RegExp>} */
+  const ASKED = { ulimit: /^-[b-zA-Z]*[^aSH]$/, taskset: /^-\w*[cp]$|^--cpu-list$/, chrt: /^-\w*[frobi]$|^--(?:fifo|rr|other|batch|idle)$/, make: /^(?:-j|--jobs)$/ };
+
   // カーソルの所の語と、それを引数に持つコマンド。入れ子のときは、いちばん内側のもの
-  /** @param {string} before @param {ExplainOptions} [options] @returns {{ info: CommandInfo, word: ShellWord, redir: boolean } | null} */
+  /** @param {string} before @param {ExplainOptions} [options] @returns {{ info: CommandInfo, word: ShellWord, redir: string } | null} */
   function findWord(before, options) {
     const now = explain(before + MARK, options);
     let hit = null;
@@ -748,8 +767,8 @@
       const has = (/** @type {ShellWord | null} */ w) => Boolean(w) && w.end === before.length + 1 && w.text.endsWith(MARK);
       const word = c.node.words.find(has);
       const r = c.node.redirs.find((x) => has(x.target));
-      if (word) hit = { info: c.info, word, redir: false };
-      else if (r) hit = { info: c.info, word: r.target, redir: true };
+      if (word) hit = { info: c.info, word, redir: '' };
+      else if (r) hit = { info: c.info, word: r.target, redir: r.op };
     }
     return hit;
   }

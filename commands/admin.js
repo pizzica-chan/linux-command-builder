@@ -80,7 +80,7 @@
   const ETH = '-s -A -C -G -K -L -E -N -X -f -r -t --set-eee --reset --set-priv-flags --set-fec';
   add('ethtool', { modes: '-E -t --reset', cat: 'net', sum: 'ネットワークインターフェース（通信の出入り口になる機器）の速さや、つながっているかを表示する', given: ['{1} の速さや、つながっているかを表示する'], args: (x) => (x.has(...ETH.split(' ')) ? 'インターフェース 設定*' : 'インターフェース'), say: (x) => {
     const set = Object.entries({ '-s': '速さなどの設定', '-A': 'フロー制御（流れを一時止める仕組み）の設定', '-C': '割り込みをまとめる設定', '-G': '送り待ちと受け取り待ちをためる場所の大きさ', '-K': '機器に任せる処理の設定', '-L': '送り受けの列の数', '-N': '受け取ったデータを振り分ける決まり', '-X': '受け取ったデータを、どの列に分けるかの表', '--set-eee': '電力を抑える仕組み（EEE）の設定', '--set-priv-flags': 'ドライバーだけの設定', '--set-fec': '誤りを直す仕組み（FEC）の設定' }).find(([k]) => x.has(k));
-    if (set && x.args.length) return `${x.arg(0)} の${set[1]}を変える${x.args.length > 1 ? `（${x.code(x.args.slice(1).join(' '))}）` : ''}`;
+    if (set && x.args.length) return `${x.arg(0)} の${set[1]}を変える${x.args.length > 1 ? `（${x.code(x.args.map((/** @type {string} */ _, /** @type {number} */ k) => x.rawArg(k)).slice(1).join(' '))}）` : ''}`;
     const show = Object.entries({ '-i': 'ドライバーの情報', '-S': '統計', '-k': '機器に任せている処理の設定', '-a': 'フロー制御（流れを一時止める仕組み）の設定', '-c': '割り込みをまとめる設定', '-g': '送り待ちと受け取り待ちをためる場所の大きさ', '-l': '送り受けの列の数', '-m': 'つないでいる部品の情報', '-n': '受け取ったデータを振り分ける決まり', '-x': '受け取ったデータを、どの列に分けるかの表', '-P': 'はじめから付いている MAC アドレス' }).find(([k]) => x.has(k));
     if (show && x.args.length) return `${x.arg(0)} の${show[1]}を表示する`;
     return x.has('-r') && x.args.length ? `${x.arg(0)} のつなぐ速さを、相手と決め直す（少しの間、通信が切れる）` : x.has('-f') && x.args.length > 1 ? `${x.arg(0)} の中のソフトウェア（ファームウェア）を、${x.arg(1)} に書き換える` : null;

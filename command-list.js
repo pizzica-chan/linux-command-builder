@@ -246,12 +246,13 @@
       return list.length ? [w.quoted ? list : list.flatMap((/** @type {string} */ t) => t.split(/\s+/)).filter(Boolean)] : null;
     };
     const plain = (/** @type {string} */ t) => /^[\w@%+=:,.\/-]*$/.test(t);
+    const likely = (/** @type {any} */ w) => { const list = values.guessed(w, c); return list.length ? { list: list.map((/** @type {string} */ t) => [t]), lost: true } : null; };
     // 言葉ごとの、置き換える値の候補。null は、変数のまま
     // verb は、次の言葉がサブコマンドになりうる辞書。docker $a $b の $b は、$a の候補のどれのサブコマンドでもよい
     let apart = false; // 関数の呼び出しごとに、分けて調べているか
     const partsOf = () => { /** @type {any[]} */ let verb = []; const under = (/** @type {string} */ v) => verb.map((x) => x.subMap && root.CommandDict.subOf(x, v)).filter(Boolean); return node.words.map((/** @type {any} */ w) => {
       if (verbs.has(w)) verb = [verbs.get(w)];
-      const all = !w.dynamic || kept.has(w) ? null : outside.length && hidden(w) ? { list: passed(w) || [], lost: false } : values.pieces(w, c);
+      const all = !w.dynamic || kept.has(w) ? null : outside.length && hidden(w) ? { list: passed(w) || [], lost: false } : values.pieces(w, c) || (w === node.words[0] ? likely(w) : null);
       if (!all || !all.list.length) {
         if (!/^-/.test(w.value)) verb = w.dynamic ? [] : under(w.value);
         return { w, list: [null], rest: apart && /^"?\$\{?[\d@*]\}?"?$/.test(w.text) && !(all && !all.lost) ? { word: w, list: [], lost: true } : null };

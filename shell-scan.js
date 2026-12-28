@@ -19,12 +19,13 @@
   const seen = (/** @type {string} */ s) => s.replace(HIDDEN, (c, emoji) => emoji || `<U+${c.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}>`);
   const C = (s) => `\u0001${seen(String(s).length > MAX ? `${String(s).slice(0, MAX)}…` : String(s))}\u0002`;
   const uncode = (s) => s.replace(/[\u0001\u0002]/g, '');
-  // 文章やウェブページからコピーすると混ざることのある、見えない文字の注意。色の印に使う \u001b は、わざと書くことがあるので出さない。sh は、文の中での呼び名
+  // 文章やウェブページからコピーすると混ざることのある、見えない文字の注意。\u001b は、色の印（\u001b[31m など）ならわざと書くことがあるので出さない。画面を消したり、前の行に戻ったりする印と、文字を見えなくする印（\u001b[8m）は、中身を隠すのに使えるので出す。sh は、文の中での呼び名
+  const colors = (/** @type {string} */ src, /** @type {string} */ c, /** @type {number} */ at) => c === '\u001b' && /^\u001b\[(?!(?:\d*;)*0*8[;m])[\d;]*m/.test(src.slice(at, at + 40));
   function hiddenIn(/** @type {string} */ src, /** @type {string} */ sh) {
-    const list = [...src.matchAll(HIDDEN)].filter((m) => !m[1] && m[0] !== '\u001b');
+    const list = [...src.matchAll(HIDDEN)].filter((m) => !m[1] && !colors(src, m[0], m.index));
     return list.length ? { level: 'pitfall', text: `見えない文字（${[...new Set(list.map((m) => C(m[0])))].slice(0, 5).join('、')}）が混ざっています。${sh}は、名前や値の一部として扱うので、見た目とは違うものを指します`, start: list[0].index, end: list[0].index + 1, fix: 'hidden' } : null;
   }
-  const dropHidden = (/** @type {string} */ src) => src.replace(HIDDEN, (c, emoji) => emoji || (c === '\u001b' ? c : ''));
+  const dropHidden = (/** @type {string} */ src) => src.replace(HIDDEN, (c, emoji, at) => emoji || (colors(src, c, at) ? c : ''));
 
   const SIGNALS = {
     HUP: [1, '端末などとの接続が切れたことを知らせる。設定を読み直させるのにもよく使う'],

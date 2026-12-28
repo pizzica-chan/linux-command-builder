@@ -377,7 +377,7 @@
         h('button', { type: 'button', text: 'ほかのコマンドに替える', 'data-key': 'replace', onclick: () => openPicker('replace') }),
         // cd や関数は、シェルの中だけのものなので、sudo では動かせない
         !info.alias && (info.name !== 'sudo' || info.nested.length) && (inSudo || !(info.func || (spec && spec.builtin))) ? h('button', { type: 'button', text: inSudo ? 'sudo を外す' : 'sudo を付ける', 'data-key': 'sudo', onclick: toggleSudo }) : null,
-        h('button', { type: 'button', text: 'このコマンドを消す', 'data-key': 'remove', onclick: () => commit(B.removeCommand(inputEl.value, current, now.asts), { select: 'end' }) }))));
+        h('button', { type: 'button', text: 'このコマンドを消す', 'data-key': 'remove', onclick: removeNow }))));
     if (info.alias && info.alias.many) return box;
     if (info.alias) {
       box.append(h('div', { class: 'now-tools' },
@@ -405,6 +405,15 @@
     const own = info.alias.source.slice(0, info.nested[0].moved.length ? info.nested[0].moved[0].from : undefined).trim();
     const src = inputEl.value;
     commit({ text: src.slice(0, info.nameWord.start) + own + src.slice(last.end), at: info.nameWord.start + own.length }, { select: info.nameWord.start });
+  }
+
+  // sudo や xargs の中のコマンドを消すと、残しても別の動きになるので、sudo なども一緒に消える
+  function removeNow() {
+    const up = current.parent;
+    const r = B.removeCommand(inputEl.value, current, now.asts);
+    if (!commit(r, { select: 'end' }) || !up || !up.info.nameWord || up.node.start < 0) return;
+    const word = up.info.nameWord;
+    if (r.text.slice(word.start, word.end) !== word.text) toast(`${word.text} だけを残すと別の動きになるので、一緒に消しました`);
   }
 
   function toggleSudo() {

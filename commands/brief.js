@@ -305,6 +305,7 @@
   add('mkfs.ext3', { args: 'デバイス:path ファイルシステムの大きさ?', opts: o('-L =v, -F, -m =v, -n ?, -q') });
   add('mkfs.xfs', { args: 'デバイス:path', opts: o('-f, -L =v, -N ?, -b =v, -d =v, -i =v, -l =v, -m =v, -n =v, -r =v, -s =v, -K, -q, -V') });
   add('mkswap', { args: 'デバイス:path', opts: o('-L --label =v, -f --force') });
+  add('swapoff', { args: 'デバイス:path*', opts: o('-a --all') });
   add('dd', { style: 'dd', fail: (/** @type {any} */ info, /** @type {(v: string) => string} */ C) => {
       const stop = 'エラーになり、何もしない';
       for (const i of info.items) {
@@ -811,7 +812,7 @@
     'archive': { negate: ' --mtime ', args: 'コミット:text ファイル:path*', opts: o('-o --output =v >, --format =v, --prefix =v, -l --list, --remote =v, --add-file =v, --worktree-attributes, --mtime =v') },
     'shortlog': { shortOptional: ['-w'], negate: ' --after --all --all-match --ancestry-path --author --author-date-order --before --boundary --branches --cherry --cherry-mark --cherry-pick --children --date-order --exclude --extended-regexp --first-parent --fixed-strings --full-history --glob --grep --invert-grep --left-right --not --parents --perl-regexp --reflog --regexp-ignore-case --remotes --simplify-by-decoration --since --skip --stdin --tags --topo-order --until --left-only --right-only ', keeps: ' --color-moved-ws --commit-id --committer --compact-summary --find-copies --group --interdiff --merges --prefix --renames --stat --walk ', whole: true, exact: false, loose: ' --no-rename-empty --no-standard-notes --no-expand-tabs --no-notes  ', args: '範囲*', opts: o('-s --summary, -n --numbered, -e --email, --group =v, -w [=v], --all, --branches [=v], --tags [=v], --remotes [=v], --glob =v, --exclude =v, --not, --first-parent, --skip =v, --merges, --no-merges, --author =v, --grep =v, --since --after =v, --until --before =v, --committer =v, -i --regexp-ignore-case, -E --extended-regexp, -F --fixed-strings, -P --perl-regexp, --all-match, --invert-grep, --min-parents =v, --max-parents =v, --left-right, --left-only, --right-only, --cherry-pick, --cherry-mark, --cherry, --boundary, --ancestry-path [=v], --simplify-by-decoration, --full-history, --no-walk [=v], --topo-order, --date-order, --author-date-order, --parents, --children, --reflog, --stdin, --quiet -q') },
   } });
-  add('docker podman', { cat: 'dev', style: 'posix', opts: o('-H --host =v, -c --context =v, -v --version'), subs: {
+  add('docker podman nerdctl', { cat: 'dev', style: 'posix', opts: o('-H --host =v, -c --context =v, -v --version'), subs: {
     'run': { style: 'posix', nest: 1, args: 'イメージ 実行するコマンド:cmd', opts: o('-d --detach, -i --interactive, -t --tty, --rm, --name =v, -p --publish =v, -v --volume =v, -e --env =v, -w --workdir =v, -u --user =v, --network =v, --restart =v, --env-file =v, -P --publish-all, --entrypoint =v, -h --hostname =v, -m --memory =v, --cpus =v, --mount =v, --privileged, -l --label =v, --link =v, --add-host =v, --init, --pull =v, --platform =v, --cap-add =v, --gpus =v, --read-only, --shm-size =v, -a --attach =v, --blkio-weight =v, --cap-drop =v, --cgroup-parent =v, --cidfile =v >, --cpu-shares =v, --cpuset-cpus =v, --cpu-period =v, --cpu-quota =v, --detach-keys =v, --device =v, --device-read-bps =v, --device-write-bps =v, --device-read-iops =v, --device-write-iops =v, --dns =v, --dns-search =v, --dns-option =v, --domainname =v, --expose =v, --group-add =v, --ip =v, --ip6 =v, --ipc =v, --label-file =v, --log-driver =v, --log-opt =v, --mac-address =v, --memory-reservation =v, --memory-swap =v, --memory-swappiness =v, --network-alias =v, --oom-kill-disable, --oom-score-adj =v, --pid =v, --pids-limit =v, --security-opt =v, --sig-proxy, --stop-signal =v, --stop-timeout =v, --storage-opt =v, --sysctl =v, --tmpfs =v, --ulimit =v, --userns =v, --uts =v, --volume-driver =v, --volumes-from =v') },
     'exec': { style: 'posix', nest: 1, args: 'コンテナ 実行するコマンド:cmd', opts: o('-i --interactive, -t --tty, -u --user =v, -e --env =v, -w --workdir =v, -d --detach') },
     'ps': { opts: o('-a --all, -q --quiet, -f --filter =v, -n --last =v, -l --latest, -s --size, --format =v, --no-trunc') },
@@ -1030,6 +1031,7 @@
     return u && !root.ShellParse.isZsh() && !/^\s*\+?\d+\s*$|[$`]/.test(u.value) ? `${C('-u')} の後ろの ${C(u.value)} が番号ではないので、エラーになり、何も読まない` : '';
   }, args: '変数*', opts: o('-r, -p =v, -s, -t =v, -a =v, -n =v, -N =v, -e, -i =v, -d =v, -u =v') });
   add('test', { style: 'test' });
+  add('[', { style: 'test' });
   add('exit', { args: '終了コード?' });
   add('return', { args: '終了コード?' });
   add('break', { args: 'やめる繰り返しの数:num?' });
@@ -1170,7 +1172,7 @@
   add('dropdb', { cat: 'db', args: 'データベース', opts: o('-h --host =v, -p --port =v, -U --username =v, -w --no-password, -W --password, --if-exists, -i --interactive, -f --force, -e --echo, -V --version') });
   add('sqlite3', { cat: 'db', style: 'long', args: 'ファイル:path? SQL:sql*', opts: o('-header, -csv, -json, -column, -box, -line, -readonly, -separator =v, -cmd =v, -table, -markdown, -list, -tabs, -html, -noheader, -nullvalue =v, -init =v, -bail, -batch, -echo, -version') });
   add('sqlplus', { cat: 'db', style: 'long', args: 'つなぎ方 役割やスクリプト*', opts: o('-S -s -SILENT -silent, -L -l -LOGON -logon, -M -m -MARKUP -markup =v, -F -f -FAST -fast, -R -r -RESTRICT -restrict =v, -C -c -COMPATIBILITY -compatibility =v, -NOLOGINTIME -nologintime, -V -v -VERSION -version, -H -h -HELP -help') });
-  add('mongosh', { cat: 'db', shortOptional: ['-p'], valueNext: ['-p','--password'], args: '接続先やデータベース:url? ファイル:path*', opts: o('--host =v, --port =v, -u --username =v, -p --password [=v], --authenticationDatabase =v, --authenticationMechanism =v, --eval =v, --quiet, -f --file =v, --json [=v], --tls, --tlsCAFile =v, --tlsCertificateKeyFile =v, --tlsAllowInvalidCertificates, --nodb, --norc, --shell, --verbose, --version') });
+  add('mongosh mongo', { cat: 'db', shortOptional: ['-p'], valueNext: ['-p','--password'], args: '接続先やデータベース:url? ファイル:path*', opts: o('--host =v, --port =v, -u --username =v, -p --password [=v], --authenticationDatabase =v, --authenticationMechanism =v, --eval =v, --quiet, -f --file =v, --json [=v], --tls, --tlsCAFile =v, --tlsCertificateKeyFile =v, --tlsAllowInvalidCertificates, --nodb, --norc, --shell, --verbose, --version') });
   add('mongodump', { cat: 'db', shortOptional: ['-p'], valueNext: ['-p','--password'], args: '接続先:url?', opts: o('--host -h =v, --port =v, -u --username =v, -p --password [=v], --authenticationDatabase =v, --authenticationMechanism =v, --uri =v, --config =v, --quiet, -v --verbose, --version, -d --db =v, -c --collection =v, --gzip, --archive [=v], -j --numParallelCollections =v, -o --out =v >, -q --query =v, --excludeCollection =v, --oplog') });
   add('mongoexport', { cat: 'db', shortOptional: ['-p'], valueNext: ['-p','--password'], args: '接続先:url?', opts: o('--host -h =v, --port =v, -u --username =v, -p --password [=v], --authenticationDatabase =v, --authenticationMechanism =v, --uri =v, --config =v, --quiet, -v --verbose, --version, -d --db =v, -c --collection =v, -o --out =v >, -q --query =v, -f --fields =v, --type =v, --queryFile =v, --fieldFile =v, --noHeaderLine, --jsonArray, --jsonFormat =v, --pretty, --sort =v, --limit =v, --skip =v') });
   add('mongoimport', { cat: 'db', shortOptional: ['-p'], valueNext: ['-p','--password'], args: 'ファイル:path?', opts: o('--host -h =v, --port =v, -u --username =v, -p --password [=v], --authenticationDatabase =v, --authenticationMechanism =v, --uri =v, --config =v, --quiet, -v --verbose, --version, -d --db =v, -c --collection =v, --file =v, --type =v, --headerline, --drop, --jsonArray, -f --fields =v, --fieldFile =v, --mode =v, --upsertFields =v, --ignoreBlanks, --columnsHaveTypes, --stopOnError, --maintainInsertionOrder, -j --numInsertionWorkers =v') });
@@ -1807,6 +1809,10 @@
       'terminate-instances': { args: 'ほかの番号*', opts: o('--instance-ids =v') },
       'describe-security-groups': { emptyOk: true, many: ['--filters','--group-ids'], opts: o('--group-ids =v') },
     } },
+    'cloudformation': { subs: {
+      'deploy': { many: ['--parameter-overrides','--capabilities','--tags'], opts: o('--template-file =v, --stack-name =v, --parameter-overrides =v, --capabilities =v, --no-execute-changeset ?, --s3-bucket =v, --no-fail-on-empty-changeset, --role-arn =v, --tags =v') },
+      'package': { opts: o('--template-file =v, --s3-bucket =v, --output-template-file =v >, --s3-prefix =v') },
+    } },
     'ssm': { subs: {
       'start-session': { fail: (/** @type {any} */ info, /** @type {(v: string) => string} */ C) => {
     const value = (/** @type {string} */ key) => (info.opts.find((/** @type {any} */ o) => o.key === key) || {}).value;
@@ -2211,6 +2217,7 @@
   add('batch', { cat: 'service' });
   add('chrt', { style: 'posix', nest: (x) => (x.has('-m', '-p') ? undefined : 1), args: (x) => (x.has('-m') ? '' : x.has('-p') ? (x.count > 1 ? 'リアルタイムの優先度 プロセスの番号' : 'プロセスの番号') : 'リアルタイムの優先度 実行するコマンド:cmd'), opts: o('-p --pid, -f --fifo, -r --rr, -o --other, -b --batch, -i --idle, -m --max, -a --all-tasks') });
   add('unshare', { style: 'posix', nest: 0, shortOptional: [], args: '実行するコマンド:cmd', opts: o('-m --mount [=v], -n --net [=v], -p --pid [=v], -f --fork, -r --map-root-user, -U --user [=v], -u --uts [=v], -i --ipc [=v], -C --cgroup [=v], --mount-proc [=v], --kill-child [=v]') });
+  add('insmod', { args: 'ファイル:path 設定*' });
   add('rmmod', { args: 'モジュール+', opts: o('-f --force, -v --verbose, -s --syslog') });
   add('modinfo', { args: 'モジュール+', opts: o('-F --field =v, -p --parameters, -n --filename, -d --description, -a --author, -l --license, -k =v') });
   add('init telinit', { cat: 'service', args: 'ランレベル' });
@@ -2353,8 +2360,17 @@
     const v = it && (it.type === 'opt' ? it.value : it.word.value);
     return rule && v && !(it.valueWord && it.valueWord.dynamic) && !rule.re.test(v) ? `${C(v)} は、${rule.what}として読めないので、${stop}` : '';
   }, args: '命令? 引数*', opts: o('--condition =v, --timeout =v, -c --connect =v, -q --quiet, -r --readonly, --all, --live, --config, --current, --persistent, --mode =v, --nodeset =v, --remove-all-storage, --storage =v, --wipe-storage, --nvram, --keep-nvram, --snapshots-metadata, --checkpoints-metadata, --managed-save, --tpm, --keep-tpm, --graceful, --disable, --inactive, --name, --uuid, --title, --description =v, --disk-only, --atomic, --quiesce, --no-metadata, --diskspec =v, --metadata, --children, --tree, --undefinesource, --copy-storage-all, --copy-storage-inc, --verbose, --unsafe, --console, --paused, --force-boot, --bypass-cache, --force, --maximum, --source =v, --full, --security-info, --domain, --pool =v, --format =v, --mac =v, --model =v, --driver =v, --subdriver =v, --targetbus =v, --cache =v') });
+  add('semanage', { subs: {
+    'port': { args: 'ポート', opts: o('-l --list, -a --add, -d --delete, -m --modify, -C --locallist, -t --type =v, -p --proto =v, -n --noheading, -D --deleteall') },
+    'fcontext': { args: '場所', opts: o('-l --list, -a --add, -d --delete, -m --modify, -C --locallist, -t --type =v, -e --equal =v, -n --noheading, -D --deleteall') },
+    'boolean': { args: '設定', opts: o('-l --list, -m --modify, -C --locallist, -1 --on, -0 --off, -n --noheading, -D --deleteall') },
+    'login': { args: 'ユーザー', opts: o('-l --list, -a --add, -d --delete, -m --modify, -C --locallist, -s --seuser =v, -r --range =v, -n --noheading, -D --deleteall') },
+    'user': { args: 'ユーザー', opts: o('-l --list, -a --add, -d --delete, -m --modify, -C --locallist, -R --roles =v, -r --range =v, -n --noheading, -D --deleteall') },
+    'permissive': { args: '種類', opts: o('-l --list, -a --add, -d --delete, -n --noheading, -D --deleteall') },
+  } });
   add('auditctl', { opts: o('-l, -s, -w =v, -p =v, -k =v, -a =v, -D, -W =v, -F =v, -S =v, -e =v, -R =v') });
   add('aa-complain', { args: 'プログラム:path+', opts: o('-d --dir =v') });
+  add('fail2ban-client', { cat: 'net', style: 'posix', args: '命令 引数*', opts: o('-c =v, -t --test, -v, -q') });
   add('fzf', { shortOptional: [], opts: o('-m --multi [=v], -q --query =v, --preview =v:script, -e --exact, --height =v, --reverse, -i, -1 --select-1, -0 --exit-0, -f --filter =v, -d --delimiter =v, -n --nth =v') });
   add('bat batcat', { args: 'ファイル:path*', opts: o('-p --plain, -n --number, -l --language =v, -r --line-range =v, -A --show-all, --paging =v, --style =v, --theme =v, -H --highlight-line =v, -d --diff') });
   add('entr', { style: 'posix', nest: 0, args: '実行するコマンド:cmd', opts: o('-c, -r, -d, -s, -p, -n, -z') });
@@ -2444,6 +2460,114 @@
   } });
   add('createuser', { cat: 'db', args: '名前?', opts: o('-s --superuser, -P --pwprompt, -d --createdb, -r --createrole, -S --no-superuser, -D --no-createdb, -R --no-createrole, --interactive, -e --echo, -h --host =v, -p --port =v, -U --username =v') });
   add('clamscan', { cat: 'service', args: '場所:path*', opts: o('-r --recursive, -i --infected, --remove, --move =v, --copy =v, -l --log =v >, --exclude =v, --exclude-dir =v, --bell, -d --database =v') });
+  add('gcloud', { cat: 'net', args: '対象 操作や名前*', opts: o('--project =v, --zone =v, --region =v, -q --quiet, --format =v, --filter =v, --limit =v, --account =v, --machine-type =v, --image =v, --num-nodes =v, --async, -r --recursive') });
+  add('az', { cat: 'net', args: '対象 操作や名前*', opts: o('-g --resource-group =v, -n --name =v, -o --output =v, -s --subscription =v, -y --yes, -l --location =v, --query =v, --no-wait, --ids =v, --image =v, --verbose, --debug') });
+  add('gsutil', { cat: 'net', globalAnywhere: true, opts: o('-m, -q, -o =v, -r -R'), subs: {
+    'ls': { args: '場所*', opts: o('-l, -L, -a') },
+    'cat': { args: '場所+' },
+    'du': { args: '場所*', opts: o('-s, -h') },
+    'stat': { args: '場所+' },
+    'cp': { args: 'コピー元+ コピー先', opts: o('-n, -z =v, -a =v') },
+    'mv': { args: '移動元+ 移動先' },
+    'rsync': { args: 'コピー元 コピー先', opts: o('-d, -n ?, -x =v, -c') },
+    'rm': { args: '場所+', opts: o('-a, -f') },
+    'mb': { args: '場所+', opts: o('-l =v, -c =v, -p =v') },
+    'rb': { args: '場所+', opts: o('-f') },
+    'acl iam defacl': { args: '操作 値*' },
+    'lifecycle versioning cors logging web': { args: '操作 値*' },
+  } });
+  add('pulumi', { cat: 'net', globalAnywhere: true, opts: o('-s --stack =v, -y --yes, -C --cwd =v, --non-interactive'), subs: {
+    'up update': { opts: o('--skip-preview, -f --skip-preview-check, --target =v, -r --refresh') },
+    'preview pre': { opts: o('--diff') },
+    'destroy': { opts: o('--target =v, --remove') },
+    'refresh': {},
+    'new': { args: 'ひな形?' },
+    'stack': { args: '操作? 名前*', opts: o('-f --force') },
+    'config': { args: '操作? 名前 値?', opts: o('--secret, --show-secrets') },
+    'login logout': { args: '場所?' },
+    'logs': { opts: o('-f --follow') },
+  } });
+  add('cdk', { cat: 'net', globalAnywhere: true, opts: o('--profile =v, -c --context =v, -v --verbose'), subs: {
+    'deploy': { args: 'まとまり*', opts: o('--all, --require-approval =v, --hotswap, --no-rollback') },
+    'destroy': { args: 'まとまり*', opts: o('--all, -f --force') },
+    'diff': { args: 'まとまり*' },
+    'synth synthesize': { args: 'まとまり*', opts: o('-q --quiet') },
+    'list ls': {},
+    'init': { args: '種類?', opts: o('-l --language =v') },
+    'bootstrap': { args: '環境*' },
+  } });
+  add('sam', { cat: 'net', globalAnywhere: true, opts: o('--profile =v, --region =v, --debug'), subs: {
+    'init': { opts: o('-r --runtime =v, -n --name =v') },
+    'build': { args: '関数?', opts: o('--use-container, --stack-name =v, -t --template-file --template =v') },
+    'deploy': { opts: o('--guided, --stack-name =v, -t --template-file --template =v, --no-confirm-changeset, --capabilities =v') },
+    'delete': { opts: o('--stack-name =v, -t --template-file --template =v, --no-prompts') },
+    'validate': { opts: o('--stack-name =v, -t --template-file --template =v, --lint') },
+    'logs': { opts: o('--stack-name =v, -t --template-file --template =v, -n --name =v, --tail') },
+    'local': { args: '操作 関数?', opts: o('-e --event =v, -p --port =v') },
+    'sync': { opts: o('--watch, --stack-name =v, -t --template-file --template =v') },
+  } });
+  add('kustomize', { cat: 'net', subs: {
+    'build': { args: '場所:path?', opts: o('-o --output =v >, --enable-helm') },
+    'edit': { args: '操作 値*' },
+    'create': { opts: o('--autodetect, --resources =v') },
+    'version': {},
+  } });
+  add('firebase', { cat: 'net', args: '操作 値*', opts: o('--only =v, -P --project =v, --except =v, -m --message =v, --token =v, -f --force, -r --recursive, --all-collections') });
+  add('vercel', { cat: 'net', args: '操作? 値*', opts: o('--prod, -y --yes, --token =v, -e --env =v, -f --force, --prebuilt') });
+  add('netlify ntl', { cat: 'net', args: '操作 値*', opts: o('-p --prod, -d --dir =v, -m --message =v, -s --site =v, -f --force') });
+  add('fly flyctl', { cat: 'net', args: '操作 値*', opts: o('-a --app =v, -c --config =v, -y --yes, --remote-only') });
+  add('buildah', { cat: 'dev', args: '操作 値*', opts: o('-t --tag =v, -f --file =v, -a --all, --no-cache, --build-arg =v') });
+  add('cosign', { cat: 'dev', args: '操作 対象*', opts: o('--key =v, -y --yes, --certificate-identity =v, --certificate-oidc-issuer =v, -a --annotations =v') });
+  add('qm', { args: '操作 値*', opts: o('--purge, --destroy-unreferenced-disks, --full, --name =v, --memory =v, --force') });
+  add('pct', { args: '操作 値*', opts: o('--purge, --destroy-unreferenced-disks, --full, --name =v, --memory =v, --force') });
+  add('lxc incus', { args: '操作 値*', opts: o('-f --force, -c --config =v, -p --profile =v, --vm') });
+  add('kopia', { cat: 'archive', args: '操作 値*', opts: o('--delete, --all, --path =v, -p --password =v') });
+  add('duckdb', { cat: 'db', longNames: true, args: 'ファイル:path? SQL:code?', opts: o('-c =v, -readonly, -csv, -json, -markdown, -init =v') });
+  add('clickhouse-client', { cat: 'db', opts: o('-q --query =v, -h --host =v, -d --database =v, --port =v, -u --user =v, --password [=v], -f --format =v, -n --multiquery, -t --time') });
+  add('consul', { cat: 'net', longNames: true, args: '操作 値*', opts: o('-recurse, -dev, -server, -config-dir =v, -http-addr =v, -token =v') });
+  add('brew', { cat: 'package', globalAnywhere: true, opts: o('-v --verbose, -q --quiet, --version'), subs: {
+    '--prefix --cellar --repository --cache': { args: 'パッケージ*' },
+    'install': { args: 'パッケージ+', opts: o('--cask, --HEAD, -n --dry-run ?, -f --force') },
+    'uninstall remove rm': { args: 'パッケージ+', opts: o('--cask, --zap, --ignore-dependencies, -f --force') },
+    'upgrade': { args: 'パッケージ*', opts: o('-n --dry-run ?, --greedy') },
+    'update up': {},
+    'list ls': { args: 'パッケージ*', opts: o('--cask, --versions, -1') },
+    'search': { args: '言葉' },
+    'info': { args: 'パッケージ*' },
+    'outdated': {},
+    'cleanup': { args: 'パッケージ*', opts: o('-n --dry-run ?, --prune =v') },
+    'autoremove': { opts: o('-n --dry-run ?') },
+    'doctor': {},
+    'tap': { args: '配布元? URL:url?' },
+    'untap': { args: '配布元+' },
+    'services': { args: '操作? サービス?', opts: o('--all') },
+    'bundle': { args: '操作?', opts: o('--file =v, -f --force') },
+    'pin unpin link unlink': { args: 'パッケージ+' },
+    'deps': { args: 'パッケージ*', opts: o('--tree') },
+  } });
+  add('code', { cat: 'dev', args: '場所:path*', opts: o('-n --new-window, -r --reuse-window, -d --diff, -w --wait, -g --goto, -a --add, --install-extension =v, --uninstall-extension =v, --list-extensions, --disable-extensions, -v --version') });
+  add('bazel bazelisk', { cat: 'dev', opts: o('--version'), subs: {
+    'build': { args: '作るもの+', opts: o('-c --compilation_mode =v, --config =v, -k --keep_going, -j --jobs =v') },
+    'test': { args: 'テスト+', opts: o('--test_output =v, -c --compilation_mode =v, --test_filter =v') },
+    'run': { args: '作るもの 渡す引数*', opts: o('-c --compilation_mode =v') },
+    'query': { args: '条件', opts: o('--output =v') },
+    'clean': { opts: o('--expunge') },
+    'info': { args: '項目?' },
+    'shutdown': {},
+  } });
+  add('black', { cat: 'dev', args: '場所:path*', opts: o('--check, --diff, -l --line-length =v, -t --target-version =v, -c --code =v, -S --skip-string-normalization, -q --quiet, --exclude =v') });
+  add('mkdocs', { cat: 'dev', args: '操作 値*', opts: o('-a --dev-addr =v, -d --site-dir =v, -f --config-file =v, -s --strict, -c --clean, --force') });
+  add('perf', { opts: o('--version'), subs: {
+    'stat': { style: 'posix', nest: 0, args: '実行するコマンド:cmd', opts: o('-p --pid =v, -a --all-cpus, -e --event =v, -o --output =v >, -C --cpu =v, -t --tid =v, -r --repeat =v, -d --detailed') },
+    'record': { style: 'posix', nest: 0, args: '実行するコマンド:cmd', opts: o('-p --pid =v, -a --all-cpus, -e --event =v, -o --output =v >, -C --cpu =v, -t --tid =v, -g, -F --freq =v, --call-graph =v') },
+    'trace': { style: 'posix', nest: 0, args: '実行するコマンド:cmd', opts: o('-p --pid =v, -a --all-cpus, -e --event =v, -o --output =v >, -C --cpu =v, -t --tid =v, -s --summary') },
+    'top': { opts: o('-p --pid =v, -a --all-cpus, -e --event =v, -o --output =v >, -C --cpu =v, -t --tid =v, -g') },
+    'report': { opts: o('-i --input =v, --stdio, -g, --sort =v') },
+    'script': { opts: o('-i --input =v, --stdio') },
+    'annotate': { args: '関数?', opts: o('-i --input =v, --stdio') },
+    'list': { args: '種類?' },
+  } });
+  add('meson', { cat: 'dev', args: '操作 値*', opts: o('-C =v, -D =v, --buildtype =v, --prefix =v, --reconfigure, --wipe, -j =v') });
   add('btop', {});
   add('hyperfine', { cat: 'dev', args: 'コマンド:script+', opts: o('-w --warmup =v, -r --runs =v, -p --prepare =v, --export-markdown =v >') });
   add('yq', { args: '式:jq ファイル:path*', opts: o('-i --inplace, -r --unwrapScalar, -o --output-format =v, -p --input-format =v, -n --null-input, -P --prettyPrint') });
@@ -2480,11 +2604,11 @@
     'tool': { args: '名前 渡す引数*' },
   } });
   add('cargo', { cat: 'dev', opts: o('-V --version'), subs: {
-    'build b': { opts: o('-r --release, -p --package =v, --features =v, --all-features, -v --verbose, -q --quiet') },
-    'run r': { args: '渡す引数*', opts: o('-r --release, -p --package =v, --features =v, --all-features, -v --verbose, -q --quiet, --bin =v, --example =v') },
-    'test t': { args: '名前?', opts: o('-r --release, -p --package =v, --features =v, --all-features, -v --verbose, -q --quiet') },
-    'check c': { opts: o('-r --release, -p --package =v, --features =v, --all-features, -v --verbose, -q --quiet') },
-    'clippy': { opts: o('-r --release, -p --package =v, --features =v, --all-features, -v --verbose, -q --quiet, --fix') },
+    'build b': { opts: o('-r --release, -p --package =v, --features =v, --all-features, --no-default-features, --target =v, --target-dir =v, --manifest-path =v, --workspace, --profile =v, --locked, --offline, -j --jobs =v, -v --verbose, -q --quiet, --bin =v, --bins, --lib, --example =v') },
+    'run r': { args: '渡す引数*', opts: o('-r --release, -p --package =v, --features =v, --all-features, --no-default-features, --target =v, --target-dir =v, --manifest-path =v, --workspace, --profile =v, --locked, --offline, -j --jobs =v, -v --verbose, -q --quiet, --bin =v, --example =v') },
+    'test t': { args: '名前?', opts: o('-r --release, -p --package =v, --features =v, --all-features, --no-default-features, --target =v, --target-dir =v, --manifest-path =v, --workspace, --profile =v, --locked, --offline, -j --jobs =v, -v --verbose, -q --quiet') },
+    'check c': { opts: o('-r --release, -p --package =v, --features =v, --all-features, --no-default-features, --target =v, --target-dir =v, --manifest-path =v, --workspace, --profile =v, --locked, --offline, -j --jobs =v, -v --verbose, -q --quiet') },
+    'clippy': { opts: o('-r --release, -p --package =v, --features =v, --all-features, --no-default-features, --target =v, --target-dir =v, --manifest-path =v, --workspace, --profile =v, --locked, --offline, -j --jobs =v, -v --verbose, -q --quiet, --fix') },
     'fmt': { opts: o('--check, --all') },
     'add': { args: 'パッケージ+', opts: o('--dev, -F --features =v') },
     'remove rm': { args: 'パッケージ+' },
@@ -2599,6 +2723,8 @@
   add('minikube', { cat: 'dev', args: '操作 値*', opts: o('--driver =v, --cpus =v, --memory =v') });
   add('kind', { cat: 'dev', args: '操作 対象 値*', opts: o('--name =v, --config =v, --image =v') });
   add('trivy', { cat: 'dev', args: '種類 対象*', opts: o('--severity =v, -f --format =v, -o --output =v >, --exit-code =v, --ignore-unfixed') });
+  add('etcdctl', { cat: 'db', args: '操作 値*', opts: o('--endpoints =v, --prefix, --from-key, --keys-only, --cacert =v, --cert =v, --key =v, -w --write-out =v') });
+  add('vault', { cat: 'net', longNames: true, args: '操作 値*', opts: o('-address =v, -namespace -ns =v, -format =v, -field =v, -mount =v, -version =v, -versions =v, -cas =v, -method =v, -path =v, -policy =v, -ttl =v, -period =v, -increment =v, -explicit-max-ttl =v, -default-lease-ttl =v, -max-lease-ttl =v, -description =v, -orphan, -self, -accessor =v, -wrap-ttl =v, -no-store, -no-print, -non-interactive, -f -force, -prefix, -key-shares =v, -key-threshold =v, -config =v, -dev, -ca-cert =v, -tls-skip-verify, -output-curl-string ?, -output-policy ?, -detailed, -plugin =v') });
   add('mosh', { cat: 'net', style: 'posix', args: '相手:host コマンド*', opts: o('--ssh =v, -p --port =v') });
   add('wg-quick', { cat: 'net', args: '操作 名前' });
   add('rclone', { cat: 'net', args: '操作 対象*', opts: o('-P --progress, -n --dry-run ?, -v --verbose, --transfers =v, --exclude =v, --include =v') });
@@ -2692,6 +2818,7 @@
     'ef': { args: '対象 操作 名前*', opts: o('--project =v, -f --force') },
   } });
   add('pytest py.test', { cat: 'dev', args: 'ファイルなど:path*', opts: o('-k =v, -x --exitfirst, -v --verbose, -s, -q --quiet, -m =v, --lf --last-failed, --maxfail =v, --ff --failed-first, -n =v, --cov [=v], --tb =v, --pdb, --collect-only, --durations =v, --junitxml =v >') });
+  add('tsc', { cat: 'dev', longNames: true, args: 'ファイル:path*', opts: o('--noEmit, -p --project =v, -w --watch, --init, --outDir =v, --outFile =v >, --rootDir =v, -b --build, --strict, --target =v, --module =v, --showConfig, -v --version') });
   add('eslint', { cat: 'dev', args: '場所:path*', opts: o('--fix, --fix-dry-run, --ext =v, -c --config =v, --quiet, --max-warnings =v, -f --format =v, -o --output-file =v >, --cache, --cache-location =v, --init') });
   add('setopt', { args: '設定*', opts: o('-o =v, -m') });
   add('unsetopt', { args: '設定*', opts: o('-o =v, -m') });
@@ -2715,5 +2842,5 @@
   add('chdir', { fail: (/** @type {any} */ info) => (info.operands.length > 1 && !info.operands.some((/** @type {any} */ o) => o.word.dynamic || o.word.glob) ? '移る先を 2 つ以上書いているので、エラーになり、移らない' : ''), dashOperand: /^-$/, args: '移る先:path?', opts: o('-L, -P') });
   add('bye', { args: '終了コード?' });
   add('zselect', { args: '番号*', opts: o('-t =v, -r, -w, -e, -a =v, -A =v') });
-  for (const n of 'll la touch du df dirname realpath locate plocate whereis zcat rename fallocate updatedb nl wc egrep fgrep zgrep tr paste join diff split factor seq fold od sha1sum sha256sum sha512sum jq nkf expand unexpand fmt strings hexdump hd numfmt envsubst diff3 zdiff rg zless zmore xzcat pgrep pstree free uptime vmstat lsof fuser jobs fg disown sleep useradd groupadd groupdel id getenforce groups whoami w last getfacl lsblk swapon swapoff fsck pwd history [ umask ulimit date uname nproc yes expr nano whatis apropos info arch tty logname logout getopt pushd dirs tput stty pidof renice pmap pwdx htop iostat pidstat iotop ipcs lslocks lscpu lspci lsusb lsmod dmidecode getconf locale lsb_release loginctl getent visudo users lastlog lastb newgrp sestatus restorecon findmnt pvs vgs lvs vgcreate vgextend lvcreate lvextend xfs_growfs smartctl losetup partprobe lsattr ts inotifywait expect dialog whiptail getcap setcap groupmod vipw vigr getfattr setfattr e2fsck growpart pr tsort ptx look sum ed red uuencode zegrep zfgrep xzgrep xzegrep xzfgrep zstdgrep xzless xzmore zstdless xzdiff zcmp zstdcat lzcat vdir dircolors link pathchk namei hardlink wall write talk pinky tabs scriptreplay ncal adduser addgroup delgroup newusers pwck grpck pwconv pwunconv grpconv grpunconv faillog faillock nologin sudoedit prlimit lsns ipcrm lsipc lsmem lslogins slabtop tload pidwait insmod depmod udevadm lshw lsscsi systemd-detect-virt update-grub dracut fc times suspend hostid quota edquota setquota repquota quotaon quotaoff quotacheck dumpe2fs debugfs e2label filefrag xfs_info xfs_admin xfs_db xfs_fsr xfs_metadump xfs_freeze fstrim findfs swaplabel zramctl eject pvdisplay vgdisplay lvdisplay pvscan vgscan lvscan lvrename vgrename lvchange vgchange vgreduce pvresize pvmove smbpasswd startx xinit xauth xwininfo xdpyinfo xrandr xset xclip xsel wl-copy wl-paste xdg-open sensors emacs getsebool setsebool semanage ausearch aureport audit2allow aa-status aa-enforce dc units lsinitramfs testdisk photorec ntfsfix exfatlabel fatlabel dosfslabel fsck.exfat kinit klist kdestroy uuidgen fc-list fc-cache eza exa duf dust glances ag zoxide tldr direnv jo ffprobe identify exiftool pm2 notify-send functions zmodload add-zsh-hook add-zle-hook-widget vcs_info promptinit prompt zcompile zle whence where private rehash unhash disable limit unlimit sched ttyctl getln pushln zmv zcp zln zargs'.split(' ')) root.CommandDict.QUIET.add(n);
+  for (const n of 'll la touch du df dirname realpath locate plocate whereis zcat rename fallocate updatedb nl wc egrep fgrep zgrep tr paste join diff split factor seq fold od sha1sum sha256sum sha512sum jq nkf expand unexpand fmt strings hexdump hd numfmt envsubst diff3 zdiff rg zless zmore xzcat pgrep pstree free uptime vmstat lsof fuser jobs fg disown sleep useradd groupadd groupdel id getenforce groups whoami w last getfacl lsblk swapon fsck pwd history umask ulimit date uname nproc yes expr nano whatis apropos info arch tty logname logout getopt pushd dirs tput stty pidof renice pmap pwdx htop iostat pidstat iotop ipcs lslocks lscpu lspci lsusb lsmod dmidecode getconf locale lsb_release loginctl getent visudo users lastlog lastb newgrp sestatus restorecon findmnt pvs vgs lvs vgcreate vgextend lvcreate lvextend xfs_growfs smartctl losetup partprobe lsattr ts inotifywait expect dialog whiptail getcap setcap groupmod vipw vigr getfattr setfattr e2fsck growpart pr tsort ptx look sum ed red uuencode zegrep zfgrep xzgrep xzegrep xzfgrep zstdgrep xzless xzmore zstdless xzdiff zcmp zstdcat lzcat vdir dircolors link pathchk namei hardlink wall write talk pinky tabs scriptreplay ncal adduser addgroup delgroup newusers pwck grpck pwconv pwunconv grpconv grpunconv faillog faillock nologin sudoedit prlimit lsns ipcrm lsipc lsmem lslogins slabtop tload pidwait depmod udevadm lshw lsscsi systemd-detect-virt update-grub dracut fc times suspend hostid quota edquota setquota repquota quotaon quotaoff quotacheck dumpe2fs debugfs e2label filefrag xfs_info xfs_admin xfs_db xfs_fsr xfs_metadump xfs_freeze fstrim findfs swaplabel zramctl eject pvdisplay vgdisplay lvdisplay pvscan vgscan lvscan lvrename vgrename lvchange vgchange vgreduce pvresize pvmove smbpasswd startx xinit xauth xwininfo xdpyinfo xrandr xset xclip xsel wl-copy wl-paste xdg-open sensors emacs getsebool setsebool ausearch aureport audit2allow aa-status aa-enforce dc units lsinitramfs testdisk photorec ntfsfix exfatlabel fatlabel dosfslabel fsck.exfat kinit klist kdestroy uuidgen fc-list fc-cache eza exa duf dust glances ag zoxide tldr direnv jo ffprobe identify exiftool pm2 notify-send functions zmodload add-zsh-hook add-zle-hook-widget vcs_info promptinit prompt zcompile zle whence where private rehash unhash disable limit unlimit sched ttyctl getln pushln zmv zcp zln zargs'.split(' ')) root.CommandDict.QUIET.add(n);
 })(typeof window !== 'undefined' ? window : globalThis);

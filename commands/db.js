@@ -621,7 +621,7 @@
       * -p --password [=パスワード] | パスワード {v} でつなぐ（値を書かないと、聞いてくる）
       * --authenticationDatabase =データベース | ユーザーを登録したデータベースを {v} とする
       --authenticationMechanism =方式 | {v} の方式で認証する`;
-  add('mongosh', {
+  add('mongosh mongo', {
     cat: 'db',
     shortOptional: ['-p'],
     valueNext: ['-p', '--password'],
