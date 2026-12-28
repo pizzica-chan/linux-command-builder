@@ -1962,7 +1962,11 @@
       const s = nodeStep(ctx, c, { ...env, piped: door !== '-' && (k > 0 || Boolean(p.piped)) });
       if (door) from = door === '-' ? '' : `番号 ${C(door)} の入力`;
       if (k && from) nameInput(s, from);
+      // curl … | cat < f | bash で次に流れるのは、取ってきたデータではなく、f の中身
+      if (k && !door && /** @type {any} */ (c).redirs.some((/** @type {ShellRedir} */ r) => /^</.test(r.op)) && !ctx.values().direct(c)) from = '';
       from = outputName(ctx, c, from);
+      // curl … > x | bash は、x に書き込むので、次には何も流れない
+      if (!ctx.zsh && /** @type {any} */ (c).redirs.some((/** @type {ShellRedir} */ r) => /^(?:&?>>?|>\|)$/.test(r.op) && !r.fdVar && (r.fd === null || r.fd === 1) && r.target && !r.target.dynamic && !/^\/(?:dev\/(?:std|fd)|proc)/.test(r.target.value))) from = '前のコマンドの出力';
       if (k) s.link = p.pipes[k - 1].text === '|&' ? 'その出力とエラーを渡して' : 'その出力を渡して';
       steps.push(s);
     });
@@ -2184,13 +2188,6 @@
 
   // ---------- 入口 ----------
 
-  // sudo などの中で本当に動くコマンドの名前
-  function realName(info) {
-    let i = info;
-    while (i.nested.length && i.nested[0].type === 'command') i = i.nested[0].info;
-    return i.name;
-  }
-
   // crontab の、名前 = 値 の行
   /** @param {{ name: string, value: string }} s */
   function cronSetText(s) {
@@ -2311,7 +2308,7 @@
         const info = infoOf(ctx, n);
         const { line, group } = n.pipeline ? lineOf(n.pipeline) : { line: [], group: [] };
         const prev = line[n.pipeIndex - 1] || null;
-        const own = { node: n, info, parent, detached, escaped: n.escaped, prev, next: Boolean(line.length > n.pipeIndex + 1 || (parent && parent.next && !n.pipeline)), group, pipedFrom: prev ? realName(prev.info) : n.pipeline ? null : parent && parent.pipedFrom };
+        const own = { node: n, info, parent, detached, escaped: n.escaped, prev, next: Boolean(line.length > n.pipeIndex + 1 || (parent && parent.next && !n.pipeline)), group };
         commands.push(own);
         const nest = (i, p) => {
           for (const x of i.nested) {
@@ -2319,7 +2316,7 @@
               ctx.infos.set(x.node, x.info);
               // 広げた語が入っていれば、もとの語に戻した形でも読んでおく
               if (x.node.words.some((/** @type {ShellWord} */ w) => w.from)) x.info.raw = analyze({ ...x.node, words: x.node.words.map((/** @type {ShellWord} */ w) => w.from || w).filter((/** @type {ShellWord} */ w, /** @type {number} */ k, /** @type {ShellWord[]} */ l) => w !== l[k - 1]) }, ctx.funcs);
-              const c = { node: x.node, info: x.info, parent: p, detached, escaped: p.escaped, prev: null, next: p.next, group: [], pipedFrom: p.pipedFrom };
+              const c = { node: x.node, info: x.info, parent: p, detached, escaped: p.escaped, prev: null, next: p.next, group: [] };
               commands.push(c);
               nest(x.info, c);
             } else {
@@ -2355,6 +2352,12 @@
       for (const x of commands) if (off.has(x.node)) x.dead = 'check';
     }
     for (const c of commands) for (let up = c.parent; up && !c.dead; up = up.parent) if (up.dead) c.dead = up.dead;
+    const asts = parsed.map((x) => x.ast).filter(Boolean);
+    // 変数の値と、番号のつながり。要約と注意で、同じものを使う
+    /** @type {any} */
+    let known = null;
+    const values = () => known || (known = root.VarValues.of(asts, commands));
+    ctx.values = values;
     ctx.sourced = commands.some((c) => c.info.name === 'source' || c.info.name === '.');
     const steps = [];
     const rows = [];
@@ -2383,8 +2386,7 @@
     }
     for (const c of comments) rows.push(row(ctx, c.start, c.end, 'コメント（何も実行しない）', { kind: 'comment' }));
     rows.sort((a, b) => a.start - b.start);
-    const warnings = root.CommandDanger ? root.CommandDanger.check({ src, asts: parsed.map((x) => x.ast).filter(Boolean), cron: table, commands, blocks, script, aliases, zsh, infoOf: (n) => infoOf(ctx, n) }) : [];
-    const asts = parsed.map((x) => x.ast).filter(Boolean);
+    const warnings = root.CommandDanger ? root.CommandDanger.check({ src, asts, values, cron: table, commands, blocks, script, aliases, zsh, infoOf: (n) => infoOf(ctx, n) }) : [];
     // sh -c '…' の中のコマンド置換も入れる
     const subs = /`|[$<>]\(/.test(src) ? subRanges(src, [...asts, ...commands.flatMap((c) => (c.detached ? [] : c.info.nested.filter((n) => n.type === 'script' && !n.detached).map((n) => n.ast)))]) : [];
     // flow.js がスクリプトの流れの図を作るときに使う

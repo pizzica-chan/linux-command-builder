@@ -563,8 +563,8 @@
     }
   }
 
-  /** @param {{ asts: ShellScript[], src: string, cron: any, commands: FoundCommand[], infoOf: (node: any) => CommandInfo, blocks?: { start: number, redir: ShellRedir }[], script?: boolean, zsh?: boolean, aliases?: Map<string, string> }} input @returns {Warning[]} */
-  function check({ asts, src, cron, commands, infoOf, blocks = [], script = false, aliases, zsh = false }) {
+  /** @param {{ asts: ShellScript[], src: string, cron: any, commands: FoundCommand[], values: () => any, infoOf: (node: any) => CommandInfo, blocks?: { start: number, redir: ShellRedir }[], script?: boolean, zsh?: boolean, aliases?: Map<string, string> }} input @returns {Warning[]} */
+  function check({ asts, src, cron, commands, infoOf, values, blocks = [], script = false, aliases, zsh = false }) {
     const out = [];
     /** @type {Set<string>} */
     const seen = new Set();
@@ -583,15 +583,9 @@
       seen.add(key);
       out.push({ level, text, start: node.start, end: node.end, detached: Boolean(node.detached) });
     };
-    // 丸ごと $(curl …) や <(curl …) の値か。パイプでほかのコマンドに通したものは除く
+    // 丸ごと $(curl …) や <(curl …) の値か。$(cat <&0) のように、流れてきたものを出すときも
     /** @param {ShellWord} w */
-    const fetched = (w) => {
-      const parts = w.parts.length === 1 && w.parts[0].type === 'double' ? w.parts[0].parts : w.parts;
-      const p = /** @type {any} */ (parts.length === 1 && parts[0]);
-      if (!p || !(p.type === 'command' || (p.type === 'procsub' && p.dir === '<')) || !p.body || p.body.items.length !== 1) return false;
-      const { cmds } = p.body.items[0].node;
-      return Boolean(cmds) && cmds.length === 1 && cmds[0].type === 'simple' && /^(?:curl|wget)$/.test(infoOf(cmds[0]).name || '');
-    };
+    const fetched = (w) => { const body = root.VarValues.onlyCommand(w.parts); return Boolean(body) && values().fetched(body); };
 
     const split = shellSplit(asts, src);
     // > {a,b} は、書くファイルが 1 つに決まらないので、エラーになる
@@ -616,9 +610,6 @@
     };
     for (const b of blocks) if (b.redir.broken) broken(b.redir); else wild(b.redir);
     const isTemp = tempsOf(asts, commands, src);
-    /** @type {any} */
-    let kept = null;
-    const values = () => kept || (kept = root.VarValues.of(asts, commands));
     // rm -rf $(echo /) の / のように、渡る言葉が分かるものの中から、re に合うもの
     const sent = (/** @type {any} */ w, /** @type {any} */ c, /** @type {RegExp} */ re) => (w.dynamic ? values().texts(w, c).map((/** @type {string} */ t) => t.replace(/\/{2,}/g, '/')).find((/** @type {string} */ t) => re.test(t)) : undefined);
     // 書き込む先がディスクなら、その名前
@@ -1052,13 +1043,6 @@
       const run = /^(?:sh|bash|zsh|dash|ksh)$/.test(name || '') ? (has('-c') ? info.opts.filter((o) => o.key === '-c').map((o) => o.valueWord) : words.slice(0, 1)) : /^(?:eval|source|\.)$/.test(name || '') ? words.slice(0, 1) : [];
       const got = run.find((w) => w && fetched(w));
       if (got) add('danger', got, 'ダウンロードしたものを、中身を見ずにそのまま実行します。先にファイルに保存して、中身を確かめてください');
-      if (/^\\?(?:sh|bash|zsh|dash|ksh|python[23]?|perl|ruby|node|php)$/.test(name || '') && (!words.length || words[0].value === '-' || (has('-s') && !/^(?:p|r|n)/.test(name || ''))) && !has('-c', '-e', '-E', '-m', '-p') && !(/sh$/.test(name || '') ? root.ShellParse.isDry(info) : has('-n'))) {
-        const from = c.pipedFrom;
-        // curl … | sudo bash < f のように、つなぎ直しているものは、ダウンロードしたものを読まない
-        let away = false;
-        for (let up = /** @type {any} */ (c); up && !away; up = up.prev ? null : up.parent) away = root.ShellParse.awayOf(up.node.redirs);
-        if (from && !away && /^(?:curl|wget)$/.test(from)) add('danger', node, 'ダウンロードしたものを、中身を見ずにそのまま実行します。先にファイルに保存して、中身を確かめてください');
-      }
     }
 
     root.CommandInnerRun.check({ commands, asts, src, add, C, values, at: (/** @type {FoundCommand | null} */ c) => { now = c; } });

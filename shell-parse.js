@@ -1499,18 +1499,6 @@
     }
     return soft;
   }
-  // 標準入力を、ほかの所につなぎ直しているか。bash < f や bash <&3 は、パイプの後ろでも、パイプから読まない。3<&0 <&3 は、元に戻るので数えない
-  /** @param {any[]} redirs @returns {boolean} */
-  function awayOf(redirs) {
-    let door = '0';
-    for (const r of [...(redirs || [])].reverse()) {
-      if (!/^</.test(r.op) || (r.fdVar ? `{${r.fdVar}}` : String(r.fd === null ? 0 : r.fd)) !== door) continue;
-      const to = linkOf(r);
-      if (to === null || to === '-') return true;
-      door = doorOf(to);
-    }
-    return door !== '0';
-  }
   // ほかの番号と同じ所につなぐものなら、その番号。<&3 と < /dev/fd/3 は 3、< /dev/stdin は 0。ほかは null
   /** @param {any} r @returns {string | null} */
   function linkOf(r) {
@@ -1520,7 +1508,7 @@
     return m ? m[1] ? '0' : String(Number(m[2] || m[3])) : null;
   }
   // /dev/null や端末。ファイルに書いたものは、受け取らない
-  const isQuiet = (/** @type {string} */ t) => /^\/dev\/(?:null|tty|pts\/\d+)$/.test(t);
+  const isQuiet = (/** @type {string} */ t) => /^\/dev\/(?:null|console|tty\w*|pts\/\d+)$/.test(t);
   // bash -n のように、文法を調べるだけで動かさないか。あとに書いた +n で、元に戻る
   /** @param {any} info */
   function isDry(info) {
@@ -1541,5 +1529,5 @@
   /** @param {any} node */
   const docOf = (node) => { const r = fedBy(node.redirs); return r && /^<<-?$/.test(r.op) && r.body ? r : null; };
 
-  root.ShellParse = { linkOf, awayOf, isQuiet, isDry, fedBy, doorOf, docOf, parse, braces, wordOf, within, isZsh: () => dialect === true, settle, eachSimple, eachFunction };
+  root.ShellParse = { linkOf, isQuiet, isDry, fedBy, doorOf, docOf, parse, braces, wordOf, within, isZsh: () => dialect === true, settle, eachSimple, eachFunction };
 })(typeof window !== 'undefined' ? window : globalThis);

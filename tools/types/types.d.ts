@@ -145,7 +145,6 @@ interface FoundCommand {
   dead?: 'redir' | 'fail' | 'check';
   prev: { node: ShellSimple; info: CommandInfo } | null;
   group: any[];
-  pipedFrom: any;
 }
 
 // ---------- 説明と判定 ----------

@@ -1,0 +1,351 @@
+/*
+ * 番号（標準入力の 0、標準出力の 1、exec 3< f の 3 など）が、どこにつながっているかを調べる。
+ * 書いた順に動かしたときの、番号の表を 1 つだけ持ち、|、<、>、<&、>&、<( )、>( )、exec、coproc、関数の呼び出しを、すべてその表で扱う。
+ * 「どこから受け取るか」は、ほかの所で決め直さずに、かならずここに聞く。
+ */
+(function (root) {
+  'use strict';
+
+  /** @typedef {{ id: number, writers: Set<any> }} Pipe 通り道。| と <( ) と >( ) と coproc。writers は、書き込むコマンド */
+  /** つながる先。calm は、端末や /dev/null のように、書いてあるものを受け取らない所。lost は、分からない所。r は、つないだ < や <<<、at は、それを書いたコマンド。shut は、閉じた番号。typed は、端末
+   * @typedef {{ id: number, kind: 'calm' | 'lost' | 'file' | 'text' | 'pipe', r?: any, pipe?: Pipe, shut?: boolean, typed?: boolean, at?: any }} End */
+  /** @typedef {{ fds: Map<string, End[]>, vars: Map<string, string[]> }} State vars は、番号の入った変数。{fd}< f で決まる番号は、書いた所ごとに別の名前にする */
+
+  const SHELL = /^(?:sh|bash|zsh|dash|ksh)$/;
+  // ほかのコマンドを、そのまま動かすだけのもの
+  const WRAP = /^(?:sudo|doas|env|nice|ionice|time|timeout|nohup|stdbuf|command|builtin|exec|setsid)$/;
+  // 何も出力しないもの
+  const MUTE = /^(?:exec|true|false|:|cd|export|unset|shift|set|local|declare|typeset|readonly|return|exit|break|continue|sleep|wait|read|mapfile|readarray|umask|shopt|test|\[|let)$/;
+  const DECLARE = /^(?:export|declare|typeset|local|readonly)$/;
+  // 動かす数と、1 つの関数を、つながり方を変えて読む数の上限
+  const STEPS = 100000;
+  const WAYS = 24;
+
+  // /dev/fd/3 などの名前が指す番号。ほかは null
+  /** @param {string} t @returns {string | null} */
+  function numberOf(t) {
+    const m = /^(?:\/dev\/(?:(stdin|stdout|stderr)|fd\/(\d+))|\/proc\/self\/fd\/(\d+))$/.exec(t);
+    return !m ? null : m[1] ? { stdin: '0', stdout: '1', stderr: '2' }[/** @type {'stdin'} */ (m[1])] : String(Number(m[2] || m[3]));
+  }
+
+  /**
+   * @param {any[]} asts @param {any[]} commands
+   * @param {(text: any, node: any) => string[] | null} fill 文字か言葉の、変数を値に置き換えたもの。分からなければ null
+   * @param {Map<any, string>} asks read -u 3 の 3 のように、標準入力のほかに読む番号
+   */
+  function of(asts, commands, fill, asks) {
+    let ids = 0;
+    let steps = 0;
+    /** @returns {End} */
+    const end = (/** @type {End['kind']} */ kind, /** @type {Partial<End>} */ more = {}) => ({ id: ++ids, kind, ...more });
+    const TYPED = end('calm', { typed: true }); // 端末。人が打つもの
+    const CALM = end('calm');
+    const SHUT = end('calm', { shut: true });
+    const LOST = end('lost');
+    /** @type {Map<any, any>} 同じ所に書いたものは、何度通っても、同じものにする */
+    const made = new Map();
+    /** @template T @param {any} key @param {string} kind @param {() => T} make @returns {T} */
+    const once = (key, kind, make) => {
+      const all = made.get(key) || new Map();
+      made.set(key, all);
+      if (!all.has(kind)) all.set(kind, make());
+      return all.get(kind);
+    };
+    /** @returns {Pipe} */
+    const pipeAt = (/** @type {any} */ key, kind = 'pipe') => once(key, kind, () => ({ id: ++ids, writers: new Set() }));
+    const pipeEnd = (/** @type {Pipe} */ pipe, /** @type {any} */ r = null) => once(r || pipe, `end${pipe.id}`, () => end('pipe', { pipe, r }));
+    const join = (/** @type {End[]} */ a, /** @type {End[]} */ b) => (a === b ? a : [...new Set([...a, ...b])]);
+
+    /** @type {Map<any, End[]>} そのコマンドの標準入力 */
+    const given = new Map();
+    /** @type {Map<any, End[]>} /dev/fd/3 や <( ) と書いた言葉、read -u 3 の読む先 */
+    const opened = new Map();
+    const note = (/** @type {Map<any, End[]>} */ map, /** @type {any} */ key, /** @type {End[]} */ ends) => map.set(key, map.has(key) ? join(/** @type {End[]} */ (map.get(key)), ends) : ends);
+    /** @type {Map<any, any>} */
+    const infos = new Map();
+    for (const c of commands) if (!infos.has(c.node)) infos.set(c.node, c.info);
+
+    /** @type {State} */
+    let now = { fds: new Map([['0', [TYPED]], ['1', [TYPED]], ['2', [TYPED]]]), vars: new Map() };
+    const copy = (/** @type {State} */ s) => ({ fds: new Map(s.fds), vars: new Map(s.vars) });
+    // どちらかを通ったあと。片方でしか開いていない番号は、閉じていることもある
+    const either = (/** @type {State} */ a, /** @type {State} */ b) => {
+      const out = copy(a);
+      for (const k of new Set([...a.fds.keys(), ...b.fds.keys()])) out.fds.set(k, join(a.fds.get(k) || [SHUT], b.fds.get(k) || [SHUT]));
+      for (const k of new Set([...a.vars.keys(), ...b.vars.keys()])) { const x = a.vars.get(k), y = b.vars.get(k); if (x && y) out.vars.set(k, [...new Set([...x, ...y])]); else out.vars.delete(k); }
+      return out;
+    };
+    const mark = () => [...now.fds].map(([k, v]) => `${k}:${v.map((e) => e.id).join(',')}`).join(' ') + [...now.vars].map(([k, v]) => `${k}=${v}`).join(' ');
+    // 別のシェルで動くもの。中で変えたことは、外に残らない
+    const apart = (/** @type {() => void} */ go) => { const kept = now; now = copy(kept); go(); now = kept; };
+
+    // 3 や $fd、${COPROC[0]} が指す番号。分からなければ null
+    /** @param {string} t @param {any} node @returns {string[] | null} */
+    const doors = (t, node) => {
+      if (/^\+?\d+$/.test(t)) return [String(Number(t))];
+      const m = /^["']?\$(?:([A-Za-z_]\w*)|\{([A-Za-z_]\w*)(?:\[(\d+)\])?\})["']?$/.exec(t);
+      const own = m && now.vars.get(`${m[1] || m[2]}${Number(m[3] || 0) ? `[${m[3]}]` : ''}`);
+      if (own) return own;
+      const list = t.includes('$') ? fill(t, node) : null;
+      return list && list.length && list.every((x) => /^\+?\d+$/.test(x)) ? list.map((x) => String(Number(x))) : null;
+    };
+    const at = (/** @type {string[] | null} */ list) => (list ? list.map((d) => now.fds.get(d) || [LOST]).reduce(join) : [LOST]);
+    // その名前のファイルを開いたときに、つながる先。<、bash f、source f、tee f のどれも、ここを使う
+    /** @param {any} w @param {any} node @param {any} [r] @returns {End[]} */
+    const open = (w, node, r) => {
+      const part = w.parts && w.parts.length === 1 && w.parts[0].type === 'procsub' && w.parts[0].body ? w.parts[0] : null;
+      if (part) return [pipeEnd(pipeAt(part.body), r)];
+      const names = w.dynamic ? fill(w, node) || [w.value] : [w.value];
+      return names.map((t) => {
+        const n = numberOf(t);
+        // 開いていない番号は、中身の分からないファイルと同じ
+        if (n !== null) return now.fds.get(n) || [LOST];
+        return [root.ShellParse.isQuiet(t) ? t === '/dev/null' ? CALM : TYPED : once(r || w, 'file', () => end('file', { r: r || null }))];
+      }).reduce(join, /** @type {End[]} */ ([]));
+    };
+
+    // リダイレクトを左から順に効かせる。返すのは、変えた番号の、前のつながり
+    /** @param {any} n @returns {Map<string, End[] | undefined>} */
+    const connect = (n) => {
+      const back = new Map();
+      const set = (/** @type {string} */ d, /** @type {End[]} */ ends) => { if (!back.has(d)) back.set(d, now.fds.get(d)); now.fds.set(d, ends); };
+      for (const r of n.redirs || []) {
+        if (!r.target && !r.body) continue;
+        const text = r.target ? r.target.value : '';
+        const input = /^</.test(r.op);
+        const link = /^[<>]&$/.test(r.op) && !(r.op === '>&' && r.fd === null && !r.target.dynamic && !/^(?:\d+-?|-)$/.test(text));
+        if (r.target) words([r.target], n);
+        const own = r.fdVar && link && text === '-' ? now.vars.get(r.fdVar) || [] : null;
+        // {fd}<&- は、その番号を閉じる
+        if (own) { for (const d of own) now.fds.set(d, [SHUT]); continue; }
+        const all = r.fdVar ? [once(r, 'number', () => `{${++ids}}`)] : /^&>/.test(r.op) || r.op === '>&' && !link ? ['1', '2'] : [String(r.fd === null ? input ? 0 : 1 : r.fd)];
+        const from = link && text !== '-' ? doors(text.replace(/(.)-$/, '$1'), n) : null;
+        const ends = link ? text === '-' ? [SHUT] : at(from) : /^<<-?$|^<<<$/.test(r.op) ? [once(r, 'text', () => end('text', { r, at: n }))] : open(r.target, n, r);
+        // {fd}< f で開いた番号は、そのコマンドが終わっても残る
+        // zsh の echo a > x | cat は、ファイルにも、次のコマンドにも渡す
+        const both = root.ShellParse.isZsh() && !link && !input;
+        for (const d of all) if (r.fdVar) now.fds.set(d, ends); else set(d, both ? join(ends, (now.fds.get(d) || []).filter((e) => e.kind === 'pipe')) : ends);
+        if (r.fdVar) now.vars.set(r.fdVar, all);
+        // 3<&4- は、移したあとに 4 を閉じる
+        if (link && /.-$/.test(text)) for (const d of from || []) if (!all.includes(d)) set(d, [SHUT]);
+      }
+      return back;
+    };
+    const undo = (/** @type {Map<string, End[] | undefined>} */ back) => { for (const [d, ends] of back) if (ends) now.fds.set(d, ends); else now.fds.delete(d); };
+
+    // 言葉の中の $( )、<( )、>( ) を動かす。>( ) は、そのコマンドが書き込む先になる
+    /** @param {any[]} list @param {any} n */
+    const words = (list, n) => {
+      const part = (/** @type {any} */ p) => {
+        if (p.type === 'command' && p.body) { const pipe = pipeAt(p.body); apart(() => { now.fds.set('1', [pipeEnd(pipe)]); script(p.body); }); }
+        else if (p.type === 'procsub' && p.body) { const pipe = pipeAt(p.body); apart(() => { now.fds.set(p.dir === '>' ? '0' : '1', [pipeEnd(pipe)]); script(p.body); }); }
+        else if (p.type === 'double') p.parts.forEach(part);
+        else if (p.type === 'param' || p.type === 'arith') (p.inner || []).forEach(part);
+        else if (p.type === 'array') words(p.words, n);
+      };
+      for (const w of list) if (w && w.parts) w.parts.forEach(part);
+    };
+
+    /** @type {Map<string, any[]>} */
+    const funcs = new Map();
+    /** @type {Map<any, Map<string, State | null>>} */
+    const walked = new Map();
+    let unsure = 0; // if の中など、動かないこともある所の深さ
+    const call = (/** @type {any} */ f) => {
+      const ways = walked.get(f) || new Map();
+      walked.set(f, ways);
+      const key = mark();
+      if (ways.has(key)) { const after = ways.get(key); if (after) now = copy(after); return; }
+      if (ways.size >= WAYS || steps > STEPS) return;
+      ways.set(key, null);
+      const kept = unsure;
+      unsure = 0;
+      command(f.body);
+      unsure = kept;
+      ways.set(key, copy(now));
+    };
+
+    // 書き込むもの。echo が、通り道につながっていれば、その通り道に覚えさせる
+    const writes = (/** @type {any} */ n, /** @type {End[]} */ ends) => { for (const e of ends) if (e.pipe) e.pipe.writers.add(n); };
+
+    const simple = (/** @type {any} */ n) => {
+      if (++steps > STEPS * 4) return;
+      const info = infos.get(n);
+      words(n.assigns, n);
+      words(n.words, n);
+      let skip = 0;
+      while (skip < n.words.length - 1 && /^(?:builtin|command)$/.test(n.words[skip].value)) skip++;
+      const name = n.words.length > skip ? n.words[skip].value : '';
+      const args = n.words.slice(skip + 1);
+      const back = connect(n);
+      if (name === 'exec' && !args.length) return;
+      const input = now.fds.get('0') || [LOST];
+      // sudo bash や xargs bash の bash は、外側のコマンドと同じものを受け取る
+      /** @type {{ x: any, i: any }[]} */
+      const scripts = [];
+      let inner = n;
+      const nest = (/** @type {any} */ i, /** @type {any} */ node, /** @type {boolean} */ plain) => {
+        note(given, node, input);
+        if (plain) inner = node;
+        for (const x of (i && i.nested) || []) if (x.type === 'command') nest(x.info, x.node, plain && WRAP.test(i.name || '')); else if (x.type === 'script' && x.ast) scripts.push({ x, i });
+      };
+      nest(info, n, true);
+      for (const w of args) if (numberOf(w.value) !== null || w.parts.length === 1 && w.parts[0].type === 'procsub') note(opened, w, open(w, n));
+      if (asks.has(n)) note(opened, n, at(doors(/** @type {string} */ (asks.get(n)), n)));
+      const own = infos.get(inner) || info;
+      const main = inner === n ? name : (own && own.name) || '';
+      const list = funcs.get(name) || [];
+      // 中に書いたものが、代わりに書き込む
+      const passes = list.length || scripts.length && (SHELL.test(main) || main === 'eval');
+      const out = now.fds.get('1') || [LOST];
+      if (!passes && n.words.length && !MUTE.test(main)) writes(inner, out);
+      if (!n.words.length && n.redirs.some((/** @type {any} */ r) => /^</.test(r.op))) writes(n, out); // $(< f)
+      for (const w of args) {
+        for (const p of w.parts) if (p.type === 'procsub' && p.body && p.dir === '>') writes(inner, [pipeEnd(pipeAt(p.body))]);
+        if (main === 'tee' && opened.has(w)) writes(inner, open(w, n));
+      }
+      for (const { x, i } of scripts) if (/^(?:eval|source|\.)$/.test(i.name || '') || i.alias) script(x.ast); else apart(() => script(x.ast));
+      if (list.length) {
+        const before = now;
+        const held = new Map(now.vars);
+        /** @type {State | null} */
+        let after = list.length > 1 || unsure ? before : null;
+        for (const f of list) { now = copy(before); call(f); after = after ? either(after, now) : now; }
+        now = /** @type {State} */ (after);
+        for (const v of list.flatMap((f) => localsOf(f))) if (held.has(v)) now.vars.set(v, /** @type {string[]} */ (held.get(v))); else now.vars.delete(v);
+      }
+      undo(back);
+      // 番号を写した変数
+      if (DECLARE.test(name) || !name) for (const a of name ? args : n.assigns) { const m = /^([A-Za-z_]\w*)(?:\[\d+\])?=([\s\S]*)$/.exec(a.value); if (m) put(m[1], m[2]); }
+      if (name === 'let') for (const a of args) sums(a.value);
+      if (/^(?:read|mapfile|readarray|unset|printf|getopts)$/.test(name)) for (const a of args) now.vars.delete(a.value);
+    };
+    // 値が、{fd}< f や coproc で決まった番号なら、覚えておく。3 のような数は、fill で分かる
+    const put = (/** @type {string} */ name, /** @type {string} */ value) => {
+      const m = /^\s*["']?\$?(?:([A-Za-z_]\w*)|\{([A-Za-z_]\w*)(?:\[(\d+)\])?\})["']?\s*$/.exec(value);
+      const from = m && /[$]/.test(value) ? now.vars.get(`${m[1] || m[2]}${Number(m[3] || 0) ? `[${m[3]}]` : ''}`) : null;
+      if (from) now.vars.set(name, from); else now.vars.delete(name);
+    };
+    const sums = (/** @type {string} */ text) => { for (const m of text.matchAll(/(?<![\w$])([A-Za-z_]\w*)\s*(?:[-+*\/%&|^]|<<|>>)?=(?!=)\s*([^,;)]*)/g)) put(m[1], /^\s*[A-Za-z_]\w*\s*$/.test(m[2]) ? `$${m[2].trim()}` : m[2]); };
+    /** @param {any} f @returns {string[]} */
+    const localsOf = (f) => once(f, 'locals', () => {
+      /** @type {string[]} */
+      const out = [];
+      root.ShellParse.eachSimple(f.body, (/** @type {any} */ s) => { if (s.words.length && /^(?:local|declare|typeset)$/.test(s.words[0].value)) for (const w of s.words.slice(1)) { const m = /^([A-Za-z_]\w*)/.exec(w.value); if (m) out.push(m[1]); } });
+      return out;
+    });
+
+    const maybe = (/** @type {() => void} */ go) => { unsure++; go(); unsure--; };
+    const loop = (/** @type {() => void} */ go) => maybe(() => {
+      // 2 周目は、1 周目で変えたつながりのまま動く
+      for (let k = 0; k < 2; k++) {
+        const kept = now;
+        const key = mark();
+        now = copy(kept);
+        go();
+        const same = mark() === key;
+        now = same ? kept : either(kept, now);
+        if (same) return;
+      }
+    });
+    const command = (/** @type {any} */ n) => {
+      if (!n) return;
+      if (n.type === 'simple') { simple(n); return; }
+      if (n.type === 'func') {
+        for (const w of n.names || (n.name ? [n.name] : [])) funcs.set(w.value, unsure ? [...(funcs.get(w.value) || []).filter((f) => f !== n), n] : [n]);
+        all.push(n);
+        return;
+      }
+      const back = connect(n);
+      note(given, n, now.fds.get('0') || [LOST]);
+      switch (n.type) {
+        case 'script': script(n); break;
+        case 'pipeline': pipeline(n, false); break;
+        case 'subshell': apart(() => script(n.body)); break;
+        case 'group': words(n.args || [], n); script(n.body); if (n.always) script(n.always); break;
+        case 'if': {
+          /** @type {State | null} */
+          let out = null;
+          for (const c of n.clauses) {
+            script(c.cond);
+            const kept = now;
+            now = copy(kept);
+            maybe(() => script(c.body));
+            out = out ? either(out, now) : now;
+            now = kept;
+          }
+          if (n.otherwise) { now = copy(now); maybe(() => script(n.otherwise)); }
+          if (out) now = either(out, now);
+          break;
+        }
+        case 'loop': loop(() => { script(n.cond); script(n.body); }); break;
+        case 'for': words(n.words || [], n); if (n.name) now.vars.delete(n.name.value); loop(() => script(n.body)); break;
+        case 'cfor': loop(() => script(n.body)); break;
+        case 'case': {
+          words([n.word], n);
+          const kept = now;
+          let out = kept;
+          for (const x of n.items) { now = copy(kept); maybe(() => script(x.body)); out = either(out, now); }
+          now = out;
+          break;
+        }
+        case 'cond': words(n.words, n); break;
+        case 'arithcmd': sums(n.text); words([{ parts: n.inner || [] }], n); break;
+        default:
+      }
+      undo(back);
+    };
+    const pipeline = (/** @type {any} */ p, /** @type {boolean} */ behind) => {
+      const cmds = p.cmds || [];
+      if (p.coproc && cmds.length) {
+        const into = pipeAt(p, 'in');
+        const out = pipeAt(p, 'out');
+        apart(() => { now.fds.set('0', [pipeEnd(into)]); now.fds.set('1', [pipeEnd(out)]); command(cmds[0]); });
+        for (const [k, pipe] of [out, into].entries()) {
+          const d = once(p, `number${k}`, () => `{${++ids}}`);
+          now.fds.set(d, [pipeEnd(pipe)]);
+          now.vars.set(k ? `${p.coproc}[1]` : p.coproc, [d]);
+        }
+        return;
+      }
+      if (cmds.length === 1) { if (behind) apart(() => command(cmds[0])); else command(cmds[0]); return; }
+      cmds.forEach((/** @type {any} */ c, /** @type {number} */ k) => apart(() => {
+        if (k) now.fds.set('0', [pipeEnd(pipeAt(c))]);
+        if (k < cmds.length - 1) now.fds.set('1', [pipeEnd(pipeAt(cmds[k + 1]))]);
+        command(c);
+      }));
+    };
+    const script = (/** @type {any} */ s) => {
+      if (!s || !s.items) return;
+      s.items.forEach((/** @type {any} */ item, /** @type {number} */ k) => {
+        const behind = Boolean(item.op && /^&/.test(item.op.text) && item.op.text !== '&&');
+        if (!k || !s.items[k - 1].op || !/^(?:&&|\|\|)$/.test(s.items[k - 1].op.text)) { pipeline(item.node, behind); return; }
+        const kept = now;
+        now = copy(kept);
+        maybe(() => pipeline(item.node, behind));
+        now = either(kept, now);
+      });
+    };
+
+    /** @type {any[]} */
+    const all = [];
+    for (const a of asts) script(a);
+    // ここでは呼んでいない関数。どこで何につないで呼ぶかは分からない
+    for (const [k, v] of now.fds) if (v.some((e) => e.shut)) now.fds.delete(k);
+    now.fds.set('0', [TYPED]);
+    now.fds.set('1', [TYPED]);
+    for (const f of all) if (!walked.has(f)) apart(() => call(f));
+
+    return {
+      // 標準入力で受け取るもの
+      given: (/** @type {any} */ node) => given.get(node) || [TYPED],
+      // /dev/fd/3 や <( ) と書いた言葉か、read -u 3 が読むもの。ただのファイルの名前なら null
+      opened: (/** @type {any} */ key) => opened.get(key) || null,
+      // $( ) の中が出力するものの通り道。変数の値を読み直した所のように、ここで動かしていないものは、分からない
+      /** @returns {End[]} */
+      caught: (/** @type {any} */ body) => (made.has(body) ? [pipeEnd(pipeAt(body))] : [LOST]),
+    };
+  }
+
+  root.FdFlow = { of };
+})(typeof window !== 'undefined' ? window : globalThis);

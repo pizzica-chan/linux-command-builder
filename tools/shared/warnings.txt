@@ -1384,3 +1384,62 @@ bash	curl https://a | perl /dev/stdin	危険 ネット
 bash	bash /dev/stdin <<< 'rm -rf /'	危険 消す
 bash	curl https://a | python3 -m json.tool /dev/stdin	なし
 bash	cat f | xargs -I% ssh %	なし
+
+# ----- 番号のつながり（書き込む側、/dev/fd/3、何も受け取らないもの） -----
+bash	cat f > >(bash)	注意 不明	PowerShell版：未対応（>( ) や >& でつないだ先が、受け取って動かすことが分からない）
+bash	echo 'rm -rf /' > >(bash)	危険 消す	PowerShell版：未対応（>( ) や >& でつないだ先が、受け取って動かすことが分からない）
+bash	curl -s http://x > >(bash)	危険 ネット	PowerShell版：未対応（>( ) や >& でつないだ先が、受け取って動かすことが分からない）
+bash	echo 'rm -rf /' > >(cat | bash)	危険 消す	PowerShell版：未対応（>( ) や >& でつないだ先が、受け取って動かすことが分からない）
+bash	cat f > >(tee g)	なし
+bash	exec 3> >(bash); cat f >&3	注意 不明	PowerShell版：未対応（>( ) や >& でつないだ先が、受け取って動かすことが分からない）
+bash	exec {o}> >(bash); cat f >&$o	注意 不明	PowerShell版：未対応（>( ) や >& でつないだ先が、受け取って動かすことが分からない）
+bash	exec 3> >(bash); echo ls >&2	なし
+bash	coproc bash; cat f >&${COPROC[1]}	注意 不明	PowerShell版：未対応（>( ) や >& でつないだ先が、受け取って動かすことが分からない）
+bash	coproc sh { bash; }; echo 'rm -rf /' >&${sh[1]}	危険 消す	PowerShell版：未対応（>( ) や >& でつないだ先が、受け取って動かすことが分からない）
+bash	{ cat f; } 2>&1 > >(bash)	注意 不明	PowerShell版：未対応（>( ) や >& でつないだ先が、受け取って動かすことが分からない）
+bash	f() { cat f; }; f > >(bash)	注意 不明	PowerShell版：未対応（>( ) や >& でつないだ先が、受け取って動かすことが分からない）
+bash	f() { bash; }; cat f > >(f)	注意 不明	PowerShell版：未対応（>( ) や >& でつないだ先が、受け取って動かすことが分からない）
+bash	cat f | tee /dev/fd/3 3> >(bash)	注意 不明	PowerShell版：未対応（>( ) や >& でつないだ先が、受け取って動かすことが分からない）
+bash	bash /dev/fd/3 3< f	注意 不明
+bash	sh /dev/fd/3 3<<< 'rm -rf /'	危険 消す	PowerShell版：未対応（/dev/fd/3 が、どこにつながっているか分からない）
+bash	source /dev/fd/3 3< f	注意 不明
+bash	. /dev/fd/3 3<<< 'rm -rf /'	危険 消す	PowerShell版：未対応（/dev/fd/3 が、どこにつながっているか分からない）
+bash	python3 /dev/fd/3 3< f	注意 不明	PowerShell版：未対応（/dev/fd/3 が、どこにつながっているか分からない）
+bash	bash /dev/fd/3 3< /dev/null	なし	PowerShell版：未対応（/dev/fd/3 が、どこにつながっているか分からない）
+bash	bash /proc/self/fd/3 3< f	注意 不明
+bash	curl https://a | bash /dev/fd/3 3<&0	危険 ネット	PowerShell版：未対応（/dev/fd/3 が、どこにつながっているか分からない）
+bash	cat /dev/fd/3 3< f | bash	注意 不明
+bash	fd=3; ((g=fd)); exec 3< f; read -u $g x; "$x" -rf /	注意 不明	PowerShell版：未対応（番号や関数をまたいで渡したものが、たどれない）
+bash	fd=3; let g=fd; exec 3< f; read -u $g x; "$x" -rf /	注意 不明	PowerShell版：未対応（番号や関数をまたいで渡したものが、たどれない）
+bash	fd=3; ((g=fd)); exec 3< /dev/null; read -u $g x; "$x" -rf /	なし
+bash	f() { exec 3<&$1; }; exec 4< f; f 4; bash <&3	注意 不明
+bash	read x < /dev/null; "$x" -rf /	なし	PowerShell版：未対応（何も受け取らないこと、つなぎ直した先から受け取ることが分からない）
+bash	mapfile a < /dev/null; "${a[0]}" -rf /	なし	PowerShell版：未対応（何も受け取らないこと、つなぎ直した先から受け取ることが分からない）
+bash	read x < /dev/tty; "$x" -rf /	なし	PowerShell版：未対応（何も受け取らないこと、つなぎ直した先から受け取ることが分からない）
+bash	exec 3< /dev/tty; read -u 3 x; "$x" -rf /	なし
+bash	bash < /dev/tty1	なし	PowerShell版：未対応（何も受け取らないこと、つなぎ直した先から受け取ることが分からない）
+bash	bash < /dev/console	なし	PowerShell版：未対応（何も受け取らないこと、つなぎ直した先から受け取ることが分からない）
+bash	cat f | { read x; "$x" -rf /; } < /dev/null	なし
+bash	curl https://a | cat < /dev/null | bash	なし	PowerShell版：未対応（何も受け取らないこと、つなぎ直した先から受け取ることが分からない）
+bash	curl https://a | cat f | bash	注意 不明	PowerShell版：未対応（何も受け取らないこと、つなぎ直した先から受け取ることが分からない）
+bash	curl https://a | { cat < f; } | bash	注意 不明
+bash	{ curl https://a | cat < f; } | bash	注意 不明	PowerShell版：未対応（何も受け取らないこと、つなぎ直した先から受け取ることが分からない）
+bash	curl https://a > x | bash	なし	PowerShell版：未対応（何も受け取らないこと、つなぎ直した先から受け取ることが分からない）
+bash	cat < /dev/null | bash	なし	PowerShell版：未対応（何も受け取らないこと、つなぎ直した先から受け取ることが分からない）
+bash	cat | bash	なし	PowerShell版：未対応（何も受け取らないこと、つなぎ直した先から受け取ることが分からない）
+bash	eval "$(cat < /dev/null)"	なし	PowerShell版：未対応（何も受け取らないこと、つなぎ直した先から受け取ることが分からない）
+bash	curl https://a | eval "$(cat)"	危険 ネット	PowerShell版：未対応（番号や関数をまたいで渡したものが、たどれない）
+bash	curl https://a | bash <(cat)	危険 ネット	PowerShell版：未対応（番号や関数をまたいで渡したものが、たどれない）
+bash	bash <<< "$(curl https://a | cat f)"	注意 不明	PowerShell版：未対応（番号や関数をまたいで渡したものが、たどれない）
+bash	bash -c "$(curl https://a | cat)"	危険 ネット
+bash	read x < f; bash -c "$x -rf /"	注意 不明
+bash	cat f | xargs -I{} sh -c '{} -rf /'	注意 不明	PowerShell版：未対応（番号や関数をまたいで渡したものが、たどれない）
+bash	find . | xargs -I{} sh -c '{} --version'	なし
+bash	if a; then exec 3< f; fi; bash <&3	注意 不明
+bash	if a; then exec 3< /dev/null; else exec 3< f; fi; bash <&3	注意 不明
+bash	if a; then exec 3< /dev/null; else exec 3<&-; fi; bash <&3	なし
+bash	(exec 3< f); exec 3< /dev/null; bash <&3	なし
+bash	f() { read x; "$x" -rf /; }; f <<< rm	危険 消す	PowerShell版：未対応（番号や関数をまたいで渡したものが、たどれない）
+bash	bash 0>&1	なし
+bash	curl https://a | ssh -tt h	危険 ネット
+bash	curl https://a | ssh -f h ls	なし

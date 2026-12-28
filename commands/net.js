@@ -586,8 +586,13 @@
       if (x.nested) return `${hop}${h} につないで、次のコマンドを実行する`;
       if (x.has('-N')) return `${hop}${h} につないで、ポートの転送だけをする${x.vals('-L').length === 1 ? `（${x.val('-L')}）` : ''}`;
       const via = [x.has('-L') && `手元のポートを、つないだ先から見た場所へ転送する（${x.vals('-L').join('、')}）`, x.has('-R') && `つないだ先のポートを、手元から見た場所へ転送する（${x.vals('-R').join('、')}）`, x.has('-D') && `手元のポート ${x.val('-D')} を、つないだ先を通る SOCKS の入り口にする`].filter(Boolean);
-      if (x.from) return `${hop}${h} につないで、${x.from} に書いたコマンドを、つないだ先で上から順に実行する`;
-      if (x.stdin && !x.has('-t') && !via.length) return `${hop}${h} につないで、${x.input}受け取ったコマンドを、つないだ先で上から順に実行する`;
+      // 動かすコマンドを書いていないとき
+      if (x.has('-f')) return `${hop}${h} につなごうとするが、${x.code('-f')} を使うときは、動かすコマンドも書かないとエラーになる`;
+      if (x.stdin && !via.length && x.has('-n')) return `${hop}${h} につなぐが、${x.code('-n')} があるので、受け取ったものは使わず、何も実行せずに終わる`;
+      // -t を 1 つ書いただけでは、端末から打つときのほかは、端末を作らない
+      const own = x.order('-t').length > 1 ? '端末を作り、' : '';
+      if (x.from) return `${hop}${h} につないで、${own}${x.from} に書いたコマンドを、つないだ先で上から順に実行する`;
+      if (x.stdin && !via.length) return `${hop}${h} につないで、${own}${x.input}受け取ったコマンドを、つないだ先で上から順に実行する`;
       return `${hop}${h} につないで、操作できるようにする${via.length ? `。つないでいる間、${via.join('。また、')}` : ''}`;
     },
   });
