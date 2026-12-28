@@ -296,7 +296,7 @@
       if (root.ShellParse.isDry(info)) continue; // 文法を調べるだけ
       redirs(node.redirs, c);
       const name = info.name || '';
-      speaks = name === 'zsh' ? true : SHELL.test(name) ? false : node.zsh || null;
+      speaks = root.CommandAnalyze.speaksZsh(info) ? true : SHELL.test(name) ? false : node.zsh || null;
       const words = node.words.slice(1);
       const args = info.operands.map((/** @type {any} */ o) => o.word);
       const has = (/** @type {string[]} */ ...keys) => info.opts.some((/** @type {any} */ o) => keys.includes(o.key));

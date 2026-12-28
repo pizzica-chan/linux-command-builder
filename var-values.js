@@ -558,6 +558,9 @@
     }
 
     /** @param {any} c @returns {Spot} */
+    /** @type {boolean | null} */
+    let ifs = null;
+    const ownIfs = () => { if (ifs === null) ifs = commands.some((c) => !c.node.words.length && c.node.assigns.some((/** @type {any} */ a) => a.assign.name === 'IFS') || c.node.words.length > 1 && c.node.words.some((/** @type {any} */ w) => /^IFS=/.test(w.value))); return ifs; };
     function spot(c) {
       for (let up = c; up; up = up.parent) { const at = where.get(up.node); if (at) return at; }
       return { path: [], seq: Infinity };
@@ -1228,14 +1231,32 @@
         return !v.lost && v.list.length > 0;
       },
       // コマンドに渡る言葉のうち、値がすべて分かるもの。$HOME は残す
-      // 囲まない変数が、空だと分かっているか。空なら、その言葉は、書いていないのと同じになる。
-      // t="${1:-}" のように、空のこともあるだけのものは、含めない
-      gone: (/** @type {any} */ w, /** @type {any} */ c) => {
-        if (!w.dynamic || w.quoted || !w.parts.length || !w.parts.every((/** @type {any} */ p) => p.type === 'param')) return false;
-        const sure = w.parts.every((/** @type {any} */ p) => { const m = USE.exec(w.text.slice(p.start - w.start, p.end - w.start)); return Boolean(m) && !valuesOf(m, spot(c), 0).lost; });
-        if (!sure) return false;
-        const t = fillAt(w.value, spot(c), 0, '').map(shown);
-        return t.length > 0 && !t.some(Boolean);
+      // 変数の入った言葉が、いくつのどんな言葉になるか。値の候補ごとに返す。空の変数は []、o='-r -f' の $o は ['-r', '-f']。
+      // t="${1:-}" のように、分からない値が混じるときは null
+      /** @param {any} w @param {any} c @returns {string[][] | null} */
+      pieces: (w, c) => {
+        if (!w.dynamic || !w.parts.length) return null;
+        const fine = (/** @type {string[]} */ l) => l.every((t) => !/[\u0005$`]/.test(t));
+        const m = USE.exec(w.value);
+        // "${a[@]}" は、要素の 1 つずつになる
+        if (m && m[0] === w.value && !m[2] && !m[5] && ALL.test(m[1] || m[4] || m[3] || '')) {
+          const v = valuesOf(m, spot(c), 0);
+          const out = v.lost || !v.list.length ? [] : v.list.map((x) => (typeof x === 'string' ? x ? [x] : [] : x.filter(Boolean).map((i) => i.v)));
+          return out.length && (w.quoted ? /@/.test(m[1] || m[4] || m[3] || '') : out.every((l) => l.every((t) => !/\s/.test(t)))) && out.every(fine) ? out : null;
+        }
+        // "$c" は、値に空白があっても、1 つの言葉になる
+        const whole = w.parts.length === 1 && w.parts[0].type === 'double';
+        const parts = whole ? w.parts[0].parts : w.parts;
+        if (w.quoted && !whole || !parts.every((/** @type {any} */ p) => p.type === 'param' || p.type === 'text' && /^[\w@%+=:,.\/-]*$/.test(p.value))) return null;
+        // "${a[@]:1}" は、いくつの言葉になるか分からない
+        for (const p of parts) if (p.type === 'param') { const u = USE.exec(w.text.slice(p.start - w.start, p.end - w.start)); if (!u || whole && ALL.test(u[1] || u[4] || u[3] || '') || valuesOf(u, spot(c), 0).lost) return null; }
+        const list = fillAt(w.value, spot(c), 0, '').map(shown);
+        if (!list.length || !fine(list)) return null;
+        if (whole) return list.map((t) => [t]);
+        // zsh は、値を空白で分けない。IFS を変えていれば、どこで分かれるか分からない
+        if (c.node.zsh) return list.map((t) => (t ? [t] : []));
+        if (ownIfs() && list.some((t) => /[^\w@%+=.\/-]/.test(t))) return null;
+        return list.map(split);
       },
       texts: (/** @type {any} */ w, /** @type {any} */ c) => {
         if (!w.dynamic) return [w.value];

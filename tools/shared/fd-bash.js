@@ -81,6 +81,15 @@ const USES = [
   (n) => `bash /dev/fd/\${z:-${n}}`,
   (n) => `z=; read x < \${z:=/dev/fd/${n}}; "$x"#`,
   (n) => `v=${n}; read x < /dev/fd/$v; "$x"#`,
+  // 値が空、オプション、いくつかの言葉になる変数
+  (n) => `z=; $z bash <&${n}`,
+  (n) => `z=; v=-s; bash $z $v <&${n}`,
+  (n) => `z=' '; bash $z <&${n}`,
+  (n) => `v='env bash -s'; $v <&${n}`,
+  (n) => `v=(-s x); bash \${v[*]} <&${n}`,
+  (n) => `v=bash; "$v" <&${n}`,
+  (n) => `z=; v=-c; $z bash $v "$(cat <&${n})"`,
+  (n) => `bash -c '"$1"' _ bash <&${n}`,
 ];
 // 文字を出すもの
 const SAYS = ["echo '@'", "printf '%s\\n' '@'", 'cat p', "cat <<< '@'", "{ echo '@'; }", 'cat < p', "echo '@' | cat", 'curl -s http://x', 'curl -s http://x | cat', 'curl -s http://x | cat p', "curl -s http://x | echo '@'", 'curl -s http://x | cat < p', 'curl -s http://x | grep .'];

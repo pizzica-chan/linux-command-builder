@@ -2,6 +2,8 @@
  * 書いたコマンドを、sudo や bash -c、$( ) の中で動くものまで、すべて集める。PowerShell 版と同じファイル。
  *   collect   木をたどって集める
  *   settle    エラーになって動かないものに、印（dead）を付ける
+ *   wordsOf   変数の入った言葉を、シェルと同じように、値に置き換えて分けた並び
+ *   expand    値の分かる変数を、すべて置き換えた形で、fn に渡す。bash $o や $c のように、値で動きが変わるものを、書いてあるとおりのものと同じに調べる
  *   read      文字列を読んで、注意（risk.js）を調べるのに要るものを、fn に渡す。説明の文は作らない
  */
 (function (root) {
@@ -96,6 +98,109 @@
     for (const c of commands) for (let up = c.parent; up && !c.dead; up = up.parent) if (up.dead) c.dead = up.dead;
   }
 
+  // 値に置き換えないもの。[ $x = a ] は、書いた人の調べたいことを見せる
+  const AS_IS = /^(?:\[|test|export|local|declare|typeset|readonly|unset|eval|integer|float)$/;
+  // . ./c.sh や eval "$x" のように、中で変数の値を変えるかもしれず、中身の読めないものがあるか
+  /** @param {any[]} commands */
+  const unread = (commands) => commands.some((c) => /^(?:source|\.)$/.test(c.info.name || '') || c.info.name === 'eval' && c.info.operands.some((/** @type {any} */ o) => o.word.dynamic));
+  const SHELLS = /^(?:sh|bash|dash|zsh|ksh)$/;
+  const ROUNDS = 4; // 値の候補を、いくつまで調べるか
+  /**
+   * 置き換えるのは、値が空、いくつかの言葉、オプション、コマンドの名前のとき。ファイルの名前などは、変数のまま見せる。
+   * k は、値の候補の番号。calm なら、; や | や引用符の入った値は、変数のまま見せる。置き換えるものがなければ null
+   * @param {FoundCommand} c @param {any} values @param {number} [k] @param {boolean} [calm] @returns {{ words: any[], swaps: { word: any, list: string[] }[], rounds: number } | null}
+   */
+  function wordsOf(c, values, k = 0, calm = false) {
+    const { node, info } = c;
+    if (info.alias || AS_IS.test(info.name || '') || !calm && /^(?:echo|printf|print)$/.test(info.name || '') || !node.words.some((/** @type {any} */ w) => w.dynamic)) return null;
+    const heads = new Set();
+    const mark = (/** @type {any} */ i) => { heads.add(i.nameWord); for (const n of i.nested) if (n.type === 'command') mark(n.info); };
+    mark(info);
+    /** @type {{ word: any, list: string[] }[]} */
+    const swaps = [];
+    let rounds = 1;
+    const inScript = Boolean(c.parent) && /** @type {any} */ (c.parent).info.nested.some((/** @type {any} */ n) => n.type === 'script');
+    // bash -c '$c' のように、そのまま渡したものから見えるのは、その中で決めた変数と、export した変数だけ
+    /** @type {string[]} */
+    const outside = [];
+    for (let up = c.parent; up; up = up.parent) if (/^(?:ssh|su)$/.test(up.info.name || '') || SHELLS.test(up.info.name || '')) for (const w of up.node.words) if (w.quoted && !w.dynamic) outside.push(w.value);
+    const hidden = (/** @type {any} */ w) => {
+      const code = outside.find((v) => v.includes(w.text));
+      if (code === undefined) return false;
+      return [...w.text.matchAll(/\$\{?[!#]?(\w+|[@*])/g)].some(([, n]) => !/^[A-Za-z_]\w*$/.test(n) || !new RegExp(`(?<![\\w$])${n}(?:\\+?=|\\[|\\s+in\\b)|\\b(?:read|mapfile|readarray)\\b[^;|&\\n]*\\b${n}\\b`).test(code));
+    };
+    // bash -c '"$@"' _ rm -rf / の "$@" と $1 は、後ろに書いた言葉
+    const passed = (/** @type {any} */ w) => {
+      const m = /^"?\$\{?([1-9]|@)\}?"?$/.exec(w.text);
+      const own = m && c.parent && SHELLS.test(c.parent.info.name || '') ? c.parent.node.words : [];
+      const at = own.findIndex((/** @type {any} */ x) => x.quoted && !x.dynamic && x.value.includes(w.text));
+      const rest = own.slice(at + 2);
+      if (!m || at < 0 || !rest.length || rest.some((/** @type {any} */ x) => x.dynamic || x.glob) || /\b(?:shift|set)\b/.test(own[at].value)) return null;
+      const list = (m[1] === '@' ? rest : rest.slice(+m[1] - 1, +m[1])).map((/** @type {any} */ x) => x.value);
+      return list.length ? [w.quoted ? list : list.flatMap((/** @type {string} */ t) => t.split(/\s+/)).filter(Boolean)] : null;
+    };
+    const words = node.words.flatMap((/** @type {any} */ w) => {
+      const all = w.dynamic && !(outside.length && hidden(w)) ? values.pieces(w, c) : w.dynamic ? passed(w) : null;
+      // bash -c "$c" の値は、; や | も、もう一度シェルが読む。記号のない値だけにする
+      if (all && (inScript || calm) && all.some((/** @type {string[]} */ l) => l.some((t) => !/^[\w@%+=:,.\/-]+$/.test(t)))) return [w];
+      if (!all || !all.some((/** @type {string[]} */ l) => l.length !== 1 || /^[-+]./.test(l[0]) || heads.has(w) && l[0])) return [w];
+      rounds = Math.max(rounds, Math.min(all.length, ROUNDS));
+      const list = all[k % all.length];
+      swaps.push({ word: w, list });
+      return list.map((/** @type {string} */ t) => {
+        const plain = /^[\w@%+=:,.\/*?-]+$/.test(t);
+        return { type: 'word', parts: [{ type: 'text', value: t, start: w.start, end: w.end }], value: t, text: plain ? t : `'${t.replace(/'/g, "'\\''")}'`, dynamic: false, quoted: !plain, glob: plain && !w.quoted && /[*?]/.test(t), start: w.start, end: w.end, swapped: true };
+      });
+    });
+    // 前の言葉がすべて空で、次も変数のとき（$doit $cmd "$f"）は、それが動くとは言えないので、もとのまま
+    if (words[0] !== node.words[0] && words[0] && words[0].dynamic) return null;
+    return swaps.length && words.length ? { words, swaps, rounds } : null;
+  }
+  /** @template {{ asts: any[], src: string, commands: FoundCommand[], infoOf: (n: any) => CommandInfo, values: () => any }} T
+   * @param {T} x @param {(x: T) => void} fn @param {boolean} [calm] @param {number} [deep] */
+  function expand(x, fn, calm = false, deep = 0) {
+    // 中のコマンドは、外側のコマンドを読み直すと、作り直される
+    const own = x.commands.filter((c) => !c.dead && !(c.parent && c.parent.info.nested.some((n) => n.type === 'command' && n.node === c.node)) && c.node.words.some((/** @type {any} */ w) => w.dynamic));
+    const first = deep < 3 && own.length ? own.map((c) => ({ c, to: wordsOf(c, x.values(), 0, calm) })).filter((s) => s.to) : [];
+    if (!first.length) { fn(x); return; }
+    // 読めないものが、値を変えるかもしれないので、もとの形も調べる
+    if (unread(x.commands)) fn(x);
+    const rounds = Math.max(...first.map((s) => /** @type {any} */ (s.to).rounds));
+    const funcs = functionsOf(x.asts);
+    const before = first.map(({ c }) => ({ node: c.node, words: c.node.words, foreign: c.info.foreign }));
+    for (let k = 0; k < rounds; k++) {
+      const plans = first.map(({ c, to }) => (k ? wordsOf(c, x.values(), k, calm) || to : to));
+      try {
+        /** @type {Map<any, CommandInfo>} */
+        const infos = new Map();
+        before.forEach((b, i) => { b.node.words = /** @type {any} */ (plans[i]).words; const info = readInfo(b.node, funcs); if (b.foreign) info.foreign = b.foreign; infos.set(b.node, info); });
+        const infoOf = (/** @type {any} */ n) => infos.get(n) || x.infoOf(n);
+        const commands = collect(x.asts, { infoOf, infos, funcs });
+        settle(commands, brokenBlocks(x.asts, x.src));
+        /** @type {any} */
+        let known = null;
+        expand({ ...x, commands, infoOf, values: () => known || (known = root.VarValues.of(x.asts, commands)) }, fn, calm, deep + 1);
+      } finally { for (const b of before) b.node.words = b.words; }
+    }
+  }
+
+  // 値に置き換えると動きが変わるコマンドに、置き換えたあとの形（runs）を付ける。sudo $c の $c のように、その中のものには、covered を付ける
+  /** @param {{ asts: any[], src: string, commands: FoundCommand[], infoOf: (n: any) => CommandInfo, values: () => any }} x */
+  function runsOf(x) {
+    const at = new Map(x.commands.map((c) => [c.node, c]));
+    const words = new Map(x.commands.map((c) => [c.node, c.node.words]));
+    expand(x, (y) => {
+      if (y.commands === x.commands) return;
+      for (const c of y.commands) {
+        /** @type {any} */
+        let top = null;
+        for (let up = /** @type {any} */ (c); up; up = up.parent) if (at.has(up.node) && words.get(up.node) !== up.node.words) top = at.get(up.node);
+        if (top) (top.runs = top.runs || []).push({ ...c, node: { ...c.node } });
+      }
+    }, true);
+    for (const c of x.commands) for (let up = c.parent; up; up = up.parent) if (up.runs) { c.covered = true; break; }
+  }
+
   /** zsh は、どちらの書き方で読むか。null なら、中身から決める
    * @param {string} src @param {(x: { asts: any[], src: string, commands: FoundCommand[], infoOf: (n: any) => CommandInfo, values: () => any }) => void} fn @param {boolean | null} [zsh] */
   function read(src, fn, zsh = null) {
@@ -114,5 +219,5 @@
     });
   }
 
-  root.CommandList = { functionsOf, collect, brokenBlocks, settle, read };
+  root.CommandList = { functionsOf, collect, brokenBlocks, settle, wordsOf, expand, runsOf, unread, read };
 })(typeof window !== 'undefined' ? window : globalThis);

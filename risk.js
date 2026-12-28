@@ -32,7 +32,9 @@
   }
 
   /** @param {{ asts: ShellScript[], src: string, commands: FoundCommand[], values: () => any, infoOf: (node: any) => CommandInfo, add: (level: string, node: any, message: string) => void, at: (c: FoundCommand | null) => void }} x */
-  function check({ asts, src, commands, values, infoOf, add, at }) {
+  function check(x) { root.CommandList.expand(x, checkAll); }
+  /** @param {{ asts: ShellScript[], src: string, commands: FoundCommand[], values: () => any, infoOf: (node: any) => CommandInfo, add: (level: string, node: any, message: string) => void, at: (c: FoundCommand | null) => void }} x */
+  function checkAll({ asts, src, commands, values, infoOf, add, at }) {
     const tell = add;
     const isTemp = root.TempDir.of(asts, commands, src);
     // rm -rf $(echo /) の / のように、渡る言葉が分かるものの中から、re に合うもの

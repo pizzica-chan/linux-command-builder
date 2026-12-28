@@ -140,15 +140,7 @@
       const { node, info } = c;
       const name = info.name || '';
       const words = node.words.slice(1);
-      // 囲まない変数が空だと、その言葉はなくなる。p=; … | bash $p は、… | bash と同じ
-      const gone = (/** @type {any} */ w) => values().gone(w, c);
-      let args = info.operands.map((/** @type {any} */ o) => o.word);
-      if ((SHELL.test(name) || LANG.test(name)) && args[0] && gone(args[0])) {
-        args = args.filter((/** @type {any} */ w) => !gone(w));
-        // bash $p -c '…' と bash $p -s は、$p がなくなると、続きがオプションになる
-        if (args[0] && /^-\w*c$/.test(args[0].value)) run(node, [node.words[0], ...words.filter((/** @type {any} */ w) => !gone(w))].map((/** @type {any} */ w) => w.text).join(' '));
-        else while (args[0] && /^-\w/.test(args[0].value)) if (/^-\w*s$/.test(args.shift().value) && SHELL.test(name)) args = []; // -s のあとは、入力を読むシェルに渡す引数
-      }
+      const args = info.operands.map((/** @type {any} */ o) => o.word);
       const has = (/** @type {string[]} */ ...keys) => info.opts.some((/** @type {any} */ o) => keys.includes(o.key));
 
       // $c や $(curl …) のように、コマンドの名前の所に書いたもの
@@ -198,7 +190,7 @@
           const rests = values().fill(rest, c, true);
           // r${x} -rf / のように、文字とつないだものは、値がすべて分かるときだけ
           if (one) for (const t of values().unsaid(own, c)) run(node, `"${t}"${rest}`);
-          for (const t of values().fill(own, c, !one)) if (t !== own && !/^(?!\$\()\S*\$(?!HOME\b)/.test(t) && (only.length === 1 || !/\$/.test(t))) for (const r of rests) run(node, name(t) + r);
+          for (const t of values().fill(own, c, !one)) if (t !== own && !/^(?!\$\()\S*\$(?!HOME\b)/.test(t) && (only.length === 1 || !/\$/.test(t))) for (const r of rests) if (t || !/^\s*["$`]/.test(r)) run(node, name(t) + r); // $doit "$f" の $doit が空でも、"$f" を動かすとは言えない
         } else if (only.some((/** @type {any} */ p) => p.type === 'command') && only.every((/** @type {any} */ p) => /^(?:param|text|command|arith)$/.test(p.type))) {
           // r$(echo m) -rf / は、rm -rf / と同じ。$(brew --prefix)/bin/x のように、場所を書いたものは、伝えない
           const rests = values().fill(node.words.slice(node.words.indexOf(head) + 1).map((/** @type {any} */ w) => ` ${w.text}`).join(''), c, true);

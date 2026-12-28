@@ -54,7 +54,7 @@ const put = (v) => (typeof v === 'function' ? need(v.toString()) : v instanceof 
 function shorten(spec, aliases, pad) {
   const parts = [];
   // 種類は、fd-flow.js が使うものだけ（net は、アドレスを読むのにも使う）
-  if (/^(?:dev|net|package|db|service)$/.test(spec.cat)) parts.push(`cat: '${spec.cat}'`);
+  if (/^(?:dev|net|archive|package|db|service)$/.test(spec.cat)) parts.push(`cat: '${spec.cat}'`);
   for (const k of Object.keys(spec)) if (!SKIP.has(k) && spec[k] !== undefined) parts.push(`${k}: ${k === 'plusToggle' ? "() => ''" : put(k === 'negate' ? ` ${spec.negate.split(' ').filter((/** @type {string} */ n) => n && spec.optMap.has(n)).join(' ')} ` : spec[k])}`); // plusToggle は、説明の文を返すだけ
   if (spec.steps) parts.push(`ops: ${put(spec.ops)}, shortOps: ${put(spec.shortOps)}`);
   if (spec.args) parts.push(`args: ${put(spec.args)}`);
@@ -71,7 +71,7 @@ function shorten(spec, aliases, pad) {
 function make() {
   const kept = new Set(chosen());
   // 載せないもののうち、エラーに決まった文しか出さない種類のもの
-  const quiet = [...COMMANDS].filter(([, x]) => !kept.has(x) && !/^(?:dev|net|package|db|service)$/.test(x.cat)).map(([n]) => n).join(' ');
+  const quiet = [...COMMANDS].filter(([, x]) => !kept.has(x) && !/^(?:dev|net|archive|package|db|service)$/.test(x.cat)).map(([n]) => n).join(' ');
   const adds = chosen().map((s) => `  add(${put([s.name, ...s.aliases].join(' '))}, ${shorten(s, s.aliases, '  ')});\n`).join('');
   // 使う順ではなく、もとのファイルの順に並べる
   const own = [...helpers].flatMap(([f, m]) => [...(f ? f.names : [])].filter(([n]) => m.has(n)).map(([, t]) => t));

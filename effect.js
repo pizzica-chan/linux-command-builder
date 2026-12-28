@@ -1125,6 +1125,9 @@
   // 1 つのコマンドと、その > などを合わせた判定
   /** @param {FoundCommand} cmd @returns {EffectResult | null} */
   function ofCommand(cmd) {
+    // o=-delete; find . $o は、値に置き換えた形で決める。値がいくつかあれば、いちばん重いもの
+    if (cmd.covered) return null;
+    if (cmd.runs) return cmd.runs.map((r) => ofCommand({ ...r, dead: r.dead || cmd.dead })).reduce((a, b) => (!a || b && ORDER[b.level] > ORDER[a.level] ? b : a), null);
     // > {a,b} のように、出力先が決まらずにエラーになるものは、コマンドも動かない
     if (cmd.dead === 'redir' || cmd.dead === 'check') return READ;
     // sed の w のように、エラーになっても、その前に変わるもの（辞書の spoils）

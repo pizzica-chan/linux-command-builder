@@ -124,6 +124,11 @@
       return info;
     }
     runSpec(ctx, info.spec);
+    // 変数を値に置き換えた言葉の中の場所は、画面の文字と合わないので、変数の全体を指す
+    for (const it of /** @type {any[]} */ (info.items)) {
+      if (it.word && it.word.swapped) { it.start = it.word.start; it.end = it.word.end; }
+      if (it.valueSpan && it.valueWord && it.valueWord.swapped) it.valueSpan = { start: it.valueWord.start, end: it.valueWord.end };
+    }
     if (/** @type {any} */ (info.spec).slotTable) fillSlots(info);
     assignRoles(info);
     if (info.spec.evalWords) nestJoined(info, funcs);
@@ -829,10 +834,13 @@
   }
 
   // 引用符で囲んだ 1 つの語の中身をコマンドとして読む
+  // zsh として動くか。zsh --emulate sh は、sh と同じに動く
+  /** @param {CommandInfo} info */
+  const speaksZsh = (info) => info.name === 'zsh' && !info.opts.some((o) => o.key === '--emulate' && o.value && !/^z/.test(o.value));
   // zsh -c なら zsh、bash -c や sh -c なら bash の書き方で読む。ssh の先などは、中身から決める
   /** @param {CommandInfo} info @param {() => any} fn */
   function inShell(info, fn) {
-    const zsh = info.name === 'zsh' ? true : /^(?:sh|bash|dash|ksh)$/.test(info.name || '') ? false : /^(?:ssh|su)$/.test(info.name || '') ? null : undefined;
+    const zsh = speaksZsh(info) ? true : /^(?:sh|bash|dash|zsh|ksh)$/.test(info.name || '') ? false : /^(?:ssh|su)$/.test(info.name || '') ? null : undefined;
     return zsh === undefined ? fn() : root.ShellParse.within(zsh, fn);
   }
   /** @param {any} ctx @param {ShellWord} word @param {any} [extra] */
@@ -965,5 +973,5 @@
     for (const o of info.operands) if (o.role && o.role.kind === 'script' && !/^-?$/.test(o.word.value)) nestScript({ info }, o.word, { note: '' });
   }
 
-  root.CommandAnalyze = { analyze, read, pieces, wrapAt, commandName, specPath, lookupName };
+  root.CommandAnalyze = { speaksZsh, analyze, read, pieces, wrapAt, commandName, specPath, lookupName };
 })(typeof window !== 'undefined' ? window : globalThis);

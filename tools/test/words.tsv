@@ -60,3 +60,10 @@ git lfs track "*.psd"	track = `*.psd` に合うファイルを、Git LFS で管�
 zoxide add /tmp	add = よく行くディレクトリとして、〈場所〉を覚えさせる	/tmp = 場所
 xset r rate 200 30	r = キーを押し続けたときの繰り返し	rate = 繰り返しの速さ（続く数字は、始まるまでのミリ秒と、1 秒の回数）	200 = 秒数か回数	30 = 秒数か回数
 openssl ciphers HIGH	HIGH = 表示する暗号方式の条件
+a=(-l); ls "${a[@]}" d	"${a[@]}" = 値は `-l`。1 行に 1 つずつ、権限、所有者、大きさ、更新日時も表示する	d = 見る場所
+o=-la; ls "$o" d	"$o" = 値は `-la`。1 行に 1 つずつ、権限、所有者、大きさ、更新日時も表示する。名前が . で始まる隠しファイルも表示する	d = 見る場所
+o='-r -f'; rm $o a	$o = 値は `-r -f`	a = 消すもの
+o=-n; head $o 5 f	$o = 値は `-n`	f = ファイル
+p=; $p ls d	d = 見る場所
+c='sudo ls -l'; $c d	$c = 値は `sudo ls -l`	d = 見る場所
+u="-u bob"; sudo $u ls	$u = 値は `-u bob`

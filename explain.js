@@ -1668,8 +1668,28 @@
   // 使っている部品の説明
   /** @param {any} ctx @param {ShellSimple} node @param {any} env */
   function simpleRows(ctx, node, env) {
-    const { gone, node: rest } = withoutEmpty(ctx, node);
-    if (gone.length) return [...simpleRows(ctx, rest, env), ...gone.map((/** @type {any} */ w) => row(ctx, w.start, w.end, '値が空なので、書いていないのと同じになる', { kind: 'arg', kids: wordRows(ctx, w, { split: false }) }))].sort((x, y) => x.start - y.start);
+    const { swaps, node: rest } = withValues(ctx, node);
+    if (swaps.length) {
+      // 1 つの変数がいくつかの言葉になるときも、もとの 1 か所の行にまとめる
+      const at = new Map(swaps.map((x) => [x.word.start, x]));
+      const text = (/** @type {{ word: any, list: string[] }} */ x) => (x.list.length ? `値は ${C(x.list.join(' '))}` : '値が空なので、書いていないのと同じになる');
+      const own = (/** @type {{ word: any, list: string[] }} */ x) => row(ctx, x.word.start, x.word.end, text(x), { kind: 'arg', kids: wordRows(ctx, x.word, { split: false }) });
+      const seen = new Map();
+      const merge = (/** @type {any[]} */ rows) => rows.flatMap((x) => {
+        const hit = at.get(x.start);
+        if (!hit || x.kind === 'cmd') return [{ ...x, kids: merge(x.kids || []) }];
+        const first = seen.get(hit);
+        // $o 5 のように、値が次の言葉にあるオプションは、その行の中に入れる
+        if (x.end > hit.word.end) { if (first) return [x]; const r = own(hit); seen.set(hit, r); return [{ ...x, kids: [r, ...merge(x.kids || [])] }]; }
+        // -la の 2 つ目からは、同じ行に続ける
+        if (first) { if (hit.list.length === 1 && !first.text.includes(x.text)) first.text += `。${x.text}`; return []; }
+        const r = { ...own(hit), text: hit.list.length === 1 ? `${text(hit)}。${x.text}` : text(hit) };
+        seen.set(hit, r);
+        return [r];
+      });
+      const rows = merge(simpleRows(ctx, rest, env));
+      return [...rows, ...swaps.filter((x) => !seen.has(x) && !(x.list.length && rest.words[0].start === x.word.start)).map(own)].sort((x, y) => x.start - y.start);
+    }
     const info = infoOf(ctx, node);
     const rows = [];
     for (const a of node.assigns) {
@@ -1895,25 +1915,28 @@
     return info;
   }
 
-  // p=; bash $p のように、囲まない変数が空だと分かっているときは、その言葉がなくなるので、除いてから読み直す。
-  // [ $x = a ] は、書いた人の調べたいことを見せるので、そのままにする
-  /** @param {any} ctx @param {any} node @returns {{ node: any, info: CommandInfo, gone: any[] }} */
-  function withoutEmpty(ctx, node) {
+  // bash $o の $o が空や -s だと分かっているときは、値に置き換えてから読み直す（command-list.js の wordsOf）。値がいくつかあるときは、そのまま
+  /** @param {any} ctx @param {any} node @returns {{ node: any, info: CommandInfo, swaps: { word: any, list: string[] }[] }} */
+  function withValues(ctx, node) {
     const has = ctx.trimmed.get(node);
     if (has) return has;
-    const info = infoOf(ctx, node);
-    const same = { node, info, gone: [] };
-    if (!ctx.values || info.alias || info.name === '[' || info.name === 'test' || !node.words.some((/** @type {any} */ w) => w.dynamic && !w.quoted)) return same;
-    const at = ctx.found(node);
+    const same = { node, info: infoOf(ctx, node), swaps: [] };
+    const at = ctx.found && node.words.some((/** @type {any} */ w) => w.dynamic) && ctx.found(node);
     // 読み込んだファイルや eval "$x" が値を入れることもあるので、そのときは決めない
-    if (!at || ctx.unread) return same;
-    const gone = node.words.filter((/** @type {any} */ w) => ctx.values().gone(w, at));
-    if (!gone.length || gone.length === node.words.length) return same;
-    const rest = { ...node, words: node.words.filter((/** @type {any} */ w) => !gone.includes(w)) };
-    const out = { node: rest, info: infoOf(ctx, rest), gone };
+    const to = at && !ctx.unread ? root.CommandList.wordsOf(at, ctx.values(), 0, true) : null;
+    if (!to || to.rounds > 1) return same;
+    const rest = { ...node, words: to.words };
+    const out = { node: rest, info: infoOf(ctx, rest), swaps: to.swaps };
     ctx.trimmed.set(node, out);
     return out;
   }
+  // 置き換えたことの但し書き
+  const swapText = (/** @type {{ word: any, list: string[] }[]} */ swaps) => {
+    const names = (/** @type {typeof swaps} */ l) => join([...new Set(l.map((s) => C(s.word.text)))]);
+    const gone = swaps.filter((s) => !s.list.length);
+    const rest = [...new Map(swaps.filter((s) => s.list.length).map((s) => [s.word.text, `${C(s.word.text)} は ${C(s.list.join(' '))}`])).values()];
+    return [gone.length ? `${names(gone)} は空なので、書いていないのと同じ` : '', rest.join('、')].filter(Boolean).join('。');
+  };
 
   // a && b || c の c は、a と b のどちらが失敗しても動く
   // 長くつないだものでは、1 つずつ前にさかのぼると重いので、まとめて作っておく
@@ -1960,7 +1983,7 @@
   /** @param {any} ctx @param {any} c @param {string} from */
   function outputName(ctx, c, from) {
     if (c.type !== 'simple') return '前のコマンドの出力';
-    let i = withoutEmpty(ctx, c).info;
+    let i = withValues(ctx, c).info;
     while (i.nested.length === 1 && i.nested[0].type === 'command' && /^(?:sudo|doas|env|nice|ionice|time|timeout|nohup|stdbuf)$/.test(i.name)) i = i.nested[0].info;
     const has = (/** @type {string[]} */ ...keys) => i.opts.some((o) => keys.includes(o.key));
     if (/^(?:tee|pv)$/.test(i.name) && from) return from;
@@ -2171,10 +2194,10 @@
   }
   /** @param {any} ctx @param {ShellSimple} node @param {any} env @returns {Step} */
   function simpleStep(ctx, node, env) {
-    const { gone, node: rest } = withoutEmpty(ctx, node);
-    if (gone.length) {
+    const { swaps, node: rest } = withValues(ctx, node);
+    if (swaps.length) {
       const s = simpleStep(ctx, rest, env);
-      s.text += `（${join([...new Set(gone.map((/** @type {any} */ w) => C(w.text)))])} は空なので、書いていないのと同じ）`;
+      s.text += `（${swapText(swaps)}）`;
       return s;
     }
     const info = infoOf(ctx, node);
@@ -2208,7 +2231,9 @@
       if (info.operands.length === 1) s.text += `（${runText({ ...o.word.run, first: [], last: null }).replace(/^ の ?/, '')}）`;
     }
     const note = dead ? '' : info.nested.map((n) => expandNote(info, n)).filter(Boolean)[0];
-    if (note) s.text += `（${note}）`;
+    // 値を書いたときは、いつ置き換わるかまでは書かない
+    const known = /^(\u0001[^\u0002]*\u0002) は、先に/.exec(note || '');
+    if (note && !(known && s.kids.some((k) => k.text.includes(`${known[1]} は \u0001`)))) s.text += `（${note}）`;
     // 「管理者として、次のコマンドを実行する」は、中のコマンドが 1 つなら、1 つの文にまとめる
     const one = s.kids.length === 1 && info.nested.length === 1 && (info.nested[0].type === 'command' || info.nested[0].type === 'script' && !info.alias && info.nested[0].ast.items.length === 1) && !/^(?:xargs|find|parallel|fd|fdfind)$/.test(info.name) ? s.kids[0] : null;
     if (one && /(^|、)次のコマンドを実行する(?!よう)/.test(s.text)) {
@@ -2343,7 +2368,8 @@
     const places = new Map(commands.map((c) => [c.node, c]));
     ctx.found = (/** @type {any} */ n) => places.get(n) || null;
     ctx.sourced = commands.some((c) => c.info.name === 'source' || c.info.name === '.');
-    ctx.unread = ctx.sourced || commands.some((c) => c.info.name === 'eval' && c.info.operands.some((o) => o.word.dynamic));
+    ctx.unread = root.CommandList.unread(commands);
+    if (!ctx.unread) root.CommandList.runsOf({ asts, src, commands, values, infoOf: (n) => infoOf(ctx, n) });
     const steps = [];
     const rows = [];
     for (const x of /** @type {any[]} */ (parsed)) {

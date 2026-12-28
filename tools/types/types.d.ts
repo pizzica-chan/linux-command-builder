@@ -25,6 +25,8 @@ interface ShellWord extends Span {
   brace?: boolean;
   /** 波括弧を広げたもののとき、もとの語 */
   from?: ShellWord;
+  /** 変数を値に置き換えたもの。start と end は、もとの変数の場所 */
+  swapped?: boolean;
   /** 波括弧を広げた、いくつかをまとめたもの */
   run?: { n: number; first: ShellWord[]; last: ShellWord | null };
   tilde?: boolean;
@@ -145,6 +147,10 @@ interface FoundCommand {
   dead?: 'redir' | 'fail' | 'check';
   prev: { node: ShellSimple; info: CommandInfo } | null;
   group: any[];
+  /** 変数を値に置き換えた形。値で動きが変わるときだけ */
+  runs?: FoundCommand[];
+  /** 外側のコマンドの runs に含まれているもの */
+  covered?: boolean;
 }
 
 // ---------- 説明と判定 ----------

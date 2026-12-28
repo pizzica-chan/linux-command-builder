@@ -18,10 +18,10 @@
   const MUTE = /^(?:exec|true|false|:|cd|export|unset|shift|set|local|declare|typeset|readonly|return|exit|break|continue|sleep|wait|read|mapfile|readarray|umask|shopt|test|\[|let)$/;
   // エラーのほうに、何を出すか分からないもの。外からの返事や、別のファイルに書いた手順の出力が混ざる種類の道具と、ほかのものを動かすもの。
   // cat や grep のように、手元のファイルを扱うだけの道具は、決まった知らせの文しか出さない
-  const LOUD = /^(?:dev|net|package|db|service)$/;
+  const LOUD = /^(?:dev|net|archive|package|db|service)$/;
   // curl と wget のエラーは、進み具合と知らせだけ。取ってきたものは出さない
   const CALM_NET = /^(?:curl|wget)$/;
-  const RUNS = /^(?:source|\.|eval|expect|script|entr|pm2|virsh)$/;
+  const RUNS = /^(?:source|\.|eval|expect|script|entr|pm2|virsh|ffmpeg|ffprobe|pandoc|convert|magick|identify|exiftool|mediainfo|sox|mkvmerge|latexmk|gs)$/;
   // エラーの出力の名前。awk の print > "/dev/stderr" や、dd of=/dev/stderr
   const ERR = /\/dev\/(?:stderr|fd\/2)\b|\/proc\/self\/fd\/2\b|>&2/;
   const DECLARE = /^(?:export|declare|typeset|local|readonly)$/;
