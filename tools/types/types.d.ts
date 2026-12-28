@@ -297,7 +297,10 @@ interface Window {
     sumOf(spec: CommandSpec): string;
     parseArgs(text: string): ArgSpec[];
     get(name: string): CommandSpec | null;
+    unversioned(name: string): string;
   };
+  AwsOptions: Record<string, string>;
+  AwsCommon: string;
   CommandOptionNames: Record<string, any>;
   CommandValues: {
     C(text: string): string;
@@ -324,6 +327,7 @@ interface Window {
     wrapAt(func: any): number | null;
     commandName(word: ShellWord): string;
     specPath(spec: CommandSpec): string;
+    namesOf(spec: CommandSpec): string | undefined;
     lookupName(spec: CommandSpec, name: string): { known: boolean; arg: boolean; optional?: boolean } | null;
   };
   CronText: { parseLine(line: string): any; nextRuns(fields: any, from: Date, count: number): Date[] };

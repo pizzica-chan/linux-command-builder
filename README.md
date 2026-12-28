@@ -104,6 +104,7 @@ Linux のコマンドを画面で組み立て、内容を日本語で説明す�
 | `commands/aws.js` | AWS CLI のサービスと操作の名前の一覧。PowerShell 版と同じファイル |
 | `commands/brief.js` | 辞書のうち、注意を調べるのに要る分だけ。`node tools/test/brief.js --update` で作るので、直接は直さない。使うのは PowerShell 版だけで、この版の画面では読まない |
 | `aws-check.js` | AWS CLI（`aws`）の注意のすべて。PowerShell 版と同じファイル |
+| `commands/aws-options.js` | AWS CLI の、よく使う 22 サービスの操作ごとのオプションの名前の一覧（`tools/aws/options.js` で作る）。PowerShell 版と同じファイル |
 | `option-names.js` | マニュアルにあるオプションの名前の一覧（`tools/man-check/check.py --write` で作る） |
 | `aliases.js`、`alias-app.js` | 登録したエイリアスの読み書きと、登録する画面。説明での置き換えは `explain.js` がする |
 | `command-info.js` | どの語がオプションで、どれがその値かを、辞書と照らし合わせて決める。PowerShell 版と同じファイル |
@@ -122,6 +123,7 @@ Linux のコマンドを画面で組み立て、内容を日本語で説明す�
 | `fd-flow.js` | 番号（標準入力の 0、`exec 3< f` の 3 など）が、どこにつながっているかを、1 つの表で調べる。PowerShell 版と同じファイル |
 | `shell-text.js` | `${c#a}` や `${c:1:2}` のように、変数の値の一部を取り出したり書き換えたりする形を読む。PowerShell 版と同じファイル |
 | `var-values.js` | 変数の値、`readonly`、今いる場所、エイリアス、`export` が、その場所でどうなっているかを調べる。PowerShell 版と同じファイル |
+| `guards.js` | `if`、`while`、`case`、`&&` の条件が、変数の値をどう絞るかを読む。PowerShell 版と同じファイル |
 | `effect.js` | 参照のみか、変更ありかを決める |
 | `complete.js`、`complete-app.js` | Tab キーでの補完。前者が候補を探し、後者が一覧を出して入れる |
 | `kinds.js`、`kind-app.js` | マウスを乗せた所が、コマンド、変数、文字列などのどれか。前者が調べ、後者が出す |
@@ -161,6 +163,7 @@ Linux のコマンドを画面で組み立て、内容を日本語で説明す�
 | `node tools/shared/screen.js` | 同じ中身にした画面のファイルが、こちらで動くか（jsdom が要る） |
 | `node tools/test/show.js 'コマンド'` | 説明を端末に出す |
 | `python tools/man-check/check.py` | 辞書とマニュアルの照合（使い方はファイルの冒頭） |
+| `node tools/aws/options.js` | AWS CLI の公式のリファレンスを読んで、`commands/aws-options.js` を作り直す（使い方はファイルの冒頭） |
 
 ## 対応していないこと
 

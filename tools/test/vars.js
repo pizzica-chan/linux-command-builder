@@ -10,9 +10,8 @@ const { explain } = globalThis.CommandExplain;
 const { VarValues } = /** @type {any} */ (globalThis);
 
 const FROM = Number(process.argv[2]) || 1;
-let seed = FROM;
 const COUNT = Number(process.argv[3]) || 400;
-const roll = (/** @type {number} */ n) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return (seed >> 8) % n; };
+const roll = require('../shared/random.js')(FROM);
 /** @param {...string} list */
 const pick = (...list) => list[roll(list.length)];
 const value = () => pick('A', 'B', '"C D"', "'E'", '1');
@@ -85,9 +84,9 @@ for (let t = 0; t < COUNT; t++) {
   for (let i = 3 + roll(7); i > 0; i--) lines.push(line(3, false));
   lines.push(use());
   const src = lines.join('\n');
-  // 自分を呼び続ける関数ができることがある。深さを限って、途中で止まったものは比べない。timeout は、裏で動いているものもまとめて止める
+  // 自分を呼び続ける関数ができることがある。深さを限って、途中で止まったものは比べない。b[-1]=x がエラーになったものも、その行の残りが動かないので、比べない。timeout は、裏で動いているものもまとめて止める
   const ran = spawnSync('timeout', ['-s', 'KILL', '5', 'bash', '-c', `FUNCNEST=6\n${src}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { PATH: process.env.PATH } });
-  if (ran.status === null || ran.status === 137 || /function nesting level/.test(ran.stderr || '')) continue;
+  if (ran.status === null || ran.status === 137 || /function nesting level|bad array subscript|invalid indirect expansion/.test(ran.stderr || '')) continue;
   const out = ran.stdout || '';
   /** @type {Map<string, Set<string>>} */
   const real = new Map();
@@ -105,7 +104,8 @@ for (let t = 0; t < COUNT; t++) {
       const parts = text === '$c$d' ? ['$c', '$d'] : [text.replace(/x$/, '')];
       for (const r of real.get(m[0]) || []) {
         total++;
-        if (parts.some((/** @type {string} */ p) => !values.clear(p, c))) { unsure++; continue; }
+        // 候補は 20 個まで
+        if (all.length >= 20 || parts.some((/** @type {string} */ p) => !values.clear(p, c))) { unsure++; continue; }
         if (all.includes(r)) continue;
         if (++bad < 4) console.log(`違う: ${m[0]} の ${text} は ${JSON.stringify(r)}。候補は ${JSON.stringify(all)}\n${src}\n`);
       }

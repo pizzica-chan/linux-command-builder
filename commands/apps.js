@@ -147,6 +147,24 @@
         return own || x.stdin && (LANG.test(x.name) ? !deaf(x.name, dash ? ['-'] : []) : dash && x.name in DASHED) ? `${x.input}受け取った ${lang} のプログラムを動かす` : null;
       } });
   }
+  const ZIG = '* -O =種類 | 作り方を {v} にする（ReleaseFast は速さ、ReleaseSmall は小ささを優先する）\n* -target =機種 | {v} で動くものを作る\n-mcpu =種類 | CPU の種類を {v} にする\n-l =名前 | ライブラリー {v} をつなぐ\n-lc | C の標準のライブラリーをつなぐ\n-I =場所:path | ヘッダーファイルを {v} からも探す\n-L =場所:path | ライブラリーを {v} からも探す\n-static | ライブラリーを中に入れて、1 つで動くようにする\n-dynamic | ライブラリーを、動かすときに読み込む\n--name =名前 | 作るものの名前を {v} にする\n-fstrip | 調べるための情報を入れない';
+  add('zig', { cat: 'dev', noman: true, sum: 'Zig のプログラムを作ったり、動かしたりする。C と C++ もコンパイルできる', args: '', opts: '', does: 'read', subs: {
+    build: { style: 'long', sum: 'build.zig に書いてある手順で作る', args: '手順*', given: ['build.zig に書いてある手順 {*} を動かす'], opts: '-l --list-steps | 選べる手順の一覧を表示する\n--build-file =ファイル:path | build.zig の代わりに {v} を使う\n-p --prefix =場所:path | できたものを {v} に入れる', does: (x) => (x.has('-l') ? 'read' : 'maybe:build.zig の内容による') },
+    run: { style: 'long', sum: 'Zig のプログラムをその場で作って動かす', args: 'ファイル:path 渡す引数*', given: ['Zig のプログラム {1} をその場で作って動かす'], opts: ZIG, does: 'maybe:プログラムの内容による' },
+    test: { style: 'long', sum: 'Zig のテストを動かす', args: 'ファイル:path*', given: ['{*} の Zig のテストを動かす'], opts: ZIG, does: 'maybe:テストの内容による' },
+    'build-exe': { style: 'long', sum: 'ソースコードから、プログラムを作る', args: 'ファイル:path*', given: ['{*} から、プログラムを作る'], opts: ZIG, does: 'change' },
+    'build-lib': { style: 'long', sum: 'ソースコードから、ライブラリーを作る', args: 'ファイル:path*', given: ['{*} から、ライブラリーを作る'], opts: ZIG, does: 'change' },
+    'build-obj': { style: 'long', sum: 'ソースコードから、つなぎ合わせる前のファイルを作る', args: 'ファイル:path*', given: ['{*} から、つなぎ合わせる前のファイルを作る'], opts: ZIG, does: 'change' },
+    'cc c++': { style: 'long', sum: 'C や C++ のソースコードをコンパイルする（clang と同じオプションが使える）', args: 'ファイル:path+', given: ['{*} をコンパイルする'], opts: '* -o =ファイル:path | できたものを {v} に書き込む\n-c | つなぎ合わせずに、コンパイルだけをする\n* -target =機種 | {v} で動くものを作る', does: 'change' },
+    init: { sum: '今いるディレクトリに、Zig のプロジェクトを作る', args: '', does: 'change' },
+    fetch: { sum: '使うパッケージを取ってくる', args: '場所か URL', given: ['パッケージ {1} を取ってくる'], opts: '--save | build.zig.zon に書き加える', does: 'change' },
+    fmt: { sum: 'Zig のソースコードの形を整える', args: 'ファイル:path+', given: ['{*} のソースコードの形を整える'], opts: '--check | 直さずに、直す所があるかだけを調べる', does: (x) => (x.has('--check') ? 'read' : 'change') },
+    'ast-check': { sum: 'Zig のソースコードに、書き方の誤りがないかを調べる', args: 'ファイル:path', given: ['{1} に、書き方の誤りがないかを調べる'], does: 'read' },
+    'translate-c': { sum: 'C のソースコードを、Zig に書き直して表示する', args: 'ファイル:path', given: ['C の {1} を、Zig に書き直して表示する'], does: 'read' },
+    env: { sum: 'Zig が使う場所と版を表示する', args: '', does: 'read' },
+    targets: { sum: '作れる機種の一覧を表示する', args: '', does: 'read' },
+    version: { sum: 'Zig の版を表示する', args: '', does: 'read' },
+  } });
   add('deno', { cat: 'dev', noman: true, sum: 'JavaScript や TypeScript を、許したことだけができる形で動かす', args: '', opts: `-V ${VERSION}`, does: 'read', subs: {
     run: { sum: 'JavaScript や TypeScript のファイルを動かす', args: 'ファイル:path 渡す引数*', given: ['JavaScript や TypeScript のファイル {1} を動かす'], opts: '* -A --allow-all | すべてを許す\n* --allow-net [=相手] | ネットワークを使うことを許す\n* --allow-read [=場所] | ファイルを読むことを許す\n* --allow-write [=場所] | ファイルに書き込むことを許す\n--allow-env [=名前] | 環境変数を読むことを許す\n--allow-run [=名前] | ほかのコマンドを動かすことを許す\n--watch | ファイルが変わるたびに、動かし直す', does: 'maybe:プログラムの内容による' },
     test: { sum: 'テストを動かす', given: ['{*} に合うテストを動かす'], args: 'ファイル:path*', opts: '-A --allow-all | すべてを許す', does: 'maybe:テストの内容による' },

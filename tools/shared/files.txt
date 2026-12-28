@@ -6,6 +6,7 @@ local-html.js
 shell-text.js
 shell-parse.js
 fd-flow.js
+guards.js
 var-values.js
 alias-scope.js
 fed-run.js
@@ -14,6 +15,7 @@ command-info.js
 command-list.js
 temp-dir.js
 aws-check.js
+commands/aws-options.js
 inner-run.js
 risk.js
 commands/aws.js
@@ -25,6 +27,7 @@ tools/shared/files.js
 tools/shared/warnings.js
 tools/shared/warnings.txt
 tools/shared/screen.js
+tools/shared/random.js
 tools/shared/fd-bash.js
 tools/shared/split-shell.js
 tools/shared/mixes.js

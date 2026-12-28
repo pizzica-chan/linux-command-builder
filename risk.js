@@ -77,7 +77,7 @@
           const far = !deep || w.dynamic ? null : values().places(w, c).find((/** @type {string} */ p) => SYSTEM.test(p) && !(w.quoted && p.includes('*')));
           if (far) system(w, far === w.value ? t : far, far);
           else if (deep && HOME.test(t)) add('danger', w, 'ホームディレクトリを中身ごと消します。自分のファイルがすべてなくなります');
-          else if (deep && /^"?\$\{?[A-Za-z_]\w*\}?"?\/["*]*/.test(t) && !/:\?/.test(t)) add('danger', w, `変数が空だと、${C(t)} は / から始まる場所になり、関係のないファイルまで消します。${C('${変数:?}')} と書くと、空のときに止まります`);
+          else if (deep && /^"?\$\{?[A-Za-z_]\w*\}?"?\/["*]*/.test(t) && !/:\?/.test(t) && !values().filled((/\w+/.exec(t) || [''])[0], c)) add('danger', w, `変数が空だと、${C(t)} は / から始まる場所になり、関係のないファイルまで消します。${C('${変数:?}')} と書くと、空のときに止まります`);
           else if (deep && /^(?:\.|\.\/|\*|\.\/\*)$/.test(w.value) && !w.quoted && (w.glob || !/\*/.test(w.value))) add('danger', w, '今いるディレクトリの中身をすべて消します。先に pwd と ls で、場所と中身を確かめてください');
           else if (deep && w.dynamic) {
             const own = sent(w, c, SYSTEM);
@@ -85,8 +85,8 @@
           }
         }
         const pure = words.filter((w) => w.value !== '{}');
-        // xargs rm や parallel rm ::: a のように、外側のコマンドが引数を足すもの。sudo rm は、何も足さない
-        const given = () => { for (let p = c.detached ? null : caller; p; p = p.detached ? null : p.parent) if (/^(?:xargs|find|fd|parallel)$/.test(p.info.name || '') || p.info.func) return true; return false; };
+        // xargs rm や parallel rm ::: a のように、外側のコマンドが引数を足すもの。sudo rm は、何も足さない。sh -c '…' やエイリアスの中には、外側の引数は足されない
+        const given = () => { for (let p = caller; p && !p.info.nested.some((/** @type {any} */ n) => n.type === 'script'); p = p.parent) if (/^(?:xargs|find|fd|parallel)$/.test(p.info.name || '') || p.info.func) return true; return false; };
         if (!hit) {
           if (!words.length && !given()) { /* 引数のない rm は、何も消さない */ }
           else if (deep) add('danger', node, `ディレクトリを中身ごと消します。ごみ箱には入らず、元に戻せません${pure.length ? '。先に ls で、消えるものを確かめてください' : ''}`);

@@ -15,8 +15,7 @@ const { VarValues } = /** @type {any} */ (globalThis);
 
 const FROM = Number(process.argv[2]) || 1;
 const COUNT = Number(process.argv[3]) || 450;
-let seed = FROM;
-const roll = (/** @type {number} */ n) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return (seed >> 8) % n; };
+const roll = require('../shared/random.js')(FROM);
 /** @template T @param {...T} list @returns {T} */
 const pick = (...list) => list[roll(list.length)];
 
@@ -36,10 +35,15 @@ function script(shell) {
   // 見る所。N は変数の値、D は今いる場所、K はエイリアス
   const see = () => pick(() => `echo "N${id()}|\${c-@}|"`, () => `echo "M${id()}|\${d-@}|"`, () => `echo "D${id()}|$PWD|"`, () => `aa K${id()}`, () => `bb K${id()}`)();
   const v = () => pick('c', 'c', 'd');
-  const value = () => pick(`V${id()}`, `V${id()}`, '$c', '$d', `x$c`, `\${c:-V${id()}}`, `$(echo V${id()})`);
+  // 条件と比べる値。合うことも、合わないこともあるように、少ない種類から選ぶ
+  const few = () => pick('W1', 'W2', 'W3', 'W1');
+  const value = () => pick(`V${id()}`, few(), few(), '$c', '$d', `x$c`, `\${c:-V${id()}}`, `$(echo V${id()})`);
+  // 空白や > を入れずに書ける計算
+  const math = () => pick('1+2', 'i+1', 'i*3-1', '7/2', '"(i+2)%3"', 'i==1', 'n+i', '2**3', '3^1', '-4', '5');
   const dir = () => pick('p', 'q', '..', 'p/q', '../q', './p/', `${TOP}`, `${TOP}/q`, 'q/..', '"$OLDPWD"', '-');
   const cd = () => { const to = dir(); return `cd ${to}${to === '-' ? ' >/dev/null' : ''}`; };
-  const yes = () => pick('true', 'false', '[ "$c" = "$d" ]', '[ -n "$c" ]');
+  const test = () => pick(`[ "$${v()}" = ${few()} ]`, `[ "$${v()}" != ${few()} ]`, `[ -${pick('n', 'z')} "$${v()}" ]`, `! [ "$${v()}" = ${few()} ]`, `[ x$${v()} = x${few()} ]`, `test "$${v()}" = ${few()}`, `[ "$1" = ${few()} ]`, `[ $# -${pick('eq', 'gt', 'ne')} ${pick('0', '1')} ]`, rich ? `[[ $${v()} == ${pick('W*', 'V*', '?1', '*[12]', few())} ]]` : 'true', rich ? `[[ $c != ${few()} && $d == ${few()} ]]` : 'false');
+  const yes = () => pick(() => 'true', () => 'false', () => '[ "$c" = "$d" ]', () => '[ -n "$c" ]', test, test, test, test, () => `${test()} ${pick('&&', '||')} ${test()}`)();
   /** @param {{ bare: boolean, inside: boolean, loop?: boolean, plain?: boolean }} at bare は、' を使ってよい所か */
   const change = (at) => {
     const n = v();
@@ -51,8 +55,10 @@ function script(shell) {
       () => `read -r ${n} <<EOF\n${pick(`V${id()}`, '$c', `V${id()} $d`)}\nEOF\n`,
       () => pick(`echo V${id()} | read -r ${n}`, `c=$(cd p; echo "$PWD")`, `c=$PWD`, `n=$((n+1)); ${n}=$n`, `${n}=$(( (n+3) % 2 ))`),
       () => (rich && !at.plain ? pick(`${n}=\${r[i]}`, `${n}=\${r[3-i]}`, `i=$((i%2+1))`, `((${n}=i+1))`, `${n}=\${r[i++]}; i=1`, `r=(V${id()} V${id()} V${id()} "$c")`, `read -r ${n} < <(echo V${id()})`, `declare ${n}=${value()}`, `typeset -r ${n}`) : see()),
+      // 数だけを入れる変数と、計算
+      () => (rich && !at.plain ? pick(`declare -i ${n}`, `declare -i ${n}=${math()}`, `declare +i ${n}`, `${n}=${math()}`, `${n}=$((${math().replace(/"/g, '')}))`, `${n}+=${math()}`, `${n}=\${r[${shell === 'zsh' ? '1' : 'i>0?0:1'}]}`, at.inside ? `local -i ${n}=${math()}` : `unset ${n} 2>/dev/null`) : see()),
       () => (at.inside ? pick(`local ${n}`, `local ${n}=${value()}`, `${n}=$1`, `cd "$1" 2>/dev/null || ${n}=$1`) : see()),
-      () => (at.inside ? pick(`${yes()} && return`, `${yes()} || return`) : see()), () => (at.loop ? pick('break', 'continue', `${yes()} && break`, `${yes()} || continue`) : see()),
+      () => (at.inside ? pick(`${test()} && return`, `${test()} || return`, `${yes()} && return`, `if ${test()}; then return; fi`) : see()), () => (at.loop ? pick('break', 'continue', `${test()} && break`, `${test()} || continue`, `if ${test()}; then continue; fi`) : see()),
       () => (rich && !at.plain ? pick(`pushd ${pick('p', 'q')} >/dev/null`, `[[ -n $c ]] && ${n}=${value()}`, `${n}+=V${id()}`) : see()),
       () => (shell === 'zsh' && at.bare ? pick(`alias -g GG=V${id()}; echo x`, `alias -g GG=V${id()}`) : see()),
     )();
@@ -62,13 +68,15 @@ function script(shell) {
     const inner = (own = at) => { const list = Array.from({ length: 1 + roll(3) }, () => line(deep - 1, own)); return list.reduce((a, b) => `${a}${a.endsWith('\n') ? '' : pick('\n', '\n', '; ')}${b}`); };
     // 途中の ; や閉じる言葉の前に、改行のあるものとないものを混ぜる
     const end = (/** @type {string} */ s) => (s.endsWith('\n') ? s : `${s}${pick('\n', '; ')}`);
-    const call = () => (funcs.length ? `${pick(...funcs)}${pick('', ` ${value()}`, ' p', ' "$c"')}` : see());
+    const call = () => (funcs.length ? `${pick(...funcs)}${pick('', ` ${value()}`, ` ${few()}`, ' p', ' "$c"', ' $d')}` : see());
     if (!deep || roll(5) < 3) return roll(5) < 2 ? see() : roll(6) ? change(at) : call();
     const shut = { bare: false, inside: false, plain: true };
     return pick(
       () => `if ${yes()}; then ${end(inner())}${pick('', `else ${end(inner())}`, `elif ${yes()}; then ${end(inner())}`)}fi`,
       () => `case ${pick('x', 'y', '$c')} in x) ${end(inner())};; *) ${end(inner())};; esac`.replace(/; ;;/g, ' ;;'),
-      () => `for z in 1 2; do ${end(inner({ ...at, loop: true }))}done`, () => `for ${v()} in V${id()} V${id()}; do ${end(inner({ ...at, loop: true }))}done`,
+      () => `case ${pick('$c', '$d', '"$c"', '"$1"')} in ${few()}) ${end(inner())};; ${pick('W*', '""', `${few()}|V*`, few())}) ${end(inner())};; ${pick('*', '*', 'V1*')}) ${end(inner())};; esac`.replace(/; ;;/g, ' ;;'),
+      () => `if ${test()}; then ${end(inner())}else ${end(inner())}fi`, () => `if ${test()}; then ${end(inner())}fi`,
+      () => `for z in 1 2; do ${end(inner({ ...at, loop: true }))}done`, () => `for ${v()} in V${id()} V${id()}; do ${end(inner({ ...at, loop: true }))}done`, () => `for ${v()} in W1 W2 W3; do ${end(inner({ ...at, loop: true }))}done`,
       () => `m=0; while [ $m -lt 2 ]; do m=$((m+1)); ${end(inner({ ...at, loop: true }))}done`, () => `{ ${end(inner())}}`, () => `( ${end(inner({ ...at, loop: false }))})`, () => `{ ${end(inner({ ...at, loop: false }))}} | cat`,
       () => `${yes()} && { ${end(inner())}}`, () => `${yes()} || { ${end(inner())}}`,
       () => { if (at.inside || !at.bare || funcs.length > 3) return call(); const f = `f${funcs.length}`; const body = end(inner({ ...at, inside: true, loop: false })); funcs.push(f); return `${f}() { ${body}}`; },
@@ -116,6 +124,8 @@ function check(shell, opts, src) {
       if (key[0] === 'K') {
         const list = (/** @type {any} */ i) => { if (!i.alias) return; if (i.alias.many) open = true; said.push(i.alias.text); for (const n of i.nested) for (const x of e.commands) if (n.type === 'command' ? x.info === n.info : x.parent && x.parent.info === i) list(x.info); };
         list(c.info);
+        // 候補が多すぎるときは、置き換えずに「決まらない」としている
+        if (!said.length && values.aliases.any && values.aliases.at(`alias:${c.node.words[0].value}`, values.aliases.line(c.node)).lost) open = true;
         continue;
       }
       const v = values.look(key[0] === 'N' ? 'c' : key[0] === 'M' ? 'd' : 'dir:', c);

@@ -30,7 +30,9 @@ https://github.com/pizzica-chan/powershell-command-builder
 
 変数の値、`readonly`、今いる場所（`cd`）、エイリアス、`export` のように、前の行で変わるものは、すべて `var-values.js` の 1 つの仕組みで追う。`readonly` や `cd` は、仮の名前（`lock:x`、`dir:` など）の変数として入れてある。別のファイルで、正規表現や専用の処理を足して追わない。別々に追うと、`if`、関数、`eval`、`sh -c` のどれかで漏れる。直したら、`node tools/test/state.js 種` を、種を変えて何回か動かす。
 
-`tools/shared/files.txt` に並べた、同じ中身のファイル（画面の `dom.js` や `style.css`、シェルを読む `shell-parse.js`、`fd-flow.js`、`var-values.js`、`alias-scope.js`、`fed-run.js`、コマンドごとの注意の `risk.js` と `inner-run.js`、`aws-check.js` など）を直したとき：
+`if` などの条件が値をどう絞るかは `guards.js` で読む。でたらめなスクリプトを作るテストの乱数は、`tools/shared/random.js` を使う。自分で掛け算の式を書くと、すぐに同じ並びに戻ることがある。
+
+`tools/shared/files.txt` に並べた、同じ中身のファイル（画面の `dom.js` や `style.css`、シェルを読む `shell-parse.js`、`fd-flow.js`、`var-values.js`、`guards.js`、`alias-scope.js`、`fed-run.js`、コマンドごとの注意の `risk.js` と `inner-run.js`、`aws-check.js` など）を直したとき：
 
 1. 片方だけの違いは、`own.js`、`own.css`、`tools/shared/app.js` に書く。この 3 つは、アプリごとに中身が違う
 2. `node tools/shared/files.js --copy` で写し、両方で `node tools/shared/screen.js` と `node tools/shared/all.js` を動かす

@@ -89,7 +89,7 @@ flow('set -Eeuo pipefail', ['[どこかで失敗したら、そこで終わる�
 flow("trap 'rm x' EXIT 2\ntrap - EXIT\ntrap '' HUP", ['!シェルやスクリプトが終わるときか、Ctrl+C で止められたときに、次のコマンドを実行するようにする', 'シェルやスクリプトが終わるときの動きを元に戻す', '端末が切れたとき（HUP）に、何もしないようにする（無視する）']);
 flow('mv a.log{,.bak}', ['!a.log を a.log.bak へ移動する（移動先が今ないなら、その名前に変える）']);
 flow('set x -a "$@"', ['スクリプトの引数を x、-a、"$@" に決め直す（$@ は受け取った引数の全部）']);
-flow('eval apt-get -y update', ['!文字列をもう一度シェルに読ませて、次のコマンドとして実行する']);
+flow('eval apt-get -y update', ['!文字列を空白でつなげて、もう一度シェルに読ませて、次のコマンドとして実行する']);
 flow('java $JAVA_OPTS -jar app.jar', ['?app.jar のプログラムを動かす']);
 flow('PID=$!', ['変数 PID を、最後に裏で動かしたプロセスの番号（$!）にする']);
 flow('start() { rm a; }\nstop() { ls; }\ncase "$1" in start|stop) $1;; esac', ['関数 start,stop', '"$1" がどれに合うか start か stop のとき{$1 の値と同じ名前の関数（start か stop）を動かす} どれにも合わないとき{}']);

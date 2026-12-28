@@ -129,15 +129,8 @@
     return dry ? { kind: CUSTOM.test(key) ? 'dryrun' : 'dry', word: dry } : { kind: '' };
   }
 
-  // aws s3 のオプション。AWS CLI 1.46 の引数の表に、2 だけのものを足した
-  const S3_GLOBAL = 'debug endpoint-url no-verify-ssl no-paginate output query profile region version color no-sign-request ca-bundle cli-read-timeout cli-connect-timeout v2-debug cli-binary-format cli-error-format no-cli-pager cli-auto-prompt no-cli-auto-prompt';
-  const S3_COPY = 'dryrun quiet include exclude acl follow-symlinks no-follow-symlinks no-guess-mime-type sse sse-c sse-c-key sse-kms-key-id sse-c-copy-source sse-c-copy-source-key storage-class grants website-redirect content-type cache-control content-disposition content-encoding content-language expires source-region only-show-errors no-progress progress-frequency progress-multiline page-size ignore-glacier-warnings force-glacier-transfer request-payer checksum-mode checksum-algorithm metadata metadata-directive case-conflict copy-props no-overwrite';
-  /** @type {Record<string, string>} */
-  const S3_OPTS = {
-    ls: 'recursive page-size human-readable summarize request-payer bucket-name-prefix bucket-region', website: 'index-document error-document',
-    cp: `${S3_COPY} recursive expected-size`, mv: `${S3_COPY} recursive validate-same-s3-paths`, sync: `${S3_COPY} size-only exact-timestamps delete`,
-    rm: 'dryrun quiet recursive request-payer include exclude only-show-errors page-size', mb: 'tags bucket-namespace', rb: 'force', presign: 'expires-in',
-  };
+  // その操作に書けるオプションの名前。一覧（commands/aws-options.js）のない操作では空
+  const optionsOf = (/** @type {string} */ key) => { const own = root.AwsOptions ? root.AwsOptions(key, true) : ''; return own && `${own}${root.AwsCommon}`.split(/[\s=*?]+/).filter(Boolean); };
 
   // サービスと操作の名前。辞書にないものも読む
   /** @param {any} info @returns {{ service: string, op: string, word: any, known: boolean }} */
@@ -171,10 +164,12 @@
       const w = node.words[node.words.indexOf(next) - 1];
       add('pitfall', w, `${C(w.value)} の値がないので、次の ${C(next.value)} が値になります。${C(next.value)} は効きません${next.value === '--dryrun' ? '。確かめるだけのつもりでも、本当に実行されます' : ''}`);
     }
-    // s3 は、オプションの一覧があるので、書き間違いを知らせる。新しい版で増えたものかもしれないので、危険の注意は消さない
-    if (service === 's3' && S3_OPTS[op]) {
-      const all = `${S3_OPTS[op]} ${S3_GLOBAL}`.split(' ');
-      for (const w of node.words) { const m = /^--([a-z][a-z0-9-]*)(?:=|$)/.exec(w.value); if (m && !eaten.has(w) && !w.dynamic && !all.some((o) => o.startsWith(m[1]))) add('pitfall', w, op === 'sync' && m[1] === 'recursive' ? `${C('sync')} に ${C('--recursive')} はない（付けなくても、中のディレクトリまで含む）ので、エラーになり、何もしません` : `${C(key)} に ${C(`--${m[1]}`)} というオプションは、AWS CLI 2.44 にはありません。書き間違いなら、エラーになり、何もしません`); }
+    // オプションの書き間違い。区別のつく所まで短く書けるので、名前の始まりなら知らせない。新しい版で増えたものかもしれないので、危険の注意は消さない
+    const all = optionsOf(key);
+    if (all) for (const w of node.words) {
+      const m = /^(--[a-z][a-z0-9-]*)(?:=|$)/.exec(w.value);
+      if (!m || w.dynamic || eaten.has(w) || all.some((/** @type {string} */ o) => o.startsWith(m[1]))) continue;
+      add('pitfall', w, key === 's3 sync' && m[1] === '--recursive' ? `${C('sync')} に ${C('--recursive')} はない（付けなくても、中のディレクトリまで含む）ので、エラーになり、何もしません` : `${C(key)} に ${C(m[1])} というオプションは、AWS CLI 2.44 にはありません。書き間違いなら、エラーになり、何もしません`);
     }
     // 辞書にない操作では、オプションも引数として読むので、書いた語も見る。--dry のように、短く書いたものも同じ
     const has = (/** @type {string} */ name) => info.opts.some((/** @type {any} */ o) => o.key === name) || node.words.some((/** @type {any} */ w) => !eaten.has(w) && (w.value === name || w.value.length > 4 && /^--[a-z]/.test(w.value) && name.startsWith(w.value)));

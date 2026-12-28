@@ -13,7 +13,7 @@
 
   const { explain, opText, nextName, UNARY, BINARY } = root.CommandExplain;
   const { COMMANDS, descOf, sumOf } = root.CommandDict;
-  const { specPath, wrapAt } = root.CommandAnalyze;
+  const { specPath, wrapAt, namesOf } = root.CommandAnalyze;
   const { SIGNALS, DATE, symbolicMode } = root.CommandValues;
 
   // カーソルの位置に入れて、そこを 1 つの語として読ませるための文字
@@ -253,12 +253,12 @@
       }
     }
     // 辞書に説明がなく、名前だけが分かっているもの
-    const table = root.OptionNames || {};
     for (const s of path) {
       // 親と同じ 1 つのマニュアルから取った一覧には、このサブコマンドに書けないものも入っている
-      if (s.parent && table[specPath(s)] === table[specPath(s.parent)]) continue;
-      for (const raw of (table[specPath(s)] || '').split(' ')) {
-        const m = /^(.+?)([=?]?)$/.exec(raw);
+      const list = namesOf(s);
+      if (s.parent && list === namesOf(s.parent)) continue;
+      for (const raw of list.split(' ')) {
+        const m = /^(.+?)([=*?]?)$/.exec(raw);
         if (!m || !m[1].startsWith(prefix) || seen.has(m[1])) continue;
         seen.add(m[1]);
         names.push(m[1]);

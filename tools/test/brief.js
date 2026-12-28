@@ -17,7 +17,7 @@ const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
 
 // 注意を調べるのに要るファイル。この順に読む
 const BASE = ['shell-parse.js', 'shell-scan.js', 'commands/base.js'];
-const REST = ['command-info.js', 'command-list.js', 'aws-check.js', 'shell-text.js', 'fd-flow.js', 'var-values.js', 'alias-scope.js', 'fed-run.js', 'temp-dir.js', 'inner-run.js', 'risk.js'];
+const REST = ['command-info.js', 'command-list.js', 'commands/aws-options.js', 'aws-check.js', 'shell-text.js', 'fd-flow.js', 'guards.js', 'var-values.js', 'alias-scope.js', 'fed-run.js', 'temp-dir.js', 'inner-run.js', 'risk.js'];
 
 // ---------- 抜き出す ----------
 

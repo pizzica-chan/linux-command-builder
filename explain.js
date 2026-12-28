@@ -9,7 +9,7 @@
   'use strict';
 
   const { parse } = root.ShellParse;
-  const { read, pieces } = root.CommandAnalyze;
+  const { pieces } = root.CommandAnalyze;
   const V = root.CommandValues;
   const { C } = V;
   const Z = root.ZshText;
@@ -1938,86 +1938,10 @@
 
   const LINKS = { ';': '終わったら', '\n': '終わったら', '&&': '成功したら', '||': '失敗したら', '&': '終わるのを待たずに' };
 
-  // 登録したエイリアスと、上の行の alias で付けたもの（alias-scope.js）を、中身に置き換えて読んだもの。エイリアスでなければ null
-  /** @param {any} ctx @param {ShellSimple} node @returns {CommandInfo | null} */
-  function aliasInfo(ctx, node) {
-    const { words } = node;
-    if (!words.length) return null;
-    const here = ctx.scope && ctx.scope.at(node);
-    const used = ctx.aliasUsed.get(node) || [];
-    // zsh の alias -g で付けた名前は、行のどこにあっても置き換わる
-    if (here && here.line && !here.line.names.some((/** @type {string} */ t) => used.includes(t))) return aliasLine(ctx, node, here.line);
-    if (here && here.list.length && !used.includes(words[0].value)) {
-      const own = ctx.aliases || new Map();
-      const map = { get: (/** @type {string} */ k) => (here.map.has(k) ? here.map.get(k) : own.get(k)), has: (/** @type {string} */ k) => here.map.has(k) || own.has(k) };
-      const list = here.list.filter((/** @type {string | null} */ t) => t !== null);
-      const one = aliasOf(ctx, node, list[0], map, true, here.list.length > 1);
-      if (one && here.suffix) /** @type {any} */ (one.alias).suffix = here.suffix;
-      // if の中で付けたもののように、効くかどうかや、中身が決まらないときは、どれも並べる
-      if (one) for (const t of list.slice(1)) one.nested.push(.../** @type {any} */ (aliasOf(ctx, node, t, map, true, true)).nested);
-      if (one && here.list.includes(null)) { const as = { ...node, redirs: [], assigns: [] }; one.nested.push({ type: 'command', start: words[0].start, end: words[words.length - 1].end, node: as, info: read(as, ctx.funcs), note: '' }); }
-      return one;
-    }
-    const w = words[0];
-    if (!ctx.aliases || ctx.noAlias.has(node) || w.quoted || w.text !== w.value || used.includes(w.value) || ctx.funcs.has(w.value) || !ctx.aliases.has(w.value)) return null;
-    return aliasOf(ctx, node, ctx.aliases.get(w.value), ctx.aliases, false, false);
-  }
   // 候補のうちの 1 つになるとき
   const aliasWhen = (/** @type {any} */ n) => (n.type === 'command' ? 'エイリアスが効いていないとき' : `${C(n.source.trim())} に置き換わるとき`);
-  /** @param {any} ctx @param {ShellSimple} node @param {{ text: string, names: string[] }} line @returns {CommandInfo} */
-  function aliasLine(ctx, node, { text, names }) {
-    const { words } = node;
-    const used = ctx.aliasUsed.get(node) || [];
-    const result = parse(text, 0);
-    root.ShellParse.eachSimple(result.ast, (/** @type {ShellSimple} */ n) => ctx.aliasUsed.set(n, [...used, ...names]));
-    ctx.scope.follow(node, result.ast);
-    const at = { start: words[0].start, end: words[words.length - 1].end };
-    /** @type {any} */
-    const nested = { type: 'script', ast: result.ast, errors: result.errors, detached: true, ...at, source: text, note: '', moved: [] };
-    return { node: { ...node, redirs: [], assigns: [] }, name: null, nameWord: words[0], func: false, alias: /** @type {any} */ ({ name: names[0], text, source: text, count: words.length, here: true, many: false, line: names }), spec: null, path: [], sub: null, items: [{ type: 'name', ...at, word: words[0] }], opts: [], operands: [], nested: [nested], num: null, signal: null, afterDash: null };
-  }
-  // text は、はじめの名前の中身。here は、同じ入力の中で付けたものか。many は、候補がいくつかあるか
-  /** @param {any} ctx @param {ShellSimple} node @param {string} text @param {{ get: (k: string) => string | undefined, has: (k: string) => boolean }} map @param {boolean} here @param {boolean} many @returns {CommandInfo} */
-  function aliasOf(ctx, node, text, map, here, many) {
-    const words = node.words;
-    // 置き換えたあとに同じ名前が出てきても、もう一度は置き換えない（alias ls='ls -F' など）
-    const used = ctx.aliasUsed.get(node) || [];
-    const bodyOf = (/** @type {ShellWord} */ w) => (w && !w.quoted && w.text === w.value && !used.includes(w.value) && (here || !ctx.funcs.has(w.value)) ? map.get(w.value) : undefined);
-    let source = text;
-    let k = 1;
-    // 中身が空白で終わっていると、次の語もエイリアスとして置き換わる（alias sudo='sudo ' など）
-    for (let last = text; /\s$/.test(last) && bodyOf(words[k]) !== undefined; k++) {
-      // ここに入る中身の、はじめの語もエイリアスなら置き換わる
-      const inner = [words[k].value];
-      last = /** @type {string} */ (bodyOf(words[k]));
-      for (let m; (m = /^\s*([^\s$`=|&;()<>"'\\]+)(?=\s|$)/.exec(last)) && map.has(m[1]) && !inner.includes(m[1]) && !used.includes(m[1]); inner.push(m[1])) last = map.get(m[1]) + last.slice(m[0].length);
-      source += last;
-    }
-    // あとに続く引数の、置き換えたあとの位置と、もとの位置
-    const moved = [];
-    for (const w of words.slice(k)) {
-      if (!/\s$/.test(source)) source += ' ';
-      moved.push({ from: source.length, to: w.start, length: w.text.length });
-      source += w.text;
-    }
-    const result = parse(source, 0);
-    root.ShellParse.eachSimple(result.ast, (/** @type {ShellSimple} */ n) => ctx.aliasUsed.set(n, [...used, words[0].value]));
-    if (ctx.scope) ctx.scope.follow(node, result.ast);
-    const at = { start: words[0].start, end: words[0].end };
-    /** @type {any} */
-    const nested = { type: 'script', ast: result.ast, errors: result.errors, detached: true, ...at, source, note: '', moved };
-    return { node, name: null, nameWord: words[0], func: false, alias: { name: words[0].value, text, source, count: k, here, many }, spec: null, path: [], sub: null, items: [{ type: 'name', ...at, word: words[0] }], opts: [], operands: [], nested: [nested], num: null, signal: null, afterDash: null };
-  }
-
   /** @param {any} ctx @param {any} node @returns {CommandInfo} */
-  function infoOf(ctx, node) {
-    let info = ctx.infos.get(node);
-    if (!info) {
-      info = aliasInfo(ctx, node) || ctx.early.get(node) || read(node, ctx.funcs);
-      ctx.infos.set(node, info);
-    }
-    return info;
-  }
+  const infoOf = (ctx, node) => ctx.infoOf(node);
 
   // bash $o の $o が空や -s だと分かっているときは、値に置き換えてから読み直す（command-list.js の wordsOf）。値がいくつかあれば、plans に、それぞれの形を入れる
   /** @param {any} ctx @param {any} node @returns {{ node: any, info: CommandInfo, swaps: { word: any, list: string[] }[], plans: any[] }} */
@@ -2026,8 +1950,8 @@
     if (has) return has;
     const same = { node, info: infoOf(ctx, node), swaps: [], plans: [] };
     const at = ctx.found && node.words.some((/** @type {any} */ w) => w.dynamic) && ctx.found(node);
-    // 読み込んだファイルや eval "$x" が値を入れることもあるので、そのときは決めない
-    const all = at && !ctx.unread ? root.CommandList.wordsOf(at, ctx.values(), true) : null;
+    // 先に読み込んだファイルや eval "$x" が、値を変えることもあるので、そのときは決めない
+    const all = at && !(ctx.unread.length && ctx.values().doubtful(ctx.unread, at)) ? root.CommandList.wordsOf(at, ctx.values(), true) : null;
     if (!all) return same;
     // 通る道が違っても、同じ言葉になるものは、1 つにまとめる
     /** @type {any[]} */
@@ -2363,8 +2287,9 @@
         has.when.push(wide.map((w) => pick(p, w)));
       }
       const other = (/** @type {{ when: string[][] }} */ x) => Number(x.when.every((l) => l.includes('ほかの値')));
-      let list = [...each.values()].sort((a, b) => other(a) - other(b));
-      // 辞書にない名前がいくつもあるときは、知っているもののあとに、1 行にまとめる
+      let list = [...each.values()];
+      // 辞書にない名前は、知っているもののあとに書く。いくつもあるときは、1 行にまとめる
+      list.sort((a, b) => other(a) - other(b) || Number(Boolean(a.name)) - Number(Boolean(b.name)));
       const strange = list.filter((x) => x.name);
       if (new Set(strange.map((x) => x.name)).size > 2) {
         const ends = new Set(strange.map((x) => x.s.text.slice(C(x.name).length).trim()));
@@ -2470,7 +2395,8 @@
     if (info.nameWord && !own.length) for (const w of dead ? node.words : ownWords(info, node)) for (const c of innerCommands(w.parts, true)) {
       // cd "$(dirname "$0")" のように、もう文に書いてあるものは、繰り返さない。図では、入れ子の中の簡単なものも省く
       const said = calls(ctx, c) || plain(ctx, c.body) && (ctx.script && ctx.subs || !s.text.includes((ctx.detached ? ctx.source : ctx.src).slice(c.body.start, c.body.end).trim()));
-      if (c.type === 'procsub' || !said) show(c);
+      // eval の中身として見せたものは、繰り返さない
+      if (c.type === 'procsub' || !said && !(info.name === 'eval' && info.nested.length && !(/** @type {any} */ (info)).evaled)) show(c);
     }
     for (const r of node.redirs) if (r.target) for (const c of [...innerCommands(r.target.parts, true).filter((x) => x.type === 'procsub'), ...innerCommands((r.body && r.body.inner) || [])]) show(c);
     return s;
@@ -2563,7 +2489,8 @@
   }
   /** @param {string} src @param {ExplainOptions} options @param {any[] | null} table @param {ShellParsed | null} top @param {boolean} zsh @returns {Explained} */
   function explainTree(src, { script = false, funcs = [], aliases }, table, top, zsh) {
-    const ctx = { zsh, src, script, infos: new Map(), detached: false, funcs: new Map(funcs), aliases, noAlias: new Set(), aliasUsed: new Map(), early: new Map(), trimmed: new Map() };
+    /** @type {any} */
+    const ctx = { zsh, src, script, detached: false, funcs: new Map(funcs), trimmed: new Map() };
     const parsed = table || [{ start: 0, .../** @type {ShellParsed} */ (top) }];
     const errors = parsed.flatMap((x) => x.errors || []);
     const comments = parsed.flatMap((x) => x.comments || []);
@@ -2571,24 +2498,9 @@
     const asts = parsed.map((x) => x.ast).filter(Boolean);
     // 同じ入力の中で作った関数はコマンドより先に使われる
     root.CommandList.functionsOf(asts, ctx.funcs);
-    // 上の行の alias で付けた名前は、中身に置き換えて読む。alias ls="$x -l" の $x は、置き換えずに読んだものから、値を調べる
-    /** @type {any[]} */
-    let evals = [];
-    if (/\b(?:alias|eval)\b/.test(src)) {
-      const infos = ctx.early;
-      const infoAt = (/** @type {any} */ x) => { let i = infos.get(x); if (!i) { i = read(x, ctx.funcs); infos.set(x, i); } return i; };
-      const { commands: list, values } = root.CommandList.gathered(asts, () => root.CommandList.collect(asts, { infoOf: infoAt, infos, funcs: ctx.funcs }));
-      const scope = root.AliasScope.of(values, root.AliasScope.works(src));
-      if (scope.any) ctx.scope = scope;
-      evals = root.CommandList.evalsOf(list);
-    }
-    // eval の中で作った関数も、同じ名前のコマンドより先に使われる
-    if (evals.length) {
-      const more = root.CommandList.functionsOf(evals);
-      for (const [name, at] of more) if (!ctx.funcs.has(name)) ctx.funcs.set(name, at);
-      for (const [n, i] of ctx.early) if (more.has(i.name)) ctx.early.delete(n);
-    }
-    const commands = root.CommandList.collect(asts, { infoOf: (n) => infoOf(ctx, n), infos: ctx.infos, funcs: ctx.funcs, noAlias: aliases ? ctx.noAlias : null });
+    // エイリアスは、中身に置き換えて読む
+    Object.assign(ctx, root.AliasScope.reader(asts, src, ctx.funcs, aliases));
+    const commands = root.CommandList.collect(asts, { infoOf: ctx.infoOf, infos: ctx.infos, funcs: ctx.funcs, noAlias: aliases ? ctx.noAlias : null });
     for (const c of commands) for (const n of c.info.nested) if (n.type === 'script') for (const e of n.errors) if (!n.detached) errors.push(e);
     const blocks = root.CommandList.brokenBlocks(asts, src);
     // 1 行目に bash や sh と書いてあるスクリプトでは、setopt などの zsh だけのコマンドは動かない（print は、同じ名前のプログラムがあることがある）
@@ -2606,8 +2518,8 @@
     const places = new Map(commands.map((c) => [c.node, c]));
     ctx.found = (/** @type {any} */ n) => places.get(n) || null;
     ctx.sourced = commands.some((c) => c.info.name === 'source' || c.info.name === '.');
-    ctx.unread = root.CommandList.unread(commands, values);
-    if (!ctx.unread) root.CommandList.runsOf({ asts, src, commands, values, infoOf: (n) => infoOf(ctx, n) });
+    ctx.unread = root.CommandList.unreadOf(commands, values);
+    root.CommandList.runsOf({ asts, src, commands, values, infoOf: ctx.infoOf });
     const steps = [];
     const rows = [];
     for (const x of /** @type {any[]} */ (parsed)) {
@@ -2635,7 +2547,7 @@
     }
     for (const c of comments) rows.push(row(ctx, c.start, c.end, 'コメント（何も実行しない）', { kind: 'comment' }));
     rows.sort((a, b) => a.start - b.start);
-    const warnings = root.CommandDanger ? root.CommandDanger.check({ src, asts, values, cron: table, commands, blocks, script, aliases, zsh, infoOf: (n) => infoOf(ctx, n) }) : [];
+    const warnings = root.CommandDanger ? root.CommandDanger.check({ src, asts, values, cron: table, commands, blocks, script, aliases, zsh, infoOf: ctx.infoOf }) : [];
     // sh -c '…' の中のコマンド置換も入れる
     const subs = /`|[$<>]\(/.test(src) ? subRanges(src, [...asts, ...commands.flatMap((c) => (c.detached ? [] : c.info.nested.filter((n) => n.type === 'script' && !n.detached).map((n) => n.ast)))]) : [];
     // flow.js がスクリプトの流れの図を作るときに使う

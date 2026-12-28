@@ -38,16 +38,28 @@
 
   // 辞書にないオプションを man の名前の一覧で調べる。{ known, arg } を返す。一覧がなければ null
   function lookupName(spec, name) {
-    const table = root.OptionNames;
-    if (!table) return null;
+    if (!root.OptionNames) return null;
     for (let s = spec; s; s = s.parent) {
-      const list = table[specPath(s)];
+      const list = namesOf(s);
       if (!list) continue;
       if (list.includes(` ${name} `)) return { known: true, arg: false };
       if (list.includes(` ${name}= `)) return { known: true, arg: true };
+      if (list.includes(` ${name}* `)) return { known: true, arg: true, many: true };
       if (list.includes(` ${name}? `)) return { known: true, arg: false, optional: true };
+      // aws は、区別のつく所まで短く書ける
+      const near = /^aws /.test(specPath(s)) && name.length > 4 ? list.split(' ').filter((n) => n.startsWith(name)) : [];
+      if (near.length === 1) return lookupName(s, near[0].replace(/[=*?]$/, ''));
     }
-    return table[specPath(spec)] ? { known: false, arg: false } : null;
+    return namesOf(spec) ? { known: false, arg: false } : null;
+  }
+  // マニュアルにあるオプションの名前。' -a --all --name= ' の形。aws の操作は、公式のリファレンスから作った一覧（commands/aws-options.js）を見る
+  /** @param {any} spec @returns {string} */
+  function namesOf(spec) {
+    const path = specPath(spec);
+    const own = (root.OptionNames || {})[path];
+    if (own || !root.AwsOptions || !path.startsWith('aws ')) return own || '';
+    const list = root.AwsOptions(path.slice(4), true);
+    return list && `${list}${root.AwsCommon.slice(1)}`;
   }
   function specPath(spec) {
     return spec.parent ? `${specPath(spec.parent)} ${spec.name}` : spec.name;
@@ -100,7 +112,7 @@
     info.nameWord = words[0];
     info.name = commandName(words[0]);
     info.func = Boolean(funcs && info.name && funcs.has(info.name));
-    info.spec = (!info.func && info.name && (root.ShellParse.isZsh() && ZSH.get(info.name) || COMMANDS.get(info.name))) || null;
+    info.spec = (!info.func && info.name && (root.ShellParse.isZsh() && ZSH.get(info.name) || COMMANDS.get(info.name) || COMMANDS.get(root.CommandDict.unversioned(info.name)))) || null;
     // noglob のあとの * や ? は、ファイル名に広げられない
     if (info.name === 'noglob' && info.spec) for (const w of node.words.slice(node.words.indexOf(info.nameWord) + 1)) { w.glob = false; w.quals = undefined; }
     // [::1] のような IPv6 のアドレスの [ ] は、合うファイルがふつうないので、書いたとおりに渡る（zsh では、エラーになる）
@@ -137,7 +149,7 @@
     }
     if (/** @type {any} */ (info.spec).slotTable) fillSlots(info);
     assignRoles(info);
-    if (info.spec.evalWords) nestJoined(info, funcs);
+    if (info.spec.evalWords) nestJoined(info);
     nestDoc(info, node);
     if (info.name === 'xargs' && !info.opts.some((o) => /^-[Ii]$/.test(o.key))) giveArg(info, funcs);
     return info;
@@ -340,7 +352,7 @@
   const SHORTEN = new Set('ncat ls cp mv rm mkdir rmdir ln touch cat head tail sort uniq cut wc tr tee stat df du date install chmod chown chgrp mktemp readlink realpath split paste join comm fold nl od tac seq truncate shred sync basename dirname env nice timeout grep egrep fgrep sed tar gzip gunzip diff cmp patch find xargs file wget cpio mount umount lsblk findmnt useradd usermod userdel groupadd'.split(' '));
   const flip = (/** @type {string} */ n) => (n.startsWith('--no-') ? `--${n.slice(5)}` : `--no-${n.slice(2)}`);
   // マニュアルにある名前（option-names.js）
-  const manLongs = (/** @type {any} */ spec) => ((root.OptionNames || {})[specPath(spec)] || '').split(' ').map((n) => n.replace(/[=?]$/, ''));
+  const manLongs = (/** @type {any} */ spec) => namesOf(spec).split(' ').map((n) => n.replace(/[=*?]$/, ''));
   // git の --no-force のように、辞書にあるオプションに no- を付けて（外して）取り消すもの。取り消せないものは、辞書の negate に書く
   /** @param {any} spec @param {string} name */
   function negated(spec, name) {
@@ -385,7 +397,7 @@
     if (specPath(spec).startsWith('aws ')) return awsShort(spec, name);
     if (!SHORTEN.has(specPath(spec)) && (!spec.negate || spec.whole) || name.length < 4) return null;
     const known = new Set([...spec.optMap].filter(([k]) => k.startsWith(name)).map(([, o]) => o));
-    const others = ((root.OptionNames || {})[specPath(spec)] || '').split(' ').map((n) => n.replace(/[=?]$/, '')).filter((n) => n.startsWith(name) && !spec.optMap.has(n));
+    const others = namesOf(spec).split(' ').map((n) => n.replace(/[=?]$/, '')).filter((n) => n.startsWith(name) && !spec.optMap.has(n));
     if (known.size !== 1 || others.length) return null;
     // git では、--no- を付けた形（外した形）も、同じ名前の始まりとして数える
     if (spec.negate) {
@@ -661,6 +673,8 @@
         const item = { type: 'unknown', reason: 'opt', name, start: w.start, end: w.end, word: w, spec, man: n, none: Boolean(no), cut: spec.negate && !no && !(n && n.known) ? cut(spec, name) : '', vague: spec.negate ? vague(spec, name) : null };
         info.items.push(item);
         if (n && n.arg && eq < 0 && ctx.words[ctx.i]) unknownValue(ctx, item);
+        // aws の --instance-ids i-1 i-2 のように、値をいくつも並べるもの
+        if (n && n.many && eq < 0) while (ctx.words[ctx.i] && !/^--[a-z]/.test(ctx.words[ctx.i].value)) unknownValue(ctx, item);
         return;
       }
     }
@@ -893,8 +907,11 @@
     let i = info;
     while (i.nested.length === 1 && i.nested[0].type === 'command') i = i.nested[0].info;
     if (!runsInput(i)) return;
-    const result = carry(i, inShell(i, () => parse(doc.body.text, doc.body.start)), doc.body.text);
-    const nested = { type: 'script', ast: result.ast, errors: result.errors, detached: false, start: doc.body.start, end: doc.body.end, source: null, note: i.name === 'ssh' ? 'つないだ先のマシンで実行する' : '' };
+    // <<EOF の中の \$x は、中のシェルには $x と渡る
+    const text = doc.target && doc.target.quoted ? doc.body.text : doc.body.text.replace(/\\(?:\n|([$`\\]))/g, (/** @type {string} */ _, /** @type {string} */ c) => c || '');
+    const detached = text !== doc.body.text;
+    const result = carry(i, inShell(i, () => parse(text, detached ? 0 : doc.body.start)), text);
+    const nested = { type: 'script', ast: result.ast, errors: result.errors, detached, start: doc.body.start, end: doc.body.end, source: detached ? text : null, note: i.name === 'ssh' ? 'つないだ先のマシンで実行する' : '' };
     i.nested.push(nested);
     i.items.push({ type: 'nest', start: nested.start, end: nested.end, nested });
   }
@@ -940,18 +957,16 @@
   }
 
   // eval のように、引数をつなげた文字をコマンドとして読むもの。はじめが変数などで決まるときは読まない
-  function nestJoined(info, funcs) {
+  function nestJoined(info) {
     const list = info.operands;
     if (!list.length || /^"?[$`]/.test(list[0].word.text)) return;
-    if (list.length === 1) {
-      list[0].role = { name: 'コマンド', kind: 'script' };
-      nestScript({ info }, list[0].word, { note: '' });
-    } else if (list.every((o) => !o.word.quoted)) {
-      const words = list.map((o) => o.word);
-      info.items = info.items.filter((i) => !list.includes(i));
-      info.operands = [];
-      nestWords({ info, funcs }, words, { note: '' });
-    }
+    for (const o of list) o.role = { name: 'コマンド', kind: 'script' };
+    if (list.length === 1) { nestScript({ info }, list[0].word, { note: '' }); return; }
+    // 並べた言葉は、空白でつないで、1 つの文字として読み直す。書いてあるとおりにつながるなら、どこに書いたかも分かる
+    const first = list[0].word, last = list[list.length - 1].word;
+    const near = list.every((o, k) => o.word.text === o.word.value && (!k || o.word.start === list[k - 1].word.end + 1));
+    const text = list.map((o) => o.word.value).join(' ');
+    nestScript({ info }, { ...first, parts: near ? [{ type: 'text', value: text, start: first.start, end: last.end }] : [], value: text, text, end: last.end }, { note: '' });
   }
 
   // ---------- 引数の役割 ----------
@@ -984,5 +999,5 @@
     for (const o of info.operands) if (o.role && o.role.kind === 'script' && !/^-?$/.test(o.word.value)) nestScript({ info }, o.word, { note: '' });
   }
 
-  root.CommandAnalyze = { speaksZsh, asSh, analyze, read, pieces, wrapAt, commandName, specPath, lookupName };
+  root.CommandAnalyze = { speaksZsh, asSh, analyze, read, pieces, wrapAt, commandName, specPath, namesOf, lookupName };
 })(typeof window !== 'undefined' ? window : globalThis);

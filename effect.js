@@ -1088,7 +1088,8 @@
     // 説明のないオプションが、書き込む動きをすることがある
     const opts = info.items.find((i) => i.type === 'optvar');
     if (opts && r !== null && ORDER[r.level] < ORDER.maybe) return maybe(`${C(opts.word.text)} に入っているオプションによる`);
-    const unknown = info.items.find((i) => i.type === 'unknown' && i.reason === 'opt');
+    // aws は、変えるかどうかが操作の名前で決まるので、本当にあるオプションなら、説明がなくてもよい
+    const unknown = info.items.find((i) => i.type === 'unknown' && i.reason === 'opt' && !(info.name === 'aws' && i.man && i.man.known));
     if (unknown && (r === null || ORDER[r.level] < ORDER.maybe)) return maybe(`${C(unknown.name)} の説明がないので、分からない`);
     return r;
   }

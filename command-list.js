@@ -108,10 +108,12 @@
   }
 
   // 値に置き換えないもの。[ $x = a ] は、書いた人の調べたいことを見せる
-  const AS_IS = /^(?:\[|test|export|local|declare|typeset|readonly|unset|eval|integer|float)$/;
+  const AS_IS = /^(?:\[|test|export|local|declare|typeset|readonly|unset|integer|float)$/;
   // . ./c.sh や eval "$x" のように、中で変数の値を変えるかもしれず、中身の読めないものがあるか
   /** @param {any[]} commands @param {() => any} values */
-  const unread = (commands, values) => commands.some((c) => /^(?:source|\.)$/.test(c.info.name || '') || c.info.name === 'eval' && c.info.operands.some((/** @type {any} */ o) => o.word.dynamic)  && !c.info.nested.length && !values().heard(c.node));
+  const unread = (commands, values) => unreadOf(commands, values).length > 0;
+  /** @param {any[]} commands @param {() => any} values @returns {any[]} */
+  const unreadOf = (commands, values) => commands.filter((c) => /^(?:source|\.)$/.test(c.info.name || '') || c.info.name === 'eval' && c.info.operands.some((/** @type {any} */ o) => o.word.dynamic)  && !c.info.nested.length && !values().heard(c.node));
   // eval "$c" の中身が 1 つに決まるなら、書いてあるものと同じように、中のコマンドも集める。lists は、もう一度集める関数。返すのは、集めたものと、変数の値
   /** @param {any[]} asts @param {() => FoundCommand[]} gather @returns {{ commands: FoundCommand[], values: any }} */
   function gathered(asts, gather) {
@@ -209,8 +211,8 @@
    */
   function wordsOf(c, values, calm = false, kept = new Set()) {
     const { node, info } = c;
-    if (info.alias || AS_IS.test(info.name || '') || !calm && /^(?:echo|printf|print)$/.test(info.name || '') || !node.words.some((/** @type {any} */ w) => w.dynamic && !kept.has(w))) return null;
-    const heads = new Set();
+    if (info.alias || AS_IS.test(info.name || '') || !calm && /^(?:echo|printf|print|eval)$/.test(info.name || '') || !node.words.some((/** @type {any} */ w) => w.dynamic && !kept.has(w))) return null;
+    const heads = new Set(), codes = new Set();
     // git $s の $s のように、サブコマンドを書く所。値は、その親の辞書
     /** @type {Map<any, any>} */
     const verbs = new Map();
@@ -218,6 +220,8 @@
       heads.add(i.nameWord);
       // emulate $s -c '…' の $s で、中の読み方が変わる
       if (i.name === 'emulate' && i.operands[0] && i.node.words.some((/** @type {any} */ w) => /^-[A-Za-z]*c/.test(w.value))) heads.add(i.operands[0].word);
+      // eval "$c" の値は、丸ごとがコマンドになる
+      if (i.name === 'eval' && !i.nested.length) for (const o of i.operands) if (o.word.dynamic) { heads.add(o.word); codes.add(o.word); }
       const at = i.sub || i.spec;
       const first = at && at.subMap && i.items.find((/** @type {any} */ x) => /^(?:arg|unknown|unknownsub)$/.test(x.type) && x.word && !/^-/.test(x.word.value));
       if (first && first.word.dynamic) verbs.set(first.word, at);
@@ -254,7 +258,7 @@
       }
       const subs = all.list.map((/** @type {string[]} */ l) => (l.length ? under(l[0]) : []));
       // bash -c "$c" の値は、; や | も、もう一度シェルが読む。記号のない値だけにする
-      const own = all.list.filter((/** @type {string[]} */ l, /** @type {number} */ k) => (l.length !== 1 || /^[-+].|^[a-z]+=/.test(l[0]) || heads.has(w) && l[0] || subs[k].length) && !((inScript || calm) && !l.every(plain)));
+      const own = all.list.filter((/** @type {string[]} */ l, /** @type {number} */ k) => (l.length !== 1 || /^[-+].|^[a-z]+=/.test(l[0]) || heads.has(w) && l[0] || subs[k].length) && !((inScript || calm) && !codes.has(w) && !l.every(plain)));
       // 値がオプションだけなら、サブコマンドはまだ決まらない
       if (!all.list.every((/** @type {string[]} */ l) => !l.length || /^-/.test(l[0]))) verb = [...new Set([...heads.has(w) ? all.list.map((/** @type {string[]} */ l) => l.length === 1 && root.CommandDict.COMMANDS.get(l[0])).filter((/** @type {any} */ x) => x && x.subMap) : [], ...subs.flat()])];
       const rest = all.list.filter((/** @type {string[]} */ l) => !own.includes(l));
@@ -476,6 +480,8 @@
   // 値を読み直したもの。要約と注意で、同じ置き換えを調べるので、もとの値ごとに残しておく
   /** @type {WeakMap<any, Map<string, any>>} */
   const again = new WeakMap();
+  /** @type {WeakMap<any, Map<any, Map<string, any>>>} */
+  const reread = new WeakMap();
   /** @type {WeakMap<any, number>} */
   const ids = new WeakMap();
   let last = 0;
@@ -487,13 +493,14 @@
    * @template {Look} T @param {T} x @param {(x: T) => void} fn @param {boolean} [calm] @param {number} [deep] @param {Set<any>} [kept] 変数のままと決めた言葉
    * @param {((c: FoundCommand) => boolean) | null} [fresh] 値の候補を調べるコマンド。なければ、すべて
    * @param {(node: any) => void} [found] 候補のあったコマンドを伝える
+   * @param {((c: FoundCommand) => boolean) | null} [sure] どの回でも、これが false を返すコマンドは置き換えない
    */
-  function expand(x, fn, calm = false, deep = 0, kept = new Set(), fresh = null, found = () => {}) {
+  function expand(x, fn, calm = false, deep = 0, kept = new Set(), fresh = null, found = () => {}, sure = null) {
     // 候補を 1 つずつ単独で読むときは、中の変数は分からない
     if (scoring) { fn(x); return; }
     if (!deep) spent = 0;
     // 中のコマンドは、外側のコマンドを読み直すと、作り直される
-    const own = x.commands.filter((c) => !c.dead && !(c.parent && c.parent.info.nested.some((n) => n.type === 'command' && n.node === c.node)) && c.node.words.some((/** @type {any} */ w) => w.dynamic && !kept.has(w)) && (!fresh || fresh(c)));
+    const own = x.commands.filter((c) => !c.dead && !(c.parent && c.parent.info.nested.some((n) => n.type === 'command' && n.node === c.node)) && c.node.words.some((/** @type {any} */ w) => w.dynamic && !kept.has(w)) && (!fresh || fresh(c)) && (!sure || sure(c)));
     /** @type {{ c: FoundCommand, to: Plan[] }[]} */
     const first = [];
     if (deep < 3) for (const c of own) { const to = wordsOf(c, x.values(), calm, kept); if (to) { first.push({ c, to }); found(c.node); } }
@@ -501,8 +508,8 @@
     // 読めないものが、値を変えるかもしれないので、もとの形も調べる
     if (unread(x.commands, x.values)) fn({ ...x, skip: undefined, temp: undefined });
     const asts = [...x.asts, ...x.commands.flatMap((c) => c.info.nested.filter((n) => n.type === 'script').map((/** @type {any} */ n) => n.ast))];
-    // 長いスクリプトでは、候補を調べる数を減らす
-    const rounds = roundsOf(first, Math.min(ROUNDS, Math.max(8, Math.floor(3000 / x.commands.length))), asts, x.values());
+    // 長いスクリプトでは、候補を調べる数を減らす。置き換えたあとの値で調べ直すときは、その回数だけ掛かるので、もっと減らす
+    const rounds = roundsOf(first, Math.min(ROUNDS, Math.max(deep ? 1 : 8, Math.floor((deep ? 1000 : 3000) / x.commands.length))), asts, x.values());
     const funcs = functionsOf([...x.asts, ...evalsOf(x.commands)]);
     const before = first.map(({ c }) => ({ node: c.node, words: c.node.words, foreign: c.info.foreign, name: c.info.name, line: lineOf(c, asts) }));
     const reads = x.commands.some((c) => c.node.words.some((/** @type {any} */ w, /** @type {number} */ i) => i < 3 && /^(?:read|mapfile|readarray)$/.test(w.value)));
@@ -511,6 +518,8 @@
     const closed = opens.length > 0 && opens.every((/** @type {any} */ w) => before.some((b) => b.words[0] === w));
     // 変数の値が変わるかもしれない置き換えか
     const loud = (/** @type {any} */ b, /** @type {CommandInfo} */ info) => {
+      // eval の中身の候補は、var-values.js が、もうすべて読んでいる
+      if (b.name === 'eval') return false;
       const named = (/** @type {CommandInfo} */ n) => SETS.test(n.name || '') || n.name === 'printf' && b.node.words.some((/** @type {any} */ w) => w.value === '-v') || n.nested.some((/** @type {any} */ y) => y.type === 'script' || named(y.info));
       const head = b.words[0].dynamic;
       return SETS.test(b.name || '') || named(info) || head && funcs.has(b.node.words[0] && b.node.words[0].value)
@@ -524,6 +533,16 @@
     // mktemp で作った場所かを調べるもの（temp-dir.js）。置き換えたコマンドの名前（決まらないものは、言葉全体）が同じなら、同じものを使う
     /** @type {Map<string, any>} */
     const temps = new Map();
+    // 値に置き換えたコマンドを読んだもの。中のコマンドの node で値を調べるので、同じ形なら、いつも同じものを使う
+    const forms = reread.get(x.values()) || new Map();
+    reread.set(x.values(), forms);
+    const formOf = (/** @type {any} */ node) => {
+      const own = forms.get(node) || new Map();
+      forms.set(node, own);
+      const text = node.words.map((/** @type {any} */ w) => w.text).join('\u0001');
+      if (!own.has(text)) own.set(text, readInfo(node, funcs));
+      return own.get(text);
+    };
     const known = again.get(x.values()) || new Map();
     again.set(x.values(), known);
     for (const plans of rounds) {
@@ -531,7 +550,7 @@
       try {
         /** @type {Map<any, CommandInfo>} */
         const infos = new Map();
-        before.forEach((b, i) => { b.node.words = [...plans[i].words]; const info = readInfo(b.node, funcs); if (b.foreign) info.foreign = b.foreign; infos.set(b.node, info); });
+        before.forEach((b, i) => { b.node.words = [...plans[i].words]; const info = formOf(b.node); if (b.foreign) info.foreign = b.foreign; infos.set(b.node, info); });
         const key = before.map((b, i) => (loud(b, /** @type {CommandInfo} */ (infos.get(b.node))) ? `${idOf(b.node)} ${b.node.words.map((/** @type {any} */ w) => w.text).join('\u0001')}` : '')).filter(Boolean).concat(closed && before.every((b) => !b.node.words.some((/** @type {any} */ w) => opens.includes(w))) ? 'closed' : []).join('\u0002');
         const infoOf = (/** @type {any} */ n) => infos.get(n) || x.infoOf(n);
         const commands = collect(x.asts, { infoOf, infos, funcs });
@@ -555,7 +574,7 @@
         const skip = (/** @type {any} */ c) => world.done.has(sign(c)) && plain(c);
         const names = `${key}\u0003${before.map((b) => /** @type {CommandInfo} */ (infos.get(b.node)).name || b.node.words.map((/** @type {any} */ w) => w.text).join(' ')).join('\u0001')}`;
         const temp = () => { if (!temps.has(names)) temps.set(names, root.TempDir.of(x.asts, commands, x.src)); return temps.get(names); };
-        const go = (/** @type {() => any} */ values) => expand({ ...x, commands, infoOf, values, skip, temp }, (/** @type {any} */ y) => fn(y.commands === commands ? y : { ...y, skip: undefined, temp: undefined }), calm, deep + 1, left, world.all ? under : null, (n) => world.more.add(n));
+        const go = (/** @type {() => any} */ values) => expand({ ...x, commands, infoOf, values, skip, temp }, (/** @type {any} */ y) => fn(y.commands === commands ? y : { ...y, skip: undefined, temp: undefined }), calm, deep + 1, left, world.all ? under : null, (n) => world.more.add(n), sure);
         // 値に影響しない置き換えは、もとの形に戻して読む。その回だけの値にしないため
         if (!world.values) world.values = known.get(key);
         if (!world.values) {
@@ -577,6 +596,8 @@
   function runsOf(x) {
     const at = new Map(x.commands.map((c) => [c.node, c]));
     const words = new Map(x.commands.map((c) => [c.node, c.node.words]));
+    // 中身の読めないものが先に動くと、値が変わっているかもしれないので、候補は並べない
+    const lost = unreadOf(x.commands, x.values);
     expand(x, (y) => {
       if (y.commands === x.commands) return;
       for (const c of y.commands) {
@@ -585,7 +606,7 @@
         for (let up = /** @type {any} */ (c); up; up = up.parent) if (at.has(up.node) && words.get(up.node) !== up.node.words) top = at.get(up.node);
         if (top) (top.runs = top.runs || []).push({ ...c, node: { ...c.node } });
       }
-    }, true);
+    }, true, 0, new Set(), null, undefined, lost.length ? (/** @type {any} */ c) => !x.values().doubtful(lost, c) : null);
     for (const c of x.commands) for (let up = c.parent; up; up = up.parent) if (up.runs) { c.covered = true; break; }
   }
 
@@ -596,9 +617,7 @@
     root.ShellParse.within(Boolean(top.zsh), () => {
       const asts = top.ast ? [top.ast] : [];
       const funcs = functionsOf(asts);
-      /** @type {Map<any, CommandInfo>} */
-      const infos = new Map();
-      const infoOf = (/** @type {any} */ n) => { let i = infos.get(n); if (!i) { i = readInfo(n, funcs); infos.set(n, i); } return i; };
+      const { infoOf, infos } = root.AliasScope.reader(asts, src, funcs);
       const commands = collect(asts, { infoOf, infos, funcs });
       /** @type {any} */
       let known = null;
@@ -608,5 +627,5 @@
     });
   }
 
-  root.CommandList = { gathered, evalsOf, functionsOf, collect, brokenBlocks, settle, wordsOf, mixes, caughtIn, expand, runsOf, unread, read };
+  root.CommandList = { gathered, evalsOf, functionsOf, collect, brokenBlocks, settle, wordsOf, mixes, caughtIn, expand, runsOf, unread, unreadOf, read };
 })(typeof window !== 'undefined' ? window : globalThis);

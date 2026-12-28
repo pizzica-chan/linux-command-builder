@@ -18,8 +18,7 @@ const app = require('./app.js');
 const ZSH = !spawnSync('zsh', ['-fc', '']).error;
 const COUNT = Number(process.argv[2]) || 1200;
 const SEED = process.argv[3] === 'new' ? Date.now() % 1e9 : Number(process.argv[3]) || 1;
-let state = SEED;
-const rand = (/** @type {number} */ n) => { state = (state * 1103515245 + 12345) % 2147483648; return Math.floor(state / 65536) % n; };
+const rand = require('./random.js')(SEED);
 /** @template T @param {T[]} list @returns {T} */
 const pick = (list) => list[rand(list.length)];
 

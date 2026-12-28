@@ -88,7 +88,7 @@
         if (values.calm([e])) continue;
         // <<< "$y" の $y は、書いてある所の値になる。受け取る側が別のシェルなら、そこには渡っていないことがある
         const at = e.at ? { node: e.at, parent: c } : c;
-        const got = e.kind === 'pipe' ? values.pours(e.pipe, c) : e.kind !== 'text' ? null : e.r.op === '<<<' ? shownBy(e.r.target, at, values) || values.fill(e.r.target.value, at) : !e.r.body ? null : e.r.target.quoted ? [e.r.body.text] : values.fill(e.r.body.text, at);
+        const got = e.kind === 'pipe' ? values.pours(e.pipe, c) : e.kind !== 'text' ? null : e.r.op === '<<<' ? shownBy(e.r.target, at, values) || values.fill(e.r.target.value, at) : !e.r.body ? null : values.doc(e.r, at);
         list = list && got && [...new Set([...list, ...got])];
       }
       return { list, net: false, none: false, near };
@@ -149,13 +149,13 @@
       const own = words.filter((w) => at(w) || !/^-/.test(w.value));
       return at(own[0]) || flag === 'run' && own.length > 1 && own[0].value === flag && at(own[1]) || name === 'deno' && !words.length;
     };
-    // 上の行の alias で付けたもの（alias-scope.js）
+    // 上の行の alias で付けたもの。中身に置き換えて読めたものは、置き換えたあとのコマンドとして調べる。ここでは、ほかの中身になることもあるので、置き換えずに読んだものを調べる
     /** @type {any} */
     let scope = null;
     const aliasing = /\balias\b/.test(src);
     /** @returns {string[]} 置き換えたあとの、コマンドの全体 */
     const aliased = (/** @type {any} */ c) => {
-      if (!aliasing) return [];
+      if (!aliasing || c.info.alias) return [];
       if (!scope) scope = root.AliasScope.of(values(), root.AliasScope.works(src));
       const here = scope.at(c.node);
       if (!here) return [];

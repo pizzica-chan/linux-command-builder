@@ -406,5 +406,9 @@
   // 短い辞書（brief.js）に載せていないもののうち、エラーに決まった知らせの文しか出さないもの
   /** @type {Set<string>} */
   const QUIET = new Set();
-  root.CommandDict = { COMMANDS, QUIET, CATEGORIES, descOf, sumOf, add, addSubs, addActs, addModes, addWords, addOps, addTail, addShort, subOf, actOf, opName, opValue, fullArgs, lackOp, failOf, extraArgs, idleOpt, unusedOpt, oneOutput, strangeOp, addZsh, parseArgs, ZSH, get: (name) => COMMANDS.get(name) || null };
+  // python3.12 や gcc-13 のように、版の番号を付けた名前の、番号のない名前。番号を付けて入れることの多いものだけ
+  const VERSIONED = /^(python|pypy|pip|pydoc|ruby|gem|irb|erb|rake|bundle|perl|php|phpize|lua|luac|node|go|gcc|g\+\+|cpp|gcov|gfortran|clang|clang\+\+|clang-format|clang-tidy|gdb|emacs|tclsh|wish|guile|julia)-?\d+(?:\.\d+)*$/;
+  /** @param {string} name @returns {string} */
+  const unversioned = (name) => { const m = VERSIONED.exec(name); return m ? m[1] : name; };
+  root.CommandDict = { unversioned, COMMANDS, QUIET, CATEGORIES, descOf, sumOf, add, addSubs, addActs, addModes, addWords, addOps, addTail, addShort, subOf, actOf, opName, opValue, fullArgs, lackOp, failOf, extraArgs, idleOpt, unusedOpt, oneOutput, strangeOp, addZsh, parseArgs, ZSH, get: (name) => COMMANDS.get(name) || null };
 })(typeof window !== 'undefined' ? window : globalThis);

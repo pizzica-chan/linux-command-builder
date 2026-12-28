@@ -41,8 +41,7 @@ for (const src of ['a', 'a x "y z"', 'b 4', 'c 9', 'd f', 'd f g', 'd a', 'e f',
 
 // ---------- 同じ入力の中の alias が、どの行で効くか ----------
 // でたらめに並べたスクリプトを本物のシェルで動かして、その行で動いたものが、候補に入っているかを比べる。中身が 1 つに決まるとしたものは、それだけが動くはず
-let seed = Number(process.argv[2]) || 1;
-const roll = (n) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return (seed >> 8) % n; };
+const roll = require('../shared/random.js')(Number(process.argv[2]) || 1);
 const pick = (...l) => l[roll(l.length)];
 function script() {
   let uses = 0, bodies = 0;
