@@ -1296,26 +1296,32 @@
       'ls': { fail: (/** @type {any} */ info, /** @type {(v: string) => string} */ C) => { const w = info.operands[0] && info.operands[0].word; return w && !w.dynamic && /^\.{1,2}(?:\/|$)/.test(w.value) ? `${C(w.text)} は、S3 の場所として正しくないので、エラーになり、何も表示しない` : awsFail(info, C); }, args: '場所?', opts: o('--recursive, --human-readable, --summarize') },
       'cp': { fail: (/** @type {any} */ info, /** @type {(v: string) => string} */ C) => {
     const words = info.operands.map((/** @type {any} */ o) => o.word), n = info.sub.roles.length; // n は、書く場所の数
+    if (words.some((/** @type {any} */ w) => w.value === 'help')) return ''; // aws s3 rm help は、使い方を出す
     return words.length === n && words.every((/** @type {any} */ w) => !w.dynamic && !/^s3:\/\//.test(w.value)) ? `${n > 1 ? '元と先のどちらにも' : `${C(words[0].text)} の前に`} ${C('s3://')} がないので、エラーになり、何も変わらない` : awsFail(info, C);
   }, args: 'コピー元 コピー先', opts: o('--recursive, --dryrun, --exclude =v, --include =v, --acl =v, --storage-class =v, --sse =v, --content-type =v, --cache-control =v, --quiet, --only-show-errors, --no-progress, --no-follow-symlinks') },
       'mv': { fail: (/** @type {any} */ info, /** @type {(v: string) => string} */ C) => {
     const words = info.operands.map((/** @type {any} */ o) => o.word), n = info.sub.roles.length; // n は、書く場所の数
+    if (words.some((/** @type {any} */ w) => w.value === 'help')) return ''; // aws s3 rm help は、使い方を出す
     return words.length === n && words.every((/** @type {any} */ w) => !w.dynamic && !/^s3:\/\//.test(w.value)) ? `${n > 1 ? '元と先のどちらにも' : `${C(words[0].text)} の前に`} ${C('s3://')} がないので、エラーになり、何も変わらない` : awsFail(info, C);
   }, args: '移動元 移動先', opts: o('--recursive, --dryrun, --exclude =v, --include =v, --acl =v, --storage-class =v, --sse =v, --content-type =v, --cache-control =v, --quiet, --only-show-errors, --no-progress, --no-follow-symlinks') },
       'sync': { fail: (/** @type {any} */ info, /** @type {(v: string) => string} */ C) => {
     const words = info.operands.map((/** @type {any} */ o) => o.word), n = info.sub.roles.length; // n は、書く場所の数
+    if (words.some((/** @type {any} */ w) => w.value === 'help')) return ''; // aws s3 rm help は、使い方を出す
     return words.length === n && words.every((/** @type {any} */ w) => !w.dynamic && !/^s3:\/\//.test(w.value)) ? `${n > 1 ? '元と先のどちらにも' : `${C(words[0].text)} の前に`} ${C('s3://')} がないので、エラーになり、何も変わらない` : awsFail(info, C);
   }, args: 'コピー元 コピー先', opts: o('--delete, --size-only, --exact-timestamps, --dryrun, --exclude =v, --include =v, --acl =v, --storage-class =v, --sse =v, --content-type =v, --cache-control =v, --quiet, --only-show-errors, --no-progress, --no-follow-symlinks') },
       'rm': { fail: (/** @type {any} */ info, /** @type {(v: string) => string} */ C) => {
     const words = info.operands.map((/** @type {any} */ o) => o.word), n = info.sub.roles.length; // n は、書く場所の数
+    if (words.some((/** @type {any} */ w) => w.value === 'help')) return ''; // aws s3 rm help は、使い方を出す
     return words.length === n && words.every((/** @type {any} */ w) => !w.dynamic && !/^s3:\/\//.test(w.value)) ? `${n > 1 ? '元と先のどちらにも' : `${C(words[0].text)} の前に`} ${C('s3://')} がないので、エラーになり、何も変わらない` : awsFail(info, C);
   }, args: '場所', opts: o('--recursive, --dryrun, --exclude =v, --include =v, --quiet') },
       'mb': { fail: (/** @type {any} */ info, /** @type {(v: string) => string} */ C) => {
     const words = info.operands.map((/** @type {any} */ o) => o.word), n = info.sub.roles.length; // n は、書く場所の数
+    if (words.some((/** @type {any} */ w) => w.value === 'help')) return ''; // aws s3 rm help は、使い方を出す
     return words.length === n && words.every((/** @type {any} */ w) => !w.dynamic && !/^s3:\/\//.test(w.value)) ? `${n > 1 ? '元と先のどちらにも' : `${C(words[0].text)} の前に`} ${C('s3://')} がないので、エラーになり、何も変わらない` : awsFail(info, C);
   }, args: '場所' },
       'rb': { fail: (/** @type {any} */ info, /** @type {(v: string) => string} */ C) => {
     const words = info.operands.map((/** @type {any} */ o) => o.word), n = info.sub.roles.length; // n は、書く場所の数
+    if (words.some((/** @type {any} */ w) => w.value === 'help')) return ''; // aws s3 rm help は、使い方を出す
     return words.length === n && words.every((/** @type {any} */ w) => !w.dynamic && !/^s3:\/\//.test(w.value)) ? `${n > 1 ? '元と先のどちらにも' : `${C(words[0].text)} の前に`} ${C('s3://')} がないので、エラーになり、何も変わらない` : awsFail(info, C);
   }, args: '場所', opts: o('--force') },
       'presign': { args: '場所', opts: o('--expires-in =v') },

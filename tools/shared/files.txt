@@ -15,6 +15,7 @@ temp-dir.js
 aws-check.js
 inner-run.js
 risk.js
+commands/aws.js
 commands/base.js
 commands/brief.js
 style.css

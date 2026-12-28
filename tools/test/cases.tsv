@@ -712,7 +712,7 @@ yes | apt install a	change	同じ文字（指定しないと y）を、止める
 docker stack deploy -c a.yml app	change	設定ファイルに書いたサービスを、スタック `app` として動かす。または、新しくする（設定ファイルとして `a.yml` を使う）	
 aws iam list-users	read	`aws` の `iam list-users` を実行する（この操作の説明はまだありません）	
 aws ec2 describe-instances	read	仮想マシンの一覧と詳しい情報を表示する	
-aws ec2 terminate-instances --instance-ids i-1	change	仮想マシン `i-1` を消す	danger 仮想マシン（インスタンス）は元に戻せません。止めるだけなら stop-instances を使います
+aws ec2 terminate-instances --instance-ids i-1	change	仮想マシン `i-1` を消す	danger 仮想マシン（インスタンス）は元に戻せません。止めるだけなら `stop-instances` を使います
 aws iam frobnicate	maybe	`aws` の `iam` を実行する（このサブコマンドの説明はまだありません）	pitfall `iam` に `frobnicate` という操作は、AWS CLI 2.44 にはありません。書き間違いなら、エラーになります
 rclone sync a b	change	`b` を `a` と同じ中身にする（元にないファイルは消す）	danger コピー元にないファイルはコピー先から消えます。先に `--dry-run` を付けて、何が消えるか確かめてください
 rclone sync -n a b	read	実際にはせずに、`b` を `a` と同じ中身にするとどうなるかを調べる	
@@ -2388,7 +2388,7 @@ terraform output -raw url	read	出力として決めた値 `url` を表示する
 terraform fmt -recursive	change	設定のファイルの字下げなどをそろえる（ファイルを直接書き換える。中のディレクトリも、すべて含める）	
 terraform validate	read	設定のファイルに誤りがないかを調べる	
 aws s3 cp a.txt s3://b/ --acl public-read	change	`a.txt` を S3 の `s3://b/` へコピーする（見える範囲を `public-read` にする）	danger インターネットの誰からでも読めるようになります
-aws s3 sync ./dist s3://b --delete	change	`./dist` から S3 の `s3://b` へ、違うファイルだけをコピーする。元にないファイルは先から消す	caution 元にないファイルは先から消えます。先に `--dryrun` を付けて、何が起きるか確かめてください
+aws s3 sync ./dist s3://b --delete	change	`./dist` から S3 の `s3://b` へ、違うファイルだけをコピーする。元にないファイルは先から消す	caution 元にないファイルは先から消えます。元の場所を間違えると、先のものがすべて消えることもあります。先に `--dryrun` を付けて、何が起きるか確かめてください
 aws s3 rm s3://b/x --recursive	change	S3 の `s3://b/x` の中身をすべて消す	danger 中のファイルがすべて消えます。先に `--dryrun` を付けて、何が起きるか確かめてください
 aws s3 mb s3://b	change	S3 のバケット `s3://b` を作る	
 aws ec2 describe-instances --filters Name=tag:Name,Values=web --query 'Reservations[].Instances[].InstanceId' --output text	read	仮想マシンの一覧と詳しい情報を表示する（`Name=tag:Name,Values=web` に合うものだけを表示する。結果から `Reservations[].Instances[].InstanceId` の部分だけを取り出す。タブで区切った文字（`text`）の形式で表示する）	
@@ -2699,7 +2699,7 @@ pg_restore -d shop --clean --if-exists -j 4 shop.dump	change	`shop.dump` の中�
 sqlite3 app.db '.dump users' > users.sql	change	SQLite のファイル `app.db` の、テーブル `users` の中身を、元に戻すための SQL として書き出す。出力は `users.sql` に書き込む（元の中身は消える）	
 redis-cli -n 1 --scan --pattern 'sess:*' | xargs redis-cli -n 1 del	change	Redis の、`sess:*` に合うキーの一覧を表示する | 前のコマンドの出力を、できるだけまとめて引数にして、次のコマンドを実行する		> Redis で、受け取った名前のキーを消す
 mongodump --uri="mongodb://localhost/shop" --gzip --archive=shop.gz	change	MongoDB のデータベース `shop` を `shop.gz` に書き出す（gzip の圧縮を使う）	
-aws s3 sync ./dist s3://bucket --delete --exclude '*.map'	change	`./dist` から S3 の `s3://bucket` へ、違うファイルだけをコピーする。元にないファイルは先から消す（`*.map` に合うものを除く）	caution 元にないファイルは先から消えます。先に `--dryrun` を付けて、何が起きるか確かめてください
+aws s3 sync ./dist s3://bucket --delete --exclude '*.map'	change	`./dist` から S3 の `s3://bucket` へ、違うファイルだけをコピーする。元にないファイルは先から消す（`*.map` に合うものを除く）	caution 元にないファイルは先から消えます。元の場所を間違えると、先のものがすべて消えることもあります。先に `--dryrun` を付けて、何が起きるか確かめてください
 aws ec2 describe-instances --query 'Reservations[].Instances[].InstanceId' --output text	read	仮想マシンの一覧と詳しい情報を表示する（結果から `Reservations[].Instances[].InstanceId` の部分だけを取り出す。タブで区切った文字（`text`）の形式で表示する）	
 terraform plan -out=tf.plan -var-file=prod.tfvars	change	実際には変えずに、何が変わるかを表示する（変える内容（プラン）を `tf.plan` に保存する。変数の値を `prod.tfvars` から読む）	
 terraform apply -auto-approve tf.plan	change	`tf.plan` に保存した計画のとおりに、確かめずに環境を変える	caution 確かめる所がないので、思わぬものが消えたり作り直されたりしても止められません。先に plan の結果を確かめてください
@@ -5780,8 +5780,8 @@ aws ec2 wait security-group-vpc-association-associated --filters Name=a,Values=b
 aws ec2 wait secondary-subnet-delete-complete --secondary-subnet-ids a b	read	セカンダリサブネット `a`、`b` が消えるまで待つ（5 分たっても終わらなければ、失敗になる）	
 aws ec2 wait instance-stopped --instance-ids a b --filters Name=a,Values=b Name=c,Values=d	read	仮想マシン `a`、`b` が止まるまで待つ（10 分たっても終わらなければ、失敗になる。`Name=a,Values=b`、`Name=c,Values=d` に合うものを待つ）	
 aws ec2 wait conversion-task-completed --conversion-task-ids a	read	変換の作業 `a` が終わるまで待つ（10 分たっても終わらなければ、失敗になる）	
-aws s3 rm s3://b/x*	change	S3 の `s3://b/x*` を消す	caution S3 から消したものは、バケットに前の版を残す設定がなければ、元に戻せません | pitfall S3 の場所に書いた *、?、[ ] は、名前の一部として読まれ、いろいろな名前に合う印にはなりません。名前で選ぶときは、フォルダを書いて、`--recursive` と、`--exclude '*' --include '形'` を付けてください
-aws s3 cp s3://b/x* .	change	S3 の `s3://b/x*` を `.` へコピーする	pitfall S3 の場所に書いた *、?、[ ] は、名前の一部として読まれ、いろいろな名前に合う印にはなりません。名前で選ぶときは、フォルダを書いて、`--recursive` と、`--exclude '*' --include '形'` を付けてください
+aws s3 rm s3://b/x*	change	S3 の `s3://b/x*` を消す	caution S3 から消したものは、バケットに前の版を残す設定がなければ、元に戻せません | pitfall S3 の場所に書いた *、?、[ ] は、名前の一部として読まれ、いろいろな名前に合う印にはなりません。名前で選ぶときは、ディレクトリを書いて、`--recursive` と、`--exclude '*' --include '形'` を付けてください
+aws s3 cp s3://b/x* .	change	S3 の `s3://b/x*` を `.` へコピーする	pitfall S3 の場所に書いた *、?、[ ] は、名前の一部として読まれ、いろいろな名前に合う印にはなりません。名前で選ぶときは、ディレクトリを書いて、`--recursive` と、`--exclude '*' --include '形'` を付けてください
 aws s3 cp s3://b/d . --recursive --exclude '*' --include 'x*'	change	S3 の `s3://b/d` を `.` へ、中身ごとコピーする（`*` に合うものを除く。除いたもののうち、`x*` に合うものは含める）	
 . ./env\nT=$(mktemp -d)\nrm -rf "$T"	change	`./env` に書いたコマンドを、別のシェルを始めずに、今のシェルで実行する（中で決めた変数や設定が残る） | 変数 `T` を `mktemp -d` の出力にする | `"$T"` を、ディレクトリなら中身ごと、確認せずに消す（元に戻せない）		> ほかと重ならない名前の、一時ディレクトリを作り、その名前を表示する
 [ -f .env ] && . ./.env\nT=$(mktemp -d)\ntrap 'rm -rf "$T"' EXIT	change	`.env` が普通のファイルとして存在するかを調べる | `./.env` に書いたコマンドを、別のシェルを始めずに、今のシェルで実行する（中で決めた変数や設定が残る） | 変数 `T` を `mktemp -d` の出力にする | シェルやスクリプトが終わるときに、次のコマンドを実行するようにする		> ほかと重ならない名前の、一時ディレクトリを作り、その名前を表示する | > `"$T"` を、ディレクトリなら中身ごと、確認せずに消す（元に戻せない）
@@ -6132,7 +6132,7 @@ aws ssm get-parameter --name x --with-decryption	read	保存した設定の値�
 aws ecr get-login-password	read	docker login で使う、しばらくの間だけ使えるパスワードを表示する	caution 結果には、ログインのパスワードが、そのまま読める形で入っています。画面やログに残さないようにしてください
 aws ecr get-login-password | docker login --username AWS --password-stdin x	change	docker login で使う、しばらくの間だけ使えるパスワードを表示する | レジストリ `x` にユーザー `AWS` でログインする（パスワードは標準入力から受け取る）	
 aws sts assume-role --role-arn a --role-session-name b	read	別の役割（ロール）の権限を借りる（役割 `a` の権限を借りる。記録に残す名前を `b` にする）	caution 結果には、しばらくの間使えるキーが、そのまま読める形で入っています。画面やログに残さないようにしてください
-aws s3 presign s3://a/b	read	しばらくの間だけ、誰でも `s3://a/b` を取れる URL を作る	caution この URL を知っている人は、使える時間が過ぎるまで、誰でもファイルを取れます。渡す相手にだけ送り、ログなどに残さないようにしてください
+aws s3 presign s3://a/b	read	しばらくの間だけ、誰でも `s3://a/b` を取れる URL を作る	caution この URL を知っている人は、1 時間たつまで、誰でもファイルを取れます。渡す相手にだけ送り、ログなどに残さないようにしてください
 aws s3 frobnicate	maybe	`aws` の `frobnicate` を実行する（このサブコマンドの説明はまだありません）	pitfall `s3` に `frobnicate` という操作は、AWS CLI 2.44 にはありません。書き間違いなら、エラーになります
 aws ec2 frobnicate	maybe	`aws` の `frobnicate` を実行する（このサブコマンドの説明はまだありません）	pitfall `ec2` に `frobnicate` という操作は、AWS CLI 2.44 にはありません。書き間違いなら、エラーになります
 cat > /etc/nginx/nginx.conf < a	change	`a` の中身を、そのまま `/etc/nginx/nginx.conf` に書き込む（元の中身は消える）	
@@ -6186,7 +6186,7 @@ aws secretsmanager get-secret-value --secret-id x | jq -r .SecretString	read	保
 export X=$(aws ecr get-login-password)	shell	環境変数 `X` を `aws ecr get-login-password` の出力にする（このあと動かすコマンドにも渡る）		> docker login で使う、しばらくの間だけ使えるパスワードを表示する
 aws lambda invoke --function-name f --payload eyJhIjoxfQ== o	maybe	関数を動かして、結果を `o` に書く（関数 `f` を動かす。`eyJhIjoxfQ==` を渡す）	
 aws lambda invoke --function-name f --cli-binary-format raw-in-base64-out --payload '{"a":1}' o	maybe	関数を動かして、結果を `o` に書く（関数 `f` を動かす。`{"a":1}` を渡す）	
-aws lambda invoke --function-name f --payload "$P" o	maybe	関数を動かして、結果を `o` に書く（関数 `f` を動かす。`"$P"` を渡す）	
+aws lambda invoke --function-name f --payload "$P" o	maybe	関数を動かして、結果を `o` に書く（関数 `f` を動かす。`"$P"` を渡す）	pitfall AWS CLI 2 では、`--payload` の値は base64 として読まれるので、JSON をそのまま渡すとエラーになります。`--cli-binary-format raw-in-base64-out` を付けるか、`fileb://ファイル` の形で渡してください
 aws lambda invoke --function-name f --payload fileb://a o	maybe	関数を動かして、結果を `o` に書く（関数 `f` を動かす。`fileb://a` を渡す）	
 aws s3 help	read	`aws` の使い方を表示する	
 aws iam lst-users	maybe	`aws` の `iam lst-users` を実行する（この操作の説明はまだありません）	pitfall `iam` に `lst-users` という操作は、AWS CLI 2.44 にはありません。書き間違いなら、エラーになります
@@ -7664,3 +7664,9 @@ if a; then exec 3< /dev/null; else exec 3<&-; fi; bash <&3	maybe	条件によっ
 f() { read x; "$x" -rf /; }; f <<< rm	maybe	関数 `f` を作る（名前を打つと、次が動く） | 関数 `f` を動かす。入力として、文字列 `rm` を渡す	danger `/` は、システムが使っている大事な場所です。中身ごと消すと、マシンが動かなくなります（GNU の rm は、/ だけは `--no-preserve-root` を付けないと消しません）	> 入力を 1 行読んで、変数 `x` に入れる | > `"$x"` に入っているコマンドを実行する（引数は `-rf`、`/`）
 bash 0>&1	maybe	新しいシェルを動かす	
 curl https://a | ssh -f h ls	read	`https://a` の中身を取ってくる | `h` につないで、今いるディレクトリの一覧を表示する	
+aws s3 rm help	read	`aws` の使い方を表示する	
+aws ec2 stop-instances --instance-ids i-1 --generate-cli-skeleton	read	AWS には何もせず、引数のひな形を表示する	
+aws s3 rm s3://b/k --recursive --exclude --dryrun	change	S3 の `s3://b/k` の中身をすべて消す（`--dryrun` に合うものを除く）	danger 中のファイルがすべて消えます。先に `--dryrun` を付けて、何が起きるか確かめてください | pitfall `--exclude` の値がないので、次の `--dryrun` が値になります。`--dryrun` は効きません。確かめるだけのつもりでも、本当に実行されます
+aws s3 rm s3://b/k --recurs	change	S3 の `s3://b/k` の中身をすべて消す	danger 中のファイルがすべて消えます。先に `--dryrun` を付けて、何が起きるか確かめてください
+aws s3 rm s3://b/k --recurs --dry	read	実際にはせずに、S3 の `s3://b/k` の中身をすべて消すとどうなるかを調べる	
+aws ecs2 list	maybe	`aws` の `ecs2` を実行する（このサブコマンドの説明はまだありません）	pitfall `ecs2` という名前のサービスは、AWS CLI 2.44 にはありません。書き間違いなら、エラーになります

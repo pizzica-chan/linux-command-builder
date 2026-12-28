@@ -1054,6 +1054,7 @@
     const past = !spec && explainHistory(info.nameWord.text);
     if (past) return past.print ? READ : maybe('前に打ったコマンドがすることで決まる');
     if (!spec) return maybe(/^(?:[.~]{0,2}|\$\w+)\//.test(info.nameWord.text) ? `${C(info.nameWord.text)} の中身で決まる。スクリプトなら、「スクリプト」のタブに中身を貼ると、することが分かる` : `${C(info.nameWord.text)} はこのツールの辞書にないので、判定できない。${C(`${info.nameWord.text} --help`)} や ${C(`man ${info.nameWord.text}`)} で確かめる必要がある`);
+    if (root.AwsCheck.idle(info)) return READ;
     const aws = awsVerb(info);
     if (aws) return aws;
     if (info.unknownSub && info.unknownSub.text === 'help') return READ;

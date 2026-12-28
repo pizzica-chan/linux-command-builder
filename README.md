@@ -101,9 +101,9 @@ Linux のコマンドを画面で組み立て、内容を日本語で説明す�
 | `dom.js` | どのタブでも使う、HTML を作る関数、知らせ、コピー、色分け |
 | `shell-parse.js` | コマンドを bash か zsh の文法で読んで木にする。どちらで読むかも、ここで決める |
 | `commands/` | コマンドの辞書。書き方は `commands/base.js` の冒頭。`virsh` の操作ごとの引数の並びは `commands/virsh.js`。`virsh net-start` のように、操作の名前ごとに変わる文は `commands/acts.js` と `commands/acts-rare.js`、引数の呼び名と Tab キーで出す操作は `commands/words.js` |
-| `commands/aws.js` | AWS CLI の操作の名前の一覧 |
+| `commands/aws.js` | AWS CLI のサービスと操作の名前の一覧。PowerShell 版と同じファイル |
 | `commands/brief.js` | 辞書のうち、注意を調べるのに要る分だけ。`node tools/test/brief.js --update` で作るので、直接は直さない。使うのは PowerShell 版だけで、この版の画面では読まない |
-| `aws-check.js` | AWS CLI の、間違えやすい所の注意。PowerShell 版と同じファイル |
+| `aws-check.js` | AWS CLI（`aws`）の注意のすべて。PowerShell 版と同じファイル |
 | `option-names.js` | マニュアルにあるオプションの名前の一覧（`tools/man-check/check.py --write` で作る） |
 | `aliases.js`、`alias-app.js` | 登録したエイリアスの読み書きと、登録する画面。説明での置き換えは `explain.js` がする |
 | `command-info.js` | どの語がオプションで、どれがその値かを、辞書と照らし合わせて決める。PowerShell 版と同じファイル |

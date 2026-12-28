@@ -1528,3 +1528,32 @@ bash	rm -rf / > {a,b}	なし
 bash	ssh -p 0 h rm -rf /	なし
 bash	git checkout -b q -- f	なし
 bash	sed -i 's/a/b' f	なし
+# ----- PowerShell に直接書いた aws も、同じファイル（aws-check.js）で調べるようにしたときに足したもの -----
+同じ	aws s3 rm s3://b --recurs	危険 消す
+同じ	aws s3 rm s3://b --recurs --dry	なし
+同じ	aws s3 rm s3://b --recursive --exclude --dryrun	危険 消す
+同じ	aws s3 cp a s3://b --exclude --dryrun	間違い 効かない
+同じ	aws s3 cp '*.txt' s3://b/	間違い エラー
+同じ	aws s3 ls "s3://$b/x*"	間違い 印
+同じ	aws s3 cp a s3://b --acl public-read --dryrun	なし
+同じ	aws s3 presign s3://b/k --expires-in 60	注意 秘密
+同じ	aws s3 rm help	なし
+同じ	aws help	なし
+同じ	aws ecs2 list	間違い エラー
+同じ	aws ec2 describe-instances --filters "Name=tag:a,Values=b,c"	なし
+同じ	aws ec2 describe-instances --instance-ids i-1 i-2	なし
+同じ	aws ecs describe-services --cluster c --services a,b	間違い つなぎ
+同じ	aws ec2 terminate-instances --instance-ids i-1 --dry	なし
+同じ	aws ec2 stop-instances --instance-ids i-1 --generate-cli-skeleton	なし
+同じ	aws iam reset-service-specific-credential --service-specific-credential-id a	注意 秘密
+同じ	aws acm export-certificate --certificate-arn a --passphrase fileb://p	注意 秘密
+同じ	aws lightsail create-key-pair --key-pair-name a	注意 秘密
+同じ	aws kms generate-data-key-pair --key-id a --key-pair-spec RSA_2048	注意 秘密
+同じ	aws redshift get-cluster-credentials-with-iam --cluster-identifier a	注意 秘密
+同じ	aws configure get aws_session_token	注意 秘密
+同じ	aws configure get aws_session_token > a.txt	なし
+同じ	aws lambda invoke --function-name f --payload "$p" o.json	間違い エラー
+同じ	aws lambda invoke --function-name f --payload eyJhIjoxfQ== o.json	なし
+同じ	aws ecs execute-command --cluster c --task t --interactive --command "$cmd"	注意 不明
+同じ	aws ecs execute-command --cluster c --task t --interactive --command "rm -rf $dir"	危険 消す
+同じ	aws s3api delete-object --bucket b --key k	注意 消す

@@ -226,15 +226,6 @@
         if (sub === 'config view' && has('--raw')) add('caution', node, '隠してある証明書やパスワードがそのまま表示されます。ほかの人に渡さないでください');
       }
       if (name === 'kubectl' && sub === 'drain' && !has('--dry-run')) add('caution', node, 'そのマシンで動いている Pod がすべて止まります。ほかのマシンに空きがあるか確かめてください');
-      if (name === 'aws') {
-        // 辞書にない操作では、オプションも引数として読むので、書いた語を見る
-        const dry = node.words.some((w) => w.value === '--dry-run');
-        if (/^s3 (?:rm|mv|sync)$/.test(sub) && !has('--dryrun') && (has('--recursive') || has('--delete'))) add(sub === 's3 rm' ? 'danger' : 'caution', node, `${sub === 's3 rm' ? '中のファイルがすべて消えます' : sub === 's3 sync' ? '元にないファイルは先から消えます' : '元のファイルは消えます'}。先に ${C('--dryrun')} を付けて、何が起きるか確かめてください`);
-        if (sub === 's3 rb' && has('--force')) add('danger', node, 'バケットの中のファイルもすべて消えます');
-        if (sub === 'ec2 stop-instances' && !dry) add('caution', node, '止めている間は使えません。起動し直すと、公開の IP アドレスが変わることがあり、一時的なディスク（インスタンスストア）の中身は消えます');
-        if (sub === 'ec2 terminate-instances' && !dry) add('danger', node, '仮想マシン（インスタンス）は元に戻せません。止めるだけなら stop-instances を使います');
-        if (/^s3 (?:cp|mv|sync)$/.test(sub) && info.opts.some((o) => o.key === '--acl' && /^public-/.test(o.value || ''))) add('danger', node, 'インターネットの誰からでも読めるようになります');
-      }
       if (name === 'terraform' || name === 'tofu') {
         if (sub === 'destroy' || (sub === 'apply' && has('-destroy'))) add('danger', node, `作ったものがすべて消えます。先に ${C('terraform plan -destroy')} で、何が消えるか確かめてください`);
         else if (sub === 'apply' && has('-auto-approve')) add('caution', node, '確かめる所がないので、思わぬものが消えたり作り直されたりしても止められません。先に plan の結果を確かめてください');
@@ -336,9 +327,10 @@
     return { out, add, at: (/** @type {FoundCommand | null} */ c) => { now = c; } };
   }
 
-  // 文字列を読んで、危険と注意だけを、重い順に返す。中で動かすものを読むとき（inner-run.js）と、PowerShell 版が使う
-  /** @param {string} src @returns {{ level: string, text: string }[]} */
-  function warnings(src) {
+  // 文字列を読んで、危険と注意だけを、重い順に返す。中で動かすものを読むとき（inner-run.js）と、PowerShell 版が使う。
+  // all を付けると、risk.js と inner-run.js で見つけた、間違えやすい書き方も返す
+  /** @param {string} src @param {boolean} [all] @returns {{ level: string, text: string, start: number, end: number }[]} */
+  function warnings(src, all = false) {
     const { out, add, at } = collector();
     try {
       root.CommandList.read(src, (/** @type {any} */ x) => check({ ...x, add, at }));
@@ -347,7 +339,7 @@
       if (!(e instanceof RangeError)) throw e;
       return [];
     }
-    return [...out.filter((w) => w.level === 'danger'), ...out.filter((w) => w.level === 'caution')];
+    return [...out.filter((w) => w.level === 'danger'), ...out.filter((w) => w.level === 'caution'), ...(all ? out.filter((w) => w.level === 'pitfall') : [])];
   }
 
   /** @type {{ check: typeof check, warnings: typeof warnings, collector: typeof collector, sql: typeof sqlRisk, own: ((x: any) => void) | null, blocks: ((x: any) => void) | null }} */

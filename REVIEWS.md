@@ -1295,5 +1295,17 @@ Tab キーでの補完：
 - そのあと、PowerShell 版だけにあった注意を、共通の規則に入れた。この版に新しく出るのは、`podman`、`mariadb`、`sfdisk`、`sgdisk -n`、`parted … mkpart`、`sed 'w /dev/sda'`、`apk del`、`zypper rm`、`dnf group remove`、`systemctl kexec`、`service sshd stop`、`nc -e cmd.exe`、`bash -c` の中のフォーク爆弾、`os.system('rm -rf ' + d)`。`rsync --delete` は、`rclone sync` と同じ危険に上げた。引数のない `rm` には、エラーになるだけなので、出さないようにした
 - PowerShell 版だけで出すと決めたものは、`unix-own.js` にまとめた（ファイルの上書き、中身の見えないスクリプト、`kill`、`chmod -R` など）
 - PowerShell 版の本物のスクリプト 881 本では、危険から注意に下がったものが 74 本。どれも、`mktemp` で作った一時的な場所の後始末
-- まだ別々なもの：PowerShell に直接書いた `aws …` の注意（PowerShell 版の `aws.js`）
+- PowerShell に直接書いた `aws …` の注意（PowerShell 版の `aws.js`）は、84 回目で同じファイルにした
 - 共通の表に 64 行を足し、「違ってよい」としていた 8 行の理由を消した。未対応は 0
+
+## 84 回目（PowerShell に直接書いた `aws …` の注意も、同じファイルにする）
+
+- PowerShell 版の `aws.js` は、`aws` の注意を別に持っていた。`risk.js` と `danger.js` に分かれていた `aws` の注意も合わせて、すべて `aws-check.js` に集め、PowerShell 版からも使うようにした。サービスと操作の名前の一覧も、`commands/aws.js` の 1 つにした
+- PowerShell 版の `aws.js` に残したのは、説明の文、エラーになる書き方、PowerShell からの渡し方（`"` が消える、`,` のつなぎ方）、`AWS-RunPowerShellScript` で送るコマンドの注意
+- 本物の AWS CLI（1.46.3）を、つながらない宛先に向けて動かし、この版の誤りを見つけて直した
+  - `aws s3 rm … --exclude --dryrun` は、「値がないのでエラーになり、何もしない」と出していた。本当は `--dryrun` が `--exclude` の値になり、実際に消しに行く。危険と、`--dryrun` が効かないことを出す
+  - `--recurs` や `--dry` のように短く書いたオプションを読んでいなかった。`aws s3 rm … --recurs` は、注意から危険に上がった
+  - `aws s3 rm help` は、使い方を出すだけなのに、エラーになると出していた（PowerShell 版も同じ）
+- この版に新しく出る注意：ないサービスの名前、秘密の値が出る操作 5 つ（`acm export-certificate` など）、`"s3://$b/x*"` と囲んだ `'*.txt'`、中身の分からない `--payload "$p"`。`--dryrun` や `--generate-cli-skeleton` を付けたときは、公開などの注意を出さない
+- PowerShell 版で変わったのは、文の言い回しのほかは、`--command "rm -rf $dir"` が「中身は分からない」の注意から危険に上がったことと、`aws help` に出ていた余分な知らせが消えたこと
+- 共通の表に 28 行を足した。未対応は 0

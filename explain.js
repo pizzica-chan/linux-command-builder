@@ -1151,7 +1151,7 @@
     const from = env.passed ? '' : fromName(node) || (/^<<-?$/.test((feedOf(node) || { op: '' }).op) ? '下に書いた文（ヒアドキュメント）' : '');
     if (from && !text.includes(from)) text = text.replace(/^(?:標準入力から)?受け取った/, `${from} から受け取った`).replace(/^標準入力(?= ?[とを] )/, `${from} `).replace(info.operands.length ? /^$/ : /^(?:プログラムなどの)?ファイル(?=の|から)/, `${from} `);
     const use = info.sub || info.spec;
-    if (!use || info.unknownSub || !info.nameWord || use.style === 'find' || /の(?:使い方|版)を表示する$/.test(text)) return text;
+    if (!use || info.unknownSub || !info.nameWord || use.style === 'find' || /の(?:使い方|版)を表示する$/.test(text) || root.AwsCheck.idle(info)) return text;
     const dry = trialText(info, node, text);
     if (dry) return dry;
     // -o Port=22 のように、値によって、書き足す文が決まるもの（辞書の says）
@@ -1266,6 +1266,9 @@
       if (n.text.includes('/')) return `${C(n.text)} を実行する${pass}`;
       return `${C(n.text)} を実行する（${given.length ? `引数は ${join(given)}。` : ''}このコマンドの説明はまだありません）`;
     }
+    const idle = root.AwsCheck.idle(info);
+    if (idle === 'skeleton') return 'AWS には何もせず、引数のひな形を表示する';
+    if (idle) return `${C(info.nameWord.text)} の使い方を表示する`;
     const op = root.CommandEffect.awsOp(info);
     if (op) return `${C(info.nameWord.text)} の ${C(op === info.unknownSub.text ? op : `${info.unknownSub.text} ${op}`)} を実行する（この操作の説明はまだありません）`;
     if (info.unknownSub && info.unknownSub.text === 'help') return `${C(info.nameWord.text)} の使い方を表示する`;

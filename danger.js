@@ -100,15 +100,10 @@
       if (c.dead && !info.foreign) continue;
       const has = (...keys) => info.opts.some((o) => keys.some((k) => o.name === k || o.opt.names.includes(k)));
       const words = info.operands.map((o) => o.word);
-      const sub = info.path.map((s) => s.name).join(' ');
       const name = info.name;
       // 使い方や版を表示するだけのときは、何も起きない
       if (info.items.some((i) => i.type === 'unknown' && /^--(?:help|version)$/.test(i.name))) continue;
 
-      // S3 の場所では、* を使えない（AWS CLI の説明書に書いてある）
-      if (name === 'aws' && /^s3 (?:ls|cp|mv|rm|sync)$/.test(sub)) for (const w of words) if (/^s3:\/\/.*[*?[]/.test(w.value) && !w.dynamic) {
-        add('pitfall', w, `S3 の場所に書いた *、?、[ ] は、名前の一部として読まれ、いろいろな名前に合う印にはなりません。${sub === 's3 ls' ? `${C(w.value.replace(/[*?[].*$/, ''))} とだけ書くと、それで始まるものが出ます` : `名前で選ぶときは、フォルダを書いて、${sub === 's3 sync' ? '' : `${C('--recursive')} と、`}${C("--exclude '*' --include '形'")} を付けてください`}`);
-      }
       // [::1] のように、[ ] で囲んだ IPv6 のアドレス
       if (info.spec && info.spec.cat === 'net' || node.words.some((w) => w.v6)) {
         // [ ] を外さずに、マシンの名前として探すもの（動かして確かめた）

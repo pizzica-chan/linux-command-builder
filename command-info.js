@@ -361,7 +361,17 @@
     for (const p of gone) p.undone = o.name;
     if (gone.length) info.opts = info.opts.filter((/** @type {any} */ p) => !gone.includes(p));
   }
+  // aws は、辞書にある名前のうち 1 つに決まるなら、短く書ける（動かして確かめた）。どの操作でも使えるものも合わせて探す
+  /** @param {any} spec @param {string} name */
+  function awsShort(spec, name) {
+    if (name.length < 5) return null;
+    /** @type {Map<any, any>} */
+    const found = new Map();
+    for (let s = spec; s; s = s.parent) for (const [k, opt] of s.optMap) if (k.startsWith(name)) found.set(opt, { opt, spec: s, full: k });
+    return found.size === 1 ? [...found.values()][0] : null;
+  }
   function shortened(spec, name) {
+    if (specPath(spec).startsWith('aws ')) return awsShort(spec, name);
     if (!SHORTEN.has(specPath(spec)) && (!spec.negate || spec.whole) || name.length < 4) return null;
     const known = new Set([...spec.optMap].filter(([k]) => k.startsWith(name)).map(([, o]) => o));
     const others = ((root.OptionNames || {})[specPath(spec)] || '').split(' ').map((n) => n.replace(/[=?]$/, '')).filter((n) => n.startsWith(name) && !spec.optMap.has(n));
@@ -400,8 +410,8 @@
   function takeNext(ctx, o) {
     const w = ctx.words[ctx.i];
     if (!w) { o.missing = true; return; }
-    // aws では、- で始まる語は値にならない
-    if (ctx.info.spec.noDashValue && /^-./.test(w.value) && !/^-[\d.]+$|\s/.test(w.value)) { o.missing = o.bare = true; return; }
+    // aws では、- で始まる語は値にならない。--exclude と --include だけは、次の語をいつも値にする（どちらも、動かして確かめた）
+    if (ctx.info.spec.noDashValue && !/^--(?:exclude|include)$/.test(o.key) && /^-./.test(w.value) && !/^-[\d.]+$|\s/.test(w.value)) { o.missing = o.bare = true; return; }
     ctx.i++;
     setValue(o, w.value, w.text, w.start, w.end, w, false);
   }
