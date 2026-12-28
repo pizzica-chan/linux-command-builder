@@ -1285,3 +1285,15 @@ Tab キーでの補完：
 - 本物のスクリプト 881 本で、PowerShell 版の注意が変わったのは 30 本ほど。ほとんどは、`` `dirname $0` `` や `[[ … || $k = … ]]` を、変数を動かすものと取り違えていた、余分な注意が消えたもの
 - 前の版と入れ替えて比べると、`echo /etc/passwd | while read f; do rm $f; done` が、危険から注意に下がっていた。`read` などで受け取った値を引数にも当てはめるようにして、表に足した
 - 共通の表に 18 行を足した。「違ってよい」としていた 5 行は、両方で同じになったので、理由を消した。未対応は 0
+
+## 83 回目（コマンドごとの注意も、PowerShell 版と同じファイルにする）
+
+- `rm`、`chmod`、`git` などのコマンドごとの注意を、2 つの版が別々に持っていた。同じ 7938 の入力で比べると、いちばん重い注意が 617 で違い、そのうち 126 は PowerShell 版だけが軽かった
+- `danger.js` の危険と注意を `risk.js` に、`mktemp` の判定を `temp-dir.js` に、コマンドを集める所を `command-list.js` に、AWS の注意を `aws-check.js` に切り出し、`analyze.js`（`command-info.js` に改名）、`inner-run.js` と合わせて、同じファイルにした。`danger.js` には、この版だけの「間違えやすい書き方」が残る
+- 辞書は約 2 MB あるので、注意に要る分だけを `commands/brief.js`（約 330 KB）に自動で抜き出す。`tools/test/brief.js` が、約 8000 の入力で、大きい辞書のときと同じ注意が出ることを確かめる。手元のスクリプト 895 本でも同じだった
+- 切り出しただけの段階で、この版の答えは、`cases.tsv` の全件とスクリプト 895 本で、1 つも変わらなかった
+- そのあと、PowerShell 版だけにあった注意を、共通の規則に入れた。この版に新しく出るのは、`podman`、`mariadb`、`sfdisk`、`sgdisk -n`、`parted … mkpart`、`sed 'w /dev/sda'`、`apk del`、`zypper rm`、`dnf group remove`、`systemctl kexec`、`service sshd stop`、`nc -e cmd.exe`、`bash -c` の中のフォーク爆弾、`os.system('rm -rf ' + d)`。`rsync --delete` は、`rclone sync` と同じ危険に上げた。引数のない `rm` には、エラーになるだけなので、出さないようにした
+- PowerShell 版だけで出すと決めたものは、`unix-own.js` にまとめた（ファイルの上書き、中身の見えないスクリプト、`kill`、`chmod -R` など）
+- PowerShell 版の本物のスクリプト 881 本では、危険から注意に下がったものが 74 本。どれも、`mktemp` で作った一時的な場所の後始末
+- まだ別々なもの：PowerShell に直接書いた `aws …` の注意（PowerShell 版の `aws.js`）
+- 共通の表に 64 行を足し、「違ってよい」としていた 8 行の理由を消した。未対応は 0

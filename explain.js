@@ -9,7 +9,7 @@
   'use strict';
 
   const { parse } = root.ShellParse;
-  const { analyze, read, pieces, wrapAt } = root.CommandAnalyze;
+  const { read, pieces } = root.CommandAnalyze;
   const V = root.CommandValues;
   const { C } = V;
   const Z = root.ZshText;
@@ -2271,22 +2271,6 @@
       return { ...now, tell };
     });
   }
-  // { …; } > {a,b} や done > *.txt のように、まとまりの出力先が 1 つに決まらない書き方のもの
-  /** @param {any[]} asts @param {string} src @returns {{ start: number, redir: ShellRedir }[]} */
-  function brokenBlocks(asts, src) {
-    /** @type {{ start: number, redir: ShellRedir }[]} */
-    const out = [];
-    if (!/[<>]&|[<>][ \t]*[^\s;|&<>]*[{*?[]/.test(src)) return out;
-    const seen = new Set();
-    const go = (/** @type {any} */ n) => {
-      if (!n || typeof n !== 'object' || seen.has(n)) return;
-      seen.add(n);
-      if (n.type && n.type !== 'simple' && Array.isArray(n.redirs)) for (const r of n.redirs) if (r.broken || r.literal || r.target && r.target.glob) out.push({ start: n.start, redir: r });
-      for (const v of Object.values(n)) go(v);
-    };
-    asts.forEach(go);
-    return out;
-  }
   /** @param {string} src @param {ExplainOptions} options @param {any[] | null} table @param {ShellParsed | null} top @param {boolean} zsh @returns {Explained} */
   function explainTree(src, { script = false, funcs = [], aliases }, table, top, zsh) {
     const ctx = { zsh, src, script, infos: new Map(), detached: false, funcs: new Map(funcs), aliases, noAlias: new Set(), aliasUsed: new Map() };
@@ -2294,65 +2278,18 @@
     const errors = parsed.flatMap((x) => x.errors || []);
     const comments = parsed.flatMap((x) => x.comments || []);
     const keywords = parsed.flatMap((x) => x.keywords || []);
+    const asts = parsed.map((x) => x.ast).filter(Boolean);
     // 同じ入力の中で作った関数はコマンドより先に使われる
-    for (const x of parsed) if (x.ast) root.ShellParse.eachFunction(x.ast, (f) => { for (const w of f.names || (f.name ? [f.name] : [])) { const at = wrapAt(f); ctx.funcs.set(w.value, ctx.funcs.has(w.value) && ctx.funcs.get(w.value) !== at ? null : at); } });
-    const commands = [];
-    // 1 本のパイプラインのコマンドの並び。長いと、コマンドごとに作り直すのは重い
-    const lines = new Map();
-    const lineOf = (/** @type {any} */ p) => {
-      if (!lines.has(p)) { const line = p.cmds.map((/** @type {any} */ x) => (x.type === 'simple' ? { node: x, info: infoOf(ctx, x) } : null)); lines.set(p, { line, group: line.filter(Boolean) }); }
-      return lines.get(p);
-    };
-    const collect = (node, parent, detached) => {
-      root.ShellParse.eachSimple(node, (n) => {
-        const info = infoOf(ctx, n);
-        const { line, group } = n.pipeline ? lineOf(n.pipeline) : { line: [], group: [] };
-        const prev = line[n.pipeIndex - 1] || null;
-        const own = { node: n, info, parent, detached, escaped: n.escaped, prev, next: Boolean(line.length > n.pipeIndex + 1 || (parent && parent.next && !n.pipeline)), group };
-        commands.push(own);
-        const nest = (i, p) => {
-          for (const x of i.nested) {
-            if (x.type === 'command') {
-              ctx.infos.set(x.node, x.info);
-              // 広げた語が入っていれば、もとの語に戻した形でも読んでおく
-              if (x.node.words.some((/** @type {ShellWord} */ w) => w.from)) x.info.raw = analyze({ ...x.node, words: x.node.words.map((/** @type {ShellWord} */ w) => w.from || w).filter((/** @type {ShellWord} */ w, /** @type {number} */ k, /** @type {ShellWord[]} */ l) => w !== l[k - 1]) }, ctx.funcs);
-              const c = { node: x.node, info: x.info, parent: p, detached, escaped: p.escaped, prev: null, next: p.next, group: [] };
-              commands.push(c);
-              nest(x.info, c);
-            } else {
-              // bash -c や ssh の中では、エイリアスは働かない
-              if (aliases && !i.alias && !/^(?:eval|trap|alias)$/.test(i.name || '')) root.ShellParse.eachSimple(x.ast, (/** @type {ShellSimple} */ y) => ctx.noAlias.add(y));
-              collect(x.ast, p, detached || x.detached);
-            }
-          }
-        };
-        nest(info, own);
-      });
-    };
-    for (const x of parsed) if (x.ast) collect(x.ast, null, false);
+    root.CommandList.functionsOf(asts, ctx.funcs);
+    const commands = root.CommandList.collect(asts, { infoOf: (n) => infoOf(ctx, n), infos: ctx.infos, funcs: ctx.funcs, noAlias: aliases ? ctx.noAlias : null });
     for (const c of commands) for (const n of c.info.nested) if (n.type === 'script') for (const e of n.errors) if (!n.detached) errors.push(e);
-    const blocks = brokenBlocks(parsed.map((x) => x.ast).filter(Boolean), src);
+    const blocks = root.CommandList.brokenBlocks(asts, src);
     // 1 行目に bash や sh と書いてあるスクリプトでは、setopt などの zsh だけのコマンドは動かない（print は、同じ名前のプログラムがあることがある）
     if (!zsh && /^#!.*\b(?:ba|da)?sh\b/.test(src)) {
-      const split = root.CommandDanger.shellSplit(parsed.map((x) => x.ast).filter(Boolean), src);
+      const split = root.CommandDanger.shellSplit(asts, src);
       for (const c of commands) if (c.info.spec && c.info.spec.zsh && !c.info.func && !c.info.alias && !c.detached && c.info.name !== 'print' && !split(c.node.start) && !new RegExp(`(?:type|command -v|hash) ${c.info.name}\\b`).test(src)) c.info.foreign = true;
     }
-    for (const c of commands) {
-      if (!c.info.alias && c.info.spec && root.CommandDict.failOf(c.info)) c.dead = 'fail';
-      // sh -c の中など、別の文字列として読んだものは、外側のコマンドの位置で見る
-      let outer = c;
-      while (outer.detached && outer.parent) outer = outer.parent;
-      if (blocks.some((b) => b.redir.broken && outer.node.start >= b.start && outer.node.end <= b.redir.start)) c.dead = 'redir';
-      for (let up = c; up && c.dead !== 'redir'; up = up.parent) if (up.node.redirs.some((/** @type {ShellRedir} */ r) => r.broken)) c.dead = 'redir';
-    }
-    // bash -n -c '…' は、文法を調べるだけで、動かさない
-    for (const c of commands) if (root.ShellParse.isDry(c.info)) {
-      const off = new Set();
-      for (const n of c.info.nested) if (n.type === 'script') root.ShellParse.eachSimple(n.ast, (/** @type {ShellSimple} */ s) => off.add(s));
-      for (const x of commands) if (off.has(x.node)) x.dead = 'check';
-    }
-    for (const c of commands) for (let up = c.parent; up && !c.dead; up = up.parent) if (up.dead) c.dead = up.dead;
-    const asts = parsed.map((x) => x.ast).filter(Boolean);
+    root.CommandList.settle(commands, blocks);
     // 変数の値と、番号のつながり。要約と注意で、同じものを使う
     /** @type {any} */
     let known = null;

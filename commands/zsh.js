@@ -36,7 +36,7 @@
     0: 'correct', 1: 'printexitvalue', 2: 'nobadpattern', 3: 'nonomatch', 4: 'globdots', 5: 'notify', 6: 'bgnice', 7: 'ignoreeof', 8: 'markdirs', 9: 'autolist',
   };
   // 設定の動き。説明のない名前は、名前だけを書く
-  const nameText = (/** @type {string} */ name, /** @type {boolean} */ on) => root.ZshText.option(name, on) || `zsh の設定 ${root.CommandValues.C(name)} を${on ? '有効' : '無効'}にする`;
+  const nameText = (/** @type {string} */ name, /** @type {boolean} */ on) => root.ZshText.option(name, on) || `zsh の設定 ${root.ShellScan.C(name)} を${on ? '有効' : '無効'}にする`;
   const letterText = (/** @type {string} */ c, /** @type {boolean} */ on) => `${nameText(LETTERS[c], on)}${c === 'f' && on ? '（bash の -f と違って、* はそのまま広がる）' : ''}`;
   /** @type {(word: string, name: string | null) => string} */
   const zshOff = (word, name) => {

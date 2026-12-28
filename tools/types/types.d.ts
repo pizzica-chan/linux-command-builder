@@ -110,7 +110,7 @@ interface CommandSpec {
   [more: string]: any;
 }
 
-// ---------- analyze.js が作るもの ----------
+// ---------- command-info.js が作るもの ----------
 
 interface InfoItem extends Span { type: string; key?: string; name?: string; opt?: OptSpec; value?: string | null; valueText?: string; valueSpan?: Span | null; valueWord?: ShellWord | null; word?: ShellWord; reason?: string; role?: any; [more: string]: any }
 interface CommandInfo {

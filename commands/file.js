@@ -1072,7 +1072,7 @@
     const name = (text || '').replace(/[\u0001\u0002]/g, '');
     const last = name.replace(/^.*\//, '');
     if (!last || !/^\u0001/.test(text || '') || last === '-' || (always ? /[$*?`]/ : /[.$*?`]/).test(last)) return text;
-    return root.CommandValues.C(/["']$/.test(name) ? `${name.slice(0, -1)}.${end}${name.slice(-1)}` : `${name}.${end}`);
+    return root.ShellScan.C(/["']$/.test(name) ? `${name.slice(0, -1)}.${end}${name.slice(-1)}` : `${name}.${end}`);
   };
   root.CommandDict.zipName = zipName;
   add('zip', {

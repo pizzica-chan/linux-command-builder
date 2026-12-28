@@ -449,9 +449,9 @@
   const ec2 = (x, verb) => (x.has('--instance-ids') ? `仮想マシン ${x.join([x.val('--instance-ids'), ...x.args])} を${verb}` : null);
   // aws s3 ls では、s3:// を省ける
   const s3Where = (x, i, bare = false) => x.rawArg(i) === '-' ? (i ? '標準出力' : '標準入力') : `${/^s3:/.test(x.rawArg(i) || '') ? `S3 の ${/[*?[]/.test(x.rawArg(i)) ? x.code(x.rawArg(i)) : x.arg(i)}` : `${bare && !/^["'$`]/.test(x.rawArg(i) || '') ? 'S3 の ' : ''}${x.arg(i)}`}`;
-  // S3 の場所を書く所に、s3:// がないもの。n は、書く場所の数
-  const s3Fail = (/** @type {number} */ n) => (/** @type {any} */ info, /** @type {(v: string) => string} */ C) => {
-    const words = info.operands.map((/** @type {any} */ o) => o.word);
+  // S3 の場所を書く所に、s3:// がないもの
+  const s3Fail = (/** @type {any} */ info, /** @type {(v: string) => string} */ C) => {
+    const words = info.operands.map((/** @type {any} */ o) => o.word), n = info.sub.roles.length; // n は、書く場所の数
     return words.length === n && words.every((/** @type {any} */ w) => !w.dynamic && !/^s3:\/\//.test(w.value)) ? `${n > 1 ? '元と先のどちらにも' : `${C(words[0].text)} の前に`} ${C('s3://')} がないので、エラーになり、何も変わらない` : awsFail(info, C);
   };
   add('aws-emulator', { cat: 'dev', noman: true, sum: 'AWS の代わりになるもの（AWS Emulator）を、このマシンの中で動かす', args: '', opts: '* -p --port =番号:num | ポート {v} で待ち受ける（書かなければ 9297）\n-b --bind =アドレス | {v} で待ち受ける（書かなければ 127.0.0.1 で、このマシンからだけつなげる）\n* -t --telemetry =値{on:送る;off:送らない} | 使われ方の記録を AWS に{v}（書かなければ、送る）\n-a --auth =値{on:確かめる;off:確かめない} | つなぐときのキーが正しいかを{v}\n--idle-timeout =秒数:num | {v} 秒の間使われなければ、終わる\n-h --help | 使い方を表示する\n-v --version | 版を表示する', say: (x) => (x.has('-h', '-v') ? null : `AWS の代わりになるもの（AWS Emulator）を、このマシンの${x.has('-b') && !/^(?:127\.|localhost$)/.test(x.raw('-b')) ? ` ${x.val('-b')} の` : '中の'}ポート ${x.val('-p') || x.code('9297')} で動かす（Ctrl+C で終わる）`), also: '-t --idle-timeout' });
@@ -520,10 +520,12 @@
     // 番号や名前を渡すオプションのうち、ここに書けるもの
     const ids = [opt, filters, '--cluster', '--owner-ids', '--restorable-by-user-ids', ...(opt === '--key-names' ? ['--key-pair-ids'] : opt === '--group-ids' ? ['--group-names'] : opt === '--report-ids' ? ['--image-ids'] : [])];
     return {
+      waits: ids,
       fail: (/** @type {any} */ info, /** @type {(v: string) => string} */ C) => {
+        const ids = info.sub.waits;
         const strange = info.items.filter((/** @type {any} */ i) => i.type === 'unknown').map((/** @type {any} */ i) => i.name.replace(/=.*/, ''));
         // --filters は、aws のどこにでも書けるものとして辞書に入れてある
-        const bad = [...strange, ...info.opts.map((/** @type {any} */ o) => o.name).filter((/** @type {string} */ n) => n === '--filters')].find((/** @type {string} */ n) => /^--(?:[a-z-]+-(?:ids?|names?)|filters?|services|tasks)$/.test(n) && !ids.some((i) => i && i.startsWith(n)));
+        const bad = [...strange, ...info.opts.map((/** @type {any} */ o) => o.name).filter((/** @type {string} */ n) => n === '--filters')].find((/** @type {string} */ n) => /^--(?:[a-z-]+-(?:ids?|names?)|filters?|services|tasks)$/.test(n) && !ids.some((/** @type {string} */ i) => i && i.startsWith(n)));
         if (bad) return `${C(bad)} というオプションはないので、エラーになり、待たない`;
         const extra = !strange.length && info.operands.find((/** @type {any} */ o) => !o.word.dynamic);
         return extra ? `余分な引数 ${C(extra.word.text)} があるので、エラーになり、待たない` : awsFail(info, C);
@@ -588,12 +590,12 @@
     sso: { sum: 'SSO でログインしたり、ログアウトしたりする', args: '', subs: { login: 'ブラウザで SSO にログインする', logout: 'SSO からログアウトする' } },
     s3: { sum: 'S3（ファイルの置き場所）の中を調べたり、ファイルをコピーしたり、消したりする', args: '', subs: {
       ls: { also: '--human-readable --summarize', sum: 'バケットやファイルの一覧を表示する', args: '場所?', opts: '* --recursive | 中身をすべて表示する\n* --human-readable | 見やすい単位で表示する\n* --summarize | 数と大きさの合計も表示する', fail: (/** @type {any} */ info, /** @type {(v: string) => string} */ C) => { const w = info.operands[0] && info.operands[0].word; return w && !w.dynamic && /^\.{1,2}(?:\/|$)/.test(w.value) ? `${C(w.text)} は、S3 の場所として正しくないので、エラーになり、何も表示しない` : awsFail(info, C); }, say: (x) => (x.args.length && !/^[/~]/.test(x.rawArg(0)) ? `${s3Where(x, 0, true)} ${/^(?:s3:\/\/)?(?!s3:)[^/]+\/.*[^/]$/.test(x.rawArg(0)) ? `で始まる${x.has('--recursive') ? 'ファイルを、奥のものまですべて' : 'ものの一覧を'}` : `の中${x.has('--recursive') ? 'にあるファイルを、奥のものまですべて' : 'の一覧を'}`}表示する` : 'S3 のバケットの一覧を表示する') },
-      cp: { fail: s3Fail(2), also: S3_ALSO, sum: 'S3 と手元の間などで、ファイルをコピーする', args: 'コピー元 コピー先', opts: `* --recursive | 中身をすべてコピーする\n${AWS_S3}`, say: (x) => (x.args.length === 2 ? `${s3Where(x, 0)} を ${s3Where(x, 1)} へ${x.has('--recursive') ? '、中身ごと' : ''}コピーする` : null) },
-      mv: { fail: s3Fail(2), also: S3_ALSO, sum: 'S3 と手元の間などで、ファイルを移動する', args: '移動元 移動先', opts: `* --recursive | 中身をすべて移動する\n${AWS_S3}`, say: (x) => (x.args.length === 2 ? `${s3Where(x, 0)} を ${s3Where(x, 1)} へ${x.has('--recursive') ? '、中身ごと' : ''}移動する` : null) },
-      sync: { fail: s3Fail(2), also: S3_ALSO, sum: 'S3 と手元の間などで、違うファイルだけをコピーして同じ内容にそろえる', args: 'コピー元 コピー先', opts: `* --delete | 元にないファイルを先から消す\n--size-only | 大きさだけで違うかを決める\n--exact-timestamps | 日時がまったく同じでなければコピーする\n${AWS_S3}`, say: (x) => (x.args.length === 2 ? `${s3Where(x, 0)} から ${s3Where(x, 1)} へ、違うファイルだけをコピーする${x.has('--delete') ? '。元にないファイルは先から消す' : ''}` : null) },
-      rm: { fail: s3Fail(1), sum: 'S3 のファイルを消す', args: '場所', opts: '* --recursive | 中身をすべて消す\n* --dryrun | 実際には消さずに、することだけを表示する\n* --exclude =パターン:pattern | {v} に合うものを除く\n* --include =パターン:pattern | 除いたもののうち、{v} に合うものは含める\n--quiet | 表示しない', say: (x) => (x.args.length ? `${s3Where(x, 0)} ${x.has('--recursive') ? 'の中身をすべて' : 'を'}消す` : null) },
-      mb: { fail: s3Fail(1), sum: 'S3 のバケットを作る', given: ['S3 のバケット {1} を作る'], args: '場所' },
-      rb: { fail: s3Fail(1), sum: 'S3 のバケットを消す', given: ['S3 のバケット {1} を消す'], args: '場所', opts: '* --force | 中のファイルもすべて消す' },
+      cp: { fail: s3Fail, also: S3_ALSO, sum: 'S3 と手元の間などで、ファイルをコピーする', args: 'コピー元 コピー先', opts: `* --recursive | 中身をすべてコピーする\n${AWS_S3}`, say: (x) => (x.args.length === 2 ? `${s3Where(x, 0)} を ${s3Where(x, 1)} へ${x.has('--recursive') ? '、中身ごと' : ''}コピーする` : null) },
+      mv: { fail: s3Fail, also: S3_ALSO, sum: 'S3 と手元の間などで、ファイルを移動する', args: '移動元 移動先', opts: `* --recursive | 中身をすべて移動する\n${AWS_S3}`, say: (x) => (x.args.length === 2 ? `${s3Where(x, 0)} を ${s3Where(x, 1)} へ${x.has('--recursive') ? '、中身ごと' : ''}移動する` : null) },
+      sync: { fail: s3Fail, also: S3_ALSO, sum: 'S3 と手元の間などで、違うファイルだけをコピーして同じ内容にそろえる', args: 'コピー元 コピー先', opts: `* --delete | 元にないファイルを先から消す\n--size-only | 大きさだけで違うかを決める\n--exact-timestamps | 日時がまったく同じでなければコピーする\n${AWS_S3}`, say: (x) => (x.args.length === 2 ? `${s3Where(x, 0)} から ${s3Where(x, 1)} へ、違うファイルだけをコピーする${x.has('--delete') ? '。元にないファイルは先から消す' : ''}` : null) },
+      rm: { fail: s3Fail, sum: 'S3 のファイルを消す', args: '場所', opts: '* --recursive | 中身をすべて消す\n* --dryrun | 実際には消さずに、することだけを表示する\n* --exclude =パターン:pattern | {v} に合うものを除く\n* --include =パターン:pattern | 除いたもののうち、{v} に合うものは含める\n--quiet | 表示しない', say: (x) => (x.args.length ? `${s3Where(x, 0)} ${x.has('--recursive') ? 'の中身をすべて' : 'を'}消す` : null) },
+      mb: { fail: s3Fail, sum: 'S3 のバケットを作る', given: ['S3 のバケット {1} を作る'], args: '場所' },
+      rb: { fail: s3Fail, sum: 'S3 のバケットを消す', given: ['S3 のバケット {1} を消す'], args: '場所', opts: '* --force | 中のファイルもすべて消す' },
       presign: { sum: 'しばらくの間だけ、誰でもファイルを取れる URL を作る', given: ['しばらくの間だけ、誰でも {1} を取れる URL を作る'], args: '場所', opts: '* --expires-in =秒数:num | {v} 秒の間だけ使えるようにする' },
     } },
     sts: { sum: '誰としてつないでいるかを調べたり、別の権限に切り替えたりする', args: '', subs: { 'get-caller-identity': '今、どのアカウントの誰としてつないでいるかを表示する', 'assume-role': { sum: '別の役割（ロール）の権限を借りる', args: '', opts: '--role-arn =役割 | 役割 {v} の権限を借りる\n--role-session-name =名前 | 記録に残す名前を {v} にする\n--duration-seconds =秒数:num | {v} 秒の間だけ使えるようにする' } } },

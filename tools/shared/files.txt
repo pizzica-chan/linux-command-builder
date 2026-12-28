@@ -8,6 +8,15 @@ shell-parse.js
 fd-flow.js
 var-values.js
 fed-run.js
+shell-scan.js
+command-info.js
+command-list.js
+temp-dir.js
+aws-check.js
+inner-run.js
+risk.js
+commands/base.js
+commands/brief.js
 style.css
 tools/shared/files.txt
 tools/shared/files.js

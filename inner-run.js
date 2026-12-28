@@ -36,7 +36,7 @@
     left--;
     depth++;
     try {
-      const list = root.CommandExplain.explain(code, {}).warnings.filter((/** @type {any} */ w) => w.level !== 'pitfall').map(({ level, text }) => ({ level, text }));
+      const list = root.CommandRisk.warnings(code);
       known.set(code, list);
       return list;
     } finally { depth--; }
@@ -64,6 +64,9 @@
   function given(rest, paren) {
     const one = new RegExp(`^${TEXT}(?=\\s*(?:[);\\n}]|,\\s*(?:\\w+\\s*=|\\{|function|\\()|$))`).exec(rest);
     if (one) return plain(one[0]);
+    // "rm -rf " + d や "rm -rf %s" % d、f"rm -rf {d}" は、決まっている所だけを読む
+    const lead = new RegExp(`^([fFrRbBuU]{0,2})(${TEXT})(?=(\\s*(?:[+%]|\\.(?!\\w)|\\.format\\b))?)`).exec(rest);
+    if (lead && (lead[1] || lead[3])) return `${/f/i.test(lead[1]) ? plain(lead[2]).replace(/\{[^{}]*\}/g, '$_v') : plain(lead[2])}${lead[3] ? '$_v' : ''}`;
     const m = new RegExp(`^([[(]?)\\s*((?:${TEXT}|[\\w.$@]+)(?:\\s*,\\s*(?:${TEXT}|[\\w.$@]+(?!\\s*[=(\\w])))*)\\s*,?\\s*(?:[\\])},;\\n]|$)`).exec(rest);
     if (!m || !m[1] && !paren) return null;
     const items = m[2].match(new RegExp(`${TEXT}|[^\\s,]+`, 'g')) || [];
@@ -121,7 +124,7 @@
     if (/^(?:perl|ruby)/.test(name) && /(?<![\w.$])eval\s+[$@]?\w/.test(bare)) lost = true;
     if (lost) say('caution', LOST);
     if (/\bsocket\b/i.test(bare) && (/\b(?:dup2|pty|spawn)\b/.test(bare) || /\/bin\/(?:ba)?sh/.test(code.text))) say('danger', REMOTE);
-    for (const [path, more] of written(code)) if (VITAL.test(tidy(path))) say(more ? 'caution' : 'danger', vital(root.CommandValues.C(tidy(path))));
+    for (const [path, more] of written(code)) if (VITAL.test(tidy(path))) say(more ? 'caution' : 'danger', vital(root.ShellScan.C(tidy(path))));
   }
   // require('child_process').exec( と、cp = require('child_process') のあとの cp.exec( か
   /** @param {string} name @param {string} before @param {string} all */
@@ -186,7 +189,7 @@
     }
     for (const m of bare.matchAll(/\bprintf?\b[^;{}\n|>]*(>>?)\s*("\u0004*")/g)) {
       const to = tidy(plain(text.slice(m.index + m[0].length - m[2].length, m.index + m[0].length)));
-      if (VITAL.test(to)) say(m[1] === '>>' ? 'caution' : 'danger', vital(root.CommandValues.C(to)));
+      if (VITAL.test(to)) say(m[1] === '>>' ? 'caution' : 'danger', vital(root.ShellScan.C(to)));
     }
   }
 
@@ -303,7 +306,9 @@
       if (/^(?:nc|ncat|netcat)$/.test(name)) for (const [k, w] of words.entries()) {
         const long = /^--(?:sh-)?exec=([\s\S]*)$/.exec(w.value);
         const value = long ? long[1] : /^-[a-zA-Z]*[ec]$|^--(?:sh-)?exec$/.test(w.value) && words[k + 1] ? words[k + 1].value : '';
-        if (/^\$\{?SHELL\}?$|(?:^|[\/\s])(?:ba|z|da|k)?sh\b/.test(value)) add('danger', node, REMOTE); else if (value) run(node, value);
+        // -c は、ncat ではコマンドだが、ほかの nc では別の意味のことがある
+        if (/^\$\{?SHELL\}?$|(?:^|[\\\/\s])(?:(?:ba|z|da|k|a|c|tc|fi)?sh|cmd|powershell|pwsh)(?:\.exe)?(?=\s|$)/i.test(value)) add('danger', node, REMOTE);
+        else if (value) { run(node, value); if (!/^-[a-zA-Z]*c$/.test(w.value) && fed.unclear(value, c, values())) add('caution', node, LOST); }
       }
       if (SHELL.test(name) && !has('-c') && (!args.length || has('-s')) && c.group.length > 1) {
         const at = c.group.findIndex((/** @type {any} */ g) => g.node === node);
@@ -313,16 +318,16 @@
         if (before.some(isNet) || back.length && before.some((/** @type {any} */ g) => [...g.node.words, ...g.node.redirs.filter((/** @type {any} */ r) => r.op === '<' && r.target).map((/** @type {any} */ r) => r.target)].some((/** @type {any} */ w) => back.includes(w.value)))) add('danger', node, REMOTE);
       }
       if (name === 'socat') for (const w of words) { const m = /^(?:exec|system):((?:[^,\\]|\\.)*)/i.exec(w.value); if (m) run(node, m[1]); }
-      if (name === 'socat' && words.some((/** @type {any} */ w) => /^(?:exec|system):(?:[^,]*[\/\s'"])?(?:(?:ba|z|da|k)?sh\b|\$SHELL\b)/i.test(w.value)) && words.some((/** @type {any} */ w) => /^(?:tcp|udp|openssl|ssl)/i.test(w.value))) add('danger', node, REMOTE);
+      if (name === 'socat' && words.some((/** @type {any} */ w) => /^(?:exec|system):(?:[^,]*[\\\/\s'"])?(?:(?:(?:ba|z|da|k|a|c|tc|fi)?sh|cmd|powershell|pwsh)\b|\$SHELL\b)/i.test(w.value)) && words.some((/** @type {any} */ w) => /^(?:tcp|udp|openssl|ssl)/i.test(w.value))) add('danger', node, REMOTE);
 
       const code = root.FedRun.codeOf(name, words);
       const say = (/** @type {string} */ level, /** @type {string} */ text) => add(level, node, text);
       if (/^[gmn]?awk$/.test(name) && !has('-f') && args[0]) awk(args[0].value, (t) => run(node, t), say);
       if (/^g?sed$/.test(name) && !has('--sandbox')) {
         const codes = has('-e') ? info.opts.filter((/** @type {any} */ o) => o.key === '-e' && o.valueWord && !(o.valueWord.dynamic && UNKNOWN.test(o.value))).map((/** @type {any} */ o) => o.value) : has('-f') || !args[0] || args[0].dynamic && UNKNOWN.test(args[0].value) ? [] : [args[0].value];
-        const { runs, opened, clears, most } = root.CommandValues.sedScan(codes.join('\n'), { extended: has('-E'), part: true, quiet: has('-n') });
+        const { runs, opened, clears, most } = root.ShellScan.sedScan(codes.join('\n'), { extended: has('-E'), part: true, quiet: has('-n') });
         for (const t of runs) { if (t) run(node, t); if (t === null) say('caution', EDIT); }
-        for (const f of opened) if (VITAL.test(tidy(f))) say('danger', vital(C(tidy(f))));
+        for (const f of opened) if (VITAL.test(tidy(f))) say('danger', vital(C(tidy(f)))); else if (root.ShellScan.DISK.test(f)) say('danger', `ディスク ${C(f)} に直接書き込みます。中のデータは失われます`);
         // -i.bak なら、元のファイルが残る
         if (has('-i') && !info.opts.some((/** @type {any} */ o) => o.key === '-i' && o.value) && codes.length && (clears || most)) for (const w of args.slice(has('-e', '-f') ? 0 : 1)) all(c, w, clears ? 'が丸ごと置き換わり' : 'のほとんどの行が消え');
         if (has('-i') && !info.opts.some((/** @type {any} */ o) => o.key === '-i' && o.value)) for (const w of args.slice(has('-e', '-f') ? 0 : 1)) guard(c, w, 'caution');
@@ -440,5 +445,5 @@
     asts.forEach(go);
   }
 
-  root.CommandInnerRun = { check };
+  root.CommandInnerRun = { check, inside: () => depth > 0 };
 })(typeof window !== 'undefined' ? window : globalThis);

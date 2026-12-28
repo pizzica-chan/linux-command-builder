@@ -49,7 +49,7 @@
       .replace(/s([^\w\s\\])(?:\\[\s\S]|(?!\1)[^\\])*\1(?:\\[\s\S]|(?!\1)[^\\])*\1(\w*)/g, (m, d, f) => { flags += f; return ' '; })
       .replace(/\/(?:\\.|[^/\\\n])*\/I?/g, '0');
     // 書き込み先が /dev/null などだけなら、何も変わらない
-    const reads = [false, true].map((extended) => root.CommandValues.sedScan(code, { extended })).find((r) => !r.why);
+    const reads = [false, true].map((extended) => root.ShellScan.sedScan(code, { extended })).find((r) => !r.why);
     if ((/w/i.test(flags) || /(?:^|[;{}\n\d$!\s])[wW]\s+\S/.test(rest)) && !(reads && reads.opened.every((f) => NOWHERE.test(f)))) {
       // ファイルの名前まで読めたら、それを書く
       const to = [...new Set([...(root.CommandValues.explainSed(code) || '').matchAll(/ファイル (\u0001[^\u0002]*\u0002) にも書き込む/g)].map((m) => m[1]))].filter((v) => !NOWHERE.test(v.slice(1, -1)));
@@ -60,38 +60,10 @@
 
   const SQL_READ = /^(?:select|show|desc|describe|explain|use|set\s+names|status|help)\b/i;
   const SQL_CHANGE = /^(?:insert|update|delete|replace|create|alter|drop|truncate|rename|grant|revoke|load|flush|kill|reset|purge|lock|call|analyze|optimize|repair|start|stop|change|set\s+(?:global|persist|password))\b/i;
-  // MySQL のほかでは、\ は文字列の終わりを打ち消さず、# はコメントにならない
-  const MYSQL_SKIP = [/'(?:[^'\\]|\\.|'')*'|"(?:[^"\\]|\\.|"")*"|`[^`]*`/g, /\/\*(?!!)[\s\S]*?\*\/|--\s[^\n]*|#[^\n]*/g];
-  const SQL_SKIP = [/'(?:[^']|'')*'|"(?:[^"]|"")*"/g, /\/\*[\s\S]*?\*\/|--[^\n]*/g];
   // 変数などが入っているときは、変更があると分かるものだけを決める
   const sure = (e, loose) => (loose && e.level !== 'change' ? maybe('SQL の中身で決まる。SELECT や SHOW だけなら見るだけ、INSERT、UPDATE、DELETE などがあれば変わる') : e);
-  // SQL を文ごとに分ける。文字列とコメントの中の ; や語を文の区切りや命令と間違えないように、先に取り除く
-  /** @param {string} sql @param {boolean} [mysql] @returns {string[]} */
-  function sqlParts(sql, mysql) {
-    const [text, comment] = mysql ? MYSQL_SKIP : SQL_SKIP;
-    return sql.replace(text, "''").replace(comment, ' ').split(/;|\\G|\\g/).map((s) => withMain(s.trim().replace(/^\(+\s*/, ''))).filter(Boolean);
-  }
-  // WITH … で始まる文は、先に作る一時的な表を除いて、することの所から返す。一時的な表の中でデータを変えるもの（PostgreSQL）は、その文を返す
-  /** @param {string} s */
-  function withMain(s) {
-    if (!/^with\b/i.test(s)) return s;
-    const inner = /\bas\s+(?:not\s+)?(?:materialized\s+)?\(\s*((?:insert|update|delete|merge)\b[^]*)/i.exec(s);
-    if (inner) return inner[1];
-    let flat = s;
-    for (let last = ''; last !== flat;) { last = flat; flat = flat.replace(/\([^()]*\)/g, ''); }
-    const verb = /\b(?:select|insert|update|delete|merge|replace|values|table)\b/i.exec(flat);
-    if (!verb) return s;
-    // 括弧の外で最初に出てくる語と同じ所を、元の文から探す
-    let depth = 0;
-    for (let k = 0; k < s.length; k++) {
-      if (s[k] === '(') depth++;
-      else if (s[k] === ')') depth--;
-      else if (!depth && /\W/.test(s[k - 1] || ' ') && s.slice(k, k + verb[0].length) === verb[0]) return s.slice(k);
-    }
-    return s;
-  }
   function sqlEffect(sql, mysql) {
-    const list = sqlParts(sql, mysql);
+    const list = root.ShellScan.sqlParts(sql, mysql);
     if (!list.length) return maybe('SQL の中身で決まる。SELECT や SHOW だけなら見るだけ、INSERT、UPDATE、DELETE などがあれば変わる');
     // EXPLAIN ANALYZE は調べるために実際に実行する。SELECT … INTO は、MySQL のほかでは新しい表を作る
     const run = (s) => (/^explain\b[^]*?\banaly[sz]e\b/i.test(s) ? s.replace(/^explain\s*(?:\([^)]*\)|(?:(?:analy[sz]e|verbose)\s+)+|\w+\s*=\s*\w+\s+)*\s*/i, '') : s);
@@ -1179,5 +1151,5 @@
     return { level, what: what[level] || [], also: level === 'change' ? what.maybe : [] };
   }
 
-  root.CommandEffect = { awsOp, sqlParts, of, ofCommand, side, redirs: redirEffect, summary, RULES };
+  root.CommandEffect = { awsOp, of, ofCommand, side, redirs: redirEffect, summary, RULES };
 })(typeof window !== 'undefined' ? window : globalThis);

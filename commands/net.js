@@ -475,7 +475,7 @@
     }
     const at = info.operands.find((/** @type {any} */ o, /** @type {number} */ k) => (info.name === 'scp' || !k) && !o.word.dynamic && (sshPlace(info.name, o.word.value) || { bad: false }).bad);
     if (!at) return '';
-    const in6 = root.CommandValues.sixIn(at.word.value);
+    const in6 = root.ShellScan.sixIn(at.word.value);
     const six = in6 && in6.ok && /^\w+:\/\/(?:([^@/]+@))?\[([^\]/]*)\](?::(\d+))?(?:\/(.*))?$/.exec(at.word.value);
     if (in6 && !in6.ok) return `${C(in6.addr)} は、IPv6 のアドレスとして正しくないので、${stop}`;
     if (!six) return `${C(at.word.text)} は、${C(`${info.name}://`)} の書き方が正しくないので、${stop}`;

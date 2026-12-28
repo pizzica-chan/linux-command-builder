@@ -28,10 +28,13 @@ https://github.com/pizzica-chan/powershell-command-builder
 3. もう片方も直すか、違いの列に、違ってよい理由か「未対応」を書く。未対応の一覧は `--todo` で見られる
 4. `node tools/shared/files.js --copy` で、表をもう片方に写す
 
-`tools/shared/files.txt` に並べた、同じ中身のファイル（画面の `dom.js` や `style.css`、シェルを読む `shell-parse.js`、`fd-flow.js`、`var-values.js`、`fed-run.js` など）を直したとき：
+`tools/shared/files.txt` に並べた、同じ中身のファイル（画面の `dom.js` や `style.css`、シェルを読む `shell-parse.js`、`fd-flow.js`、`var-values.js`、`fed-run.js`、コマンドごとの注意の `risk.js` と `inner-run.js`、`aws-check.js` など）を直したとき：
 
 1. 片方だけの違いは、`own.js`、`own.css`、`tools/shared/app.js` に書く。この 3 つは、アプリごとに中身が違う
 2. `node tools/shared/files.js --copy` で写し、両方で `node tools/shared/screen.js` と `node tools/shared/all.js` を動かす
+   - `commands/` の辞書を直したら、先に `node tools/test/brief.js --update` を動かす。注意に要る分だけの辞書（`commands/brief.js`）を作り直す。直さないと、テストが落ちる
+   - 注意の文は、Linux の言葉（「ディレクトリ」「マシン」）で書く。PowerShell 版は、`unix.js` が「フォルダー」「パソコン」に言い換えて出す
+   - PowerShell 版だけの注意は、PowerShell 版の `unix-own.js` に書く
 3. 両方を push する。push する前に `node tools/shared/files.js` を動かし、ずれがないことを確かめる
 
 どちらかに push すると、GitHub Actions が、そのアプリのテスト（`node tools/shared/all.js`）と、もう片方の main とのずれを調べます（`.github/workflows/test.yml`）。

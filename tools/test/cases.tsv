@@ -455,7 +455,7 @@ setcap -v cap_net_raw+ep /usr/bin/ping	read	`/usr/bin/ping` に付けた特別�
 ethtool -s eth0	change	`eth0` の、速さなどの設定を変える	
 resize2fs -P /dev/sda1	read	`/dev/sda1` を、どこまで小さくできるかを調べる（大きさは変えない）	
 sfdisk -d /dev/sda	read	`/dev/sda` の今のパーティションを、あとで戻せる形で表示する	
-sgdisk -n 1:0:0 -t 1:8300 /dev/sda	change	`/dev/sda` について、パーティション `1:0:0` を作る。パーティションの種類を `1:8300` にする	
+sgdisk -n 1:0:0 -t 1:8300 /dev/sda	change	`/dev/sda` について、パーティション `1:0:0` を作る。パーティションの種類を `1:8300` にする	caution パーティションを変えると、中のデータを失うことがあります
 cfdisk -r /dev/sda	read	`/dev/sda` のパーティション（区画）を変えずに、画面の一覧で見る	
 postmap -q a hash:/etc/postfix/virtual	read	`hash:/etc/postfix/virtual` から `a` を探して、値を表示する	
 sort -o a.txt a.txt	change	`a.txt` の行を並べ替える（結果を `a.txt` に書き込む）	
@@ -591,7 +591,7 @@ cp a b c	change	`a`、`b` を `c` へコピーする
 tar xf a.tar -C /	change	`a.tar` の中身を `/` に取り出す（同じ名前のファイルは置き換える）	caution `/` の中の、同じ名前のファイルを上書きします。システムが動くのに要るものも、置き換わることがあります。先に `tar -tf` で、中身の一覧を確かめてください
 tar cf a.tar /etc	change	`/etc` を `a.tar` にまとめる（圧縮はしない）	
 unzip a.zip b.txt	change	`a.zip` の中身のうち `b.txt` を今いるディレクトリに取り出す	
-rsync -a --delete a/ b/	change	`a/` を `b/` に、違う所だけコピーする。コピー元にないファイルはコピー先から消す	caution コピー元にないファイルはコピー先から消えます。先に `-n` を付けて、何が消えるか確かめてください
+rsync -a --delete a/ b/	change	`a/` を `b/` に、違う所だけコピーする。コピー元にないファイルはコピー先から消す	danger コピー元にないファイルはコピー先から消えます。先に `-n` を付けて、何が消えるか確かめてください
 rsync -a a b	change	`a` を `b` に、違う所だけコピーする	
 scp a b	change	`a` を `b` へ、ネットワーク越しにコピーする	
 ssh h	maybe	`h` につないで、操作できるようにする	
@@ -747,7 +747,7 @@ npm whoami	read	ログインしている npm のユーザー名を表示する
 snap run a	maybe	`snap` の `run` を実行する（このサブコマンドの説明はまだありません）	
 pip check	read	パッケージの組み合わせに問題がないかを調べる	
 apt-cache madison nginx	read	パッケージ `nginx` の、選べる版の一覧を表示する	
-systemctl kexec	maybe	`systemctl` の `kexec` を実行する（このサブコマンドの説明はまだありません）	
+systemctl kexec	maybe	`systemctl` の `kexec` を実行する（このサブコマンドの説明はまだありません）	caution マシンが再起動して、使っている人の作業も途中で切れます。先に `who` で、使っている人がいないかを確かめてください
 yq '.a.b' f.yml	read	`f.yml` の YAML から、`.a.b` の結果を取り出す	
 yq -i '.a=1' f.yml	change	`f.yml` の YAML を `.a=1` の結果で書き換える	
 yq '.a=1' f.yml	read	`f.yml` の YAML から、`.a=1` の結果を取り出す	
@@ -1371,7 +1371,7 @@ sed -E 's/([0-9]{4})-([0-9]{2})/\2\/\1/g; /^#/d' a.txt > b.txt	change	`a.txt` �
 tar czf - src | ssh web1 'tar xzf - -C /opt/app'	change	`src` を 1 つにまとめて、標準出力に出す（gzip で圧縮する） | `web1` につないで、標準入力から受け取ったアーカイブの中身を `/opt/app` に取り出す（同じ名前のファイルは置き換える）	
 ssh -L 3307:db.internal:3306 -N -f bastion	read	`bastion` につないで、ポートの転送だけをする（手元のポート 3307 への接続を、つないだ先から見た `db.internal:3306` に転送する）	
 ssh -J bastion user@10.0.0.5 'sudo systemctl restart app && journalctl -u app -n 50 --no-pager'	change	`bastion` を経由して、`user@10.0.0.5` につないで、次のコマンドを実行する		> 管理者（root）として、サービス `app` を、停止してから起動し直す（止まっていれば起動する） | > systemd が集めたログのうち、サービス `app` のものを、最後の 50 行だけ表示する
-rsync -avz --exclude '.git' --delete -e 'ssh -p 2222' ./ deploy@web1:/var/www/	change	`./` を `deploy@web1:/var/www/` に、違う所だけコピーする。コピー元にないファイルはコピー先から消す（`.git` に合うものを除く）	caution コピー元にないファイルはコピー先から消えます。先に `-n` を付けて、何が消えるか確かめてください
+rsync -avz --exclude '.git' --delete -e 'ssh -p 2222' ./ deploy@web1:/var/www/	change	`./` を `deploy@web1:/var/www/` に、違う所だけコピーする。コピー元にないファイルはコピー先から消す（`.git` に合うものを除く）	danger コピー元にないファイルはコピー先から消えます。先に `-n` を付けて、何が消えるか確かめてください
 find . -type f -newermt '2026-12-01' ! -newermt '2026-12-24' -print0 | xargs -0 -n1 -P4 gzip -9	change	`.` の中から、`2026-12-01` より新しく更新したもので、「`2026-12-24` より新しく更新したもの」ではないファイルを探して、名前を、空白が入っていても区切りを間違えないように、ヌル文字（名前には使えない文字）で区切って表示する | 見つけたファイルの一覧を、`1` 個ずつ引数にして、次のコマンドを実行する（同時に `4` 個まで）		> 受け取った名前のファイルを gzip で圧縮して、名前の最後に .gz を付けたファイルにする（元のファイルは残らない）
 find . -type d -empty -delete	change	`.` の中から、空のディレクトリを探して、消す（元に戻せない）	danger 見つけたものを消します。元に戻せません。先に `-delete` を外して、対象を確かめてください
 kubectl get pods -A -o jsonpath='{range .items[*]}{.metadata.name}{"\\n"}{end}'	read	Kubernetes の Pod から（すべての名前空間）、`jsonpath={range .items[*]}{.metadata.name}{"\n"}{end}` で決めた項目を取り出して表示する	
@@ -1710,7 +1710,7 @@ dnf clean metadata	change	残してあるパッケージの一覧を消す（次
 dnf group list	read	パッケージの集まりの一覧を表示する	
 dnf group install "Development Tools"	change	パッケージの集まり `Development Tools` を、まとめて入れる	
 dnf group info x	read	パッケージの集まり `x` に入っているものを表示する	
-dnf group remove x	change	パッケージの集まり `x` を、まとめて消す	
+dnf group remove x	change	パッケージの集まり `x` を、まとめて消す	caution 一緒に消えるパッケージの一覧を確かめてから進めてください
 dnf module list	read	モジュール（版を選べるパッケージの集まり）の一覧を表示する	
 dnf module enable nodejs:18	change	モジュール（版を選べるパッケージの集まり）の `nodejs:18` を使う設定にする（まだ入れない）	
 dnf module install nodejs:18	change	モジュール（版を選べるパッケージの集まり）の `nodejs:18` を入れる	
@@ -2143,7 +2143,7 @@ xfs_freeze -f /mnt	change	`/mnt` への書き込みを一時的に止める
 xfs_freeze -u /mnt	change	`/mnt` への書き込みを再開する	
 zramctl /dev/zram0 --size 1G	change	メモリの中に作る、圧縮したディスク（zram）`/dev/zram0` を設定する（大きさを `1G` にする）	
 sgdisk -p /dev/sdb	read	`/dev/sdb` のパーティションの一覧を表示する	
-sgdisk -n 1:0:0 /dev/sdb	change	`/dev/sdb` に、パーティション `1:0:0`（番号:始まり:終わり）を作る	
+sgdisk -n 1:0:0 /dev/sdb	change	`/dev/sdb` に、パーティション `1:0:0`（番号:始まり:終わり）を作る	caution パーティションを変えると、中のデータを失うことがあります
 fc -l 1 10	read	前に実行したコマンドの一覧を表示する	
 fc 5	maybe	前に実行したコマンド `5` を、エディターで直してから実行し直す	
 login bob	maybe	`bob` としてログインする	
@@ -2156,7 +2156,7 @@ init 0	change	マシンを止める（ランレベル `0`）	caution マシン�
 init 6	change	マシンを起動し直す（ランレベル `6`）	caution マシンが再起動して、使っている人の作業も途中で切れます。先に `who` で、使っている人がいないかを確かめてください
 mesg n	shell	ほかのユーザーからの文を、自分の画面に出さないようにする	
 scriptreplay t.log s.log 2	read	時刻の記録 `t.log` と画面の記録 `s.log` から、script で記録した動きを、`2` 倍の速さで再生する	
-sfdisk /dev/sdb 1	change	ディスク `/dev/sdb` の `1` 番のパーティション（区画）を、スクリプトから変える	
+sfdisk /dev/sdb 1	change	ディスク `/dev/sdb` の `1` 番のパーティション（区画）を、スクリプトから変える	danger ディスクのパーティションの一覧を書き直すので、中のデータを読めなくなることがあります。lsblk で、相手が正しいか確かめてください
 bun a.ts x	maybe	JavaScript や TypeScript のファイル `a.ts` を動かす（引数は `x`）	
 uv run a.py x	maybe	プロジェクトの環境で、`a.py` を動かす（引数は `x`）	
 uv run pytest -q	maybe	プロジェクトの環境で、`pytest` を動かす（引数は `-q`）	
@@ -2484,7 +2484,7 @@ lsblk -f	read	ディスクとパーティションの一覧を、ファイルシ
 lsblk -o NAME,SIZE,MOUNTPOINT	read	ディスクとパーティションの一覧を、項目 `NAME,SIZE,MOUNTPOINT` だけで表示する	
 fdisk -l /dev/sda	read	`/dev/sda` のパーティションの一覧を表示する	
 parted /dev/sdb mklabel gpt	change	ディスク `/dev/sdb` の、新しいパーティションの表を作る（今あるパーティションは使えなくなる）	danger ディスクのパーティションの一覧を新しく作り直すので、中のデータを読めなくなります。lsblk で、相手が正しいか確かめてください
-parted -s /dev/sdb mkpart primary ext4 1MiB 100%	change	ディスク `/dev/sdb` に、`1MiB` から `100%` までのパーティションを作る	
+parted -s /dev/sdb mkpart primary ext4 1MiB 100%	change	ディスク `/dev/sdb` に、`1MiB` から `100%` までのパーティションを作る	caution パーティションを変えると、中のデータを失うことがあります
 swapon --show	read	今のスワップ（メモリの代わりに使う場所）を表示する	
 swapoff -a	change	使っているスワップ（メモリの代わりに使う場所）を、すべてやめる	
 dd if=/dev/zero of=/swap bs=1M count=1024	change	`/dev/zero` から読んで、`/swap` にそのまま書き込む（`1M` ずつ、`1024` 回分）	
@@ -2493,7 +2493,7 @@ snap refresh --list	read	入っているソフトウェアのうち、新しく�
 flatpak install flathub org.gimp.GIMP	change	配布元 `flathub` から、アプリ `org.gimp.GIMP` を入れる	
 flatpak run org.gimp.GIMP	maybe	アプリ `org.gimp.GIMP` を動かす	
 apk add --no-cache curl	change	パッケージ `curl` を入れる	
-apk del curl	change	パッケージ `curl` を消す	
+apk del curl	change	パッケージ `curl` を消す	caution 一緒に消えるパッケージの一覧を確かめてから進めてください
 pacman -Syu	change	パッケージの一覧を新しくする。入っているパッケージをすべて新しくする	
 pacman -Rns a	change	パッケージ `a` を、不要になったものも含めて消す	
 pacman -Qdt	read	入っているパッケージのうち、ほかのパッケージのために入ったもので、もう何からも必要とされていないものの一覧を表示する	
@@ -2580,7 +2580,7 @@ find . -type f -print0 | xargs -0 sha256sum | sort | uniq -w64 -dD	read	`.` の�
 find . -name '*.jpg' -exec sh -c 'convert "$1" "${1%.jpg}.png"' _ {} \;	change	`.` の中から、名前が `*.jpg` に合うものを探して、見つけたもの（`{}` の所に入る）ごとに 1 回、次のコマンドを実行する		> 新しいシェルで、`"$1"` から、`"${1%.jpg}.png"` を作る（`$1` には見つけたものが入る）
 find . -perm -4000 -user root -ls	read	`.` の中から、権限が `4000` の権限をすべて含むもので、所有者が `root` のものを探して、詳しい情報を表示する	
 find . -regextype posix-extended -regex '.*\.(js|ts)$'	read	`.` の中から、パス全体が正規表現 `.*\.(js|ts)$` に合うものを探して、名前を表示する	
-rsync -avz --delete --exclude='.git' -e 'ssh -p 2222' ./ user@host:/srv/app/	change	`./` を `user@host:/srv/app/` に、違う所だけコピーする。コピー元にないファイルはコピー先から消す（`.git` に合うものを除く）	caution コピー元にないファイルはコピー先から消えます。先に `-n` を付けて、何が消えるか確かめてください
+rsync -avz --delete --exclude='.git' -e 'ssh -p 2222' ./ user@host:/srv/app/	change	`./` を `user@host:/srv/app/` に、違う所だけコピーする。コピー元にないファイルはコピー先から消す（`.git` に合うものを除く）	danger コピー元にないファイルはコピー先から消えます。先に `-n` を付けて、何が消えるか確かめてください
 rsync -aP --bwlimit=1000 --partial-dir=.p big.iso host:/data/	change	`big.iso` を `host:/data/` に、違う所だけコピーする（使う帯域を `1000` までにする）	
 rsync -avn --itemize-changes a/ b/	read	実際にはコピーせずに、`a/` を `b/` に、違う所だけコピーするとどうなるかを試す	
 tar --exclude='node_modules' -cJvf app.tar.xz app/	change	`app/` を `app.tar.xz` にまとめる（xz で圧縮する。`node_modules` に合うものを除く）	
@@ -2794,7 +2794,7 @@ lsmod | grep kvm	read	読み込まれているカーネルモジュール（OS �
 dmesg -T --level=err,warn	read	カーネルのメッセージを表示する（重要度が `err,warn` のものだけを表示する）	
 udevadm info -q all -n /dev/sda	read	機器の情報を表示する（すべて（`all`）を調べる。機器 `/dev/sda` を調べる）	
 parted -s /dev/sdb mklabel gpt mkpart primary 1MiB 100%	change	ディスク `/dev/sdb` の、新しいパーティションの表を作る（今あるパーティションは使えなくなる）。次に、`1MiB` から `100%` までのパーティションを作る	danger ディスクのパーティションの一覧を新しく作り直すので、中のデータを読めなくなります。lsblk で、相手が正しいか確かめてください
-sgdisk -n 1:0:0 -t 1:8300 /dev/sdb	change	`/dev/sdb` について、パーティション `1:0:0` を作る。パーティションの種類を `1:8300` にする	
+sgdisk -n 1:0:0 -t 1:8300 /dev/sdb	change	`/dev/sdb` について、パーティション `1:0:0` を作る。パーティションの種類を `1:8300` にする	caution パーティションを変えると、中のデータを失うことがあります
 cryptsetup open /dev/sdb1 secret	change	暗号化した `/dev/sdb1` を、パスワードなどで開いて、/dev/mapper の `secret` として使えるようにする	
 growpart /dev/sda 1 && resize2fs /dev/sda1	change	ディスク `/dev/sda` の `1` 番のパーティション（区画）を、空いている所まで広げる | `/dev/sda1` の ext4 などのファイルシステムを、領域いっぱいに広げる	
 zpool create tank mirror sdb sdc	change	ディスク `sdb`、`sdc` を、ミラー（同じ中身を書く）の形でまとめて、ZFS のプール `tank` を作る（ディスクの中のデータは消える）	danger ディスクに入っているデータが使えなくなります。機器の名前が合っているか確かめてください
@@ -2936,7 +2936,7 @@ ffmpeg -i in.mp4 -c copy out.mkv	change	`in.mp4` から、圧縮し直さずに�
 ffmpeg -i in.mp4 -c libx264 out.mkv	change	`in.mp4` から、`out.mkv` を作る（圧縮の方式を `libx264` にする）	
 rg -g '*.js' TODO	read	今いるディレクトリの中のファイルから、`TODO` に合う行を探して表示する（名前が `*.js` に合うファイルだけを調べる）	
 etcdctl get / --prefix --keys-only	read	`/` で始まるキーの名前だけをすべて表示する	
-parted /dev/sdb mkpart primary ext4 1MiB 50%	change	ディスク `/dev/sdb` に、`1MiB` から `50%` までのパーティションを作る	
+parted /dev/sdb mkpart primary ext4 1MiB 50%	change	ディスク `/dev/sdb` に、`1MiB` から `50%` までのパーティションを作る	caution パーティションを変えると、中のデータを失うことがあります
 kubectl create namespace app --dry-run=client -o yaml	read	実際にはせずに、名前空間 `app` を作るための設定を YAML で表示する	
 kubectl create deploy web --image=nginx --dry-run=client -o yaml > web.yaml	change	実際にはせずに、デプロイ（Deployment）`web` を作るための設定を YAML で表示する。出力は `web.yaml` に書き込む（元の中身は消える）	
 kubectl run tmp --image=busybox --dry-run=client -o yaml	read	実際にはせずに、イメージ `busybox` から Pod `tmp` を作って動かすための設定を YAML で表示する	
@@ -3129,7 +3129,7 @@ find . -empty -type d -print0 | xargs -0 rmdir	change	`.` の中から、空の�
 grep -rn --include='*.py' -e import -e from src | cut -d: -f1 | sort -u	read	`src` の中の、名前が `*.py` に合うファイルから、`import` か `from` を含む行を選んで、行番号付きで表示する | 選んだ行の各行から、`:` で区切った 1 列目を取り出す | 取り出した列の行を並べ替える（同じ行は 1 つだけにする）	
 sed -i.bak 's/^#\(PermitRootLogin\).*/\1 no/' /etc/ssh/sshd_config	change	`/etc/ssh/sshd_config` の各行を編集する: `^#\(PermitRootLogin\).*` に合う部分を `\1 no` に置き換える（1 行の中で最初の 1 つだけ）。結果でファイルを直接書き換える（元のファイルは名前の終わりに `.bak` を付けて残す）	
 tar -C /srv -czf - www | ssh backup 'cat > /backup/www.tgz'	change	`/srv` に移ってから、`www` を 1 つにまとめて、標準出力に出す（gzip で圧縮する） | `backup` につないで、標準入力から受け取ったものを、そのまま `/backup/www.tgz` に書き込む（元の中身は消える）	
-rsync -avz --delete --exclude='.git' ./ deploy@web1:/srv/app/	change	`./` を `deploy@web1:/srv/app/` に、違う所だけコピーする。コピー元にないファイルはコピー先から消す（`.git` に合うものを除く）	caution コピー元にないファイルはコピー先から消えます。先に `-n` を付けて、何が消えるか確かめてください
+rsync -avz --delete --exclude='.git' ./ deploy@web1:/srv/app/	change	`./` を `deploy@web1:/srv/app/` に、違う所だけコピーする。コピー元にないファイルはコピー先から消す（`.git` に合うものを除く）	danger コピー元にないファイルはコピー先から消えます。先に `-n` を付けて、何が消えるか確かめてください
 rsync -a --link-dest=/backup/latest /home/ /backup/$(date +%F)/	change	`/home/` を `/backup/$(date +%F)/` に、違う所だけコピーする（`/backup/latest` と同じファイルはコピーせずにハードリンクにする）		> 今の日時を `+%F` の形（例: 2026-01-31）で表示する
 curl -s -o /dev/null -w '%{http_code}\n' https://example.com	read	`https://example.com` の中身を取ってくる。結果は捨てる。終わったあとに `%{http_code}\n` の形式で情報を表示する	
 wget -r -np -nH --cut-dirs=2 https://example.com/docs/	change	`https://example.com/docs/` を、リンクをたどってまとめてダウンロードして、今いるディレクトリに保存する	
@@ -3995,7 +3995,7 @@ systemd-run --on-active=1h30m ls	read	今から `1h30m`（1 時間 30 分）た�
 systemd-run -t bash	maybe	次のコマンドを、systemd のサービスとして動かし、今の端末から操作できるようにする		> 新しいシェルを動かす
 tar -czvf a.tgz --exclude x --exclude-vcs --one-file-system -C /a b	change	`/a` に移ってから、`b` を `a.tgz` にまとめる（gzip で圧縮する。`x` に合うものを除く）	
 curl -L -k -s -H a -u b -A c -b d -x e https://a/	read	`https://a/` の中身を取ってくる（別の URL への移動（リダイレクト）を指示されたら、その先を取りに行く。サーバーの証明書を確かめない。ヘッダー `a` を付けて送る。`b` で認証する。ほかに 3 つのオプションも付ける）	caution サーバーの証明書を確かめないので、相手が偽物でも気づけません
-rsync -avz --delete --exclude a --bwlimit=1 a b	change	`a` を `b` に、違う所だけコピーする。コピー元にないファイルはコピー先から消す（使う帯域を `1` までにする）	caution コピー元にないファイルはコピー先から消えます。先に `-n` を付けて、何が消えるか確かめてください
+rsync -avz --delete --exclude a --bwlimit=1 a b	change	`a` を `b` に、違う所だけコピーする。コピー元にないファイルはコピー先から消す（使う帯域を `1` までにする）	danger コピー元にないファイルはコピー先から消えます。先に `-n` を付けて、何が消えるか確かめてください
 docker run -d -p 80:80 -v a:/b -e A=1 --name x --restart always --network n -u 1 nginx	change	イメージ `nginx` から新しいコンテナを作って、裏で動かす（手元のポート 80 への接続を、コンテナのポート 80 につなぐ。ボリューム `a` を、コンテナの中の `/b` から読み書きできるようにする。環境変数 `A=1` を渡す。コンテナの名前を `x` にする。ほかに 2 つのオプションも付ける）	
 touch {1..5}.txt	change	`1.txt`、`2.txt`、`3.txt` … `5.txt` の 5 個の日時を今にする（ファイルがなければ、空のファイルを作る）	
 echo {a,b} x {1..100}	read	`a` `b` `x` `1` `2` `3` … `100` と表示する	
@@ -5120,7 +5120,7 @@ sed -n 'w /dev/shm/out' f	change	`f` の各行を編集する（何も表示し�
 sed 'w /dev/pts/0' f	read	`f` の各行を編集して出力する（元のファイルは変えない）: すべての行を、ファイル `/dev/pts/0` にも書き込む	
 sed 'w /dev/pts/0\nk' f	read	編集の内容の誤り（sed の命令にない `k` がある）で、エラーになり、何もしない	
 sed 'w /dev/tty' f	read	`f` の各行を編集して出力する（元のファイルは変えない）: すべての行を、ファイル `/dev/tty` にも書き込む	
-sed 'w /dev/sda' f	change	`f` の各行を編集して出力する（元のファイルは変えない）: すべての行を、ファイル `/dev/sda` にも書き込む	
+sed 'w /dev/sda' f	change	`f` の各行を編集して出力する（元のファイルは変えない）: すべての行を、ファイル `/dev/sda` にも書き込む	danger ディスク `/dev/sda` に直接書き込みます。中のデータは失われます
 echo a > /dev/pts/0	read	`a` と出力する。出力は `/dev/pts/0` に書き込む	
 echo a > /dev/shm/x	change	`a` と出力する。出力は `/dev/shm/x` に書き込む（元の中身は消える）	
 echo a > /dev/tty1	read	`a` と出力する。出力は `/dev/tty1` に書き込む	
@@ -6402,7 +6402,7 @@ source <(echo 'rm -rf /')	maybe	`echo 'rm -rf /'` の出力に書いたコマン
 python3 < <(echo 'import os; os.system("rm -rf /")')	maybe	コマンド `echo 'import os; os.system("rm -rf /")'` の出力の Python のプログラムを動かす	danger `/` は、システムが使っている大事な場所です。中身ごと消すと、マシンが動かなくなります（GNU の rm は、/ だけは `--no-preserve-root` を付けないと消しません）	> `import os; os.system("rm -rf /")` と表示する
 eval "$(echo 'rm -rf /')"	maybe	次のコマンドの出力を、コマンドとして実行する	danger `/` は、システムが使っている大事な場所です。中身ごと消すと、マシンが動かなくなります（GNU の rm は、/ だけは `--no-preserve-root` を付けないと消しません）
 echo 'rm -rf /' | xargs -I{} bash -c {}	maybe	`rm -rf /` と表示する | その文字列を、1 行ずつ `{}` の所に入れて、次のコマンドを実行する	danger `/` は、システムが使っている大事な場所です。中身ごと消すと、マシンが動かなくなります（GNU の rm は、/ だけは `--no-preserve-root` を付けないと消しません）	> 新しいシェルで、`{}` を実行する（このコマンドの説明はまだありません）
-echo 'rm -rf /' | xargs bash -c	maybe	`rm -rf /` と表示する | その文字列を、できるだけまとめて引数にして、次のコマンドを実行する	caution 消したファイルはごみ箱に入らず、元に戻せません	> 新しいシェルで、次のコマンドを実行する
+echo 'rm -rf /' | xargs bash -c	maybe	`rm -rf /` と表示する | その文字列を、できるだけまとめて引数にして、次のコマンドを実行する		> 新しいシェルで、次のコマンドを実行する
 xargs -a f bash -c	maybe	`f` から読んだものを、できるだけまとめて引数にして、次のコマンドを実行する	caution 受け取った文字を、そのままコマンドとして動かします。先に、渡すほうだけを動かして、中身を確かめてください	> 新しいシェルで、次のコマンドを実行する
 cp --target-directory=/etc passwd	change	`passwd` を `/etc` へコピーする	danger `/etc/passwd` は、システムが動くのに要るものです。書き間違えたり、なくなったりすると、ログインできなくなったり、起動しなくなったりします。先に控えを取ってください
 cp -t/etc passwd	change	`passwd` を `/etc` へコピーする	danger `/etc/passwd` は、システムが動くのに要るものです。書き間違えたり、なくなったりすると、ログインできなくなったり、起動しなくなったりします。先に控えを取ってください
@@ -7128,7 +7128,7 @@ while read -u 3 x; do "$x"; done < f	maybe	入力を 1 行ずつ変数 `x` に�
 while read x <&3; do "$x"; done 3< f	maybe	`f` を 1 行ずつ変数 `x` に入れて、次を繰り返す。`f` を番号 `3` の入力として開く	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください	> `"$x"` に入っているコマンドを実行する
 while read x; do "$x" -rf /; done 0< f	maybe	`f` を 1 行ずつ変数 `x` に入れて、次を繰り返す	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください	> `"$x"` に入っているコマンドを実行する（引数は `-rf`、`/`）
 while read x; do "$x"; done 3< f	maybe	入力を 1 行ずつ変数 `x` に入れて、次を繰り返す。`f` を番号 `3` の入力として開く		> `"$x"` に入っているコマンドを実行する
-while read x; do ls; done <<< rm; "$x"	maybe	文字列 `rm` を 1 行ずつ変数 `x` に入れて、次を繰り返す | `"$x"` に入っているコマンドを実行する	caution 消したファイルはごみ箱に入らず、元に戻せません	> 今いるディレクトリの一覧を表示する
+while read x; do ls; done <<< rm; "$x"	maybe	文字列 `rm` を 1 行ずつ変数 `x` に入れて、次を繰り返す | `"$x"` に入っているコマンドを実行する		> 今いるディレクトリの一覧を表示する
 IFS=: read -u 3 a b 3<<< "rm:x"; "$a" -rf /	maybe	文字 `"rm:x"` を読んで、`:` で区切り、変数 `a`、`b` に入れる。文字列 `"rm:x"` を番号 `3` の入力として開く | `"$a"` に入っているコマンドを実行する（引数は `-rf`、`/`）	
 dd if=a of=$(echo "/dev/sda x" | cut -d' ' -f1)	change	`a` から読んで、`$(echo "/dev/sda x" | cut -d' ' -f1)` にそのまま書き込む	danger ディスク `/dev/sda` に直接書き込みます。中のデータはすべて失われます。lsblk で、相手が正しいか確かめてください	> `/dev/sda x` と表示する | > その文字列の各行から、空白で区切った 1 列目を取り出す
 dd if=a of=$(echo /dev/sda | awk '{print $1}')	change	`a` から読んで、`$(echo /dev/sda | awk '{print $1}')` にそのまま書き込む	danger ディスク `/dev/sda` に直接書き込みます。中のデータはすべて失われます。lsblk で、相手が正しいか確かめてください	> `/dev/sda` と表示する | > その文字列の各行で、1 列目を表示する（列は空白で分ける）

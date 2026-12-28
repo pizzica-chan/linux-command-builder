@@ -18,7 +18,7 @@
 
   const at = (x) => (x.has('-h') ? `サーバー ${x.val('-h')} の ` : '');
 
-  add('mysql', {
+  add('mysql mariadb', {
     modes: '--print-defaults',
     cat: 'db',
     sum: 'MySQL につないで、SQL を実行する',

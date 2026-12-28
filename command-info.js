@@ -99,7 +99,7 @@
     if (info.name === 'noglob' && info.spec) for (const w of node.words.slice(node.words.indexOf(info.nameWord) + 1)) { w.glob = false; w.quals = undefined; }
     // [::1] のような IPv6 のアドレスの [ ] は、合うファイルがふつうないので、書いたとおりに渡る（zsh では、エラーになる）
     for (const w of node.words) {
-      const six = w.glob && !w.brace && root.CommandValues.sixIn(w.text);
+      const six = w.glob && !w.brace && root.ShellScan.sixIn(w.text);
       if (!six || !(six.lead || six.rest[0] === ':' || info.spec && info.spec.cat === 'net') || /[*?[]/.test(six.rest)) continue;
       w.glob = false;
       w.v6 = true;
@@ -124,7 +124,7 @@
       return info;
     }
     runSpec(ctx, info.spec);
-    if (/** @type {any} */ (info.spec).slotsOf) fillSlots(info);
+    if (/** @type {any} */ (info.spec).slotTable) fillSlots(info);
     assignRoles(info);
     if (info.spec.evalWords) nestJoined(info, funcs);
     nestDoc(info, node);
@@ -260,12 +260,16 @@
     return item;
   };
 
+  // 操作の名前ごとの、書ける引数。知らない操作なら null
+  /** @param {any} spec @param {string} op @returns {any} */
+  const slotsOf = (spec, op) => (Object.prototype.hasOwnProperty.call(spec.slotTable, op) ? spec.slotTable[op] : null);
+
   // virsh のように、並べて書く引数を、--name 値 のように名前を付けても書けるもの。
   // 書いた順に、空いている所へ当てはめて、operands を並べたときの順にそろえる。足りない所より後ろのものは入れない
   /** @param {any} info */
   function fillSlots(info) {
     const op = info.operands[0];
-    const table = op && !op.word.dynamic && info.spec.slotsOf(op.word.value);
+    const table = op && !op.word.dynamic && slotsOf(info.spec, op.word.value);
     if (!table) return;
     const { slots, many } = table;
     /** @type {any[]} */
@@ -602,7 +606,7 @@
       const name = eq > 0 ? v.slice(0, eq) : v;
       const f = findOpt(spec, name) || shortened(spec, name);
       // virsh の --domain 名前 のように、並べて書く引数を、名前を付けて書いたもの
-      const table = spec.slotsOf && info.operands[0] && spec.slotsOf(info.operands[0].word.value);
+      const table = spec.slotTable && info.operands[0] && slotsOf(spec, info.operands[0].word.value);
       const slot = table ? table.slots.indexOf(name.slice(2)) : -1;
       if (slot >= 0 && !(f && f.opt.arg)) {
         const o = push(info, makeOpt(spec, { key: name, names: [name], arg: { name: '値', kind: 'text', optional: false }, desc: `操作のあとに並べる ${slot + 1} つ目の引数を、{v} にする` }, name, w.start, eq > 0 ? w.start + eq : w.end, w));
@@ -669,7 +673,7 @@
     }
     if (spec.signal && !spec.optMap.has(v.slice(0, 2)) || (spec.signal && /^-(?:\d+|(?:SIG)?[A-Z][A-Z0-9]+)$/.test(v))) {
       const m = /^-(\d+|(?:SIG)?[A-Z][A-Z0-9]*)$/.exec(v);
-      if (m && root.CommandValues.signalName(m[1])) {
+      if (m && root.ShellScan.signalName(m[1])) {
         info.signal = m[1];
         info.items.push({ type: 'signal', start: w.start, end: w.end, word: w, value: m[1] });
         return;

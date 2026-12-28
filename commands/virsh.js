@@ -173,8 +173,8 @@
     const words = (/** @type {string} */ t) => t.split(' ').filter(Boolean);
     for (const op of ops.split(' ')) TABLE.set(op, { slots: words(list).map((w) => w.replace('*', '')), named: words(named), many: list.endsWith('*') });
   }
-  // 操作の名前から、書ける引数を返す。知らない操作は null
-  spec.slotsOf = (/** @type {string} */ op) => TABLE.get(op) || null;
+  // 操作の名前ごとの、書ける引数。知らない操作は、入っていない
+  spec.slotTable = Object.fromEntries(TABLE);
 
   // 決まった値しか書けない引数。ほかの値は、エラーになる
   const FD = { re: /^\d+(?:,\d+)*$/, what: '渡すファイルの番号' };

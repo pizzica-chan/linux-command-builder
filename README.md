@@ -101,17 +101,23 @@ Linux のコマンドを画面で組み立て、内容を日本語で説明す�
 | `dom.js` | どのタブでも使う、HTML を作る関数、知らせ、コピー、色分け |
 | `shell-parse.js` | コマンドを bash か zsh の文法で読んで木にする。どちらで読むかも、ここで決める |
 | `commands/` | コマンドの辞書。書き方は `commands/base.js` の冒頭。`virsh` の操作ごとの引数の並びは `commands/virsh.js`。`virsh net-start` のように、操作の名前ごとに変わる文は `commands/acts.js` と `commands/acts-rare.js`、引数の呼び名と Tab キーで出す操作は `commands/words.js` |
-| `commands/aws.js` | AWS CLI の操作の名前の一覧と、間違えやすい所の注意 |
+| `commands/aws.js` | AWS CLI の操作の名前の一覧 |
+| `commands/brief.js` | 辞書のうち、注意を調べるのに要る分だけ。`node tools/test/brief.js --update` で作るので、直接は直さない。使うのは PowerShell 版だけで、この版の画面では読まない |
+| `aws-check.js` | AWS CLI の、間違えやすい所の注意。PowerShell 版と同じファイル |
 | `option-names.js` | マニュアルにあるオプションの名前の一覧（`tools/man-check/check.py --write` で作る） |
 | `aliases.js`、`alias-app.js` | 登録したエイリアスの読み書きと、登録する画面。説明での置き換えは `explain.js` がする |
-| `analyze.js` | どの語がオプションで、どれがその値かを、辞書と照らし合わせて決める |
+| `command-info.js` | どの語がオプションで、どれがその値かを、辞書と照らし合わせて決める。PowerShell 版と同じファイル |
+| `command-list.js` | `sudo` や `bash -c`、`$( )` の中で動くものまで、コマンドをすべて集める。PowerShell 版と同じファイル |
+| `shell-scan.js` | `sed` の命令、SQL、シグナル、IPv6 のアドレスを読む小さな道具。PowerShell 版と同じファイル |
 | `values.js` | オプションの値（権限の数字、日時の形、`sed` の編集の内容など）の意味を日本語にする |
 | `zsh.js` | zsh だけの書き方（変数の `${(U)x}`、ファイルの条件 `*(.om[1])`、`setopt` の設定）の説明 |
 | `explain.js` | 日本語の説明を作る |
 | `cron.js`、`cron-app.js` | cron の行を読む。後者が「cron」のタブを出す |
-| `danger.js` | 元に戻せない操作と、間違えやすい書き方を見つける |
+| `risk.js` | 元に戻せない操作と、気を付けたほうがよい操作を、`rm` や `git` などのコマンドごとに見つける。PowerShell 版と同じファイル |
+| `temp-dir.js` | `rm` で消すのが、`mktemp` で作った一時的な場所かを調べる。PowerShell 版と同じファイル |
+| `danger.js` | 間違えやすい書き方を見つけて、`risk.js` の注意と合わせる |
 | `fed-run.js` | パイプや `<` で受け取ったもの、ダウンロードしたもの、変数の値が、コマンドとして動くかを調べる。PowerShell 版と同じファイル |
-| `inner-run.js` | `python3 -c` や `awk` のように、文字列で渡して動かすものの中身を調べて、注意を足す |
+| `inner-run.js` | `python3 -c` や `awk` のように、文字列で渡して動かすものの中身を調べて、注意を足す。PowerShell 版と同じファイル |
 | `fd-flow.js` | 番号（標準入力の 0、`exec 3< f` の 3 など）が、どこにつながっているかを、1 つの表で調べる。PowerShell 版と同じファイル |
 | `shell-text.js` | `${c#a}` や `${c:1:2}` のように、変数の値の一部を取り出したり書き換えたりする形を読む。PowerShell 版と同じファイル |
 | `var-values.js` | 変数の値が、その場所で何になるかを調べる。PowerShell 版と同じファイル |
@@ -131,6 +137,7 @@ Linux のコマンドを画面で組み立て、内容を日本語で説明す�
 | `node tools/test/parse-zsh.js` | zsh として読んだときの誤りの判定が、本物の zsh と同じか。bash と zsh を見分けられるか（zsh がなければ、書いてある判定と比べる） |
 | `node tools/test/builder.js` | 「組み立てる」の欄の書き換えと、引用符の付け方（bash が要る） |
 | `node tools/test/effect.js` | 辞書のすべてのコマンドに、参照のみか変更ありかの判定があるか。例の判定が合っているか |
+| `node tools/test/brief.js` | `commands/brief.js` が今の辞書と合っているか。大きい辞書のときと、同じ注意が出るか |
 | `node tools/test/cases.js` | 要約の文、判定、注意の文、中で動くコマンドの文が、読んで確かめた正解（`cases.tsv`）と同じか |
 | `node tools/test/texts.js` | 辞書のすべてのオプションで、説明の文が崩れないか（値がまだないときも） |
 | `node tools/test/vars.js` | 変数や配列の値の候補に、本物の bash で動かしたときの値が入っているか。でたらめに作ったスクリプトで調べる（bash が要る） |

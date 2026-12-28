@@ -290,7 +290,7 @@
     return all || root.CommandValues.few(each.map((/** @type {string | null} */ t, /** @type {number} */ k) => t || `${x.code(list[k].text)} の編集をする`), '。続けて、', '編集', '。');
   };
   // 書き込むために開いただけで、中身が消えるものか
-  const spoiled = (/** @type {string} */ f) => !root.CommandValues.NOWHERE.test(f) && !root.CommandValues.DISK.test(f);
+  const spoiled = (/** @type {string} */ f) => !root.ShellScan.NOWHERE.test(f) && !root.ShellScan.DISK.test(f);
   // 書いてある編集の内容を読んだ結果。変数などが入っていて、読めないときは、誤りなしとする
   // 「詳しく」の行ごとに聞かれるので、一度読んだものは覚えておく
   /** @type {WeakMap<any, any>} */
@@ -303,7 +303,7 @@
     if (given.some((/** @type {any} */ o) => o.valueWord && o.valueWord.dynamic) || first && first.word.dynamic) return none;
     const has = (/** @type {string} */ k) => info.opts.some((/** @type {any} */ o) => o.key === k);
     if (!given.length && (has('-f') || !first)) return none;
-    return root.CommandValues.sedScan(given.length ? given.map((/** @type {any} */ o) => o.value).join('\n') : first.word.value, { extended: has('-E'), part: has('-f') });
+    return root.ShellScan.sedScan(given.length ? given.map((/** @type {any} */ o) => o.value).join('\n') : first.word.value, { extended: has('-E'), part: has('-f') });
   };
   add('sed', {
     cat: 'text',
@@ -562,7 +562,7 @@
       const files = x.args.filter((a) => !into.includes(a));
       if (!x.args.length) return `${x.input}受け取ったものを、そのまま出力する`;
       const how = [files.length ? `${x.join(files)} に${x.has('-a') ? '書き足し' : `書き込み${into.length ? '（元の中身は消える）' : ''}`}` : '', into.length ? `${into.length > 1 ? 'それぞれの' : '次の'}コマンドにも渡し` : ''].filter(Boolean).join('、');
-      return `${x.input}受け取ったものを、${how}ながら${files.length && !into.length && !x.has('-a') && !x.texts.every((/** @type {ShellWord} */ w) => root.CommandValues.NOWHERE.test(w.value)) ? '（元の中身は消える）' : ''}、${x.redirected ? 'そのまま出力する' : '標準出力にもそのまま出す'}`;
+      return `${x.input}受け取ったものを、${how}ながら${files.length && !into.length && !x.has('-a') && !x.texts.every((/** @type {ShellWord} */ w) => root.ShellScan.NOWHERE.test(w.value)) ? '（元の中身は消える）' : ''}、${x.redirected ? 'そのまま出力する' : '標準出力にもそのまま出す'}`;
     },
   });
   add('xargs', {

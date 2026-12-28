@@ -325,14 +325,14 @@
   // 書き方が合わず、実行してもエラーになるだけのときは、それを伝える文（辞書の fail）。ほかは空
   /** @param {CommandInfo} info @returns {string} */
   function failOf(info) {
-    if (info.foreign && info.spec) return `${root.CommandValues.C(info.spec.name)} は bash や sh にないので、エラーになり、何もしない`;
-    const C = root.CommandValues.C;
-    // --no-hard のようにないオプションや、--forc のようにどれのことか決まらないもの（analyze.js が見分ける）
+    if (info.foreign && info.spec) return `${root.ShellScan.C(info.spec.name)} は bash や sh にないので、エラーになり、何もしない`;
+    const C = root.ShellScan.C;
+    // --no-hard のようにないオプションや、--forc のようにどれのことか決まらないもの（command-info.js が見分ける）
     const bad = info.items.find((i) => i.none || i.vague || i.cut);
     if (bad) return bad.cut ? `${C(bad.name)} というオプションはないので、エラーになり、何もしない（${C(bad.cut)} は、短く書けない）` : bad.none ? `${C(bad.name)} というオプションはないので、エラーになり、何もしない` : `${C(bad.name)} は、${C(bad.vague[0])} とも ${C(bad.vague[1])} とも読めるので、エラーになり、何もしない`;
     let spec = /** @type {any} */ (info.sub || info.spec);
     while (spec && !spec.fail) spec = spec.parent;
-    return spec && !info.unknownSub ? spec.fail(info, root.CommandValues.C) || '' : '';
+    return spec && !info.unknownSub ? spec.fail(info, root.ShellScan.C) || '' : '';
   }
 
   // 辞書に役目のない引数。要約には入れず、使われ方が分からないことを注意で伝える
