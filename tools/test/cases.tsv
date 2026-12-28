@@ -7332,3 +7332,13 @@ bash < /dev/null	maybe	`/dev/null` の中身を、コマンドとして実行す
 bash < /dev/tty	maybe	`/dev/tty` の中身を、コマンドとして実行する	
 bash -s arg < a.sh	maybe	`a.sh` の中身を、コマンドとして実行する（引数として `arg` を渡す）	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
 exec 3< f; bash <&3-	maybe	このシェルの、入力や出力の行き先を変える。`f` を番号 `3` の入力として開く | 新しいシェルを動かす	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+sudo bash < /dev/null	maybe	管理者（root）として、新しいシェルを動かす。入力は空にする	
+exec 3< /dev/null; bash <&3	maybe	このシェルの、入力や出力の行き先を変える。`/dev/null` を番号 `3` の入力として開く | 新しいシェルを動かす	
+source /dev/stdin < /dev/null	maybe	`/dev/stdin` に書いたコマンドを、別のシェルを始めずに、今のシェルで実行する（中で決めた変数や設定が残る）。入力は空にする	
+python3 < /dev/null	maybe	`/dev/null` の中の Python のプログラムを動かす	
+bash < /dev/nullx	maybe	`/dev/nullx` の中身を、コマンドとして実行する	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+bash < /dev/stdin	maybe	`/dev/stdin` の中身を、コマンドとして実行する	
+cat f | bash < /dev/stdin	maybe	`f` の中身を出力する | `/dev/stdin` の中身を、コマンドとして実行する	caution 受け取った文字を、そのままコマンドとして動かします。先に、渡すほうだけを動かして、中身を確かめてください
+echo 'rm -rf /' | bash < /dev/stdin	maybe	`rm -rf /` と表示する | `/dev/stdin` の中身を、コマンドとして実行する	danger `/` は、システムが使っている大事な場所です。中身ごと消すと、マシンが動かなくなります（GNU の rm は、/ だけは `--no-preserve-root` を付けないと消しません）
+cat f | bash < /dev/null	maybe	`f` の中身を出力する | `/dev/null` の中身を、コマンドとして実行する	
+echo a > /dev/null; bash < f	maybe	`a` と出力する。出力は捨てる | `f` の中身を、コマンドとして実行する	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください

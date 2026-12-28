@@ -1192,4 +1192,5 @@ Tab キーでの補完：
 
 - `inner-run.js`、`var-values.js`：`bash < f`、`bash -s < f`、`exec 3< f; bash <&3` に「動かす中身は、ここからは分かりません」を出す。`sudo bash < f` には、前から出していた。`bash -n < f`（文法を調べるだけ）と、`< /dev/null`、`< /dev/tty` には出さない
 - `bash f` と `source f`、`python3 < f` には、これまでどおり出さない
-- PowerShell 版には、前から出ている。ただし `bash < /dev/null` と `bash < /dev/tty` にも出るので、共通の表に未対応と書いた
+- PowerShell 版には、前から出ている。`bash < /dev/null` と `bash < /dev/tty` にも出ていたのは、`unix.js` で出さないように直した
+- 両方の版で、`cat f | bash < /dev/stdin` は、パイプから受け取るものとして注意を出す。直す途中で見つけた

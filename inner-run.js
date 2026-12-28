@@ -543,7 +543,8 @@
 
   // < で渡すファイルか。< <(echo …) は、出力した文字を渡すので、数えない
   const isFile = (/** @type {any} */ r) => r.op === '<' && !r.fd && !r.fdVar && !(r.target && root.VarValues.onlyCommand(r.target.parts));
-  const QUIET = /^\/dev\/(?:null|tty|stdin|fd(?:\/|$)|pts\/)/;
+  const QUIET = /^\/dev\/(?:null|tty|pts\/\d+)$/;
+  const SAME = /^\/dev\/(?:stdin|fd\/0)$/; // もとの標準入力のまま。cat f | bash < /dev/stdin は、パイプから受け取る
   const FETCH = /^(?:curl|wget)$/;
   /** @typedef {{ list: string[] | null, net: boolean, none: boolean, near: boolean }} Feed list は、受け取る文字の候補。分からなければ null。none は、何も渡していないとき。near は、パイプではなく < や <<< で渡しているか */
   // 標準入力で受け取る文字
@@ -553,7 +554,7 @@
     const got = (/** @type {string[] | null} */ list, net = false) => ({ list, net, none: false, near });
     // sudo bash の bash のように、外側のコマンドが受け取っているとき。ssh の先のシェルも同じ
     for (let up = c; up; up = up.parent) {
-      const here = root.ShellParse.fedBy(up.node.redirs.filter((/** @type {any} */ r) => r.op !== '<>' && (r.target || r.op === '<<-')));
+      const here = root.ShellParse.fedBy(up.node.redirs.filter((/** @type {any} */ r) => r.op !== '<>' && (r.target || r.op === '<<-') && !(r.op === '<' && SAME.test(r.target.value))));
       near = Boolean(here);
       // /dev/null や端末からは、ファイルに書いたコマンドを読まない
       if (here && here.op === '<' && QUIET.test(here.target.value)) return { list: null, net: false, none: true, near };

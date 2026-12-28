@@ -1213,5 +1213,15 @@ bash	exec 3< f; bash <&3	注意 不明
 bash	bash -n < f	なし
 bash	bash -c ls < f	なし
 bash	bash 3< f	なし
-bash	bash < /dev/null	なし	PowerShell版：未対応（端末や /dev/null を、ファイルと同じに扱っている）
-bash	bash < /dev/tty	なし	PowerShell版：未対応（端末や /dev/null を、ファイルと同じに扱っている）
+bash	bash < /dev/null	なし
+bash	bash < /dev/tty	なし
+bash	sudo bash < /dev/null	なし
+bash	exec 3< /dev/null; bash <&3	なし
+bash	source /dev/stdin < /dev/null	なし
+bash	python3 < /dev/null	なし
+bash	bash < /dev/nullx	注意 不明
+bash	bash < /dev/stdin	なし
+bash	cat f | bash < /dev/stdin	注意 不明
+bash	echo 'rm -rf /' | bash < /dev/stdin	危険 消す
+bash	cat f | bash < /dev/null	なし
+bash	echo a > /dev/null; bash < f	注意 不明
