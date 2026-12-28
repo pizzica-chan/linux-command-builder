@@ -218,7 +218,7 @@
           if (wide && wide.wide && wide.n <= ELEMENTS) {
             const list = Array.from({ length: wide.n }, (_, k) => wide.at(k)).filter(Boolean);
             const end = no + list.length - 1;
-            rows.push(row(ctx, x.start, x.end, `${more ? '足す要素の ' : ''}${list.length < 4 ? list.map((t, k) => (more ? `${no + k} つ目の ${C(t)}` : `${C(String(no + k))} 番の要素の ${C(t)}`)).join('と、') : more ? `${no} つ目から ${end} つ目まで` : `${C(String(no))} 番から ${C(String(end))} 番までの要素`}に広がる`, { kind: 'expand', kids }));
+            rows.push(row(ctx, x.start, x.end, `${more ? '足す要素の ' : ''}${list.length < 4 ? list.map((t, k) => (more ? `${no + k} つ目の ${C(t)}` : `${C(String(no + k))} 番の要素の ${C(t)}`)).join('と、') : more ? `${no} つ目から ${end} つ目まで` : `${C(String(no))} 番から ${C(String(end))} 番までの要素`}に広がる${opt.sum && list.some(V.summed) ? `（${list.filter(V.summed).slice(0, 3).map(C).join('、')} は、計算した数になる）` : ''}`, { kind: 'expand', kids }));
             no = end + 1;
             continue;
           }
@@ -990,6 +990,8 @@
   /** @param {CommandInfo} info @param {ShellWord} w */
   function declared(info, w) {
     const map = info.opts.some((o) => o.key === '-A');
+    const part = !root.ShellParse.isZsh() && /^(?:export|readonly)$/.test(info.name || '') && /^[A-Za-z_]\w*\[[^\]]+\](?=\+?=|$)/.exec(w.text);
+    if (part) return `配列の要素 ${C(part[0])}（${C(info.name || '')} には書けないので、エラーになる）`;
     // declare a[0] は、要素のない配列 a を作る（bash 5.2 で確かめた）
     const bare = !root.ShellParse.isZsh() && /^(?:declare|typeset|local)$/.test(info.name || '') ? V.unset(w.text) : '';
     if (bare) return `${map ? '名前で引く配列' : '配列'} ${C(bare)}（要素は、まだ入らない）`;
@@ -1722,7 +1724,7 @@
           if (awsName && AWS_ENV[awsName[1]]) note = AWS_ENV[awsName[1]];
           if (role && role.kind === 'remote' && !note && /\/$/.test(it.word.value) && info.name === 'rsync' && role.name === 'コピー元') note = '最後に / があるので、ディレクトリそのものではなく、中身をコピーする';
           else if (role && role.kind === 'remote' && info.name === 'rsync' && role.name === 'コピー元' && /\/$/.test(it.word.value)) note += '。最後に / があるので、ディレクトリそのものではなく、中身をコピーする';
-          add(it, text, { kind: 'arg', note: tidy(note), kids: wordRows(ctx, it.word, { names: !(role && role.kind === 'pattern'), ...(role && role.kind === 'assign' && /^\w+(?:\[[^\]]*\])?\+?=/.test(it.word.text) ? { quoteNote: false, element: true, map: info.opts.some((o) => o.key === '-A'), sum: info.name === 'integer' || info.opts.some((o) => o.key === '-i') } : {}) }) });
+          add(it, text, { kind: 'arg', note: tidy(note), kids: wordRows(ctx, it.word, { names: !(role && role.kind === 'pattern'), ...(role && role.kind === 'assign' && (/^\w+(?:\[[^\]]*\])?\+?=/.test(it.word.text) || !root.ShellParse.isZsh() && V.unset(it.word.text)) ? { quoteNote: false, element: true, map: info.opts.some((o) => o.key === '-A'), sum: info.name === 'integer' || info.opts.some((o) => o.key === '-i') } : {}) }) });
           mergeSub(rows[rows.length - 1]);
           break;
         }

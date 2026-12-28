@@ -1102,3 +1102,25 @@ bash	sed -i '12~1d' /etc/hosts	なし
 bash	sed -i '2~0!d' /etc/hosts	注意 消す
 bash	sed -i '1~1!d' /etc/hosts	なし
 bash	sed -i '1~2!d' /etc/hosts	なし
+bash	exec 3< f; while read -u 3 x; do "$x" -rf /; done	注意 不明
+bash	exec 3< f; while read -u3 -r x; do "$x"; done	注意 不明
+bash	exec 3< f; while read x <&3; do "$x"; done	注意 不明
+bash	while read -u 3 x; do "$x"; done 3< f	注意 不明
+bash	while read -u 3 x; do "$x"; done < f	なし
+bash	while read x; do "$x"; done 3< f	なし
+bash	exec 3< <(ls); while read -u 3 x; do "$x"; done	なし
+bash	exec 3< f; exec 3<&-; while read -u 3 x; do "$x"; done	なし
+bash	while read x; do "$x" -rf /; done 0< f	注意 不明
+bash	exec 0< f; while read x; do "$x" -rf /; done	注意 不明
+bash	exec < f; read x; "$x"	注意 不明
+bash	sort -o /etc/hosts f	注意 消す
+bash	sort -o /etc/hosts /etc/hosts	なし
+bash	sort -o /dev/sda f	危険 ディスク
+bash	uniq f /etc/hosts	注意 消す
+bash	uniq f /etc/passwd	危険 大事
+bash	uniq f /dev/sda	危険 ディスク
+bash	uniq /etc/hosts	なし
+bash	dd if=a of=$(echo /dev/sda | head -1)	危険 ディスク
+bash	curl -o $(echo /etc/hosts | tac) http://a	注意 消す
+bash	c="rm -rf $(echo / | sort -u)"; $c	危険 消す
+bash	c=$(echo rm | tail -n 1); $c -rf /	危険 消す

@@ -607,7 +607,13 @@
         if (m) {
           i += m[0].length;
           if (m[0] === '$') return { t: '最後の行', line: true };
-          if (m[0].includes('~')) { const [a, b] = m[0].split('~'); return { t: `${a} 行目から ${b} 行ごとの行`, line: false }; }
+          if (m[0].includes('~')) { const [a, b] = m[0].split('~'); 
+            // 0~5 と 5~5 は、5、10、15 行目。2~1 は 2 行目からあとのすべて。2~0 は 2 行目だけ
+            const [first, step] = [Number(a), Number(b)];
+            if (step === 0) return { t: `${a} 行目`, line: true };
+            if (step === 1) return { t: first > 1 ? `${a} 行目から最後までの行` : 'すべての行', line: false };
+            return { t: !first || first === step ? `${b} 行ごとの行（${step}、${step * 2}、${step * 3} 行目…）` : `${a} 行目から ${b} 行ごとの行`, line: false };
+          }
           return { t: `${m[0]} 行目`, line: true };
         }
         if (src[i] === '/' || (src[i] === '\\' && src[i + 1])) {
