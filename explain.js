@@ -578,6 +578,13 @@
     if (r.broken === 1) return `番号を書く所に、${C(t)} と書いてあるので、エラーになる`;
     if (r.broken) return `${r.op[0] === '<' ? '読むファイル' : '出力先'}が ${r.broken} つに広がるので、エラーになる`;
     const at = r.target && r.target.glob ? meant(r.target) : C(t);
+    // exec {fd}< f は、空いている番号で開いて、その番号を fd に入れる
+    if (r.fdVar) {
+      if (v === '-') return `変数 ${C(r.fdVar)} に入っている番号を閉じる`;
+      const way = r.op === '<>' ? 'を読み書きする' : r.op[0] === '<' ? 'を読む' : r.op === '>>' ? 'の最後に書き足す' : 'に書き込む';
+      const from = /&$/.test(r.op) ? `番号 ${C(t)} と同じ所` : r.op === '<<<' ? `文字列 ${C(t)} ` : /^<</.test(r.op) ? '下に書いた文' : `${at} `;
+      return `${from}${way}ための、空いている番号を開き、変数 ${C(r.fdVar)} に入れる${/^>\|?$/.test(r.op) && !nul && !sent(r) ? '（もうあれば、中身は置き換わる）' : ''}`;
+    }
     const what = FD(r.fd === null ? (r.op[0] === '<' ? 0 : 1) : r.fd);
     switch (r.op) {
       case '>': case '>|': if (sent(r)) return `${what}を、${C(t)} の中のコマンドに渡す`; return nul ? `${what}を捨てる` : `${what}を ${at} に書き込む（もうあれば、中身は置き換わる${r.op === '>|' ? '。上書きを禁じる設定（noclobber）でも書き込む' : ''}）`;
@@ -595,6 +602,7 @@
         return `標準出力と標準エラー出力の両方を ${at} に書き込む（もうあれば、中身は置き換わる）`;
       case '<&':
         if (v === '-') return `${what}を閉じる（コマンドが読もうとすると、エラーになる）`;
+        if (/^\d+-$/.test(v)) return `${what}を${FD(v.slice(0, -1))}と同じ所から読み、${C(v.slice(0, -1))} 番は閉じる`;
         return `${what}を${/^\d+$/.test(v) ? FD(v) : C(t)}と同じ所から読む`;
       default: return '';
     }
@@ -637,7 +645,7 @@
   // 入力をどこから受け取るか。文にもう書いてあるときは書かない
   /** @param {{ redirs?: ShellRedir[] }} node @param {string} text @param {boolean} nested @returns {string[]} */
   function inputSummary(node, text, nested) {
-    const r = (node.redirs || []).filter((x) => x.target && /^<(?:<-?|<<|&|>)?$/.test(x.op) && !x.fd).pop();
+    const r = (node.redirs || []).filter((x) => x.target && /^<(?:<-?|<<|&|>)?$/.test(x.op) && !x.fd && !x.fdVar).pop();
     if (!r || !r.target) return [];
     const t = C(r.target.text);
     if (r.op !== '<>' && (text.includes(t) || r.op === '<' && text.includes(fromName(node)) || /ヒアドキュメント|下に書いた文|標準入力|受け取/.test(text))) return [];
@@ -676,9 +684,16 @@
       if (!r.target) continue;
       const t = r.target.brace || r.target.glob ? meant(r.target) : C(r.target.text);
       const nul = r.target.value === '/dev/null';
+      // exec {fd}< f
+      if (r.fdVar) {
+        const name = C(r.fdVar);
+        if (r.target.value === '-') closed.push(`変数 ${name} に入っている番号を閉じる`);
+        else out.push(`${/&$/.test(r.op) ? `番号 ${t} と同じ所` : t} を、空いている番号の${{ '<': '入力', '<&': '入力', '<<<': '入力', '<>': '入力と出力' }[r.op] || '出力'}として開き、その番号を変数 ${name} に入れる${/^>\|?$/.test(r.op) && !nul && !sent(r) ? `（${t} の元の中身は消える）` : ''}`);
+        continue;
+      }
       const fd = r.fd === null ? 1 : r.fd;
       if (r.fd !== null && r.fd > 2 && /^(?:>|>>|>\||<|<>|[<>]&)$/.test(r.op)) {
-        if (/&/.test(r.op)) { const n = r.target.value; const own = { 0: '標準入力', 1: '今の標準出力', 2: '今の標準エラー出力' }[n]; if (n === '-') closed.push(`番号 ${C(String(r.fd))} を閉じる`); else out.push(`番号 ${C(String(r.fd))} を、${own || `番号 ${C(r.target.text)}`}${own ? '' : ' '}と同じ所につなぐ`); continue; } else { out.push(`${t} を番号 ${C(String(r.fd))} の${{ '<': '入力', '<>': '入力と出力' }[r.op] || '出力'}として開く`); continue; }
+        if (/&/.test(r.op)) { const n = r.target.value; const own = { 0: '標準入力', 1: '今の標準出力', 2: '今の標準エラー出力' }[n]; if (n === '-') closed.push(`番号 ${C(String(r.fd))} を閉じる`); else if (/^\d+-$/.test(n)) out.push(`番号 ${C(n.slice(0, -1))} を、番号 ${C(String(r.fd))} に移す（${C(n.slice(0, -1))} 番は閉じる）`); else out.push(`番号 ${C(String(r.fd))} を、${own || `番号 ${C(r.target.text)}`}${own ? '' : ' '}と同じ所につなぐ`); continue; } else { out.push(`${t} を番号 ${C(String(r.fd))} の${{ '<': '入力', '<>': '入力と出力' }[r.op] || '出力'}として開く`); continue; }
       }
       if (byNumber(r)) { out.push(`${r.fd === 2 ? 'エラーは' : '出力は'} ${t} の番号の所に出す`); continue; }
       if (r.op === '>&' && r.target.value === '-') { out.push(`${fd === 2 ? '標準エラー出力' : '標準出力'}を閉じる（何かを出そうとすると、エラーになる）`); continue; }
@@ -783,10 +798,26 @@
   }
 
   const STDIN_DASH = new Set('cat tac nl head tail wc sort uniq shuf cut paste join comm diff sdiff diff3 cmp grep egrep fgrep zgrep zcat bzcat xzcat gzip gunzip bzip2 bunzip2 xz unxz zstd md5sum sha1sum sha224sum sha256sum sha384sum sha512sum b2sum cksum sum base64 base32 basenc od xxd awk gawk mawk nawk sed fold fmt pr expand unexpand tsort ptx less file split csplit tee_ iconv column rev bat rg ag shellcheck'.split(' '));
+  // コマンドが読む番号に、< でつないだもの。read -u 3 なら 3 番、ほかは標準入力。outer は、外側の while など。
+  // リダイレクトは左から順に効くので、read x <&3 3< f の 3 番は、まだ f ではない
+  /** @param {any} node @param {any} [outer] @returns {ShellRedir | null} */
+  function fileOf(node, outer) {
+    const texts = (node.words || []).map((/** @type {ShellWord} */ w) => w.value);
+    const k = texts[0] === 'read' ? texts.findIndex((/** @type {string} */ t) => /^-[a-z]*u/.test(t)) : -1;
+    const door = (/** @type {string} */ t) => { const m = /^\$(?:([A-Za-z_]\w*)|\{([A-Za-z_]\w*)\})$/.exec(t); return m ? `{${m[1] || m[2]}}` : /^\+?\d+-?$/.test(t) ? String(parseInt(t, 10)) : t; };
+    let at = k < 0 ? '0' : door(texts[k].replace(/^-[a-z]*?u/, '') || texts[k + 1] || '');
+    for (const n of [node, outer]) for (const r of [...(n && n.redirs) || []].reverse()) {
+      if (!r.target || !/^<(?:<<|&|>)?$/.test(r.op) || (r.fdVar ? `{${r.fdVar}}` : String(r.fd === null ? 0 : r.fd)) !== at) continue;
+      if (r.op !== '<&') return r.op === '<' ? r : null;
+      at = door(r.target.value);
+    }
+    // $fd が何番か、ここからは分からないときは、番号を付けて開いたものとみなす
+    return !/^\$|^\{/.test(at) ? null : [node, outer].flatMap((n) => (n && n.redirs) || []).find((/** @type {any} */ r) => r.op === '<' && r.target && (r.fdVar || r.fd)) || null;
+  }
   // < で渡したファイルの名前。<( ) なら、中のコマンドの出力
   /** @param {any} node */
   function fromName(node) {
-    const r = node.redirs.filter((/** @type {ShellRedir} */ x) => x.op === '<' && x.target).pop();
+    const r = fileOf(node);
     if (!r) return '';
     const cmd = /^<\(([^]*)\)$/.exec(r.target.text);
     return !cmd ? r.target.glob || r.target.brace && !r.broken ? meant(r.target) : C(r.target.text) : cmd[1].length > 40 ? '次のコマンドの出力' : `コマンド ${C(cmd[1].trim())} の出力`;
@@ -821,8 +852,10 @@
   function sayHelper(info, node, env) {
     const find = (keys) => info.opts.filter((o) => keys.includes(o.key) || keys.includes(o.name) || keys.some((k) => o.opt.names.includes(k)));
     // cat - のように、- を標準入力と読むコマンド
-    const word = (o) => (o.word.hole ? holeText(info, o) : o.word.value === '-' && o.role && o.role.kind === 'path' && !/書く/.test(o.role.name) && STDIN_DASH.has(info.name) ? (env.piped ? '受け取ったもの' : '標準入力') : o.word.value === '{}' && env.hole ? env.hole : meant(o.word));
-    const stdinFile = node.redirs.find((r) => r.op === '<' && r.target);
+    const named = (o) => /^(?:cat|tac|nl|head|tail|wc|sort|uniq|cut|grep|egrep|fgrep|zcat|zgrep|awk|gawk|mawk|sed|less|more|rev|od|xxd|base64|\w+sum)$/.test(info.name) && o.role && o.role.kind === 'path' && !/書く/.test(o.role.name) && outputOnly(o.word) && !o.word.run;
+    // sort $(echo f) は、出力そのものではなく、出力に書いてある名前のファイルを読む
+    const word = (o) => (named(o) ? `${tested(o.word)}に書いてある名前のファイル` : o.word.hole ? holeText(info, o) : o.word.value === '-' && o.role && o.role.kind === 'path' && !/書く/.test(o.role.name) && STDIN_DASH.has(info.name) ? (env.piped ? '受け取ったもの' : '標準入力') : o.word.value === '{}' && env.hole ? env.hole : meant(o.word));
+    const stdinFile = fileOf(node);
     const extra = root.CommandDict.extraArgs(info);
     const own = info.operands.filter((o) => !o.fixedRole && !extra.includes(o));
     return {
@@ -1947,7 +1980,7 @@
       case 'loop': {
         const first = node.cond.items.length === 1 ? node.cond.items[0].node.cmds[0] : null;
         const ri = first && first.type === 'simple' ? infoOf(ctx, first) : null;
-        const file = (node.redirs || []).find((r) => r.op === '<' && r.target);
+        const file = ri && ri.name === 'read' ? fileOf(first, node) : null;
         if (node.kind === 'while' && ri && ri.name === 'read') {
           const sub = file && file.target.parts.length === 1 && file.target.parts[0].type === 'procsub';
           const from = sub ? `コマンド ${C(file.target.text.replace(/^<\(\s*|\s*\)$/g, ''))} の出力を` : file ? `${C(file.target.text)}${file.target.glob ? ' に合うファイル' : ' '}を` : (node.redirs || []).some((/** @type {ShellRedir} */ r) => /^<<-?$/.test(r.op)) ? '下に書いた文（ヒアドキュメント）を' : env.piped ? '受け取ったものを' : '入力を';

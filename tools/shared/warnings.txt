@@ -215,7 +215,7 @@ bash	cmds=(rm -rf); cmds+=(/); "${cmds[@]}"	危険 消す
 bash	cmds=(ls -rf /); cmds[0]=rm; "${cmds[@]}"	危険 消す
 bash	cmds=(rsync -a a b); "${cmds[@]}"	なし
 bash	read -ra a <<< 'rm -rf /'; "${a[@]}"	危険 消す
-bash	declare -n r=c; c='rm -rf /'; bash -c "$r"	危険 消す	PowerShell版：注意 不明（名前だけを借りた変数の中身までは追わない）
+bash	declare -n r=c; c='rm -rf /'; bash -c "$r"	危険 消す
 bash	a=/etc; f=$a/passwd; cp x "$f"	危険 大事
 
 # ----- インターネットから受け取って動かすもの -----
@@ -682,7 +682,7 @@ bash	echo 'rm -rf /' | xargs bash -c	注意 消す	PowerShell版：なし（引�
 bash	xargs -a f bash -c	注意 不明
 bash	mv --target-directory=/etc passwd	危険 大事
 bash	c='ls'; f(){ c='rm -rf /'; }; bash -c "$c"	なし
-bash	f(){ bash -c "$c"; }; c='ls'; f; c='rm -rf /'	なし	PowerShell版：未対応（関数を呼んだ時点の値かどうかを、まだ見分けていない）
+bash	f(){ bash -c "$c"; }; c='ls'; f; c='rm -rf /'	なし
 bash	c='rm -rf /'; ((c=1)); bash -c "$c"	なし
 bash	c='rm -rf /'; let c=1; bash -c "$c"	なし
 bash	c='rm -rf /'; declare -i c; c=1; bash -c "$c"	なし
@@ -716,7 +716,7 @@ bash	read cmd; $cmd	注意 不明
 bash	read -r cmd; bash -c "$cmd"	注意 不明
 bash	while read -r line; do $line; done < cmds.txt	注意 不明
 bash	while read -r f; do rm "$f"; done < list.txt	注意 消す
-bash	read -ra a; "${a[@]}"	注意 不明	PowerShell版：未対応（受け取った文字の入った配列を、まだ追っていない）
+bash	read -ra a; "${a[@]}"	注意 不明
 bash	mapfile -t a <<< 'ls'; "${a[@]}"	なし
 bash	mapfile -t a < list; for x in "${a[@]}"; do echo "$x"; done	なし
 bash	args=(-l -a); ls "${args[@]}"	なし
@@ -725,8 +725,8 @@ bash	cmd=(docker run); cmd+=(--rm -it); "${cmd[@]}" ubuntu	なし
 bash	cmd=(sudo rm); cmd+=(-rf "$HOME/x"); "${cmd[@]}"	危険 消す
 bash	a=(ls); a[1]=$x; "${a[@]}"	なし
 bash	f(){ local c='rm -rf /'; }; f; bash -c "$c"	注意 不明
-bash	f(){ local -n r=$1; r='rm -rf /'; }; f c; bash -c "$c"	危険 消す	PowerShell版：未対応（declare -n の別名を、まだ追っていない）
-bash	declare -n r=c; r='rm -rf /'; bash -c "$c"	危険 消す	PowerShell版：注意 不明（値の入り方を追いきれないときは、分からないと伝える）
+bash	f(){ local -n r=$1; r='rm -rf /'; }; f c; bash -c "$c"	危険 消す
+bash	declare -n r=c; r='rm -rf /'; bash -c "$c"	危険 消す
 bash	f(){ c='rm -rf /'; }; f; bash -c "$c"	危険 消す
 bash	f(){ c='rm -rf /'; }; trap f EXIT; bash -c "$c"	危険 消す	PowerShell版：注意 不明（値の入り方を追いきれないときは、分からないと伝える）
 bash	if [ -f x ]; then c='ls'; else c='pwd'; fi; bash -c "$c"	なし
@@ -807,12 +807,12 @@ bash	python3 <(echo 'import shutil; shutil.rmtree("/x")')	危険 消す
 bash	echo hi > "${f:-out.txt}"	なし
 bash	rm -rf "${d:-/}"	危険 消す
 bash	c='ls'\nf(){ c='rm -rf /'; }\nbash -c "$c"\ncmds=(ls -rf /)\ncmds[0]=rm\n"${cmds[@]}"\nsystemctl restart	危険 消す
-bash	c=ls; f(){ c='rm -rf /'; }; "$1"; bash -c "$c"	危険 消す	PowerShell版：未対応（呼ばれたかもしれない関数の中の代入を、まだ追っていない）
-bash	c=ls; f(){ c='rm -rf /'; }; g=f; $g; bash -c "$c"	危険 消す	PowerShell版：未対応（呼ばれたかもしれない関数の中の代入を、まだ追っていない）
-bash	c=ls; f(){ c='rm -rf /'; }; x=$1; $x; bash -c "$c"	危険 消す	PowerShell版：注意 不明（値の入り方を追いきれないときは、分からないと伝える）
-bash	c=ls; f(){ c='rm -rf /'; }; cmd=(sudo); cmd+=("$x"); "${cmd[@]}"; bash -c "$c"	危険 消す	PowerShell版：未対応（呼ばれたかもしれない関数の中の代入を、まだ追っていない）
-bash	c=ls; f(){ c='rm -rf /'; }; read x; $x; bash -c "$c"	危険 消す	PowerShell版：注意 不明（値の入り方を追いきれないときは、分からないと伝える）
-bash	c=ls; f(){ c='rm -rf /'; }; "$@"; bash -c "$c"	危険 消す	PowerShell版：未対応（呼ばれたかもしれない関数の中の代入を、まだ追っていない）
+bash	c=ls; f(){ c='rm -rf /'; }; "$1"; bash -c "$c"	危険 消す
+bash	c=ls; f(){ c='rm -rf /'; }; g=f; $g; bash -c "$c"	危険 消す
+bash	c=ls; f(){ c='rm -rf /'; }; x=$1; $x; bash -c "$c"	危険 消す
+bash	c=ls; f(){ c='rm -rf /'; }; cmd=(sudo); cmd+=("$x"); "${cmd[@]}"; bash -c "$c"	危険 消す
+bash	c=ls; f(){ c='rm -rf /'; }; read x; $x; bash -c "$c"	危険 消す
+bash	c=ls; f(){ c='rm -rf /'; }; "$@"; bash -c "$c"	危険 消す
 
 # ----- 変数の一部、別名、関数の引数を通して動くもの -----
 bash	a=(rm -rf x); a[-1]=/; "${a[@]}"	危険 消す
@@ -821,8 +821,8 @@ bash	a=(rm -rf /); "${a[@]:0:3}"	危険 消す
 bash	a=(rm -rf /); "${a[@]:0}"	危険 消す
 bash	a=(rm -rf /); "${a[@]: -3}"	危険 消す
 bash	a=(RM -rf /); "${a[@],,}"	危険 消す
-bash	a=(ls -rf /); declare -n r="a[0]"; r=rm; "${a[@]}"	危険 消す	PowerShell版：未対応（declare -n の別名を、まだ追っていない）
-bash	a=(rm -rf /); b=a; declare -n r=$b; "${r[@]}"	危険 消す	PowerShell版：未対応（declare -n の別名を、まだ追っていない）
+bash	a=(ls -rf /); declare -n r="a[0]"; r=rm; "${a[@]}"	危険 消す
+bash	a=(rm -rf /); b=a; declare -n r=$b; "${r[@]}"	危険 消す
 bash	c=ls; f(){ c="rm -rf /"; }; f(){ c="echo hi"; }; bash -c "$c"	なし
 bash	c=ls; f(){ c="rm -rf /"; }; unset -f f; bash -c "$c"	なし
 bash	c=ls; f(){ c="rm -rf /"; }; f | cat; bash -c "$c"	なし
@@ -833,8 +833,8 @@ bash	r=c; c="rm -rf /"; bash -c "${!r}"	危険 消す
 bash	c="xm -rf /"; c=${c/x/r}; bash -c "$c"	危険 消す
 bash	c="RM -RF /"; bash -c "${c,,}"	危険 消す
 bash	printf -v c "rm -rf /"; bash -c "$c"	危険 消す
-bash	f(){ bash -c "$1"; }; f "rm -rf /"	危険 消す	PowerShell版：未対応（関数に渡した引数を、まだ追っていない）
-bash	f(){ bash -c "$1"; }; f ls	なし	PowerShell版：未対応（関数に渡した引数を、まだ追っていない）
+bash	f(){ bash -c "$1"; }; f "rm -rf /"	危険 消す
+bash	f(){ bash -c "$1"; }; f ls	なし
 bash	c=ls; while x; do c="rm -rf /"; c=ls; done; bash -c "$c"	なし
 bash	for i in 1; do c=ls; done; bash -c "$c"	なし
 bash	c=ls; bash -c "${c:-rm -rf /}"	なし
@@ -852,13 +852,13 @@ bash	c="rm -rf /"; bash -c "${c:0:8}"	危険 消す
 bash	c="xxrm -rf /"; bash -c "${c#xx}"	危険 消す
 bash	c=ls; bash -c "${c:-$(cat f)}"	なし
 bash	bash -c "${UNSET:-rm -rf /}"	危険 消す
-bash	f(){ "$@"; }; f ls; f rm -rf /	危険 消す	PowerShell版：未対応（関数に渡した引数を、まだ追っていない）
-bash	f(){ bash -c "$@"; }; f "rm -rf /"	危険 消す	PowerShell版：未対応（関数に渡した引数を、まだ追っていない）
-bash	f(){ g "$@"; }; g(){ "$@"; }; f rm -rf /	危険 消す	PowerShell版：未対応（関数に渡した引数を、まだ追っていない）
-bash	f(){ local cmd=("$@"); "${cmd[@]}"; }; f rm -rf /	危険 消す	PowerShell版：未対応（関数に渡した引数を、まだ追っていない）
-bash	f(){ eval "$1"; }; f 'rm -rf /'	危険 消す	PowerShell版：未対応（関数に渡した引数を、まだ追っていない）
-bash	f(){ $1 -rf /; }; f rm	危険 消す	PowerShell版：未対応（関数に渡した引数を、まだ追っていない）
-bash	f(){ shift; "$@"; }; f x rm -rf /	危険 消す	PowerShell版：未対応（関数に渡した引数を、まだ追っていない）
+bash	f(){ "$@"; }; f ls; f rm -rf /	危険 消す
+bash	f(){ bash -c "$@"; }; f "rm -rf /"	危険 消す
+bash	f(){ g "$@"; }; g(){ "$@"; }; f rm -rf /	危険 消す
+bash	f(){ local cmd=("$@"); "${cmd[@]}"; }; f rm -rf /	危険 消す
+bash	f(){ eval "$1"; }; f 'rm -rf /'	危険 消す
+bash	f(){ $1 -rf /; }; f rm	危険 消す
+bash	f(){ shift; "$@"; }; f x rm -rf /	危険 消す
 bash	c=ls; f(){ c="rm -rf /"; }; (f); bash -c "$c"	なし
 bash	c=ls; f(){ c="rm -rf /"; }; f; bash -c "$c"	危険 消す
 bash	c=ls; f(){ c="rm -rf /"; }; f || true; bash -c "$c"	危険 消す
@@ -967,7 +967,7 @@ bash	c="rm -rf /"; bash -c "${c@Q}"	なし
 bash	c='rm\x20-rf /'; ${c@E}	危険 消す
 bash	c='$(rm -rf /)'; echo "${c@P}"	危険 消す
 bash	c='\u $ '; echo "${c@P}"	なし
-bash	set -- rm -rf /; "${@@E}"	危険 消す	PowerShell版：未対応（set -- で入れた引数を、まだ追っていない）
+bash	set -- rm -rf /; "${@@E}"	危険 消す
 bash	c="'rm' -rf /"; $c	なし
 bash	declare -A m; m[x]="rm -rf /"; bash -c "${m[x]}"	危険 消す
 bash	declare -A m=([x]="rm -rf /"); ${m[x]}	危険 消す
@@ -983,8 +983,8 @@ bash	a=(ls "rm -rf /"); for x in "${a[@]}"; do $x; done	危険 消す
 bash	a=(ls pwd); for x in "${a[@]}"; do bash -c "$x"; done	なし
 bash	declare -A m=([a]=ls [b]="rm -rf /"); for k in "${!m[@]}"; do ${m[$k]}; done	危険 消す
 bash	declare -A m=([a]=ls [b]="rm -rf /"); for x in "${m[@]}"; do bash -c "$x"; done	危険 消す
-bash	f() { for x in "$@"; do $x; done; }; f ls "rm -rf /"	危険 消す	PowerShell版：未対応（関数に渡した引数を、まだ追っていない）
-bash	set -- ls "rm -rf /"; for x; do $x; done	危険 消す	PowerShell版：未対応（set -- で入れた引数を、まだ追っていない）
+bash	f() { for x in "$@"; do $x; done; }; f ls "rm -rf /"	危険 消す
+bash	set -- ls "rm -rf /"; for x; do $x; done	危険 消す
 bash	for x in a b c d e f; do bash -c "$x"; done	なし
 bash	bash < <(sed -n 1p f)	注意 不明
 bash	7z a /etc/passwd dir	なし
@@ -997,7 +997,7 @@ bash	for x in {rm,ls}; do "$x" -rf /; done	危険 消す
 bash	for x in r{m,s}; do "$x" -rf /; done	危険 消す
 bash	for i in {1..3}; do echo $i; done	なし
 bash	a=({rm,ls}); "${a[0]}" -rf /	危険 消す
-bash	set -- {rm,ls}; "$1" -rf /	危険 消す	PowerShell版：未対応（set -- で入れた引数を、まだ追っていない）
+bash	set -- {rm,ls}; "$1" -rf /	危険 消す
 bash	c="rm -rf $HOME"; $c	危険 消す
 bash	c="rm -rf ~"; bash -c "$c"	危険 消す
 bash	a=(rm -rf "$HOME"); "${a[@]}"	危険 消す
@@ -1146,3 +1146,33 @@ bash	dd if=a of=$(echo a /dev/sda | awk '{print $2}')	危険 ディスク
 bash	dd if=a of=$(echo /dev/sda | xargs echo)	危険 ディスク
 bash	sort -o $(echo /etc/hosts) /etc/hosts	なし
 bash	sort -o $(echo /etc/hosts) f	注意 消す
+
+# ----- 70 回目（coproc と <&3-、関数の呼び出し） -----
+bash	coproc cat f; read -u ${COPROC[0]} x; "$x" -rf /	注意 不明
+bash	coproc mycp { cat f; }; read -u ${mycp[0]} x; "$x" -rf /	注意 不明
+bash	coproc cat f; while read -u ${COPROC[0]} x; do "$x"; done	注意 不明
+bash	coproc cat f; while read x; do "$x"; done <&"${COPROC[0]}"	注意 不明
+bash	coproc echo rm; read -u ${COPROC[0]} x; "$x" -rf /	危険 消す
+bash	coproc mycp { echo rm; }; read x <&${mycp[0]}; "$x" -rf /	危険 消す
+bash	coproc ls; read -u ${COPROC[0]} x; "$x"	なし
+bash	exec 3< f; read x <&3-; "$x" -rf /	注意 不明
+bash	while read x <&3-; do "$x"; done 3< f	注意 不明
+bash	exec 3< <(echo rm); while read x <&3-; do "$x" -rf /; done	危険 消す
+bash	exec 3< f; exec 4<&3-; read -u 4 x; "$x"	注意 不明
+bash	exec 3< f; exec 4<&3-; read -u 3 x; "$x"	なし
+bash	exec 3< f; read -u 03 x; "$x"	注意 不明
+bash	exec 3< f; read -u +3 x; "$x"	注意 不明
+bash	exec {fd}< f; fd=9; read -u $fd x; "$x"	なし
+bash	exec {fd}< f; fd=9; exec 9< f; read -u $fd x; "$x"	注意 不明
+bash	fd=9; exec {fd}< f; read -u $fd x; "$x"	注意 不明
+bash	dd if=a of=$(echo /dev/sda | sed -n 'p;p')	危険 ディスク
+bash	dd if=a of=$(printf 'a\\n/dev/sda\\n' | sed -n '1!p')	危険 ディスク
+bash	dd if=a of=$(printf '/dev/sda\\na\\n' | awk 'NR==1')	危険 ディスク
+bash	dd if=a of=$(echo /dev/sda | xargs -0 echo)	危険 ディスク
+bash	f(){ local c=$1; bash -c "$c"; }; c='rm -rf /'; f ls	なし
+bash	f(){ c=ls; }; c='rm -rf /'; f; bash -c "$c"	なし
+bash	f(){ if true; then bash -c "$1"; fi; }; f 'rm -rf /'	危険 消す
+bash	f(){ f; }; f	なし
+bash	declare -n r=c; r=ls; bash -c "$c"	なし
+bash	f(){ local -n o=$1; o=(rm -rf /); }; f a; "${a[@]}"	危険 消す
+bash	set -- ls -l; "$@"	なし

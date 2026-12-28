@@ -81,7 +81,9 @@
     if (name === 'sponge' && !plain) return (t) => t;
     if (name === 'rev' && !plain) return lines((l) => l.map((x) => [...x].reverse().join('')));
     // xargs echo は、語を空白 1 つでつなぐ
-    if (name === 'xargs' && /^(?:echo)?$/.test(plain)) return (t) => (/["'\\]/.test(t) ? null : t.trim().split(/\s+/).join(' '));
+    // xargs -0 echo は、\0 で区切るので、改行もそのまま残る
+    if (name === 'xargs' && /^(?:-0|--null)(?: echo)?$/.test(plain)) return (t) => (t.includes('\0') ? null : `${t.replace(/\n$/, '')}\n\n`);
+    if (name === 'xargs' && /^(?:echo)?$/.test(plain)) return (t) => (/["'\\\0]/.test(t) ? null : t.trim().split(/\s+/).join(' '));
     if (name === 'cut') {
       const c = /^-[cb] ?([\d,-]+)$/.exec(plain);
       const f = /^(?:-d ?([^\\]) )?-f ?([\d,-]+)(?: -d ?([^\\]))?$/.exec(plain);
@@ -94,14 +96,37 @@
       return (/** @type {string} */ t) => (c && /[^\x00-\x7f]/.test(t) ? null : cuts(t));
     }
     if (name === 'sed') {
-      const m = /^-n (?:(\d+|\$)(?:,(\d+|\$))?)?p$/.exec(plain) || /^()(\d+)q$/.exec(plain);
-      const at = (/** @type {string | undefined} */ t, /** @type {number} */ size, /** @type {number} */ none) => (t === '$' ? size : t ? Number(t) : none);
-      return m && lines((l) => l.slice(at(m[1], l.length, 1) - 1, m[2] || !m[1] ? Math.max(at(m[2], l.length, l.length), at(m[1], l.length, 0)) : at(m[1], l.length, 1)));
+      // 1d、2,3p、$!d、p;p のように、行の番号で選んで、出すか、消すか、終わるもの
+      const m = /^(-n |-ne |-n -e |-e )?([^ ].*)$/.exec(plain);
+      const quiet = Boolean(m && /n/.test(m[1] || ''));
+      const steps = (m ? m[2] : '').split(';').map((t) => /^ *(?:([1-9]\d*|\$)(?:,([1-9]\d*|\$))?)? *(!?) *([pdq]) *$/.exec(t));
+      // 2,3p の範囲は、前の d で飛ばされた行からは始まらない
+      if (steps.includes(null) || steps.length > 1 && steps.some((x) => x && x[2])) return null;
+      const run = lines((l) => {
+        const out = [];
+        const at = (/** @type {string} */ t) => (t === '$' ? l.length : Number(t));
+        for (let k = 1; k <= l.length; k++) {
+          let drop = false;
+          let stop = false;
+          for (const x of steps) {
+            if (!x || (!x[1] || (x[2] ? k >= at(x[1]) && k <= Math.max(at(x[1]), at(x[2])) : k === at(x[1]))) === Boolean(x[3])) continue;
+            if (x[4] === 'p') out.push(l[k - 1]); else { drop = x[4] === 'd'; stop = !drop; break; }
+          }
+          if (!drop && !quiet) out.push(l[k - 1]);
+          if (stop) break;
+        }
+        return out;
+      });
+      // p;p をいくつも通すと、行が倍々に増える
+      return (/** @type {string} */ t) => (t.length > 10000 ? null : run(t));
     }
     if (/^[gmn]?awk$/.test(name)) {
-      const m = /^(?:-F ?([^\s\\|.*+?^$()[\]{}]) )?(?:NR ?== ?(\d+) ?)?(?:\{ ?print(?: ?\$(\d+|NF))? ?;? ?\}|1)$/.exec(plain);
+      const m = /^(?:-F ?([^\s\\|.*+?^$()[\]{}]) )?(?:(?:NR ?(==|!=|<=|>=|<|>) ?(\d+) ?)?\{ ?print(?: ?\$(\d+|NF))? ?;? ?\}|NR ?(==|!=|<=|>=|<|>) ?(\d+)|1)$/.exec(plain);
       const cells = (/** @type {string} */ x) => (m && m[1] ? x.split(m[1]) : x.split(/\s+/).filter(Boolean));
-      return m && lines((l) => l.filter((_, i) => !m[2] || i + 1 === Number(m[2])).map((x) => (!m[3] || m[3] === '0' ? x : m[3] === 'NF' ? cells(x).pop() || '' : cells(x)[Number(m[3]) - 1] || '')));
+      if (!m) return null;
+      const n = Number(m[3] || m[6]);
+      const fits = (/** @type {number} */ k) => ({ '==': k === n, '!=': k !== n, '<=': k <= n, '>=': k >= n, '<': k < n, '>': k > n })[m[2] || m[5] || ''] !== false;
+      return lines((l) => l.filter((_, i) => fits(i + 1)).map((x) => (!m[4] || m[4] === '0' ? x : m[4] === 'NF' ? cells(x).pop() || '' : cells(x)[Number(m[4]) - 1] || '')));
     }
     const n = /^(?:(?:-n ?|--lines=|-)(\d+))?$/.exec(plain);
     if (n && name === 'head') return lines((l) => l.slice(0, Number(n[1] || 10)));
@@ -249,6 +274,7 @@
     // 受け取る文字が、ファイルなどから読んだものか。find … | のように、名前を並べただけのものは除く
     /** @param {any} n パイプの、いちばん前にあるもの */
     const loads = (n) => {
+      if (n && /^(?:group|subshell)$/.test(n.type)) return Boolean(n.body) && n.body.items.some((/** @type {any} */ i) => i.node.cmds && loads(i.node.cmds[0]));
       if (!n || n.type !== 'simple') return false;
       if (!n.words.length) return n.redirs.some((/** @type {any} */ r) => r.op === '<');
       const name = n.words[0].value.replace(/^.*\//, '');
@@ -261,28 +287,35 @@
      * @typedef {{ r?: any, pipe?: any, outer: boolean }} Origin */
     /** @type {Map<string, Origin | null>} */
     const turned = new Map(); // exec 3< f のように、開いたままの番号
+    /** @type {Map<string, number>} */
+    const opened = new Map(); // exec {fd}< f や coproc で、変数に番号を入れた所
     const doorOf = (/** @type {any} */ r) => (r.fdVar ? `{${r.fdVar}}` : String(r.fd === null ? 0 : r.fd));
     // read -u 3 の 3 や、read -u $fd の $fd が指す番号。exec {fd}< f で開いたものは {fd}
-    const fdOf = (/** @type {string} */ t, /** @type {any[]} */ near) => {
-      const m = /^["']?\$\{?([A-Za-z_]\w*)\}?["']?$/.exec(t);
-      if (!m) return /^\d+$/.test(t) ? t : '';
-      const own = `{${m[1]}}`;
-      if (turned.has(own) || near.some((x) => (x.redirs || []).some((/** @type {any} */ r) => doorOf(r) === own))) return own;
-      const last = (written.filter((x) => x.name === m[1]).pop() || { put: null }).put;
+    const fdOf = (/** @type {string} */ t, /** @type {any[]} */ near, /** @type {Frame[]} */ path) => {
+      const m = /^["']?\$(?:([A-Za-z_]\w*)|\{([A-Za-z_]\w*)(?:\[0\])?\})["']?$/.exec(t);
+      if (!m) return /^\d+$/.test(t) ? String(Number(t)) : '';
+      const name = m[1] || m[2];
+      const own = `{${name}}`;
+      if (near.some((x) => (x.redirs || []).some((/** @type {any} */ r) => doorOf(r) === own))) return own;
+      const last = (written.filter((x) => x.name === name).pop() || { put: null }).put;
+      // exec {fd}< f のあとに fd=9 と入れ直したら、9 番になる
+      if (turned.has(own) && !(last && last.own.seq > (opened.get(own) || 0) && last.own.path.every((f) => path.some((g) => g.node === f.node)))) return own;
       const got = last && !last.open && last.from ? last.from(last.own, 0) : null;
-      return got && got.length === 1 && /^\d+$/.test(String(got[0])) ? String(got[0]) : '';
+      return got && got.length === 1 && /^\d+$/.test(String(got[0])) ? String(Number(got[0])) : '';
     };
+    // <&3- は、3 番を移すもの。読む所は <&3 と同じ
+    const movedTo = (/** @type {any} */ r) => (r.target ? r.target.value.replace(/(.)-$/, '$1') : '');
     // n が番号 fd で受け取る文字の出どころ。囲みに書いた入力も、内側から順に見る。リダイレクトは左から順に効くので、後ろから見る
     /** @param {any} n @param {Frame[]} path @param {string} fd @returns {Origin | null} */
     const origin = (n, path, fd) => {
       const around = path.slice(path.map((f) => f.kind).lastIndexOf('func') + 1).reverse().map((f) => (f.kind === 'beside' && f.node.node ? f.node.node.cmds[f.node.node.cmds.length - 1] : f.node));
       const all = [n, ...around];
-      let at = fdOf(fd, all);
+      let at = fdOf(fd.replace(/^\+(?=\d)/, ''), all, path);
       for (const x of all) {
         for (const r of [...x.redirs || []].reverse()) {
           if (!/^</.test(r.op) || doorOf(r) !== at) continue;
           if (r.op !== '<&') return { r, outer: x !== n };
-          at = fdOf(r.target ? r.target.value : '', all);
+          at = fdOf(movedTo(r), all, path);
         }
         if (at === '0' && before.has(x)) return { pipe: before.get(x), outer: true };
       }
@@ -353,7 +386,10 @@
       const own = funcOf(path);
       if (name === 'exec' && words.length === 1 && !path.some((f) => f.kind === 'sub' || f.kind === 'beside')) for (const r of n.redirs) {
         if (!/^</.test(r.op) || !r.target && !r.body) continue;
-        turned.set(doorOf(r), r.op === '<&' ? turned.get(fdOf(r.target.value, [n])) || null : r.op === '<' && /^\/dev\/(?:tty|null|stdin|fd)/.test(r.target.value) ? null : { r, outer: true });
+        const from = r.op === '<&' ? fdOf(movedTo(r), [n], path) : '';
+        turned.set(doorOf(r), r.op === '<&' ? turned.get(from) || null : r.op === '<' && /^\/dev\/(?:tty|null|stdin|fd)/.test(r.target.value) ? null : { r, outer: true });
+        if (from && from !== doorOf(r) && movedTo(r) !== r.target.value) turned.set(from, null);
+        opened.set(doorOf(r), ++seq);
       }
       if (words.length) {
         if (words[0].dynamic && !apart) heads.push({ word: words[0], path });
@@ -426,7 +462,12 @@
         for (const item of n.items) {
           const here = /** @type {Frame[]} */ (frames.get(item));
           const cmds = item.node.cmds || [];
-          if (cmds.length < 2) { walk(item.node, item.node.coproc ? [...here, { kind: 'sub', node: item.node, at: 0 }] : here); continue; }
+          if (cmds.length < 2) {
+            walk(item.node, item.node.coproc ? [...here, { kind: 'sub', node: item.node, at: 0 }] : here);
+            // coproc cat f の出すものは、${COPROC[0]} の番号から読める
+            if (item.node.coproc && cmds.length) { turned.set(`{${item.node.coproc}}`, { pipe: cmds[0], outer: true }); opened.set(`{${item.node.coproc}}`, ++seq); }
+            continue;
+          }
           // a | b の a は、別のシェルで動く。最後の b は、zsh では今のシェルで動く
           cmds.forEach((/** @type {any} */ c, /** @type {number} */ k) => { if (k) before.set(c, cmds[k - 1]); });
           cmds.forEach((/** @type {any} */ c, /** @type {number} */ k) => walk(c, [...here, k < cmds.length - 1 ? { kind: 'sub', node: c, at: 0 } : { kind: 'beside', node: item, at: 0 }]));
@@ -660,6 +701,8 @@
     // echo などの、書いてあるとおりに出力するものが、出力する文字。分からなければ null
     /** @param {any} n @param {Spot | null} u @param {number} depth @returns {string[] | null} */
     function saidBy(n, u, depth) {
+      // { echo rm; } のように、1 つだけを囲んだもの
+      if (/^(?:group|subshell)$/.test(n.type) && n.body && n.body.items.length === 1 && !(n.redirs || []).length && !n.always && (n.body.items[0].node.cmds || []).length === 1) return saidBy(n.body.items[0].node.cmds[0], u, depth);
       if (n.type !== 'simple' || !n.words.length || n.redirs.some((/** @type {any} */ r) => /^&?>/.test(r.op) && r.fd !== 2)) return null;
       const name = n.words[0].value;
       let list = n.words.slice(1);
