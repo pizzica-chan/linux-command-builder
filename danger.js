@@ -379,7 +379,7 @@
     /** @type {[number, number][]} */
     const spans = [];
     const asks = (/** @type {any} */ n) => Boolean(n) && NAMES.test(src.slice(n.start, n.end));
-    const leaves = (/** @type {any} */ n) => { let out = false; root.ShellParse.eachSimple(n, (s) => { if (s.words[0] && /^(?:exit|return|exec)$/.test(s.words[0].value)) out = true; }); return out; };
+    const leaves = (/** @type {any} */ n) => { const o = root.Jumps.out(n); return o.func || o.shell; };
     walk(asts, 'if', (n) => {
       if (!n.clauses.some((/** @type {any} */ c) => asks(c.cond))) return;
       spans.push([n.start, n.clauses.some((/** @type {any} */ c) => leaves(c.body)) || leaves(n.otherwise) ? src.length : n.end]);

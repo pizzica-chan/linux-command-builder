@@ -600,8 +600,6 @@
     return end;
   }
 
-  const JUMPS = { exit: 'exit', return: 'return', break: 'break', continue: 'continue', exec: 'exit' };
-
   /** @param {any} ctx @param {any} p @returns {FlowBlock} */
   function readPipeline(ctx, p) {
     const { cmds } = p;
@@ -642,7 +640,8 @@
     if (!c || p.cmds.length > 1 || c.type !== 'simple') return block;
     if (block.calls.some((x) => x.pick)) block.steps = [{ ...block.steps[0], text: `${C(ctx.pick.word)} の値と同じ名前の関数（${ctx.pick.names.map(C).join(' か ')}）を動かす`, kids: [] }];
     const info = ctx.now.tell.info(c);
-    if (JUMPS[info.name] && !(info.name === 'exec' && !info.nested.length)) block.jump = JUMPS[info.name] === 'exit' && ctx.inside ? 'leave' : JUMPS[info.name];
+    const jump = root.Jumps.of(c).replace('exec', 'exit');
+    if (jump) block.jump = jump === 'exit' && ctx.inside ? 'leave' : jump;
     if (c.redirs.length || block.warnings.length) return block;
     if (!info.nameWord || /^(?:local|export|readonly|declare|typeset|set|shopt|shift|unset)$/.test(info.name)) block.plain = 'var';
     else if (/^(?:echo|printf|print)$/.test(info.name)) block.plain = 'say';

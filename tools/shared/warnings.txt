@@ -2633,3 +2633,25 @@ bash	f() { x=$1; c="$x -l /"; $c; }; f ls; f cat	なし
 bash	g() { "$@"; }; x=${q:-ls}; g $x -l /	なし
 bash	if a; then x=rm; else x=ls; fi; echo "$x -rf /" | sudo bash -s	危険 大事
 bash	for x in a b c; do echo "rm -rf /srv/$x"; done | sh	危険 消す
+
+# ----- 105 回目：exit、return、break、exec と、readonly への代入の失敗で、次にどこへ進むか -----
+bash	for c in W1 W2; do readonly c; done; rm -rf /	危険 大事
+bash	for c in rm W2; do readonly c; $c -rf /; done	危険 大事
+bash	readonly x=a; y=/; f() { x=2; }; f; y=/tmp/a\nrm -rf "$y"	危険 大事
+bash	readonly x=a; y=/; f() { x=2; }; g() { f; y=/tmp/a; }; g\nrm -rf "$y"	危険 大事
+bash	readonly x=a; y=/; x=2 y=/tmp/a\nrm -rf "$y"	危険 大事
+bash	readonly x=a; y=/; f() { eval x=2; }; f; y=/tmp/a\nrm -rf "$y"	危険 消す
+bash	readonly x=a; y=/; f() { ( x=2 ); }; f; y=/tmp/a\nrm -rf "$y"	危険 消す
+bash	y=/; f() { command return; y=/tmp/a; }; f; rm -rf "$y"	危険 大事
+bash	y=/; f() { command return; y=/tmp/a; }; f; rm -rf "$y"; y=/tmp/b	危険 大事
+bash	trap 'rm -rf "$y"' EXIT; f() { y=/; exit; y=/tmp/a; }; f	危険 大事
+bash	f() { y=/; y=/tmp/a; }; f; rm -rf "$y"	危険 消す
+bash	y=/; [ "$1" = a ] && command exit; y=/tmp/a; rm -rf "$y"	危険 消す
+bash	y=$1; [ "$y" = /tmp/a ] || command exit; rm -rf "$y"	危険 消す
+bash	y=$1; [ "$y" = /tmp/a ] || break; rm -rf "$y"	危険 消す
+bash	y=/; for i in 1 2; do for j in 1 2; do break; done; y=/tmp/a; done; rm -rf "$y"	危険 消す
+bash	y=/; for i in 1 2; do for j in 1 2; do break 2; done; y=/tmp/a; done; rm -rf "$y"	危険 大事
+bash	x=ls; exec 3>&1; x=rm; $x -rf /	危険 大事
+bash	x=ls; ( exit ); x=rm; $x -rf /	危険 大事
+bash	y=/tmp/a; [ "$y" = / ] && exit; trap 'rm -rf "$y"' EXIT; y=/	危険 大事
+bash	y=/tmp/a; [ "$y" = / ] && exit; trap 'rm -rf "$y"' EXIT; y=/tmp/b	危険 消す

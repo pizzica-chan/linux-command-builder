@@ -125,6 +125,7 @@ Linux のコマンドを画面で組み立て、内容を日本語で説明す�
 | `fd-flow.js` | 番号（標準入力の 0、`exec 3< f` の 3 など）が、どこにつながっているかを、1 つの表で調べる。PowerShell 版と同じファイル |
 | `shell-text.js` | `${c#a}` や `${c:1:2}` のように、変数の値の一部を取り出したり書き換えたりする形を読む。PowerShell 版と同じファイル |
 | `var-values.js` | 変数の値、`readonly`、今いる場所、エイリアス、`export` が、その場所でどうなっているかを調べる。PowerShell 版と同じファイル |
+| `jumps.js` | `exit`、`return`、`break`、`continue`、`exec` で、次にどこへ進むかを読む。この判断は、すべてここに聞く。PowerShell 版と同じファイル |
 | `memo.js` | 値の追い方で、一度調べた答えを覚えておく棚。どんなときの答えかの区別と、忘れることは、すべてここでする。PowerShell 版と同じファイル |
 | `guards.js` | `if`、`while`、`case`、`&&` の条件が、変数の値をどう絞るかを読む。PowerShell 版と同じファイル |
 | `effect.js` | 参照のみか、変更ありかを決める |
@@ -151,6 +152,7 @@ Linux のコマンドを画面で組み立て、内容を日本語で説明す�
 | `node tools/test/subst.js` | `$(コマンド)` と `` `コマンド` `` の中の説明と、位置 |
 | `node tools/test/complete.js` | Tab キーでの補完。出した候補が、辞書のすべてのコマンドで、そのオプションとして読めるか |
 | `node tools/test/kinds.js` | マウスを乗せた所の種類。例と正解のすべてのコマンドで、どの位置でも決まるか |
+| `node tools/test/jumps.js` | `exit`、`break`、`readonly` への代入の失敗などで、次にどこへ進むか。抜け方と包み方の組み合わせ 1 万通りほどを、本物の bash、sh、zsh と比べる |
 | `node tools/test/state.js` | 変数、`readonly`、今いる場所、エイリアスが、`if`、関数、`eval`、`sh -c` などのどこを通っても、本物の bash、sh、zsh と同じに読めるか。でたらめに作ったスクリプトで調べる（`node tools/test/state.js 種 本数`） |
 | `node tools/test/alias.js` | 登録したエイリアスの置き換えが、本物の bash と同じか（bash が要る） |
 | `node tools/test/ui.js` | 画面の操作。ローカル版を組み立てて開くので、ほかのファイルを読まずに動くことも確かめられる（jsdom が要る） |

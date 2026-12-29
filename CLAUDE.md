@@ -34,9 +34,11 @@ https://github.com/pizzica-chan/powershell-command-builder
 
 要約と注意の候補は、同じ所から集める。受け取った文字を動かすもの（`echo … | bash` など）は `fed-run.js` の `drinks` と `heard`、値の候補は `var-values.js` と `command-list.js` の `expand` を使う。食い違いは `node tools/shared/agree.js` で確かめる。
 
+`exit`、`return`、`break`、`exec` などで次にどこへ進むかは、`jumps.js` に聞く。名前を並べた正規表現を、別に書かない。`command exit` や、引数のない `exec`、`( exit )` の扱いがずれる。`readonly` への代入の失敗で動かなくなる所は、`var-values.js` の `failures` が決める。直したら `node tools/test/jumps.js` を動かす。
+
 `if` などの条件が値をどう絞るかは `guards.js` で読む。でたらめなスクリプトを作るテストの乱数は、`tools/shared/random.js` を使う。自分で掛け算の式を書くと、すぐに同じ並びに戻ることがある。
 
-`tools/shared/files.txt` に並べた、同じ中身のファイル（画面の `dom.js` や `style.css`、シェルを読む `shell-parse.js`、`fd-flow.js`、`var-values.js`、`memo.js`、`guards.js`、`alias-scope.js`、`fed-run.js`、`near-files.js`、コマンドごとの注意の `risk.js`、`risk-rules.js`、`inner-run.js`、`aws-check.js` など）を直したとき：
+`tools/shared/files.txt` に並べた、同じ中身のファイル（画面の `dom.js` や `style.css`、シェルを読む `shell-parse.js`、`jumps.js`、`fd-flow.js`、`var-values.js`、`memo.js`、`guards.js`、`alias-scope.js`、`fed-run.js`、`near-files.js`、コマンドごとの注意の `risk.js`、`risk-rules.js`、`inner-run.js`、`aws-check.js` など）を直したとき：
 
 1. 片方だけの違いは、`own.js`、`own.css`、`tools/shared/app.js` に書く。この 3 つは、アプリごとに中身が違う
 2. `node tools/shared/files.js --copy` で写し、両方で `node tools/shared/screen.js` と `node tools/shared/all.js` を動かす

@@ -16,7 +16,7 @@
   /** @typedef {{ kind: string, node: any, at: number }} Frame at は、並びの中の何番目か */
   /** @typedef {{ path: Frame[], seq: number, via?: { call: Spot, put: Spot } }} Spot */
   /** @typedef {(u: Spot, depth: number) => Value[] | null} Source */
-  /** @typedef {Spot & { mode: 'set' | 'append' | 'item' | 'shift', index: string | null, more: boolean, wipe: boolean, map: boolean, many: boolean, from: Source, local: boolean, said?: boolean, bare?: boolean, maybe: boolean, host?: any, read: () => '' | 'file' | 'pipe', array: boolean, open: boolean, loose: boolean, head: any, own: Spot, turns?: boolean, hazy?: boolean, free?: boolean, calls?: Set<any>, int?: string, on?: boolean, args?: boolean, fromOf?: (name: string, u: Spot, depth: number) => Value[] | null }} Put calls は、名前が変数で決まるとき、その名前になる呼び出し。args は、値に $1 などを使うか。int は、declare -i を付けることのある変数なら、その名前。on は、付ける所か。said は、その文が local のもの。hazy は、local にしたものか、外の変数か、決まらないもの。bare は、local x のように、値を書かないもの。free は、readonly の変数にも効くもの。turns は、繰り返しのある関数を呼んで変えるもの。own は、書いてある所。index は、変える要素の番号。more は、要素に書き足すか。wipe は、unset で消すか。map は、declare -A の配列か。many は、for で並べたものか。open は、コマンドの名前になる所に、書いてない言葉が入ることがあるか。head は、その所の言葉（for では、並べたもののすべて）。loose は、どこかの要素に、書いてない言葉が入ることがあるか */
+  /** @typedef {Spot & { mode: 'set' | 'append' | 'item' | 'shift', index: string | null, more: boolean, wipe: boolean, map: boolean, many: boolean, from: Source, local: boolean, said?: boolean, bare?: boolean, maybe: boolean, host?: any, read: () => '' | 'file' | 'pipe', array: boolean, open: boolean, loose: boolean, head: any, own: Spot, turns?: boolean, hazy?: boolean, free?: boolean, late?: boolean, calls?: Set<any>, int?: string, on?: boolean, args?: boolean, fromOf?: (name: string, u: Spot, depth: number) => Value[] | null }} Put calls は、名前が変数で決まるとき、その名前になる呼び出し。args は、値に $1 などを使うか。int は、declare -i を付けることのある変数なら、その名前。on は、付ける所か。said は、その文が local のもの。hazy は、local にしたものか、外の変数か、決まらないもの。bare は、local x のように、値を書かないもの。free は、readonly の変数にも効くもの。turns は、繰り返しのある関数を呼んで変えるもの。own は、書いてある所。index は、変える要素の番号。more は、要素に書き足すか。wipe は、unset で消すか。map は、declare -A の配列か。many は、for で並べたものか。open は、コマンドの名前になる所に、書いてない言葉が入ることがあるか。head は、その所の言葉（for では、並べたもののすべて）。loose は、どこかの要素に、書いてない言葉が入ることがあるか */
 
   const MOST = 5; // 候補の数
   const MANY = 20; // 関数に渡した引数の、候補の数
@@ -402,6 +402,7 @@
     const decls = new Map(); // local と書いた所。loose は、if の中などで、外の変数のままのこともあるもの
     const spliced = new Set(); // eval "c=$x" のように、$x を値にしてから読み直す eval の中身
     const inline = new Set(); // eval とエイリアスの中身。その場で、必ず動く
+    let traps = false; // あとで動く trap があるか
     const backs = new Set(); // return のある関数
     const said = new Set(); // 引数や値に出てくる言葉。関数の名前が混じっていれば、いつ動くか分からない
     /** @type {Map<string, string[]>} */
@@ -905,7 +906,7 @@
         }
       }
       if (words[skip] && /^(?:read|mapfile|readarray)$/.test(words[skip].value)) receive(n, words[skip].value, path, false, skip);
-      if (name === 'return' && own) backs.add(own);
+      if (root.Jumps.of(n) === 'return' && own) backs.add(own);
       if (verb === 'getopts' && own2[2]) {
         if (!own2[2].dynamic && VAR.test(own2[2].value)) put(own2[2].value, {}, path);
         // OPTARG は、渡した引数のどれかか、-xls の ls のように、オプションにつないだもの
@@ -923,7 +924,7 @@
         // cd x || echo no のように、移れなかったときも続けるもの。cd x || exit なら、続くのは移れたときだけ
         const last = path[path.length - 1];
         const next = last && last.kind === 'list' && last.at >= 0 && joint(last.node, last.at) === '||' ? last.node.items[last.at + 1] : null;
-        const slips = Boolean(next) && !(/** @type {any} */ (next).node.cmds || []).some((/** @type {any} */ x) => goes(x));
+        const slips = Boolean(next) && !goes(/** @type {any} */ (next).node);
         put('dir:', { open: false, loose: false, maybe: slips, from: home ? (u, depth) => atHome([HOME], n, u, depth) : verb === 'popd' || to.length !== 1 || /^[-+]\d*$/.test(to[0].value) || to[0].glob || to[0].brace ? () => null : (u, depth) => {
           const list = to[0].dynamic ? known(settled(to[0], to[0].value, u, depth)) : atHome([homed(to[0].text, to[0].value)], n, u, depth);
           if (!list) return null;
@@ -1141,7 +1142,7 @@
     // for を終えたときに決まっている、zsh の設定
     /** @type {Map<any, [string, boolean, boolean][]>} */
     const ended = new Map();
-    const goes = (/** @type {any} */ body) => { let out = false; root.ShellParse.eachSimple(body, (/** @type {any} */ s) => { if (s.words.length && /^(?:break|continue|return|exit)$/.test(s.words[0].value)) out = true; }); return out; };
+    const goes = (/** @type {any} */ n) => root.Jumps.any(root.Jumps.out(n));
     /** @type {Map<any, Frame[]>} */
     const frames = new Map();
     const alone = (/** @type {any} */ item) => Boolean(item.node.cmds && item.node.cmds.length === 1 && !behind.has(item) && !item.node.coproc);
@@ -1235,6 +1236,7 @@
       if (!apart && (name === 'eval' || c.info.alias && !c.info.alias.many)) inline.add(n);
       // trap の中は、あとで動くので、あとで入れた値になっていることもある。zsh の関数の中の trap … EXIT は、その関数が終わるときに動く
       const later = name === 'trap' && !c.info.alias && !(c.node.zsh && funcOf(spot(c).path) && c.info.operands.slice(1).every((/** @type {any} */ o) => /^(?:0|(?:SIG)?EXIT)$/i.test(o.word.value)));
+      if (later) traps = true;
       walk(n.ast, [...spot(c).path, ...(later ? [{ kind: 'later', node: n, at: 0 }] : []), { kind: apart ? 'sub' : 'other', node: n, at: 0 }]);
     }
 
@@ -1374,8 +1376,30 @@
     if ([...puts.keys()].some((k) => /^lock:/.test(k))) for (const [n, at] of where) if (n.type === 'simple' && !n.words.length && n.assigns.length) { const names = n.assigns.map((/** @type {any} */ a) => (HEAD.exec(a.value) || [])[1]).filter((/** @type {any} */ x) => x && puts.has(`lock:${x}`)); if (names.length) plains.push({ at, names }); }
     const lineAt = (/** @type {Frame[]} */ path) => { for (let k = path.length - 1; k >= 0; k--) { const f = path[k]; const unit = f.kind === 'list' && units.get(f.node); if (unit) return f.at < 0 ? null : unit.from.get(f.node.items[f.at]) || null; } return null; };
     const sameUnit = (/** @type {Spot} */ a, /** @type {Spot} */ b) => { const x = lineAt(a.path); return Boolean(x) && x === lineAt(b.path); };
-    // その前で、行の残りが動かなくなっていることがあるか
-    const cutBy = (/** @type {Spot} */ p) => plains.some(({ at, names }) => after(p, at) > 0 && sameUnit(p, at) && names.some((x) => lockedAt(x, at)));
+    // 関数の中で失敗すると、呼んだ所の、行の残りも動かない。eval や ( ) の中なら、そこまでで止まる
+    // 調べている途中の仮の答えで作らないように、書いてある呼び出しを、そのまま使う
+    /** @type {{ at: Spot, from: Spot, names: string[], call: Spot | null }[] | null} */
+    let failing = null;
+    const failures = () => {
+      if (failing) return failing;
+      failing = plains.map(({ at, names }) => ({ at, from: at, names, call: null }));
+      const seen = new Set();
+      for (const f of failing) {
+        const func = funcOf(f.at.path);
+        const id = func && `${f.from.seq} ${funcs.get(func)}`;
+        if (!func || seen.has(id) || f.at.path.slice(f.at.path.findIndex((x) => x.node === func)).some((x) => x.kind === 'sub' || x.kind === 'later' || units.has(x.node))) continue;
+        seen.add(id);
+        for (const s of func.name && calls.get(func.name.value) || []) failing.push({ at: s, from: f.from, names: f.names, call: s });
+      }
+      return failing;
+    };
+    // その前で、行の残りが動かなくなっていることがあるか。x=1 y=2 の x で失敗すると、y にも入らない
+    const cutBy = (/** @type {Spot} */ p) => failures().some(({ at, from, names, call }) => (p.path === at.path ? !call : after(p, at) > 0 && !(call && p.via && p.via.call === call)) && inUnit(p, at) && sameRun(p, at) && names.some((x) => lockedAt(x, from)));
+    // ( ) や関数の中の失敗が、そのままでは外を止めないので、p も同じ中にあるか
+    const sameRun = (/** @type {Spot} */ p, /** @type {Spot} */ at) => at.path.every((f) => !/^(?:func|sub|later)$/.test(f.kind) || p.path.some((g) => g.node === f.node));
+    const inUnit = (/** @type {Spot} */ p, /** @type {Spot} */ at) => { const x = lineAt(at.path); if (!x) return false; for (let k = p.path.length; k > 0; k--) if (units.has(p.path[k - 1].node) && lineAt(p.path.slice(0, k)) === x) return true; return false; };
+    // 関数の中で入れた値は、呼び出しの 1 つずつを確かめる
+    const cutOff = (/** @type {any} */ p) => { for (let q = p; q; q = q.via && q.via.put) if (cutBy(q)) return true; return cutBy(p.own); };
     /** @param {string} name @returns {Put[]} */
     function putsOf(name) {
       return spread.once(name, '', puts.get(name) || [], () => {
@@ -1387,22 +1411,25 @@
         const func = funcOf(p.path);
         const inside = p.path.slice(p.path.findIndex((f) => f.node === func) + 1);
         const flat = outOf(inside);
-        const list = func && (!p.local || p.hazy) && !trail.includes(func) && !inside.some((f) => f.kind === 'sub') && !gone(p, p.path.length - inside.length, name) ? callsOf(func) : null;
+        const list = func && (!p.local || p.hazy) && !trail.includes(func) && !inside.some((f) => f.kind === 'sub') ? callsOf(func) : null;
+        // trap は、入れ直す前に終わったときにも動くので、入れ直すものも残す
+        const late = Boolean(list) && gone(p, p.path.length - inside.length, name);
+        if (late && !traps) return;
         // 途中で return せず、{ } の中をまっすぐ進むだけなら、呼べば必ず入る
-        const must = Boolean(list) && !p.maybe && !backs.has(func) && flat.length === 2 && flat[0].node.type === 'group' && flat[1].kind === 'list' && !chained(flat[1].node, flat[1].at);
-        for (const s of list || []) if (!p.calls || p.calls.has(s)) add({ ...p, calls: undefined, ...(p.args && /** @type {any[]} */ (list).length > 1 ? { from: (/** @type {Spot} */ u, /** @type {number} */ depth) => called(func, s, () => p.from(u, depth)) } : {}), ...(must && !p.hazy && runs(func, s) === 'sure' ? { path: s.path, maybe: false } : { path: [...s.path, { kind: 'other', node: func, at: 0 }], maybe: true }), turns: p.turns || inside.some((f) => f.kind === 'loop'), seq: s.seq + p.seq / 1e9, via: { call: s, put: p }, local: Boolean(funcOf(s.path) && (locals.get(funcOf(s.path)) || new Set()).has(name)) }, [...trail, func]);
+        const must = Boolean(list) && !late && !p.maybe && !backs.has(func) && flat.length === 2 && flat[0].node.type === 'group' && flat[1].kind === 'list' && !chained(flat[1].node, flat[1].at);
+        for (const s of list || []) if (!p.calls || p.calls.has(s)) add({ ...p, calls: undefined, ...(p.args && /** @type {any[]} */ (list).length > 1 ? { from: (/** @type {Spot} */ u, /** @type {number} */ depth) => called(func, s, () => p.from(u, depth)) } : {}), ...(must && !p.hazy && runs(func, s) === 'sure' ? { path: s.path, maybe: false } : { path: [...s.path, { kind: 'other', node: func, at: 0 }], maybe: true }), turns: p.turns || inside.some((f) => f.kind === 'loop'), seq: s.seq + p.seq / 1e9, via: { call: s, put: p }, late: p.late || late, local: Boolean(funcOf(s.path) && (locals.get(funcOf(s.path)) || new Set()).has(name)) }, [...trail, func]);
       };
       for (const p of puts.get(name) || []) add(p, []);
       return out;
       });
     }
 
-    // break や return のように、そこから先を動かさないものがあるか
+    // break や return で、そこから外へ抜けるものがあるか。exit なら、あとのどこにも着かないので、数えない
     const leaving = memo.table('leaves', 'text');
     /** @param {any} n @returns {boolean} */
     function leaves(n) {
-      if (!n || typeof n !== 'object' || n.type === 'func') return false;
-      return leaving.once(n, '', false, () => (n.type === 'simple' ? n.words.length > 0 && /^(?:break|continue|return)$/.test(n.words[0].value) || (evals.get(n) || []).some(leaves) : Object.values(n).some(leaves)));
+      if (!n) return false;
+      return leaving.keep(n, '', () => { const o = root.Jumps.out(n, (/** @type {any} */ x) => (evals.get(x) || []).filter(Boolean)); return o.loops > 0 || o.func; });
     }
     // while x; do c=a; c=b; done の c=a のように、外に出るまでに、必ず入れ直すもの。from は、path の何番目からを見るか
     /** @param {Put} p @param {number} from @param {string} name */
@@ -1425,6 +1452,7 @@
     /** @param {Put} p @param {Spot} u @param {string} name @returns {'' | 'may' | 'sure'} */
     function reach(p, u, name) {
       const a = p.path, b = u.path;
+      if (p.late && !b.some((f) => f.kind === 'later')) return '';
       let k = 0;
       let again = false;
       let order = 0;
@@ -1453,7 +1481,7 @@
       const after = !order && !far.length && rest.length > 0;
       if (order > 0 || after || !order && apiece(p, u, k) >= 0) return again && !gone(p, k, name) ? 'may' : '';
       if (gone(p, k + (order < 0 ? 1 : 0), name)) return '';
-      if (plains.length && !KEPT.test(name) && !sameUnit(p, u) && cutBy(p.own)) return 'may';
+      if (plains.length && !KEPT.test(name) && !sameUnit(p, u) && cutOff(p)) return 'may';
       // a=1 b=$a のように、同じコマンドの、手前で入れたもの
       if (!order && a === b && !p.maybe) return 'sure';
       if (!order && k && !p.maybe && asked(a[k - 1].node, a[k], b[k], outOf(rest))) return 'sure';
@@ -1485,7 +1513,7 @@
     /** @param {Frame[]} path @returns {Frame[]} */
     function outOf(path) {
       let k = path.length;
-      while (k > 1 && path[k - 1].kind === 'list' && path[k - 1].at >= 0 && path[k - 2].kind === 'other' && (path[k - 2].node.ast || path[k - 2].node) === path[k - 1].node && single(path[k - 1].node) && !chained(path[k - 1].node, path[k - 1].at) && !(path[k - 1].at > 0 && stoppable())) k -= 2;
+      while (k > 1 && path[k - 1].kind === 'list' && path[k - 1].at >= 0 && path[k - 2].kind === 'other' && (path[k - 2].node.ast || path[k - 2].node) === path[k - 1].node && single(path[k - 1].node) && !chained(path[k - 1].node, path[k - 1].at) && !(path[k - 1].at > 0 && (stoppable() || path[k - 1].node.items.slice(0, path[k - 1].at).some((/** @type {any} */ x) => goes(x.node))))) k -= 2;
       return k === path.length ? path : path.slice(0, k);
     }
     // readonly の変数に入れるとエラーになって、eval の残りだけが動かない
@@ -1503,6 +1531,8 @@
     const tokens = new Map();
     // p が、通らなかったことにした道の中にあるか
     const skipped = (/** @type {Put} */ p) => taken.size > 0 && p.path.some((f, i) => { const g = p.path[i + 1]; return Boolean(g) && taken.has(f.node) && taken.get(f.node) !== g.node && bodiesOf(f.node).includes(g.node); });
+    // そこから先を動かさないか。繰り返しの外の break は、何も起こさない
+    const stops = (/** @type {any} */ n) => { const how = root.Jumps.of(n); return /^[bc]/.test(how) ? (where.get(n) || { path: [] }).path.some((/** @type {Frame} */ f) => f.kind === 'loop') : how !== ''; };
     /** @param {any} n @param {string} name @returns {boolean} */
     function fills(n, name) {
       if (!n) return false;
@@ -1510,7 +1540,7 @@
       let out = false;
       if (taken.has(n)) out = fills(taken.get(n), name);
       else if (n.type === 'script') out = n.items.some((/** @type {any} */ item, /** @type {number} */ i) => !chained(n, i) && alone(item) && fills(item.node.cmds[0], name));
-      else if (n.type === 'simple') out = surely(n, name) || evals.has(n) && /** @type {any[]} */ (evals.get(n)).every((a) => a && fills(stoppable() ? { type: 'script', items: a.items.slice(0, 1) } : a, name)) || n.words.length > 0 && /^(?:exit|return|continue|break)$/.test(n.words[0].value) || n.words.length > 1 && n.words[0].value === 'exec'; // exec 3>f は、開くだけで、先に進む
+      else if (n.type === 'simple') out = surely(n, name) || evals.has(n) && /** @type {any[]} */ (evals.get(n)).every((a) => a && fills(stoppable() ? { type: 'script', items: a.items.slice(0, 1) } : a, name)) || stops(n);
       else if (n.type === 'arithcmd') out = surely(n, name);
       else if (n.type === 'group') out = fills(n.body, name);
       // 並びを書いた for は、必ず 1 回は動く。変数が readonly なら、エラーになって動かないこともある
@@ -1868,7 +1898,7 @@
         }
         if (n.type === 'simple') {
           const word = n.words.length ? n.words[0].value : '';
-          if (word !== 'return' && leaves(n)) throw UNCLEAR;
+          if (root.Jumps.of(n) !== 'return' && leaves(n)) throw UNCLEAR;
           if (fills(n, name) || name === '@' && /^(?:set|shift)$/.test(word)) return DONE;
           const inner = evals.get(n);
           if (inner && inner.length === 1 && inner[0] && !stoppable()) return every(inner[0]);
@@ -2107,6 +2137,8 @@
         if (q.path.some((f) => f.kind === 'func' && !u.path.some((g) => g.node === f.node))) return false;
         // 繰り返しの中の w から見て前にあっても、u に着くまでの、次の回でまた動く
         if (after(q, w) <= 0) return !shares(q.path, w.path, 'loop').some((f) => !u.path.some((g) => g.node === f.node));
+        // あとで動く trap の中では、後ろに書いた代入も済んでいる
+        if (after(q, u) >= 0 && u.path.some((g) => g.kind === 'later' && !q.path.some((f) => f.node === g.node))) return false;
         // 繰り返しで戻ってきても、条件をもう一度確かめるなら、変わらない
         return after(q, u) >= 0 && !['loop', 'func'].some((kind) => shares(q.path, u.path, kind).some((f) => !w.path.some((g) => g.node === f.node)));
       });
@@ -2191,13 +2223,15 @@
       const v = puts.has(`pass:${name}`) ? lookAt(`pass:${name}`, h.at(), 0) : { list: OUTSIDE.test(name) || puts.has('pass:*') ? ['1', ''] : [''], lost: false };
       return !v.list.includes('1') ? '' : v.lost || v.list.length > 1 || !h.keeps ? 'may' : 'sure';
     }
+    // 途中までの道。毎回新しく作ると、同じ所を調べている途中だと分からず、いつまでも調べ続ける
+    const cuts = memo.table('cut', 'text');
     // その所が、readonly の変数に入れる for の中か
     /** @param {Spot} p @returns {'' | 'may' | 'sure'} */
     const stoppedAt = (p) => {
       let out = /** @type {'' | 'may' | 'sure'} */ ('');
       p.path.forEach((f, k) => {
         if (out === 'sure' || f.kind !== 'loop' || f.node.type !== 'for' || !f.node.name || !puts.has(`lock:${f.node.name.value}`)) return;
-        out = /** @type {any} */ (lockedAt(f.node.name.value, { path: p.path.slice(0, k), seq: (where.get(f.node) || p).seq })) || out;
+        out = /** @type {any} */ (lockedAt(f.node.name.value, { path: cuts.keep(p.path, k, () => p.path.slice(0, k)), seq: (where.get(f.node) || p).seq })) || out;
       });
       return out;
     };

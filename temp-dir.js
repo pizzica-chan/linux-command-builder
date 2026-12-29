@@ -76,7 +76,7 @@
     // a[T=1] の [ ] の中は、計算として読まれる
     const index = (/** @type {string} */ text, /** @type {Spot | null} */ spot) => { const m = /^["']?\w*\[([\s\S]*)\]/.exec(text); if (m) sums(m[1], spot); };
     // 中身が exit や return で終わるか
-    const ends = (/** @type {any} */ body) => Boolean(body) && body.items.some((/** @type {any} */ x, /** @type {number} */ k) => (!k || !body.items[k - 1].op || !/^(?:&&|\|\|)$/.test(body.items[k - 1].op.text)) && x.node.cmds && x.node.cmds.length === 1 && x.node.cmds[0].type === 'simple' && x.node.cmds[0].words[0] && /^(?:exit|return)$/.test(x.node.cmds[0].words[0].value));
+    const ends = (/** @type {any} */ body) => Boolean(body) && body.items.some((/** @type {any} */ x, /** @type {number} */ k) => (!k || !body.items[k - 1].op || !/^(?:&&|\|\|)$/.test(body.items[k - 1].op.text)) && x.node.cmds && x.node.cmds.length === 1 && /^(?:exit|return|exec)$/.test(root.Jumps.of(x.node.cmds[0])));
 
     /** @param {any} node @param {Place | null} up @param {Owner} owner */
     function walk(node, up, owner) {
@@ -123,11 +123,13 @@
         case 'simple': {
           spots.set(node, here);
           const name = node.words[0] && node.words[0].value;
-          if (/^(?:break|continue|return|exit)$/.test(name || '')) {
+          const jump = root.Jumps.of(node);
+          // exec で終わると、trap … EXIT は動かない
+          if (jump && jump !== 'exec') {
             jumps.push(here);
             let p = up;
             while (p && !/^(?:loop|c?for)$/.test(p.box.type)) p = p.up;
-            if (!p && owner.kind !== 'top' && /^[bc]/.test(name)) leap = true;
+            if (!p && owner.kind !== 'top' && /^[bc]/.test(jump)) leap = true;
           }
           if (name) { if (!calls.has(name)) calls.set(name, []); calls.get(name).push(node); }
           node.assigns.forEach(word);

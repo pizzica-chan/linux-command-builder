@@ -5,6 +5,7 @@ kind-app.js
 local-html.js
 shell-text.js
 shell-parse.js
+jumps.js
 fd-flow.js
 memo.js
 guards.js

@@ -305,9 +305,7 @@
     });
     // for d in 3 のように、書いてある値が 1 つでもあれば、必ず 1 回は動く。途中で抜けるものは、どこまで動くか分からない
     const sureOf = (/** @type {any} */ n) => once(n, 'sure', () => {
-      let left = false;
-      root.ShellParse.eachSimple(n.body, (/** @type {any} */ s) => { if (s.words.length && /^(?:break|continue|return|exit)$/.test(s.words[0].value)) left = true; });
-      return !left && !n.select && (n.words || []).some((/** @type {any} */ w) => !w.dynamic && !w.glob);
+      return !root.Jumps.any(root.Jumps.out(n.body)) && !n.select && (n.words || []).some((/** @type {any} */ w) => !w.dynamic && !w.glob);
     });
     const command = (/** @type {any} */ n) => {
       if (!n) return;

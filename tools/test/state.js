@@ -56,6 +56,13 @@ function script(shell) {
   const change = (at) => {
     const n = v();
     const alias = () => `alias ${pick('aa', 'aa', 'bb')}=${pick(`"echo B${id()}"`, `"echo B${id()}"`, 'bb', `"echo B${id()} "`)}`;
+    // いつも終わるだけでは、見る所に着かないので、条件を付けたものを多くする
+    const jump = () => {
+      const go = pick('exit', 'exit 1', 'exec true', 'command exit', 'die', 'die', 'stay', ...(rich ? ['builtin exit'] : []), ...at.inside ? ['return', 'return 1', 'command return'] : [], ...at.loop ? ['break', 'continue', 'break 2', 'continue 2', 'command break'] : []);
+      if (at.plain && /die|stay/.test(go)) return see();
+      return pick(() => `${test()} && ${go}`, () => `${test()} || ${go}`, () => `if ${test()}; then ${go}; fi`, () => `if ${test()}; then ${n}=${value()}; ${go}; fi`, () => `if ${test()}; then ${go}; else ${n}=${value()}; fi`,
+        () => `${test()} || { ${n}=${value()}; ${go}; }`, () => `(${go})`, () => `${go} | cat`, () => 'exec 3>&1', () => `case $${n} in ${few()}) ${go};; *) ${n}=${value()};; esac`, () => `${n}=${value()}; ${go}`, () => `${test()} && { ( ${go} ); ${n}=${value()}; }`)();
+    };
     return pick(
       () => `${n}=${value()}`, () => `${n}=${value()}`, () => `${n}=${value()}`, cd, cd, cd, alias, alias, alias,
       () => pick('unalias aa 2>/dev/null', 'unalias -a', `unset ${n} 2>/dev/null`, `k=aa; alias "$k=echo B${id()}"`, `k="aa=echo B${id()}"; alias "$k"`, 'k=aa; unalias $k 2>/dev/null'),
@@ -69,6 +76,8 @@ function script(shell) {
       () => pick(`IFS=${pick(',', ':', '" ,"', '')} read -r ${n} k <<EOF\n${pick('W1,W2', 'W1:W2,W3', ` W2 , V${id()}`, `V${id()},$d`)}\nEOF\n`, `IFS=, read -r k ${n} <<EOF\nW1,W2${pick(',W3', '', ',')}\nEOF\n`, `HOME=${TOP}/${pick('p', 'q')}; cd`, `HOME=${TOP}/p cd`, `HOME=${TOP}/q; cd ~/p`),
       () => (at.inside ? pick(`local ${n}`, `local ${n}=${value()}`, `${n}=$1`, `cd "$1" 2>/dev/null || ${n}=$1`) : see()),
       () => (at.inside ? pick(`${test()} && return`, `${test()} || return`, `${yes()} && return`, `if ${test()}; then return; fi`) : see()), () => (at.loop ? pick('break', 'continue', `${test()} && break`, `${test()} || continue`, `if ${test()}; then continue; fi`) : see()),
+      // 次にどこへ進むかを変えるもの
+      jump, jump, jump,
       () => (rich && !at.plain ? pick(`pushd ${pick('p', 'q')} >/dev/null`, `[[ -n $c ]] && ${n}=${value()}`, `${n}+=V${id()}`) : see()),
       () => (shell === 'zsh' && at.bare ? pick(`alias -g GG=V${id()}; echo x`, `alias -g GG=V${id()}`) : see()),
     )();
@@ -100,7 +109,7 @@ function script(shell) {
     )();
   };
   // 外から受け取る、値の分からない変数も混ぜる。前の条件で比べた値だけが残る形を確かめる
-  const lines = [`cd ${TOP}`, `c=${pick('C0', 'C0', '$1', '$(cat ../given)')}; d=${pick('D0', 'D0', '$2')}; n=0; i=1; w=W1`];
+  const lines = [`cd ${TOP}`, `c=${pick('C0', 'C0', '$1', '$(cat ../given)')}; d=${pick('D0', 'D0', '$2')}; n=0; i=1; w=W1`, 'die() { exit 1; }; stay() { ( exit 1 ); }'];
   if (shell === 'zsh' && !roll(3)) lines.push('setopt ksh_glob');
   if (rich) lines.push('r=(V1 V2 V3)', "e='^W[12]$'; g='W[13]'");
   for (let k = 7 + roll(9); k > 0; k--) lines.push(line(3, { bare: true, inside: false }));
