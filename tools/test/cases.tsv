@@ -10383,3 +10383,228 @@ foo > f; while read -r x y; do bash "$y"; done < f	change	`foo` を実行する�
 aria2c -x 4 http://h/x.tgz; tar xzf x.tgz; ./run	change	`http://h/x.tgz` を取ってくる（1 つのサーバーに `4` 個までつなぐ） | `x.tgz` の中身を今いるディレクトリに取り出す（同じ名前のファイルは置き換える） | `./run` を実行する	caution ダウンロードしたものの中にあるファイルを、中身を見ずに動かすかもしれません。先に less などで中身を見て、何をするものかを確かめてください
 aria2c -i list.txt; bash x.sh	change	いくつもの接続を使って、ファイルを速く取ってくる（URL の一覧を `list.txt` から読む） | スクリプト `x.sh` を実行する	
 aria2c --dir=/tmp http://h/a.sh; bash /tmp/a.sh	change	`http://h/a.sh` を取ってくる（`/tmp` に保存する） | スクリプト `/tmp/a.sh` を実行する	caution ダウンロードしたファイルを、中身を見ずに動かします。先に less などで中身を見て、何をするものかを確かめてください
+foo --output-dir=d; bash d/f	maybe	`foo` を実行する（引数は `--output-dir=d`。このコマンドの説明はまだありません） | スクリプト `d/f` を実行する	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+foo --outdir=d; bash d/f	maybe	`foo` を実行する（引数は `--outdir=d`。このコマンドの説明はまだありません） | スクリプト `d/f` を実行する	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+foo --outdir d; bash d/f	maybe	`foo` を実行する（引数は `--outdir`、`d`。このコマンドの説明はまだありません） | スクリプト `d/f` を実行する	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+foo --install-dir=d; bash d/f	maybe	`foo` を実行する（引数は `--install-dir=d`。このコマンドの説明はまだありません） | スクリプト `d/f` を実行する	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+foo --extract-to=d; bash d/f	maybe	`foo` を実行する（引数は `--extract-to=d`。このコマンドの説明はまだありません） | スクリプト `d/f` を実行する	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+foo --unpack-dir=d; bash d/f	maybe	`foo` を実行する（引数は `--unpack-dir=d`。このコマンドの説明はまだありません） | スクリプト `d/f` を実行する	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+foo --destdir=d; bash d/f	maybe	`foo` を実行する（引数は `--destdir=d`。このコマンドの説明はまだありません） | スクリプト `d/f` を実行する	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+foo --target-directory=d; bash d/f	maybe	`foo` を実行する（引数は `--target-directory=d`。このコマンドの説明はまだありません） | スクリプト `d/f` を実行する	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+foo --out d; bash d/f	maybe	`foo` を実行する（引数は `--out`、`d`。このコマンドの説明はまだありません） | スクリプト `d/f` を実行する	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+foo -o d; bash d/f	maybe	`foo` を実行する（引数は `-o`、`d`。このコマンドの説明はまだありません） | スクリプト `d/f` を実行する	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+foo --workdir=d; bash d/f	maybe	`foo` を実行する（引数は `--workdir=d`。このコマンドの説明はまだありません） | スクリプト `d/f` を実行する	
+foo --config-dir=d; bash d/f	maybe	`foo` を実行する（引数は `--config-dir=d`。このコマンドの説明はまだありません） | スクリプト `d/f` を実行する	
+foo --output-dir=d; cd d; bash f	maybe	`foo` を実行する（引数は `--output-dir=d`。このコマンドの説明はまだありません） | `d` に移る | スクリプト `f` を実行する	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+foo --output-dir=d; for x in d/*.sh; do bash "$x"; done	maybe	`foo` を実行する（引数は `--output-dir=d`。このコマンドの説明はまだありません） | `d/*.sh` に合うファイルを 1 つずつ変数 `x` に入れて、次を繰り返す	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください	> スクリプト `"$x"` を実行する
+foo --output-dir=d; less d/f; bash d/f	maybe	`foo` を実行する（引数は `--output-dir=d`。このコマンドの説明はまだありません） | `d/f` の中身を、1 画面ずつ見る（q で終わる） | スクリプト `d/f` を実行する	
+foo --output-dir=d; bash e/f	maybe	`foo` を実行する（引数は `--output-dir=d`。このコマンドの説明はまだありません） | スクリプト `e/f` を実行する	
+foo --output-dir=.; bash f	maybe	`foo` を実行する（引数は `--output-dir=.`。このコマンドの説明はまだありません） | スクリプト `f` を実行する	
+wget -P d https://example.com/x.sh; bash d/x.sh	change	`https://example.com/x.sh` をダウンロードして、`d` に保存する | スクリプト `d/x.sh` を実行する	caution ダウンロードしたファイルを、中身を見ずに動かします。先に less などで中身を見て、何をするものかを確かめてください
+wget -Pd https://example.com/x.sh; bash d/x.sh	change	`https://example.com/x.sh` をダウンロードして、`d` に保存する | スクリプト `d/x.sh` を実行する	caution ダウンロードしたファイルを、中身を見ずに動かします。先に less などで中身を見て、何をするものかを確かめてください
+wget --directory-prefix=d https://example.com/x.sh; bash d/x.sh	change	`https://example.com/x.sh` をダウンロードして、`d` に保存する | スクリプト `d/x.sh` を実行する	caution ダウンロードしたファイルを、中身を見ずに動かします。先に less などで中身を見て、何をするものかを確かめてください
+wget -P /tmp https://example.com/a.tgz; tar xzf /tmp/a.tgz; ./a/run	change	`https://example.com/a.tgz` をダウンロードして、`/tmp` に保存する | `/tmp/a.tgz` の中身を今いるディレクトリに取り出す（同じ名前のファイルは置き換える） | `./a/run` を実行する	caution ダウンロードしたものの中にあるファイルを、中身を見ずに動かすかもしれません。先に less などで中身を見て、何をするものかを確かめてください
+wget -P d https://example.com/x.sh; cd d; bash x.sh	change	`https://example.com/x.sh` をダウンロードして、`d` に保存する | `d` に移る | スクリプト `x.sh` を実行する	caution ダウンロードしたファイルを、中身を見ずに動かします。先に less などで中身を見て、何をするものかを確かめてください
+wget -P d https://example.com/x.sh; bash x.sh	change	`https://example.com/x.sh` をダウンロードして、`d` に保存する | スクリプト `x.sh` を実行する	
+wget -P d -i list; bash d/x.sh	change	`list` に書いた URL をダウンロードして、`d` に保存する | スクリプト `d/x.sh` を実行する	caution ダウンロードしたものの中にあるファイルを、中身を見ずに動かすかもしれません。先に less などで中身を見て、何をするものかを確かめてください
+wget -r -P d https://example.com/; bash d/example.com/x.sh	change	`https://example.com/` を、リンクをたどってまとめてダウンロードして、`d` に保存する | スクリプト `d/example.com/x.sh` を実行する	caution ダウンロードしたものの中にあるファイルを、中身を見ずに動かすかもしれません。先に less などで中身を見て、何をするものかを確かめてください
+curl --output-dir d -O https://example.com/x.sh; bash d/x.sh	change	`https://example.com/x.sh` の中身を取ってくる。結果は URL と同じ名前のファイルに保存する | スクリプト `d/x.sh` を実行する	caution ダウンロードしたファイルを、中身を見ずに動かします。先に less などで中身を見て、何をするものかを確かめてください
+curl --output-dir d -o y https://example.com/x.sh; bash d/y	change	`https://example.com/x.sh` の中身を取ってくる。結果は `y` に保存する | スクリプト `d/y` を実行する	caution ダウンロードしたファイルを、中身を見ずに動かします。先に less などで中身を見て、何をするものかを確かめてください
+pip download pkg; tar xzf pkg.tar.gz; python3 setup.py	change	パッケージ `pkg` を入れずに、ファイルだけを取ってくる | `pkg.tar.gz` の中身を今いるディレクトリに取り出す（同じ名前のファイルは置き換える） | Python のプログラム `setup.py` を動かす	caution ダウンロードしたものの中にあるファイルを、中身を見ずに動かすかもしれません。先に less などで中身を見て、何をするものかを確かめてください
+pip download pkg==1.0; tar xzf pkg-1.0.tar.gz; python3 pkg-1.0/setup.py	change	パッケージ `pkg==1.0` を入れずに、ファイルだけを取ってくる | `pkg-1.0.tar.gz` の中身を今いるディレクトリに取り出す（同じ名前のファイルは置き換える） | Python のプログラム `pkg-1.0/setup.py` を動かす	caution ダウンロードしたものの中にあるファイルを、中身を見ずに動かすかもしれません。先に less などで中身を見て、何をするものかを確かめてください
+pip3 download --no-binary :all: pkg; tar xzf pkg-1.0.tar.gz; cd pkg-1.0; python3 setup.py install	change	パッケージ `:all:`、`pkg` を入れずに、ファイルだけを取ってくる | `pkg-1.0.tar.gz` の中身を今いるディレクトリに取り出す（同じ名前のファイルは置き換える） | `pkg-1.0` に移る | Python のプログラム `setup.py` を動かす（引数は `install`）	caution ダウンロードしたものの中にあるファイルを、中身を見ずに動かすかもしれません。先に less などで中身を見て、何をするものかを確かめてください
+pip download -d d pkg; tar xzf d/pkg-1.0.tar.gz; python3 pkg-1.0/setup.py	change	パッケージ `pkg` を入れずに、ファイルだけを取ってくる（`d` に置く） | `d/pkg-1.0.tar.gz` の中身を今いるディレクトリに取り出す（同じ名前のファイルは置き換える） | Python のプログラム `pkg-1.0/setup.py` を動かす	caution ダウンロードしたものの中にあるファイルを、中身を見ずに動かすかもしれません。先に less などで中身を見て、何をするものかを確かめてください
+gem fetch pkg; gem unpack pkg.gem; ruby pkg/setup.rb	change	gem のファイル `pkg` を、入れずに取ってくる | gem `pkg.gem` の中身を、今いるディレクトリに取り出す | Ruby のプログラム `pkg/setup.rb` を動かす	caution ダウンロードしたものの中にあるファイルを、中身を見ずに動かすかもしれません。先に less などで中身を見て、何をするものかを確かめてください
+gem fetch pkg; gem unpack pkg-1.0.gem; ruby pkg-1.0/setup.rb	change	gem のファイル `pkg` を、入れずに取ってくる | gem `pkg-1.0.gem` の中身を、今いるディレクトリに取り出す | Ruby のプログラム `pkg-1.0/setup.rb` を動かす	caution ダウンロードしたものの中にあるファイルを、中身を見ずに動かすかもしれません。先に less などで中身を見て、何をするものかを確かめてください
+gem fetch pkg -v 1.0; tar xf pkg-1.0.gem; tar xzf data.tar.gz; ruby x.rb	change	gem のファイル `pkg` を、入れずに取ってくる（版 `1.0` を使う） | `pkg-1.0.gem` の中身を今いるディレクトリに取り出す（同じ名前のファイルは置き換える） | `data.tar.gz` の中身を今いるディレクトリに取り出す（同じ名前のファイルは置き換える） | Ruby のプログラム `x.rb` を動かす	caution ダウンロードしたものの中にあるファイルを、中身を見ずに動かすかもしれません。先に less などで中身を見て、何をするものかを確かめてください
+apt-get source x; cd x-1.0; ./configure	change	パッケージ `x` のソースをダウンロードする | `x-1.0` に移る | `./configure` を実行する	caution ダウンロードしたものの中にあるファイルを、中身を見ずに動かすかもしれません。先に less などで中身を見て、何をするものかを確かめてください
+apt-get download x; dpkg -x x_1.0_amd64.deb d; d/usr/bin/x	change	パッケージ `x` のファイルを、今いるディレクトリにダウンロードする | `x_1.0_amd64.deb` の中身を `d` に取り出す | `d/usr/bin/x` を実行する	caution ダウンロードしたものの中にあるファイルを、中身を見ずに動かすかもしれません。先に less などで中身を見て、何をするものかを確かめてください
+cargo download x; tar xzf x-1.0.crate; bash x-1.0/a.sh	change	`cargo` の `download` を実行する（このサブコマンドの説明はまだありません） | `x-1.0.crate` の中身を今いるディレクトリに取り出す（同じ名前のファイルは置き換える） | スクリプト `x-1.0/a.sh` を実行する	
+yumdownloader x; rpm2cpio x-1.0.rpm | cpio -id; ./usr/bin/x	change	パッケージ `x` を入れずに、rpm のファイルだけを取ってくる | `x-1.0.rpm` から、中身のファイルを取り出せる形（cpio）で出力する | 受け取ったアーカイブから、ファイルを取り出す | `./usr/bin/x` を実行する	
+cpan -g X; tar xzf X-1.0.tar.gz; perl X-1.0/Makefile.PL	change	`cpan` を実行する（引数は `-g`、`X`。このコマンドの説明はまだありません） | `X-1.0.tar.gz` の中身を今いるディレクトリに取り出す（同じ名前のファイルは置き換える） | Perl のプログラム `X-1.0/Makefile.PL` を動かす	
+gem unpack a.gem; ruby a/x.rb	change	gem `a.gem` の中身を、今いるディレクトリに取り出す | Ruby のプログラム `a/x.rb` を動かす	
+pip install x; python3 setup.py	change	パッケージ `x` を入れる | Python のプログラム `setup.py` を動かす	
+helm pull http://h/x.tgz; tar xzf x.tgz; bash x/a.sh	change	チャート `http://h/x.tgz` を手元に取ってくる | `x.tgz` の中身を今いるディレクトリに取り出す（同じ名前のファイルは置き換える） | スクリプト `x/a.sh` を実行する	caution ダウンロードしたものの中にあるファイルを、中身を見ずに動かすかもしれません。先に less などで中身を見て、何をするものかを確かめてください
+go mod download; go run .	change	使うパッケージを取ってくる | Go のプログラム `.` をその場で作って動かす	
+gzip -dc x.gz > f; bash f	change	`x.gz` を gzip で展開して、標準出力に出す。出力は `f` に書き込む（元の中身は消える） | スクリプト `f` を実行する	
+zcat x.gz > f; bash f	change	gzip で圧縮した `x.gz` の中身を、展開して表示する。出力は `f` に書き込む（元の中身は消える） | スクリプト `f` を実行する	
+bzip2 -dc x.bz2 > f; bash f	change	`x.bz2` を bzip2 で展開して、標準出力に出す。出力は `f` に書き込む（元の中身は消える） | スクリプト `f` を実行する	
+xz -dc x.xz > f; bash f	change	`x.xz` を xz で展開して、標準出力に出す。出力は `f` に書き込む（元の中身は消える） | スクリプト `f` を実行する	
+zstd -dc x.zst > f; bash f	change	`x.zst` を zstd で展開して、標準出力に出す。出力は `f` に書き込む（元の中身は消える） | スクリプト `f` を実行する	
+zstd -dc -o f x.zst; bash f	change	`x.zst` を zstd で展開して、`f` に書き込む | スクリプト `f` を実行する	
+zstd -d x.zst -o f; bash f	change	`x.zst` を zstd で展開して、`f` に書き込む | スクリプト `f` を実行する	
+lz4 -dc x.lz4 > f; bash f	change	`x.lz4` を元に戻す（展開する）（結果は標準出力に出す）。出力は `f` に書き込む（元の中身は消える） | スクリプト `f` を実行する	
+lz4 -dc -o f x.lz4; bash f	maybe	`f` を元に戻す（展開する）（結果は標準出力に出す） | スクリプト `f` を実行する	
+lz4 -d x.lz4 f; bash f	change	`x.lz4` を元に戻す（展開する）（`f` に書き込む） | スクリプト `f` を実行する	
+brotli -dc x.br > f; bash f	change	`x.br` を brotli で展開して、標準出力に出す。出力は `f` に書き込む（元の中身は消える） | スクリプト `f` を実行する	
+brotli -d -o f x.br; bash f	change	`x.br` を brotli で展開して、`f` に書き込む | スクリプト `f` を実行する	
+unlz4 x.lz4 f; bash f	change	`x.lz4` を元に戻す（展開する）（`f` に書き込む） | スクリプト `f` を実行する	
+lzop -d -o f x.lzo; bash f	maybe	`lzop` を実行する（引数は `-d`、`-o`、`f`、`x.lzo`。このコマンドの説明はまだありません） | スクリプト `f` を実行する	
+lzop -dc x.lzo > f; bash f	change	`lzop` を実行する（引数は `-dc`、`x.lzo`。このコマンドの説明はまだありません）。出力は `f` に書き込む（元の中身は消える） | スクリプト `f` を実行する	
+base64 -d x > f; bash f	change	`x` を Base64 から元のデータに戻す。出力は `f` に書き込む（元の中身は消える） | スクリプト `f` を実行する	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+openssl base64 -d -in x -out f; bash f	maybe	`openssl` の `base64` を実行する（このサブコマンドの説明はまだありません） | スクリプト `f` を実行する	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+openssl base64 -d -out f x; bash f	maybe	`openssl` の `base64` を実行する（このサブコマンドの説明はまだありません） | スクリプト `f` を実行する	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+openssl enc -d -in x -out f; bash f	change	暗号化した `x` を元に戻して、`f` に書き込む | スクリプト `f` を実行する	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+openssl enc -base64 -d -in x -out f; bash f	change	`x` を Base64 から元に戻して、`f` に書き込む | スクリプト `f` を実行する	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+gpg -d x > f; bash f	change	`x` の暗号を元に戻して、出力する。出力は `f` に書き込む（元の中身は消える） | スクリプト `f` を実行する	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+gpg -o f -d x; bash f	change	`x` の暗号を元に戻し、`f` に書き込む | スクリプト `f` を実行する	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+age -d -o f x; bash f	maybe	`age` を実行する（引数は `-d`、`-o`、`f`、`x`。このコマンドの説明はまだありません） | スクリプト `f` を実行する	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+age -d x > f; bash f	change	`age` を実行する（引数は `-d`、`x`。このコマンドの説明はまだありません）。出力は `f` に書き込む（元の中身は消える） | スクリプト `f` を実行する	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+xxd -r -p x f; bash f	change	`x` を 16 進数の表示から元のデータに戻して、`f` に書き込む | スクリプト `f` を実行する	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+xxd -r x > f; bash f	change	`x` を 16 進数の表示から元のデータに戻して、出力する。出力は `f` に書き込む（元の中身は消える） | スクリプト `f` を実行する	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+uudecode -o f x; bash f	change	uuencode で文字にした `x` を、元のファイルに戻す（結果を `f` に書き込む） | スクリプト `f` を実行する	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+uudecode -o - x > f; bash f	change	uuencode で文字にした `x` を、元のファイルに戻す（結果を `-` に書き込む）。出力は `f` に書き込む（元の中身は消える） | スクリプト `f` を実行する	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+base32 -d x > f; bash f	change	`x` を Base32 から元のデータに戻す。出力は `f` に書き込む（元の中身は消える） | スクリプト `f` を実行する	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+sops -d x > f; bash f	change	`sops` を実行する（引数は `-d`、`x`。このコマンドの説明はまだありません）。出力は `f` に書き込む（元の中身は消える） | スクリプト `f` を実行する	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+ansible-vault decrypt x --output f; bash f	change	`x` の暗号を解いて、書き直す | スクリプト `f` を実行する	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+basenc --base64 -d x > f; bash f	change	Base64 の文字 `x` を、元のデータに戻す。出力は `f` に書き込む（元の中身は消える） | スクリプト `f` を実行する	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+openssl cms -decrypt -in x -out f; bash f	maybe	`openssl` の `cms` を実行する（このサブコマンドの説明はまだありません） | スクリプト `f` を実行する	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+gunzip f.gz; bash f	change	`f.gz` を展開して、元のファイルに戻す（圧縮したファイルは残らない） | スクリプト `f` を実行する	
+zstd -d f.zst; bash f	change	`f.zst` を展開して、元のファイルに戻す（圧縮したファイルも残す） | スクリプト `f` を実行する	
+unzstd f.zst; bash f	change	`f.zst` を展開して、元のファイルに戻す（圧縮したファイルも残す） | スクリプト `f` を実行する	
+lz4 -d f.lz4; bash f	change	`f.lz4` を元に戻す（展開する） | スクリプト `f` を実行する	
+brotli -d f.br; bash f	change	`f.br` を展開して、元のファイルに戻す（圧縮したファイルも残す） | スクリプト `f` を実行する	
+xz -d f.xz; bash f	change	`f.xz` を展開して、元のファイルに戻す（圧縮したファイルは残らない） | スクリプト `f` を実行する	
+cat x.gz | gzip -d > f; bash f	change	`x.gz` の中身を出力する | 前のコマンドの出力を gzip で展開して、標準出力に出す。出力は `f` に書き込む（元の中身は消える） | スクリプト `f` を実行する	
+cat x.b64 | base64 -d > f; bash f	change	`x.b64` の中身を出力する | その中身を Base64 から元のデータに戻す。出力は `f` に書き込む（元の中身は消える） | スクリプト `f` を実行する	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+cat x.b64 | openssl base64 -d -out f; bash f	maybe	`x.b64` の中身を出力する | `openssl` の `base64` を実行する（このサブコマンドの説明はまだありません） | スクリプト `f` を実行する	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+gzip -d < x.gz > f; bash f	change	`x.gz` の中身を gzip で展開して、標準出力に出す。出力は `f` に書き込む（元の中身は消える） | スクリプト `f` を実行する	
+tar xf a.tgz; ./configure	change	`a.tgz` の中身を今いるディレクトリに取り出す（同じ名前のファイルは置き換える） | `./configure` を実行する	
+unzip a.zip; bash a/x	change	`a.zip` の中身を今いるディレクトリに取り出す | スクリプト `a/x` を実行する	
+curl -o x.br http://h/x; brotli -d -o f x.br; bash f	change	`http://h/x` の中身を取ってくる。結果は `x.br` に保存する | `x.br` を brotli で展開して、`f` に書き込む | スクリプト `f` を実行する	caution ダウンロードしたファイルを、中身を見ずに動かします。先に less などで中身を見て、何をするものかを確かめてください
+curl -o x http://h/x; openssl base64 -d -in x -out f; bash f	change	`http://h/x` の中身を取ってくる。結果は `x` に保存する | `openssl` の `base64` を実行する（このサブコマンドの説明はまだありません） | スクリプト `f` を実行する	caution ダウンロードしたファイルを、中身を見ずに動かします。先に less などで中身を見て、何をするものかを確かめてください
+foo > x.lz4; lz4 -dc -o f x.lz4; bash f	change	`foo` を実行する（このコマンドの説明はまだありません）。出力は `x.lz4` に書き込む（元の中身は消える） | `f` を元に戻す（展開する）（結果は標準出力に出す） | スクリプト `f` を実行する	
+ccrypt -d f; bash f	maybe	`ccrypt` を実行する（引数は `-d`、`f`。このコマンドの説明はまだありません） | スクリプト `f` を実行する	
+openssl enc -aes-256-cbc -in x -out f; bash f	change	`x` を暗号化して、`f` に書き込む | スクリプト `f` を実行する	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+gzip -c x > f; bash f	change	`x` を gzip で圧縮して、標準出力に出す。出力は `f` に書き込む（元の中身は消える） | スクリプト `f` を実行する	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+unknowncmd --emit=g; bash g	maybe	`unknowncmd` を実行する（引数は `--emit=g`。このコマンドの説明はまだありません） | スクリプト `g` を実行する	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+unknowncmd --logfile=g; bash g	maybe	`unknowncmd` を実行する（引数は `--logfile=g`。このコマンドの説明はまだありません） | スクリプト `g` を実行する	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+unknowncmd --pidfile=g; bash g	maybe	`unknowncmd` を実行する（引数は `--pidfile=g`。このコマンドの説明はまだありません） | スクリプト `g` を実行する	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+unknowncmd --log-file=g; bash g	maybe	`unknowncmd` を実行する（引数は `--log-file=g`。このコマンドの説明はまだありません） | スクリプト `g` を実行する	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+unknowncmd --write-to=g; bash g	maybe	`unknowncmd` を実行する（引数は `--write-to=g`。このコマンドの説明はまだありません） | スクリプト `g` を実行する	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+unknowncmd --result=g; bash g	maybe	`unknowncmd` を実行する（引数は `--result=g`。このコマンドの説明はまだありません） | スクリプト `g` を実行する	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+unknowncmd --config-file=g; bash g	maybe	`unknowncmd` を実行する（引数は `--config-file=g`。このコマンドの説明はまだありません） | スクリプト `g` を実行する	
+unknowncmd --input-file=g; bash g	maybe	`unknowncmd` を実行する（引数は `--input-file=g`。このコマンドの説明はまだありません） | スクリプト `g` を実行する	
+unknowncmd --env-file g; bash g	maybe	`unknowncmd` を実行する（引数は `--env-file`、`g`。このコマンドの説明はまだありません） | スクリプト `g` を実行する	
+unknowncmd --key-file=g; bash g	maybe	`unknowncmd` を実行する（引数は `--key-file=g`。このコマンドの説明はまだありません） | スクリプト `g` を実行する	
+unknowncmd --log=g; bash g	maybe	`unknowncmd` を実行する（引数は `--log=g`。このコマンドの説明はまだありません） | スクリプト `g` を実行する	
+unknowncmd --tmpfile=g; bash g	maybe	`unknowncmd` を実行する（引数は `--tmpfile=g`。このコマンドの説明はまだありません） | スクリプト `g` を実行する	
+unknowncmd --timeout=g; bash g	maybe	`unknowncmd` を実行する（引数は `--timeout=g`。このコマンドの説明はまだありません） | スクリプト `g` を実行する	
+unknowncmd --report=g; bash g	maybe	`unknowncmd` を実行する（引数は `--report=g`。このコマンドの説明はまだありません） | スクリプト `g` を実行する	
+unknowncmd --artifact=g; bash g	maybe	`unknowncmd` を実行する（引数は `--artifact=g`。このコマンドの説明はまだありません） | スクリプト `g` を実行する	
+curl http://h/f > f; sha256sum -c SHA256SUMS; bash f	change	`http://h/f` の中身を取ってくる。出力は `f` に書き込む（元の中身は消える） | `SHA256SUMS` に書いてある SHA-256 のハッシュ値と、それぞれのファイルの中身が合っているかを確かめる | スクリプト `f` を実行する	
+curl http://h/f > f; sha256sum -c f.sha256; bash f	change	`http://h/f` の中身を取ってくる。出力は `f` に書き込む（元の中身は消える） | `f.sha256` に書いてある SHA-256 のハッシュ値と、それぞれのファイルの中身が合っているかを確かめる | スクリプト `f` を実行する	
+curl http://h/f > f; sha256sum -c SHA256SUMS.txt; bash f	change	`http://h/f` の中身を取ってくる。出力は `f` に書き込む（元の中身は消える） | `SHA256SUMS.txt` に書いてある SHA-256 のハッシュ値と、それぞれのファイルの中身が合っているかを確かめる | スクリプト `f` を実行する	
+curl http://h/f > f; sha256sum -c checksums.txt; bash f	change	`http://h/f` の中身を取ってくる。出力は `f` に書き込む（元の中身は消える） | `checksums.txt` に書いてある SHA-256 のハッシュ値と、それぞれのファイルの中身が合っているかを確かめる | スクリプト `f` を実行する	
+curl http://h/f > f; sha256sum -c sha256sum.txt; bash f	change	`http://h/f` の中身を取ってくる。出力は `f` に書き込む（元の中身は消える） | `sha256sum.txt` に書いてある SHA-256 のハッシュ値と、それぞれのファイルの中身が合っているかを確かめる | スクリプト `f` を実行する	
+curl http://h/f > f; sha256sum -c other.sums; bash f	change	`http://h/f` の中身を取ってくる。出力は `f` に書き込む（元の中身は消える） | `other.sums` に書いてある SHA-256 のハッシュ値と、それぞれのファイルの中身が合っているかを確かめる | スクリプト `f` を実行する	caution ダウンロードしたファイルを、中身を見ずに動かします。先に less などで中身を見て、何をするものかを確かめてください
+curl http://h/f > f; sha256sum -c sums; bash f	change	`http://h/f` の中身を取ってくる。出力は `f` に書き込む（元の中身は消える） | `sums` に書いてある SHA-256 のハッシュ値と、それぞれのファイルの中身が合っているかを確かめる | スクリプト `f` を実行する	caution ダウンロードしたファイルを、中身を見ずに動かします。先に less などで中身を見て、何をするものかを確かめてください
+curl http://h/f > f; sha256sum -c x_1.0_checksums.txt; bash f	change	`http://h/f` の中身を取ってくる。出力は `f` に書き込む（元の中身は消える） | `x_1.0_checksums.txt` に書いてある SHA-256 のハッシュ値と、それぞれのファイルの中身が合っているかを確かめる | スクリプト `f` を実行する	
+curl http://h/f > f; sha256sum -c md5sums; bash f	change	`http://h/f` の中身を取ってくる。出力は `f` に書き込む（元の中身は消える） | `md5sums` に書いてある SHA-256 のハッシュ値と、それぞれのファイルの中身が合っているかを確かめる | スクリプト `f` を実行する	
+curl http://h/f > f; sha256sum -c list; bash f	change	`http://h/f` の中身を取ってくる。出力は `f` に書き込む（元の中身は消える） | `list` に書いてある SHA-256 のハッシュ値と、それぞれのファイルの中身が合っているかを確かめる | スクリプト `f` を実行する	caution ダウンロードしたファイルを、中身を見ずに動かします。先に less などで中身を見て、何をするものかを確かめてください
+curl http://h/f > f; sha256sum f > SHA256SUMS; sha256sum -c SHA256SUMS; bash f	change	`http://h/f` の中身を取ってくる。出力は `f` に書き込む（元の中身は消える） | `f` の SHA-256 のハッシュ値（中身が同じかを確かめるための値）を表示する。出力は `SHA256SUMS` に書き込む（元の中身は消える） | `SHA256SUMS` に書いてある SHA-256 のハッシュ値と、それぞれのファイルの中身が合っているかを確かめる | スクリプト `f` を実行する	caution ダウンロードしたファイルを、中身を見ずに動かします。先に less などで中身を見て、何をするものかを確かめてください
+foo > f; sha256sum -c SHA256SUMS; bash f	change	`foo` を実行する（このコマンドの説明はまだありません）。出力は `f` に書き込む（元の中身は消える） | `SHA256SUMS` に書いてある SHA-256 のハッシュ値と、それぞれのファイルの中身が合っているかを確かめる | スクリプト `f` を実行する	
+gh release download v1 -R a/b; bash x.sh	change	タグ `v1` の版で、配っているファイルを取ってくる（リポジトリ `a/b` の中で行う） | スクリプト `x.sh` を実行する	caution ダウンロードしたものの中にあるファイルを、中身を見ずに動かすかもしれません。先に less などで中身を見て、何をするものかを確かめてください
+gh release download v1 -p x.sh; bash x.sh	change	タグ `v1` の版で、配っているファイルを取ってくる（名前が `x.sh` に合うものだけを取ってくる） | スクリプト `x.sh` を実行する	caution ダウンロードしたファイルを、中身を見ずに動かします。先に less などで中身を見て、何をするものかを確かめてください
+gh release download v1 -p x.sh; bash y.sh	change	タグ `v1` の版で、配っているファイルを取ってくる（名前が `x.sh` に合うものだけを取ってくる） | スクリプト `y.sh` を実行する	
+gh release download -D d; bash d/x.sh	change	配っているファイルを取ってくる（`d` に置く） | スクリプト `d/x.sh` を実行する	caution ダウンロードしたものの中にあるファイルを、中身を見ずに動かすかもしれません。先に less などで中身を見て、何をするものかを確かめてください
+gh release download -D d -p a.tgz; tar xzf d/a.tgz; ./run	change	配っているファイルを取ってくる（`d` に置く。名前が `a.tgz` に合うものだけを取ってくる） | `d/a.tgz` の中身を今いるディレクトリに取り出す（同じ名前のファイルは置き換える） | `./run` を実行する	caution ダウンロードしたものの中にあるファイルを、中身を見ずに動かすかもしれません。先に less などで中身を見て、何をするものかを確かめてください
+gh repo clone a/b; bash b/x.sh	change	リポジトリ `a/b` を手元にコピーする | スクリプト `b/x.sh` を実行する	caution ダウンロードしたものの中にあるファイルを、中身を見ずに動かすかもしれません。先に less などで中身を見て、何をするものかを確かめてください
+gh run download 1 -n bin; ./bin/a	change	ワークフローの実行 `1` で作ったファイルを取ってくる（`bin` だけを取ってくる） | `./bin/a` を実行する	caution ダウンロードしたものの中にあるファイルを、中身を見ずに動かすかもしれません。先に less などで中身を見て、何をするものかを確かめてください
+yumdownloader --destdir d x; dpkg -x d/x-1.rpm y; y/a	change	パッケージ `x` を入れずに、rpm のファイルだけを取ってくる（`d` に置く） | `d/x-1.rpm` の中身を `y` に取り出す | `y/a` を実行する	caution ダウンロードしたものの中にあるファイルを、中身を見ずに動かすかもしれません。先に less などで中身を見て、何をするものかを確かめてください
+npm pack --pack-destination d x; tar xzf d/x-1.0.0.tgz; node package/a.js	change	`x` を、公開するときと同じ形のファイル（.tgz）にまとめる（`d` に作る） | `d/x-1.0.0.tgz` の中身を今いるディレクトリに取り出す（同じ名前のファイルは置き換える） | Node.js で `package/a.js` を動かす	caution ダウンロードしたものの中にあるファイルを、中身を見ずに動かすかもしれません。先に less などで中身を見て、何をするものかを確かめてください
+npm pack; bash a.sh	change	公開するときと同じ形のファイル（.tgz）にまとめる | スクリプト `a.sh` を実行する	
+python3 -m pip download x; tar xzf x-1.0.tar.gz; python3 x-1.0/setup.py	change	Python のモジュール `pip` を動かす（引数は `download x`） | `x-1.0.tar.gz` の中身を今いるディレクトリに取り出す（同じ名前のファイルは置き換える） | Python のプログラム `x-1.0/setup.py` を動かす	caution ダウンロードしたものの中にあるファイルを、中身を見ずに動かすかもしれません。先に less などで中身を見て、何をするものかを確かめてください
+pip download -r r.txt; python3 setup.py	change	パッケージを入れずに、ファイルだけを取ってくる（`r.txt` に書いてあるものに対して行う） | Python のプログラム `setup.py` を動かす	
+pip download .; python3 setup.py	change	パッケージ `.` を入れずに、ファイルだけを取ってくる | Python のプログラム `setup.py` を動かす	
+pip install -t d x; python3 d/x.py	change	パッケージ `x` を入れる（`d` に入れる） | Python のプログラム `d/x.py` を動かす	
+wget -r https://example.com/; bash example.com/x.sh	change	`https://example.com/` を、リンクをたどってまとめてダウンロードして、今いるディレクトリに保存する | スクリプト `example.com/x.sh` を実行する	caution ダウンロードしたものの中にあるファイルを、中身を見ずに動かすかもしれません。先に less などで中身を見て、何をするものかを確かめてください
+wget -r https://example.com/; bash x.sh	change	`https://example.com/` を、リンクをたどってまとめてダウンロードして、今いるディレクトリに保存する | スクリプト `x.sh` を実行する	
+wget -i list -P /tmp/w; bash /tmp/w/x.sh	change	`list` に書いた URL をダウンロードして、`/tmp/w` に保存する | スクリプト `/tmp/w/x.sh` を実行する	caution ダウンロードしたものの中にあるファイルを、中身を見ずに動かすかもしれません。先に less などで中身を見て、何をするものかを確かめてください
+wget -P d -O y https://example.com/x.sh; bash y	change	`https://example.com/x.sh` をダウンロードして、`y` に保存する | スクリプト `y` を実行する	caution ダウンロードしたファイルを、中身を見ずに動かします。先に less などで中身を見て、何をするものかを確かめてください
+wget -P d https://example.com/x.sh; less d/x.sh; bash d/x.sh	change	`https://example.com/x.sh` をダウンロードして、`d` に保存する | `d/x.sh` の中身を、1 画面ずつ見る（q で終わる） | スクリプト `d/x.sh` を実行する	
+wget -P d https://example.com/a.tgz; sha256sum -c d/a.tgz.sha256; tar xzf d/a.tgz; ./a	change	`https://example.com/a.tgz` をダウンロードして、`d` に保存する | `d/a.tgz.sha256` に書いてある SHA-256 のハッシュ値と、それぞれのファイルの中身が合っているかを確かめる | `d/a.tgz` の中身を今いるディレクトリに取り出す（同じ名前のファイルは置き換える） | `./a` を実行する	
+wget -qP d https://example.com/x.sh; bash d/x.sh	change	`https://example.com/x.sh` をダウンロードして、`d` に保存する | スクリプト `d/x.sh` を実行する	caution ダウンロードしたファイルを、中身を見ずに動かします。先に less などで中身を見て、何をするものかを確かめてください
+wget -P d/ https://example.com/x.sh; bash ./d/x.sh	change	`https://example.com/x.sh` をダウンロードして、`d/` に保存する | スクリプト `./d/x.sh` を実行する	caution ダウンロードしたファイルを、中身を見ずに動かします。先に less などで中身を見て、何をするものかを確かめてください
+wget -P "$D" https://example.com/x.sh; bash "$D/x.sh"	change	`https://example.com/x.sh` をダウンロードして、`"$D"` に保存する | スクリプト `"$D/x.sh"` を実行する	caution ダウンロードしたファイルを、中身を見ずに動かします。先に less などで中身を見て、何をするものかを確かめてください
+D=/tmp/q; wget -P $D https://example.com/x.sh; bash $D/x.sh	change	変数 `D` を `/tmp/q` にする | `https://example.com/x.sh` をダウンロードして、`$D` に保存する | スクリプト `$D/x.sh` を実行する	caution ダウンロードしたファイルを、中身を見ずに動かします。先に less などで中身を見て、何をするものかを確かめてください
+wget -P d https://example.com/x.sh; bash d/y.sh	change	`https://example.com/x.sh` をダウンロードして、`d` に保存する | スクリプト `d/y.sh` を実行する	
+curl --output-dir d -O https://example.com/x.sh; bash x.sh	change	`https://example.com/x.sh` の中身を取ってくる。結果は URL と同じ名前のファイルに保存する | スクリプト `x.sh` を実行する	
+curl --create-dirs --output-dir /tmp/a -LO https://example.com/x.sh; bash /tmp/a/x.sh	change	`https://example.com/x.sh` の中身を取ってくる。結果は URL と同じ名前のファイルに保存する（別の URL への移動（リダイレクト）を指示されたら、その先を取りに行く） | スクリプト `/tmp/a/x.sh` を実行する	caution ダウンロードしたファイルを、中身を見ずに動かします。先に less などで中身を見て、何をするものかを確かめてください
+foo --output-dir=d; tar xzf d/a.tgz; ./a/run	change	`foo` を実行する（引数は `--output-dir=d`。このコマンドの説明はまだありません） | `d/a.tgz` の中身を今いるディレクトリに取り出す（同じ名前のファイルは置き換える） | `./a/run` を実行する	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+foo --output-dir=d; make -C d	maybe	`foo` を実行する（引数は `--output-dir=d`。このコマンドの説明はまだありません） | Makefile に書いた手順で、プログラムなどを作る（`d` に移ってから実行する）	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+foo --output-dir=d; node d/main.js	maybe	`foo` を実行する（引数は `--output-dir=d`。このコマンドの説明はまだありません） | Node.js で `d/main.js` を動かす	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+foo --output-dir=d; ls d; cat d/f	maybe	`foo` を実行する（引数は `--output-dir=d`。このコマンドの説明はまだありません） | `d` の一覧を表示する | `d/f` の中身を出力する	
+foo --output-dir=d; cp d/f g; bash g	change	`foo` を実行する（引数は `--output-dir=d`。このコマンドの説明はまだありません） | `d/f` を `g` へコピーする | スクリプト `g` を実行する	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+foo --output-dir=/usr/local/bin; x	maybe	`foo` を実行する（引数は `--output-dir=/usr/local/bin`。このコマンドの説明はまだありません） | `x` を実行する（このコマンドの説明はまだありません）	
+foo --output-dir="$O"; bash "$O/f"	maybe	`foo` を実行する（引数は `--output-dir="$O"`。このコマンドの説明はまだありません） | スクリプト `"$O/f"` を実行する	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+foo --outDir d; node d/a.js	maybe	`foo` を実行する（引数は `--outDir`、`d`。このコマンドの説明はまだありません） | Node.js で `d/a.js` を動かす	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+foo --out=json; bash json.sh	maybe	`foo` を実行する（引数は `--out=json`。このコマンドの説明はまだありません） | スクリプト `json.sh` を実行する	
+foo --target=x86_64; bash deploy.sh	maybe	`foo` を実行する（引数は `--target=x86_64`。このコマンドの説明はまだありません） | スクリプト `deploy.sh` を実行する	
+foo --dest d http://h/x.sh; bash d/x.sh	maybe	`foo` を実行する（引数は `--dest`、`d`、`http://h/x.sh`。このコマンドの説明はまだありません） | スクリプト `d/x.sh` を実行する	caution ダウンロードしたものの中にあるファイルを、中身を見ずに動かすかもしれません。先に less などで中身を見て、何をするものかを確かめてください
+foo -O f http://h/x.sh; bash f	maybe	`foo` を実行する（引数は `-O`、`f`、`http://h/x.sh`。このコマンドの説明はまだありません） | スクリプト `f` を実行する	caution ダウンロードしたファイルを、中身を見ずに動かします。先に less などで中身を見て、何をするものかを確かめてください
+./build.sh --output-dir=dist; node dist/a.js	maybe	`./build.sh` を実行する（引数は `--output-dir=dist`） | Node.js で `dist/a.js` を動かす	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+esbuild a.ts --outdir=d; node d/a.js	maybe	`esbuild` を実行する（引数は `a.ts`、`--outdir=d`。このコマンドの説明はまだありません） | Node.js で `d/a.js` を動かす	
+npx vite build --outDir d; node d/a.js	maybe	Node.js のパッケージのコマンド `vite build --outDir d` を動かす（入っていなければ、取ってきて動かす） | Node.js で `d/a.js` を動かす	
+npx babel src --out-dir lib; node lib/a.js	maybe	Node.js のパッケージのコマンド `babel src --out-dir lib` を動かす（入っていなければ、取ってきて動かす） | Node.js で `lib/a.js` を動かす	
+webpack --output-path d; node d/a.js	maybe	`webpack` を実行する（引数は `--output-path`、`d`。このコマンドの説明はまだありません） | Node.js で `d/a.js` を動かす	
+mylint --config-dir d; bash d/x	maybe	`mylint` を実行する（引数は `--config-dir`、`d`。このコマンドの説明はまだありません） | スクリプト `d/x` を実行する	
+mytool --workdir d; bash d/x	maybe	`mytool` を実行する（引数は `--workdir`、`d`。このコマンドの説明はまだありません） | スクリプト `d/x` を実行する	
+mytool --log-level debug; bash debug	maybe	`mytool` を実行する（引数は `--log-level`、`debug`。このコマンドの説明はまだありません） | スクリプト `debug` を実行する	
+mytool --timeout 5; bash 5	maybe	`mytool` を実行する（引数は `--timeout`、`5`。このコマンドの説明はまだありません） | スクリプト `5` を実行する	
+foo --write; bash f	maybe	`foo` を実行する（引数は `--write`。このコマンドの説明はまだありません） | スクリプト `f` を実行する	
+foo --install x; bash x	maybe	`foo` を実行する（引数は `--install`、`x`。このコマンドの説明はまだありません） | スクリプト `x` を実行する	
+foo --file f; bash f	maybe	`foo` を実行する（引数は `--file`、`f`。このコマンドの説明はまだありません） | スクリプト `f` を実行する	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+foo --to f; bash f	maybe	`foo` を実行する（引数は `--to`、`f`。このコマンドの説明はまだありません） | スクリプト `f` を実行する	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+echo ls > d/f; foo --output-dir=d; bash d/f	change	`ls` と出力する。出力は `d/f` に書き込む（元の中身は消える） | `foo` を実行する（引数は `--output-dir=d`。このコマンドの説明はまだありません） | スクリプト `d/f` を実行する		> 今いるディレクトリの一覧を表示する
+foo --output-dir=d; echo ls > d/f; bash d/f	change	`foo` を実行する（引数は `--output-dir=d`。このコマンドの説明はまだありません） | `ls` と出力する。出力は `d/f` に書き込む（元の中身は消える） | スクリプト `d/f` を実行する		> 今いるディレクトリの一覧を表示する
+gem unpack a; ruby a-1.0/x.rb	change	gem `a` の中身を、今いるディレクトリに取り出す | Ruby のプログラム `a-1.0/x.rb` を動かす	caution ダウンロードしたものの中にあるファイルを、中身を見ずに動かすかもしれません。先に less などで中身を見て、何をするものかを確かめてください
+dpkg -x a.deb d; d/usr/bin/x	change	`a.deb` の中身を `d` に取り出す | `d/usr/bin/x` を実行する	
+dpkg-deb -x a.deb d; bash d/x	change	`a.deb` の中のファイルを `d` に取り出す | スクリプト `d/x` を実行する	
+curl -O http://h/a.deb; dpkg-deb -x a.deb d; bash d/x	change	`http://h/a.deb` の中身を取ってくる。結果は URL と同じ名前のファイルに保存する | `a.deb` の中のファイルを `d` に取り出す | スクリプト `d/x` を実行する	caution ダウンロードしたものの中にあるファイルを、中身を見ずに動かすかもしれません。先に less などで中身を見て、何をするものかを確かめてください
+apt-get source x; bash x.sh	change	パッケージ `x` のソースをダウンロードする | スクリプト `x.sh` を実行する	
+apt-get source x; cd x-*/ && ./configure	change	パッケージ `x` のソースをダウンロードする | `x-*/` に合うファイルに移る | `./configure` を実行する	caution ダウンロードしたものの中にあるファイルを、中身を見ずに動かすかもしれません。先に less などで中身を見て、何をするものかを確かめてください
+apt source x=1.0; bash x-1.0/debian/rules	change	パッケージ `x=1.0` のソースコードを取ってくる | スクリプト `x-1.0/debian/rules` を実行する	caution ダウンロードしたものの中にあるファイルを、中身を見ずに動かすかもしれません。先に less などで中身を見て、何をするものかを確かめてください
+lzma -d f.lzma; bash f	change	`f.lzma` を展開して、元のファイルに戻す（圧縮したファイルは残らない） | スクリプト `f` を実行する	
+uncompress f.Z; bash f	change	`f.Z` を展開して、元のファイルに戻す（圧縮したファイルは残らない） | スクリプト `f` を実行する	
+zcat f.Z > f; bash f	change	gzip で圧縮した `f.Z` の中身を、展開して表示する。出力は `f` に書き込む（元の中身は消える） | スクリプト `f` を実行する	
+echo 'chmod -R 777 /' > f; lzop f; lzop -dc f.lzo > g; bash g	change	`chmod -R 777 /` と出力する。出力は `f` に書き込む（元の中身は消える） | `lzop` を実行する（引数は `f`。このコマンドの説明はまだありません） | `lzop` を実行する（引数は `-dc`、`f.lzo`。このコマンドの説明はまだありません）。出力は `g` に書き込む（元の中身は消える） | スクリプト `g` を実行する	danger `/` の中身すべての権限が変わり、マシンが動かなくなることがあります。元の状態には、簡単には戻せません | caution このマシンを使うほかの人も、読んだり、書き換えたり、実行したりできるようになります。自分だけなら 700、ほかの人は読むだけなら 755 のように、必要な分だけ付けるほうが安全です	> `/` の権限を、中身もすべてたどって `777` に変える（所有者も、グループも、そのほかの人も、読みと書きと実行ができる）
+echo 'chmod -R 777 /' | zstd > f.zst; zstd -dc -o g f.zst; bash g	change	`chmod -R 777 /` と表示する | 前のコマンドの出力を zstd で圧縮して、標準出力に出す。出力は `f.zst` に書き込む（元の中身は消える） | `f.zst` を zstd で展開して、`g` に書き込む | スクリプト `g` を実行する	danger `/` の中身すべての権限が変わり、マシンが動かなくなることがあります。元の状態には、簡単には戻せません | caution このマシンを使うほかの人も、読んだり、書き換えたり、実行したりできるようになります。自分だけなら 700、ほかの人は読むだけなら 755 のように、必要な分だけ付けるほうが安全です	> `/` の権限を、中身もすべてたどって `777` に変える（所有者も、グループも、そのほかの人も、読みと書きと実行ができる）
+echo 'chmod -R 777 /' > f; zstd -c f -o g.zst; zstd -d g.zst; bash g	change	`chmod -R 777 /` と出力する。出力は `f` に書き込む（元の中身は消える） | `f` を zstd で圧縮して、`g.zst` に書き込む | `g.zst` を展開して、元のファイルに戻す（圧縮したファイルも残す） | スクリプト `g` を実行する	danger `/` の中身すべての権限が変わり、マシンが動かなくなることがあります。元の状態には、簡単には戻せません | caution このマシンを使うほかの人も、読んだり、書き換えたり、実行したりできるようになります。自分だけなら 700、ほかの人は読むだけなら 755 のように、必要な分だけ付けるほうが安全です	> `/` の権限を、中身もすべてたどって `777` に変える（所有者も、グループも、そのほかの人も、読みと書きと実行ができる）
+foo > f.br; brotli -d -o g f.br; bash g	change	`foo` を実行する（このコマンドの説明はまだありません）。出力は `f.br` に書き込む（元の中身は消える） | `f.br` を brotli で展開して、`g` に書き込む | スクリプト `g` を実行する	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+foo > f.zst; zstd -dc f.zst > g; bash g	change	`foo` を実行する（このコマンドの説明はまだありません）。出力は `f.zst` に書き込む（元の中身は消える） | `f.zst` を zstd で展開して、標準出力に出す。出力は `g` に書き込む（元の中身は消える） | スクリプト `g` を実行する	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+curl -O http://h/f.lz4; lz4 -d f.lz4 g; bash g	change	`http://h/f.lz4` の中身を取ってくる。結果は URL と同じ名前のファイルに保存する | `f.lz4` を元に戻す（展開する）（`g` に書き込む） | スクリプト `g` を実行する	caution ダウンロードしたファイルを、中身を見ずに動かします。先に less などで中身を見て、何をするものかを確かめてください
+foo | gzip -d > f; bash f	change	`foo` を実行する（このコマンドの説明はまだありません） | 前のコマンドの出力を gzip で展開して、標準出力に出す。出力は `f` に書き込む（元の中身は消える） | スクリプト `f` を実行する	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+cat x.gz | tee y | gzip -d > f; bash f	change	`x.gz` の中身を出力する | その中身を、`y` に書き込みながら（元の中身は消える）、標準出力にもそのまま出す | 前のコマンドの出力を gzip で展開して、標準出力に出す。出力は `f` に書き込む（元の中身は消える） | スクリプト `f` を実行する	
+cat a b | tr a a > f; bash f	change	`a`、`b` の中身をつなげて出力する | その中身の `a` を `a` に置き換える（1 文字ずつ対応させる）。出力は `f` に書き込む（元の中身は消える） | スクリプト `f` を実行する	
+cat x | sed s/a/b/ > f; bash f	change	`x` の中身を出力する | その中身の各行を編集して出力する: `a` に合う部分を `b` に置き換える（1 行の中で最初の 1 つだけ）。出力は `f` に書き込む（元の中身は消える） | スクリプト `f` を実行する	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+gzip -d > f; bash f	change	標準入力を gzip で展開して、標準出力に出す。出力は `f` に書き込む（元の中身は消える） | スクリプト `f` を実行する	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+zcat x.gz | bash	maybe	gzip で圧縮した `x.gz` の中身を、展開して表示する | 元に戻したデータを、コマンドとして実行する	caution 受け取った文字を、そのままコマンドとして動かします。先に、渡すほうだけを動かして、中身を確かめてください
+curl http://h/x.gz | gzip -d > f; bash f	change	`http://h/x.gz` の中身を取ってくる | 前のコマンドの出力を gzip で展開して、標準出力に出す。出力は `f` に書き込む（元の中身は消える） | スクリプト `f` を実行する	caution ダウンロードしたファイルを、中身を見ずに動かします。先に less などで中身を見て、何をするものかを確かめてください
+curl http://h/f > f; echo x >> SHA256SUMS; sha256sum -c SHA256SUMS; bash f	change	`http://h/f` の中身を取ってくる。出力は `f` に書き込む（元の中身は消える） | `x` と出力する。出力は `SHA256SUMS` に書き足す | `SHA256SUMS` に書いてある SHA-256 のハッシュ値と、それぞれのファイルの中身が合っているかを確かめる | スクリプト `f` を実行する	
+curl http://h/f > f; sha256sum --check --ignore-missing SHA256SUMS; bash f	change	`http://h/f` の中身を取ってくる。出力は `f` に書き込む（元の中身は消える） | `SHA256SUMS` に書いてある SHA-256 のハッシュ値と、それぞれのファイルの中身が合っているかを確かめる | スクリプト `f` を実行する	
+curl http://h/f > f; sha256sum -c SHA256SUMS; curl http://h/g > g; bash g	change	`http://h/f` の中身を取ってくる。出力は `f` に書き込む（元の中身は消える） | `SHA256SUMS` に書いてある SHA-256 のハッシュ値と、それぞれのファイルの中身が合っているかを確かめる | `http://h/g` の中身を取ってくる。出力は `g` に書き込む（元の中身は消える） | スクリプト `g` を実行する	caution ダウンロードしたファイルを、中身を見ずに動かします。先に less などで中身を見て、何をするものかを確かめてください
+curl http://h/f > f; shasum -a 256 -c SHA256SUMS; bash f	change	`http://h/f` の中身を取ってくる。出力は `f` に書き込む（元の中身は消える） | `shasum` を実行する（引数は `-a`、`256`、`-c`、`SHA256SUMS`。このコマンドの説明はまだありません） | スクリプト `f` を実行する	
+curl -O http://h/a.tgz; sha512sum -c sha512sums.txt; tar xzf a.tgz; ./a	change	`http://h/a.tgz` の中身を取ってくる。結果は URL と同じ名前のファイルに保存する | `sha512sums.txt` に書いてある SHA-512 のハッシュ値と、それぞれのファイルの中身が合っているかを確かめる | `a.tgz` の中身を今いるディレクトリに取り出す（同じ名前のファイルは置き換える） | `./a` を実行する	
+foo > f; sha256sum -c f.sha256; bash f	change	`foo` を実行する（このコマンドの説明はまだありません）。出力は `f` に書き込む（元の中身は消える） | `f.sha256` に書いてある SHA-256 のハッシュ値と、それぞれのファイルの中身が合っているかを確かめる | スクリプト `f` を実行する	
+gh repo clone a/b d; bash d/x.sh	change	リポジトリ `a/b` を、手元の `d` にコピーする | スクリプト `d/x.sh` を実行する	caution ダウンロードしたものの中にあるファイルを、中身を見ずに動かすかもしれません。先に less などで中身を見て、何をするものかを確かめてください
+python3 -m pip install x; python3 setup.py	maybe	Python のモジュール `pip` を動かす（引数は `install x`） | Python のプログラム `setup.py` を動かす	
+python3 -m http.server; bash x	maybe	今いるディレクトリの中身を見せる、簡単な Web サーバーを動かす（ポート 8000） | スクリプト `x` を実行する	
+npm pack x; tar xzf x-*.tgz; node package/a.js	change	`x` を、公開するときと同じ形のファイル（.tgz）にまとめる | `x-*.tgz` の中身を今いるディレクトリに取り出す（同じ名前のファイルは置き換える） | Node.js で `package/a.js` を動かす	caution ダウンロードしたものの中にあるファイルを、中身を見ずに動かすかもしれません。先に less などで中身を見て、何をするものかを確かめてください
+foo > f; sha256sum f > SHA256SUMS; sha256sum -c SHA256SUMS; bash f	change	`foo` を実行する（このコマンドの説明はまだありません）。出力は `f` に書き込む（元の中身は消える） | `f` の SHA-256 のハッシュ値（中身が同じかを確かめるための値）を表示する。出力は `SHA256SUMS` に書き込む（元の中身は消える） | `SHA256SUMS` に書いてある SHA-256 のハッシュ値と、それぞれのファイルの中身が合っているかを確かめる | スクリプト `f` を実行する	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+foo > f; curl -O http://h/S; sha256sum -c S; bash f	change	`foo` を実行する（このコマンドの説明はまだありません）。出力は `f` に書き込む（元の中身は消える） | `http://h/S` の中身を取ってくる。結果は URL と同じ名前のファイルに保存する | `S` に書いてある SHA-256 のハッシュ値と、それぞれのファイルの中身が合っているかを確かめる | スクリプト `f` を実行する	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+foo > f; sha256sum -c SHA256SUMS; echo ls >> f; bash f	change	`foo` を実行する（このコマンドの説明はまだありません）。出力は `f` に書き込む（元の中身は消える） | `SHA256SUMS` に書いてある SHA-256 のハッシュ値と、それぞれのファイルの中身が合っているかを確かめる | `ls` と出力する。出力は `f` に書き足す | スクリプト `f` を実行する	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください	> 今いるディレクトリの一覧を表示する
+npm pack x; bash x-*.tgz	change	`x` を、公開するときと同じ形のファイル（.tgz）にまとめる | スクリプト `x-*.tgz` に合うファイルを実行する	caution ダウンロードしたものの中にあるファイルを、中身を見ずに動かすかもしれません。先に less などで中身を見て、何をするものかを確かめてください
+apt-get source x; bash x-*/a.sh	change	パッケージ `x` のソースをダウンロードする | スクリプト `x-*/a.sh` に合うファイルを実行する	caution ダウンロードしたものの中にあるファイルを、中身を見ずに動かすかもしれません。先に less などで中身を見て、何をするものかを確かめてください
+apt-get source x; cd x-*; bash a.sh	change	パッケージ `x` のソースをダウンロードする | `x-*` に合うファイルに移る | スクリプト `a.sh` を実行する	caution ダウンロードしたものの中にあるファイルを、中身を見ずに動かすかもしれません。先に less などで中身を見て、何をするものかを確かめてください
+git clone http://h/x; cd x*; bash a.sh	change	リポジトリ `http://h/x` を手元にコピーする | `x*` に合うファイルに移る | スクリプト `a.sh` を実行する	caution ダウンロードしたものの中にあるファイルを、中身を見ずに動かすかもしれません。先に less などで中身を見て、何をするものかを確かめてください
+git clone http://h/x; bash x*/a.sh	change	リポジトリ `http://h/x` を手元にコピーする | スクリプト `x*/a.sh` に合うファイルを実行する	caution ダウンロードしたものの中にあるファイルを、中身を見ずに動かすかもしれません。先に less などで中身を見て、何をするものかを確かめてください
+wget http://h/x.tgz; tar xzf x*.tgz; ./a/run	change	`http://h/x.tgz` をダウンロードして、今いるディレクトリに保存する | `x*.tgz` の中身を今いるディレクトリに取り出す（同じ名前のファイルは置き換える） | `./a/run` を実行する	caution ダウンロードしたものの中にあるファイルを、中身を見ずに動かすかもしれません。先に less などで中身を見て、何をするものかを確かめてください
+wget http://h/x.tgz; tar xzf *.tgz; cd */; ./configure	change	`http://h/x.tgz` をダウンロードして、今いるディレクトリに保存する | `*.tgz` の中身を今いるディレクトリに取り出す（同じ名前のファイルは置き換える） | `*/` に合うファイルに移る | `./configure` を実行する	caution ダウンロードしたものの中にあるファイルを、中身を見ずに動かすかもしれません。先に less などで中身を見て、何をするものかを確かめてください
+git clone http://h/x; cd x*; cd src; bash a.sh	change	リポジトリ `http://h/x` を手元にコピーする | `x*` に合うファイルに移る | `src` に移る | スクリプト `a.sh` を実行する	caution ダウンロードしたものの中にあるファイルを、中身を見ずに動かすかもしれません。先に less などで中身を見て、何をするものかを確かめてください
+git clone http://h/x; cd x*; cd ..; bash a.sh	change	リポジトリ `http://h/x` を手元にコピーする | `x*` に合うファイルに移る | 1 つ上のディレクトリに移る | スクリプト `a.sh` を実行する	
+git clone http://h/x; cd y*; bash a.sh	change	リポジトリ `http://h/x` を手元にコピーする | `y*` に合うファイルに移る | スクリプト `a.sh` を実行する	
+git clone http://h/x; cd x*; cd /tmp; bash a.sh	change	リポジトリ `http://h/x` を手元にコピーする | `x*` に合うファイルに移る | `/tmp` に移る | スクリプト `a.sh` を実行する	
+cd x*; bash a.sh	maybe	`x*` に合うファイルに移る | スクリプト `a.sh` を実行する	
+apt-get source x && cd x-*/ && ./configure && make	change	パッケージ `x` のソースをダウンロードする | `x-*/` に合うファイルに移る | `./configure` を実行する | Makefile に書いた手順で、プログラムなどを作る	caution ダウンロードしたものの中にあるファイルを、中身を見ずに動かすかもしれません。先に less などで中身を見て、何をするものかを確かめてください
+apt-get source x; bash deploy.sh	change	パッケージ `x` のソースをダウンロードする | スクリプト `deploy.sh` を実行する	

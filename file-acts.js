@@ -329,18 +329,18 @@
     } catch (_) { return null; }
   }
   // 縮めるものと、戻すもの。[名前の終わりに付くもの, 戻すときの名前, 戻して出すもの]
-  const PACKS = /** @type {Record<string, string[]>} */ ({ gzip: ['.gz', 'gunzip', 'zcat'], bzip2: ['.bz2', 'bunzip2', 'bzcat'], xz: ['.xz', 'unxz', 'xzcat'], zstd: ['.zst', 'unzstd', 'zstdcat'], lz4: ['.lz4', 'unlz4', 'lz4cat'], brotli: ['.br', 'unbrotli', 'brcat'] });
+  const PACKS = /** @type {Record<string, string[]>} */ ({ gzip: ['.gz', 'gunzip', 'zcat'], bzip2: ['.bz2', 'bunzip2', 'bzcat'], xz: ['.xz', 'unxz', 'xzcat'], zstd: ['.zst', 'unzstd', 'zstdcat'], lz4: ['.lz4', 'unlz4', 'lz4cat'], brotli: ['.br', 'unbrotli', 'brcat'], lzma: ['.lzma', 'unlzma', 'lzcat'], lzop: ['.lzo', '', 'lzopcat'], compress: ['.Z', 'uncompress', ''] });
   // 同じ形に縮める、ほかの道具
   const SAME = /** @type {Record<string, string>} */ ({ pigz: 'gzip', unpigz: 'gunzip', gzcat: 'zcat', lbzip2: 'bzip2', lbunzip2: 'bunzip2', pbzip2: 'bzip2', pbunzip2: 'bunzip2', pixz: 'xz', pzstd: 'zstd' });
   /** @param {string} name @param {string[]} args 縮めるものなら 'in'、戻すものなら 'out'。keep は、もとのファイルを残すもの、out は、標準出力に出すもの */
   function packing(name, args) {
     name = SAME[name] || name;
-    const kind = Object.keys(PACKS).find((k) => k === name || PACKS[k].includes(name));
+    const kind = name && Object.keys(PACKS).find((k) => k === name || PACKS[k].includes(name));
     if (!kind) return null;
     const has = (/** @type {string} */ c, /** @type {RegExp} */ long) => args.some((t) => new RegExp(`^-[a-zA-Z\\d]*${c}`).test(t) || long.test(t));
     if (has('[tl]', /^--(?:test|list|help|version)$/)) return null;
     const back = name !== kind || has('d', /^--(?:decompress|uncompress)$/);
-    return { kind, back, mark: `${PACK}${kind}\n`, end: PACKS[kind][0], out: name === PACKS[kind][2] || has('c', /^--(?:stdout|to-stdout)$/), keep: /^(?:zstd|lz4|brotli)$/.test(kind) || has('k', /^--keep$/) };
+    return { kind, back, mark: `${PACK}${kind}\n`, end: PACKS[kind][0], out: name === PACKS[kind][2] || has('c', /^--(?:stdout|to-stdout)$/), keep: /^(?:zstd|lz4|brotli|lzop)$/.test(kind) || has('k', /^--keep$/) };
   }
 
   // 縮めたものを、もとに戻す。縮めたものを 2 つつないだものは、読まない
@@ -429,6 +429,15 @@
         } else if (first) { first = false; file(/\.\w+$/.test(t) ? words[k] : renamed(words[k], '.zip')); } else box.names.push(words[k]);
       }
       return box.file ? box : null;
+    }
+    // 中身は読まないが、どのファイルから取り出したかは分かるもの
+    if (/^dpkg(?:-deb)?$/.test(name)) {
+      const own = words.filter((w) => !/^-/.test(w.value));
+      return words.some((w) => /^(?:-[xXR]|--extract|--vextract|--raw-extract)$/.test(w.value)) && own.length > 1 ? { ...box, kind: 'deb', mode: 'x', file: own[0], base: own[1] } : null;
+    }
+    if (name === 'gem') {
+      const at = words[1];
+      return words.length > 1 && words[0].value === 'unpack' && /\.gem$/.test(at.value) && !at.dynamic ? { ...box, kind: 'gem', mode: 'x', file: at, base: renamed({ ...at, value: at.value.replace(/^.*\/|\.gem$/g, ''), text: at.value.replace(/^.*\/|\.gem$/g, '') }, '') } : null;
     }
     if (/^7z[ar]?$/.test(name)) {
       const own = words.filter((w) => !/^-/.test(w.value)), to = words.find((w) => /^-o./.test(w.value));
@@ -754,9 +763,35 @@
   // 辞書にあるコマンドのうち、渡した URL の最後の名前で、手元に取ってくるもの
   const FETCH = /^(?:(?:aria2c|yt-dlp) |svn (?:export|checkout|co) |helm pull |https? (?:.* )?(?:-d|--download)(?: |$))/;
   // aria2c -d d -o f のように、置く場所を別に書くもの。そこに置いたときの名前を返す
-  const DIR = { aria2c: /^(?:-d$|--dir(?:=|$))/ };
+  const DIR = { aria2c: /^(?:-d$|--dir(?:=|$))/, wget: /^(?:-[a-zA-Z]*P$|-P.|--directory-prefix(?:=|$))/, curl: /^--output-dir$/, pip: /^(?:-d$|--dest(?:=|$))/, npm: /^--pack-destination(?:=|$)/, dnf: /^--(?:destdir|downloaddir)(?:=|$)/, gh: /^(?:-D$|--dir(?:=|$))/ };
   /** @param {string} name @param {any[]} words @param {any} w @returns {any} */
-  const placed = (name, words, w) => { const dir = /** @type {any} */ (DIR)[name], k = dir ? words.findIndex((x) => dir.test(x.value)) : -1; const to = k < 0 ? null : words[k].value.includes('=') ? cut(words[k], words[k].value.indexOf('=') + 1) : words[k + 1]; return to ? within(to, w, true) : null; };
+  const placed = (name, words, w) => { const dir = /** @type {any} */ (DIR)[name], k = dir ? words.findIndex((x) => dir.test(x.value)) : -1; const to = k < 0 ? null : words[k].value.includes('=') ? cut(words[k], words[k].value.indexOf('=') + 1) : /^-P./.test(words[k].value) ? cut(words[k], 2) : words[k + 1]; return !to ? null : w ? within(to, w, true) : to; };
+  // 名前だけを渡すと、版などの付いた名前で取ってくるもの。npm pack left-pad は left-pad-1.3.0.tgz、apt-get source x は x-1.0 というディレクトリ
+  const GETS = /** @type {[RegExp, string, string][]} */ ([
+    [/^(?:npm|pnpm) pack$/, '-[\\d*][^\\/]*\\.tgz$', 'npm'],
+    [/^pip3? download$/, '(?:-[\\d*][^\\/]*)?\\.(?:tar\\.(?:gz|bz2)|tgz|zip|whl)$', 'pip'],
+    [/^gem fetch$/, '(?:-[\\d*][^\\/]*)?\\.gem$', ''],
+    [/^gem unpack$/, '(?:-[\\d*][^\\/]*)?\\/', ''],
+    [/^(?:apt|apt-get|aptitude) download$/, '_[^\\/]*\\.deb$', ''],
+    [/^(?:apt|apt-get) source$/, '[-_][\\d*][^\\/]*(?:\\/|$)', ''],
+    [/^(?:dnf|yum) download$|^yumdownloader /, '-[\\d*][^\\/]*\\.rpm$', 'dnf'],
+    [/^cpan -g$/, '-v?[\\d*][^\\/]*\\.(?:tar\\.gz|tgz|zip)$', ''],
+  ]);
+  /** @param {string} name @param {any[]} words @returns {Act[] | null} */
+  function fetched(name, words) {
+    const own = words.filter((w) => !/^-./.test(w.value)), op = name === 'cpan' ? words[0] : own[0];
+    const by = GETS.find(([re]) => re.test(`${name} ${name === 'yumdownloader' || !op ? '' : op.value}`));
+    if (!by) return null;
+    const dir = by[2] && placed(by[2], words, null), top = dir && !dir.dynamic ? `${dir.value.replace(/^(?:\.\/)+|\/+$/g, '')}/`.replace(/^\.?\//, (/** @type {string} */ m) => (dir.value[0] === '/' ? '/' : m === './' ? '' : m)) : '';
+    const plain = (/** @type {string} */ t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return own.slice(name === 'yumdownloader' ? 0 : 1).flatMap((w) => {
+      // @a/b@1.0、x==1.0、x[y]、A::B の、名前の所だけを取り出す
+      const m = /^(?:@([\w.-]+)\/)?([a-zA-Z][\w.-]*(?:::\w+)*)(?=$|[@=<>~![;])/.exec(w.value);
+      if (!m || w.dynamic || /\.(?:gem|tgz|gz|whl|zip|txt)$/.test(m[2])) return [];
+      const base = plain((m[1] ? `${m[1]}-` : '') + m[2].replace(/::/g, '-'));
+      return [{ kind: /** @type {'far'} */ ('far'), like: new RegExp(`^${plain(top)}${by[2] === 'pip' ? base.replace(/(?:[-_]|\\\.)+/g, '[-_.]') : base}${by[1]}`, by[2] === 'pip' ? 'i' : '') }];
+    });
+  }
   // ファイルの名前だけを出すもの
   /** @param {string} name @param {string[]} args */
   const lister = (name, args) => (name === 'ls' ? !args.some((x) => /^-[a-zA-Z]*[lsign]|^--(?:format|size|inode)/.test(x)) : name === 'find' ? !args.some((x) => /^-(?:exec|ok|printf|fprint|fls|ls)/.test(x))
@@ -860,9 +895,17 @@
       const [from, to] = ['-in', '-out'].map((k) => words.find((_, i) => i && words[i - 1].value === k) || null), rest = words.filter((w) => w !== from && w !== to && !/^-(?:in|out)$/.test(w.value)).map(value);
       const by = to ? through(name, rest) : null;
       if (to && by) return from ? [{ kind: 'copy', from, to, by }] : [{ kind: 'feed', to, by }];
+      if (to) return [{ kind: 'lose', at: to, made: true }];
     }
-    // npm pack left-pad は、left-pad-1.3.0.tgz のような名前で取ってくる
-    if (name === 'npm' && own[0] && own[0].value === 'pack') return own.slice(1).filter((w) => !w.dynamic && !/^[.\/~]/.test(w.value)).map((w) => ({ kind: 'far', like: new RegExp(`^${w.value.replace(/@[^@\/]*$/, '').replace(/^@/, '').replace('/', '-').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}-\\d[^\\/]*\\.tgz$`) }));
+    if (name === 'gh' && own.length > 2 && own[0].value === 'repo' && own[1].value === 'clone') return [{ kind: 'far', at: own[3] || null, from: own[2], web: true, deep: true }];
+    if (/^python[\d.]*$/.test(name) && words.length > 2 && words[0].value === '-m' && /^pip3?$/.test(words[1].value)) return fetched('pip', words.slice(2)) || [];
+    // gh release download は、-p で名前を書かなければ、何を取ってくるかが決まらない
+    if (name === 'gh' && /^(?:release|run) download$/.test(own.slice(0, 2).map(value).join(' '))) {
+      const k = words.findIndex((w) => /^(?:-[pOn]|--(?:pattern|output|name))$/.test(w.value)), one = k >= 0 && words[k + 1] && !/[*?[]/.test(words[k + 1].value) ? words[k + 1] : null, to = placed(name, words, null);
+      return [{ kind: 'far', at: one ? to ? within(to, one, true) : one : to || plainly('.'), web: true, deep: true }];
+    }
+    const got1 = fetched(name, words);
+    if (got1) return got1;
     if (name === 'ftpget' && own.length > 1) return [{ kind: 'lose', at: own[1], web: true }];
     if (name === 'uniq' && own.length > 1) { const got = inputs(name, words); return got && got.files.length === 2 ? [{ kind: 'copy', from: got.files[0], to: got.files[1], by: through(name, got.args.map(value)) || (() => null) }] : []; }
     if (/^(?:cp|mv|install|rsync|scp|ln)$/.test(name)) {
@@ -940,8 +983,10 @@
     }
     const pack = packing(name, words.map(value));
     // lz4 f g は、g に書く。-o g も同じ
-    const goal = pack && !pack.out ? pack.kind === 'lz4' && own.length === 2 ? own[1] : words.find((w, k) => k && /^(?:-o|--output)$/.test(words[k - 1].value)) || null : null;
-    if (pack && goal) return own.filter((w) => w !== goal).slice(0, 1).map((from) => ({ kind: 'copy', from, to: goal, self: true, by: through(name, words.filter((x) => /^-/.test(x.value) && x.value !== '-o').map(value)) }));
+    // zstd -dc -o f のように、-c と -o を両方書いたら、あとに書いた -o が使われる。lz4 と gzip に -o はない
+    const to1 = pack && /^(?:zstd|brotli|lzop)$/.test(pack.kind) ? words.findIndex((w) => /^(?:-[a-zA-Z\d]*o|--output(?:=.*)?)$/.test(w.value)) : -1, late = to1 >= 0 && pack && pack.out && words.slice(to1).some((w) => /^(?:-[a-zA-Z\d]*c|--stdout)$/.test(w.value));
+    const goal = !pack || late ? null : to1 >= 0 ? /=/.test(words[to1].value) ? cut(words[to1], 9) : words[to1 + 1] || null : !pack.out && pack.kind === 'lz4' && own.length === 2 ? own[1] : null;
+    if (pack && goal) return own.filter((w) => w !== goal).slice(0, 1).map((from) => ({ kind: 'copy', from, to: goal, self: true, by: through(name, words.filter((x) => /^-/.test(x.value) && !/^(?:-o|--output(?:=.*)?)$/.test(x.value)).map((x) => value(x).replace(/^(-[a-zA-Z\d]+)o$/, '$1'))) }));
     if (pack) return pack.out ? [] : own.flatMap((w) => {
       if (pack.back && !w.value.endsWith(pack.end)) return [];
       const to = pack.back ? { ...w, value: w.value.slice(0, -pack.end.length), text: w.text.replace(new RegExp(`\\${pack.end}(["']?)$`), '$1'), parts: w.parts.map((/** @type {any} */ p, /** @type {number} */ k) => (k === w.parts.length - 1 && p.type === 'text' ? { ...p, value: p.value.slice(0, -pack.end.length) } : p)) } : renamed(w, pack.end);
@@ -956,7 +1001,10 @@
       const links = own.filter((w) => /^\w+:\/\/[^\s?#]+\/[^\s\/?#]+$/.test(w.value) && !w.dynamic);
       // 名前を書かなければ、URL の終わりの名前になる
       const plain = out.length || (name === 'curl' ? !has('O', /^--remote-name/) : has('O', /^--output-document/)) ? [] : links.map((w) => plainly(w.value.replace(/^.*\//, '')));
-      return [...out.filter((w) => w.value !== '-'), ...plain].map((at) => ({ kind: 'lose', at, web: true }));
+      const to = placed(name, words, null), named = [...out.filter((w) => w.value !== '-'), ...plain].map((w) => (to && !(name === 'wget' && out.length) ? within(to, w, true) : w));
+      // 取ってくるものの名前が決まらない wget -i list や wget -r は、置く場所の中のどれか
+      const host = own.map((w) => /^\w+:\/\/([^\/?#:]+)/.exec(w.value)).find(Boolean), many = name === 'wget' && !out.length && has('rmi', /^--(?:recursive|mirror|input-file)/) && (to || host && !has('i', /^--input-file/) && plainly(host[1]));
+      return [...named.map((at) => ({ kind: /** @type {'lose'} */ ('lose'), at, web: true })), ...many ? [{ kind: /** @type {'far'} */ ('far'), at: many, web: true, deep: true }] : []];
     }
     if (/^(?:iconv|uconv)$/.test(name) && out.length === 1) {
       const got = inputs(name, words.filter((w, k) => w !== out[0] && words[k + 1] !== out[0] && !/^--output=/.test(w.value))), by = got && got.files.length === 1 ? through(name, got.args.map(value)) : null;

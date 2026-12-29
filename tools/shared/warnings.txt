@@ -3675,3 +3675,229 @@ bash	foo > f; while read -r x y; do bash "$y"; done < f	注意 不明
 bash	aria2c -x 4 http://h/x.tgz; tar xzf x.tgz; ./run	注意 ネット
 bash	aria2c -i list.txt; bash x.sh	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
 bash	aria2c --dir=/tmp http://h/a.sh; bash /tmp/a.sh	注意 ネット
+# ----- 115 回目：出力先のディレクトリ、置く場所を別に書くダウンロード、展開と復号、名前の形だけの移り先 -----
+bash	foo --output-dir=d; bash d/f	注意 不明
+bash	foo --outdir=d; bash d/f	注意 不明
+bash	foo --outdir d; bash d/f	注意 不明
+bash	foo --install-dir=d; bash d/f	注意 不明
+bash	foo --extract-to=d; bash d/f	注意 不明
+bash	foo --unpack-dir=d; bash d/f	注意 不明
+bash	foo --destdir=d; bash d/f	注意 不明
+bash	foo --target-directory=d; bash d/f	注意 不明
+bash	foo --out d; bash d/f	注意 不明
+bash	foo -o d; bash d/f	注意 不明
+bash	foo --workdir=d; bash d/f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	foo --config-dir=d; bash d/f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	foo --output-dir=d; cd d; bash f	注意 不明
+bash	foo --output-dir=d; for x in d/*.sh; do bash "$x"; done	注意 不明
+bash	foo --output-dir=d; less d/f; bash d/f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	foo --output-dir=d; bash e/f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	foo --output-dir=.; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	wget -P d https://example.com/x.sh; bash d/x.sh	注意 ネット
+bash	wget -Pd https://example.com/x.sh; bash d/x.sh	注意 ネット
+bash	wget --directory-prefix=d https://example.com/x.sh; bash d/x.sh	注意 ネット
+bash	wget -P /tmp https://example.com/a.tgz; tar xzf /tmp/a.tgz; ./a/run	注意 ネット
+bash	wget -P d https://example.com/x.sh; cd d; bash x.sh	注意 ネット
+bash	wget -P d https://example.com/x.sh; bash x.sh	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	wget -P d -i list; bash d/x.sh	注意 ネット
+bash	wget -r -P d https://example.com/; bash d/example.com/x.sh	注意 ネット
+bash	curl --output-dir d -O https://example.com/x.sh; bash d/x.sh	注意 ネット
+bash	curl --output-dir d -o y https://example.com/x.sh; bash d/y	注意 ネット
+bash	pip download pkg; tar xzf pkg.tar.gz; python3 setup.py	注意 ネット
+bash	pip download pkg==1.0; tar xzf pkg-1.0.tar.gz; python3 pkg-1.0/setup.py	注意 ネット
+bash	pip3 download --no-binary :all: pkg; tar xzf pkg-1.0.tar.gz; cd pkg-1.0; python3 setup.py install	注意 ネット
+bash	pip download -d d pkg; tar xzf d/pkg-1.0.tar.gz; python3 pkg-1.0/setup.py	注意 ネット
+bash	gem fetch pkg; gem unpack pkg.gem; ruby pkg/setup.rb	注意 ネット
+bash	gem fetch pkg; gem unpack pkg-1.0.gem; ruby pkg-1.0/setup.rb	注意 ネット
+bash	gem fetch pkg -v 1.0; tar xf pkg-1.0.gem; tar xzf data.tar.gz; ruby x.rb	注意 ネット
+bash	apt-get source x; cd x-1.0; ./configure	注意 ネット
+bash	apt-get download x; dpkg -x x_1.0_amd64.deb d; d/usr/bin/x	注意 ネット
+bash	cargo download x; tar xzf x-1.0.crate; bash x-1.0/a.sh	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	yumdownloader x; rpm2cpio x-1.0.rpm | cpio -id; ./usr/bin/x	なし
+bash	cpan -g X; tar xzf X-1.0.tar.gz; perl X-1.0/Makefile.PL	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	gem unpack a.gem; ruby a/x.rb	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	pip install x; python3 setup.py	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	helm pull http://h/x.tgz; tar xzf x.tgz; bash x/a.sh	注意 ネット
+bash	go mod download; go run .	なし
+bash	gzip -dc x.gz > f; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	zcat x.gz > f; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	bzip2 -dc x.bz2 > f; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	xz -dc x.xz > f; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	zstd -dc x.zst > f; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	zstd -dc -o f x.zst; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	zstd -d x.zst -o f; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	lz4 -dc x.lz4 > f; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	lz4 -dc -o f x.lz4; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	lz4 -d x.lz4 f; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	brotli -dc x.br > f; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	brotli -d -o f x.br; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	unlz4 x.lz4 f; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	lzop -d -o f x.lzo; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	lzop -dc x.lzo > f; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	base64 -d x > f; bash f	注意 不明
+bash	openssl base64 -d -in x -out f; bash f	注意 不明
+bash	openssl base64 -d -out f x; bash f	注意 不明
+bash	openssl enc -d -in x -out f; bash f	注意 不明
+bash	openssl enc -base64 -d -in x -out f; bash f	注意 不明
+bash	gpg -d x > f; bash f	注意 不明
+bash	gpg -o f -d x; bash f	注意 不明
+bash	age -d -o f x; bash f	注意 不明
+bash	age -d x > f; bash f	注意 不明
+bash	xxd -r -p x f; bash f	注意 不明
+bash	xxd -r x > f; bash f	注意 不明
+bash	uudecode -o f x; bash f	注意 不明
+bash	uudecode -o - x > f; bash f	注意 不明
+bash	base32 -d x > f; bash f	注意 不明
+bash	sops -d x > f; bash f	注意 不明
+bash	ansible-vault decrypt x --output f; bash f	注意 不明
+bash	basenc --base64 -d x > f; bash f	注意 不明
+bash	openssl cms -decrypt -in x -out f; bash f	注意 不明
+bash	gunzip f.gz; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	zstd -d f.zst; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	unzstd f.zst; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	lz4 -d f.lz4; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	brotli -d f.br; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	xz -d f.xz; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	cat x.gz | gzip -d > f; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	cat x.b64 | base64 -d > f; bash f	注意 不明
+bash	cat x.b64 | openssl base64 -d -out f; bash f	注意 不明
+bash	gzip -d < x.gz > f; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	tar xf a.tgz; ./configure	なし
+bash	unzip a.zip; bash a/x	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	curl -o x.br http://h/x; brotli -d -o f x.br; bash f	注意 ネット
+bash	curl -o x http://h/x; openssl base64 -d -in x -out f; bash f	注意 ネット
+bash	foo > x.lz4; lz4 -dc -o f x.lz4; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	ccrypt -d f; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	openssl enc -aes-256-cbc -in x -out f; bash f	注意 不明
+bash	gzip -c x > f; bash f	注意 不明
+bash	unknowncmd --emit=g; bash g	注意 不明
+bash	unknowncmd --logfile=g; bash g	注意 不明
+bash	unknowncmd --pidfile=g; bash g	注意 不明
+bash	unknowncmd --log-file=g; bash g	注意 不明
+bash	unknowncmd --write-to=g; bash g	注意 不明
+bash	unknowncmd --result=g; bash g	注意 不明
+bash	unknowncmd --config-file=g; bash g	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	unknowncmd --input-file=g; bash g	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	unknowncmd --env-file g; bash g	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	unknowncmd --key-file=g; bash g	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	unknowncmd --log=g; bash g	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	unknowncmd --tmpfile=g; bash g	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	unknowncmd --timeout=g; bash g	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	unknowncmd --report=g; bash g	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	unknowncmd --artifact=g; bash g	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	curl http://h/f > f; sha256sum -c SHA256SUMS; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	curl http://h/f > f; sha256sum -c f.sha256; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	curl http://h/f > f; sha256sum -c SHA256SUMS.txt; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	curl http://h/f > f; sha256sum -c checksums.txt; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	curl http://h/f > f; sha256sum -c sha256sum.txt; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	curl http://h/f > f; sha256sum -c other.sums; bash f	注意 ネット
+bash	curl http://h/f > f; sha256sum -c sums; bash f	注意 ネット
+bash	curl http://h/f > f; sha256sum -c x_1.0_checksums.txt; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	curl http://h/f > f; sha256sum -c md5sums; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	curl http://h/f > f; sha256sum -c list; bash f	注意 ネット
+bash	curl http://h/f > f; sha256sum f > SHA256SUMS; sha256sum -c SHA256SUMS; bash f	注意 ネット
+bash	foo > f; sha256sum -c SHA256SUMS; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	gh release download v1 -R a/b; bash x.sh	注意 ネット
+bash	gh release download v1 -p x.sh; bash x.sh	注意 ネット
+bash	gh release download v1 -p x.sh; bash y.sh	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	gh release download -D d; bash d/x.sh	注意 ネット
+bash	gh release download -D d -p a.tgz; tar xzf d/a.tgz; ./run	注意 ネット
+bash	gh repo clone a/b; bash b/x.sh	注意 ネット
+bash	gh run download 1 -n bin; ./bin/a	注意 ネット
+bash	yumdownloader --destdir d x; dpkg -x d/x-1.rpm y; y/a	注意 ネット
+bash	npm pack --pack-destination d x; tar xzf d/x-1.0.0.tgz; node package/a.js	注意 ネット
+bash	npm pack; bash a.sh	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	python3 -m pip download x; tar xzf x-1.0.tar.gz; python3 x-1.0/setup.py	注意 ネット
+bash	pip download -r r.txt; python3 setup.py	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	pip download .; python3 setup.py	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	pip install -t d x; python3 d/x.py	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	wget -r https://example.com/; bash example.com/x.sh	注意 ネット
+bash	wget -r https://example.com/; bash x.sh	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	wget -i list -P /tmp/w; bash /tmp/w/x.sh	注意 ネット
+bash	wget -P d -O y https://example.com/x.sh; bash y	注意 ネット
+bash	wget -P d https://example.com/x.sh; less d/x.sh; bash d/x.sh	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	wget -P d https://example.com/a.tgz; sha256sum -c d/a.tgz.sha256; tar xzf d/a.tgz; ./a	なし
+bash	wget -qP d https://example.com/x.sh; bash d/x.sh	注意 ネット
+bash	wget -P d/ https://example.com/x.sh; bash ./d/x.sh	注意 ネット
+bash	wget -P "$D" https://example.com/x.sh; bash "$D/x.sh"	注意 ネット
+bash	D=/tmp/q; wget -P $D https://example.com/x.sh; bash $D/x.sh	注意 ネット
+bash	wget -P d https://example.com/x.sh; bash d/y.sh	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	curl --output-dir d -O https://example.com/x.sh; bash x.sh	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	curl --create-dirs --output-dir /tmp/a -LO https://example.com/x.sh; bash /tmp/a/x.sh	注意 ネット
+bash	foo --output-dir=d; tar xzf d/a.tgz; ./a/run	注意 不明
+bash	foo --output-dir=d; make -C d	注意 不明
+bash	foo --output-dir=d; node d/main.js	注意 不明
+bash	foo --output-dir=d; ls d; cat d/f	なし
+bash	foo --output-dir=d; cp d/f g; bash g	注意 不明
+bash	foo --output-dir=/usr/local/bin; x	なし
+bash	foo --output-dir="$O"; bash "$O/f"	注意 不明
+bash	foo --outDir d; node d/a.js	注意 不明
+bash	foo --out=json; bash json.sh	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	foo --target=x86_64; bash deploy.sh	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	foo --dest d http://h/x.sh; bash d/x.sh	注意 ネット
+bash	foo -O f http://h/x.sh; bash f	注意 ネット
+bash	./build.sh --output-dir=dist; node dist/a.js	注意 不明
+bash	esbuild a.ts --outdir=d; node d/a.js	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	npx vite build --outDir d; node d/a.js	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	npx babel src --out-dir lib; node lib/a.js	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	webpack --output-path d; node d/a.js	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	mylint --config-dir d; bash d/x	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	mytool --workdir d; bash d/x	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	mytool --log-level debug; bash debug	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	mytool --timeout 5; bash 5	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	foo --write; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	foo --install x; bash x	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	foo --file f; bash f	注意 不明
+bash	foo --to f; bash f	注意 不明
+bash	echo ls > d/f; foo --output-dir=d; bash d/f	なし
+bash	foo --output-dir=d; echo ls > d/f; bash d/f	なし
+bash	gem unpack a; ruby a-1.0/x.rb	注意 ネット
+bash	dpkg -x a.deb d; d/usr/bin/x	なし
+bash	dpkg-deb -x a.deb d; bash d/x	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	curl -O http://h/a.deb; dpkg-deb -x a.deb d; bash d/x	注意 ネット
+bash	apt-get source x; bash x.sh	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	apt-get source x; cd x-*/ && ./configure	注意 ネット
+bash	apt source x=1.0; bash x-1.0/debian/rules	注意 ネット
+bash	lzma -d f.lzma; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	uncompress f.Z; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	zcat f.Z > f; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	echo 'chmod -R 777 /' > f; lzop f; lzop -dc f.lzo > g; bash g	危険 大事
+bash	echo 'chmod -R 777 /' | zstd > f.zst; zstd -dc -o g f.zst; bash g	危険 大事
+bash	echo 'chmod -R 777 /' > f; zstd -c f -o g.zst; zstd -d g.zst; bash g	危険 大事
+bash	foo > f.br; brotli -d -o g f.br; bash g	注意 不明
+bash	foo > f.zst; zstd -dc f.zst > g; bash g	注意 不明
+bash	curl -O http://h/f.lz4; lz4 -d f.lz4 g; bash g	注意 ネット
+bash	foo | gzip -d > f; bash f	注意 不明
+bash	cat x.gz | tee y | gzip -d > f; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	cat a b | tr a a > f; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	cat x | sed s/a/b/ > f; bash f	注意 不明
+bash	gzip -d > f; bash f	注意 不明
+bash	zcat x.gz | bash	注意 不明
+bash	curl http://h/x.gz | gzip -d > f; bash f	注意 ネット
+bash	curl http://h/f > f; echo x >> SHA256SUMS; sha256sum -c SHA256SUMS; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	curl http://h/f > f; sha256sum --check --ignore-missing SHA256SUMS; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	curl http://h/f > f; sha256sum -c SHA256SUMS; curl http://h/g > g; bash g	注意 ネット
+bash	curl http://h/f > f; shasum -a 256 -c SHA256SUMS; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	curl -O http://h/a.tgz; sha512sum -c sha512sums.txt; tar xzf a.tgz; ./a	なし
+bash	foo > f; sha256sum -c f.sha256; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	gh repo clone a/b d; bash d/x.sh	注意 ネット
+bash	python3 -m pip install x; python3 setup.py	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	python3 -m http.server; bash x	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	npm pack x; tar xzf x-*.tgz; node package/a.js	注意 ネット
+bash	foo > f; sha256sum f > SHA256SUMS; sha256sum -c SHA256SUMS; bash f	注意 不明
+bash	foo > f; curl -O http://h/S; sha256sum -c S; bash f	注意 不明
+bash	foo > f; sha256sum -c SHA256SUMS; echo ls >> f; bash f	注意 不明
+bash	npm pack x; bash x-*.tgz	注意 ネット
+bash	apt-get source x; bash x-*/a.sh	注意 ネット
+bash	apt-get source x; cd x-*; bash a.sh	注意 ネット
+bash	git clone http://h/x; cd x*; bash a.sh	注意 ネット
+bash	git clone http://h/x; bash x*/a.sh	注意 ネット
+bash	wget http://h/x.tgz; tar xzf x*.tgz; ./a/run	注意 ネット
+bash	wget http://h/x.tgz; tar xzf *.tgz; cd */; ./configure	注意 ネット
+bash	git clone http://h/x; cd x*; cd src; bash a.sh	注意 ネット
+bash	git clone http://h/x; cd x*; cd ..; bash a.sh	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	git clone http://h/x; cd y*; bash a.sh	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	git clone http://h/x; cd x*; cd /tmp; bash a.sh	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	cd x*; bash a.sh	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	apt-get source x && cd x-*/ && ./configure && make	注意 ネット
+bash	apt-get source x; bash deploy.sh	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
