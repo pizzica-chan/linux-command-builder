@@ -44,7 +44,7 @@ function script(shell) {
   const v = () => pick('c', 'c', 'd');
   // 条件と比べる値。合うことも、合わないこともあるように、少ない種類から選ぶ
   const few = () => pick('W1', 'W2', 'W3', 'W1');
-  const value = () => pick(`V${id()}`, few(), few(), '$c', '$d', `x$c`, `\${c:-V${id()}}`, `$(echo V${id()})`);
+  const value = () => pick(`V${id()}`, few(), few(), '$c', '$d', '$1', `x$c`, `\${c:-V${id()}}`, `$(echo V${id()})`);
   // 空白や > を入れずに書ける計算
   const math = () => pick('1+2', 'i+1', 'i*3-1', '7/2', '"(i+2)%3"', 'i==1', 'n+i', '2**3', '3^1', '-4', '5');
   const dir = () => pick('p', 'q', '..', 'p/q', '../q', './p/', `${TOP}`, `${TOP}/q`, 'q/..', '"$OLDPWD"', '-');
@@ -99,7 +99,8 @@ function script(shell) {
       call,
     )();
   };
-  const lines = [`cd ${TOP}`, 'c=C0; d=D0; n=0; i=1; w=W1'];
+  // 外から受け取る、値の分からない変数も混ぜる。前の条件で比べた値だけが残る形を確かめる
+  const lines = [`cd ${TOP}`, `c=${pick('C0', 'C0', '$1', '$(cat ../given)')}; d=${pick('D0', 'D0', '$2')}; n=0; i=1; w=W1`];
   if (shell === 'zsh' && !roll(3)) lines.push('setopt ksh_glob');
   if (rich) lines.push('r=(V1 V2 V3)', "e='^W[12]$'; g='W[13]'");
   for (let k = 7 + roll(9); k > 0; k--) lines.push(line(3, { bare: true, inside: false }));
@@ -114,10 +115,10 @@ const KINDS = [['bash', '#!/bin/bash -O expand_aliases', ['-O', 'expand_aliases'
 const SHELLS = KINDS.filter(([n]) => !spawnSync(n, ['-c', ':']).error);
 const file = path.join(TOP, 'run');
 /** 動かして、読み取りと比べる。比べられないものは null
- * @param {string} shell @param {string[]} opts @param {string} src */
-function check(shell, opts, src) {
+ * @param {string} shell @param {string[]} opts @param {string} src @param {string[]} args */
+function check(shell, opts, src, args) {
   fs.writeFileSync(file, src);
-  const got = spawnSync('timeout', ['-s', 'KILL', '5', shell, ...(shell === 'zsh' ? ['-f'] : []), ...opts, file], { encoding: 'utf8', cwd: TOP, stdio: ['ignore', 'pipe', 'pipe'], env: { PATH: process.env.PATH, HOME: TOP }, maxBuffer: 1 << 26 });
+  const got = spawnSync('timeout', ['-s', 'KILL', '5', shell, ...(shell === 'zsh' ? ['-f'] : []), ...opts, file, ...args], { encoding: 'utf8', cwd: TOP, stdio: ['ignore', 'pipe', 'pipe'], env: { PATH: process.env.PATH, HOME: TOP }, maxBuffer: 1 << 26 });
   // 深くまで入りすぎて、cd の先がなくなったものは、比べない。先があるかは、書いてあることだけでは分からない
   if (got.status === null || got.status === 137 || /cd: |can't cd|no such file|not found: -|syntax|parse error|unexpected/i.test(got.stderr)) return null;
   const e = explain(src);
@@ -154,12 +155,12 @@ function check(shell, opts, src) {
   }
   return out;
 }
-/** 違いが残るかぎり、短くする @param {string} shell @param {string[]} opts @param {string} src */
-function shrink(shell, opts, src) {
+/** 違いが残るかぎり、短くする @param {string} shell @param {string[]} opts @param {string} src @param {string[]} args */
+function shrink(shell, opts, src, args) {
   let list = src.split(/(?<=\n|; )/);
   for (let size = 8; size; size = size >> 1) for (let k = 2; k < list.length;) {
     const less = [...list.slice(0, k), ...list.slice(k + size)];
-    const r = check(shell, opts, less.join(''));
+    const r = check(shell, opts, less.join(''), args);
     if (r && r.wrong.length) list = less; else k++;
   }
   return list.join('');
@@ -170,14 +171,16 @@ const show = Number(process.env.SHOW) || 3;
 for (let t = 0; t < COUNT; t++) {
   const [shell, first, opts] = SHELLS[t % SHELLS.length];
   const src = `${first}\n${script(shell)}`;
-  const r = check(shell, opts, src);
+  const args = pick([], ['W1'], ['W2', 'W1'], ['U9', 'W3'], ['', 'U8']);
+  fs.writeFileSync(path.join(TOP, '..', 'given'), `${pick('W1', 'W2', 'U7')}\n`);
+  const r = check(shell, opts, src, args);
   if (!r) continue;
   ran++;
   total += r.total;
   unsure += r.unsure;
   if (!r.wrong.length || ++bad > show) continue;
-  const less = shrink(shell, opts, src);
-  console.log(`違う（${shell}）: ${/** @type {any} */ (check(shell, opts, less)).wrong[0]}\n${less}\n`);
+  const less = shrink(shell, opts, src, args);
+  console.log(`違う（${shell}）: ${/** @type {any} */ (check(shell, opts, less, args)).wrong[0]}\n${args.length ? `# 引数: ${JSON.stringify(args)}\n` : ''}${less}\n`);
 }
 console.log(`シェルの状態: ${ran} 本、${total} か所。決まらないとしたもの ${unsure} か所\n${bad ? `${bad} 本が違う（種 ${FROM}）` : 'すべて合っている'}`);
 process.exit(bad || total < ran ? 1 : 0);

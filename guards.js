@@ -301,5 +301,41 @@
     return out;
   }
 
-  root.Guards = { of, compared, inCase, isTest, and, or, swap, nothing, guess };
+  /**
+   * case の変数が t のときに、動く中身の並び。分からない枝があれば、いくつかになる。空の並びは、どれも動かないとき。
+   * t が null なら、only に書いてある値のどれでもないとき。読めなければ null
+   * @param {any} node @param {string | null} t @param {Reader} [read] @param {() => string[]} [ksh] @returns {any[][] | null}
+   */
+  function branches(node, t, read = unknown, ksh = both) {
+    const u = useOf(node.word);
+    if (!u || u.before || u.count) return null;
+    const { items } = node;
+    // その枝に合うか。分からなければ null
+    const hits = items.map((/** @type {any} */ item) => {
+      const all = item.patterns.map((/** @type {any} */ p) => {
+        if (p.text === '*') return true;
+        const s = shapeOf(p, true, read, node.zsh ? ksh : null);
+        return !s ? null : t === null ? s.only ? false : null : !s.ok(t) ? false : s.exact || null;
+      });
+      return all.includes(true) ? true : all.includes(null) ? null : false;
+    });
+    // open は、次の形を調べるところまで来た道。run は、;& で、形を調べずに次へ続く道
+    /** @type {any[][]} */
+    let open = [[]];
+    /** @type {any[][]} */
+    let run = [];
+    /** @type {any[][]} */
+    const out = [];
+    for (let k = 0; k < items.length; k++) {
+      const into = [...run, ...(hits[k] === false ? [] : open)].map((l) => [...l, items[k].body]);
+      if (hits[k] === true) open = [];
+      run = [];
+      const end = items[k].end_ || ';;';
+      if (end === ';&') run = into; else if (end === ';;') out.push(...into); else open = [...open, ...into];
+      if (out.length + open.length + run.length > 64) return null;
+    }
+    return [...out, ...open, ...run];
+  }
+
+  root.Guards = { of, compared, branches, inCase, isTest, and, or, swap, nothing, guess };
 })(typeof window !== 'undefined' ? window : globalThis);

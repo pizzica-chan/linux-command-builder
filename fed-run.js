@@ -66,7 +66,7 @@
       // bash -c "${a[@]}" が動かすのは、1 つ目の要素だけ
       const first = SHELL.test(c.info.name || '') && /^"/.test(node.text || '') ? values().first(text, c) : null;
       if (first) { for (const t of first.list) run(node, t + rest); if (first.lost || !first.list.length && !first.none) add('caution', node, LOST); return; }
-      for (const t of values().fill(text, c)) if (t !== text) run(node, t + rest);
+      for (const t of values().fill(text, c, false, true)) if (t !== text) run(node, t + rest);
       // bash -c "$x -rf /" の $x が、ファイルなどから読んだもののとき
       const lead = /^\s*["']?\$(?:(\w+)|\{(\w+)\})["']?\s/.exec(text);
       const from = lead && values().look(lead[1] || lead[2], c);
@@ -88,7 +88,7 @@
         if (values.calm([e])) continue;
         // <<< "$y" の $y は、書いてある所の値になる。受け取る側が別のシェルなら、そこには渡っていないことがある
         const at = e.at ? { node: e.at, parent: c } : c;
-        const got = e.kind === 'pipe' ? values.pours(e.pipe, c) : e.kind !== 'text' ? null : e.r.op === '<<<' ? shownBy(e.r.target, at, values) || values.fill(e.r.target.value, at) : !e.r.body ? null : values.doc(e.r, at);
+        const got = e.kind === 'pipe' ? values.pours(e.pipe, c) : e.kind !== 'text' ? null : e.r.op === '<<<' ? shownBy(e.r.target, at, values) || values.fill(e.r.target.value, at, false, true) : !e.r.body ? null : values.doc(e.r, at);
         list = list && got && [...new Set([...list, ...got])];
       }
       return { list, net: false, none: false, near };
@@ -271,7 +271,7 @@
         // eval "set -- $(…)" は、引数を分けて入れ直すだけ
         if (!own && !(name === 'eval' && /^set\s+--(?:\s|$)/.test(args.map((/** @type {any} */ w) => w.value).join(' '))) && (name === 'eval' ? args : args.slice(0, 1)).some((/** @type {any} */ w) => (name === 'eval' || w.parts.some((/** @type {any} */ p) => p.type === 'procsub')) && !emptyOf(w, values()) && !told(w, c) && root.VarValues.reads(w.parts))) add('caution', node, LOST);
       }
-      if (name === 'eval' && args.some((/** @type {any} */ w) => w.dynamic) && !(args.length === 1 && root.VarValues.onlyCommand(args[0].parts))) for (const t of values().fill(args.map((/** @type {any} */ w) => w.value).join(' '), c)) if (t !== args.map((/** @type {any} */ w) => w.value).join(' ')) run(node, t);
+      if (name === 'eval' && args.some((/** @type {any} */ w) => w.dynamic) && !(args.length === 1 && root.VarValues.onlyCommand(args[0].parts))) for (const t of values().fill(args.map((/** @type {any} */ w) => w.value).join(' '), c, false, true)) if (t !== args.map((/** @type {any} */ w) => w.value).join(' ')) run(node, t);
 
       kept(c, args);
       if (/^(?:source|\.)$/.test(name) && door(args[0])) stdin(c, node, add, run, values(), STDIN, args[0]);
@@ -285,7 +285,7 @@
       const code = codeOf(name, words);
       const say = (/** @type {string} */ level, /** @type {string} */ text) => add(level, node, text);
       if (code) {
-        for (const t of code.dynamic ? values().fill(code.value, c) : [code.value]) program(name, t, (x) => run(node, x), say);
+        for (const t of code.dynamic ? values().fill(code.value, c, false, true) : [code.value]) program(name, t, (x) => run(node, x), say);
         if (values().netted(code, c)) add('danger', node, NET);
         else if (code.dynamic && unclear(code.value, c, values())) add('caution', node, LOST);
       } else if (reads(name, words)) {

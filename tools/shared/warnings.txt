@@ -2556,3 +2556,63 @@ bash	d=ls; for c in rm ls; do [ "$c" = rm ] && d=$c; done; [ "$c" != rm ] && $d 
 bash	[[ $x == !(ls) ]] && $x -rf /	なし	PowerShell版：注意 不明（値の決まらない変数で動かすときも知らせる）
 bash	[[ $x == !(rm) ]] && $x -rf /	なし	PowerShell版：注意 不明（値の決まらない変数で動かすときも知らせる）
 bash	[[ $x != ls ]] && $x -rf /	なし	PowerShell版：注意 不明（値の決まらない変数で動かすときも知らせる）
+# ----- 102 回目：比べた値が残る道、sudo や eval の中、別の変数に移した値、必ず入れ直す値 -----
+bash	[[ $x == rm ]] || x=ls; sudo $x -rf /	危険 大事
+bash	if [[ $x == rm ]]; then :; else x=ls; fi; sudo $x -rf /	危険 大事
+bash	case $x in rm) ;; *) x=ls;; esac; sudo $x -rf /	危険 大事
+bash	[[ $x == rm ]] || x=ls; env $x -rf /	危険 大事
+bash	[[ $x == rm ]] || x=ls; command $x -rf /	危険 大事
+bash	[[ $x == rm ]] || x=ls; bash -c "$x -rf /"	危険 大事
+bash	[[ $x == rm ]] || x=ls; eval "$x -rf /"	危険 大事
+bash	[[ $1 == rm ]] || set -- ls; $1 -rf /	危険 大事
+bash	[[ $x == rm || $y == ls ]] && sudo $x -rf /	危険 大事
+bash	[[ $x == rm || $y == ls ]] && env $x -rf /	危険 大事
+bash	[[ $x == rm || $y == ls ]] && command $x -rf /	危険 大事
+bash	[[ $x == rm || $y == ls ]] && nice $x -rf /	危険 大事
+bash	[[ $x == rm || $y == ls ]] && timeout 5 $x -rf /	危険 大事
+bash	[[ $x == rm || $y == ls ]] && echo / | xargs $x -rf	危険 大事
+bash	[[ $x == rm || $y == ls ]] && bash -c "$x -rf /"	危険 大事
+bash	[[ $x == rm || $y == ls ]] && eval "$x -rf /"	危険 大事
+bash	[[ $x == rm || $y == ls ]] && y=$x && $y -rf /	危険 大事
+bash	[[ $x == r? ]] && sudo $x -rf /	危険 大事
+bash	[[ $x == rm ]] && x=ls; $x -rf /	なし
+bash	if [[ $x == rm ]]; then x=ls; fi; $x -rf /	なし
+bash	case $x in rm) x=ls;; esac; $x -rf /	なし
+bash	[[ $x == rm ]] && x=ls || x=cp; $x -rf /	なし
+bash	[[ $x == rm && $y == a ]] && x=ls; $x -rf /	危険 大事
+bash	if [ "$x" = rm ]; then x=ls; else x=cat; fi; $x -rf /	なし
+bash	[[ $x == rm ]] && x=ls; sudo $x -rf /	なし
+bash	while [[ $x == rm ]]; do x=ls; done; $x -rf /	なし
+bash	[[ $1 == rm ]] && set -- ls; $1 -rf /	なし	PowerShell版：注意 不明（値の決まらない変数で動かすときも知らせる）
+bash	[[ $x == rm ]] || x=ls; y=$x; $y -rf /	危険 大事
+bash	[[ $x == rm ]] || x=ls; y=$x; sudo $y -rf /	危険 大事
+bash	[[ $x == rm ]] && x=ls; y=$x; $y -rf /	なし
+bash	[[ $1 == rm ]] || set -- ls; y=$1; $y -rf /	危険 大事
+bash	[[ $x == rm ]] || x=ls; f() { $x -rf /; }; f	危険 大事
+bash	f() { [[ $1 == rm ]] || return; $1 -rf /; }; f "$@"	危険 大事
+bash	[[ $d == / ]] || d=/tmp/a; rm -rf "$d"	危険 大事
+bash	[[ $d == / ]] && d=/tmp/a; rm -rf "$d"	危険 消す
+bash	case $d in /) d=/tmp/a;; esac; rm -rf "$d"	危険 消す
+bash	[[ -n $x ]] || x=ls; $x -rf /	なし
+bash	x=$(cat f); [[ $x == rm ]] || x=ls; $x -rf /	危険 大事
+bash	[[ $x == rm ]] || x=ls; x=cat; $x -rf /	なし
+bash	y=rm; x=ls; [[ $x == rm ]] && eval "$y -rf /tmp/a"	なし
+bash	x=${x:=ls}; $x -rf /	なし
+bash	: ${x:=ls}; $x -rf /	なし
+bash	f() { local c; c=rm; typeset -r c; $c -rf /; }; f	危険 大事
+bash	[ -n "$x" ] || exec 3>f; [[ $x == rm ]] && exec 4>g; $x -rf /	危険 大事
+bash	[[ $x == rm || $y == ls ]] && eval "$x" -rf /	危険 大事
+bash	[[ $x == rm || $y == ls ]] && eval $x -rf /	危険 大事
+bash	[[ $x == r? ]] && eval "$x -rf /"	危険 大事
+bash	[[ $x == rm && $y == a ]] && x=ls; eval "$x -rf /"	危険 大事
+bash	[[ $x == rm || $y == ls ]] && bash <<< "$x -rf /"	危険 大事
+bash	[[ $x == rm || $y == ls ]] && echo "$x -rf /" | bash	危険 大事
+bash	[[ $x == rm ]] || x=ls; echo "$x -rf /" | bash	危険 大事
+bash	[[ $x == rm || $y == ls ]] && zsh -c "$x -rf /"	危険 大事
+bash	[[ $x == rm || $y == ls ]] && trap "$x -rf /" EXIT	危険 大事
+bash	[[ $x == rm || $y == ls ]] && ssh h "$x -rf /"	危険 大事
+bash	[[ $x == rm || $y == ls ]] && find / -exec $x -rf / \;	危険 大事
+bash	[[ $x == rm || $y == ls ]] && eval "$y -rf /"	なし
+bash	[[ $x == rm || $y == ls ]] && eval "echo $x"	なし
+bash	[[ $x == rm || $y == ls ]] && printf '%s -rf /\n' "$x" | sh	危険 大事
+bash	[[ $x == rm || $y == ls ]] && bash <<A\n$x -rf /\nA	危険 大事

@@ -1313,7 +1313,7 @@
       return out && out.op !== '>>' ? `${out.target.glob ? meant(out.target) : `${C(out.target.text)} `}の中身を空にする（なければ、空のファイルを作る）` : node.redirs.some((r) => r.target && /^\/dev\/(?:tcp|udp)\//.test(r.target.value)) ? 'ネットワークの先につながるかを試すだけで、何も送らない' : 'ファイルを開くだけで、何も実行しない';
     }
     const evaled = /** @type {any} */ (info).evaled;
-    if (evaled !== undefined) return `${info.operands.map((o) => C(o.word.text)).join(' ')} を値に置き換えた${evaled.length > 60 || evaled.includes('\n') ? 'もの' : ` ${C(evaled)} `}を、もう一度シェルに読ませて、コマンドとして実行する`;
+    if (evaled !== undefined) return `${info.operands.map((o) => C(o.word.text)).join(' ')} を値に置き換えた${evaled.length > 60 || evaled.includes('\n') ? 'もの' : ` ${C(evaled)} `}を、もう一度シェルに読ませて、コマンドとして実行する${info.never ? `（ここまでの条件に合う ${C(info.never)} の値はないので、動かない）` : ''}`;
     if (info.alias && info.alias.many) return `${C(info.alias.name)} は、上の行の alias によって、次のどれかになる`;
     if (info.alias && info.alias.line) return `エイリアス ${join(info.alias.line.map(C))} を置き換えて、${C(info.alias.source.trim())} を実行する`;
     if (info.alias && info.alias.suffix) return `${C(`.${info.alias.suffix}`)} で終わる名前なので、エイリアスによって ${C(info.alias.source.trim())} に置き換えて実行する`;
