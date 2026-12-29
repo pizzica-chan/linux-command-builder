@@ -37,6 +37,37 @@
 
   /** @typedef {{ list: string[] | null, net: boolean, none: boolean, near: boolean }} Feed list は、受け取る文字の候補。分からなければ null。none は、何も渡していないとき。near は、パイプではなく < や <<< で渡しているか */
 
+  const NAMES = [[], [], [], 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' '), 'sun mon tue wed thu fri sat'.split(' ')];
+  const LEAST = [0, 0, 1, 1, 0], MOST = [59, 23, 31, 12, 7]; // 分、時、日、月、曜日
+  // その時刻の書き方は、どの cron も受け付けないか。cron の種類で違うものは、受け付けるとみなす
+  /** @param {string} text @param {number} k */
+  function badField(text, k) {
+    /** @param {string} t */
+    const out = (t) => { const n = /^\d+$/.test(t) ? Number(t) : NAMES[k].includes(t.toLowerCase()) ? LEAST[k] : NaN; return !(n >= LEAST[k] && n <= MOST[k]); };
+    return /^[\w*,\/-]+$/.test(text) && text.split(',').some((p) => {
+      if (!p || /^\/|\w-$|\/$|\/0+$/.test(p)) return true;
+      const m = /^(\w+)(?:-(\w+))?(?:\/\d+)?$/.exec(p);
+      return Boolean(m) && (out(m[1]) || m[2] !== undefined && out(m[2]));
+    });
+  }
+  // cron の表の行として、どの cron も受け付けない行か。本物の Debian の cron と cronie の答え（tools/test/crontab.tsv）と合わせてある。
+  // user は、ユーザーの名前も書く形か
+  /** @param {string} line */
+  function badCron(line, user = false) {
+    const t = line.trim();
+    if (!t || /^#|^(?:"[^"]*"|'[^']*'|[^\s=]*)\s*=/.test(t) || /[\u0005\u0006]/.test(t)) return false;
+    if (t[0] === '@') return !/^@(?:reboot|yearly|annually|monthly|weekly|daily|midnight|hourly|every\w*|\d+)(?:\s|$)/i.test(t);
+    const words = t.split(/\s+/);
+    const five = words.slice(0, 5);
+    if (five.some(badField)) return true;
+    // 時刻を 6 つ書いたもの。6 つ目の * は、コマンドの名前にもユーザーの名前にもならない
+    if (words.length > 5) return /^\*/.test(words[5]);
+    return words.length < 5 && !/[$`]/.test(t);
+  }
+  // cron は、読めない行が 1 つでもあると、表の全部を受け付けない。その行。なければ空
+  /** @param {string} text */
+  const badLine = (text) => (text.split('\n').find((l) => badCron(l)) || '').trim();
+
   /**
    * run は、動く文字を読んで、その注意を node の所に出す。program は、python3 などのプログラムの中を調べる。
    * inner は、変数の値を読み直しているときのように、標準入力が何か分からないところか。src は、もとの入力
@@ -99,12 +130,10 @@
       }
       return { list, net: false, none: false, near };
     }
-    // 時刻の 5 つは、数と記号と、月や曜日の名前だけ。* * * * rm -rf / のように足りない行は、cron が受け付けない
-    const CRON = /^\s*(?:@[a-z_]+\s+|(?:(?:[\d*,\/~-]|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|sun|mon|tue|wed|thu|fri|sat)(?![a-z]))+\s+){5})(.+)$/i;
     // cron の表の行にある、コマンド。user は、ユーザーの名前も書く /etc/crontab の形か
     /** @param {string} text @returns {string[]} */
     const cronOf = (text, user = false) => text.split('\n').flatMap((line) => {
-      const m = CRON.exec(line);
+      const m = /^\s*(?:#|[^\s=]*\s*=)/.test(line) || badCron(line, user) ? null : /^\s*-?(?:@\S+\s+|(?:\S+\s+){5})(\S.*)$/.exec(line);
       const code = m && (user ? m[1].replace(/^[\w.-]+\s+/, '') : m[1]);
       // % は改行になる
       return code ? [code.replace(/(?<!\\)%[\s\S]*$/, '').replace(/\\%/g, '%')] : [];
@@ -118,7 +147,7 @@
     const heardBy = (c) => values().ends(c.node, null).flatMap((/** @type {any} */ e) => (e.kind === 'pipe' ? [...e.pipe.writers].flatMap((w) => values().said(w, c, true) || []) : feed(c, values()).list || []));
     // echo '…' | crontab - で予定にする、コマンド
     /** @param {any} c @returns {string[]} */
-    const tabled = (c) => tabling(c).flatMap((t) => cronOf(t));
+    const tabled = (c) => { const all = table(c); return all.length ? all.filter((t) => !badLine(t)).flatMap((t) => cronOf(t)) : tabling(c).flatMap((t) => cronOf(t)); };
     /** @param {any} c @returns {string[]} */
     const tabling = (c) => {
       const args = c.info.operands.map((/** @type {any} */ o) => o.word);
@@ -375,5 +404,5 @@
     return { command, shownBy, unclear, runText, heard, table };
   }
 
-  root.FedRun = { of, codeOf, whole, toSh };
+  root.FedRun = { of, codeOf, whole, toSh, badCron, badLine };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -2735,3 +2735,26 @@ bash	x=rm; [ "$x" = rm ] && x=ls; x+=''; $x -rf /	なし
 bash	x=rm; [ "$x" = ls ] && x+=a; [ "$x" = ls ] && x=cat; $x -rf /	危険 大事
 bash	x=r; x+=m; if test "$x" = r; then eval 'x=ls'; fi; $x -rf /	危険 大事
 bash	x=rm; [ "$1" = a ] && x+=x; [ "$x" = rm ] && x=ls; $x -rf /	危険 大事
+# ----- 108 回目：cron が受け付けない行、中が 1 回も動かない for (( )) -----
+bash	echo "99 * * * * rm -rf /" | crontab -	なし
+bash	echo "0 0 * * 8 rm -rf /" | crontab -	なし
+bash	echo "*/0 * * * * rm -rf /" | crontab -	なし
+bash	echo "5-2 * * * * rm -rf /" | crontab -	危険 大事
+bash	echo "@bogus rm -rf /" | crontab -	なし
+bash	echo "@hourly rm -rf /" | crontab -	危険 大事
+bash	echo "* * * * FOO ls" | crontab -	なし
+bash	echo "0 0 1 1 * * rm -rf /" | crontab -	なし
+bash	echo "*/5 * * * * rm -rf /" | crontab -	危険 大事
+bash	echo "$t * * * * rm -rf /" | crontab -	危険 大事
+bash	echo "$line" | crontab -	なし
+bash	echo "A=b c d e f rm -rf /" | crontab -	なし
+bash	printf '0 1 * * * rm -rf /\nhello\n' | crontab -	なし
+bash	(echo "0 1 * * * rm -rf /"; echo "hello") | crontab -	危険 大事
+bash	if a; then t=99; else t=5; fi; echo "$t * * * * rm -rf /" | crontab -	危険 大事
+bash	echo "0 1 * * * root rm -rf /" > /etc/cron.d/x	危険 大事
+bash	echo "99 1 * * * root rm -rf /" > /etc/cron.d/x	なし
+bash	x=ls; for ((i=0;i<0;i++)); do x=rm; done; $x -rf /	なし
+bash	x=ls; for ((i=0;i<1;i++)); do x=rm; done; $x -rf /	危険 大事
+bash	x=ls; for ((i=5; i<=4; i++)); do x=rm; done; $x -rf /	なし
+bash	x=ls; for ((i=0;i<n;i++)); do x=rm; done; $x -rf /	危険 大事
+bash	x=ls; for ((i=0;j<0;i++)); do x=rm; done; $x -rf /	危険 大事

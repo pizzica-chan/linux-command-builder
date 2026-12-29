@@ -1875,9 +1875,19 @@
       for (const t of all || []) { const l = branches(n, t, read, kshAt(n), true); if (!l) return null; out.push(...l); }
       return all && out;
     };
+    // for ((i=0; i<0; i++)) のように、書いてある数だけで、はじめから成り立たないと分かる計算か
+    /** @param {string} expr */
+    const zero = (expr) => {
+      const NUM = '-?(?:0|[1-9]\\d{0,14})';
+      const m = new RegExp(`^(?:\\s*(\\w+)\\s*=\\s*(${NUM})|[^;]*?)\\s*;\\s*(?:(0)|\\$?(\\w+|-\\d+)\\s*(<=|>=|<|>|!=|==)\\s*(${NUM}))\\s*;[^;]*$`).exec(expr);
+      if (!m) return false;
+      if (m[3]) return true;
+      const a = m[4] === m[1] ? m[2] : new RegExp(`^${NUM}$`).test(m[4]) ? m[4] : null, x = Number(a), y = Number(m[6]);
+      return a !== null && !({ '<': x < y, '<=': x <= y, '>': x > y, '>=': x >= y, '!=': x !== y, '==': x === y })[/** @type {'<'} */ (m[5])];
+    };
     // for i in; do … や、空の $y を並べた for のように、中が 1 回も動かないか
     /** @param {any} n */
-    const still = (n) => (n.type === 'cfor' ? /^[^;]*;\s*0\s*;[^;]*$/.test(n.expr || '')
+    const still = (n) => (n.type === 'cfor' ? zero(n.expr || '')
       : n.type === 'for' && Boolean(n.words) && n.words.every((/** @type {any} */ w) => { if (!w.dynamic || /["']/.test(w.text) || hidden()) return false; const l = readAt(n)(w); return Boolean(l) && /** @type {string[]} */ (l).every((t) => !t); }));
     const askers = memo.table('askers', 'text');
     /** @returns {Map<string, Set<any>>} */
@@ -2946,6 +2956,8 @@
         return !v.lost && v.list.length > 0;
       },
       // ここまでの条件に合わないので、着くことのない所か。その条件の変数
+      // その for の中が、1 回も動かないか
+      still,
       never: (/** @type {any} */ c) => unmet(spot(c)),
       // その文の手前で、必ず終わったり抜けたりするか
       away: (/** @type {any} */ node) => { const at = where.get(node); return Boolean(at) && away(at); },

@@ -2211,7 +2211,7 @@
         return step(ctx, node, add(`条件のコマンドが${result}する${node.kind === 'while' ? '間' : 'まで'}、繰り返す`), [...scriptSteps(ctx, node.cond).map((x, i) => ({ ...x, link: i ? x.link : '条件' })), ...kids.map((x, i) => ({ ...x, link: i ? x.link : 'すること' }))]);
       }
       case 'for': return step(ctx, node, add(lockedIn(ctx, node, null).length ? `変数 ${C(node.name.value)} は ${LOCKED}。次は、1 回も動かない${lockedRest(ctx, node, true)}` : forText(node).replace('繰り返す', '次を繰り返す')), inside(node.words || [], scriptSteps(ctx, node.body), '繰り返すこと'));
-      case 'cfor': return node.repeat ? step(ctx, node, add(repeatText(node).replace('繰り返す', '次を繰り返す')), inside([node.repeat], scriptSteps(ctx, node.body), '繰り返すこと')) : step(ctx, node, add(/^[^;]*;\s*(?:[1-9]\d*\s*)?;[^;]*$/.test(node.expr) ? `${node.expr.split(';')[0].trim() ? `${C(node.expr.split(';')[0].trim())} を計算してから、` : ''}止めるまで、次を繰り返す${node.expr.split(';')[2].trim() ? `（1 回ごとに ${C(node.expr.split(';')[2].trim())} を計算する）` : ''}` : `${C(node.expr.trim())} の計算に従って、次を繰り返す`), inside([asWord(node.inner)], scriptSteps(ctx, node.body), '繰り返すこと'));
+      case 'cfor': return node.repeat ? step(ctx, node, add(repeatText(node).replace('繰り返す', '次を繰り返す')), inside([node.repeat], scriptSteps(ctx, node.body), '繰り返すこと')) : step(ctx, node, add(ctx.values().still(node) ? NEVER : /^[^;]*;\s*(?:[1-9]\d*\s*)?;[^;]*$/.test(node.expr) ? `${node.expr.split(';')[0].trim() ? `${C(node.expr.split(';')[0].trim())} を計算してから、` : ''}止めるまで、次を繰り返す${node.expr.split(';')[2].trim() ? `（1 回ごとに ${C(node.expr.split(';')[2].trim())} を計算する）` : ''}` : `${C(node.expr.trim())} の計算に従って、次を繰り返す`), inside([asWord(node.inner)], scriptSteps(ctx, node.body), '繰り返すこと'));
       case 'case': return step(ctx, node, add(`${node.word ? saidValue(node.word) || C(node.word.text) : '値'} によって、することを分ける`), inside(node.word ? [node.word] : [], node.items.map((x) => step(ctx, x, `${x.patterns.map((w) => C(w.text)).join(' か ')} に合うとき${x.patterns.some((w) => w.text === '*') ? '（ほかのすべて）' : ''}${fallText(x)}`, scriptSteps(ctx, x.body))), ''));
       case 'func':
         if (ctx.locks && node.name && ctx.values().locked(node, `${node.name.value}()`) === 'sure') return step(ctx, node, `関数 ${C(node.name.value)} を作り直そうとするが、${LOCKED}（前の中身のまま）`);
@@ -2346,9 +2346,7 @@
     const c = ctx.found && ctx.found(node);
     if (!c || c.dead || (ctx.feeds || 0) >= FEEDS) return [];
     if (!ctx.fed) ctx.fed = root.FedRun.of({ add: () => {}, run: () => {}, values: ctx.values, program: () => {}, inner: () => false, src: ctx.src, asts: [], LOST: '', STDIN: '', FEED: '', NET: '' });
-    // cron は、読めない行が 1 つでもあると、表の全部を受け付けない。@every や ~ のように、cron の種類で違うものは、決めつけない
-    const tables = c.info.name === 'crontab' ? ctx.fed.table(c) : [];
-    const bad = tables.map((/** @type {string} */ t) => { const k = /[\u0005\u0006]/.test(t) ? -1 : (crontabLines(t, true) || []).findIndex((l, i) => (l.cron ? l.cron.over : l.errors && l.errors.length && !/^\s*[@-]|^\s*(?:\S+\s+){0,4}\S*[~?]/.test(t.split('\n')[i]))); return k < 0 ? '' : t.split('\n')[k].trim(); });
+    const bad = c.info.name === 'crontab' ? ctx.fed.table(c).map(root.FedRun.badLine) : [];
     if (bad.length && bad.every(Boolean)) return [step(ctx, node, `${C(bad[0].slice(0, 60))} は cron の行として読めないので、エラーになり、予定は変わらない`)];
     const list = [...new Set(ctx.fed.heard(c).map((/** @type {string} */ t) => t.trim()))].filter((t) => t && !/[\u0005\u0006]/.test(t));
     /** @type {Map<string, { text: string, steps: Step[] }>} */
