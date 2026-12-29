@@ -9,15 +9,18 @@
   /** @typedef {(level: string, node: any, message: string) => void} Add */
 
   const UNSEEN = 'ダウンロードしたファイルを、中身を見ずに動かします。先に less などで中身を見て、何をするものかを確かめてください';
+  const CHAIN = 'ダウンロードしたものの中にあるファイルを、中身を見ずに動かすかもしれません。先に less などで中身を見て、何をするものかを確かめてください';
   const SHELL = /^(?:sh|bash|zsh|dash|ksh)$/;
   // 書き方は少し違うが、コマンドを並べるところは同じシェル
   const OTHER = /^(?:fish|csh|tcsh)$/;
   const quote = (/** @type {string} */ w) => (/^[\w./=:@%+,-]+$/.test(w) ? w : `'${w.replace(/'/g, "'\\''")}'`);
   // python3 -c や perl -e、fish -c の、すぐ後ろに書いたプログラム。なければ null
   const CODE = { fish: /^(?:-[a-zA-Z]*c|--command)$/, csh: /^-[a-zA-Z]*c$/, tcsh: /^-[a-zA-Z]*c$/, python: /^-[a-zA-Z]*c$/, perl: /^-[a-zA-Z]*[eE]$/, ruby: /^-[a-zA-Z]*e$/, node: /^(?:-[ep]|-pe|--eval|--print)$/, php: /^-r$/ };
+  // 中身は読めないが、プログラムを引数に書けるもの
+  const MORE = /** @type {Record<string, RegExp>} */ ({ lua: /^-e$/, luajit: /^-e$/, texlua: /^-e$/, R: /^-e$/, Rscript: /^-e$/, expect: /^-c$/, julia: /^(?:-e|--eval)$/, groovy: /^-e$/, elixir: /^(?:-e|--eval)$/, scala: /^-e$/, racket: /^-e$/, osascript: /^-e$/, gnuplot: /^-e$/, clojure: /^(?:-e|--eval)$/, guile: /^-c$/, octave: /^--eval$/, bun: /^(?:-e|--eval)$/ });
   /** @param {string} name @param {any[]} words */
   function codeOf(name, words) {
-    const own = CODE[/** @type {'python'} */ (root.ShellScan.family(name))];
+    const own = CODE[/** @type {'python'} */ (root.ShellScan.family(name))] || MORE[name.replace(/[\d.]+$/, '')];
     const at = own ? words.findIndex((w) => own.test(w.value)) : -1;
     return at >= 0 && words[at + 1] ? words[at + 1] : null;
   }
@@ -190,7 +193,7 @@
       const has = (/** @type {RegExp} */ key) => info.opts.some((/** @type {any} */ o) => key.test(o.key));
       const from = name === 'at' ? '-f' : name === 'parallel' && !info.operands.length && !info.nested.length ? '-a' : '';
       const given = from ? (info.opts.find((/** @type {any} */ o) => o.key === from) || {}).valueWord : null;
-      return given || (name === 'crontab' || /^(?:source|\.)$/.test(name) || SHELL.test(name) && !has(/^-[cs]$/) || OTHER.test(name) && !codeOf(name, c.node.words.slice(1)) ? first : info.nameWord && /^["']?[$~.\/\w-]*[$\/]/.test(info.nameWord.text) ? info.nameWord : null);
+      return given || (name === 'crontab' || /^(?:source|\.)$/.test(name) || SHELL.test(name) && !has(/^-[cs]$/) || OTHER.test(name) && !codeOf(name, c.node.words.slice(1)) ? first : info.nameWord && /^["']?[$~.\/\w-]*[$\/]/.test(info.nameWord.text) ? info.nameWord : info.nameWord && !info.nameWord.dynamic && !info.func ? values().onPath(info.nameWord.value) : null);
     };
     // その言葉が指す、手前で書いたファイル。w が null なら、xargs bash のように、後ろに付くもの。find -exec bash {} の {} は、見つけるものの名前になる
     /** @param {any} w @param {any} c @returns {any[]} */
@@ -206,7 +209,7 @@
       const got = [...new Set(storedOf(own, c).flatMap((/** @type {any} */ v) => v.list))];
       if (OTHER.test(info.name || '')) return got.flatMap(clearly);
       // #!/usr/bin/python3 のような、ほかの言語のプログラムは、programsOf で読む
-      return got.filter((/** @type {string} */ t) => own !== info.nameWord || !/^#!/.test(t) || /^#!.*\b(?:ba|z|da|k)?sh\b/.test(t));
+      return got.filter((/** @type {string} */ t) => own && own !== info.nameWord && !own.key || !/^#!/.test(t) || /^#!.*\b(?:ba|z|da|k)?sh\b/.test(t));
     };
     // python3 f や awk -f f、./f のように、シェルのほかのプログラムとして読むファイル
     /** @param {any} c @returns {any[]} */
@@ -216,19 +219,29 @@
       if (LANG.test(name) && !OTHER.test(name) && words.every((/** @type {any} */ w) => PLAIN.test(w.value)) && !root.ShellScan.deaf(name, words.map((/** @type {any} */ w) => w.value))) return c.node.redirs.filter(isFile).map((/** @type {any} */ r) => r.target);
       return root.ProgramFiles.filesOf(c.info, Boolean(codeOf(name, words))).filter((/** @type {any} */ w) => w.value !== '-' && !door(w));
     };
-    // そのプログラムを、python3 -c や awk '…' のような、引数で渡す書き方に直したもの
-    /** @param {any} c @returns {string[]} */
+    // 動かすファイルに書いてあるプログラムと、それを読む言語
+    /** @param {any} c @returns {{ name: string, t: string }[]} */
     const programsOf = (c) => {
-      const { info } = c, head = info.nameWord, goals = info.operands.map((/** @type {any} */ o) => o.word.value);
-      const own = programFiles(c).flatMap((w) => storedOf(w, c).flatMap((/** @type {any} */ v) => v.list).flatMap((/** @type {string} */ t) => root.ProgramFiles.inline(info.name, t, goals)));
-      const named = head && scriptOf(c) === head ? storedOf(head, c).flatMap((/** @type {any} */ v) => v.list).flatMap((/** @type {string} */ t) => root.ProgramFiles.inline(root.ProgramFiles.shebang(t), t, [])) : [];
-      return [...new Set([...own, ...named])];
+      const { info } = c, head = info.nameWord, run1 = head && scriptOf(c);
+      const texts = (/** @type {any} */ w) => storedOf(w, c).flatMap((/** @type {any} */ v) => v.list);
+      const named = run1 && (run1 === head || run1.key) ? texts(run1).map((/** @type {string} */ t) => ({ name: root.ProgramFiles.shebang(t), t })) : [];
+      return [...programFiles(c).flatMap(texts).map((/** @type {string} */ t) => ({ name: info.name || '', t })), ...named].filter((x) => x.name);
     };
     // 動かすファイルの中身が、ここからは分からないときに出す文。分かるときと、もとからあったファイルのときは、空
     /** @param {any} c @returns {string} */
     const unknownOf = (c) => {
-      const own = scriptOf(c), all = unnamed(c) ? storedOf(null, c) : [...own && own.value !== '-' && !door(own) ? [own] : [], ...programFiles(c)].flatMap((w) => storedOf(w, c));
-      return all.some((v) => v.web) ? UNSEEN : all.some((v) => v.dark || v.list.some((/** @type {string} */ t) => unclear(t, c, values())) && !v.seen()) ? LOST : '';
+      const own = scriptOf(c), words = [...own && own.value !== '-' && !door(own) ? [own] : [], ...programFiles(c)];
+      const all = unnamed(c) ? storedOf(null, c) : words.flatMap((w) => storedOf(w, c));
+      if (all.some((v) => v.web)) return UNSEEN;
+      if (all.some((v) => v.dark || v.list.some((/** @type {string} */ t) => unclear(t, c, values())))) return LOST;
+      if (all.length) return '';
+      // $x や x だけのものは、コマンドの名前かもしれない
+      const from = words.filter((w) => w !== c.info.nameWord || /\//.test(w.text)).map((w) => {
+        // find x -exec bash {} の {} は、x の中のファイル
+        const by = w.value === '{}' && c.parent && c.parent.info.name === 'find' ? c.parent.info.operands[0] : null;
+        return by ? values().origin(by.word, c, true) : values().origin(w, c);
+      });
+      return from.includes('web') ? CHAIN : from.includes('dark') ? LOST : '';
     };
     // echo '…' | crontab - で予定にする、コマンド
     /** @param {any} c @returns {string[]} */
@@ -250,6 +263,9 @@
       each(node, tabled(c), (t) => [t]);
       for (const r of node.redirs || []) if (r.target && /^&?>(?!&)/.test(r.op) && r.fd !== 2) for (const p of values().places(r.target, c)) { const read = autoRun(p); if (read) each(r, values().said(node, c, true) || [], read); }
       if (info.name === 'tee') for (const w of args) for (const p of values().places(w, c)) { const read = autoRun(p); if (read) each(w, heardBy(c), read); }
+      // cp f /etc/cron.d/x のように、ほかの書き方で書いたもの
+      const told = new Set([...(node.redirs || []).flatMap((/** @type {any} */ r) => (r.target ? values().places(r.target, c) : [])), ...info.name === 'tee' ? args.flatMap((w) => values().places(w, c)) : []]);
+      for (const w of values().wrote(node)) { const read = autoRun(w.path); if (!read) continue; if (!told.has(w.path)) each(node, w.list, read); if (w.web) add('caution', node, UNSEEN); else if (w.dark && /^\/(?:etc|var)\//.test(w.path)) add('caution', node, LOST); }
     };
     // 標準入力で受け取ったものを、シェルなどが動かすとき。why は、中身が見えないときに出す文
     /** @param {any} c @param {any} node @param {Add} add @param {(node: any, code: string) => void} run @param {any} values @param {string} why @param {any} [word] */
@@ -467,7 +483,10 @@
       if (name === 'eval' && args.some((/** @type {any} */ w) => w.dynamic) && !(args.length === 1 && root.VarValues.onlyCommand(args[0].parts))) for (const t of values().fill(args.map((/** @type {any} */ w) => w.value).join(' '), c, false, true)) if (t !== args.map((/** @type {any} */ w) => w.value).join(' ')) run(node, t);
 
       kept(c, args);
-      for (const t of name === 'crontab' ? [] : [...fileOf(c), ...programsOf(c)]) run(node, t);
+      const all = name === 'crontab' ? [] : programsOf(c), goals = all.length ? info.operands.map((/** @type {any} */ o) => o.word.value) : [];
+      for (const t of name === 'crontab' ? [] : new Set([...fileOf(c), ...all.flatMap((x) => root.ProgramFiles.inline(x.name, x.t, x.name === name ? goals : []))])) run(node, t);
+      // 読めない言語のプログラムは、中身が分かっていても、することが分からない
+      for (const x of all) if (!root.ProgramFiles.reads(x.name)) program(x.name, x.t, (t) => run(node, t), (/** @type {string} */ level, /** @type {string} */ text) => add(level, node, text));
       const why = unknownOf(c);
       if (why) add('caution', node, why);
       const from = drinks(c);

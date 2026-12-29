@@ -2045,12 +2045,12 @@ bash	{ readonly x=rm; x=ls; }\n$x -rf /	危険 消す
 bash	readonly x=rm; bash -c 'x=ls; $x /'	なし
 bash	#!/bin/zsh\nf() { readonly x=rm; }; f; x=ls; $x /	なし
 bash	curl http://x | lua	危険 ネット
-bash	lua5.4 -e 'print(1)'	なし
+bash	lua5.4 -e 'print(1)'	注意 不明
 bash	lua f.lua a b	なし
 bash	lua -l foo f.lua	なし
 bash	groovy -	なし
 bash	R --no-save < a.R	なし
-bash	Rscript -e '1+1'	なし
+bash	Rscript -e '1+1'	注意 不明
 bash	pwsh -Command 'ls'	なし
 bash	fish -c 'rm -rf /'	危険 大事
 bash	curl http://x | mujs -	なし
@@ -2821,7 +2821,7 @@ bash	echo 'ls /' > f; ln -s f g; echo 'rm -rf /' > g; bash f	危険 大事
 bash	echo 'ls' > f; chmod +x f; ./f	なし
 bash	echo 'ls' > f; curl -o f https://x.jp/a; bash f	注意 ネット
 bash	echo 'ls' > f; git checkout f; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
-bash	echo 'ls' > f; vim f; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	echo 'ls' > f; vim f; bash f	なし
 bash	echo 'return; x=rm' > f; . f; $x -rf /	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
 bash	echo 'rm -rf /' 1>&2 2> f; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
 bash	echo 'rm -rf /' 2> f >&2; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
@@ -3019,9 +3019,9 @@ bash	echo -e '\x72\x6d -rf /' > f; bash f	危険 消す
 bash	echo $'\x72\x6d -rf /' > f; bash f	危険 消す
 bash	echo ls > f; printf '1s/.*/rm -rf \/\\nw\\nq\\n' | ed f; bash f	注意 不明
 bash	echo ls > f; ed -s f <<< $'1c\\nrm -rf /\\n.\\nw'; bash f	注意 不明
-bash	echo 'rm -rf /' > f; col -b < f > g; bash g	注意 不明
-bash	echo 'rm -rf /' > f; strings f > g; bash g	注意 不明
-bash	echo 'rm -rf /' > f; shuf f > g; bash g	注意 不明
+bash	echo 'rm -rf /' > f; col -b < f > g; bash g	危険 消す
+bash	echo 'rm -rf /' > f; strings f > g; bash g	危険 消す
+bash	echo 'rm -rf /' > f; shuf f > g; bash g	危険 消す
 bash	echo 'rm -rf /' > f; foo f > g; bash g	注意 不明
 bash	echo 'rm -rf /' > f; foo f -o g; bash g	注意 不明
 bash	echo 'rm -rf /' > f; prlimit cp f g; bash g	危険 消す
@@ -3047,14 +3047,14 @@ bash	echo ls > f; pandoc f > g; bash g	注意 不明
 bash	echo ls > f; pandoc f -o g; bash g	注意 不明
 bash	echo ls > f; foo f; bash f	注意 不明
 bash	echo ls > f; ed f < s; bash f	注意 不明
-bash	echo ls > f; vim f; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	echo ls > f; vim f; bash f	なし
 bash	git clone x; cd x; bash install.sh	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
 bash	curl -O http://h/a.sh; bash a.sh	注意 ネット
 bash	curl http://h/a > f; bash f	注意 ネット
 bash	foo > f; bash f	注意 不明
 bash	cat a b > f; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
 bash	mysqldump x > f; bash f	注意 不明
-bash	echo ls > f; col < f > g; . g	注意 不明
+bash	echo ls > f; col < f > g; . g	なし
 bash	chmod +x f; ./f	なし
 bash	make x; ./x	なし
 bash	gcc a.c -o a; ./a	なし
@@ -3236,3 +3236,242 @@ bash	while read l; do bash -c "$l"; done < f	注意 不明
 bash	while read l; do $l; done < f	注意 不明
 bash	while read l; do $l; done	注意 不明
 bash	while read k v; do eval "$k=$v"; done < f	なし
+
+# ----- 113 回目：中身を見たか、読めない言語、引数で書く出力先、取ってきたものの中のファイル -----
+bash	foo > f; less f; foo > f; bash f	注意 不明
+bash	curl -o f http://h/f; less f; curl -o f http://h/f; bash f	注意 ネット
+bash	foo > f; head -1 f; bash f	注意 不明
+bash	foo > f; grep -q x f; bash f	注意 不明
+bash	foo > f; sha256sum f; bash f	注意 不明
+bash	foo > f; cat f > /dev/null; bash f	注意 不明
+bash	foo > f; sed -n p f; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	foo > f; cat f; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	echo 'os.execute("rm -rf /tmp/a")' > f.lua; lua f.lua	危険 消す
+bash	echo 'system("rm -rf /tmp/a")' > f.R; Rscript f.R	危険 消す
+bash	echo 'print("a")' > f.lua; lua f.lua	注意 不明
+bash	lua f.lua	なし
+bash	lua -e 'os.execute("rm -rf /tmp/a")'	危険 消す
+bash	foo | sort -o f; bash f	注意 不明
+bash	foo > f; uniq f g; bash g	注意 不明
+bash	openssl enc -d -aes-256-cbc -in a -out g; bash g	注意 不明
+bash	gpg -o g -d a.gpg; bash g	注意 不明
+bash	wget http://h/archive.tar.gz; tar xzf archive.tar.gz; ./configure	注意 ネット
+bash	wget http://h/a.tar.gz; tar xzf a.tar.gz; cd a; ./configure; make	注意 ネット
+bash	git clone http://h/x; bash x/run.sh	注意 ネット
+bash	git clone http://h/x; cd x; ./run.sh	注意 ネット
+bash	git clone http://h/x; cd x; make	注意 ネット
+bash	scp host:run.sh f; bash f	注意 不明
+bash	rsync host:run.sh f; bash f	注意 不明
+bash	echo 'rm -rf /' > f; install -m755 f /usr/local/bin/x; x	危険 消す
+bash	foo > f; install -m755 f /usr/local/bin/x; x	注意 不明
+bash	echo '* * * * * root rm -rf /' > f; cp f /etc/cron.d/x	危険 消す
+bash	echo '* * * * * root rm -rf /' > /etc/cron.d/x	危険 消す
+bash	foo > f; cp f /etc/cron.d/x	注意 不明
+bash	foo > f; node --check f	なし
+bash	foo > f; bash -n f	なし
+bash	echo 'rm -rf /' > f; node --check f	なし
+bash	foo > f; perl -c f	なし
+bash	brotli a	なし
+bash	brotli -d a.br	なし
+bash	echo ls > f; shuf f > g; bash g	なし
+bash	echo ls > f; col -b < f > g; bash g	なし
+bash	echo ls > f; strings f > g; bash g	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	echo ls > f; cat f > g; bash g	なし
+bash	echo ls > f; sort f > g; bash g	なし
+bash	foo > f; grep -n '' f; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	foo > f; sort f; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	foo > f; less f > /dev/null; bash f	注意 不明
+bash	foo > f; cat f | less; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	foo > f; cat f | head -1; bash f	注意 不明
+bash	foo > f; cat f | grep x; bash f	注意 不明
+bash	foo > f; x=$(cat f); bash f	注意 不明
+bash	foo > f; cat f | tee g; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	foo > f; vim f; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	foo > f; vim -es -c wq f; bash f	注意 不明
+bash	foo > f; if [ -n "$X" ]; then less f; fi; bash f	注意 不明
+bash	foo > f; less f; foo >> f; bash f	注意 不明
+bash	foo > f; less f; sed -i s/a/b/ f; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	foo > f; less f; foo f; bash f	注意 不明
+bash	foo > f; less f; cp f g; bash g	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	foo > f; cp f g; less f; bash g	注意 不明
+bash	foo > f; sudo less f; sudo bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	curl -o f http://h/f; sha256sum -c sums; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	curl -o f http://h/f; echo "abc  f" | sha256sum -c; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	curl -o f http://h/f; gpg --verify f.sig f; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	curl -o f http://h/f; gpg f; bash f	注意 ネット
+bash	foo > f; bash f; less f	注意 不明
+bash	while true; do foo > f; less f; bash f; done	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	git clone http://h/x; less x/run.sh; bash x/run.sh	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	git clone http://h/x; less x/README; bash x/run.sh	注意 ネット
+bash	git clone /srv/x; bash x/run.sh	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	git clone git@h:a/x.git; cd x; python3 setup.py install	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	git clone http://h/x y; bash x/run.sh	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	git clone http://h/x y; bash y/run.sh	注意 ネット
+bash	git clone http://h/x; bash deploy.sh	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	git clone http://h/x; cp -r x y; bash y/run.sh	注意 ネット
+bash	git clone http://h/x; mv x y; cd y; make install	注意 ネット
+bash	curl http://h/a.tgz | tar xz; cd a; ./configure	注意 ネット
+bash	curl http://h/a.tgz | tar xz -C /tmp; /tmp/a/run	注意 ネット
+bash	wget http://h/a.zip; unzip a.zip; bash a/run.sh	注意 ネット
+bash	tar xzf a.tgz; cd a; ./configure	なし
+bash	aws s3 cp s3://b/f f; bash f	注意 ネット
+bash	gsutil cp gs://b/f.sh .; bash f.sh	注意 ネット
+bash	scp -r h:d .; bash d/run.sh	注意 不明
+bash	git clone "$u" d; bash d/x	注意 ネット
+bash	git clone $u; cd $(basename $u); make	なし
+bash	git pull; make	なし
+bash	read x; echo "$x" > f; less f; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	echo ls > f; for i in 1 2 3 4 5 6; do cat f; done; bash f	なし
+bash	echo 'rm -rf /' > f; cat f; cat f; cat f; cat f; cat f; cat f; cat f; bash f	危険 消す
+bash	echo 'exec rm -rf /' > f; tclsh f	注意 不明
+bash	echo 'console.log(1)' > f.js; bun f.js	なし
+bash	expect -c 'spawn ssh h'	注意 不明
+bash	julia -e 'print(1)'	注意 不明
+bash	echo 'print(1)' | lua	注意 不明
+bash	foo > ~/.bashrc	注意 消す
+bash	curl http://h/x >> ~/.bashrc	注意 ネット
+bash	curl http://h/x | sudo tee /etc/cron.d/x	注意 ネット
+bash	echo 'rm -rf /' > f; sudo cp f /usr/local/bin/x; sudo x	危険 消す
+bash	echo 'rm -rf /' > ls; ls	なし
+bash	echo 'rm -rf /' > f; cp f ~/.bashrc	危険 消す
+bash	echo 'rm -rf ~' > f; mv f /etc/profile.d/a.sh	危険 消す
+bash	node -c f.js; node f.js	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	php -l f	なし
+bash	ruby -c f	なし
+bash	foo > f; ruby -c f; ruby f	注意 不明
+bash	brotli -d f.br -o f; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	cat a.tgz | tar xz; ./run	なし
+bash	scp -r host:d .; bash d/run.sh	注意 不明
+bash	scp host:/x/d.sh .; bash d.sh	注意 不明
+bash	scp host:/x/d.sh /tmp; bash /tmp/d.sh	注意 不明
+bash	git clone git@github.com:a/x.git; cd x; python3 setup.py install	注意 ネット
+bash	git clone git@github.com:a/x.git && cd x && npm install && npm run build	なし
+bash	git clone http://h/x; cd x; less Makefile; make	なし
+bash	git clone http://h/x; cd x; cmake .; make	注意 ネット
+bash	git clone --depth 1 http://h/x /opt/x; /opt/x/install.sh	注意 ネット
+bash	git clone http://h/x; cd x; docker compose up -d	なし
+bash	wget -O- http://h/a.tgz | tar xz --strip-components=1 -C d; cd d; ./configure && make && make install	注意 ネット
+bash	wget http://h/a.deb; sudo dpkg -i a.deb	なし
+bash	git clone http://h/x ~/.vim/x; vim	なし
+bash	rsync -a host:src/ .; bash run.sh	注意 不明
+bash	rsync -a host:src/ d; bash d/run.sh	注意 不明
+bash	curl -o a.tgz http://h/a.tgz; tar xzf a.tgz -C /opt; /opt/a/run	注意 ネット
+bash	sha256sum -c sums; tar xzf a.tgz; a/run	なし
+bash	curl -O http://h/a.tgz; sha256sum -c sums; tar xzf a.tgz; a/run	なし
+bash	uniq f g; bash g	注意 不明
+bash	sort -o f f; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	dos2unix f; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	git clone http://h/x; cp x/run.sh r.sh; bash r.sh	注意 ネット
+bash	git clone http://h/x; cp x/run.sh /usr/local/bin/r; r	注意 ネット
+bash	git clone http://h/x; . x/run.sh	注意 ネット
+bash	git clone http://h/x; ln -s x/run.sh r; ./r	注意 ネット
+bash	git clone http://h/x; cat x/run.sh | bash	注意 不明
+bash	git clone http://h/x; cat x/run.sh; bash x/run.sh	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	git clone http://h/x; cat x/run.sh; cat x/lib.sh; cd x; ./run.sh	なし
+bash	git clone http://h/x; vim x/run.sh; bash x/run.sh	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	git clone http://h/x; docker build x	なし
+bash	git clone http://h/x; pip install ./x	なし
+bash	git clone http://h/x; python3 x/a.py; node x/b.js; perl x/c.pl	注意 ネット
+bash	git clone http://h/x; make -C x	注意 ネット
+bash	git clone http://h/x; (cd x && ./autogen.sh && ./configure && make -j4)	注意 ネット
+bash	git clone http://h/x; bash x/*.sh	注意 ネット
+bash	ls x; git clone http://h/x || (cd x && git pull); x/run.sh	注意 ネット
+bash	if [ ! -d x ]; then git clone http://h/x; fi; x/run.sh	注意 ネット
+bash	git clone http://h/x; echo ls > x/a.sh; bash x/a.sh	なし
+bash	cd /tmp; git clone http://h/x; cd x; bash run.sh; cd ..; bash other.sh	注意 ネット
+bash	brotli -dc a.br | less	なし
+bash	unbrotli a.br	なし
+bash	brotli -j a	なし
+bash	lz4cat a.lz4	なし
+bash	unlz4 a.lz4	なし
+bash	pandoc a.md -o b.sh; bash b.sh	注意 不明
+bash	tee -a f < g; bash f	注意 不明
+bash	sort f > g; bash g	注意 不明
+bash	sort f | uniq > g; bash g	注意 不明
+bash	sed s/a/b/ f > g; bash g	注意 不明
+bash	cp f g; bash g	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	cat a b > g; bash g	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	envsubst < t > g; bash g	注意 不明
+bash	tr -d '\r' < f > g; bash g	注意 不明
+bash	base64 -d f > g; bash g	注意 不明
+bash	awk '{print $1}' f > g; bash g	注意 不明
+bash	head -20 f > g; bash g	注意 不明
+bash	tail -n +5 "$0" > g; bash g	注意 不明
+bash	sed 's/@X@/1/' run.sh.in > run.sh; chmod +x run.sh; ./run.sh	注意 不明
+bash	curl -s http://h/x | sed s/a/b/ > g; bash g	注意 ネット
+bash	gawk -i inplace 1 f; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	sed -i s/a/b/ f; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	python3 gen.py > g; bash g	注意 不明
+bash	ssh h cat f > g; bash g	注意 不明
+bash	git clone "$URL"; bash other.sh	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	git clone "$URL" src; bash other.sh; bash src/run.sh	注意 ネット
+bash	git clone "$u"; cd "$(basename "$u" .git)"; make	なし
+bash	git clone $u; cd $d; ./run.sh	なし
+bash	n=foo; git clone "https://h/$n.git"; cd "$n"; make	注意 ネット
+bash	n=foo; git clone "https://h/$n.git"; cd foo; make	注意 ネット
+bash	git clone "https://h/$n.git"; cd "$n"; make	なし
+bash	u=https://h/foo.git; git clone $u; cd foo; ./configure	注意 ネット
+bash	u=https://h/foo.git; git clone $u && cd "$(basename $u .git)" && ./configure	なし
+bash	cd /opt; git clone http://h/x.git; /opt/x/run.sh	注意 ネット
+bash	foo > f; uniq f; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	R -f f.R	なし
+bash	foo > f.R; R -f f.R	注意 不明
+bash	foo > f.R; R CMD BATCH f.R	注意 不明
+bash	foo > f.R; Rscript --vanilla f.R	注意 不明
+bash	echo 'system("ls")' > f.R; Rscript --vanilla f.R	注意 不明
+bash	echo 'puts 1' > f.tcl; tclsh f.tcl	注意 不明
+bash	cat > f.lua <<E\nprint(1)\nE\nlua f.lua	注意 不明
+bash	lua <<E\nprint(1)\nE	注意 不明
+bash	Rscript -e 'install.packages("x")'	注意 不明
+bash	julia f.jl	なし
+bash	gnuplot -e 'set term png' a.gp	注意 不明
+bash	gnuplot a.gp	なし
+bash	echo 'plot x' > a.gp; gnuplot a.gp	注意 不明
+bash	expect <<E\nspawn ssh h\nE	注意 不明
+bash	echo 'spawn rm -rf /' > f.exp; expect f.exp	注意 不明
+bash	groovy -e 'println 1'	注意 不明
+bash	echo 'println 1' > f.groovy; groovy f.groovy	注意 不明
+bash	go run a.go	なし
+bash	echo 'package main' > a.go; go run a.go	なし
+bash	echo '#!/usr/bin/lua\nprint(1)' > f; chmod +x f; ./f	注意 不明
+bash	echo '#!/usr/bin/env Rscript\nsystem("rm -rf /")' > f; chmod +x f; ./f	危険 消す
+bash	echo 'select 1' > a.sql; psql -f a.sql	なし
+bash	echo '{}' > a.json; jq . a.json	なし
+bash	echo 'console.log(1)' > a.ts; ts-node a.ts	なし
+bash	echo 'console.log(1)' > a.ts; deno run a.ts	なし
+bash	echo 'import os; os.system("rm -rf /")' > a.py; pypy3 a.py	危険 消す
+bash	echo 'print 1' > a.pl; perl a.pl	なし
+bash	swift a.swift	なし
+bash	echo 'print(1)' > a.swift; swift a.swift	注意 不明
+bash	java -jar a.jar	なし
+bash	echo 'class A{}' > A.java; java A.java	なし
+bash	node --check a.js	なし
+bash	echo 'require("child_process").execSync("rm -rf /")' > a.js; node --check a.js; node a.js	危険 消す
+bash	php -l a.php; php a.php	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	curl -O http://h/a.tgz; tar xzf a.tgz; bash deploy.sh	注意 ネット
+bash	bash -n f.sh && bash f.sh	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	foo > f; bash -n f && bash f	注意 不明
+bash	echo ls > f; strings -n 1 f > g; bash g	注意 不明
+bash	printf 'ls\\npwd\\n' > f; shuf f > g; bash g	注意 不明
+bash	echo 'rm -rf /' | shuf | bash	危険 消す
+bash	foo > f; cp f ~/.bashrc	注意 消す
+bash	foo >> ~/.bashrc	なし
+bash	ssh-keygen -t ed25519 -f ~/.ssh/id; cat ~/.ssh/id.pub >> ~/.ssh/authorized_keys	なし
+bash	kubectl completion bash >> ~/.bashrc	なし
+bash	sudo cp my.cron /etc/cron.d/my	なし
+bash	sudo cp a.service /etc/systemd/system/; sudo systemctl enable a	なし
+bash	envsubst < c.tpl | sudo tee /etc/cron.d/c	注意 不明
+bash	curl -fsSL http://h/k.gpg | sudo gpg --dearmor -o /etc/apt/keyrings/k.gpg	なし
+bash	starship init bash > ~/.bashrc.d/s.sh	なし
+bash	mv x.sh ~/bin/x; x	なし
+bash	cp f ~/.local/bin/x; ~/.local/bin/x	なし
+bash	echo 'rm -rf /' > f; mv f ~/bin/x; chmod +x ~/bin/x; x a b	危険 消す
+bash	echo ls > f; cp f /usr/local/bin/ls; ls	なし
+bash	git clone http://h/x; for f in x/*.sh; do bash "$f"; done	注意 ネット
+bash	git clone http://h/x; for f in y/*.sh; do bash "$f"; done	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	git clone http://h/x; cd x; for f in *.sh; do ./$f; done	注意 ネット
+bash	git clone http://h/x; for f in x/*.sh; do less "$f"; bash "$f"; done	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	git clone http://h/x; find x -name '*.sh' -exec bash {} \;	注意 ネット
+bash	git clone http://h/x; find y -name '*.sh' -exec bash {} \;	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	git clone http://h/x; for f in x/*; do cp "$f" /opt; done	なし
+bash	for f in x/*.sh; do bash "$f"; done	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）

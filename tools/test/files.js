@@ -56,7 +56,7 @@ function script(/** @type {number} */ nth) {
     () => `${pick('env A=1', 'timeout 5', 'nice', 'stdbuf -oL', 'env -i PATH="$PATH"', 'command')} cp ${pick('f g', 'g f')}`, () => `timeout 5 sed -i s/V/T/ ${file()}`, () => `find . -maxdepth 1 -name ${pick('f', 'g')} -exec cp {} ${pick('g', 'f', 't')} \\; 2> /dev/null`,
     () => `prlimit --nofile=99 cp ${pick('f g', 'g f')}`, () => `cat "$(realpath ${pick('f', 'g')})" > t; cat t > f`, () => `p=$(readlink -f f); cat "$p" > t; cat t > g`,
     () => `echo f g | xargs cp`, () => `echo g | xargs -I{} cp {} f`, () => `find f g -name f | xargs sed -i s/V/R/`,
-    () => `${pick('tr V Q', 'tr -d V', 'tr a-z A-Z', 'grep V', 'grep -v V', 'grep .', 'paste -sd,', 'fold -w 2', 'head -c 3', 'tail -n +2', 'nl', 'expand', "awk '{sub(/V/,\"rm\")}1'", "awk '{gsub(/[0-9]/,\"<&>\");print}'")} < ${file()} > t; cp t ${pick('f', 'g')}`,
+    () => `${pick('tr V Q', 'tr -d V', 'tr a-z A-Z', 'grep V', 'grep -v V', 'grep .', 'paste -sd,', 'fold -w 2', 'head -c 3', 'tail -n +2', 'nl', 'expand', 'strings', 'strings -n 1', 'shuf', "awk '{sub(/V/,\"rm\")}1'", "awk '{gsub(/[0-9]/,\"<&>\");print}'")} < ${file()} > t; cp t ${pick('f', 'g')}`,
     () => 'uniq f t; cat t > g', () => "awk '{print > \"t\"}' f; cat f t > g", () => "sed -n 'w t' f; cat t > g", () => 'echo ' + text() + ' | cp /dev/stdin ' + file(), () => `cp <(echo ${text()}) ${file()}`,
     () => `python3 -c 'open("${pick('f', 'g')}","${pick('w', 'a')}").write("V${id()}\\n")'`,
     () => `tar cf a${own} f 2> /dev/null; ${write()}; tar xf a${own}`, () => `tar czf a${own} f g; mkdir x${own}; tar xzf a${own} -C x${own}; cat x${own}/g > f`, () => `tar cf - f | tar xOf - > t; cat t > g`, () => `zip -q z${own}.zip f; ${write()}; unzip -p z${own} f > g`,

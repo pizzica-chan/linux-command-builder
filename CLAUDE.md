@@ -34,6 +34,8 @@ https://github.com/pizzica-chan/powershell-command-builder
 
 ファイルの中身は、どこまでも追うことはしない。読み取れない変え方は、分からない印（`var-values.js` の `UNREAD`）にしておけば、そのファイルを動かす所で「中身は、ここからは分かりません」と必ず知らせる。知らないコマンドの動きを当てるための処理は、足さない。入力の前からあったファイル（`bash deploy.sh` や、`cp x f` で写しただけのもの）は、`OLD` の印で分けていて、知らせない。
 
+中身を見たかどうかは、「見たことがある」という印を別に持たず、見た所でそのファイルを `OLD` の印に書き直す（`file-acts.js` の `looks` と、`var-values.js` の `perform` の `look`）。あとで書き換えれば、自然に元へ戻る。見たと数えるのは、中身のどの行も画面に出るときだけ。行の絞り込みかどうかは、名前で決めずに、見本の文を通して確かめる。`git clone` や、ダウンロードした `tar` から取り出したファイルのように、名前の分からないものは、取ってきたディレクトリの名前だけを `broughtFrom` に残しておき、その中のファイルを動かす所で知らせる。
+
 `var-values.js` で調べた答えを覚えるときは、`memo.js` の `table` を使う。自分で `Map` を作って覚えると、どの道を通ったときの答えかの区別や、消し忘れで誤る。たどる深さの限りで途中でやめた答えには、`memo.cut` で印を付ける。区別が足りているかは `node tools/shared/memo.js 種` で確かめる。
 
 要約と注意の候補は、同じ所から集める。受け取った文字を動かすもの（`echo … | bash` など）は `fed-run.js` の `drinks` と `heard`、値の候補は `var-values.js` と `command-list.js` の `expand` を使う。食い違いは `node tools/shared/agree.js` で確かめる。

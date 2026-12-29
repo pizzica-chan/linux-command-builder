@@ -24,17 +24,27 @@
       const own = valuesOf(/^(?:-f|--(?:make)?file)$/);
       return (own.length ? own : ['GNUmakefile', 'makefile', 'Makefile'].map(wordOf)).map(under).filter(Boolean);
     }
-    if (given || !root.ShellScan.LANG.test(name) && !['bun', 'deno', 'Rscript'].includes(name)) return [];
+    if (given || checks(info) || !root.ShellScan.LANG.test(name) && !['bun', 'deno', 'Rscript'].includes(name)) return [];
     if (opts.some((/** @type {any} */ o) => o.key === '-m')) return [];
     const php = /^php/.test(name) ? valuesOf(/^(?:-f|--file)$/) : [];
     const list = info.operands.map((/** @type {any} */ o) => o.word);
+    // R CMD BATCH f.R
+    if (name === 'R') return list[0] && list[0].value === 'CMD' ? (list[1] && list[1].value === 'BATCH' ? list.slice(2).filter((w) => !/^-/.test(w.value)).slice(0, 1) : []) : [...valuesOf(/^(?:-f|--file)$/), ...list].slice(0, 1);
     return php.length ? php : list.length ? [list[0]] : [];
   }
+
+  // 書き方が合っているかを調べるだけで、動かさないもの。node --check f など
+  const CHECKS = /** @type {Record<string, RegExp>} */ ({ node: /^(?:-c|--check)$/, perl: /^-[a-zA-Z]*c$/, ruby: /^-[a-zA-Z]*c$/, php: /^(?:-l|--syntax-check)$/ });
+  const checks = (/** @type {any} */ info) => { const re = CHECKS[as(info.name || '')]; return Boolean(re) && info.items.some((/** @type {any} */ i) => re.test(i.key || i.name || '')); };
+  // どの言語として読むか。bun や deno は、node と同じ
+  const as = (/** @type {string} */ name) => (/^(?:bun|deno|ts-node|qjs)$/.test(name) ? 'node' : root.ShellScan.family(name));
+  // 中身を読める言語か
+  const reads = (/** @type {string} */ name) => AWK.test(name) || SED.test(name) || MAKE.test(name) || /^(?:python|perl|ruby|node|php|fish|csh|tcsh|sh|bash|zsh|dash|ksh|awk)$/.test(as(name));
 
   // プログラムを、引数で渡したときのコマンドに直す。読めない言語なら空
   /** @param {string} name @param {string} text @param {string[]} [goals] @returns {string[]} */
   function inline(name, text, goals = []) {
-    const own = root.ShellScan.family(name);
+    const own = as(name);
     if (AWK.test(name)) return [`awk ${quote(text)}`];
     if (SED.test(name)) return [`sed -e ${quote(text)}`];
     if (MAKE.test(name)) return recipes(text, goals);
@@ -121,5 +131,5 @@
     return out.filter((t) => t.trim());
   }
 
-  root.ProgramFiles = { filesOf, inline, shebang };
+  root.ProgramFiles = { filesOf, inline, shebang, reads, checks };
 })(typeof window !== 'undefined' ? window : globalThis);

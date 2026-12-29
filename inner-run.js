@@ -11,6 +11,7 @@
 
   const LOST = '動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください';
   const STDIN = '受け取った文字を、そのままコマンドとして動かします。先に、渡すほうだけを動かして、中身を確かめてください';
+  const FOREIGN = 'このツールは、この言語のプログラムの中身までは調べられません。何をするものかを確かめてから動かしてください';
   const FEED = '受け取った文字を、そのままプログラムとして動かします。先に、渡すほうだけを動かして、中身を確かめてください';
   const NET = 'ダウンロードしたものを、中身を見ずにそのまま実行します。先にファイルに保存して、中身を確かめてください';
   const REMOTE = 'ネットワークの先の相手が、このマシンでコマンドを動かせるようになります。相手と、することが分かっていないときは、動かさないでください';
@@ -100,6 +101,7 @@
     if (source.length > 20000 || deep > DEEP) return;
     // fish と csh は、コマンドを並べるところは sh と同じ。読めない書き方なら、調べない
     if (/^(?:fish|csh|tcsh)$/.test(name)) { const text = root.FedRun.toSh(source); if (!root.ShellParse.parse(text).errors.length) run(text); return; }
+    if (!root.ProgramFiles.reads(name)) say('caution', FOREIGN);
     // 変数を入れない `…` は、"…" と同じ
     const code = strip(name, name.startsWith('node') ? source.replace(/`([^`$\\"'\n]*)`/g, '"$1"') : source);
     const { bare } = code;
@@ -107,7 +109,7 @@
     else if (/\b(?:unlink(?:Sync)?|rmSync|rmdir(?:Sync)?|removedirs)\b|\b(?:os|File|FileUtils)\.(?:remove|delete|rm)\b/.test(bare)) say('caution', '消したファイルはごみ箱に入らず、元に戻せません');
     const python = /^python/.test(name);
     let lost = false;
-    for (const x of callsOf(code, `system|popen\\d?|shell_exec|passthru|proc_open|check_output|check_call|Popen|getoutput|getstatusoutput|execSync|(?:subprocess\\.)(?:run|call)${python ? '' : '|exec'}`, /^(?:perl|ruby)/.test(name))) {
+    for (const x of callsOf(code, `os\\.execute|system|popen\\d?|shell_exec|passthru|proc_open|check_output|check_call|Popen|getoutput|getstatusoutput|execSync|(?:subprocess\\.)(?:run|call)${python ? '' : '|exec'}`, /^(?:perl|ruby)/.test(name))) {
       if (x.value !== null) run(x.value);
       // db.exec(…) や re.exec(…) のように、コマンドではないもの
       else if (!/^\s*\)/.test(x.rest) && !(/[.>]\s*(?:exec)\s*\(\s*$/.test(bare.slice(0, x.at)) && !childExec(name, code.text.slice(0, x.at), code.text)) && !(name === 'node' && /\bexec\s*\(\s*$/.test(bare.slice(0, x.at)) && !/child_process/.test(source))) lost = true;
@@ -233,12 +235,12 @@
   const LOGIN = /^(~|\/root|\/home\/[^\/]+|\$HOME|\$\{HOME\})(?:\/|\/\.ssh\/?|\/\.ssh\/authorized_keys)?$/;
   const UNKNOWN = /^\$(?:\w+|\{[^{}]*\})$/; // 丸ごと 1 つの変数
   // 引数に書いたファイルを変えるもの。gone は、元のファイルが消えるもの。from は、何番目の引数からファイルか。not を付けると変えず、only を付けたときだけ変える
-  const PACKED = /\.(?:gz|bz2|xz|lzma|zst|lz4|Z)$/;
+  const PACKED = /\.(?:gz|bz2|xz|lzma|zst|lz4|br|Z)$/;
   const PACK = { gone: true, not: ['-c', '-k', '-t', '-l'] };
   const LINES = { not: ['-n', '-i', '-O'] };
   /** @type {Record<string, { gone?: boolean, from?: number, not: string[], only?: string[] }>} */
   const EDITS = Object.fromEntries([
-    ...['gzip', 'gunzip', 'bzip2', 'bunzip2', 'xz', 'unxz', 'lzma', 'unlzma', 'compress', 'uncompress'].map((n) => [n, PACK]), ...['zstd', 'unzstd', 'lz4', 'unlz4'].map((n) => [n, { ...PACK, only: ['--rm'] }]),
+    ...['gzip', 'gunzip', 'bzip2', 'bunzip2', 'xz', 'unxz', 'lzma', 'unlzma', 'compress', 'uncompress'].map((n) => [n, PACK]), ...['zstd', 'unzstd', 'lz4', 'unlz4', 'brotli', 'unbrotli'].map((n) => [n, { ...PACK, only: ['--rm'] }]),
     ...['dos2unix', 'unix2dos'].map((n) => [n, LINES]), ['yq', { not: [], only: ['-i'], from: 1 }], ['strip', { not: ['-o'] }],
   ]);
   // 書き込む先を書く引数。at は、何番目か（負の数なら、後ろから）。least は、その書き方になる引数の数
