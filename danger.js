@@ -9,7 +9,7 @@
   'use strict';
 
   const { C } = root.CommandValues;
-  const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh']);
+  const SHELLS = { has: (/** @type {string | undefined} */ name) => root.ShellParse.SHELL.test(name || '') };
   // 引数を余分に書くと、無視されるかエラーになることを、動かすかソースを読んで確かめたもの
   const EXTRA = /^(?:crontab|umask|hostname|kubectl exec|docker logs|whoami|uname|tty|arch|nproc|hostid|logname|lscpu|dmesg|free|history|exit|pwd|date)$/;
 
@@ -17,6 +17,13 @@
   function check({ asts, src, cron, commands, infoOf, values, blocks = [], script = false, aliases, zsh = false }) {
     const { out, add, at } = root.CommandRisk.collector(script);
     const split = shellSplit(asts, src);
+    // 関数の中身の始まりと終わり
+    /** @type {number[][] | null} */
+    let bodies = null;
+    /** @type {Map<string, number | null> | null} */
+    let names = null;
+    const made = () => names || (names = root.CommandList.functionsOf(asts));
+    const infuncs = () => { if (!bodies) { bodies = []; root.ShellParse.eachFunction(asts, (/** @type {any} */ f) => { if (f.body) /** @type {number[][]} */ (bodies).push([f.body.start, f.body.end]); }); } return bodies; };
     // > {a,b} は、書くファイルが 1 つに決まらないので、エラーになる
     /** @param {ShellRedir} r */
     const broken = (r) => {
@@ -149,8 +156,26 @@
       const word = info.nameWord;
       if (aliases && word && !(c.parent && c.parent.info.alias) && !info.alias && !info.spec && !info.func && !word.quoted && aliases.has(word.value)) add('pitfall', node, `登録したエイリアス ${C(word.value)} は、ここでは動きません。sudo や xargs のあと、${C('bash -c')} の中などでは置き換わらないので、${C(/** @type {string} */ (aliases.get(word.value)).trim())} と直接書いてください`);
 
+      // sudo や xargs、command のあとに書いた、この入力の中の関数
+      if (node.far && word && !info.spec && !(c.parent && c.parent.info.name === 'parallel') && made().has(word.value)) add('pitfall', node, `関数 ${C(word.value)} は、ここでは動きません。sudo や xargs、command などのあとでは、シェルの関数は使われず、同じ名前のコマンドを探します`);
+
       // はじめから付いていることの多い別名。この入力の中で付けたものなら、何も言わない
       if ((name === 'll' || name === 'la') && !info.func && !commands.some((x) => x.info.name === 'alias' && x.info.operands.some((o) => o.word.value.startsWith(`${name}=`)))) add('pitfall', node, `${C(name)} は ${C(name === 'll' ? 'ls -l' : 'ls -A')} などの別名なので、シェルスクリプトの中や sudo のあとでは動きません。${C(name === 'll' ? 'ls -l' : 'ls -A')} と書いてください${name === 'll' ? `（Ubuntu では ${C('ls -alF')} の別名で、隠しファイルも出ます）` : ''}`);
+
+      // 数を書く所に、数でないものや、使えない大きさの数を書いたもの。変数などで値が分からないときは、何も言わない
+      const wrongNum = (/** @type {any} */ span, /** @type {any} */ w, /** @type {string} */ v, /** @type {string} */ kind, /** @type {string} */ label) => {
+        if (!v || w && w.dynamic) return;
+        if (/^(?:num|headnum|tailnum|port|duration)$/.test(kind) && !/\d/.test(v) && !/^(?:auto|max(?:imum)?|min(?:imum)?|inf(?:inity)?|unlimited|none|all|never|default|on|off|last|first)$/i.test(v)) add('pitfall', span, `${label}には数を書きます。${C(v)} では、エラーになります`);
+        const port = /ポート/.test(label) || kind === 'ports' ? (kind === 'ports' ? v.replace(/^\[[^\]]*\]:/, '').replace(/\/\w+$/, '').split(/[:-]/) : [v]).find((p) => /^\d+$/.test(p) && Number(p) > 65535) : '';
+        if (port) add('pitfall', span, `ポートの番号は 65535 までなので、${C(port)} は使えません`);
+      };
+      for (const o of info.opts) if (o.opt.arg && o.value !== null) {
+        wrongNum(o.valueSpan || o, o.valueWord, o.value, o.opt.arg.kind, `${C(o.name)} `);
+        if (o.opt.arg.name === 'ポート') wrongNum(o.valueSpan || o, o.valueWord, o.value, '', 'ポート');
+        if (o.key === '--replicas' && /^-\d/.test(o.value)) add('pitfall', o.valueSpan || o, `${C(o.name)} には 0 以上の数を書きます。${C(o.value)} では、エラーになります`);
+      }
+      if (name === 'local' && !zsh && !c.parent && !infuncs().some(([a, b]) => node.start >= a && node.end <= b)) add('pitfall', node, `${C('local')} は、関数の中だけで使えます。bash では、外に書くとエラーになります`);
+      if (name === 'sleep') for (const o of info.operands) wrongNum(o.word, o.word, o.word.value, 'duration', '待つ時間');
 
       if (name === 'find') {
         for (const o of info.opts) {
@@ -168,6 +193,7 @@
         const f = info.opts.find((o) => o.key === '-f');
         if (f && f.attached && /^[a-zA-Z]{1,4}$/.test(f.value)) add('pitfall', f, `-f のすぐあとの ${C(f.value)} がファイルの名前として扱われます。f は、まとめて書くオプションの最後に書いてください`);
       }
+      if (name === 'builtin') { const n = info.nested.find((/** @type {any} */ x) => x.type === 'command'); const w = n && n.info.nameWord; if (w && !w.dynamic && !root.CommandDict.isBuiltin(w.value)) add('pitfall', w, `${C(w.value)} はシェルの組み込みコマンドではないので、エラーになります。${C('builtin')} を付けずに書いてください`); }
       if (/^(?:bsd)?tar$/.test(name || '') && info.spec && !info.spec.needOne.some((k) => has(k)) && !info.items.some((i) => i.type === 'unknown')) add('pitfall', node, 'することを決めるオプション（作る c、取り出す x、一覧の t など）がありません');
       if (name === 'grep' || name === 'egrep') {
         const p = info.operands.find((o) => o.role && o.role.name === 'パターン');

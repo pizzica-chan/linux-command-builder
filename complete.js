@@ -168,7 +168,11 @@
   const item = (text, desc, tail = ' ', show = text) => ({ text, show, desc, tail });
 
   /** @param {number} start @param {string} prefix @param {Candidate[]} items @param {string} [note] @param {string[]} [names] 共通の始まりを調べる名前（一覧で 1 行にまとめたとき） */
-  const answer = (start, prefix, items, note = '', names) => ({ start, prefix, items, common: items.length ? commonStart(names || items.map((x) => x.text)) : prefix, note });
+  const answer = (start, prefix, items, note = '', names) => {
+    // まだ何も打っていないのに、オプションを勝手に入れると、引数を書きたい人の邪魔になる。候補が 1 つでも、一覧を出すだけにする
+    const shy = !prefix && items.length > 0 && items.every((x) => x.text[0] === '-');
+    return { start, prefix, items, common: shy ? '' : items.length ? commonStart(names || items.map((x) => x.text)) : prefix, note, shy };
+  };
 
   // ---------- 候補 ----------
 
@@ -294,9 +298,11 @@
     // もう書いたオプションは、出さない。値を取るものと、重ねて書けるもの（-v など）、名前を途中まで打ったものは、後ろに回す
     const past = info.opts.filter((/** @type {any} */ o) => o.start !== start && o.opt);
     const used = new Set(past.flatMap((/** @type {any} */ o) => o.opt.names));
+    // tar の -c と -x のように、1 つだけしか書けないもの
+    const clash = new Set(root.CommandDict.onlyOne(spec).filter((keys) => past.some((/** @type {any} */ o) => keys.includes(o.key))).flatMap((keys) => spec.optList.filter((o) => keys.includes(o.key)).flatMap((o) => o.names)));
     const done = new Set(/^-{0,2}$/.test(prefix) ? past.flatMap((/** @type {any} */ o) => (o.opt.arg || /重ねる/.test(o.opt.desc) ? [] : o.opt.names)) : []);
     const late = (/** @type {any} */ x) => Number(used.has(x.text));
-    return { items: items.filter((x) => !done.has(x.text)).sort((a, b) => late(a) - late(b)), names: names.filter((n) => !done.has(n)) };
+    return { items: items.filter((x) => !done.has(x.text) && !clash.has(x.text)).sort((a, b) => late(a) - late(b)), names: names.filter((n) => !done.has(n)) };
   }
 
   // 1 段ずつ出す。/e なら /etc/、/etc/n なら /etc/nginx/ まで
@@ -570,6 +576,7 @@
     const texts = past ? `${src}\n${past}` : src;
     // $HO や ${HO
     const v = /\$\{?([A-Za-z_]\w*)?$/.exec(before);
+    if (v && inRaw(before, zsh)) return answer(at - (v[1] || '').length, v[1] || '', [], '終わりの印を引用符で囲んだ << の中なので、$ は、書いたままの文字として渡ります');
     if (v && !/(?:^|[^\\])(?:\\\\)*\\$/.test(before.slice(0, v.index)) && !inSingle(before)) {
       const prefix = v[1] || '';
       const brace = v[0].startsWith('${');
@@ -602,6 +609,9 @@
       if (/[)}]/.test(before[last] || '') && root.ShellParse.parse(before.slice(0, from), 0, zsh === undefined ? null : zsh).errors.some((/** @type {any} */ e) => e.start === last && /に対応する始まりがありません/.test(e.message))) return answer(from, typed, [], `前にある「${before[last]}」に、対応する始まりがありません`);
       if (stuck) return answer(from, typed, [], 'ここには、;、&&、| のような区切りか、改行を先に書きます');
     }
+    // time は構文の言葉で、-p だけを取る
+    const timed = /(?:^|[;&|({\n])[ \t]*time[ \t]+(-p?)$/.exec(before);
+    if (timed) return answer(at - timed[1].length, timed[1], [item('-p', 'かかった時間を、どのシェルでも同じ形で表示する')]);
     if (keys && keys.only) return answer(keys.start, keys.prefix, keys.next, keys.next.length ? '' : 'ここには、in や do のような、構文の続きを書きます');
     const made = script ? namesIn(whole, zsh).funcs : new Map();
     // case の、パターンを書く所
@@ -610,7 +620,7 @@
     if (!found && keys && keys.next.length) return answer(keys.start, keys.prefix, keys.next);
     // A=/etc や for f in /etc のように、コマンドの引数ではない所
     if (!found) return typed && !/['"\\$]/.test(typed) && valueItems(null, at - typed.length, typed, texts, aliases) || answer(at, '', [], 'ここに出せる候補はありません');
-    const { info, word, redir } = found;
+    const { info, word, redir, within } = found;
     const start = word.start;
     const prefix = before.slice(start);
     const none = (/** @type {string} */ note) => answer(start, prefix, [], note);
@@ -641,7 +651,13 @@
     if (redir) return valueItems({ name: 'ファイル', kind: 'path' }, start, prefix, texts, aliases) || none(say({ name: 'ファイル', kind: 'path' }));
     if (info.nameWord === word) {
       if (/^[/~.]/.test(prefix)) return valueItems({ name: 'コマンド', kind: 'path' }, start, prefix, texts, aliases) || none('マシンの中のファイルは見えないので、候補を出せません');
-      const list = commandItems(prefix, aliases, made.keys(), script);
+      // 関数の名前のすぐ後ろ。ここに書けるのは、{ } などの、ひとまとまりのものだけ
+      if (/(?:^|[\s;&|({])(?:function[ \t]+[^\s(){}<>;&|]+[ \t]*(?:\([ \t]*\))?|[^\s(){}<>;&|$'"]+[ \t]*\([ \t]*\))\s*$/.test(before.slice(0, start))) {
+        const open = [item('{', '関数の中身を始める。中身の最後に ; か改行と } を書く'), item('(', '中身を、別のシェルで動かす関数にする。中身の最後に ) を書く'), ...(keys && keys.start === start ? keys.first : []).filter((x) => /^(?:if|for|while|until|case|select)$/.test(x.text))].filter((x) => x.text.startsWith(prefix));
+        return answer(start, prefix, open, 'ここには、関数の中身を { } で囲んで書きます');
+      }
+      const all = commandItems(prefix, aliases, made.keys(), script);
+      const list = within === 'builtin' ? all.filter((x) => root.CommandDict.isBuiltin(x.text)) : all;
       if (keys && keys.start === start) {
         // 同じ名前のエイリアスや関数があっても、構文の言葉として読まれる
         const words = new Set([...keys.next, ...keys.first].map((x) => x.text));
@@ -693,7 +709,7 @@
         if (bad) return none(`まとめて書いたうちの「${bad.name.replace(MARK, '')}」は、このツールの一覧にはありません`);
         const last = own[own.length - 1];
         if (last.opt.arg && !last.opt.arg.optional) return none(`「${last.name}」のあとには「${last.opt.arg.name}」を書きます`);
-        const { items } = optionItems(info, '-', start);
+        const { items } = optionItems(info, '-', -1);
         const past = new Set(own.flatMap((i) => i.opt.names));
         const more = items.flatMap((x) => { const n = x.text; return /^-[^-]$/.test(n) && !past.has(n) ? [{ ...x, text: prefix + n[1] }] : []; });
         return answer(start, prefix, more, 'ここまでで、使えるオプションの組み合わせです。続けて、ほかの短いオプションもまとめて書けます', [prefix, ...more.map((x) => x.text)]);
@@ -718,8 +734,8 @@
     // ulimit -n や taskset -c のように、すぐ前のオプションが、次に書く値を決めるもの
     const asked = info.items.filter((i) => i.type === 'opt' && i.end < start).pop();
     if (!prefix && asked && ASKED[info.name] && ASKED[info.name].test(asked.name) && asked.end === before.slice(0, start).trimEnd().length) return none(info.name === 'make' ? 'ここには、同時に動かす数を書けます（書かないと、数を決めずに動かします）' : say(role));
-    // まだ何も打っていないときは、書けるオプションを見せる
-    if (!prefix) {
+    // まだ何も打っていないときは、書けるオプションを見せる。-- のあとは、- で始めてもオプションにならない
+    if (!prefix && !info.items.some((i) => i.type === 'end' && i.end < start)) {
       const { items, names } = optionItems(info, '', start);
       if (items.length) return answer(start, prefix, items.filter((x) => /^[-+]/.test(x.text)), role ? `ここには「${role.name}」も書けます` : '', [...names, '']);
     }
@@ -741,6 +757,15 @@
     }
     return from;
   }
+  // <<'EOF' のように、終わりの印を引用符で囲んだヒアドキュメントの中か
+  /** @param {string} s @param {boolean} [zsh] */
+  function inRaw(s, zsh) {
+    if (!/<<-?\s*[^\s\n]*['"\\][^\n]*\n/.test(s)) return false;
+    let hit = false;
+    const go = (/** @type {any} */ n) => { if (hit || !n || typeof n !== 'object') return; if (n.type === 'redir' && n.body && n.target && n.target.quoted && n.body.start <= s.length && n.body.end >= s.length) { hit = true; return; } for (const [k, v] of Object.entries(n)) if (k !== 'pipeline') go(v); };
+    go(root.ShellParse.parse(s, 0, zsh === undefined ? null : zsh).ast);
+    return hit;
+  }
   // ' の中か
   /** @param {string} s */
   function inSingle(s) {
@@ -758,7 +783,7 @@
   const ASKED = { ulimit: /^-[b-zA-Z]*[^aSH]$/, taskset: /^-\w*[cp]$|^--cpu-list$/, chrt: /^-\w*[frobi]$|^--(?:fifo|rr|other|batch|idle)$/, make: /^(?:-j|--jobs)$/ };
 
   // カーソルの所の語と、それを引数に持つコマンド。入れ子のときは、いちばん内側のもの
-  /** @param {string} before @param {ExplainOptions} [options] @returns {{ info: CommandInfo, word: ShellWord, redir: string } | null} */
+  /** @param {string} before @param {ExplainOptions} [options] @returns {{ info: CommandInfo, word: ShellWord, redir: string, within: string } | null} */
   function findWord(before, options) {
     const now = explain(before + MARK, options);
     let hit = null;
@@ -767,8 +792,8 @@
       const has = (/** @type {ShellWord | null} */ w) => Boolean(w) && w.end === before.length + 1 && w.text.endsWith(MARK);
       const word = c.node.words.find(has);
       const r = c.node.redirs.find((x) => has(x.target));
-      if (word) hit = { info: c.info, word, redir: '' };
-      else if (r) hit = { info: c.info, word: r.target, redir: r.op };
+      if (word) hit = { info: c.info, word, redir: '', within: c.parent && c.parent.info.name || '' };
+      else if (r) hit = { info: c.info, word: r.target, redir: r.op, within: '' };
     }
     return hit;
   }

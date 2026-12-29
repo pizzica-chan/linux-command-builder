@@ -413,10 +413,19 @@
       return `${from} を${parts ? '' : 'コンパイルして'}つなげ、${x.has('-shared') ? '共有ライブラリ' : 'プログラム'} ${x.val('-o') || x.code('a.out')} を作る`;
     },
     cat: 'dev', noman: true, style: 'long', glued: ['-l', '-I', '-L', '-D', '-U', '-W', '-Wno-', '-f', '-fno-', '-std=', '-march=', '-mtune=', '-fsanitize='], sum: 'C や C++（g++、clang++）のソースをコンパイルする', args: 'ソース:path+', opts: '* -fsyntax-only | 書き方の誤りだけを調べて、ファイルは作らない\n-M | 読み込んでいるファイルの一覧を、make の規則の形式で表示する\n-MM | -M と同じ形で、システムのヘッダーを除いて表示する\n-dumpversion | 版の番号だけを表示する\n-dumpfullversion | 版の番号を、最後の桁まで表示する\n-dumpmachine | どの種類のマシン用かを表示する\n* -o =ファイル:path | できたものの名前を {v} にする\n* -c | つなげずに、部品のファイル（.o）だけを作る\n-S | アセンブリ言語のファイル（.s）にするところまでで止める\n-E | 前処理だけをして、その結果を出力する\n* -g | デバッグ用の情報を付ける\n* -Wall | 気を付けたほうがよい所を多く知らせる\n* -O2 | 速く動くようにする\n* -l =名前 | ライブラリ {v} を使う\n-I =場所:path | 読み込むファイルを {v} からも探す\n-L =場所:path | ライブラリを {v} からも探す\n-D =名前 | マクロ {v} を決める\n-Wextra | さらに多く知らせる\n-Werror | 注意もエラーとして扱う\n-O0 | 速くするための変換をしない\n-O3 | もっと速く動くようにする\n-shared | 共有ライブラリを作る\n-fPIC | 共有ライブラリに入れられる形にする\n-W =名前 | 注意 {v} を知らせる\n-Wno- =名前 | 注意 {v} を知らせないようにする\n-w | 注意を知らせない\n-pedantic -Wpedantic | 標準の書き方から外れている所も知らせる\n-U =名前 | マクロ {v} を取り消す\n-f =名前 | 細かい動き方 {v} を使う\n-fno- =名前 | 細かい動き方 {v} を使わないようにする\n-fsanitize= =種類 | 動かしたときに、{v} の誤り（address なら、メモリの使い方の誤り）を見つけられるようにする\n-O1 -O | 時間をかけすぎない範囲で、速く動くようにする\n-Os | できるだけ小さくなるようにする\n-Og | 調べやすさを保ったまま、速く動くようにする\n-ggdb | gdb で調べるための情報を付ける\n-march= =種類 | CPU {v} 用に作る（native なら、今のマシン用）\n-mtune= =種類 | CPU {v} で速く動くようにする\n-m64 | 64 ビット用に作る\n-m32 | 32 ビット用に作る\n-pthread | スレッドを使えるようにする\n-static | ライブラリも中に入れて、ほかのファイルがなくても動くようにする\n-s | デバッグ用の情報などを取り除いて、小さくする\n-v | 途中で動かすコマンドも表示する\n-MMD | 読み込んでいるファイルの一覧を、.d のファイルにも書き込む\n-MP | 一覧に、なくなったヘッダーでも止まらないための行を加える\n-include =ファイル:path | はじめに {v} を読み込む\n-x =言語 | {v} のソースとみなす\n-std= =版 | 言語の版を {v} とする\n--version | 版を表示する' });
-  add('python3 python', { cat: 'dev', noman: true, style: 'posix', sum: 'Python のプログラムを動かす', args: (x) => (x.has('-c', '-m') ? '渡す引数*' : 'スクリプト:path? 渡す引数*'), opts: '* -c =コード:code | {v} を動かして終わる\n* -m =モジュール | モジュール {v} をプログラムとして動かす\n* -V --version | 版を表示する\n-u | 出力をバッファにためずに、すぐに出す\n-i | 終わったあとに、入力を待つ\n-B | 変換したファイル（.pyc）を残さない\n-O | 確かめるための文（assert）を外す\n-v | 読み込んだモジュールを表示する', say: (x) => {
+  add('python3 python', { cat: 'dev', noman: true, style: 'posix', endAfter: ['-c', '-m'], sum: 'Python のプログラムを動かす', args: (x) => (x.has('-c', '-m') ? '渡す引数*' : 'スクリプト:path? 渡す引数*'), opts: '* -c =コード:code | {v} を動かして終わる\n* -m =モジュール | モジュール {v} をプログラムとして動かす\n* -V --version | 版を表示する\n-u | 出力をバッファにためずに、すぐに出す\n-i | 終わったあとに、入力を待つ\n-B | 変換したファイル（.pyc）を残さない\n-O | 確かめるための文（assert）を外す\n-v | 読み込んだモジュールを表示する', say: (x) => {
     if (x.has('-V')) return 'Python の版を表示する';
     const rest = (n) => (x.args.length > n ? `（引数は ${x.words(x.args.slice(n))}）` : '');
-    if (x.has('-m')) return ({ 'http.server': `今いるディレクトリの中身を見せる、簡単な Web サーバーを動かす${x.args.length ? `（ポート ${x.arg(0)}）` : '（ポート 8000）'}`, venv: `Python の、ほかと分けた環境を ${x.arg(0) || ''} に作る`, 'json.tool': '受け取った JSON を読みやすく整えて表示する' })[x.raw('-m')] || `Python のモジュール ${x.val('-m')} を動かす${rest(0)}`;
+    // http.server に渡す引数のうち、オプションとその値を除いたものがポート
+    const web = { port: '8000', dir: '今いるディレクトリ', bind: '' };
+    if (x.raw('-m') === 'http.server') for (let k = 0; k < x.args.length; k++) {
+      const m = /^(--bind|--directory|--protocol|-b|-d|-p)(?:=([^]*))?$/.exec(x.rawArg(k));
+      if (!m) { if (!/^-/.test(x.rawArg(k))) web.port = x.arg(k); continue; }
+      const v = m[2] === undefined ? x.arg(++k) : x.code(m[2]);
+      if (/^(?:-b|--bind)$/.test(m[1])) web.bind = v; else if (/^(?:-d|--directory)$/.test(m[1])) web.dir = `${v} `;
+    }
+    const json = x.args.filter((_, k) => !/^-./.test(x.rawArg(k)) && x.rawArg(k - 1) !== '--indent');
+    if (x.has('-m')) return ({ 'http.server': `${web.dir}の中身を見せる、簡単な Web サーバーを動かす（ポート ${web.port}${web.bind ? `。${web.bind} で待つ` : ''}）`, venv: `Python の、ほかと分けた環境を ${x.arg(0) || ''} に作る`, 'json.tool': json[1] ? `${json[0]} の JSON を読みやすく整えて、${json[1]} に書き込む` : `${json[0] ? `${json[0]} の ` : '受け取った '}JSON を読みやすく整えて表示する` })[x.raw('-m')] || `Python のモジュール ${x.val('-m')} を動かす${rest(0)}`;
     if (x.has('-c')) return `Python で ${x.val('-c')} を動かす`;
     if (x.rawArg(0) === '-' || (!x.args.length && x.stdin)) return `${x.input}受け取った Python のプログラムを動かす${rest(1)}`;
     return x.args.length ? `Python のプログラム ${x.arg(0)} を動かす${rest(1)}` : x.has('-i') || !x.stdin ? 'Python を開いて、1 行ずつ打って試せるようにする' : null;
@@ -589,7 +598,7 @@
     EC2_WAIT[m[1]] = awsWait(m[2], m[3], m[4], m[5] ? Number(m[5]) : 600);
   }
   add('aws', { noDashValue: true, fail: awsFail, also: '--dryrun --exclude --include --profile --region --query --output', cat: 'dev', noman: true, globalAnywhere: true, sum: 'Amazon Web Services（AWS）のサーバーやファイルなどを、調べたり、作ったり、変えたりする', args: '', opts: AWS_G, subs: {
-    configure: { sum: 'つなぐための設定（キーや地域）を決める', args: '', subs: { list: '今の設定を表示する', 'list-profiles': '設定の名前の一覧を表示する', sso: 'SSO でログインするための設定を決める' } },
+    configure: { sum: 'つなぐための設定（キーや地域）を決める', args: '', subs: { list: '今の設定を表示する', get: { sum: '設定の値を 1 つ表示する', given: ['設定 {1} の値を表示する'], args: '名前', does: 'read' }, set: { sum: '設定の値を 1 つ決める', given: ['設定 {1} を決める', '設定 {1} を {2} にする'], args: '名前 値', does: 'change' }, 'list-profiles': '設定の名前の一覧を表示する', sso: 'SSO でログインするための設定を決める' } },
     sso: { sum: 'SSO でログインしたり、ログアウトしたりする', args: '', subs: { login: 'ブラウザで SSO にログインする', logout: 'SSO からログアウトする' } },
     s3: { sum: 'S3（ファイルの置き場所）の中を調べたり、ファイルをコピーしたり、消したりする', args: '', subs: {
       ls: { also: '--human-readable --summarize', sum: 'バケットやファイルの一覧を表示する', args: '場所?', opts: '* --recursive | 中身をすべて表示する\n* --human-readable | 見やすい単位で表示する\n* --summarize | 数と大きさの合計も表示する', fail: (/** @type {any} */ info, /** @type {(v: string) => string} */ C) => { const w = info.operands[0] && info.operands[0].word; return w && !w.dynamic && /^\.{1,2}(?:\/|$)/.test(w.value) ? `${C(w.text)} は、S3 の場所として正しくないので、エラーになり、何も表示しない` : awsFail(info, C); }, say: (x) => (x.args.length && !/^[/~]/.test(x.rawArg(0)) ? `${s3Where(x, 0, true)} ${/^(?:s3:\/\/)?(?!s3:)[^/]+\/.*[^/]$/.test(x.rawArg(0)) ? `で始まる${x.has('--recursive') ? 'ファイルを、奥のものまですべて' : 'ものの一覧を'}` : `の中${x.has('--recursive') ? 'にあるファイルを、奥のものまですべて' : 'の一覧を'}`}表示する` : 'S3 のバケットの一覧を表示する') },
@@ -678,7 +687,7 @@
   add('helm', { also: '-n --kube-context --dry-run -f --set --version --wait --atomic --timeout --create-namespace --reuse-values --reset-values --force --keep-history', cat: 'dev', noman: true, globalAnywhere: true, sum: 'Kubernetes に、アプリをまとめて入れる', args: '', opts: HELM_G, subs: {
     install: { sum: 'アプリを入れる', given: ['アプリを {1} の名前で入れる', 'チャート {2} のアプリを、{1} の名前で入れる'], args: '名前 チャート:path?', opts: `${HELM_DO}\n-g --generate-name | 名前を自動で決める` },
     upgrade: { sum: '入れたアプリを新しくする', args: '名前 チャート:path', opts: `* -i --install | まだ入れていなければ、入れる\n--reuse-values | 前の値を引き継ぐ\n--reset-values | 値をチャートの既定の値に戻す\n--force | 作り直して置き換える\n--cleanup-on-fail | 失敗したら、作ったものを消す\n--history-max =数:num | 記録を {v} 回分まで残す\n${HELM_DO}`, say: (x) => (x.args.length === 2 ? `${x.has('-i') ? `アプリ ${x.arg(0)} がまだなければ入れ、もうあれば新しくする` : `アプリ ${x.arg(0)} を新しくする`}（チャート（入れるものをまとめたもの） ${x.arg(1)} を使う）` : null) },
-    uninstall: { sum: '入れたアプリを消す', given: ['入れたアプリ {*} を消す'], args: '名前+', opts: '--keep-history | 記録は残す\n--wait | 消え終わるまで待つ\n--dry-run | 実際には変えずに試す' },
+    'uninstall delete del un': { sum: '入れたアプリを消す', given: ['入れたアプリ {*} を消す'], args: '名前+', opts: '--keep-history | 記録は残す\n--wait | 消え終わるまで待つ\n--dry-run | 実際には変えずに試す' },
     rollback: { sum: 'アプリを前の状態に戻す', given: ['アプリ {1} を 1 つ前の状態に戻す', 'アプリ {1} を、{2} 回目の状態に戻す'], args: '名前 回?', opts: '--wait | 動き出すまで待つ\n--timeout =時間:duration | 長くても {v} まで待つ\n--dry-run | 実際には変えずに試す' },
     'list ls': { sum: '入れたアプリの一覧を表示する', args: '', opts: '* -A --all-namespaces | すべての名前空間に対して行う\n-a --all | 途中や失敗のものも表示する\n-o --output =形式 | {v} の形式で表示する\n-q --short | 名前だけを表示する' },
     status: { sum: '入れたアプリの様子を表示する', given: ['入れたアプリ {1} の様子を表示する'], args: '名前' },

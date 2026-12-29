@@ -354,7 +354,7 @@
         codeSpots.set(code, { el: code, base: model.text.indexOf(src, b.start), now: model.now });
         const box = h('div', { class: `box${levelOf(b) === 'change' ? ' change' : ''}${b.jump ? ' ends' : ''}` },
           memo,
-          h('div', { class: 'say' }, stepsEl(b.steps), badgeOf(b), b.jump ? h('span', { class: 'tag end', text: ENDS[b.jump] }) : null, backTag),
+          h('div', { class: 'say' }, stepsEl(b.steps), badgeOf(b), b.jump ? h('span', { class: 'tag end', text: ENDS[b.jump] }) : null, b.past ? h('span', { class: 'tag end', text: '手前で抜けるので、動かない' }) : null, backTag),
           side,
           h('div', { class: 'code-row' }, code, detailButton(model, b)),
           alertEls(b), calls);
@@ -365,8 +365,8 @@
         return link(li, model, x);
       }))));
       case 'def': return h('div', { class: 'node' }, link(h('div', { class: 'box def' }, h('span', { text: '関数を用意する（呼ばれるまで動かない）' }), h('span', { class: 'chips' }, b.names.map((n) => h('button', { type: 'button', class: 'chip', text: n, onclick: () => jumpToFunc(model, n) }))), alertEls(b)), model, b));
-      case 'chain': return h('div', { class: 'node chain' }, memo, b.parts.map(({ when, whole, block }) => (when
-        ? h('div', { class: 'when' }, h('span', { class: `pill ${when}`, text: `${whole ? 'ここまでの結果が' : ''}${when === 'ok' ? '成功' : '失敗'}${whole ? 'の' : 'した'}とき` }), blockEl(block, model, trail))
+      case 'chain': return h('div', { class: 'node chain' }, memo, b.parts.map(({ when, whole, all, block }) => (when
+        ? h('div', { class: 'when' }, h('span', { class: `pill ${when}`, text: `${whole ? 'ここまでの結果が' : all ? 'ここまでのすべてが' : ''}${when === 'ok' ? '成功' : '失敗'}${whole ? 'の' : 'した'}とき` }), blockEl(block, model, trail))
         : blockEl(block, model, trail))), side, backTag);
       case 'pipe': return h('div', { class: 'node chain' }, memo, b.parts.map((x, k) => (k ? h('div', { class: 'when' }, h('span', { class: 'pill', text: '出力を渡す' }), blockEl(x, model, trail)) : blockEl(x, model, trail))), side, backTag);
       case 'group': return h('div', { class: 'node' }, link(h('div', { class: 'area' }, memo, h('p', { class: 'area-head', html: rich(b.text || (b.sub ? '別のシェルで動かす（中で場所や変数を変えても、外には影響しない）' : 'まとめて実行する')) }), flowEl(b.body, model, trail), io, side, backTag), model, b));
@@ -475,7 +475,7 @@
       model.vars.outside.length && ['この中で決めていない変数', `${model.vars.outside.map((v) => `\u0001$${v.name}\u0002`).join('、')}（動かす前に決めておくか、環境変数で渡す）`],
     ].filter(Boolean);
     $('script-summary').replaceChildren(...[
-      h('div', { class: 'card-head' }, h('h2', { text: model.name }), level ? effectBadge(level) : null, model.shell ? h('span', { class: 'hint', text: /^#!/.test(model.text) ? `${model.shell} で動かす` : 'zsh の書き方として読みました' }) : null),
+      h('div', { class: 'card-head' }, h('h2', { text: model.name }), level ? effectBadge(level, true) : null, model.shell ? h('span', { class: 'hint', text: /^#!/.test(model.text) ? `${model.shell} で動かす` : 'zsh の書き方として読みました' }) : null),
       model.header.length ? memoEl(model.header) : null,
       files[model.index].crlf ? h('div', { class: 'alert caution' }, h('span', { class: 'alert-label', text: '注意' }), h('div', { html: rich('改行が Windows の形（CRLF）のファイルでした。このままだと Linux で動かないことが多いので、\u0001dos2unix\u0002 などで直してください') })) : null,
       paramsEl(model.params),

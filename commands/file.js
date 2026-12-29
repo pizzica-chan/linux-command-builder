@@ -254,7 +254,7 @@
   });
 
   add('file', {
-    say: (x) => (x.args.length ? `${x.join(x.args)} の中身を調べて、${x.has('-i') ? '種類を MIME 形式で' : x.has('--mime-type') ? '種類を text/plain のような形で' : x.has('--mime-encoding') ? '文字コードだけを' : 'ファイルの種類を'}表示する` : null),
+    say: (x) => (x.has('-C') ? `判定の一覧${x.has('-m') ? ` ${x.val('-m')} ` : ''}を、すぐに読める形のファイル（名前の終わりは .mgc）に変える` : x.args.length ? `${x.join(x.args)} の中身を調べて、${x.has('-i') ? '種類を MIME 形式で' : x.has('--mime-type') ? '種類を text/plain のような形で' : x.has('--mime-encoding') ? '文字コードだけを' : 'ファイルの種類を'}表示する` : null),
     cat: 'view',
     sum: '中身を調べて、ファイルの種類を表示する',
     args: 'ファイル:path+',
@@ -333,7 +333,7 @@
       const what = x.join(x.role('対象')) || 'ファイル';
       const bad = w && !w.dynamic && w.value && x.role('対象').length && x.modeError(w.value);
       if (bad) return `${what} の権限を変えようとするが、${bad}、エラーになり、何も変わらない`;
-      if (w && /^[ugoa]*\+x$/.test(w.value)) return `${what} を${deep ? `${deep}、` : ''}${/^(?:a|ugo)?\+/.test(w.value) ? '、所有者も、グループも、そのほかの人も、' : w.value[0] === 'u' ? '所有者が' : ''}実行できるようにする`.replace('を、中身', 'の中身').replace('たどって、', 'たどって');
+      if (w && /^[ugoa]*\+x$/.test(w.value)) return `${what} を${deep ? `${deep}、` : ''}${w.value[0] === '+' ? '、' : /^(?:a|ugo)\+/.test(w.value) ? '、所有者も、グループも、そのほかの人も、' : w.value[0] === 'u' ? '所有者が' : ''}実行できるようにする${w.value[0] === '+' ? '（umask で禁じている人のほかは、全員）' : ''}`.replace('を、中身', 'の中身').replace('たどって、', 'たどって');
       return `${what} の権限を${deep} ${x.role('権限')[0] || `${x.val('--reference')} と同じ`} に変える${t ? `（${t}）` : ''}`;
     },
   });
@@ -539,7 +539,13 @@
       -c --no-create | ファイルがなくても作らない
       -r --reference =ファイル:path | {v} と同じ大きさにする
     `,
-    say: (x) => (x.raw('-s') === '0' ? `${x.join(x.args)} の中身を空にする（ファイルは残す）` : `${x.join(x.args)} の大きさを ${x.val('-s') || `${x.val('-r')} と同じ`} にする（縮めた分の中身は消える）`),
+    say: (x) => {
+      const m = /^([-+<>/%])\s*(\w+)$/.exec(x.raw('-s') || ''), who = x.join(x.args);
+      if (x.raw('-s') === '0') return `${who} の中身を空にする（ファイルは残す）`;
+      if (!m) return `${who} の大きさを ${x.val('-s') || `${x.val('-r')} と同じ`} にする（縮めた分の中身は消える）`;
+      const n = x.code(m[2]);
+      return `${who} の大きさを、${{ '+': `今より ${n} 大きくする（増えた分は、0 で埋まったものとして読める）`, '-': `今より ${n} 小さくする（縮めた分の中身は消える）`, '<': `${n} までにする（超えた分の中身は消える）`, '>': `${n} より小さければ、${n} まで広げる`, '/': `${n} の倍数になるように、切り捨てる（縮めた分の中身は消える）`, '%': `${n} の倍数になるように、切り上げる` }[/** @type {'+'} */ (m[1])]}`;
+    },
   });
   add('shred', {
     say: (x) => (x.args.length ? `${x.join(x.args)} を${x.has('-n') ? ` ${x.val('-n')} 回` : '繰り返し'}上書きして、中身を復元しにくくする${x.has('-u') ? '。そのあと消す' : ''}` : null),
@@ -709,6 +715,7 @@
     sum: 'いくつものファイルを 1 つのファイル（アーカイブ）にまとめる。または、取り出す',
     args: (x) => (x.has('-x', '-t') ? '取り出すもの:path*' : 'まとめるもの:path*'),
     needOne: ['-c', '-x', '-t', '-r', '-u', '-d', '-A', '--delete', '--test-label'],
+    onlyOne: [['-z', '-j', '-J', '-Z', '-I', '--zstd', '--lzma', '--lzip', '--lzop']],
     opts: `
       * -c --create | 新しいアーカイブを作る
       * -x --extract --get | アーカイブから取り出す
@@ -743,7 +750,7 @@
       -W --verify | 書き込んだあとで、正しいか確かめる
       -w --interactive --confirmation | 1 つずつ確認する
       -m --touch | 取り出すとき、更新日時を戻さない
-      -I --use-compress-program =コマンド | 圧縮と展開に {v} を使う
+      -I --use-compress-program =コマンド:filter | 圧縮と展開に {v} を使う
       -g --listed-incremental =記録:path | {v} の記録を使って、増分バックアップをする
       -N --newer --after-date =日時 | {v} より新しいファイルだけを入れる
       --wildcards | 取り出すものの名前に、* などのパターンを使えるようにする
@@ -904,7 +911,7 @@
       --lzop | lzop で圧縮する
       --lrzip | lrzip で圧縮する
       -Z --compress --uncompress | 古い方式（.Z）で圧縮する
-      --use-compress-program =コマンド | 圧縮と展開に {v} を使う
+      --use-compress-program =コマンド:filter | 圧縮と展開に {v} を使う
     -S | 取り出すとき、0 が続く部分を、ディスクを使わない穴（スパース）にする
     -B --read-full-blocks | 何もしない（ほかの tar と合わせるためにある）
     -b --block-size =数:num | 1 回に {v} × 512 バイトずつ読み書きする

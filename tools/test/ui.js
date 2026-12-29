@@ -75,7 +75,7 @@ const settle = async (x) => { x.d.activeElement.blur(); await new Promise((r) =>
 let a = open();
 is('例が入っている', a.cmd(), "find /var/log -type f -name '*.log' -mtime +7");
 ok('ひとことでが出る', /探して/.test(a.summary()));
-is('参照のみと出る', a.$('effect-badge').textContent, '参照のみ');
+is('変更は見つからずと出る', a.$('effect-badge').textContent, '変更は見つからず');
 ok('色分けの層と入力欄の文字が同じ', a.$('command-view').textContent === a.cmd());
 
 // ---------- 組み立てる ----------
@@ -184,7 +184,7 @@ ok('例を入れる', a.cmd().length > 5);
   a.fill(a.$('examples-query'), 'バックアップ PostgreSQL');
   ok('分類の中を探す', rows().length >= 2 && rows().every((r) => /pg_/.test(r.textContent)));
   a.$('examples-read').click();
-  ok('参照のみで絞り込む', rows().length === 1 && /pg_restore -l/.test(rows()[0].textContent));
+  ok('変更が見つからない例だけに絞り込む', rows().length === 1 && /pg_restore -l/.test(rows()[0].textContent));
   a.fill(a.$('examples-query'), 'ない言葉');
   ok('見つからないとき', !rows().length && /見つかりません/.test(a.$('examples-list').textContent));
   a.fill(a.$('examples-query'), 'バックアップ 中身');
@@ -231,7 +231,7 @@ ok('引数の見出し', [...a.d.querySelectorAll('.field-name')].map((e) => e.t
 a.type('ln -s {a,b} dir');
 ok('波括弧の欄は、書いたまま', [...a.d.querySelectorAll('.field input')].some((e) => e.value === '{a,b}') && a.$('summary').textContent.includes('a、b を指すシンボリックリンクを dir の中に作る'));
 a.type('echo x > {a,b}');
-ok('2 つに広がる出力先', a.$('effect-badge').textContent === '参照のみ' && a.$('summary').textContent.includes('エラーになり、何も実行しない'));
+ok('2 つに広がる出力先', a.$('effect-badge').textContent === '変更は見つからず' && a.$('summary').textContent.includes('エラーになり、何も実行しない'));
 a.type('ls && virsh net-start default');
 ok('変わることは、要約と同じ文にする', a.$('effect').querySelector('li').textContent === '仮想ネットワーク default を動かす');
 // zsh の書き方として読んだときだけ、そのことを出す
@@ -292,7 +292,7 @@ ok('中身がないと登録しない', !a.$('alias-error').hidden && a.w.localS
 register('gs', 'git status');
 is('ローカルストレージに保存する', savedAliases(), [['gs', 'git status']]);
 ok('入力欄のコマンドの説明に使う', /エイリアス gs を git status -s に置き換えて実行する/.test(a.summary()));
-is('印', a.$('effect-badge').textContent, '参照のみ');
+is('印', a.$('effect-badge').textContent, '変更は見つからず');
 is('色分けの層と入力欄の文字', a.$('command-view').textContent, a.cmd());
 a.caret(1);
 a.press('中身のコマンドに置き換える');

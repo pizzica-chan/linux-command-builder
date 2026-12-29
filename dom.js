@@ -156,12 +156,15 @@
 
   /** @type {Record<EffectLevel, [string, string]>} */
   const EFFECTS = {
-    read: ['参照のみ', 'ファイルや設定などを変えません。'],
+    // 見落としがあるかもしれないので、変えないとは言い切らない
+    read: ['変更は見つからず', 'ファイルや設定などの変更は見つかりませんでした。変わらないことを保証するものではありません。'],
     shell: SHELL,
     maybe: ['場合による', '変更が起きるかどうかをここからは決められません。'],
     change: ['変更あり', '実行すると、次の変更が起きることがあります。'],
   };
-  const effectBadge = (level) => h('span', { class: `badge small ${level}`, text: EFFECTS[level][0] });
+  // 並べて出す小さな印。変更が見つからないものには、印を付けない。always なら、いつも付ける
+  /** @param {EffectLevel} level @param {boolean} [always] */
+  const effectBadge = (level, always = false) => (level !== 'read' || always ? h('span', { class: `badge small ${level}`, text: EFFECTS[level][0] }) : null);
 
   const LEVELS = { danger: '危険', caution: '注意', pitfall: '書き方' };
 

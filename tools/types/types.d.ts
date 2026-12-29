@@ -67,7 +67,8 @@ interface ShellPipeline extends Span {
   background?: boolean;
 }
 interface InPipe { pipeline?: ShellPipeline; pipeIndex?: number; redirs?: ShellRedir[]; detached?: boolean }
-type ShellSimple = Span & InPipe & { type: 'simple'; assigns: ShellWord[]; words: ShellWord[]; redirs: ShellRedir[] };
+/** far は、sudo や command のあとなど、シェルの関数の動かない所 */
+type ShellSimple = Span & InPipe & { type: 'simple'; far?: boolean; assigns: ShellWord[]; words: ShellWord[]; redirs: ShellRedir[] };
 type ShellCommand =
   | ShellSimple
   | (Span & InPipe & { type: 'subshell'; body: ShellScript })
@@ -235,6 +236,8 @@ interface FlowBlock extends Partial<Span> {
   /** for で使う値がどこから来るか */
   from?: string[];
   jump?: string;
+  /** 手前で抜けるので、動かない所か */
+  past?: boolean;
   plain?: string;
   items?: FlowBlock[];
   parts?: any[];
@@ -395,7 +398,7 @@ interface Window {
     copy(text: string, msg: string): Promise<void>;
     EFFECTS: Record<EffectLevel, [string, string]>;
     LEVELS: Record<WarningLevel, string>;
-    effectBadge(level: EffectLevel): HTMLElement;
+    effectBadge(level: EffectLevel, always?: boolean): HTMLElement | null;
     tokenKinds(now: Explained, n: number): string[];
     badMarks(errors: { start: number, end: number, incomplete?: boolean }[], n: number): boolean[];
     setSubs(view: string, list: { src: string; subs: SubRange[] }[]): void;

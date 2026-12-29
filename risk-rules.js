@@ -66,6 +66,7 @@
     { on: 'mokutil', when: (x) => x.has('--disable-validation'), level: 'caution', say: 'セキュアブートで、起動するプログラムが本物かを確かめなくなります' },
     { on: 'git', when: (x) => /^config (?:set )?http\.(?:\S+\.)?sslverify (?:false|0|no|off)$/i.test(x.text), level: 'caution', say: CERT },
     { on: 'git', when: (x) => x.info.opts.some((/** @type {any} */ o) => o.key === '-c' && /^http\.(?:\S+\.)?sslverify=(?:false|0|no|off)$/i.test(o.value || '')), level: 'caution', say: CERT },
+    ...['npm', 'pnpm', 'yarn', 'cargo'].map((on) => ({ on, when: (/** @type {any} */ x) => (x.sub === 'publish' || /^publish\b/.test(x.text)) && !x.has('--dry-run', '-n'), level: 'caution', say: '公開すると、誰でも見られるようになり、同じ版の番号は、消しても、もう使えません。先に --dry-run を付けて、入るファイルを確かめてください' })),
     { on: 'npm', when: (x) => /^(?:config )?set strict-ssl[= ]false$/.test(x.text), level: 'caution', say: CERT },
     { on: 'pip', when: (x) => x.has('--trusted-host'), level: 'caution', say: CERT },
     { on: 'semanage', when: (x) => /^permissive\b/.test(x.text) && x.has('-a'), level: 'caution', say: 'この種類のプログラムについては、SELinux が止めるはずの操作も、記録するだけになり、止まらなくなります。調べものが終わったら、-d で戻してください' },
@@ -155,34 +156,63 @@
 
   // 環境変数。前に付けたコマンドのときは、そのコマンドの名前。null なら、どれでも
   /** @type {Record<string, RegExp | null>} */
-  const ENVS = { GIT_SSH_COMMAND: /^git$/, GIT_PAGER: /^git$/, GIT_EDITOR: /^git$/, GIT_EXTERNAL_DIFF: /^git$/, GIT_SEQUENCE_EDITOR: /^git$/, GIT_ASKPASS: /^git$/, PAGER: /^(?:git|man|systemctl|journalctl|psql|mysql)$/, LESSOPEN: /^(?:less|man|git|systemctl|journalctl|psql)$/, LESSCLOSE: /^(?:less|man|git|systemctl|journalctl|psql)$/, MANPAGER: /^man$/, EDITOR: /^(?:git|crontab|visudo|sudoedit|less|systemctl)$/, VISUAL: /^(?:git|crontab|visudo|sudoedit|less|systemctl)$/, SYSTEMD_EDITOR: /^systemctl$/, PROMPT_COMMAND: null, RSYNC_RSH: /^rsync$/, BROWSER: null };
+  const ENVS = {
+    GIT_SSH_COMMAND: /^git$/, GIT_PAGER: /^git$/, GIT_EDITOR: /^git$/, GIT_EXTERNAL_DIFF: /^git$/, GIT_SEQUENCE_EDITOR: /^git$/, GIT_ASKPASS: /^git$/,
+    PAGER: /^(?:git|man|systemctl|journalctl|psql|mysql|bat|batcat|gh|aws)$/, MANPAGER: /^man$/, SYSTEMD_PAGER: /^(?:systemctl|journalctl)$/, PSQL_PAGER: /^psql$/, BAT_PAGER: /^bat(?:cat)?$/, AWS_PAGER: /^aws$/, GH_PAGER: /^gh$/,
+    KUBECTL_EXTERNAL_DIFF: /^kubectl$/, LESSOPEN: /^(?:less|man|git|systemctl|journalctl|psql)$/, LESSCLOSE: /^(?:less|man|git|systemctl|journalctl|psql)$/,
+    EDITOR: /^(?:git|crontab|visudo|sudoedit|less|systemctl)$/, VISUAL: /^(?:git|crontab|visudo|sudoedit|less|systemctl)$/, SYSTEMD_EDITOR: /^systemctl$/, PROMPT_COMMAND: null, RSYNC_RSH: /^rsync$/, BROWSER: null,
+  };
+  // 動かすときに、ファイルの名前を渡すもの。rm だけを書いても、ファイルが消える
+  const GIVEN = /^(?:GIT_EXTERNAL_DIFF|KUBECTL_EXTERNAL_DIFF|LESSOPEN|LESSCLOSE|(?:\w+_)?EDITOR|VISUAL|diff\.external|(?:core|sequence)\.editor|.*\.(?:command|textconv))$/i;
+  const withFile = (/** @type {string} */ v) => (v.trim() && !/%s/.test(v) ? `${v} f` : v);
   const GIT_RUNS = /^(?:core\.(?:sshcommand|pager|editor|fsmonitor)|diff\.external|sequence\.editor|gpg\.program|(?:diff|merge|difftool|mergetool)\.[^=]+\.(?:command|cmd|driver|textconv)|filter\.[^=]+\.(?:clean|smudge|process)|pager\.[\w-]+)$/i;
   /** @param {string} key @param {string} v @returns {string} */
   const gitRuns = (key, v) => (GIT_RUNS.test(key) && !/^(?:true|false|)$/.test(v) ? v : /^(?:alias\.|credential\.(?:.*\.)?helper$)/i.test(key) && v[0] === '!' ? v.slice(1) : '');
   // LESSOPEN は、| や || や |- で始まると、出力を読む
   const opened = (/** @type {string} */ key, /** @type {string} */ v) => (key === 'LESSOPEN' ? v.replace(/^\s*\|{0,2}-?/, '') : v);
   /** そのコマンドが、オプションの値などから動かすもの @param {any} x @returns {string[]} */
-  function runs({ name, info, node, sub, words }) {
-    /** @type {string[]} */
-    const out = [];
+  function runs(x) {
+    return programs(x).map(({ text }) => text).filter((t) => /\s/.test(t.trim()));
+  }
+  /**
+   * コマンドが、途中で動かす別のプログラム。written は、書いたままの文字。text は、渡されるファイルの名前を f として足したもの。
+   * edits は、エディター。書き換えるときだけ動くので、見るだけのコマンドでは動かない
+   * @param {any} x @returns {{ written: string, text: string, edits: boolean }[]}
+   */
+  function programs({ name, info, node, sub, words }) {
+    /** @type {{ written: string, text: string, edits: boolean }[]} */
+    const all = [];
+    const put = (/** @type {string} */ v, given = false, edits = false) => { if (v.trim()) all.push({ written: v, text: given ? withFile(v) : v, edits }); };
+    // PAGER=less のような環境変数の、名前と値
+    const setTo = (/** @type {string} */ key, /** @type {string} */ v) => put(opened(key, v), GIVEN.test(key), /EDITOR$|^VISUAL$/.test(key));
+    const out = { push: (/** @type {string[]} */ ...list) => list.forEach((v) => put(v)) };
+    // 辞書で、値がプログラムだと決まっているオプション
+    for (const o of info.opts) if (o.opt.arg && /^(?:prog|filter)$/.test(o.opt.arg.kind) && typeof o.value === 'string') put(o.value, o.opt.arg.kind === 'prog');
     const vals = (/** @type {RegExp} */ re) => info.opts.filter((/** @type {any} */ o) => re.test(o.key) && typeof o.value === 'string').map((/** @type {any} */ o) => o.value);
     if (/^(?:ssh|scp|sftp|autossh|ssh-copy-id)$/.test(name)) for (const v of vals(/^-o$/)) { const m = /^(?:ProxyCommand|LocalCommand|KnownHostsCommand)[=\s]\s*([\s\S]+)$/i.exec(v); if (m && m[1] !== 'none') out.push(m[1].replace(/%%/g, '%')); }
     if (name === 'git') {
-      for (const v of vals(/^-c$/)) { const m = /^([^=]+)=([\s\S]*)$/.exec(v); if (m) out.push(gitRuns(m[1], m[2])); }
+      for (const v of vals(/^-c$/)) { const m = /^([^=]+)=([\s\S]*)$/.exec(v); if (m) put(gitRuns(m[1], m[2]), GIVEN.test(m[1]), /editor$/i.test(m[1])); }
       if (/^config(?: set)?$/.test(sub) && words.length > 1) out.push(gitRuns(words[0].value, words[1].value));
     }
     if (name === 'rsync') out.push(...vals(/^(?:-e|--rsync-path)$/).filter((v) => !/^(?:rsh|ssh|rsync)$/.test(v)));
     if (name === 'tar') for (const v of vals(/^--checkpoint-action$/)) { const m = /^exec=([\s\S]+)$/.exec(v); if (m) out.push(m[1]); }
-    if (name === 'tar') out.push(...vals(/^(?:-I|-F)$/));
-    if (name === 'man') out.push(...vals(/^-P$/));
+    if (name === 'tar') out.push(...vals(/^-F$/));
+    // 相手のマシンで動かすもの。部品が shell や command のときだけ、値がコマンドになる
+    if (name === 'ansible' && (vals(/^-m$/)[0] === undefined || /^(?:ansible\.builtin\.)?(?:shell|command|raw)$/.test(vals(/^-m$/)[0]))) out.push(...vals(/^-a$/));
     if (/^(?:vim?|nvim|gvim|ex|view)$/.test(name)) for (const w of node.words.slice(1)) { const m = /^(?:\+|-c)?:?!([\s\S]+)$/.exec(w.value); if (m) out.push(m[1]); }
     for (const a of node.assigns) {
       const m = /^(\w+)=([\s\S]*)$/.exec(a.value);
       const who = m && Object.prototype.hasOwnProperty.call(ENVS, m[1]) ? ENVS[m[1]] : undefined;
-      if (m && who !== undefined && (!who || !node.words.length || who.test(name))) out.push(opened(m[1], m[2]));
+      if (m && who !== undefined && (!who || !node.words.length || who.test(name))) setTo(m[1], m[2]);
     }
-    if (name === 'export') for (const w of node.words.slice(1)) { const m = /^(\w+)=([\s\S]*)$/.exec(w.value); if (m && Object.prototype.hasOwnProperty.call(ENVS, m[1])) out.push(opened(m[1], m[2])); }
-    return out.filter((t) => /\s/.test(t.trim()));
+    // env PAGER=less git log や、sudo PAGER=less git log
+    const inner = /^(?:env|sudo|doas)$/.test(name) && info.nested.find((/** @type {any} */ n) => n.type === 'command');
+    if (inner) for (const w of node.words.slice(1)) {
+      const m = w.start < inner.start ? /^(\w+)=([\s\S]*)$/.exec(w.value) : null;
+      if (m && Object.prototype.hasOwnProperty.call(ENVS, m[1]) && (ENVS[m[1]] || /./).test(inner.info.name || '')) setTo(m[1], m[2]);
+    }
+    if (name === 'export') for (const w of node.words.slice(1)) { const m = /^(\w+)=([\s\S]*)$/.exec(w.value); if (m && Object.prototype.hasOwnProperty.call(ENVS, m[1])) setTo(m[1], m[2]); }
+    return all;
   }
 
   /**
@@ -225,5 +255,5 @@
     else if (words.some((w) => MEM.test(w.value)) || name === 'dd' && info.opts.some((/** @type {any} */ o) => o.key === 'if' && MEM.test(o.value || ''))) add('caution', node, 'メモリの中身には、パスワードや鍵が入っていることがあります');
   }
 
-  root.RiskRules = { check, runs, SHIELDS, WEAK };
+  root.RiskRules = { check, runs, programs, SHIELDS, WEAK };
 })(typeof window !== 'undefined' ? window : globalThis);

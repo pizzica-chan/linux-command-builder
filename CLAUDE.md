@@ -13,7 +13,7 @@ https://github.com/pizzica-chan/powershell-command-builder
 - 特に関係しやすい所
   - 画面：`app.js`、`complete-app.js`、`index.html`。両方に同じ名前のファイルがあり、同じコードが多く残っているが、中身は別なので、手で写す
   - AWS CLI、`git`、`docker` など、両方で説明しているコマンドの事実
-  - 参照のみか変更ありか、注意、説明の文の考え方。コードは別だが、同じ誤りがあるかもしれない
+  - 変更が起きるか、注意、説明の文の考え方。コードは別だが、同じ誤りがあるかもしれない
 - 伝えなくてよいもの：bash や zsh の文法、Linux だけのコマンドのように、こちらにしか関係しないこと
 - 伝える前に、できれば PowerShell 版のコードを読んで、同じことが当てはまるかを確かめる。確かめていないときは、そう書く
 - 伝える内容：何が分かったか、こちらではどう直したか、PowerShell 版のどのファイルに当てはまるか
@@ -43,6 +43,12 @@ https://github.com/pizzica-chan/powershell-command-builder
 要約と注意の候補は、同じ所から集める。受け取った文字を動かすもの（`echo … | bash` など）は `fed-run.js` の `drinks` と `heard`、値の候補は `var-values.js` と `command-list.js` の `expand` を使う。食い違いは `node tools/shared/agree.js` で確かめる。
 
 `exit`、`return`、`break`、`exec` などで次にどこへ進むかは、`jumps.js` に聞く。名前を並べた正規表現を、別に書かない。`command exit` や、引数のない `exec`、`( exit )` の扱いがずれる。`readonly` への代入の失敗で動かなくなる所は、`var-values.js` の `failures` が決める。直したら `node tools/test/jumps.js` を動かす。
+
+語を続けて読む所は、`shell-parse.js` の `takeWord` を使い、null なら抜ける。`readWord` は 1 文字も進まないことがあるので、そのままくり返すと戻ってこない。`case`、`for`、`function` の言葉は、打っている途中だと null になる。直したら `node tools/test/typing.js` を動かす。
+
+オプションや環境変数に書いたプログラムをツールが動かすものは、辞書の値の種類に `prog`（ファイルの名前を渡す）か `filter`（標準入力だけを渡す）と書く。環境変数は `risk-rules.js` の表に書く。判定と注意は、どちらも `RiskRules.programs()` から読む。
+
+`sudo`、`xargs`、`command` などのあとの文には `far` の印が付き、シェルの関数として読まない。中の文を作るときは `command-info.js` の `nestWords` を使う。
 
 `if` などの条件が値をどう絞るかは `guards.js` で読む。でたらめなスクリプトを作るテストの乱数は、`tools/shared/random.js` を使う。自分で掛け算の式を書くと、すぐに同じ並びに戻ることがある。
 

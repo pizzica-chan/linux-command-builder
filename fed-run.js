@@ -10,7 +10,7 @@
 
   const UNSEEN = 'ダウンロードしたファイルを、中身を見ずに動かします。先に less などで中身を見て、何をするものかを確かめてください';
   const CHAIN = 'ダウンロードしたものの中にあるファイルを、中身を見ずに動かすかもしれません。先に less などで中身を見て、何をするものかを確かめてください';
-  const SHELL = /^(?:sh|bash|zsh|dash|ksh)$/;
+  const SHELL = root.ShellParse.SHELL;
   // 書き方は少し違うが、コマンドを並べるところは同じシェル
   const OTHER = /^(?:fish|csh|tcsh)$/;
   const quote = (/** @type {string} */ w) => (/^[\w./=:@%+,-]+$/.test(w) ? w : `'${w.replace(/'/g, "'\\''")}'`);

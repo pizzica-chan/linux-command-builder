@@ -7,7 +7,7 @@
 
   const { add } = root.CommandDict;
   const VERSION = '--version | 版を表示する';
-  // 操作の名前だけで決まるもの。reads に書いた操作は参照のみ
+  // 操作の名前だけで決まるもの。reads に書いた操作は、変更が見つからないもの（read）
   const byWord = (/** @type {RegExp} */ reads, /** @type {string} */ what) => (/** @type {any} */ x) => (!x.args.length || reads.test(x.args[0]) ? 'read' : `change:${what}`);
 
   // ---------- 新しい形の ls、df、top など ----------

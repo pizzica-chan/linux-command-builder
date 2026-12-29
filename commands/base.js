@@ -28,10 +28,10 @@
  * each   引数の 1 つ 1 つを受け取り、役割の代わりに出す説明を返す（make の CC=gcc。要らないときは null）。
  *        (値, 値を見せる形にする関数, 何番目か, 引数の一覧) を受け取る
  * fail   書き方が合わず、実行してもエラーになるだけのときに、それを伝える文を返す。(info, 値を見せる形にする関数) を受け取る。
- *        ほかのときは空を返す。文を返したコマンドは「参照のみ」になり、ほかの注意は出ない
+ *        ほかのときは空を返す。文を返したコマンドは「変更は見つからず」になり、ほかの注意は出ない
  * first  2 回書くと、はじめに書いたほうが使われるオプションの一覧（ssh の -p）。書かないものは、あとに書いたほうが使われる
  * vain   付けても変わらない場面のあるオプションの一覧。要約に入らないとき、詳しい行に「付けても変わらない」と書く
- * does   参照のみか、変更が起きるかの判定（effect.js が使う）。read、change、change:起きること、maybe:分からない理由、
+ * does   変更が起きるかの判定（effect.js が使う）。read、change、change:起きること、maybe:分からない理由、
  *        shell（今のシェルだけが変わる）、inner（中のコマンドで決まる）、same:docker start（ほかのコマンドと同じ）。
  *        オプションや引数で変わるときは、x を受け取って、上のどれかを返す関数を書く
  *
@@ -347,6 +347,10 @@
   // less -o は、パイプで受け取ったときだけ書き込む
   const writesOf = (info) => (info.name === 'less' ? [] : info.opts).filter((o) => o.opt && o.opt.arg && o.value && !unusedOpt(info, o) && WRITES.test((o.opt.desc || '').replace(/（[^）]*）/g, ''))).map((o) => ({ opt: o, add: /書き足す/.test(o.opt.desc) }));
 
+  // 1 つだけしか書けないオプションの組。することを決めるもの（辞書の needOne）と、ほかのもの（onlyOne）
+  /** @param {any} spec @returns {string[][]} */
+  const onlyOne = (spec) => (spec ? [...(spec.needOne ? [spec.needOne] : []), ...(spec.onlyOne || [])] : []);
+
   // 書き方が合わず、実行してもエラーになるだけのときは、それを伝える文（辞書の fail）。ほかは空
   /** @param {CommandInfo} info @returns {string} */
   function failOf(info) {
@@ -357,6 +361,9 @@
     const bad = info.items.find((i) => i.none || i.vague || i.cut);
     if (bad) return bad.cut ? `${C(bad.name)} というオプションはないので、エラーになり、何もしない（${C(bad.cut)} は、短く書けない）` : bad.none ? `${C(bad.name)} というオプションはないので、エラーになり、何もしない` : `${C(bad.name)} は、${C(bad.vague[0])} とも ${C(bad.vague[1])} とも読めるので、エラーになり、何もしない`;
     let spec = /** @type {any} */ (info.sub || info.spec);
+    // tar の -c と -x や、-z と -j のように、どれか 1 つだけしか書けないもの
+    const modes = onlyOne(spec).map((keys) => [...new Set(info.opts.map((o) => o.key).filter((k) => keys.includes(k)))]).find((keys) => keys.length > 1);
+    if (modes) return `${modes.map((k) => C(k)).join(' と ')} は一緒に書けないので、エラーになり、何もしない`;
     while (spec && !spec.fail) spec = spec.parent;
     return spec && !info.unknownSub ? spec.fail(info, root.ShellScan.C) || '' : '';
   }
@@ -444,5 +451,10 @@
   }
   // そのうち、ファイルを変えるか、中身を動かすもの
   const MOVES = /^(?:rm|cp|mv|ln|dd|tee|install|sed|awk|gawk|mawk|shred|truncate|tar|unzip|gzip|gunzip|chmod|chown|sh|bash|zsh|dash|ksh|python[\d.]*|perl|ruby|node|php|make|sudo|env|timeout|nohup|nice|xargs|find|mkfs(?:\.\w+)?|wipefs|eval)$/;
-  root.CommandDict = { TRIAL, trialOf, WRITES, writesOf, unversioned, COMMANDS, QUIET, CATEGORIES, descOf, sumOf, add, addSubs, addActs, addModes, addWords, addOps, addTail, addShort, subOf, actOf, opName, opValue, fullArgs, lackOp, failOf, extraArgs, idleOpt, unusedOpt, oneOutput, strangeOp, addZsh, parseArgs, ZSH, innerAt, get: (name) => COMMANDS.get(name) || null };
+  // シェルの組み込みのコマンド。echo や [ は、同じ名前のプログラムもあるので、辞書では組み込みとして扱っていない
+  const TWIN = new Set('[ echo false kill printf pwd test true which'.split(' '));
+  /** @param {string} name */
+  const isBuiltin = (name) => { const s = /** @type {any} */ (COMMANDS.get(name)); return TWIN.has(name) || Boolean(s && s.builtin); };
+
+  root.CommandDict = { isBuiltin, onlyOne, TRIAL, trialOf, WRITES, writesOf, unversioned, COMMANDS, QUIET, CATEGORIES, descOf, sumOf, add, addSubs, addActs, addModes, addWords, addOps, addTail, addShort, subOf, actOf, opName, opValue, fullArgs, lackOp, failOf, extraArgs, idleOpt, unusedOpt, oneOutput, strangeOp, addZsh, parseArgs, ZSH, innerAt, get: (name) => COMMANDS.get(name) || null };
 })(typeof window !== 'undefined' ? window : globalThis);

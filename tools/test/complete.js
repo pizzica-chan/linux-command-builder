@@ -23,7 +23,7 @@ function press(text) {
   const at = text.includes('^') ? text.indexOf('^') : text.length;
   const src = text.replace('^', '');
   const r = complete(src, at, { aliases });
-  const add = r.items.length === 1 ? r.items[0].text + r.items[0].tail : r.common;
+  const add = r.items.length === 1 && !r.shy ? r.items[0].text + r.items[0].tail : r.common;
   return src.slice(0, r.start) + add + src.slice(at);
 }
 const names = (text, n = 99) => complete(text, text.length, { aliases }).items.slice(0, n).map((x) => x.text);
@@ -82,7 +82,7 @@ is('スクリプトの構文の言葉', ['if a\nth', 'if a\nthen', 'while a; do\
   is('エイリアスが働く所', ["alias lsx='ls -l'; lsx", 'f() { alias lsx=ls; }\nlsx', 'f() { alias lsx=ls; }\nf\nlsx', 'alias lsx=ls\nunalias lsx\nlsx', '(alias lsx=ls)\nlsx', 'if a; then\nalias lsx=ls\nfi\nlsx', 'alias lsx=ls\nshopt -u expand_aliases\nlsx', 'alias lsx="$HOME/x"\nlsx'].map((t) => at(`shopt -s expand_aliases\n${t}`)[0]), [[], [], ['lsx'], [], [], ['lsx'], [], ['lsx']]);
   is('カーソルより後ろのエイリアス', complete('shopt -s expand_aliases\nlsx\nalias lsx=ls', 27, { script: true }).items.map((x) => x.text).includes('lsx'), false);
   is('( のない )', ['while a; do b; done) ', 'ls) gr', '} gr', 'done)', '{ ls; })', 'case x in a) b)', 'case x in a) gre'].map((t) => { const x = complete(t, t.length, { script: true }); return x.items.length ? x.items[0].text : /始まりがありません/.test(x.note); }), [true, true, true, true, true, true, 'grep']);
-  is(') のすぐ後ろ', ['case x in a)', 'f()', '(ls)'].map((t) => { const x = complete(t, t.length, { script: true }); return x.items.length > 100 || /区切り/.test(x.note); }), [true, true, true]);
+  is(') のすぐ後ろ', ['case x in a)', 'f()', '(ls)'].map((t) => { const x = complete(t, t.length, { script: true }); return x.items.length > 100 || /区切り|関数の中身/.test(x.note); }), [true, true, true]);
   is('case の中身を書く前の esac', ['case x in *) ', 'case x in *)\n  ', 'case x in *) e', 'case x in *) b\n'].map((t) => complete(t, t.length, { script: true }).items.some((x) => x.text === 'esac')), [false, false, true, true]);
   const long = `main() {\n${'  echo hello\n'.repeat(20000)}  if x; the`;
   const from = Date.now();
@@ -105,6 +105,13 @@ is('権限', [names('chmod u'), names('chmod g+', 3), names('chmod +', 1), names
 is('日時の形', [names('date +', 1), names('date +%', 2), press('date "+%Y-%^'), names('date +%H:%', 1)], [['+%F'], ['%Y', '%y'], 'date "+%Y-%', ['%Y']]);
 is('dd の値', [names('dd if=').includes('/dev/zero'), note('dd bs=')], [true, 'ここには「大きさ」を書きます。決まった候補はありません']);
 is('- のない tar', [names('tar c'), names('tar xz', 2), names('tar czf')], [['cf', 'cz', 'cJ', 'cj', 'cv'], ['xzf', 'xzv'], []]);
+is('-- のあとは、オプションを出さない', ['ls -- ', 'grep pat -- ', 'git checkout -- '].map((t) => names(t).length), [0, 0, 0]);
+is('builtin のあとは、組み込みだけ', [names('builtin c').includes('cd'), names('builtin c').includes('cat'), names('builtin e').includes('echo')], [true, false, true]);
+is('関数の名前のあとは、中身だけ', [names('f() ', 3), names('function f ', 1), names('f() l'), names('f() { l').includes('ls')], [['{', '(', 'if'], ['{'], [], true]);
+is('1 つしか書けないものは、一緒に出さない', [names('tar -cz', 999).some((n) => /[xtjJ]$/.test(n)), names('tar -c -', 999).includes('-x'), names('tar -', 999).includes('-x')], [false, false, true]);
+is('候補が 1 つでも、オプションを勝手に入れない', [press('trap '), press('whoami '), press('ls --colo')], ['trap ', 'whoami ', 'ls --color']);
+is('引用符で囲んだ << の中では、変数を出さない', [names("cat <<'E'\na $HO"), names('cat <<E\na $HO')], [[], ['HOME', 'HOSTNAME']]);
+is('time の -p', names('time -'), ['-p']);
 is('引用符の中のコマンド', [press('sh -c "gre'), press("sh -c 'gre"), press('ssh h "ls --col'), press('watch "syste')], ['sh -c "grep ', "sh -c 'grep ", 'ssh h "ls --color', 'watch "system']);
 is('引用符の中の文字', note('git commit -m "a'), 'ここには「文」を書きます。決まった候補はありません');
 
@@ -112,6 +119,8 @@ is('引用符の中の文字', note('git commit -m "a'), 'ここには「文」�
 
 const known = (src, name) => {
   const c = explain(src).commands[0];
+  // time -p は、構文の言葉なので、コマンドがまだない
+  if (!c) return /^time -p/.test(src);
   return c.info.opts.some((o) => o.name === name || o.key === name || (o.opt && o.opt.names.includes(name)) || (o.word && o.word.value.startsWith(name))) || c.info.items.some((i) => i.type === 'opt' || i.type === 'num' || i.type === 'signal' || (i.type === 'unknown' && i.known));
 };
 function walk(spec, base) {

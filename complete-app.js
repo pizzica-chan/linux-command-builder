@@ -156,7 +156,7 @@
     function run() {
       const at = input.selectionStart;
       const r = look();
-      if (r.items.length === 1) { put(r, at, r.items[0]); return; }
+      if (r.items.length === 1 && !r.shy) { put(r, at, r.items[0]); return; }
       if (r.common.length > r.prefix.length) {
         write(r.start, at + overlap(r, at, r.common, true), r.common);
         show(look(), input.selectionStart);

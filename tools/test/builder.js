@@ -85,7 +85,7 @@ console.log(`引用符: ${quotes} 通り`);
 const act = (src, name, f) => { const e = explain(src); const c = e.forms.find((x) => x.info.name === name); const r = f(c, e, c.info.sub || c.info.spec); return r && r.text; };
 const add = (name, value = null) => (c, e, s) => B.addOption(e.src, c, s, s.optMap.get(name), value);
 const del = (name) => (c, e, s) => B.removeOption(e.src, c, c.info.opts.filter((o) => o.opt === s.optMap.get(name)));
-const val = (name, value) => (c, e, s) => { const l = c.info.opts.filter((o) => o.opt === s.optMap.get(name)); return B.setOptionValue(e.src, c, l[l.length - 1], value); };
+const val = (name, value) => (c, e, s) => { const l = c.info.opts.filter((o) => o.opt === s.optMap.get(name) || o.name === name); return B.setOptionValue(e.src, c, l[l.length - 1], value); };
 const arg = (k, value) => (c, e) => { const l = B.operandsOf(c.info); return l[k] ? B.setOperand(e.src, c, l[k], value) : null; };
 const put = (role, value) => (c, e) => B.addOperand(e.src, c, role, value);
 const CASES = [
@@ -136,8 +136,21 @@ const CASES = [
   ['ls | wc -l', 'wc', (c, e) => B.removeCommand(e.src, c, e.asts), 'ls'],
   ['a && ls; b', 'ls', (c, e) => B.removeCommand(e.src, c, e.asts), 'a; b'],
   ['ls && b', 'ls', (c, e) => B.removeCommand(e.src, c, e.asts), 'b'],
-  ['sudo ls | wc', 'ls', (c, e) => B.append(e.src, c, '|', 'sort'), 'sudo ls | sort | wc'],
-  ['a | ls && b', 'ls', (c, e) => B.append(e.src, c, ';', 'pwd'), 'a | ls; pwd && b'],
+  ['sudo ls | wc', 'ls', (c, e) => B.append(e.src, c, '|', 'sort', e.asts), 'sudo ls | sort | wc'],
+  ['a | ls && b', 'ls', (c, e) => B.append(e.src, c, ';', 'pwd', e.asts), 'a | ls && b; pwd'],
+  ['ls && echo ok', 'ls', (c, e) => B.append(e.src, c, '||', 'pwd', e.asts), 'ls && echo ok || pwd'],
+  ['ls & wc', 'ls', (c, e) => B.append(e.src, c, ';', 'pwd', e.asts), 'ls & pwd; wc'],
+  ['ls &', 'ls', (c, e) => B.append(e.src, c, ';', 'pwd', e.asts), 'ls & pwd'],
+  ["sh -c 'ls && a'", 'ls', (c, e) => B.append(e.src, c, ';', 'pwd', e.asts), "sh -c 'ls && a; pwd'"],
+  ['grep pat f', 'grep', arg(0, '-x'), 'grep -- -x f'],
+  ['grep pat f', 'grep', arg(0, '--help'), 'grep -- --help f'],
+  ['grep -i pat f', 'grep', arg(0, '-x'), 'grep -i -- -x f'],
+  ['grep', 'grep', put(0, '-x'), 'grep -- -x'],
+  ['echo hi', 'echo', arg(0, '-n'), null],
+  ['echo hi', 'echo', arg(0, '-x'), 'echo -x'],
+  ['aws s3 ls --profile old', 'aws', val('--profile', '-x'), 'aws s3 ls --profile=-x'],
+  ['timeout', 'timeout', (c, e) => B.addInner(e.src, c, 'ls -la'), null],
+  ['timeout 5', 'timeout', (c, e) => B.addInner(e.src, c, 'ls -la'), 'timeout 5 ls -la'],
   ['ls 2>&1 | wc', 'ls', (c, e) => B.addRedirect(e.src, c, '>', 'o p'), "ls > 'o p' 2>&1 | wc"],
   ['ls > a', 'ls', (c, e) => B.setRedirect(e.src, c, c.node.redirs[0], 'b c'), "ls > 'b c'"],
   ['ls > a | wc', 'ls', (c, e) => B.removeRedirect(e.src, c, c.node.redirs[0]), 'ls | wc'],

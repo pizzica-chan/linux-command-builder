@@ -46,8 +46,14 @@
     const hit = Object.entries(SIGNALS).find(([, x]) => String(x[0]) === v);
     if (hit) return { name: hit[0], num: hit[1][0], desc: hit[1][1] };
     if (v === '0') return { name: '0', num: 0, desc: '何も送らず、プロセスがあるかどうかだけを確かめる' };
-    return /^\d+$/.test(v) && Number(v) <= 64 ? { name: v, num: Number(v), desc: '' } : null;
+    if (/^\d+$/.test(v)) return Number(v) <= 64 ? { name: v, num: Number(v), desc: '' } : null;
+    return ALL_SIGNALS.test(v) && v !== 'EXIT' ? { name: v, num: null, desc: '' } : null;
   }
+
+  // シグナルとして書けない番号や名前か。説明のない名前（PWR など）もあるので、signalName で見つからないだけでは決めない
+  const ALL_SIGNALS = /^(?:SIG)?(?:HUP|INT|QUIT|ILL|TRAP|ABRT|IOT|BUS|FPE|KILL|USR[12]|SEGV|PIPE|ALRM|TERM|STKFLT|CHLD|CLD|CONT|STOP|TSTP|TTIN|TTOU|URG|XCPU|XFSZ|VTALRM|PROF|WINCH|IO|POLL|PWR|SYS|INFO|EMT|LOST|UNUSED|EXIT|RTM(?:IN|AX)(?:[-+]\d+)?)$/i;
+  /** @param {string} s */
+  const notSignal = (s) => (/^\d+$/.test(s) ? Number(s) > 64 : /^[A-Za-z][\w+-]*$/.test(s) && !ALL_SIGNALS.test(s));
 
   // 区切りの文字までを、\ で消した区切りを飛ばして読む。regex なら、[ ] の中の区切りも飛ばす（s/[/]/x/。sed 4.9 で確かめた）
   /** @param {string} s @param {number} i @param {string} d @param {boolean} [regex] @returns {[string, number] | null} */
@@ -343,5 +349,5 @@
   // その言語が、python や node のどれと同じか
   /** @param {string} name */
   const family = (name) => { const m = /^[A-Za-z]+/.exec(name); const n = m ? m[0] : ''; return /^(?:pythonw|py|pypy|jython|micropython)$/.test(n) ? 'python' : /^(?:nodejs|js|mujs)$/.test(n) ? 'node' : n === 'jruby' ? 'ruby' : n; };
-  root.ShellScan = { LANG, hiddenIn, dropHidden, DASHED, deaf, runner, family, C, uncode, SIGNALS, signalName, until, SCREEN, NOWHERE, DISK, media, sixIn, sedScan, sqlParts };
+  root.ShellScan = { LANG, hiddenIn, dropHidden, DASHED, deaf, runner, family, C, uncode, SIGNALS, signalName, notSignal, until, SCREEN, NOWHERE, DISK, media, sixIn, sedScan, sqlParts };
 })(typeof window !== 'undefined' ? window : globalThis);

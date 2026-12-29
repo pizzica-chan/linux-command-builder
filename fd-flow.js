@@ -11,7 +11,7 @@
    * @typedef {{ id: number, kind: 'calm' | 'lost' | 'file' | 'text' | 'pipe', r?: any, pipe?: Pipe, shut?: boolean, typed?: boolean, named?: boolean, at?: any }} End */
   /** @typedef {{ fds: Map<string, End[]>, vars: Map<string, string[]> }} State vars は、番号の入った変数。{fd}< f で決まる番号は、書いた所ごとに別の名前にする */
 
-  const SHELL = /^(?:sh|bash|zsh|dash|ksh)$/;
+  const SHELL = root.ShellParse.SHELL;
   // ほかのコマンドを、そのまま動かすだけのもの
   const WRAP = /^(?:sudo|doas|env|nice|ionice|time|timeout|nohup|stdbuf|command|builtin|exec|setsid)$/;
   // 何も出力しないもの

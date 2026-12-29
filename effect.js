@@ -1,13 +1,13 @@
 /*
- * コマンドが見るだけのもの（参照のみ）か、何かを変えるもの（変更あり）かを調べる。
+ * コマンドが何かを変えるか（変更あり）を調べる。
  *
  * level
- *   read    参照のみ。ファイル、設定、動いているもの、送り先のどれも変えない
+ *   read    変更が見つからない。ファイル、設定、動いているもの、送り先のどれも変えないはずのもの
  *   shell   今のシェルの中（今いる場所、変数など）だけが変わる
  *   maybe   ここからは決められない（スクリプトの中身や、つないだ先でする操作による）
  *   change  変更が起きる。what に、何が変わるかを書く
  *
- * 変わるのに「参照のみ」と出すと、確かめずに実行されてしまう。決められないものは必ず maybe にする。
+ * 見落としは必ず残るので、画面では「変えない」と言い切らず、「変更は見つからず」と出す。それでも、決められないと分かるものは、必ず maybe にする。
  * 辞書のすべてのコマンドを RULES に書く（tools/test/effect.js が、抜けを調べる）
  */
 (function (root) {
@@ -146,7 +146,7 @@
   const ipSub = (sub) => (x) => (x.args[0] === undefined || sub === 'nexthop' && ipOp(x, sub) === 'bucket' || /^(?:show|list|get|save|test|identify|pids|monitor)$/.test(ipOp(x, sub)) ? READ : change('ネットワークの設定を変える'));
 
   const RULES = {
-    ...all(READ, `ls, ll, la, factor, getopt, file, stat, du, df, basename, dirname, realpath, readlink, locate, which, whereis, zcat, cat, tac, nl, more, head, tail, wc,
+    ...all(READ, `ls, ll, la, factor, getopt, stat, du, df, basename, dirname, realpath, readlink, locate, which, whereis, zcat, cat, tac, nl, more, head, tail, wc,
       grep, egrep, fgrep, zgrep, cut, tr, paste, join, column, diff, cmp, comm, seq, rev, fold, od, base64, md5sum, sha1sum, sha256sum, sha512sum, jq, printf, echo,
       ps, top, pgrep, pstree, free, uptime, vmstat, lsof, sleep, id, groups, whoami, who, w, last, getfacl, lsblk, blkid, sync,
       ping, traceroute, tracepath, netstat, dig, nslookup, host, whois, pwd, printenv, test, [, true, false, type, man, clear, cal, uname, nproc, yes, expr, bc,
@@ -382,7 +382,7 @@
     keytool: (x) => (x.has('-list', '-printcert') ? READ : x.has('-exportcert', '-certreq') ? toFile(x.has('-file') && writes(x.val('-file'), x.raw('-file'))) : change('キーストアの中身を変える')),
     gradle: (x) => (x.has('-v', '-m') ? READ : x.args.length && x.args.every((a) => /^(?:.*:)?(?:tasks|projects|properties|help)$/.test(a)) ? maybe('必要なものを取ってくることがある') : x.args.some((a) => /^(?:.*:)?(?:build|clean|assemble|jar|bootJar|test|check)$/.test(a)) ? change('build の中のファイルを作り直す') : maybe('動かす作業（タスク）の中身で決まる。設定ファイルで確かめられる')),
     gcc: (x) => (x.has('--version', '-dumpversion', '-dumpfullversion', '-dumpmachine', '-fsyntax-only') || (x.has('-E', '-M', '-MM') && !x.has('-o')) ? READ : change('できたファイルを書き込む')),
-    python3: (x) => (x.has('-V') || x.raw('-m') === 'json.tool' && x.args.length < 2 ? READ : /^(?:venv|ensurepip)$/.test(x.raw('-m') || '') ? change('Python の環境を作る') : maybe('プログラムの中身で決まる。ファイルへの書き込み、通信、ほかのコマンドの実行があれば、変わることがある')),
+    python3: (x) => (x.has('-V') || x.raw('-m') === 'json.tool' && x.args.filter((/** @type {string} */ a, /** @type {number} */ k) => !/^-./.test(a) && x.args[k - 1] !== '--indent').length < 2 ? READ : x.raw('-m') === 'json.tool' ? change('整えた JSON をファイルに書き込む') : /^(?:venv|ensurepip)$/.test(x.raw('-m') || '') ? change('Python の環境を作る') : maybe('プログラムの中身で決まる。ファイルへの書き込み、通信、ほかのコマンドの実行があれば、変わることがある')),
     perl: (x) => (x.has('-v', '-c') ? READ : x.has('-i') ? change('ファイルを直接書き換える') : maybe('プログラムの中身で決まる。ファイルへの書き込み、通信、ほかのコマンドの実行があれば、変わることがある')),
     php: (x) => (x.has('-l', '-v', '-i', '-m', '--ini', '-w', '-s', '--rf', '--rc', '--re', '--ri') ? READ : maybe('プログラムの中身で決まる。ファイルへの書き込み、通信、ほかのコマンドの実行があれば、変わることがある')),
     yarn: (x) => (x.has('-v') || /^(?:list|why|info|outdated|audit)$/.test(x.args[0] || '') ? READ : /^(?:|install|add|remove|upgrade|init)$/.test(x.args[0] || '') ? change('パッケージを入れ替える') : maybe('package.json の scripts に書いたコマンドで決まる')),
@@ -879,6 +879,7 @@
     exec: (x) => (x.nested ? PASS : SHELL),
     env: (x) => (x.nested ? PASS : READ),
     command: (x) => (x.nested && !x.has('-v', '-V') ? PASS : READ),
+    file: (x) => (x.has('-C') ? change('判定の一覧のファイルを作る') : READ),
     history: (x) => (x.has('-a', '-w') ? change('履歴のファイルに書き込む') : x.has('-c', '-d', '-r') ? SHELL : READ),
     date: (x) => (x.has('-s') || (x.args.length && !/^\+/.test(x.args[0])) ? change('マシンの日時を変える') : READ),
     tmux: (x) => (x.has('-V') ? READ : maybe('開いた画面でする操作で決まる。開くだけなら、何も変わらない')),
@@ -1057,6 +1058,15 @@
     return null;
   }
 
+  // 途中で動かすプログラムの判定。読めない書き方なら maybe
+  /** @param {string} text @returns {EffectResult} */
+  function programEffect(text) {
+    /** @type {EffectResult | null} */
+    let out = null;
+    root.CommandList.read(text, (/** @type {any} */ x) => { out = summary(x.commands, x.asts); });
+    return out || maybe();
+  }
+
   // 1 つのコマンドだけの判定。中で動くコマンドで決まるものは null を返す
   /** @param {FoundCommand} cmd @returns {EffectResult | null} */
   function of(cmd) {
@@ -1106,6 +1116,16 @@
     if (r && r.level === 'read') {
       const out = root.CommandDict.writesOf(info).find(({ opt }) => !NOWHERE.test(opt.value));
       if (out) r = change(`${C(out.opt.value)} に${out.add ? '書き足す' : '書き込む'}`);
+    }
+    // ページャや --pre のように、途中で別のプログラムを動かすもの。動かすものが見るだけだと分かるときのほかは、そのプログラムで決まる
+    if (r === null || r && r.level === 'read') {
+      for (const { written, text, edits } of root.RiskRules.programs({ name: info.name, info, node: cmd.node, sub: info.path.map((/** @type {any} */ s) => s.name).join(' '), words: info.operands.map((/** @type {any} */ o) => o.word) })) {
+        // ssh は、つなぐために使うだけ
+        if (edits || /^\s*(?:\S*\/)?(?:ssh|rsh)(?:\s|$)/.test(text)) continue;
+        const e = programEffect(text);
+        if (e.level === 'change') r = change(...(r && r.level === 'change' ? r.what : []), `途中で ${C(written)} を動かす`);
+        else if (e.level === 'maybe' && !(r && r.level === 'change')) r = maybe(`途中で動かす ${C(written)} がすることで決まる`);
+      }
     }
     // 説明のないオプションが、書き込む動きをすることがある
     const opts = info.items.find((i) => i.type === 'optvar');

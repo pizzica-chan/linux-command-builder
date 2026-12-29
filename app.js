@@ -129,7 +129,7 @@
     return el;
   }
 
-  // ---- 参照のみか、変更ありか ----
+  // ---- 変更が起きるか ----
 
   function renderEffect() {
     const r = window.CommandEffect.summary(now.commands, now.asts);
@@ -147,7 +147,7 @@
       box.replaceChildren(effectBadge(r.level), h('span', { text: '実行すると、下の「ひとことで」に書いた変更が起きることがあります。' }));
       return;
     }
-    box.replaceChildren(effectBadge(r.level), h('span', { text }), ...(list.length ? [h('ul', {}, list.map((w) => h('li', { html: rich(w) })))] : []));
+    box.replaceChildren(...[effectBadge(r.level), h('span', { text }), ...(list.length ? [h('ul', {}, list.map((w) => h('li', { html: rich(w) })))] : [])].filter((x) => x !== null));
   }
 
   // 「ひとことで」の 1 つの項目に付ける印。コマンドが 1 つだけのときは、上の表示と同じなので付けない
@@ -393,7 +393,8 @@
     }
     box.append(...subFields(cmd), ...argFields(cmd), ...optionFields(cmd), ...otherItems(cmd));
     if (spec.nest !== undefined && !info.nestOff && !info.nested.length && !info.sub) {
-      box.append(h('div', { class: 'now-tools' }, h('button', { type: 'button', text: '中で動かすコマンドを選ぶ', 'data-key': 'inner', onclick: () => openPicker('inner') })));
+      const first = B.beforeInner(cmd);
+      box.append(first ? h('p', { class: 'hint', text: `先に「${first}」を書くと、中で動かすコマンドを選べます。` }) : h('div', { class: 'now-tools' }, h('button', { type: 'button', text: '中で動かすコマンドを選ぶ', 'data-key': 'inner', onclick: () => openPicker('inner') })));
     }
     return box;
   }
@@ -799,7 +800,7 @@
     if (mode === 'replace') r = B.setName(src, current, text);
     else if (mode === 'inner') r = B.addInner(src, current, text);
     else if (mode === 'new' || !current) r = { text: src.trim() ? `${src.replace(/\s+$/, '')}\n${text}` : text, at: src.trim() ? src.replace(/\s+$/, '').length + 1 + text.length : text.length };
-    else r = B.append(src, current, mode, text);
+    else r = B.append(src, current, mode, text, now.asts);
     picker = null;
     commit(r, { select: 'end' });
     showBuildTop();

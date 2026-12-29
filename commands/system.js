@@ -14,6 +14,14 @@
   // ps の -o に書ける項目。Tab キーでの補完（complete.js）でも使う
   const PS_COLUMNS = { pid: '番号（PID）', ppid: '親の番号（PPID）', pgid: 'プロセスグループの番号', sid: 'セッションの番号', user: 'ユーザー', uid: 'ユーザーの番号', group: 'グループ', '%cpu': 'CPU の使用率', pcpu: 'CPU の使用率', '%mem': 'メモリの使用率', pmem: 'メモリの使用率', rss: '使っているメモリの量', vsz: '仮想メモリの量', etime: '動いている時間', etimes: '動いている秒数', time: '使った CPU の時間', lstart: '始めた日時', start: '始めた時刻', stat: '状態', state: '状態', s: '状態', tty: '端末', tt: '端末', ni: 'nice 値', nice: 'nice 値', pri: '優先度', nlwp: 'スレッドの数', lwp: 'スレッドの番号', tid: 'スレッドの番号', psr: '動いている CPU の番号', cmd: 'コマンド', args: 'コマンド', command: 'コマンド', comm: 'コマンドの名前', wchan: '待っているカーネルの処理' };
   root.CommandDict.PS_COLUMNS = PS_COLUMNS;
+  // 番号や名前が、シグナルにないもの
+  const noSignal = (/** @type {any} */ info, /** @type {(v: string) => string} */ C) => {
+    if (info.opts.some((/** @type {any} */ o) => /^-[lL]$/.test(o.key))) return '';
+    const o = info.opts.find((/** @type {any} */ x) => /^(?:-s|-n|--signal)$/.test(x.key) && x.value && !(x.valueWord && x.valueWord.dynamic) && root.ShellScan.notSignal(x.value));
+    const i = info.items.find((/** @type {any} */ x) => x.type === 'unknown' && /^-(?:\d+|(?:SIG)?[A-Z][A-Z0-9]+)$/.test(x.name) && root.ShellScan.notSignal(x.name.slice(1)));
+    return o || i ? `${C(o ? o.value : i.name.slice(1))} というシグナルはないので、エラーになり、何も送らない` : '';
+  };
+
   add('ps', {
     also: '--forest f -H e -j j',
     cat: 'process',
@@ -161,6 +169,7 @@
     say: (x) => (x.args.length ? `${/^\d+$/.test(x.rawArg(0)) ? '番号が' : 'ユーザー'} ${x.arg(0)} のプロセス${x.has('-s') ? 'の親と、' : 'と、'}そこから作られたプロセスの関係を木の形で表示する` : null),
   });
   add('pkill', {
+    fail: noSignal,
     also: '-n -o -P -t -G -U -g -s -O -v',
     cat: 'process',
     sum: '名前などの条件に合うプロセスに、シグナルを送る（指定しないと終了を求める）',
@@ -196,6 +205,7 @@
     say: (x) => `${x.has('-u') ? `ユーザー ${x.val('-u')} の${x.args.length ? '、' : ' '}` : ''}${!x.args.length ? (x.has('-u') ? '' : '条件に合う') : `${x.has('-f') ? 'コマンドライン（引数も含む）' : '名前'}${/^[\w /-]+$/.test(x.rawArg(0) || '') && !x.has('-x') ? `に ${x.arg(0)} を含む` : `が ${x.arg(0)} に${x.has('-x') ? 'ぴったり' : ''}合う`}`}プロセスに、${x.signal || '終了を求めるシグナル（TERM）'}を送る`,
   });
   add('kill', {
+    fail: noSignal,
     cat: 'process',
     sum: 'プロセスにシグナルを送る（指定しないと終了を求める）',
     args: 'プロセスの番号*',
@@ -217,6 +227,7 @@
     },
   });
   add('killall', {
+    fail: noSignal,
     also: '-w -i -r -I -o -y',
     cat: 'process',
     sum: '名前が同じプロセスのすべてに、シグナルを送る（指定しないと終了を求める）',

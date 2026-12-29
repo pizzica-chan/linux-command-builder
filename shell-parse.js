@@ -12,6 +12,8 @@
 (function (root) {
   'use strict';
 
+  // スクリプトや、-c に書いた文字を動かすシェル
+  const SHELL = /^(?:sh|bash|zsh|dash|ksh|mksh|ash)$/;
   const RESERVED = new Set(['if', 'then', 'else', 'elif', 'fi', 'for', 'while', 'until', 'do', 'done', 'case', 'esac', 'in', 'function', 'select', '{', '}', '[[', '!', 'time', 'coproc']);
   const CLOSERS = new Set(['then', 'else', 'elif', 'fi', 'do', 'done', 'esac', '}']);
   const ASSIGN = /^[A-Za-z_][A-Za-z0-9_]*(?:\[(?:[^[\]]|\[[^\]]*\])*\])?\+?=/;
@@ -1569,7 +1571,7 @@
   /** @param {any} info */
   function isDry(info) {
     let dry = false;
-    if (/^(?:sh|bash|zsh|dash|ksh)$/.test(info.name || '')) for (const i of info.items) {
+    if (SHELL.test(info.name || '')) for (const i of info.items) {
       if (i.type === 'opt' && (i.key === '-n' || i.key === '-o' && i.value === 'noexec')) dry = true;
       if (i.type === 'plusoff' && (/n/.test(i.word.value) || i.named === 'noexec')) dry = false;
     }
@@ -1585,5 +1587,5 @@
   /** @param {any} node */
   const docOf = (node) => { const r = fedBy(node.redirs); return r && /^<<-?$/.test(r.op) && r.body ? r : null; };
 
-  root.ShellParse = { linkOf, toBoth, isQuiet, isDry, fedBy, doorOf, docOf, parse, braces, wordOf, within, isZsh: () => dialect === true, settle, eachSimple, eachFunction };
+  root.ShellParse = { SHELL, linkOf, toBoth, isQuiet, isDry, fedBy, doorOf, docOf, parse, braces, wordOf, within, isZsh: () => dialect === true, settle, eachSimple, eachFunction };
 })(typeof window !== 'undefined' ? window : globalThis);

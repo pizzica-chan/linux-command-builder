@@ -581,7 +581,8 @@
       const block = readRun(ctx, [x]);
       // && と || が混じると、前のものだけでなく、そこまでの結果で決まる
       const when = i ? (run[i - 1].op.text === '&&' ? 'ok' : 'ng') : '';
-      return { when, whole: i > 1 && new Set(run.slice(0, i).map((x) => x.op.text)).size > 1, block };
+      const mixed = new Set(run.slice(0, i).map((x) => x.op.text)).size > 1;
+      return { when, whole: i > 1 && mixed, all: i > 1 && !mixed, block };
     });
     return { kind: 'chain', parts, level: null, what: [], calls: [], warnings: [] };
   }
@@ -640,6 +641,7 @@
     if (!c || p.cmds.length > 1 || c.type !== 'simple') return block;
     if (block.calls.some((x) => x.pick)) block.steps = [{ ...block.steps[0], text: `${C(ctx.pick.word)} の値と同じ名前の関数（${ctx.pick.names.map(C).join(' か ')}）を動かす`, kids: [] }];
     const info = ctx.now.tell.info(c);
+    if (ctx.now.tell.past(c)) block.past = true;
     const jump = root.Jumps.of(c).replace('exec', 'exit');
     if (jump) block.jump = jump === 'exit' && ctx.inside ? 'leave' : jump;
     if (c.redirs.length || block.warnings.length) return block;
@@ -763,6 +765,8 @@
         ctx.noted = new Set();
         ctx.inside = node.body && node.body.type === 'subshell' ? '( ) の中' : '';
         f.blocks = body ? inner(body.body, node.end) : node.body ? [Object.assign(readPipeline(ctx, { cmds: [node.body], pipes: [], start: node.body.start, end: node.body.end }), { start: node.body.start, end: node.body.end, memo: [] })] : [];
+        // f() { … } > file の行き先は、動かすたびに開く
+        if (body && body.redirs.length) f.blocks = [{ ...describe(ctx, {}, body.redirs[0].start, node.end), kind: 'group', sub: body.type === 'subshell', text: '次をまとめて実行する', body: f.blocks, level: Effect.redirs(body.redirs).length ? 'change' : null, what: Effect.redirs(body.redirs), io: ctx.now.tell.redirs(body), start: body.start, end: node.end, memo: [] }];
         ctx.noted = outer;
         ctx.inside = shell;
         f.params = node.body ? paramsOf(node.body, ctx.now) : [];
@@ -995,7 +999,7 @@
       for (const c of b.calls || []) {
         if (c.to >= 0 && c.to !== model.index && project.level(c) === 'change') what.push(c.type === 'func' ? `${C(project.files[c.to].name)} の関数 ${C(c.name)} の中で、変更が起きる` : `呼び出した ${C(project.files[c.to].name)} の中で、変更が起きる`);
       }
-      if (what.length) out.push({ block: b, within, what: [...new Set(what)] });
+      if (what.length) out.push({ block: b, within, what: [...new Set(what), ...(b.past ? ['手前で抜けるので、ここは動かない'] : [])] });
     });
     go(model.blocks, '');
     for (const f of model.funcs) go(f.blocks, f.name);

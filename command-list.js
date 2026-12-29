@@ -144,7 +144,7 @@
     }
     return { commands, values: values || root.VarValues.of(asts, commands) };
   }
-  const SHELLS = /^(?:sh|bash|dash|zsh|ksh)$/;
+  const SHELLS = root.ShellParse.SHELL;
   const ROUNDS = 100; // 値の候補の組み合わせを、いくつまで調べるか
   const WORLDS = 4; // 長いスクリプトで、変数の値を、いくつまで調べ直すか
   const PAIRS = 3000; // 動きの種類の組み合わせを、いくつまで並べるか

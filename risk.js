@@ -14,6 +14,7 @@
   const LINK = /^(?:sshd?|network|networking|NetworkManager|systemd-networkd|firewalld)(?:\.service|\.socket)?$/;
   const DEVICE = root.ShellScan.DISK;
   const SYSTEM = /^\/(?:\*|(?:bin|boot|dev|etc|home|lib|lib64|opt|proc|root|run|sbin|srv|sys|usr|var)(?:\/\*?)?)?$/;
+  const OPEN = 'このマシンを使うほかの人も、読んだり、書き換えたり、実行したりできるようになります。自分だけなら 700、ほかの人は読むだけなら 755 のように、必要な分だけ付けるほうが安全です';
   const HOME = /^(?:~|\$HOME|\$\{HOME\}|"\$HOME"|"\$\{HOME\}")\/?\*?$/;
 
   // 文の中のオプション名もコードの書体にする。ハイフンの所で行が分かれるのも防ぐ
@@ -61,7 +62,10 @@
       // xargs rm の rm は、受け取ったものも引数になる
       const passed = /** @type {any} */ (info).given ? /** @type {any} */ (info).given.operands.map((/** @type {any} */ o) => o.word).filter((/** @type {any} */ w) => w.hole).map((/** @type {any} */ w) => ({ ...w, start: node.start, end: node.end })) : [];
       const sub = info.path.map((s) => s.name).join(' ');
-      const name = info.name;
+      // rm() { … } のように、同じ名前で作った関数を動かすときは、中のコマンドのほうで知らせる
+      const name = info.func ? null : info.name;
+      // コマンドの名前に * などがあると、そこにあるファイルの名前に置き換わる
+      if (info.nameWord && info.nameWord.glob && info.nameWord.text[0] !== '!' && !info.func && !info.alias) add('caution', info.nameWord, `${C(info.nameWord.text)} は、合うファイルがあると、その名前に置き換わってから動きます。そこにあるファイルしだいで、思わぬコマンドが動くことがあります`);
       // 辞書ではサブコマンドを引数として書いているコマンドの、はじめの引数
       const verb = words[0] ? words[0].value : '';
       // 使い方や版を表示するだけのときは、何も起きない
@@ -150,18 +154,32 @@
       const looks = node.words.some((/** @type {any} */ w) => /^(?:-[lxsdJgFpVT]|--(?:list|list-details|list-free|list-types|dump|json|show-\S+|print|verify|getsz|version))$/.test(w.value));
       if (name === 'sfdisk' && words.length && !looks && !has('-n', '--no-act')) add('danger', node, 'ディスクのパーティションの一覧を書き直すので、中のデータを読めなくなることがあります。lsblk で、相手が正しいか確かめてください');
       if ((name === 'fdisk' || name === 'gdisk') && !looks && words.length || name === 'sgdisk' && node.words.some((/** @type {any} */ w) => /^(?:-[ndtGR]\S*|--(?:new|delete|typecode|load-backup|replicate|mbrtogpt)\b.*)$/.test(w.value)) || name === 'parted' && !words.some((w) => /^mk(?:label|table)$/.test(w.value)) && words.some((w) => /^(?:mkpart|rm|resizepart|rescue)$/.test(w.value))) add('caution', node, 'パーティションを変えると、中のデータを失うことがあります');
-      if (name === 'truncate') add('caution', node, '縮めた分の中身は元に戻せません');
+      if (name === 'truncate' && !info.opts.some((o) => o.key === '-s' && /^[+>%]/.test(o.value || ''))) add('caution', node, '縮めた分の中身は元に戻せません');
 
       if ((name === 'chmod' || name === 'chown') && has('-R')) {
         const t = info.operands.filter((o) => o.role && o.role.name === '対象').find((o) => (o.word.dynamic ? sent(o.word, c, SYSTEM) : SYSTEM.test(o.word.value)));
         const own = t && (sent(t.word, c, SYSTEM) || t.word.value);
         if (t && own) add('danger', t, `${C(t.word.dynamic ? own : t.word.text)} の中身すべての${name === 'chmod' ? '権限' : '所有者'}が変わ${/^\/(?:home|opt|srv)\b/.test(own) ? 'ります' : 'り、マシンが動かなくなることがあります'}。元の状態には、簡単には戻せません`);
       }
+      if (name === 'chown' && has('-R')) {
+        // 自分のものに戻すのは、よくある使い方。持ち主の名前がディレクトリの名前と違うときだけ知らせる
+        const to = String((info.operands.find((o) => o.role && o.role.name !== '対象') || { word: { value: '' } }).word.value).split(/[:.]/)[0];
+        // ~ は誰のものかが分からないので、root などのときだけ
+        const t = to && !/[$`]/.test(to) && info.operands.find((o) => o.role && o.role.name === '対象' && (HOME.test(o.word.text) && /^(?:root|0|nobody|www-data|nginx|apache|daemon|bin)$/.test(to) || /^\/home\/[\w.-]+\/?$/.test(o.word.value) && o.word.value.replace(/\/$/, '').slice(6) !== to));
+        if (t) add('caution', t, `${C(t.word.text)} の中身すべての所有者が変わります。元のユーザーは、鍵や設定を読めなくなり、ログインできなくなることがあります`);
+      }
+      if (name === 'mv') for (const o of info.operands.slice(0, has('-t') ? undefined : -1)) {
+        const own = HOME.test(o.word.text) && !/\*$/.test(o.word.text);
+        if (own || /^\/home\/[\w.-]+\/?$/.test(o.word.value)) add(own ? 'danger' : 'caution', o, `ホームディレクトリ ${C(o.word.text)} がなくなります。ログインや、設定を読むプログラムが、動かなくなることがあります`);
+      }
+      if (name === 'umount') for (const o of info.operands) if (SYSTEM.test(o.word.value) && !/^\/(?:home|opt|srv|root)\b|\*/.test(o.word.value)) add(has('-l', '-f') ? 'danger' : 'caution', o, `${C(o.word.text)} は、動いているシステムが使っています。${has('-l', '-f') ? '無理に外すと、マシンが動かなくなることがあります' : 'ふつうは「使用中」というエラーになります。外せたときは、マシンが動かなくなることがあります'}`);
+      // 権限を決めて、置いたり作ったりするもの
+      if (name === 'install' || name === 'mkdir') { const o = info.opts.find((x) => x.key === '-m' && /^0?[0-7]?777$|^(?:a|ugo)?=?\+?rwx$/.test(x.value || '')); if (o) add('caution', o, OPEN); }
       if (name === 'chmod') {
         const s = info.operands.find((o) => o.role && o.role.name === '権限');
         if (s && (/^0?[4-7][0-7]{3}$/.test(s.word.value) || /(?:^|,)(?:[ugoa]*[ua][ugoa]*|)[+=][rwxXt]*s/.test(s.word.value))) add('caution', s, `setuid を付けると、誰が動かしても、所有者の権限で動きます。所有者が root のプログラムに付けると、誰でも管理者の権限で動かせます`);
         const m = info.operands.find((o) => o.role && o.role.name === '権限');
-        if (m && /^0?[0-7]?777$|^(?:a|ugo)?[+=]rwx$/.test(m.word.value)) add('caution', m, 'このマシンを使うほかの人も、読んだり、書き換えたり、実行したりできるようになります。自分だけなら 700、ほかの人は読むだけなら 755 のように、必要な分だけ付けるほうが安全です');
+        if (m && /^0?[0-7]?777$|^(?:a|ugo)?[+=]rwx$/.test(m.word.value)) add('caution', m, OPEN);
         else if (m && (/^0?[0-3]?[0-7][0-7][2367]$/.test(m.word.value) ? !/^0?1/.test(m.word.value.padStart(4, '0')) : /(?:^|,)(?:[ugoa]*[oa][ugoa]*)?[+=][rwxXst]*w/.test(m.word.value) && !/^\+/.test(m.word.value))) add('caution', m, 'このマシンを使うほかの人も、書き換えられるようになります。グループの人だけでよければ、g+w のように書けます');
       }
 
@@ -322,6 +340,21 @@
     root.CommandInnerRun.check({ commands, asts, src, add, C, values, at, skip });
     at(null);
 
+    // 上から順に見て、必ず自分を呼ぶか。前に return などや、&& や || があれば、決めない
+    const endless = (/** @type {any} */ body, /** @type {string} */ name) => {
+      if (!body || body.type !== 'group' || !body.body) return false;
+      for (const item of body.body.items) {
+        const cmds = item.node.cmds;
+        if (cmds.length === 1 && cmds[0].type === 'simple' && !item.node.coproc) { const w = infoOf(cmds[0]).nameWord; if (w && w.value === name) return true; }
+        if (item.op && /^(?:&&|\|\||&)$/.test(item.op.text)) return false;
+        // source や eval などの中で抜けるかは、ここからは分からない
+        let leaves = cmds.some((/** @type {any} */ x) => root.Jumps.any(root.Jumps.out(x)));
+        for (const x of cmds) root.ShellParse.eachSimple({ type: 'script', items: [{ node: { type: 'pipeline', cmds: [x] } }] }, (s) => { const w = infoOf(s).nameWord; if (w && (w.dynamic || /^(?:set|kill|source|\.|eval)$/.test(w.value))) leaves = true; });
+        if (leaves) return false;
+      }
+      return false;
+    };
+
     // フォーク爆弾。bash -c '…' の中も見る
     /** @type {[FoundCommand | null, any][]} */
     const scripts = [...asts.map((a) => /** @type {[null, any]} */ ([null, a])), ...commands.filter((c) => !c.dead).flatMap((c) => c.info.nested.filter((n) => n.type === 'script').map((n) => /** @type {[FoundCommand, any]} */ ([c, n])))];
@@ -330,6 +363,8 @@
       let calls = 0;
       root.ShellParse.eachSimple(f.body, (s) => { const i = infoOf(s); if (i.nameWord && i.nameWord.value === n) calls++; });
       if (n && calls >= 2) add('danger', c ? c.node : f, '自分自身を呼び続ける関数です。動かすと、プロセスが増え続けて、マシンが動かなくなります');
+      // 途中で抜ける所も、条件もなしに自分を呼ぶもの
+      else if (n && calls === 1 && endless(f.body, n)) add('caution', c ? c.node : f, `関数 ${C(n)} は、やめる条件がないまま自分を呼ぶので、エラーで止まるまで終わりません${root.CommandDict.COMMANDS.has(n) ? `。もとの ${C(n)} を動かすなら、${C(`command ${n}`)} と書いてください` : ''}`);
     });
   }
 

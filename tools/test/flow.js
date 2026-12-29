@@ -243,6 +243,20 @@ is('いくつずらすかが決まらない', wrapped('try() { while [ "$1" = -q
 is('表示するだけの関数', wrapped('log() { echo "$@"; }', 'log rm a')[1], '関数 log を動かす（$1 に rm、$2 に a を渡す）');
 is('コマンドが変数で決まる', wrapped('run() { "$@"; }', 'run "$X" b')[1], '関数 run を動かす（$1 に "$X"、$2 に b を渡す）');
 
+// 変更が起きる所の一覧
+const changes = (text) => { const p = Flow.build([{ name: 'a.sh', text }]); return Flow.changesOf(p.files[0], p).map((c) => `${c.within}:${plain(c.what.join('、'))}`); };
+is('関数に付けた行き先', changes('f() { ls; } > out.txt\nf'), ['f:out.txt に書き込む']);
+is('( ) の関数に付けた行き先', changes('f() ( ls ) >> out.txt\nf'), ['f:out.txt に書き足す']);
+is('exit のあと', changes('touch a\nexit 0\nchmod 755 x'), [changes('touch a')[0], ':x の権限が変わる、手前で抜けるので、ここは動かない']);
+is('return のあと', changes('f() { return; chmod 755 x; }\nf'), ['f:x の権限が変わる、手前で抜けるので、ここは動かない']);
+is('if の中の exit のあと', changes('if [ -f a ]; then exit; fi\nchmod 755 x'), [':x の権限が変わる']);
+// 3 つ目からは、直前だけでなく、ここまでのすべてで決まる
+const pills = (text) => Flow.build([{ name: 'a.sh', text }]).files[0].blocks[0].parts.map((p) => `${p.when}${p.whole ? ' whole' : ''}${p.all ? ' all' : ''}`);
+is('a && b && c', pills('a && b && c'), ['', 'ok', 'ok all']);
+is('a || b && c', pills('a || b && c'), ['', 'ng', 'ok whole']);
+// sudo などのあとでは、関数は動かない
+is('sudo のあとの関数', Flow.build([{ name: 'a.sh', text: 'rm() { ls; }\nsudo rm a' }]).files[0].calls.length, 0);
+
 one('eval "v=\\${$n:-}"', '文字列をもう一度シェルに読ませて、次のコマンドとして実行する', '変数 v を、名前が $n の値になっている変数の値（なければ空）にする');
 one('eval "v=\\$$n"', '文字列をもう一度シェルに読ませて、次のコマンドとして実行する', '変数 v を、名前が $n の値になっている変数の値にする');
 one('export "$n=$v"', '名前が $n の値になっている環境変数を、"$v" にする（このあと動かすコマンドにも渡る）');

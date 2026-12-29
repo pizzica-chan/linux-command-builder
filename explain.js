@@ -349,7 +349,7 @@
         return wrap(lockedIn(ctx, node, null).length ? `変数 ${C(node.name.value)} は ${LOCKED}。中は、1 回も動かない` : forText(node), [...kids, ...block('繰り返すこと', node.body, node.body.start)]);
       }
       case 'cfor': return node.repeat ? wrap(repeatText(node), [...wordRows(ctx, node.repeat), ...block('繰り返すこと', node.body, node.body.start)]) : wrap(`${C(node.expr.trim())} の計算に従って、繰り返す`, [...innerRows(ctx, node.inner), ...block('繰り返すこと', node.body, node.body.start)]);
-      case 'case': return wrap(`${node.word ? C(node.word.text) : '値'} がどのパターンに合うかで、することを分ける`, node.items.flatMap((x) => block(`${x.patterns.map((w) => C(w.text)).join(' か ')} に合うとき${x.patterns.some((w) => w.text === '*') ? '（どれにも合わなかったとき）' : ''}${fallText(x)}`, x.body, x.start)));
+      case 'case': return wrap(`${node.word ? C(node.word.text) : '値'} がどのパターンに合うかで、することを分ける`, node.items.flatMap((x) => block(`${x.patterns.map((w) => C(w.text)).join(' か ') || '〈パターン〉'} に合うとき${x.patterns.some((w) => w.text === '*') ? '（どれにも合わなかったとき）' : ''}${fallText(x)}`, x.body, x.start)));
       case 'func': return wrap(`関数 ${funcNames(node)} を作る（ここでは動かず、名前を打つと中身が動く）`, node.body ? nodeRows(ctx, node.body, {}) : []);
       case 'cond': return wrap('条件が成り立つかを調べる（bash と zsh の書き方）', testRows(ctx, node.words, true));
       case 'arithcmd': return wrap(`${C(node.text.trim())} を計算する（結果が 0 でなければ成功）`, innerRows(ctx, node.inner));
@@ -1177,7 +1177,7 @@
   const CHECK = /^作らずに、Dockerfile/;
   // bash -n +n のように、調べるだけにするのをやめたもの
   /** @param {CommandInfo} info */
-  const woken = (info) => info.items.some((i) => i.type === 'plusoff') && /^(?:sh|bash|zsh|dash|ksh)$/.test(info.name || '') && !root.ShellParse.isDry(info);
+  const woken = (info) => info.items.some((i) => i.type === 'plusoff') && root.ShellParse.SHELL.test(info.name || '') && !root.ShellParse.isDry(info);
   // 試すだけのときは、「…するとどうなるかを、実際にはせずに調べる」の文にする。もう、そう書いてあるときは空にする
   /** @param {CommandInfo} info @param {ShellSimple} node @param {string} text */
   function trialText(info, node, text) {
@@ -1314,7 +1314,7 @@
       const out = node.redirs.find((r) => /^>/.test(r.op) && r.target && r.op !== '>&');
       const from = node.redirs.length === 1 && node.redirs[0].op === '<' && node.redirs[0].target;
       if (from && env.output) return `${C(from.text)} の中身を読む`;
-      return out && out.op !== '>>' ? `${out.target.glob ? meant(out.target) : `${C(out.target.text)} `}の中身を空にする（なければ、空のファイルを作る）` : node.redirs.some((r) => r.target && /^\/dev\/(?:tcp|udp)\//.test(r.target.value)) ? 'ネットワークの先につながるかを試すだけで、何も送らない' : 'ファイルを開くだけで、何も実行しない';
+      return out && out.op !== '>>' ? `${out.target.glob ? meant(out.target) : `${C(out.target.text)} `}の中身を空にする（なければ、空のファイルを作る）` : node.redirs.some((r) => r.target && /^\/dev\/(?:tcp|udp)\//.test(r.target.value)) ? 'ネットワークの先につながるかを試すだけで、何も送らない' : out && out.op === '>>' ? `${out.target.glob ? meant(out.target) : `${C(out.target.text)} `}がなければ、空のファイルを作る（あれば、何も変えない）` : 'ファイルを開くだけで、何も実行しない';
     }
     const evaled = /** @type {any} */ (info).evaled;
     if (evaled !== undefined && !evaled.trim()) return `${info.operands.map((o) => C(o.word.text)).join(' ')} の値は空なので、何も動かない`;
@@ -1902,7 +1902,7 @@
           else text = argName(info, node, it.word, text, Boolean(it.note));
           if (text === '引数' && !it.reason && /[^\d]/.test(it.word.value)) text = guessName(/** @type {CommandInfo["operands"][number]} */ (it), '') || text;
           if (it.note) text = it.note;
-          if (/^(?:sh|bash|dash|zsh|ksh)$/.test(info.name) && info.opts.some((o) => o.key === '-c')) { const k = info.operands.findIndex((o) => o.word === it.word); text = `コマンドの中で ${C(`$${k}`)} になる${k ? '引数' : '名前（1 つ目の引数ではない）'}`; }
+          if (root.ShellParse.SHELL.test(info.name) && info.opts.some((o) => o.key === '-c')) { const k = info.operands.findIndex((o) => o.word === it.word); text = `コマンドの中で ${C(`$${k}`)} になる${k ? '引数' : '名前（1 つ目の引数ではない）'}`; }
           if (info.name === 'eval' && it.word.dynamic) text = '値に置き換えてから、もう一度コマンドとして読む文字列';
           if (role && role.kind === 'script') break;
           if (it.word.value === '-' && role && role.kind === 'path' && !/書く/.test(role.name) && STDIN_DASH.has(info.name)) note = 'ファイルの代わりに、標準入力（前のコマンドの出力など）から読む';
@@ -2215,7 +2215,7 @@
       }
       case 'for': return step(ctx, node, add(lockedIn(ctx, node, null).length ? `変数 ${C(node.name.value)} は ${LOCKED}。次は、1 回も動かない${lockedRest(ctx, node, true)}` : forText(node).replace('繰り返す', '次を繰り返す')), inside(node.words || [], scriptSteps(ctx, node.body), '繰り返すこと'));
       case 'cfor': return node.repeat ? step(ctx, node, add(repeatText(node).replace('繰り返す', '次を繰り返す')), inside([node.repeat], scriptSteps(ctx, node.body), '繰り返すこと')) : step(ctx, node, add(ctx.values().still(node) ? NEVER : /^[^;]*;\s*(?:[1-9]\d*\s*)?;[^;]*$/.test(node.expr) ? `${node.expr.split(';')[0].trim() ? `${C(node.expr.split(';')[0].trim())} を計算してから、` : ''}止めるまで、次を繰り返す${node.expr.split(';')[2].trim() ? `（1 回ごとに ${C(node.expr.split(';')[2].trim())} を計算する）` : ''}` : `${C(node.expr.trim())} の計算に従って、次を繰り返す`), inside([asWord(node.inner)], scriptSteps(ctx, node.body), '繰り返すこと'));
-      case 'case': return step(ctx, node, add(`${node.word ? saidValue(node.word) || C(node.word.text) : '値'} によって、することを分ける`), inside(node.word ? [node.word] : [], node.items.map((x) => step(ctx, x, `${x.patterns.map((w) => C(w.text)).join(' か ')} に合うとき${x.patterns.some((w) => w.text === '*') ? '（ほかのすべて）' : ''}${fallText(x)}`, scriptSteps(ctx, x.body))), ''));
+      case 'case': return step(ctx, node, add(`${node.word ? saidValue(node.word) || C(node.word.text) : '値'} によって、することを分ける`), inside(node.word ? [node.word] : [], node.items.map((x) => step(ctx, x, `${x.patterns.map((w) => C(w.text)).join(' か ') || '〈パターン〉'} に合うとき${x.patterns.some((w) => w.text === '*') ? '（ほかのすべて）' : ''}${fallText(x)}`, scriptSteps(ctx, x.body))), ''));
       case 'func':
         if (ctx.locks && node.name && ctx.values().locked(node, `${node.name.value}()`) === 'sure') return step(ctx, node, `関数 ${C(node.name.value)} を作り直そうとするが、${LOCKED}（前の中身のまま）`);
         return step(ctx, node, `関数 ${funcNames(node)} を作る（${hookText(node)}次が動く）${node.body && node.body.redirs && node.body.redirs.length ? `。動かしたときに、${redirSummary(node.body).join('。')}` : ''}`, node.body ? (node.body.type === 'group' || node.body.type === 'subshell' ? scriptSteps({ ...ctx, inside: node.body.type === 'subshell' ? '( ) の中' : '' }, node.body.body) : [nodeStep({ ...ctx, inside: '' }, node.body, {})]) : []);
@@ -2713,6 +2713,7 @@
     const warnings = root.CommandDanger && !feeds ? root.CommandDanger.check({ src, asts, values, cron: table, commands, blocks, script, aliases, zsh, infoOf: ctx.infoOf }) : [];
     // sh -c '…' の中のコマンド置換も入れる
     const subs = /`|[$<>]\(/.test(src) ? subRanges(src, [...asts, ...commands.flatMap((c) => (c.detached ? [] : c.info.nested.filter((n) => n.type === 'script' && !n.detached).map((n) => n.ast)))]) : [];
+    const leaves = /\b(?:exit|return|break|continue|exec)\b/.test(src);
     // flow.js がスクリプトの流れの図を作るときに使う
     const tell = {
       // inside は、( ) の中などの、別のシェルで動く所か
@@ -2725,6 +2726,8 @@
       test: (node) => checkText(ctx, node),
       always: (sc) => fixedCond(ctx, sc),
       info: (node) => infoOf(ctx, node),
+      // exit や return のあとの、動くことのない所か
+      past: (node) => leaves && ctx.values().away(node),
       // 波括弧を広げずに、書いたままの形で読んだもの
       raw: (node) => infoOf(ctx, node).raw || infoOf(ctx, node),
       redirs: (node) => redirSummary(node),

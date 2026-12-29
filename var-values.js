@@ -1972,7 +1972,11 @@
         const name = func.name ? func.name.value : '';
         // 別のシェルでは、外で作った関数は動かない
         const own = hostOf(/** @type {Spot} */ (where.get(func)).path);
-        return { list: name ? (calls.get(name) || []).filter((s) => hostOf(s.path) === own && runs(func, s)) : [], all: !anyCall && Boolean(name) && !saidIn(name) };
+        const all = name ? (calls.get(name) || []).filter((s) => hostOf(s.path) === own) : [];
+        // 自分の中からの呼び出しは、外から 1 度は呼ばれないと始まらない
+        const [inner, outer] = [true, false].map((x) => all.filter((s) => s.path.some((f) => f.node === func) === x));
+        const list = outer.filter((s) => runs(func, s));
+        return { list: list.length && inner.length ? all.filter((s) => list.includes(s) || inner.includes(s) && runs(func, s)) : list, all: !anyCall && Boolean(name) && !saidIn(name) };
       });
     }
     // いつ呼ばれるかが、すべて分かる関数か。その名前を呼ぶ所のほかに書いていれば、分からない
@@ -2776,11 +2780,15 @@
     // [ $x = rm ] || x=ls のあとの $x のように、入れ直さなかった道に残る値を足す。from は、値の分からない代入。null は、はじめの値
     /** @param {string} name @param {Spot} u @param {(Put | null)[]} from @param {Values} out @param {number} [index] @returns {Values} */
     function settledBy(name, u, from, out, index = 0) {
+      // 比べている値でなくても残る道があれば、何も分からない。比べる所を 1 つずつ見る前に、先に調べる
+      const others = walker(name, null, index);
+      const open = from.some((p) => !others(p, u));
+      if (open && !naming) return out;
       const near = comparesOf(name).filter(({ at, fact }) => fact.index === index && funcOf(at.path) === funcOf(u.path) && hostOf(at.path) === hostOf(u.path) && (after(at, u) < 0 || shares(at.path, u.path, 'loop').length > 0));
       if (!near.length && !naming) return out;
       const asked = [...new Set(near.flatMap(({ fact }) => fact.only || []))];
       const stay = (/** @type {string | null} */ t) => { const w = walker(name, t, index); return from.filter((p) => !w(p, u)); };
-      if (near.length && !stay(null).length) {
+      if (near.length && !open) {
         // 比べているどの値でもなければ、必ず入れ直す。残るのは、比べている値だけ
         const facts = factsOf(u).filter((f) => f.name === name && f.index === index && !f.count && !f.element && same(name, f.at, u));
         const list = [...new Set([...out.list, ...asked.filter((t) => facts.every((f) => f.ok(t)) && stay(t).length)])];
@@ -3390,7 +3398,7 @@
     const ranBy = (/** @type {any} */ c) => {
       const { info } = c, name = info.name || '';
       if (info.alias || info.func || info.nested.some((/** @type {any} */ n) => n.type === 'script') || FAR.test(name) || far(c)) return null;
-      if (/^(?:sh|bash|zsh|dash|ksh)$/.test(name)) return info.opts.some((/** @type {any} */ o) => o.key === '-c' || o.key === '-n') ? null : { word: (info.operands[0] || {}).word || null, self: false };
+      if (root.ShellParse.SHELL.test(name)) return info.opts.some((/** @type {any} */ o) => o.key === '-c' || o.key === '-n') ? null : { word: (info.operands[0] || {}).word || null, self: false };
       return info.nameWord && /^["']?[$~.\/\w-]*[$\/]/.test(info.nameWord.text) ? { word: info.nameWord, self: true } : null;
     };
     const textOf = (/** @type {any} */ c, /** @type {Spot} */ u) => {

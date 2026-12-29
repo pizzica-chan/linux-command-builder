@@ -23,7 +23,7 @@
   --tok-redir: #b4480b;
   --tok-var: #9a6700;
   --tok-comment: #6b7280;
-  /* コマンド置換の範囲。緑は「参照のみ」、黄は「変更あり」、赤は「危険」、青は選んだものに使っているので、どれとも違う赤紫にする。
+  /* コマンド置換の範囲。緑は図の枝と札、黄は「変更あり」、赤は「危険」、青は選んだものに使っているので、どれとも違う赤紫にする。
      入れ子は、濃さの違う 2 つをかわるがわる使う */
   --sub1: #a21caf;
   --sub1-bg: #fbeafd;
@@ -139,7 +139,8 @@ button:disabled { opacity: 0.45; cursor: default; }
   color: var(--warn);
   border-color: transparent;
 }
-.badge.read { background: var(--ok-bg); color: var(--ok); }
+/* 安全だと受け取られないように、色は付けない */
+.badge.read { background: none; border: 1px solid var(--border); color: var(--muted); }
 .badge.shell, .badge.maybe { background: var(--lit-bg); color: var(--muted); }
 .badge.maybe { border: 1px dashed var(--muted); }
 .badge.small { display: inline-block; font-size: 0.75rem; font-weight: normal; padding: 0 8px; white-space: nowrap; }
@@ -369,7 +370,7 @@ textarea:focus, input:focus, select:focus, button:focus-visible, summary:focus-v
 [data-start]:hover, [data-start]:focus { background: var(--surface); }
 [data-start]:focus:not(:focus-visible) { outline: none; }
 
-/* 参照のみか、変更ありか */
+/* 変更が起きるか */
 .effect {
   display: flex;
   flex-wrap: wrap;

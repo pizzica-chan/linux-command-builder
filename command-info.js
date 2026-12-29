@@ -111,6 +111,8 @@
     if (!words.length) return info;
     info.nameWord = words[0];
     info.name = commandName(words[0]);
+    // sudo や command のあとなど、関数の動かない所では、もとのコマンドとして読む
+    if (node.far) funcs = undefined;
     info.func = Boolean(funcs && info.name && funcs.has(info.name));
     info.spec = (!info.func && info.name && (root.ShellParse.isZsh() && ZSH.get(info.name) || COMMANDS.get(info.name) || COMMANDS.get(root.CommandDict.unversioned(info.name)))) || null;
     // noglob のあとの * や ? は、ファイル名に広げられない
@@ -708,8 +710,8 @@
       info.items.push({ type: 'signal', start: w.start, end: w.end, word: w, value: w.text.slice(1), dynamic: true });
       return;
     }
-    if (spec.signal && !spec.optMap.has(v.slice(0, 2)) || (spec.signal && /^-(?:\d+|(?:SIG)?[A-Z][A-Z0-9]+)$/.test(v))) {
-      const m = /^-(\d+|(?:SIG)?[A-Z][A-Z0-9]*)$/.exec(v);
+    if (spec.signal && !spec.optMap.has(v.slice(0, 2)) || (spec.signal && /^-(?:\d+|(?:SIG)?[A-Z][A-Z0-9]+(?:[-+]\d+)?)$/.test(v))) {
+      const m = /^-(\d+|(?:SIG)?[A-Z][A-Z0-9]*(?:[-+]\d+)?)$/.exec(v);
       if (m && root.ShellScan.signalName(m[1])) {
         info.signal = m[1];
         info.items.push({ type: 'signal', start: w.start, end: w.end, word: w, value: m[1] });
@@ -748,7 +750,8 @@
       const rest = v.slice(k + 1);
       const eq = spec.shortEq && rest[0] === '=' && plain ? 1 : 0;
       if (arg.optional) {
-        if (!(spec.shortOptional || []).includes(name)) {
+        // git の -O や -S は、値を付けるなら、必ずくっつけて書く（-l と -t は、値を付けられるのは長い名前だけ）
+        if (!(spec.shortOptional || []).includes(name) && !(/^git /.test(specPath(f.spec)) && !/^-[lt]$/.test(name))) {
           if (wantsNext(spec, name, ctx) && !rest) { takeNext(ctx, o); return; }
           continue;
         }
@@ -846,9 +849,13 @@
 
   // ---------- 中で動く別のコマンド ----------
 
+  // 中のコマンドを、シェルが自分で動かすもの。sudo、env、xargs、command などは、別のプログラムや、もとのコマンドを探すので、関数は動かない
+  const BY_SHELL = /^(?:time|eval|noglob|nocorrect)$/;
   function nestWords(ctx, words, extra) {
     /** @type {ShellSimple} */
     const node = { type: 'simple', assigns: [], words, redirs: [], start: words[0].start, end: words[words.length - 1].end };
+    // 値を入れて読み直すときも分かるように、文のほうに印を付ける
+    if (ctx.info.node.far || ctx.info.spec && !BY_SHELL.test(ctx.info.name || '')) node.far = true;
     const nested = { type: 'command', node, info: analyze(node, ctx.funcs), start: node.start, end: node.end, ...extra };
     ctx.info.nested.push(nested);
     ctx.info.items.push({ type: 'nest', start: node.start, end: node.end, nested });
@@ -865,7 +872,7 @@
   // zsh -c なら zsh、bash -c や sh -c なら bash の書き方で読む。ssh の先などは、中身から決める
   /** @param {CommandInfo} info @param {() => any} fn */
   function inShell(info, fn) {
-    const zsh = speaksZsh(info) ? true : /^(?:sh|bash|dash|zsh|ksh)$/.test(info.name || '') || asSh(info) ? false : /^(?:ssh|su)$/.test(info.name || '') ? null
+    const zsh = speaksZsh(info) ? true : root.ShellParse.SHELL.test(info.name || '') || asSh(info) ? false : /^(?:ssh|su)$/.test(info.name || '') ? null
       // eval と emulate zsh は、今のシェルで動く
       : /^(?:eval|emulate|trap)$/.test(info.name || '') && /** @type {any} */ (info.node).zsh ? true : undefined;
     return zsh === undefined ? fn() : root.ShellParse.within(zsh, fn);
@@ -900,7 +907,7 @@
     if (i.nested.length || !i.spec) return false;
     if (i.name === 'ssh') return i.operands.length === 1 && !has('-N', '-f');
     if (i.name === 'su') return !has('-c');
-    return /^(?:sh|bash|dash|zsh|ksh)$/.test(i.name) && !has('-c', '-n') && (!i.operands.length || has('-s'));
+    return root.ShellParse.SHELL.test(i.name) && !has('-c', '-n') && (!i.operands.length || has('-s'));
   }
   // ヒアドキュメントの中身をコマンドとして読む
   function nestDoc(info, node) {

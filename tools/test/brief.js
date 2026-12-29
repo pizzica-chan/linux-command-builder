@@ -64,7 +64,7 @@ function shorten(spec, aliases, pad) {
   if (spec.steps) parts.push(`ops: ${put(spec.ops)}, shortOps: ${put(spec.shortOps)}`);
   if (spec.args) parts.push(`args: ${put(spec.args)}`);
   // 値の名前は使わない。中のコマンドなどの種類と、省けるかだけを残す
-  const opts = spec.optList.map((/** @type {any} */ o) => o.names.join(' ') + (o.arg ? ` ${o.arg.optional ? '[' : ''}=v${/^(?:script|cmd|patterns)$/.test(o.arg.kind) ? `:${o.arg.kind}` : ''}${o.arg.optional ? ']' : ''}` : '') + mark(o));
+  const opts = spec.optList.map((/** @type {any} */ o) => o.names.join(' ') + (o.arg ? ` ${o.arg.optional ? '[' : ''}=v${/^(?:script|cmd|patterns|prog|filter)$/.test(o.arg.kind) ? `:${o.arg.kind}` : ''}${o.arg.optional ? ']' : ''}` : '') + mark(o));
   if (opts.length) parts.push(`opts: o(${put(opts.join(', '))})`);
   if (spec.subMap) {
     const names = new Map();

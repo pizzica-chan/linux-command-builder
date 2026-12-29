@@ -19,7 +19,7 @@
   const EMPTY = /^変数が空だと、\u0001"?(\$\{?\w+)/;
   const DEEP = 4; // 中で動かすものを、たどる深さ
   const MANY = 400; // 1 回に調べる数
-  const SHELL = /^(?:sh|bash|zsh|dash|ksh)$/;
+  const SHELL = root.ShellParse.SHELL;
 
   let depth = 0;
   /** @type {string[]} */
@@ -340,8 +340,6 @@
       const inner = info.func || info.alias || info.nested.length ? -1 : root.CommandDict.innerAt(name, words);
       // foo rm x の rm は、foo の操作の名前のこともあるので、場所が / や ~ から書いてあるときだけ
       if (inner >= 0 && (!/^(?:rm|cp|mv|ln|install|find|tar|env)$/.test(words[inner].value) || words.slice(inner).some((/** @type {any} */ w) => /^[\/~]/.test(w.value)))) run(node, words.slice(inner).map((/** @type {any} */ w) => w.text).join(' '), true);
-      // busybox rm は、rm と同じ
-      if (name === 'busybox' && words[0] && /^[a-z]\w*$/.test(words[0].value)) run(node, words.map((/** @type {any} */ w) => w.text).join(' '));
 
       // 受け取ったものや、変数の値を動かすもの
       if (!fed.command(c)) continue;

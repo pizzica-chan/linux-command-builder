@@ -1,5 +1,5 @@
 /*
- * 「参照のみ」か「変更あり」かの判定を確かめる。使い方: node tools/test/effect.js
+ * 変更が起きるかの判定を確かめる。使い方: node tools/test/effect.js
  * 1. 辞書のすべてのコマンドとサブコマンドが、effect.js の RULES にあるか
  * 2. 決まったコマンドの判定を、書いてある答えと比べる
  * 3. オプションで判定が入れ替わるとき、要約の文も変わるか
@@ -59,7 +59,7 @@ for (const [want, text] of Object.entries(CASES)) {
     if (!got || got.level !== want) { bad++; console.log(`違う: ${src}  → ${got && got.level}（正しくは ${want}）`, got && got.what); }
   }
 }
-// オプションを付けて「参照のみ」と「変更あり」が入れ替わるなら、要約の文も変わっていないといけない
+// オプションを付けて「変更は見つからず」と「変更あり」が入れ替わるなら、要約の文も変わっていないといけない
 let flips = 0;
 {
   const KIND = { path: 'p.txt', num: '5', host: 'h', port: '80', url: 'http://h', cmd: 'ls', script: 'ls', perm: '644', owner: 'u', signal: 'TERM' };

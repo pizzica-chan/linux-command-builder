@@ -310,6 +310,21 @@
     return Boolean(opt.arg && (!opt.arg.optional || opt.names.some((n) => (spec.valueNext || []).includes(n))));
   }
 
+  // - で始まる値は、オプションとして読まれることがある。書き換えた形を順に読み直して、はじめに思ったとおりに読めたものを使う。
+  // どれも読めなければ null。同じコマンドが見つからなければ、確かめようがないので、1 つ目を使う
+  /** @param {any} cmd @param {(any)[]} tries @param {(c: any) => boolean} ok */
+  function firstRead(cmd, tries, ok) {
+    const list = tries.filter(Boolean);
+    for (const t of list) {
+      const c = root.CommandExplain.explain(t.text).commands.find((/** @type {any} */ x) => !x.detached && x.node.start === cmd.node.start && x.info.name === cmd.info.name);
+      if (!c) return list[0];
+      if (ok(c)) return t;
+    }
+    return null;
+  }
+  const dashed = (/** @type {string} */ value) => /^-./.test(value);
+  const keysOf = (/** @type {any} */ info) => info.opts.map((/** @type {any} */ o) => o.key).join(' ');
+
   // value が null のときは、値なしで加える
   function addOption(src, cmd, spec, opt, value) {
     if (!editable(cmd) || (value === null && needsValue(spec, opt))) return null;
@@ -319,6 +334,12 @@
     }
     const word = value === null ? null : toWord(src, cmd, value, opt.arg.kind);
     if (value !== null && word === null) return null;
+    if (value !== null && dashed(value) && opt.arg.kind !== 'cmd') {
+      // --name=-x や -n-x のように、くっつけて書けば、値だと分かる
+      const forms = [optionText(spec, opt, word), ...opt.names.flatMap((/** @type {string} */ n) => (n.startsWith('--') ? [`${n}=${word}`] : /^-[^-]$/.test(n) ? [`${n}${word}`] : []))];
+      const at = placeFor(src, cmd, spec, opt);
+      return firstRead(cmd, forms.map((t) => apply(src, [{ start: at, end: at, text: ` ${t}` }])), (c) => c.info.opts.some((/** @type {any} */ o) => o.key === opt.key && o.value === value));
+    }
     let text = optionText(spec, opt, word);
     if (opt.arg && opt.arg.kind === 'cmd') text = `${opt.names[0]} ${value} {} \\;`;
     const group = findGroup(cmd, spec, opt, text);
@@ -338,7 +359,11 @@
     }
     const word = toWord(src, cmd, value, opt.arg.kind, raw);
     if (word === null) return null;
-    if (item.valueSpan) return apply(src, [{ start: item.valueSpan.start, end: item.valueSpan.end, text: word }]);
+    if (item.valueSpan) {
+      const plain = apply(src, [{ start: item.valueSpan.start, end: item.valueSpan.end, text: word }]);
+      if (!dashed(value) || item.attached || raw) return plain;
+      return firstRead(cmd, [plain, apply(src, [{ start: item.word.end, end: item.valueSpan.end, text: `${item.name.startsWith('--') ? '=' : ''}${word}` }])], (c) => c.info.opts.some((/** @type {any} */ o) => o.key === item.key && o.value === value));
+    }
     if (item.missing) return apply(src, [{ start: item.word.end, end: item.word.end, text: ` ${word}` }]);
     // 値を省いて書いてあったもの。値を付けられる書き方に替える
     const text = optionText(spec, opt, word);
@@ -357,6 +382,16 @@
 
   const operandsOf = (info) => info.operands.filter((o) => !o.fixedRole);
 
+  // - で始まる引数。そのままでオプションと読まれるなら、はじめの引数の前に -- を足す
+  /** @param {string} src @param {any} cmd @param {any} result @param {number} k 何番目の引数か @param {string} value @param {number} first */
+  function asOperand(src, cmd, result, k, value, first) {
+    const ended = `${result.text.slice(0, first)}-- ${result.text.slice(first)}`;
+    return firstRead(cmd, [result, { text: ended, at: result.at + 3 }], (c) => {
+      const list = operandsOf(c.info);
+      return list[k] && list[k].word.value === value && keysOf(c.info) === keysOf(cmd.info);
+    });
+  }
+
   function setOperand(src, cmd, operand, value, raw) {
     if (!editable(cmd)) return null;
     const list = operandsOf(cmd.info);
@@ -366,7 +401,8 @@
     let word = toWord(src, cmd, value, kind, raw);
     if (word === null) return null;
     if (/^-./.test(word) && GLOBBED.has(kind)) word = `./${word}`;
-    return apply(src, [{ start: operand.word.start, end: operand.word.end, text: word }]);
+    const result = apply(src, [{ start: operand.word.start, end: operand.word.end, text: word }]);
+    return dashed(value) && !raw && !word.startsWith('./') ? asOperand(src, cmd, result, list.indexOf(operand), value, list[0].word.start) : result;
   }
 
   function removeOperand(src, cmd, operand) {
@@ -383,12 +419,17 @@
     let word = toWord(src, cmd, value, role ? role.kind : 'text');
     if (word === null) return null;
     if (/^-./.test(word) && role && GLOBBED.has(role.kind)) word = `./${word}`;
+    const done = (/** @type {any} */ edit, /** @type {number} */ k) => {
+      const result = apply(src, [edit]);
+      // 1 つ目の引数の位置。まだなければ、今足したもの
+      return dashed(value) && !word.startsWith('./') ? asOperand(src, cmd, result, k, value, k ? operandsOf(info)[0].word.start : edit.start + (edit.text[0] === ' ' ? 1 : 0)) : result;
+    };
     const list = operandsOf(info);
     const before = list.filter((o) => roles.indexOf(o.role) <= roleIndex && o.role);
     const after = list.find((o) => roles.indexOf(o.role) > roleIndex);
     let at;
     if (before.length) at = before[before.length - 1].word.end;
-    else if (after) return apply(src, [{ start: after.word.start, end: after.word.start, text: `${word} ` }]);
+    else if (after) return done({ start: after.word.start, end: after.word.start, text: `${word} ` }, list.indexOf(after));
     else if (specOf(info).style === 'find') {
       const first = info.items.find((i) => i.type === 'opt' && !info.spec.preOpts.includes(i.name) || i.type === 'findsym');
       if (first) return apply(src, [{ start: first.start, end: first.start, text: `${word} ` }]);
@@ -398,7 +439,7 @@
       const nest = info.items.find((i) => i.type === 'nest');
       if (nest && nest.start < at) at = info.nameWord.end;
     }
-    return apply(src, [{ start: at, end: at, text: ` ${word}` }]);
+    return done({ start: at, end: at, text: ` ${word}` }, before.length ? list.indexOf(before[before.length - 1]) + 1 : 0);
   }
 
   // ---------- コマンドとサブコマンド ----------
@@ -425,8 +466,19 @@
     return apply(src, [{ start: at, end: at, text: ` ${name}` }]);
   }
 
+  // 中のコマンドより先に書く引数（timeout の時間や、ssh の相手）のうち、まだ書いていないものの名前。なければ空
+  /** @param {any} cmd @returns {string} */
+  function beforeInner(cmd) {
+    const { info } = cmd;
+    const spec = specOf(info);
+    const at = typeof spec.nest === 'function' ? spec.nest({ has: (/** @type {string[]} */ ...keys) => info.opts.some((/** @type {any} */ o) => keys.some((k) => o.opt.names.includes(k))), args: info.operands.map((/** @type {any} */ o) => o.word.value) }) : spec.nest;
+    const role = (info.roles || [])[info.operands.length];
+    return at > info.operands.length ? role && role.name || '引数' : '';
+  }
+
   // sudo のように、中で別のコマンドを動かすものに、中のコマンドを書き足す
   function addInner(src, cmd, text) {
+    if (beforeInner(cmd)) return null;
     if (!editable(cmd)) return null;
     const at = Math.max(...cmd.info.items.map((i) => (i.type === 'opt' ? endOf(cmd.info, i) : i.end)));
     return apply(src, [{ start: at, end: at, text: ` ${text}` }]);
@@ -443,10 +495,21 @@
 
   const LINKS = { '|': 'cmd', '&&': 'line', '||': 'line', ';': 'line' };
 
-  function append(src, cmd, op, text) {
+  // && や ; でつなぐときは、今の && や || の並びの、最後に足す。途中に挟むと、前からあったコマンドの動く条件が変わる
+  /** @param {string} src @param {any} cmd @param {string} op @param {string} text @param {any[]} asts */
+  function append(src, cmd, op, text, asts) {
     if (!editable(cmd) || !LINKS[op]) return null;
     const c = outermost(cmd);
-    const at = LINKS[op] === 'cmd' ? c.node.end : c.node.pipeline.end;
+    let at = LINKS[op] === 'cmd' ? c.node.end : c.node.pipeline.end;
+    const f = LINKS[op] === 'line' && listOf(rootsOf(c, asts), c.node.pipeline);
+    if (f) {
+      let k = f.i;
+      while (f.items[k].op && /^(?:&&|\|\|)$/.test(f.items[k].op.text) && f.items[k + 1]) k++;
+      const last = f.items[k];
+      at = last.node.end;
+      // a & のあとに ; でつなぐと、a が裏で動かなくなるので、& の後ろに書く
+      if (op === ';' && last.op && last.op.text === '&') return apply(src, [{ start: last.op.end, end: last.op.end, text: ` ${text}${f.items[k + 1] && !/^\s*\n/.test(src.slice(last.op.end)) ? ';' : ''}` }]);
+    }
     return apply(src, [{ start: at, end: at, text: `${op === ';' ? '' : ' '}${op} ${text}` }]);
   }
 
@@ -461,6 +524,13 @@
     };
     walk(asts);
     return out;
+  }
+  // コマンドの並びを探し始める所。sh -c '…' の中のコマンドは、その中身から探す
+  /** @param {any} c @param {any[]} asts */
+  function rootsOf(c, asts) {
+    const roots = [...asts];
+    for (let p = c.parent; p; p = p.parent) for (const n of p.info.nested) if (n.type === 'script' && n.ast && !n.detached) roots.push(n.ast);
+    return roots;
   }
   // コマンドの入っている並び。cond は、if や while の条件か、sub は、$( ) や <( ) の、すぐ中か
   function listOf(roots, line) {
@@ -502,10 +572,7 @@
     const line = c.node.pipeline;
     const k = c.node.pipeIndex;
     if (line.cmds.length > 1) return done([k ? { start: line.cmds[k - 1].end, end: c.node.end, text: '' } : { start: c.node.start, end: line.cmds[1].start, text: '' }]);
-    // sh -c '…' の中のコマンドは、その中身から探す
-    const roots = [...asts];
-    for (let p = c.parent; p; p = p.parent) for (const n of p.info.nested) if (n.type === 'script' && n.ast && !n.detached) roots.push(n.ast);
-    const f = listOf(roots, line);
+    const f = listOf(rootsOf(c, asts), line);
     if (!f) return done([{ start: line.start, end: line.end, text: '' }]);
     const { items, i } = f;
     if (items.length < 2) {
@@ -577,7 +644,7 @@
     quote, shownValue, operandsOf, specOf, outermost,
     needsValue, addOption, removeOption, setOptionValue, removeItem,
     setOperand, addOperand, removeOperand,
-    setName, setSub, addInner, append, removeCommand,
+    setName, setSub, beforeInner, addInner, append, removeCommand,
     addRedirect, setRedirect, removeRedirect, toggleSudo, inCondition,
   };
 })(typeof window !== 'undefined' ? window : globalThis);
