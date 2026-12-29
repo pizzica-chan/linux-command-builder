@@ -447,6 +447,8 @@
     let apart = false; // bash -c '…' のような、別のシェルの中か
     let seq = 0;
     let left = LIMIT;
+    // 調べた答えを覚えておく棚。どんなときの答えかの区別は、memo.js がする
+    const memo = root.Memo.create();
     let again = false; // 別名の指す先が、あとから分かったか
     let vague = false; // 決まらない値が混じることのある変数を使ったか
 
@@ -498,6 +500,7 @@
     };
     // 別名をたどって、変数ごとに分ける
     function sort() {
+      memo.forget();
       puts.clear();
       for (const { name, put: p } of written) {
         const to = named(name, p.own);
@@ -1293,64 +1296,45 @@
     }
     // 何を呼ぶか分からないものがあるか
     let anyCall = false;
-    /** @type {Map<string, { full: any, kept2: any }>} */
-    const worlds = new Map();
     /** @type {Map<any, number>} */
     const ids = new Map();
     const idOf = (/** @type {any} */ x) => { if (!ids.has(x)) ids.set(x, ids.size); return ids.get(x); };
-    // 調べた答えを覚えておく。値をたどって同じ所に戻ってきたときは、pending を仮の答えにする。
-    // 仮の答えを使って出した答えは、正しいとは限らないので、仮の答えの元を調べ終えたら、覚えたものを捨てる。残すと、調べる順によって答えが変わる
-    let top = 0;
-    let low = Infinity; // 使った仮の答えのうち、いちばん外側のもの
-    /** @type {{ at: number, map: any, key: any, cell: any }[]} */
-    const later = [];
-    /** @template T @param {{ get: (k: any) => any, set: (k: any, v: any) => any, delete: (k: any) => any }} map @param {any} key @param {T} pending @param {() => T} fn @returns {T} */
-    function once(map, key, pending, fn) {
-      const has = map.get(key);
-      if (has) { low = Math.min(low, has.low); return has.v; }
-      const my = ++top, before = low, from = later.length;
-      const cell = { v: pending, low: my };
-      map.set(key, cell);
-      low = Infinity;
-      try { cell.v = fn(); } catch (e) { map.delete(key); throw e; } finally {
-        top--;
-        cell.low = low < my ? low : Infinity;
-        low = Math.min(before, cell.low);
-        const keep = [];
-        for (const x of later.splice(from)) if (x.at < my) keep.push(x); else if (x.map.get(x.key) === x.cell) x.map.delete(x.key);
-        later.push(...keep);
-        if (cell.low < Infinity) later.push({ at: cell.low, map, key, cell });
-      }
-      return cell.v;
+    // ---- どんなときの値を調べているか ----
+    // if と case で、どの道を通ったことにして調べるか（assume）。node から、通る所の body へ。どれも通らないなら null
+    /** @type {Map<any, any>} */
+    let taken = new Map();
+    // x=$a のあとの if [ "$a" = ls ] の中では、x も ls になる。x の値を調べる間、a は条件に合う値だけだと決めておく
+    // 条件を書いた所は at に入れておく
+    /** @type {any[]} */
+    let limits = [];
+    // コマンドの名前になる言葉を調べているか。そのときは、比べているだけの値も候補にする
+    let naming = false;
+    // 条件の中の、[ "$x" = "$y" ] の $y を読んでいるか
+    let reading = false;
+    // この 4 つを変えるのは、ここだけ。覚えておく棚も、いっしょに替わる
+    /** @template T @param {{ taken?: Map<any, any>, limits?: any[], naming?: boolean, reading?: boolean }} to @param {() => T} fn @returns {T} */
+    function posed(to, fn) {
+      const before = { taken, limits, naming, reading };
+      ({ taken, limits, naming, reading } = { ...before, ...to });
+      const way = taken === before.taken ? null : [...taken].map(([n, b]) => (typeof n === 'string' ? `${n}=${b}` : `${idOf(n)}:${idOf(b)}`)).join(' ');
+      const had = wayId;
+      if (way !== null) wayId = way;
+      try { return memo.within({ mode: reading ? 'r' : '', way: wayId, here: `${naming ? 'n' : ''}${limits.map((f) => f.id).join()}` }, fn); } finally { ({ taken, limits, naming, reading } = before); wayId = had; }
     }
-    /** @type {any} 道や呼び出しを決めていないときの、full と clean */
-    let ground = null;
+    let wayId = '';
+    /** @type {Map<any, any>} */
+    const NOWHERE = new Map();
     // どの道や呼び出しを通ったかを、決めずに調べる
     /** @template T @param {() => T} fn @returns {T} */
-    function freely(fn) {
-      if (!taken.size) return under([], fn);
-      const before = { taken, full, kept2, clean, limits };
-      ({ full, clean } = ground);
-      kept2 = clean;
-      taken = new Map();
-      limits = [];
-      try { return fn(); } finally { ({ taken, full, kept2, clean, limits } = before); }
-    }
+    const freely = (fn) => posed({ taken: NOWHERE, limits: [], naming: false }, fn);
     // way の道や呼び出しを通ったことにして、fn の中で値を調べる
     /** @template T @param {Map<any, any>} way @param {() => T} fn @returns {T} */
-    function assume(way, fn) {
-      if (!way.size) return fn();
-      const before = { taken, full, kept2, clean };
-      if (!taken.size) ground = { full, clean };
-      const key = [...way].map(([n, b]) => (typeof n === 'string' ? `${n}=${b}` : `${idOf(n)}:${idOf(b)}`)).join(' ');
-      const world = worlds.get(key) || { full: new Map(), kept2: new Map() };
-      worlds.set(key, world);
-      ({ full, kept2 } = world);
-      clean = kept2;
-      if (limits.length) kept2 = limitedBy(limits);
-      taken = way;
-      try { return fn(); } finally { ({ taken, full, kept2, clean } = before); }
-    }
+    const assume = (way, fn) => (way.size ? posed({ taken: way }, fn) : fn());
+    // 分かっている条件を list にして、fn の中で値を調べる
+    /** @template T @param {any[]} list @param {() => T} fn @returns {T} */
+    const under = (list, fn) => (list.length === limits.length && list.every((f, k) => f === limits[k]) ? fn() : posed({ limits: list }, fn));
+    /** @template T @param {boolean} on @param {() => T} fn @returns {T} */
+    const asName = (on, fn) => (on === naming ? fn() : posed({ naming: on }, fn));
     // 関数を呼ぶ所ごとに、どれが動くか。may は、ほかのものが動くか、動かないこともあるとき
     /** @param {any} func @param {Spot} s @returns {'' | 'may' | 'sure'} */
     function runs(func, s) {
@@ -1359,11 +1343,10 @@
       return !v.list.includes(/** @type {string} */ (funcs.get(func))) ? '' : v.list.length === 1 && !v.lost ? 'sure' : 'may';
     }
     // いつ呼ばれるかが、すべて分かる関数か。その名前を呼ぶ所のほかに書いていれば、分からない
-    /** @type {Map<any, any>} */
-    const sure = new Map();
+    const sure = memo.table('callsOf', 'value');
     /** @param {any} func @returns {(Spot & { node: any, words: any[] })[] | null} */
     function callsOf(func) {
-      return once(sure, func, null, () => {
+      return sure.once(func, '', null, () => {
         const name = func.name ? func.name.value : '';
         // 別のシェルでは、外で作った関数は動かない
         const own = hostOf(/** @type {Spot} */ (where.get(func)).path);
@@ -1378,8 +1361,7 @@
       return assume(new Map([...taken, [token, s]]), fn);
     }
     // 関数の中で入れた値は、呼んだ所で入るものとして見る
-    /** @type {Map<string, Put[]>} */
-    const spread = new Map();
+    const spread = memo.table('putsOf', 'value');
     // readonly の変数に x=1 と書くと、bash は、その行や eval の、残りを動かさない。x=1 だけを書いたもの
     /** @type {{ at: Spot, names: string[] }[]} */
     const plains = [];
@@ -1390,7 +1372,7 @@
     const cutBy = (/** @type {Spot} */ p) => plains.some(({ at, names }) => after(p, at) > 0 && sameUnit(p, at) && names.some((x) => lockedAt(x, at)));
     /** @param {string} name @returns {Put[]} */
     function putsOf(name) {
-      return once(spread, name, puts.get(name) || [], () => {
+      return spread.once(name, '', puts.get(name) || [], () => {
       /** @type {Put[]} */
       const out = [];
       const add = (/** @type {Put} */ p, /** @type {any[]} */ trail) => {
@@ -1410,17 +1392,11 @@
     }
 
     // break や return のように、そこから先を動かさないものがあるか
-    /** @type {Map<any, boolean>} */
-    const leaving = new Map();
+    const leaving = memo.table('leaves', 'text');
     /** @param {any} n @returns {boolean} */
     function leaves(n) {
       if (!n || typeof n !== 'object' || n.type === 'func') return false;
-      const has = leaving.get(n);
-      if (has !== undefined) return has;
-      leaving.set(n, false);
-      const out = n.type === 'simple' ? n.words.length > 0 && /^(?:break|continue|return)$/.test(n.words[0].value) || (evals.get(n) || []).some(leaves) : Object.values(n).some(leaves);
-      leaving.set(n, out);
-      return out;
+      return leaving.once(n, '', false, () => (n.type === 'simple' ? n.words.length > 0 && /^(?:break|continue|return)$/.test(n.words[0].value) || (evals.get(n) || []).some(leaves) : Object.values(n).some(leaves)));
     }
     // while x; do c=a; c=b; done の c=a のように、外に出るまでに、必ず入れ直すもの。from は、path の何番目からを見るか
     /** @param {Put} p @param {number} from @param {string} name */
@@ -1513,11 +1489,7 @@
       return true;
     }
     // どの道を通っても、その変数に値を入れるか。if と else の両方で入れるものなど。途中で終わる道は、数えない
-    /** @type {Map<any, Map<string, boolean>>} */
-    let full = new Map();
-    // if と case で、どの道を通ったことにして調べるか（assume）。node から、通る所の body へ。どれも通らないなら null
-    /** @type {Map<any, any>} */
-    let taken = new Map();
+    const full = memo.table('fills', 'way');
     // 関数ごとの印。taken に、どの呼び出しのときの値かを入れるときに使う
     /** @type {Map<any, { call: any }>} */
     const tokens = new Map();
@@ -1526,9 +1498,7 @@
     /** @param {any} n @param {string} name @returns {boolean} */
     function fills(n, name) {
       if (!n) return false;
-      const memo = full.get(n) || new Map();
-      full.set(n, memo);
-      return once(memo, name, false, () => {
+      return full.once(n, name, false, () => {
       let out = false;
       if (taken.has(n)) out = fills(taken.get(n), name);
       else if (n.type === 'script') out = n.items.some((/** @type {any} */ item, /** @type {number} */ i) => !chained(n, i) && alone(item) && fills(item.node.cmds[0], name));
@@ -1793,8 +1763,6 @@
       return { list: out.slice(0, most), lost: lost || !must && now.lost || out.length > most, fed: (got && !loose ? '' : p.read()) || (must ? '' : now.fed) };
     }
 
-    /** @type {Map<any, Map<string, Values>>} */
-    let kept2 = new Map();
     // 変数の名前から、その値のもとになる変数の名前も集める
     const namesIn = (/** @type {string} */ text) => [...text.matchAll(/\$\{?[#!]?([A-Za-z_]\w*|[\d@*])/g)].map((m) => (/^\w*[A-Za-z_]/.test(m[1]) ? m[1] : '@'));
     const sourcesOf = (/** @type {string[]} */ names) => {
@@ -1802,53 +1770,22 @@
       for (const name of out) if (out.size < 30) for (const x of usedBy(name)) out.add(x);
       return out;
     };
-    /** @type {Map<string, Set<string>>} */
-    const roots = new Map();
-    const rootsOf = (/** @type {string} */ name) => { let has = roots.get(name); if (!has) roots.set(name, has = sourcesOf([name])); return has; };
+    const roots = memo.table('rootsOf', 'text');
+    const rootsOf = (/** @type {string} */ name) => roots.keep(name, '', () => sourcesOf([name]));
     // 関数に渡す引数に出てくる変数
     const passedOn = () => [...funcs.keys()].flatMap((f) => (f.name && calls.get(f.name.value) || []).flatMap((s) => s.words.slice(1).flatMap((/** @type {any} */ w) => (w.dynamic ? namesIn(w.value) : []))));
-    /** @type {Map<string, Set<string>>} */
-    const uses = new Map();
-    const usedBy = (/** @type {string} */ name) => {
-      let has = uses.get(name);
-      if (!has) uses.set(name, has = new Set([...(puts.get(name) || []).flatMap((p) => [].concat(p.head || []).flatMap((/** @type {any} */ w) => namesIn(w.value || ''))), ...(name === '@' ? passedOn() : [])]));
-      return has;
-    };
+    const uses = memo.table('usedBy', 'text');
+    /** @returns {Set<string>} */
+    const usedBy = (/** @type {string} */ name) => uses.keep(name, '', () => new Set([...(puts.get(name) || []).flatMap((p) => [].concat(p.head || []).flatMap((/** @type {any} */ w) => namesIn(w.value || ''))), ...(name === '@' ? passedOn() : [])]));
     // ---- 条件で絞る ----
-    // x=$a のあとの if [ "$a" = ls ] の中では、x も ls になる。x の値を調べる間、a は条件に合う値だけだと決めておく（limits）
-    // 条件を書いた所は at に入れておく
-    /** @type {any[]} */
-    let limits = [];
-    // 何も決めていないときの kept2 と、決めたことごとの kept2
-    let clean = kept2;
-    /** @type {WeakMap<any, Map<string, any>>} */
-    const limited = new WeakMap();
-    function limitedBy(/** @type {any[]} */ list) {
-      const all = limited.get(clean) || new Map();
-      limited.set(clean, all);
-      const key = list.map((f) => f.id).join();
-      if (!all.has(key)) all.set(key, new Map());
-      return all.get(key);
-    }
-    /** @template T @param {any[]} list @param {() => T} fn @returns {T} */
-    function under(list, fn) {
-      if (list.length === limits.length && list.every((f, k) => f === limits[k])) return fn();
-      const before = { limits, kept2 };
-      kept2 = list.length ? limitedBy(list) : clean;
-      limits = list;
-      try { return fn(); } finally { ({ limits, kept2 } = before); }
-    }
     let facts = 0;
-    /** @type {WeakMap<any, any[]>} */
-    const factsAt = new WeakMap();
+    const factsAt = memo.table('factsOf', 'value');
     // [ -n "$x" ] || exit 1 や、if [ -z "$x" ]; then exit 1; fi のある所
-    /** @type {WeakMap<any, number[]>} */
-    const exits = new WeakMap();
+    const exits = memo.table('exitsOf', 'way');
     const ends = (/** @type {any} */ item) => alone(item) && item.node.cmds[0].type !== 'loop' && fills(item.node.cmds[0], '\u0000');
     /** @param {any} node @returns {number[]} */
     function exitsOf(node) {
-      const has = exits.get(node);
-      if (has) return has;
+      return exits.keep(node, '', () => {
       const link = (/** @type {number} */ k) => /^(?:&&|\|\|)$/.test(joint(node, k));
       /** @type {number[]} */
       const out = [];
@@ -1856,86 +1793,68 @@
         if (chained(node, j)) return;
         if (link(j) ? !link(j + 1) && ends(node.items[j + 1]) : alone(x) && x.node.cmds[0].type === 'if') out.push(j);
       });
-      exits.set(node, out);
       return out;
+      });
     }
-    let reading = false;
-    // [ "$x" = "$y" ] の $y の値。調べる間に、また別の条件の値が要るときは、そこは読まない。skip は、読まなかったときに呼ぶ
-    /** @param {any} n @param {() => void} [skip] */
-    const readAt = (n, skip = () => {}) => (/** @type {any} */ w) => {
+    // [ "$x" = "$y" ] の $y の値。調べる間に、また別の条件の値が要るときは、そこは読まない
+    /** @param {any} n */
+    const readAt = (n) => (/** @type {any} */ w) => {
       const at = where.get(n);
-      if (!at || reading) { skip(); return null; }
+      if (!at || reading) return null;
       const kept = vague;
       vague = false;
-      reading = true;
       try {
-        const got = freely(() => filledIn([w], w.value, at, 0, 'hole')) || [];
+        const got = posed({ taken: NOWHERE, limits: [], naming: false, reading: true }, () => filledIn([w], w.value, at, 0, 'hole')) || [];
         return vague || !got.length || got.length > MOST || got.some((t) => t.includes('\u0005')) ? null : got;
-      } finally { reading = false; vague = kept; }
+      } finally { vague = kept; }
     };
     // zsh の @(…) を、ksh と同じに読む設定か
     const kshAt = (/** @type {any} */ n) => () => { const at = where.get(n); return at ? lookAt('zsh:ksh', at, 0).list.map(String) : ['1', '']; };
     // その変数と比べている値。書いてある所ごと
-    /** @type {Map<string, Set<any>> | null} */
-    let askers = null;
-    /** @type {WeakMap<any, any[]>} */
-    let compares = new WeakMap();
+    // その [ ] や [[ ]] から分かること
+    const tested = memo.table('testAt', 'value');
+    const testAt = (/** @type {any} */ n) => tested.keep(n, '', () => testOf(n, readAt(n), kshAt(n)));
+    const askers = memo.table('askers', 'text');
+    /** @returns {Map<string, Set<any>>} */
+    const askedBy = () => askers.keep('', '', () => {
+      const all = new Map();
+      for (const n of where.keys()) if (n.type === 'case' || isTest(n)) for (const id of new Set((n.type === 'case' ? [n.word] : n.words).flatMap((/** @type {any} */ w) => (w && w.dynamic ? namesIn(w.value) : [])))) all.set(id, (all.get(id) || new Set()).add(n));
+      return all;
+    });
+    const compares = memo.table('comparesOf', 'value');
     /** @param {string} name @returns {{ node: any, at: Spot, fact: any }[]} */
-    const comparesOf = (name) => {
-      if (!askers) {
-        askers = new Map();
-        for (const n of where.keys()) if (n.type === 'case' || isTest(n)) for (const id of new Set((n.type === 'case' ? [n.word] : n.words).flatMap((/** @type {any} */ w) => (w && w.dynamic ? namesIn(w.value) : [])))) askers.set(id, (askers.get(id) || new Set()).add(n));
-      }
-      return [...askers.get(name) || []].flatMap((n) => {
-        let list = compares.get(n), whole = true;
-        if (!list) { list = compared(n, readAt(n, () => { whole = false; }), kshAt(n)); if (whole) compares.set(n, list); }
+    const comparesOf = (name) => compares.keep(name, 'all', () => [...askedBy().get(name) || []].flatMap((n) => {
+        /** @type {any[]} */
+        const list = compares.keep(n, '', () => compared(n, readAt(n), kshAt(n)));
         const at = /** @type {Spot} */ (where.get(n));
         return list.filter((f) => f.name === name && !f.count && !f.element).map((fact) => ({ node: n, at, fact }));
-      });
-    };
+      }));
     // 値の分からない変数が、もし t だったら、そこから先でどう進むか。t が null なら、比べているどの値でもないとき。
     // done は、必ず値を入れ直すか、そこで終わるか。st は、成功したか。分からなければ null
     /** @typedef {{ done: boolean, st: boolean | null }} Went */
-    // 通った道や、分かっている条件（kept2）ごとに分けて覚える。長く並んだものは、途中までの結果から続ける
-    /** @type {WeakMap<any, WeakMap<any, Map<string, any>>>} */
-    let went = new WeakMap();
-    let rough = 0; // まだ決まらない値を読んだ回数。増えたものは、覚えない
-    /** @param {any} n @returns {Map<string, any>} */
-    const wentAt = (n) => {
-      const all = went.get(kept2) || new WeakMap();
-      went.set(kept2, all);
-      const has = all.get(n) || new Map();
-      all.set(n, has);
-      return has;
-    };
+    const went = memo.table('went', 'way');
     const UNCLEAR = new Error('unclear');
     /** index は、$1 なら 0 @param {string} name @param {string | null} t @param {number} index */
     const walker = (name, t, index) => {
       const key = `${name} ${index} ${t === null ? '' : `=${t}`}`;
       const DONE = { done: true, st: null }, DULL = { done: false, st: null };
-      const tests = askers && askers.get(name) || new Set();
+      const tests = askedBy().get(name) || new Set();
       // break などで途中から抜けるものは、どこへ進むか追わない
       const filled = (/** @type {any} */ n) => { if (leaves(n)) throw UNCLEAR; return fills(n, name); };
       /** @param {any} n @returns {Went} */
       const exec = (n) => {
         // ほかの変数だけの条件と代入は、覚えるまでもない
         if (n.type === 'cond' || n.type === 'simple') { if (isTest(n) ? !tests.has(n) : !n.words.length && !taken.has(n) && !n.assigns.some((/** @type {any} */ a) => a.value.startsWith(name))) return DULL; }
-        const all = wentAt(n);
-        const has = all.get(key);
-        if (has) return has;
-        const was = rough;
-        const out = step(n, () => { rough++; });
-        if (rough === was) all.set(key, out);
-        return out;
+        return went.keep(n, key, () => step(n));
       };
-      /** @param {any} n @param {() => void} skip @returns {Went} */
-      const step = (n, skip) => {
+      /** @param {any} n @returns {Went} */
+      const step = (n) => {
         if (taken.has(n)) { const to = taken.get(n); return to ? every(to) : { done: false, st: null }; }
         if (isTest(n)) {
           // dash の [[ ]] は、エラーになる
           const at = where.get(n);
           if (!at || (n.type === 'cond' || n.words.some((/** @type {any} */ w) => !w.quoted && w.text === '==')) && isDash(n, at.path)) return { done: false, st: null };
-          const both = testOf(n, readAt(n, skip), kshAt(n));
+          const both = testAt(n);
           const breaks = (/** @type {any[]} */ l) => l.some((f) => f.name === name && f.index === index && !f.count && !f.element && (t === null ? Boolean(f.only) : !f.ok(t)));
           return { done: false, st: breaks(both.yes) ? false : breaks(both.no) ? true : null };
         }
@@ -1950,7 +1869,7 @@
         if (n.type === 'if') return choose(n, 0);
         if (n.type === 'group') return every(n.body);
         if (n.type === 'case') {
-          const l = useIn(n) ? branches(n, t, readAt(n, skip), kshAt(n)) : null;
+          const l = useIn(n) ? branches(n, t, readAt(n), kshAt(n)) : null;
           return { done: l ? l.every((x) => x.some((b) => every(b).done)) : filled(n), st: null };
         }
         if (n.type === 'loop') {
@@ -1966,27 +1885,28 @@
       // list の from 番目から to 番目の手前まで。st は、from の手前が成功したか
       /** @param {any} list @param {number} from @param {number} to @param {boolean | null} st @returns {Went} */
       const run = (list, from, to, st) => {
-        const all = wentAt(list), id = `${key} ${from} ${st}`;
+        const all = went.of(list), id = `${key} ${from} ${st}`;
         /** @type {(boolean | null)[]} ran[i] は、from から i 個を済ませたあとの st */
         const ran = all.get(id) || [st];
         all.set(id, ran);
-        const was = rough;
+        let firm = true;
         let k = Math.max(from, Math.min(to, from + ran.length - 1));
         st = ran[k - from];
         for (; k < to; k++) {
-          if (rough === was) ran[k - from] = st;
+          if (firm) ran[k - from] = st;
           const op = k > 0 ? joint(list, k - 1) : '';
           const goes = op === '&&' ? st : op === '||' ? st === null ? null : !st : true;
           if (goes === false) continue;
           const item = list.items[k];
-          const got = alone(item) ? exec(item.node.cmds[0]) : { done: false, st: null };
+          const one = memo.firmly(() => (alone(item) ? exec(item.node.cmds[0]) : { done: false, st: null })), got = one.v;
+          firm = firm && one.firm;
           const own = got.st !== null && item.node.negated ? !got.st : got.st;
           if (got.done && goes) return DONE;
           // 動かなかったときの成否は、手前のもの
           const rest = op === '||';
           st = got.done ? rest : goes ? own : own === rest ? rest : null;
         }
-        if (rough === was && to >= from) ran[to - from] = st;
+        if (firm && to >= from) ran[to - from] = st;
         return { done: false, st };
       };
       const every = (/** @type {any} */ list) => (list ? run(list, 0, list.items.length, true) : { done: false, st: null });
@@ -2074,10 +1994,6 @@
         } catch (e) { if (e !== UNCLEAR) throw e; return false; }
       };
     };
-    // コマンドの名前になる言葉を調べているか。そのときは、比べているだけの値も候補にする
-    let naming = false;
-    /** @template T @param {boolean} on @param {() => T} fn @returns {T} */
-    const asName = (on, fn) => { const was = naming; naming = on; try { return fn(); } finally { naming = was; } };
     // [ $x = rm ] || x=ls のあとの $x のように、入れ直さなかった道に残る値を足す。from は、値の分からない代入。null は、はじめの値
     /** @param {string} name @param {Spot} u @param {(Put | null)[]} from @param {Values} out @param {number} [index] @returns {Values} */
     function settledBy(name, u, from, out, index = 0) {
@@ -2099,17 +2015,15 @@
     // その所に着くまでに、成り立ったと分かる条件。関数と、別のシェルの中では、その中に書いたものだけ
     /** @param {Spot} u @returns {any[]} */
     function factsOf(u) {
-      const has = factsAt.get(u.path);
-      if (has) return has;
-      let whole = true;
-      const read = (/** @type {any} */ n) => readAt(n, () => { whole = false; });
+      return factsAt.keep(u.path, '', () => {
+      const read = readAt;
       /** @type {any[]} */
       const out = [];
       const add = (/** @type {any[]} */ list, /** @type {any} */ node) => { for (const f of list) { const at = where.get(f.on || node); if (at) out.push({ ...f, at, id: ++facts }); } };
       // dash では [[ ]] と [ a == b ] がエラーになって、いつも成り立たない。成り立たなかったときの値は、決められない
       const unsure = (/** @type {any} */ n) => n.type === 'cond' || n.type === 'simple' && n.words.some((/** @type {any} */ w) => !w.quoted && w.text === '==');
       // その文だけなら、条件のコマンド。! を付けると、逆になる
-      const test = (/** @type {any} */ item, /** @type {boolean} */ yes) => { if (!alone(item)) return; const [n] = item.node.cmds; const t = testOf(n, read(n), kshAt(n)); const held = yes !== item.node.negated; if (held || !(unsure(n) && isDash(n, u.path))) add(held ? t.yes : t.no, n); };
+      const test = (/** @type {any} */ item, /** @type {boolean} */ yes) => { if (!alone(item)) return; const [n] = item.node.cmds; const t = testAt(n); const held = yes !== item.node.negated; if (held || !(unsure(n) && isDash(n, u.path))) add(held ? t.yes : t.no, n); };
       // from から to までが [ ] や [[ ]] だけなら、まとめて読む。a || b で、どちらも同じ変数の条件なら、値はそのどちらかになる
       const tests = (/** @type {any} */ list, /** @type {number} */ from, /** @type {number} */ to) => {
         if (to <= from) return null;
@@ -2122,7 +2036,7 @@
           if (!alone(item) || !isTest(item.node.cmds[0])) return null;
           const [n] = item.node.cmds;
           const on = (/** @type {any[]} */ l) => l.map((f) => ({ ...f, on: n }));
-          const t = testOf(n, read(n), kshAt(n));
+          const t = testAt(n);
           const both = { yes: on(t.yes), no: unsure(n) && isDash(n, u.path) ? [] : on(t.no) };
           const one = item.node.negated ? swap(both) : both;
           all = k === from ? one : joint(list, k - 1) === '&&' ? and(all, one) : or(all, one);
@@ -2167,20 +2081,14 @@
           }
         }
       }
-      if (whole) factsAt.set(u.path, out);
       return out;
+      });
     }
     // w のときの値が、あとの u まで変わらないか。はっきりしなければ false
-    /** @type {WeakMap<any, WeakMap<any, Map<string, boolean>>>} */
-    let sames = new WeakMap();
+    const sames = memo.table('same', 'value');
     /** @param {string} name @param {Spot} w @param {Spot} u @returns {boolean} */
     function same(name, w, u) {
-      const all = sames.get(u.path) || new WeakMap();
-      sames.set(u.path, all);
-      const own = all.get(w.path) || new Map();
-      all.set(w.path, own);
-      const key = `${name} ${w.seq} ${u.seq}`;
-      return once(own, key, false, () => stays(name, w, u));
+      return sames.once(u.path, `${name} ${w.seq} ${u.seq}`, false, () => freely(() => stays(name, w, u))); // どの道を通ったことにしていても、同じ答えにする
     }
     /** @param {string} name @param {Spot} w @param {Spot} u */
     function stays(name, w, u) {
@@ -2200,12 +2108,8 @@
     // 条件で比べる文字。$1 なら 1 つ目の引数、$# なら引数の数
     const elementOf = (/** @type {any} */ f, /** @type {Value} */ x) => (f.count ? String(typeof x === 'string' ? 1 : x.length) : typeof x === 'string' ? f.index ? '' : x : (x[f.index] || { v: '' }).v);
     // 値を変えるかもしれないのに、中身の読めないものがあるか。あれば、値と条件が合わなくても、条件のほうを信じる
-    /** @type {boolean | null} */
-    let unseen = null;
-    const hidden = () => {
-      if (unseen === null) unseen = commands.some((/** @type {any} */ c) => { const i = c.info; return /^(?:source|\.)$/.test(i.name || '') || i.name === 'eval' && i.operands.some((/** @type {any} */ o) => o.word.dynamic) && !(evals.get(c.node) || [null]).every(Boolean) || Boolean(i.name) && !i.spec && !i.func && !i.alias && !i.nameWord.dynamic && !(i.nameWord.value.includes('/')); });
-      return unseen;
-    };
+    const unseen = memo.table('hidden', 'text');
+    const hidden = () => unseen.keep('', '', () => commands.some((/** @type {any} */ c) => { const i = c.info; return /^(?:source|\.)$/.test(i.name || '') || i.name === 'eval' && i.operands.some((/** @type {any} */ o) => o.word.dynamic) && !(evals.get(c.node) || [null]).every(Boolean) || Boolean(i.name) && !i.spec && !i.func && !i.alias && !i.nameWord.dynamic && !(i.nameWord.value.includes('/')); }));
     // その条件に合う値だけにする。dead は、分かっている値がどれも合わず、その所には着かないとき
     /** @param {any[]} mine @param {Values} v @returns {Values} */
     function fitting(mine, v) {
@@ -2232,16 +2136,16 @@
       });
     }
     const NONE = { list: [], lost: true, fed: UNFED };
+    const values = memo.table('lookIn', 'here');
     // 動くことのない代入か。x=a のあとの、if [ "$x" = b ]; then c=1; fi の c=1
     // 繰り返しの中では、いくつもの道を通ることがあるので、どの道を通ったかを決めずに調べる
-    /** @type {Map<any, any>} */
-    const idles = new Map();
+    const idles = memo.table('idle', 'value');
     // その条件を調べる所での値が、すべて分かっていて、どれも合わないか
     const misses = (/** @type {any} */ g) => { const v = lookIn(g.name, g.at, 0); return !v.lost && v.list.length > 0 && !v.list.some((x) => { const t = elementOf(g, x); return /[\u0005$`]/.test(t) || g.ok(t); }); };
     /** @param {Put} p @returns {boolean} */
     function idle(p) {
       const mine = factsOf(p.own);
-      return mine.length > 0 && !hidden() && once(idles, p.own.path, false, () => freely(() => mine.some(misses)));
+      return mine.length > 0 && !hidden() && idles.once(p.own.path, '', false, () => freely(() => mine.some(misses)));
     }
     // sh -c "$x" の $x のように、先に外のシェルで置き換わるものは、外で調べる
     const outsideOf = (/** @type {string} */ name, /** @type {Spot} */ u) => {
@@ -2322,10 +2226,7 @@
       if (limits.length && hosts.size) { const host = hostOf(u.path); const own = limits.filter((f) => hostOf(f.at.path) === host); if (own.length < limits.length) return under(own, () => lookIn(name, u, depth)); }
       // その変数の値に関わらない条件は、外して調べる。条件が違っても、同じ値を使い回せる
       if (limits.length) { const from = rootsOf(name); const own = limits.filter((f) => from.has(f.name)); if (own.length < limits.length) return under(own, () => lookIn(name, u, depth)); }
-      const kept = kept2.get(u.path) || new Map();
-      const id = `${name} ${u.seq}${naming ? ' name' : ''}`;
-      kept2.set(u.path, kept);
-      return once(kept, id, NONE, () => {
+      return values.once(u.path, `${name} ${u.seq}`, NONE, () => {
       const known = narrow(name) ? factsOf(u) : [];
       const mine = known.length || limits.length ? [...limits, ...known].filter((f) => f.name === name && (limits.includes(f) || same(name, f.at, u))) : [];
       const none = () => { const v = narrow(name) && !args ? settledBy(name, u, [null], NONE) : NONE; return mine.length ? fitting(mine, v) : v; };
@@ -2630,7 +2531,6 @@
       if (r.mine) for (const t of to) declare(r.mine, t, r.at);
       if (r.node && to.length === 1) mark(r.node, to[0]);
     } };
-    const forget = () => { went = new WeakMap(); askers = null; sames = new WeakMap(); leaving.clear(); uses.clear(); later.length = 0; spread.clear(); full.clear(); worlds.clear(); sure.clear(); idles.clear(); kept2.clear(); unseen = null; compares = new WeakMap(); };
     resolve();
     if (again) sort();
     // eval "$c" の中身も、値が分かれば、そこに書いてあるものとして読む。中で入れた値で、次の eval の中身が決まることもある
@@ -2677,7 +2577,7 @@
         const one = [...new Set(all.flatMap((x) => (x.lost ? [null] : x.list)))];
         if (one.length === 1 && one[0] !== null) told.set(c.node, { text: show(one[0]), ast: asts[0] });
       }
-      forget();
+      memo.forget();
       resolve();
       sort();
     }
@@ -2697,17 +2597,15 @@
       let real = null;
       const now = () => {
         if (real) return real;
-        const own = { flow, kept2, clean, limits };
+        const own = flow;
         flow = null;
-        limits = [];
-        kept2 = clean = new Map();
-        try { real = linked(list); } finally { ({ flow, kept2, clean, limits } = own); }
+        try { real = memo.fresh(() => freely(() => linked(list))); } finally { flow = own; }
         return real;
       };
       return { given: (/** @type {any} */ n) => now().given(n), opened: (/** @type {any} */ k) => now().opened(k), fed: (/** @type {any} */ n) => now().fed(n), caught: (/** @type {any} */ b) => now().caught(b) };
     };
     flow = lazily(commands);
-    forget();
+    memo.forget();
 
     // その中で、2 つ以上の変数の値を決めている if と case。片方だけの道の値どうしを、組み合わせないために使う
     /** @type {Map<any, Set<string>> | null} */
@@ -2723,10 +2621,8 @@
       return forks;
     };
 
-    /** @type {WeakMap<any, Map<string, Spot[] | null>>} */
-    const renewals = new WeakMap();
-    /** @type {WeakMap<any, Map<any, { u: Spot, out: { list: string[][], lost: boolean } | null }>>} */
-    const bits = new WeakMap();
+    const renewals = memo.table('since', 'here');
+    const bits = memo.table('pieces', 'here');
     /** @param {any} w @param {any} c @param {Spot} u @returns {{ list: string[][], lost: boolean } | null} */
     const piecesOf = (w, c, u) => {
         const fine = (/** @type {string[]} */ l) => l.every((t) => !/[\u0005`]|\$(?!$)/.test(t));
@@ -2877,18 +2773,15 @@
         const since = (name, at, deep) => {
           if (deep > 4 || !VAR.test(name)) return null;
           const key = `${name} ${at.seq}`;
-          const kept = renewals.get(at.path) || new Map();
-          renewals.set(at.path, kept);
-          if (kept.has(key)) return kept.get(key);
-          kept.set(key, null);
+          return renewals.once(at.path, key, /** @type {Spot[] | null} */ (null), () => {
           /** @type {Put | null} */
           let last = null;
           for (const q of putsOf(name)) if (q.seq > 0 && reach(q, at, name) === 'sure' && (!last || after(q, last) > 0)) last = q;
           const own = last && [].concat(/** @type {Put} */ (last).head || []);
           const more = own && own.every(plainly) ? own.flatMap((/** @type {any} */ w) => (w.dynamic ? namesIn(w.value) : [])).map((n) => since(n, /** @type {Put} */ (last).own, deep + 1)) : [null];
           const out = last && !more.includes(null) ? [last, ...more.flat()] : null;
-          kept.set(key, out);
           return /** @type {Spot[] | null} */ (out);
+          });
         };
         return !b.node.words.every((/** @type {any} */ w) => !w.dynamic || plainly(w) && namesIn(w.value).every((n) => { const all = since(n, u, 0); return all && all.every((s) => late.every((p) => after(s, p) > 0 && !shares(p.path, s.path, 'loop').length)); }));
       },
@@ -2901,13 +2794,11 @@
       // share は、つながりが変わっても、変数の値が変わらないとき
       /** @template T @param {any[]} list @param {boolean} share @param {() => T} fn @returns {T} */
       during: (list, share, fn) => {
-        const before = { flow, kept2, clean, full, passed, passing, turns, left };
+        const before = { flow, passed, passing, turns, left };
         // 通り道の番号は、つながりを読むたびに付け直す
         ({ passed, passing, turns, left } = { passed: new Map(), passing: new Set(), turns: 0, left: LIMIT });
         flow = lazily(list);
-        const own = new Map(worlds);
-        if (!share) { kept2 = clean = new Map(); worlds.clear(); }
-        try { return fn(); } finally { ({ flow, kept2, clean, full, passed, passing, turns, left } = before); if (!share) { worlds.clear(); for (const [k, v] of own) worlds.set(k, v); } }
+        try { return share ? fn() : memo.fresh(fn); } finally { ({ flow, passed, passing, turns, left } = before); }
       },
       // if や case の別々の道にあって、どちらか片方しか動かない 2 つのコマンドか
       /** @param {any} a @param {any} b */
@@ -2940,18 +2831,13 @@
         if (!w.dynamic || !w.parts.length) return null;
         const u = spot(c);
         // 要約と注意で、同じ言葉を何度も聞かれる
-        const kept = bits.get(kept2) || new Map();
-        bits.set(kept2, kept);
-        const has = kept.get(w);
-        if (has && has.u === u && has.head === head) return has.out;
+        return asName(head, () => bits.keep(w, u, () => {
         ahead = new Map();
         // $((i++)) のように、値を進めるものを書いた言葉だけを、覚えておく
         if (!steppers.has(c.node)) steppers.set(c.node, c.node.words.map((/** @type {any} */ x) => ({ at: x.start, steps: [...stepsIn(x)] })).filter((/** @type {any} */ x) => x.steps.length));
         for (const x of steppers.get(c.node)) { if (x.at >= w.start) break; for (const [name, n] of x.steps) ahead.set(name, (ahead.get(name) || 0) + n); }
-        const out = asName(head, () => piecesOf(w, c, u));
-        ahead = new Map();
-        kept.set(w, { u, out, head });
-        return out;
+        try { return piecesOf(w, c, u); } finally { ahead = new Map(); }
+        }));
       },
       // zsh で、1 つの番号をいくつもの所につなげるか。emulate sh や unsetopt multios をしたあとは、つなげない
       multios: (/** @type {any} */ node) => { const u = where.get(node); return !u || lookAt('zsh:multios', u, 0).list.includes('1'); },

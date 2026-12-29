@@ -6,6 +6,7 @@ local-html.js
 shell-text.js
 shell-parse.js
 fd-flow.js
+memo.js
 guards.js
 var-values.js
 alias-scope.js
@@ -33,5 +34,6 @@ tools/shared/random.js
 tools/shared/fd-bash.js
 tools/shared/split-shell.js
 tools/shared/mixes.js
+tools/shared/memo.js
 tools/shared/all.js
 .github/workflows/test.yml
