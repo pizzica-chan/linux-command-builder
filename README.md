@@ -121,6 +121,7 @@ Linux のコマンドを画面で組み立て、内容を日本語で説明す�
 | `danger.js` | 間違えやすい書き方を見つけて、`risk.js` の注意と合わせる |
 | `alias-scope.js` | 同じ入力の中の `alias` が、どの行で、どの中身で効くかを答える。何が付いているかは `var-values.js` が調べる。PowerShell 版と同じファイル |
 | `fed-run.js` | パイプや `<` で受け取ったもの、ダウンロードしたもの、変数の値が、コマンドとして動くかを調べる。PowerShell 版と同じファイル |
+| `program-files.js` | `python3 f.py`、`awk -f f`、`make` などが読むファイルの中身を、`python3 -c '…'` のように、引数で渡す書き方に直す。直したものは、入力に書いたコマンドと同じように調べる。PowerShell 版と同じファイル |
 | `inner-run.js` | `python3 -c` や `awk` のように、文字列で渡して動かすものの中身を調べて、注意を足す。PowerShell 版と同じファイル |
 | `fd-flow.js` | 番号（標準入力の 0、`exec 3< f` の 3 など）が、どこにつながっているかを、1 つの表で調べる。PowerShell 版と同じファイル |
 | `shell-text.js` | `${c#a}` や `${c:1:2}` のように、変数の値の一部を取り出したり書き換えたりする形を読む。PowerShell 版と同じファイル |

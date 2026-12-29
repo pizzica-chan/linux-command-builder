@@ -329,7 +329,7 @@
     } catch (_) { return null; }
   }
   // 縮めるものと、戻すもの。[名前の終わりに付くもの, 戻すときの名前, 戻して出すもの]
-  const PACKS = /** @type {Record<string, string[]>} */ ({ gzip: ['.gz', 'gunzip', 'zcat'], bzip2: ['.bz2', 'bunzip2', 'bzcat'], xz: ['.xz', 'unxz', 'xzcat'], zstd: ['.zst', 'unzstd', 'zstdcat'] });
+  const PACKS = /** @type {Record<string, string[]>} */ ({ gzip: ['.gz', 'gunzip', 'zcat'], bzip2: ['.bz2', 'bunzip2', 'bzcat'], xz: ['.xz', 'unxz', 'xzcat'], zstd: ['.zst', 'unzstd', 'zstdcat'], lz4: ['.lz4', 'unlz4', 'lz4cat'], brotli: ['.br', 'unbrotli', 'brcat'] });
   // 同じ形に縮める、ほかの道具
   const SAME = /** @type {Record<string, string>} */ ({ pigz: 'gzip', unpigz: 'gunzip', gzcat: 'zcat', lbzip2: 'bzip2', lbunzip2: 'bunzip2', pbzip2: 'bzip2', pbunzip2: 'bunzip2', pixz: 'xz', pzstd: 'zstd' });
   /** @param {string} name @param {string[]} args 縮めるものなら 'in'、戻すものなら 'out'。keep は、もとのファイルを残すもの、out は、標準出力に出すもの */
@@ -340,7 +340,7 @@
     const has = (/** @type {string} */ c, /** @type {RegExp} */ long) => args.some((t) => new RegExp(`^-[a-zA-Z\\d]*${c}`).test(t) || long.test(t));
     if (has('[tl]', /^--(?:test|list|help|version)$/)) return null;
     const back = name !== kind || has('d', /^--(?:decompress|uncompress)$/);
-    return { kind, back, mark: `${PACK}${kind}\n`, end: PACKS[kind][0], out: name === PACKS[kind][2] || has('c', /^--(?:stdout|to-stdout)$/), keep: kind === 'zstd' || has('k', /^--keep$/) };
+    return { kind, back, mark: `${PACK}${kind}\n`, end: PACKS[kind][0], out: name === PACKS[kind][2] || has('c', /^--(?:stdout|to-stdout)$/), keep: /^(?:zstd|lz4|brotli)$/.test(kind) || has('k', /^--keep$/) };
   }
 
   // 縮めたものを、もとに戻す。縮めたものを 2 つつないだものは、読まない
@@ -589,7 +589,7 @@
    *   drop  at を消す
    *   link  to を、from を指す名前にする。hard は、ハードリンク。here は、from を、リンクのある所ではなく、今いる場所から見るもの
    *   touch at を、分からないものに変えることがある
-   *   lose  at の中身が、分からないものに入れ替わる。web は、ダウンロードしたもの
+   *   lose  at の中身が、分からないものに入れ替わる。web は、ダウンロードしたもの、made は、それまでになくても作るもの。old は、git checkout のように、前からあった中身に戻すもの
    *   text  to に、text を書く
    *   dir   at は、ディレクトリ
    *   pack  names を、box の形にまとめて、to に入れる
@@ -597,11 +597,13 @@
    *   parts from を、cut で分けて、names に 1 つずつ入れる
    *   all   今いるディレクトリの、どのファイルも変えることがある。gone は、消すもの
    * into は、to がディレクトリのときに、代わりに入る名前。deep は、ディレクトリなら、中のものも変えるもの。keep は、to がもうあれば、何もしないもの
-   * @typedef {{ kind: 'copy' | 'feed' | 'edit' | 'empty' | 'drop' | 'link' | 'touch' | 'lose' | 'text' | 'dir' | 'pack' | 'unpack' | 'parts' | 'all', at?: any, from?: any, to?: any, into?: any, names?: any[], box?: Box, text?: string, by?: ((t: string) => string | null) | null, cut?: (t: string) => string[] | null, args?: any[], make?: (list: string[]) => ((t: string) => string | null) | null, more?: boolean, self?: boolean, hard?: boolean, here?: boolean, force?: boolean, maybe?: boolean, deep?: boolean, top?: any, inner?: string, keep?: boolean, web?: boolean, gone?: boolean }} Act
+   * @typedef {{ kind: 'copy' | 'feed' | 'edit' | 'empty' | 'drop' | 'link' | 'touch' | 'lose' | 'text' | 'dir' | 'pack' | 'unpack' | 'parts' | 'all', at?: any, from?: any, to?: any, into?: any, names?: any[], made?: boolean, old?: boolean, box?: Box, text?: string, by?: ((t: string) => string | null) | null, cut?: (t: string) => string[] | null, args?: any[], make?: (list: string[]) => ((t: string) => string | null) | null, more?: boolean, self?: boolean, hard?: boolean, here?: boolean, force?: boolean, maybe?: boolean, deep?: boolean, top?: any, inner?: string, keep?: boolean, web?: boolean, gone?: boolean }} Act
    */
 
   // 中身を変えないと分かっているもの
   const CALM = /^(?:cat|tac|head|tail|less|more|grep|egrep|fgrep|zgrep|wc|diff|cmp|stat|file|ls|chmod|chown|chgrp|touch|echo|printf|print|test|\[|sha\d+sum|md5sum|cksum|sh|bash|zsh|dash|ksh|fish|csh|tcsh|source|\.|crontab|at|batch|ssh|xargs|find|export|local|declare|typeset|readonly|cd|pushd|popd|mkdir|rmdir|exec|eval|exit|return|read|mapfile|readarray|readlink|realpath|basename|dirname|du|df|cut|tr|uniq|rev|nl|awk|gawk|mawk|base64|jq|curl|wget|python[\d.]*|node|ruby|php|true|false|:|kill|sleep|which|type|command|alias|unalias|unset|shift|set|trap|wait)$/;
+  // 自分で書いたソースから、動かすファイルを作るもの
+  const BUILDS = /^(?:[\w.-]+-)?(?:gcc|g\+\+|cc|c\+\+|clang(?:\+\+)?|tcc|ld|as|nasm|yasm|go|rustc|cargo|ghc|gfortran|javac|dotnet|swiftc|zig|ocamlc|ocamlopt|fpc|nim|crystal|make|cmake|ninja|docker|podman)(?:-[\d.]+)?$/;
   /** @param {any} w @param {any} from 名前が / で終わるときや . のときは、その中の、同じ名前のファイル */
   const within = (w, from, always = false) => {
     const last = from.value.replace(/\/+$/, '').replace(/^.*\//, '');
@@ -669,14 +671,14 @@
     const at = rest.findIndex((w) => w.value === '--');
     const has = (/** @type {RegExp} */ re) => rest.some((w) => re.test(w.value));
     const own = (at >= 0 ? rest.slice(at + 1) : rest.filter((w, i) => !/^-/.test(w.value) && !(i && /^(?:-s|--source)$/.test(rest[i - 1].value))));
-    const lost = (/** @type {any[]} */ list) => list.map((x) => /** @type {Act} */ ({ kind: 'lose', at: x, deep: true }));
+    const lost = (/** @type {any[]} */ list) => list.map((x) => /** @type {Act} */ ({ kind: 'lose', at: x, deep: true, old: true }));
     if (sub === 'restore') return has(/^(?:-S|--staged)$/) && !has(/^(?:-W|--worktree)$/) ? [] : lost(own);
     // git checkout x の x は、ブランチの名前のこともある
-    if (sub === 'checkout') return at >= 0 ? lost(own) : has(/^-[bB]$/) ? [] : own.length === 1 && own[0].value === '.' ? lost(own) : own.map((x) => ({ kind: 'touch', at: x, deep: true }));
+    if (sub === 'checkout') return at >= 0 ? lost(own) : has(/^-[bB]$/) ? [] : own.length === 1 && own[0].value === '.' ? lost(own) : own.map((x) => ({ kind: 'touch', at: x, deep: true, old: true }));
     if (sub === 'rm') return has(/^(?:-n|--dry-run|--cached)$/) ? [] : own.map((x) => ({ kind: 'drop', at: x, deep: true }));
     if (sub === 'mv') return acts('mv', rest);
     if (sub === 'clean') return has(/^-[a-zA-Z]*n|^--dry-run$/) ? [] : [{ kind: 'all', gone: true, names: own }];
-    if (sub === 'reset' && has(/^--hard$/) || sub === 'stash' && !has(/^(?:list|show|drop|clear|branch|create|store)$/)) return [{ kind: 'all' }];
+    if (sub === 'reset' && has(/^--hard$/) || sub === 'stash' && !has(/^(?:list|show|drop|clear|branch|create|store)$/)) return [{ kind: 'all', old: true }];
     return [];
   }
 
@@ -715,7 +717,7 @@
       for (const { file, args: rest } of all) {
         if (/^\/dev\//.test(file)) continue;
         const to = plainly(file), said = rest.length ? prints(name, rest) : null, by = rest.length ? through(name, rest) : null;
-        if (said !== null) out.push({ kind: 'text', to, text: said }); else if (by && from.length === 1) out.push({ kind: 'copy', from: from[0], to, by }); else if (by && !from.length) out.push({ kind: 'feed', to, by }); else out.push({ kind: 'lose', at: to });
+        if (said !== null) out.push({ kind: 'text', to, text: said }); else if (by && from.length === 1) out.push({ kind: 'copy', from: from[0], to, by }); else if (by && !from.length) out.push({ kind: 'feed', to, by }); else out.push({ kind: 'lose', at: to, made: true });
       }
       return out.length ? out : null;
     }
@@ -729,7 +731,7 @@
       const last = [...m].slice(3).filter((t) => t && /^["']/.test(t)).pop();
       const said = last ? literal(last, own.live) : null, to = plainly(file);
       // 同じファイルに、続けて何度か書くものは、読まない
-      if (said !== null && (code.match(/write|print|puts|put_contents/g) || []).length === 1) out.push({ kind: 'text', to, text: said, more }); else out.push({ kind: 'lose', at: to });
+      if (said !== null && (code.match(/write|print|puts|put_contents/g) || []).length === 1) out.push({ kind: 'text', to, text: said, more }); else out.push({ kind: 'lose', at: to, made: true });
     }
     return out.length ? out : null;
   }
@@ -832,6 +834,9 @@
       return got ? got.files.map((at) => (by ? { kind: 'edit', at, by } : { kind: 'lose', at })) : [];
     }
     const pack = packing(name, words.map(value));
+    // lz4 f g は、g に書く。-o g も同じ
+    const goal = pack && !pack.out ? pack.kind === 'lz4' && own.length === 2 ? own[1] : words.find((w, k) => k && /^(?:-o|--output)$/.test(words[k - 1].value)) || null : null;
+    if (pack && goal) return own.filter((w) => w !== goal).slice(0, 1).map((from) => ({ kind: 'copy', from, to: goal, self: true, by: through(name, words.filter((x) => /^-/.test(x.value) && x.value !== '-o').map(value)) }));
     if (pack) return pack.out ? [] : own.flatMap((w) => {
       if (pack.back && !w.value.endsWith(pack.end)) return [];
       const to = pack.back ? { ...w, value: w.value.slice(0, -pack.end.length), text: w.text.replace(new RegExp(`\\${pack.end}(["']?)$`), '$1'), parts: w.parts.map((/** @type {any} */ p, /** @type {number} */ k) => (k === w.parts.length - 1 && p.type === 'text' ? { ...p, value: p.value.slice(0, -pack.end.length) } : p)) } : renamed(w, pack.end);
@@ -849,7 +854,7 @@
       const got = inputs(name, words.filter((w, k) => w !== out[0] && words[k + 1] !== out[0] && !/^--output=/.test(w.value))), by = got && got.files.length === 1 ? through(name, got.args.map(value)) : null;
       if (got && by) return [{ kind: 'copy', from: got.files[0], to: out[0], by }];
     }
-    if (out.length && !/^(?:sh|bash|zsh|dash|ksh|grep|ps|ls|ssh|set|sort|find|test|\[|echo|printf)$/.test(name)) return out.map((at) => ({ kind: 'lose', at }));
+    if (out.length && !/^(?:sh|bash|zsh|dash|ksh|grep|ps|ls|ssh|set|sort|find|test|\[|echo|printf)$/.test(name)) return out.map((at) => ({ kind: 'lose', at, made: !BUILDS.test(name) && !/^\$/.test(name) }));
     // ほかのものは、名前を渡したら、変えたかもしれない
     return CALM.test(name) ? [] : touched(own);
   }

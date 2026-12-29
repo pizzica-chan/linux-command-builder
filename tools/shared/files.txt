@@ -13,6 +13,7 @@ file-acts.js
 var-values.js
 alias-scope.js
 near-files.js
+program-files.js
 fed-run.js
 shell-scan.js
 command-info.js

@@ -32,6 +32,8 @@ https://github.com/pizzica-chan/powershell-command-builder
 
 コマンドがファイルをどう変えるか（`mv`、`ln`、`sed -i`、`dd` など）と、受け取った文字から何を出すか（`sed`、`base64 -d` など）は、`file-acts.js` の表だけに書く。`env` や `find -exec` で包んだもの、`bash f` の中で書いたものも、`var-values.js` が中身を取り出して、同じ表で見る。包むものごとに書き足さない。ファイルの中身は `file:名前`、リンクの指す先は `link:名前` の変数として追う。直したら `node tools/test/files.js 種` を、種を変えて何回か動かす。
 
+ファイルの中身は、どこまでも追うことはしない。読み取れない変え方は、分からない印（`var-values.js` の `UNREAD`）にしておけば、そのファイルを動かす所で「中身は、ここからは分かりません」と必ず知らせる。知らないコマンドの動きを当てるための処理は、足さない。入力の前からあったファイル（`bash deploy.sh` や、`cp x f` で写しただけのもの）は、`OLD` の印で分けていて、知らせない。
+
 `var-values.js` で調べた答えを覚えるときは、`memo.js` の `table` を使う。自分で `Map` を作って覚えると、どの道を通ったときの答えかの区別や、消し忘れで誤る。たどる深さの限りで途中でやめた答えには、`memo.cut` で印を付ける。区別が足りているかは `node tools/shared/memo.js 種` で確かめる。
 
 要約と注意の候補は、同じ所から集める。受け取った文字を動かすもの（`echo … | bash` など）は `fed-run.js` の `drinks` と `heard`、値の候補は `var-values.js` と `command-list.js` の `expand` を使う。食い違いは `node tools/shared/agree.js` で確かめる。
@@ -40,7 +42,7 @@ https://github.com/pizzica-chan/powershell-command-builder
 
 `if` などの条件が値をどう絞るかは `guards.js` で読む。でたらめなスクリプトを作るテストの乱数は、`tools/shared/random.js` を使う。自分で掛け算の式を書くと、すぐに同じ並びに戻ることがある。
 
-`tools/shared/files.txt` に並べた、同じ中身のファイル（画面の `dom.js` や `style.css`、シェルを読む `shell-parse.js`、`jumps.js`、`fd-flow.js`、`file-acts.js`、`var-values.js`、`memo.js`、`guards.js`、`alias-scope.js`、`fed-run.js`、`near-files.js`、コマンドごとの注意の `risk.js`、`risk-rules.js`、`inner-run.js`、`aws-check.js` など）を直したとき：
+`tools/shared/files.txt` に並べた、同じ中身のファイル（画面の `dom.js` や `style.css`、シェルを読む `shell-parse.js`、`jumps.js`、`fd-flow.js`、`file-acts.js`、`var-values.js`、`memo.js`、`guards.js`、`alias-scope.js`、`fed-run.js`、`near-files.js`、`program-files.js`、コマンドごとの注意の `risk.js`、`risk-rules.js`、`inner-run.js`、`aws-check.js` など）を直したとき：
 
 1. 片方だけの違いは、`own.js`、`own.css`、`tools/shared/app.js` に書く。この 3 つは、アプリごとに中身が違う
 2. `node tools/shared/files.js --copy` で写し、両方で `node tools/shared/screen.js` と `node tools/shared/all.js` を動かす

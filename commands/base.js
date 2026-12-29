@@ -435,5 +435,14 @@
   const VERSIONED = /^(python|pypy|pip|pydoc|ruby|gem|irb|erb|rake|bundle|perl|php|phpize|lua|luac|node|go|gcc|g\+\+|cpp|gcov|gfortran|clang|clang\+\+|clang-format|clang-tidy|gdb|emacs|tclsh|wish|guile|julia|js|gnuplot|octave)-?\d+(?:\.\d+)*$/;
   /** @param {string} name @returns {string} */
   const unversioned = (name) => { const m = VERSIONED.exec(name); return m ? m[1] : name; };
-  root.CommandDict = { TRIAL, trialOf, WRITES, writesOf, unversioned, COMMANDS, QUIET, CATEGORIES, descOf, sumOf, add, addSubs, addActs, addModes, addWords, addOps, addTail, addShort, subOf, actOf, opName, opValue, fullArgs, lackOp, failOf, extraArgs, idleOpt, unusedOpt, oneOutput, strangeOp, addZsh, parseArgs, ZSH, get: (name) => COMMANDS.get(name) || null };
+  // 辞書にないコマンドの後ろに書いた言葉のうち、はじめの、コマンドの名前になっているもの。fakeroot cp f g の cp。なければ -1
+  /** @param {string} name @param {any[]} words */
+  function innerAt(name, words) {
+    if (!/^[\w.+-]+$/.test(name) || COMMANDS.has(name) || COMMANDS.has(unversioned(name))) return -1;
+    const k = words.findIndex((w) => !/^-|=/.test(w.value));
+    return k >= 0 && !words[k].dynamic && k + 1 < words.length && MOVES.test(words[k].value.replace(/^.*\//, '')) ? k : -1;
+  }
+  // そのうち、ファイルを変えるか、中身を動かすもの
+  const MOVES = /^(?:rm|cp|mv|ln|dd|tee|install|sed|awk|gawk|mawk|shred|truncate|tar|unzip|gzip|gunzip|chmod|chown|sh|bash|zsh|dash|ksh|python[\d.]*|perl|ruby|node|php|make|sudo|env|timeout|nohup|nice|xargs|find|mkfs(?:\.\w+)?|wipefs|eval)$/;
+  root.CommandDict = { TRIAL, trialOf, WRITES, writesOf, unversioned, COMMANDS, QUIET, CATEGORIES, descOf, sumOf, add, addSubs, addActs, addModes, addWords, addOps, addTail, addShort, subOf, actOf, opName, opValue, fullArgs, lackOp, failOf, extraArgs, idleOpt, unusedOpt, oneOutput, strangeOp, addZsh, parseArgs, ZSH, innerAt, get: (name) => COMMANDS.get(name) || null };
 })(typeof window !== 'undefined' ? window : globalThis);

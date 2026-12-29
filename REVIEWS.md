@@ -1856,3 +1856,23 @@ Tab キーでの補完：
 - `git checkout -- f` と `git restore f` のあとは、書いた中身が残ることも、戻ることもあるので、候補を残す
 
 確かめたこと：`tools/test/files.js` に、包んだもの、`cp -r`、`tar`、`split`、別のシェルでの書き込みなどを足し、本物の bash と sh と zsh と比べて違いはない。ファイルをなくすコマンドは、本物では動かさず、決まった例だけで確かめた。手元のスクリプト 895 本の要約と注意は、1 本も変わらない。時間は、大きいスクリプト 4 本で、5% から 45% 増えた
+
+## 112 回目（ファイルの中身を追うのは、ここで区切る。追えないものは、分からないと必ず知らせる）
+
+`badbac3` の再検証の指摘。109〜111 回目は、中身を追える書き方を増やしてきたが、追えない書き方に当たると、何も言わずに終わっていた。書き方は、いくらでも作れる。そこで、追えるものを増やし続けるのをやめ、次の所に線を引いた。
+
+- 入力に書いたコマンドが作ったか、変えたファイルで、中身を読み取れないものを動かすときは、「動かす中身は、ここからは分かりません」と必ず知らせる。`foo > f; bash f`、`ed f`、`col -b < f > g`、`strings f > g`、`shuf f > g`、`pandoc f -o g`、辞書にないコマンドに渡したあとのファイルなど
+- 間に `less f` などで中身を見ていれば、知らせない。ダウンロードしたものと同じ決まり
+- 入力の前からあったファイルを動かすときは、知らせない。`bash deploy.sh`、`cp x f; bash f`、`cat a b > f; bash f`、`sed -i … deploy.sh; bash deploy.sh`、`git checkout -- f`、`tar xf a.tgz; ./configure`、`crontab -l > t` のあとの `crontab t` は、もとのファイルを動かすのと変わらない
+- `gcc -o a a.c; ./a` のように、自分のソースから作ったプログラムも、知らせない
+- 中身を読む言語は、シェル、`awk`、`sed`、`make`、`python3`、`perl`、`ruby`、`node`、`php` まで。`lua` や `expect` などは、中身が分からないときに知らせるだけにする。`psql -f` のような SQL は、対象にしない
+
+合わせて直したもの
+
+- **プログラムのファイル**：`python3 f.py`、`perl f.pl`、`awk -f f`、`sed -f f`、`make`（`Makefile`、`-f`、`-C`、変数、前提、`make clean` のような名前）、`python3 < f`、`#!/usr/bin/env python3` で始まる `./f`。`-c` や `-e` で渡したときの書き方に直してから調べるので、読み方は 1 つだけ（`program-files.js`）。`make` の手順は、`make -n` の出力と比べて違いはない
+- **文字の書き方**：`printf` と `echo -e` の `\x72`、`\162`、`\u0072`
+- **包むもの**：`prlimit`、`fakeroot`、`chronic`、`xvfb-run`、`dbus-run-session`、`ssh-agent` を、中のコマンドを動かすものとして辞書に入れた。`chroot /` は、今と同じ場所として扱う。辞書にないコマンドでも、後ろに `cp` や `bash` などが書いてあれば、動かすかもしれないものとして調べる
+- **名前をあとから受け取るもの**：`find … -exec sh -c 'bash "$1"' _ {} \;`、`find … | while read -r x`、`xargs -I{} sh -c 'sh {}'`、`readlink -f f | xargs bash`、`bash "$(realpath f)"`、`for x in $(ls)`、`ls f | xargs bash`
+- **圧縮**：`lz4` と `brotli`。中身が分かっていれば、`gzip` と同じに読む。`lz4 -dc a.lz4 | bash` のように、中身を書いていないものは、`gzip` などと同じく「注意」のまま
+
+確かめたこと：手元のスクリプト 673 本で、増えた注意は 5 件。`base64 -d` で作ったプログラムを動かす所や、書き込みながら作ったファイルを読み込む所などで、どれも中身が読み取れない。時間は変わらない。`tools/test/files.js` に、`printf` の 8 進数、`prlimit`、`realpath`、`readlink` を足し、本物の bash と sh と zsh と比べて違いはない

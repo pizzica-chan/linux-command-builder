@@ -173,7 +173,7 @@
     if (what && names.length === what.length) return `${what.map((/** @type {string} */ w, /** @type {number} */ k) => `${w} ${names[k].v}`).join(' の中の、')}${where} のルールを表示する`.replace('） の', '）の').replace(/(集まり|対応表)( .*)のルールを/, '$1$2の中身を');
     return `パケットを通すか止めるかのルール${names.length || family ? `のうち、${x.join(x.args.slice(2))} のもの` : ''}を表示する`;
   })() : x.args.length === 1 && /\s/.test(x.rawArg(0) || '') ? `nft の命令 ${x.arg(0)} を実行する（パケットを通すか止めるかのルールを、調べるか変える）` : null) });
-  add('ssh-agent', { modes: '-k', cat: 'net', style: 'posix', sum: 'SSH の鍵を覚えておくプログラムを動かす', args: 'コマンド*', opts: '* -s | 環境変数を sh の形式で出力する\n* -k | 動いている ssh-agent を終わらせる\n-c | 環境変数を csh の形式で出力する\n-t =時間:duration | 鍵を覚えておく時間を {v} までにする' });
+  add('ssh-agent', { modes: '-k', cat: 'net', style: 'posix', nest: (x) => (x.has('-k') ? undefined : 0), sum: 'SSH の鍵を覚えておくプログラムを動かす', args: '実行するコマンド:cmd?', opts: '* -s | 環境変数を sh の形式で出力する\n* -k | 動いている ssh-agent を終わらせる\n-c | 環境変数を csh の形式で出力する\n-t =時間:duration | 鍵を覚えておく時間を {v} までにする' });
   add('ssh-keyscan', { cat: 'net', sum: '相手の SSH サーバーの公開鍵を集めて表示する（known_hosts に加えるときに使う）', args: '相手:host*', opts: '* -t =種類 | 種類が {v} の鍵だけを集める\n* -p =ポート:num | ポート {v} につなぐ\n* -H | 相手の名前を読めない形にして表示する\n-T =秒数:num | {v} 秒で待つのをやめる\n-f =ファイル:path | 相手の名前を {v} から読む' });
 
   // ---------- ユーザーと権限 ----------

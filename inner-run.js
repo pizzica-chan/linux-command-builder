@@ -289,7 +289,7 @@
     let current = null;
     // ファイルに書くものがあるか
     const writing = root.VarValues.seeded() || />|\b(?:tee|cp|mv|ln|dd|tar|unzip|curl|wget|awk|install|open)\b/.test(src);
-    const run = (/** @type {any} */ node, /** @type {string} */ code) => { if (code.trim()) for (const w of warningsOf(code, speaks, current && writing ? values().seeds(current, code) : [])) { const m = EMPTY.exec(w.text); add(w.level, node, m && !String(node.text || src.slice(node.start, node.end)).includes(m[1]) ? w.text.replace(EMPTY, (t) => `値を入れるときに${t}`) : w.text); } };
+    const run = (/** @type {any} */ node, /** @type {string} */ code, firm = false) => { if (code.trim()) for (const w of warningsOf(code, speaks, current && writing ? values().seeds(current, code) : [])) { if (firm && w.level !== 'danger' && w.text !== LOST) continue; const m = EMPTY.exec(w.text); add(w.level, node, m && !String(node.text || src.slice(node.start, node.end)).includes(m[1]) ? w.text.replace(EMPTY, (t) => `値を入れるときに${t}`) : w.text); } };
     const fed = root.FedRun.of({ add, run, values, program, src, asts, inner: () => depth > 0, LOST, STDIN, FEED, NET });
     // その言葉が表すファイル。変数は、値が決まっているときだけ
     const paths = (/** @type {any} */ c, /** @type {any} */ w) => values().places(w, c);
@@ -337,6 +337,10 @@
         for (const t of values().fill(`\${${m[1]}}`, c)) for (const b of t.matchAll(/\$\(((?:[^()]|\([^()]*\))*)\)|`([^`]*)`/g)) run(node, b[1] || b[2] || '');
       }
 
+      // 辞書にないコマンドが、後ろに書いたコマンドを動かすのかもしれないとき。はっきり危ないものと、中身の分からないものだけを伝える
+      const inner = info.func || info.alias || info.nested.length ? -1 : root.CommandDict.innerAt(name, words);
+      // foo rm x の rm は、foo の操作の名前のこともあるので、場所が / や ~ から書いてあるときだけ
+      if (inner >= 0 && (!/^(?:rm|cp|mv|ln|install|find|tar|env)$/.test(words[inner].value) || words.slice(inner).some((/** @type {any} */ w) => /^[\/~]/.test(w.value)))) run(node, words.slice(inner).map((/** @type {any} */ w) => w.text).join(' '), true);
       // busybox rm は、rm と同じ
       if (name === 'busybox' && words[0] && /^[a-z]\w*$/.test(words[0].value)) run(node, words.map((/** @type {any} */ w) => w.text).join(' '));
 

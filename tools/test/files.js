@@ -37,7 +37,7 @@ function script(/** @type {number} */ nth) {
   const text = () => pick(`V${id()}`, `V${id()}`, '"$x"', `"a b${id()}"`);
   const write = () => pick(
     () => `echo ${text()} > ${file()}`, () => `echo ${text()} > ${file()}`, () => `echo ${text()} >> ${file()}`, () => `printf '%s\\n' ${text()} > ${file()}`,
-    () => `printf V${id()} >> ${file()}`, () => `echo ${text()} | tee ${file()} > /dev/null`, () => `echo ${text()} | tee -a ${file()} > /dev/null`,
+    () => `printf V${id()} >> ${file()}`, () => `printf '\\126\\0${(48 + id() % 10).toString(8)}\\n' > ${file()}`, () => `printf '%b\\n' '\\0126${id()}' > ${file()}`, () => `echo ${text()} | tee ${file()} > /dev/null`, () => `echo ${text()} | tee -a ${file()} > /dev/null`,
     () => `{ echo ${text()}; echo ${text()}; } > ${file()}`, () => `{ echo ${text()}; date > /dev/null; printf 'w\\n'; } >> ${file()}`, () => `cat > ${file()} <<X\n$x\nV${id()}\nX`,
     () => `: > ${file()}`, () => `cp ${at('f')} ${at('g')}`, () => `cp ${at('g')} ${at('f')}`, () => `sed -i s/V/W/ ${file()}`,
     () => `x=V${id()}`, () => `x=$(cat ${file()})`, () => `for i in 1 2; do echo $i >> ${file()}; done`,
@@ -54,6 +54,7 @@ function script(/** @type {number} */ nth) {
   // ほかのコマンドに包んだもの、ディレクトリごと写すもの、まとめて取り出すもの、別のシェルで書くもの。できる名前は、毎回変える
   const wide = () => { const own = `${STAMP}${nth}_${id()}`; return pick(
     () => `${pick('env A=1', 'timeout 5', 'nice', 'stdbuf -oL', 'env -i PATH="$PATH"', 'command')} cp ${pick('f g', 'g f')}`, () => `timeout 5 sed -i s/V/T/ ${file()}`, () => `find . -maxdepth 1 -name ${pick('f', 'g')} -exec cp {} ${pick('g', 'f', 't')} \\; 2> /dev/null`,
+    () => `prlimit --nofile=99 cp ${pick('f g', 'g f')}`, () => `cat "$(realpath ${pick('f', 'g')})" > t; cat t > f`, () => `p=$(readlink -f f); cat "$p" > t; cat t > g`,
     () => `echo f g | xargs cp`, () => `echo g | xargs -I{} cp {} f`, () => `find f g -name f | xargs sed -i s/V/R/`,
     () => `${pick('tr V Q', 'tr -d V', 'tr a-z A-Z', 'grep V', 'grep -v V', 'grep .', 'paste -sd,', 'fold -w 2', 'head -c 3', 'tail -n +2', 'nl', 'expand', "awk '{sub(/V/,\"rm\")}1'", "awk '{gsub(/[0-9]/,\"<&>\");print}'")} < ${file()} > t; cp t ${pick('f', 'g')}`,
     () => 'uniq f t; cat t > g', () => "awk '{print > \"t\"}' f; cat f t > g", () => "sed -n 'w t' f; cat t > g", () => 'echo ' + text() + ' | cp /dev/stdin ' + file(), () => `cp <(echo ${text()}) ${file()}`,
