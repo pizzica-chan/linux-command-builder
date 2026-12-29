@@ -17,7 +17,7 @@
   ];
   const SPECIAL = { '@reboot': 'マシンが起動したとき', '@yearly': '毎年 1 月 1 日の 0:00', '@annually': '毎年 1 月 1 日の 0:00', '@monthly': '毎月 1 日の 0:00', '@weekly': '毎週日曜日の 0:00', '@daily': '毎日 0:00', '@midnight': '毎日 0:00', '@hourly': '毎時 0 分' };
 
-  /** @param {string} text @param {any} f @param {{ why?: string }} [note] */
+  /** @param {string} text @param {any} f @param {{ why?: string, turned?: boolean }} [note] turned は、範囲が逆向きのとき */
   function parseField(text, f, note = {}) {
     const bad = (/** @type {string} */ why) => { note.why = why; return null; };
     const num = (s) => {
@@ -28,7 +28,7 @@
     const parts = [];
     for (const p of text.split(',')) {
       const m = /^(\*|[A-Za-z]+|\d+)(?:-([A-Za-z]+|\d+))?(?:\/(\d+))?$/.exec(p);
-      if (!m || (m[1] === '*' && m[2])) return bad(`${f.name}の「${p}」は、cron で使える書き方ではありません`);
+      if (!m || (m[1] === '*' && m[2])) return bad(root.FedRun.badField(p, FIELDS.indexOf(f)) ? `${f.name}の「${p}」は、cron で使える書き方ではありません` : `${f.name}の「${p}」は、cron の種類によって、使えないことがあります`);
       const all = m[1] === '*';
       const from = all ? f.min : num(m[1]);
       const to = all ? f.max : m[2] !== undefined ? num(m[2]) : from;
@@ -37,7 +37,7 @@
       if (m[3] && !all && m[2] === undefined) return bad(`${f.name}の「${p}」のように、範囲を書かずに / を使う書き方は、cron の種類によって扱いが違います。${m[1]}-${f.max}/${m[3]} のように書いてください`);
       if ([from, to].some((x) => Number.isNaN(x))) return bad(`${f.name}の「${p}」は、cron で使える書き方ではありません`);
       if ([from, to].some((x) => x < f.min || x > f.max)) return bad(`${f.name}は ${f.min} から ${f.max} までの数で書きます（「${p}」は使えません）`);
-      if (from > to) return bad(`${f.name}の「${p}」は、範囲の始まりが終わりより大きくなっています`);
+      if (from > to) return (note.turned = true) && bad(`${f.name}の「${p}」は、範囲の始まりが終わりより大きくなっています`);
       if (stepBy < 1) return bad(`${f.name}の「${p}」の / のあとには、1 以上の数を書きます`);
       // */45 は 0 と 45 のことで、45 分ごとではない。当てはまる数が 2 つまでなら、その数で説明する
       if (stepBy > 1 && from + stepBy * 2 > to) for (let v = from; v <= (all && f.name === '曜日' ? 6 : to); v += stepBy) parts.push({ all: false, from: v, to: v, step: 1 });
@@ -130,6 +130,8 @@
   }
 
   // 時刻の欄に書ける形（数、*、/、範囲、曜日や月の名前、Quartz の ? など）
+  // 書き間違いや、cron の種類によって違うものも入れて、時刻の欄に見える形
+  const LIKE = /^(?:[\d*?~-][\d*\/,~?#.LW-]*|[\d,-]*(?:[A-Za-z]{3}[\d,-]*)+)$/;
   const TIME = /^(?:[*?]|\d+)(?:[-/,\d*]*)$|^(?:sun|mon|tue|wed|thu|fri|sat|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)(?:[-,](?:sun|mon|tue|wed|thu|fri|sat|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec))*$/i;
   // 秒から書く、6 つの欄の形（Spring や Quartz など）。cron では動かないので、読むとどうなるかだけを返す
   /** @param {string} line */
@@ -153,21 +155,36 @@
     };
   }
 
+  // 読めない時刻の行。how は、どの cron でもエラーになる（refused）か、登録はできても動かない（never）か、逆向きの範囲の所だけが当てはまらない（part）か、cron の種類による（unsure）か。
+  // 判断は、crontab - に渡す行と同じ所（fed-run.js）でする
+  /** @param {string} line @param {number} start @param {number} end @param {number} cmdStart @param {string} bad @param {any[]} spans @param {boolean} [turned] @returns {any} */
+  function wrongLine(line, start, end, cmdStart, bad, spans, turned = false) {
+    const { badCron, neverCron } = root.FedRun;
+    return { when: '', bad, badSpan: { start, end }, how: badCron(line) ? 'refused' : neverCron(line) ? 'never' : turned ? 'part' : 'unsure', start, end, cmdStart, fields: null, spans };
+  }
+
   // cron の行なら { when, start, cmdStart, fields } を返す。そうでなければ null
   function parseLine(line) {
     const sp = /^(\s*)(@[a-z]+)(\s+)(?=\S)/.exec(line);
     if (sp && SPECIAL[sp[2]]) return { when: SPECIAL[sp[2]], start: sp[1].length, end: sp[1].length + sp[2].length, cmdStart: sp[0].length, fields: null, spans: [] };
+    const at0 = /^\s*/.exec(line)[0].length;
+    // @bogus や @every_minute のように、決まった名前ではないもの
+    const word = /^\s*(@\w+)\s+(?=\S)/.exec(line);
+    if (word) return wrongLine(line, at0, at0 + word[1].length, word[0].length, root.FedRun.badCron(line) ? `「${word[1]}」は、cron で使える書き方ではありません` : `「${word[1]}」は、cron の種類によって、使えないことがあります`, []);
     const six = sixFields(line);
     if (six) return six;
     const m = /^(\s*)(\S+)(\s+)(\S+)(\s+)(\S+)(\s+)(\S+)(\s+)(\S+)(?:(\s+)(?=\S)|\s*$)/.exec(line);
-    if (!m || !/^[\d*]/.test(m[2])) return null;
+    // 欄が 4 つしかなく、次がもうコマンドになっているもの
+    const four = /^\s*((?:\S+\s+){3}\S+)(\s+)(?=[^\s*\d])/.exec(line);
+    if (four && !(m && LIKE.test(m[10])) && four[1].split(/\s+/).every((t) => LIKE.test(t)) && four[1].split(/\s+/).filter((t) => t[0] === '*').length > 1) return wrongLine(line, at0, at0 + four[1].length, four[0].length, '時刻の欄が 4 つしかありません。分、時、日、月、曜日の 5 つを書きます', []);
+    if (!m || !/^[\d*?~]/.test(m[2])) return null;
     const texts = [m[2], m[4], m[6], m[8], m[10]];
-    /** @type {{ why?: string }[]} */
+    /** @type {{ why?: string, turned?: boolean }[]} */
     const notes = texts.map(() => ({}));
     const fields = texts.map((t, k) => parseField(t, FIELDS[k], notes[k]));
     const wrong = fields.findIndex((x) => !x);
     // 5 つとも cron で使う文字だけなら、書き間違えた cron の行とみなす
-    if (wrong >= 0 && !(m[11] !== undefined && texts.every((t) => /^(?:[\d*][\d*\/,-]*|[\d,-]*(?:[A-Za-z]{3}[\d,-]*)+)$/.test(t)))) return null;
+    if (wrong >= 0 && !(m[11] !== undefined && texts.every((t) => LIKE.test(t)) && texts.filter((t) => t[0] === '*').length + texts.filter((t) => /^\d/.test(t)).length > 1)) return null;
     let at = m[1].length;
     const spans = texts.map((t, k) => {
       const s = { start: at, end: at + t.length, name: FIELDS[k].name };
@@ -175,7 +192,7 @@
       return s;
     });
     const hasCmd = m[11] !== undefined;
-    if (wrong >= 0) return { when: '', bad: notes[wrong].why, badSpan: spans[wrong], start: m[1].length, end: spans[4].end, cmdStart: m[0].length, fields: null, spans };
+    if (wrong >= 0) return { ...wrongLine(line, m[1].length, spans[4].end, m[0].length, notes[wrong].why || '', spans, notes.every((n) => !n.why || n.turned)), badSpan: spans[wrong] };
     return { when: describe(...fields), start: m[1].length, end: spans[4].end, cmdStart: hasCmd ? m[0].length : line.length, fields, spans };
   }
 

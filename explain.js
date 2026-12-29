@@ -2336,6 +2336,7 @@
     const list = far ? [...new Set(w.value.match(/\$\w+|\$\{[^{}]*\}/g) || [])] : [];
     return list.length ? `${join(list.map(C), 3)} は、つないだ先の値になる` : '';
   }
+  const NEVERS = '登録はできるが、範囲の始まりが終わりより大きく、当てはまる時刻がないので、動かない（Debian や Red Hat などの cron のとき）';
   const UNSAID = 'このコマンドの説明はまだありません）';
   const FEEDS = 2; // 受け取った文字の中で、また受け取るものを、いくつまでたどるか
   const LINES = 40; // 受け取った文字の中のコマンドを、いくつまで並べるか
@@ -2348,6 +2349,15 @@
     if (!ctx.fed) ctx.fed = root.FedRun.of({ add: () => {}, run: () => {}, values: ctx.values, program: () => {}, inner: () => false, src: ctx.src, asts: [], LOST: '', STDIN: '', FEED: '', NET: '' });
     const bad = c.info.name === 'crontab' ? ctx.fed.table(c).map(root.FedRun.badLine) : [];
     if (bad.length && bad.every(Boolean)) return [step(ctx, node, `${C(bad[0].slice(0, 60))} は cron の行として読めないので、エラーになり、予定は変わらない`)];
+    // 登録はできても、コマンドが動かない行
+    const { neverCron, setCron } = root.FedRun;
+    const odd = c.info.name !== 'crontab' ? [] : [...new Set(ctx.fed.tabling(c).flatMap((/** @type {string} */ t) => t.split('\n')).map((/** @type {string} */ l) => l.trim()))].filter((l) => !/[\u0005\u0006]/.test(l) && (setCron(l) || neverCron(l)))
+      .map((l) => step(ctx, node, setCron(l) ? `${C(l.slice(0, 60))} は、${C('=')} のあとの全部が変数の値になるので、コマンドは動かない` : `${C(l.slice(0, 60))} は、${NEVERS}`));
+    if (odd.length) return [...odd, ...heardOnce(ctx, node, c)];
+    return heardOnce(ctx, node, c);
+  }
+  /** @param {any} ctx @param {any} node @param {any} c @returns {Step[]} */
+  function heardOnce(ctx, node, c) {
     const list = [...new Set(ctx.fed.heard(c).map((/** @type {string} */ t) => t.trim()))].filter((t) => t && !/[\u0005\u0006]/.test(t));
     /** @type {Map<string, { text: string, steps: Step[] }>} */
     const each = new Map();
@@ -2587,6 +2597,7 @@
         const set = /^\s*([A-Za-z_]\w*)\s*=\s*(.*?)\s*$/.exec(line);
         if (!set && !/^\s*#/.test(line) && !all) return null;
         // cron の変数の行は、= の前後に空白を書ける。シェルのように $ などは置き換わらない
+        if (set && root.FedRun.setCron(line)) item.lone = true;
         if (set) item.set = { name: set[1], value: set[2].replace(/^(["'])(.*)\1$/, '$2'), start: at + line.search(/\S/), end: at + line.trimEnd().length };
         else if (/^\s*#/.test(line)) Object.assign(item, parse(line, at, false));
         else item.errors = [{ message: `${C(line.trim())} は、cron の行として読めません。先頭に、分、時、日、月、曜日の 5 つを空白で区切って書きます`, start: at + line.search(/\S/), end: at + line.trimEnd().length, incomplete: false }];
@@ -2595,12 +2606,12 @@
       at += line.length + 1;
     }
     // 間違いのある行だけなら、時刻のほかの部分（コマンドがあるか）でも cron の行らしいかを見てある
-    return all || out.some((x) => x.cron) ? out : null;
+    return all || out.some((x) => x.cron || x.lone) ? out : null;
   }
 
   // cron の設定に書く行だけの文字列か。シェルに打つコマンドではないので、画面では別のタブに分ける
   /** @param {string} src */
-  const looksCron = (src) => /^\s*[\d*@]/m.test(src) && Boolean(crontabLines(src));
+  const looksCron = (src) => (/^\s*[\d*@~?]/m.test(src) || src.split('\n').some((l) => root.FedRun.setCron(l))) && Boolean(crontabLines(src));
 
   // cron は cron の設定に書く行を読むとき。script はスクリプトを丸ごと読むとき。funcs にはほかのスクリプトで作った関数の名前を渡す
   // aliases は登録したエイリアス。スクリプトの中では働かないので、script と一緒には渡さない
@@ -2666,14 +2677,14 @@
     const rows = [];
     for (const x of /** @type {any[]} */ (parsed)) {
       if (x.set) {
-        const text = cronSetText(x.set);
+        const text = `${cronSetText(x.set)}${x.lone ? `。${C('=')} のあとの全部が値になるので、後ろに書いたコマンドは動かない` : ''}`;
         steps.push(step(ctx, x.set, text, []));
         rows.push(row(ctx, x.set.start, x.set.end, `${text}（cron の書き方）`, { kind: 'cron' }));
         continue;
       }
       if (x.cron && x.cron.bad) {
         const c = x.cron;
-        steps.push(step(ctx, { start: x.start + c.start, end: x.ast ? x.ast.end : x.start + c.end }, c.six === undefined ? '時刻の書き方に誤りがあるので、このままでは動かない。直したときは、次を実行する' : `時刻の欄が 6 つあるので、cron では正しく動かない${c.six ? `（秒から書く形として読むと、${c.six}）` : ''}`, x.ast ? scriptSteps(ctx, x.ast) : []));
+        steps.push(step(ctx, { start: x.start + c.start, end: x.ast ? x.ast.end : x.start + c.end }, c.six === undefined ? { refused: '時刻の書き方に誤りがあるので、このままでは動かない。直したときは、次を実行する', never: `${NEVERS}。直したときは、次を実行する`, part: '範囲の始まりが終わりより大きい所は、どの時刻にも当てはまらない。残りの所に当てはまるときに、次を実行する', unsure: '時刻の書き方が、cron の種類によっては使えない。使えるときは、次を実行する' }[/** @type {'never'} */ (c.how)] : `時刻の欄が 6 つあるので、cron では正しく動かない${c.six ? `（秒から書く形として読むと、${c.six}）` : ''}`, x.ast ? scriptSteps(ctx, x.ast) : []));
         rows.push(row(ctx, x.start + c.badSpan.start, x.start + c.badSpan.end, c.bad, { kind: 'unknown' }));
         errors.push({ message: c.bad, start: x.start + c.badSpan.start, end: x.start + c.badSpan.end, incomplete: false });
         if (x.ast) pour(rows, scriptRows(ctx, x.ast));

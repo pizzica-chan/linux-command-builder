@@ -50,12 +50,36 @@
       return Boolean(m) && (out(m[1]) || m[2] !== undefined && out(m[2]));
     });
   }
+  // その欄に当てはまる数が、1 つもないか。5-2 のような逆向きの範囲は、受け付けられるが、どの数にもならない
+  /** @param {string} text @param {number} k */
+  const nothing = (text, k) => text.split(',').every((p) => {
+    const n = (/** @type {string} */ t) => (/^\d+$/.test(t) ? Number(t) : NAMES[k].includes(t.toLowerCase()) ? NAMES[k].indexOf(t.toLowerCase()) + LEAST[k] : NaN);
+    const m = /^(\w+)-(\w+)(?:\/\d+)?$/.exec(p);
+    return Boolean(m) && n(/** @type {any} */ (m)[1]) > n(/** @type {any} */ (m)[2]);
+  });
+  // cron の変数の行。= のあとの全部が、値になる
+  const SETS = /^(?:"[^"]*"|'[^']*'|[^\s=]*)\s*=\s*([\s\S]*)$/;
+  // 変数の行の値が、時刻の 5 つとコマンドになっているか。コマンドの前に x=1 と書いたつもりのもの
+  /** @param {string} line */
+  const setCron = (line) => { const m = /^\s*#/.test(line) ? null : SETS.exec(line.trim()); return Boolean(m) && /(?:^|\s)(?:[*\d][\d*,\/~-]*\s+){3}(?:\S+\s+){2}\S/.test(/** @type {any} */ (m)[1]); };
+  // 受け付けられても、当てはまる時刻がなく、動かない行か。日と曜日は、どちらにも * がなければ、片方に当てはまるだけで動く。
+  // Debian の cron と cronie のソースで確かめた（tools/test/crontab.js）
+  /** @param {string} line */
+  function neverCron(line, user = false) {
+    const t = line.trim(), five = t.split(/\s+/).slice(0, 5);
+    if (!/^[\w*]/.test(t) || five.length < 5 || SETS.test(t) || badCron(t, user)) return false;
+    const no = five.map(nothing);
+    return no[0] || no[1] || no[3] || (/^\*/.test(five[2]) || /^\*/.test(five[4]) ? no[2] || no[4] : no[2] && no[4]);
+  }
   // cron の表の行として、どの cron も受け付けない行か。本物の Debian の cron と cronie の答え（tools/test/crontab.tsv）と合わせてある。
   // user は、ユーザーの名前も書く形か
   /** @param {string} line */
   function badCron(line, user = false) {
     const t = line.trim();
-    if (!t || /^#|^(?:"[^"]*"|'[^']*'|[^\s=]*)\s*=/.test(t) || /[\u0005\u0006]/.test(t)) return false;
+    if (!t || t[0] === '#' || /[\u0005\u0006]/.test(t)) return false;
+    // 変数の行。値を引用符で囲んだら、そのあとには何も書けない
+    const set = SETS.exec(t);
+    if (set) return /^(["'])(?:(?!\1)[^\\])*(?:$|\1\s*\S)/.test(set[1]);
     if (t[0] === '@') return !/^@(?:reboot|yearly|annually|monthly|weekly|daily|midnight|hourly|every\w*|\d+)(?:\s|$)/i.test(t);
     const words = t.split(/\s+/);
     const five = words.slice(0, 5);
@@ -125,7 +149,8 @@
         if (values.calm([e])) continue;
         // <<< "$y" の $y は、書いてある所の値になる。受け取る側が別のシェルなら、そこには渡っていないことがある
         const at = e.at ? { node: e.at, parent: c } : c;
-        const got = e.kind === 'pipe' ? values.pours(e.pipe, c) : e.kind !== 'text' ? null : e.r.op === '<<<' ? shownBy(e.r.target, at, values) || values.fill(e.r.target.value, at, false, true) : !e.r.body ? null : values.doc(e.r, at);
+        const file = e.kind === 'file' && e.r && isFile(e.r) ? values.stored(e.r.target, c) : null;
+        const got = e.kind === 'pipe' ? values.pours(e.pipe, c) : file ? !file.lost && file.list : e.kind !== 'text' ? null : e.r.op === '<<<' ? shownBy(e.r.target, at, values) || values.fill(e.r.target.value, at, false, true) : !e.r.body ? null : values.doc(e.r, at);
         list = list && got && [...new Set([...list, ...got])];
       }
       return { list, net: false, none: false, near };
@@ -144,18 +169,30 @@
       : /^(?:~|\$HOME|\/root|\/home\/[^\/]+)\/\.(?:bashrc|bash_profile|bash_login|bash_logout|profile|zshrc|zshenv|zprofile|zlogin)$|^\/etc\/(?:profile|bash\.bashrc|bashrc|zsh\/z\w+|rc\.local|profile\.d\/.|cron\.(?:hourly|daily|weekly|monthly)\/.|init\.d\/.)/.test(path) ? (t) => [t] : null);
     // そのコマンドが、標準入力で受け取る文字のうち、分かるもの。( ) の中の、いくつかのコマンドが書き込むこともある
     /** @param {any} c @returns {string[]} */
-    const heardBy = (c) => values().ends(c.node, null).flatMap((/** @type {any} */ e) => (e.kind === 'pipe' ? [...e.pipe.writers].flatMap((w) => values().said(w, c, true) || []) : feed(c, values()).list || []));
+    const heardBy = (c) => values().ends(c.node, null).flatMap((/** @type {any} */ e) => (e.kind === 'pipe' ? values().pours(e.pipe, c) || [...e.pipe.writers].flatMap((w) => values().said(w, c, true) || []) : feed(c, values()).list || []));
+    // bash f、. f、./f、crontab f のように、名前で渡したファイルに、手前で書いた中身。書いていなければ空
+    /** @param {any} c @returns {string[]} */
+    const fileOf = (c) => {
+      const { info } = c, name = info.name || '', first = info.operands[0] && info.operands[0].word;
+      const has = (/** @type {RegExp} */ key) => info.opts.some((/** @type {any} */ o) => key.test(o.key));
+      const own = name === 'crontab' || /^(?:source|\.)$/.test(name) || SHELL.test(name) && !has(/^-[cs]$/) ? first : info.nameWord && /^["']?[$~.\/\w-]*[$\/]/.test(info.nameWord.text) ? info.nameWord : null;
+      if (!own || own.value === '-' || door(own)) return [];
+      const got = values().stored(own, c);
+      // #!/usr/bin/python3 のような、ほかの言葉のプログラムは、読まない
+      return got ? got.list.filter((/** @type {string} */ t) => own !== info.nameWord || !/^#!/.test(t) || /^#!.*\b(?:ba|z|da|k)?sh\b/.test(t)) : [];
+    };
     // echo '…' | crontab - で予定にする、コマンド
     /** @param {any} c @returns {string[]} */
     const tabled = (c) => { const all = table(c); return all.length ? all.filter((t) => !badLine(t)).flatMap((t) => cronOf(t)) : tabling(c).flatMap((t) => cronOf(t)); };
     /** @param {any} c @returns {string[]} */
     const tabling = (c) => {
       const args = c.info.operands.map((/** @type {any} */ o) => o.word);
-      return c.info.name === 'crontab' && !c.info.opts.some((/** @type {any} */ o) => /^-[lre]$/.test(o.key)) && (!args[0] || args[0].value === '-' || door(args[0])) ? heardBy(c) : [];
+      if (c.info.name !== 'crontab' || c.info.opts.some((/** @type {any} */ o) => /^-[lrenT]$/.test(o.key))) return [];
+      return !args[0] || args[0].value === '-' || door(args[0]) ? heardBy(c) : fileOf(c);
     };
     // crontab - が受け取る中身の全部。いくつかのコマンドが書き込むときのように、つながりが分からなければ、空
     /** @param {any} c @returns {string[]} */
-    const table = (c) => (c.info.name === 'crontab' && values().ends(c.node, null).every((/** @type {any} */ e) => e.kind !== 'pipe' || [...e.pipe.writers].length === 1) ? tabling(c) : []);
+    const table = (c) => (c.info.name === 'crontab' && (fileOf(c).length > 0 || values().ends(c.node, null).every((/** @type {any} */ e) => e.kind !== 'pipe' || Boolean(values().pours(e.pipe, c)))) ? tabling(c) : []);
     // 書き込んだものが、あとで、ひとりでに動くもの
     /** @param {any} c @param {any[]} args */
     const kept = (c, args) => {
@@ -280,6 +317,8 @@
       if (by) return filledBy(c, by) || [];
       const code = OTHER.test(c.info.name || '') ? codeOf(c.info.name || '', c.node.words.slice(1)) : null;
       if (code) return (code.dynamic ? values().fill(code.value, c, false, true) : [code.value]).flatMap(clearly);
+      const file = fileOf(c);
+      if (file.length) return file;
       const from = drinks(c) || (OTHER.test(c.info.name || '') && c.node.words.length === 1 ? { word: null } : null);
       // << の中身は、もう中のコマンドとして読んでいる
       if (!from || c.info.nested.some((/** @type {any} */ n) => n.type === 'script')) return [];
@@ -373,6 +412,7 @@
       if (name === 'eval' && args.some((/** @type {any} */ w) => w.dynamic) && !(args.length === 1 && root.VarValues.onlyCommand(args[0].parts))) for (const t of values().fill(args.map((/** @type {any} */ w) => w.value).join(' '), c, false, true)) if (t !== args.map((/** @type {any} */ w) => w.value).join(' ')) run(node, t);
 
       kept(c, args);
+      if (name !== 'crontab') for (const t of fileOf(c)) run(node, t);
       const from = drinks(c);
       if (from) stdin(c, node, add, run, values(), STDIN, from.word);
       if (/^(?:xargs|parallel)$/.test((c.parent && c.parent.info.name) || '')) fromList(c, add, run, values());
@@ -401,8 +441,8 @@
       return true;
     }
 
-    return { command, shownBy, unclear, runText, heard, table };
+    return { command, shownBy, unclear, runText, heard, table, tabling };
   }
 
-  root.FedRun = { of, codeOf, whole, toSh, badCron, badLine };
+  root.FedRun = { of, codeOf, whole, toSh, badCron, badLine, badField, neverCron, setCron };
 })(typeof window !== 'undefined' ? window : globalThis);
