@@ -30,9 +30,9 @@ https://github.com/pizzica-chan/powershell-command-builder
 
 変数の値、`readonly`、今いる場所（`cd`）、エイリアス、`export` のように、前の行で変わるものは、すべて `var-values.js` の 1 つの仕組みで追う。`readonly` や `cd` は、仮の名前（`lock:x`、`dir:` など）の変数として入れてある。別のファイルで、正規表現や専用の処理を足して追わない。別々に追うと、`if`、関数、`eval`、`sh -c` のどれかで漏れる。直したら、`node tools/test/state.js 種` を、種を変えて何回か動かす。
 
-コマンドがファイルをどう変えるか（`mv`、`ln`、`sed -i`、`dd` など）と、受け取った文字から何を出すか（`sed`、`base64 -d` など）は、`file-acts.js` の表だけに書く。ファイルの中身は `file:名前`、リンクの指す先は `link:名前` の変数として追う。直したら `node tools/test/files.js 種` を、種を変えて何回か動かす。
+コマンドがファイルをどう変えるか（`mv`、`ln`、`sed -i`、`dd` など）と、受け取った文字から何を出すか（`sed`、`base64 -d` など）は、`file-acts.js` の表だけに書く。`env` や `find -exec` で包んだもの、`bash f` の中で書いたものも、`var-values.js` が中身を取り出して、同じ表で見る。包むものごとに書き足さない。ファイルの中身は `file:名前`、リンクの指す先は `link:名前` の変数として追う。直したら `node tools/test/files.js 種` を、種を変えて何回か動かす。
 
-`var-values.js` で調べた答えを覚えるときは、`memo.js` の `table` を使う。自分で `Map` を作って覚えると、どの道を通ったときの答えかの区別や、消し忘れで誤る。区別が足りているかは `node tools/shared/memo.js 種` で確かめる。
+`var-values.js` で調べた答えを覚えるときは、`memo.js` の `table` を使う。自分で `Map` を作って覚えると、どの道を通ったときの答えかの区別や、消し忘れで誤る。たどる深さの限りで途中でやめた答えには、`memo.cut` で印を付ける。区別が足りているかは `node tools/shared/memo.js 種` で確かめる。
 
 要約と注意の候補は、同じ所から集める。受け取った文字を動かすもの（`echo … | bash` など）は `fed-run.js` の `drinks` と `heard`、値の候補は `var-values.js` と `command-list.js` の `expand` を使う。食い違いは `node tools/shared/agree.js` で確かめる。
 

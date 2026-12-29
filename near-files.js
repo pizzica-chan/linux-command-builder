@@ -26,11 +26,9 @@
   /**
    * @param {any} deps commands は CommandList.read の結果。places は、書いた言葉が表す場所。ほかは var-values.js の道具
    */
-  function of({ commands, spot, lookAt, places, heard, given, caught, onlyCommand, optWord, callsOf, unitOf, after }) {
+  function of({ commands, spot, lookAt, places, heard, foundAt, fileAt, given, opened, caught, onlyCommand, optWord, callsOf, unitOf, after }) {
     const { level } = root.ShellText;
-    /** @type {Map<any, any>} */
-    let own = new Map();
-    const infoOf = (/** @type {any} */ node) => { if (!own.size) own = new Map(commands.map((/** @type {any} */ c) => [c.node, c])); return own.get(node); };
+    const infoOf = (/** @type {any} */ node) => foundAt(node);
 
     // find が見つけるもの。名前と種類と深さだけで選んでいるときに、必ず見つかるものを答える
     /** @param {any} c @returns {string[]} */
@@ -179,24 +177,75 @@
       };
       return [...new Set(list.flatMap((p) => fromStart(p, c)))].flatMap((p) => walk(p, 0)).filter((s) => s.hit && s.path).map((s) => s.path);
     };
-    // find -exec bash {} の {} のように、あとで入る名前。names は、手前で書いたファイルの名前で、find が見つけるのは、そのうちの合うもの。w が null なら、xargs bash のように、後ろに足されるもの
-    /** @param {any} w @param {any} c @param {string[]} names @returns {string[]} */
-    const among = (w, c, names) => {
-      const p = c.parent;
-      if (!p || p.info.nested.every((/** @type {any} */ n) => n.type === 'script')) return [];
-      const fill = (/** @type {string} */ mark, /** @type {string[]} */ list) => (mark && w.value.includes(mark) ? list.map((t) => w.value.split(mark).join(t)) : []);
-      if (p.info.name === 'xargs') { const h = hole(c); return !h ? [] : w ? fill(h.mark, h.list) : h.mark ? [] : h.list; }
-      if (p.info.name !== 'find' || p.info.items.some((/** @type {any} */ i) => i.type === 'findsym')) return [];
+    // find が見つけるもののうち、names にあるもの。names は、手前で書いたファイルの名前
+    /** @param {any} p @param {string[]} names @returns {string[]} */
+    const matched = (p, names) => {
+      if (p.info.items.some((/** @type {any} */ i) => i.type === 'findsym')) return [];
       const starts = p.info.operands.length ? p.info.operands.flatMap((/** @type {any} */ o) => places(o.word, p)) : ['.'];
-      return fill('{}', names.filter((t) => starts.some((/** @type {string} */ s) => { const top = level(s); return t === top || (top === '.' ? !/^(?:[\/~]|\.\.)/.test(t) : t.startsWith(top === '/' ? top : `${top}/`)); })
+      const list = starts.flatMap((/** @type {string} */ s) => fromStart(s, p)).map((/** @type {string} */ s) => level(s));
+      return names.filter((t) => list.some((top) => t === top || (top === '.' ? !/^(?:[\/~]|\.\.)/.test(t) : t.startsWith(top === '/' ? top : `${top}/`)))
         && p.info.opts.every((/** @type {any} */ o) => {
           if (o.key === '-type') return typeof o.value !== 'string' || o.value.includes('f');
           if (!/^-i?name$/.test(o.key) || typeof o.value !== 'string') return true;
           const re = matcher(o.value, true, o.key === '-iname' ? 'i' : '');
           return !re || re.test(t.replace(/^.*\//, ''));
-        })));
+        }));
     };
-    return { near, among, follow, found, from: (/** @type {any[]} */ ends) => from(ends, 0) };
+    // 受け取る文字が、names にある名前の並びのとき。find … | xargs のように、名前を出すもの。分からなければ null
+    /** @param {any[]} ends @param {string[]} names @param {number} depth @returns {string[] | null} */
+    const named = (ends, names, depth = 0) => {
+      const w = ends.length === 1 && ends[0].kind === 'pipe' ? [...ends[0].pipe.writers] : [];
+      const c = w.length === 1 && depth < 5 ? infoOf(w[0]) : null, name = c ? c.info.name || '' : '';
+      if (name === 'find') return c.info.opts.some((/** @type {any} */ o) => /^-(?:exec|execdir|ok|okdir|printf|delete|ls|fprint0?|fprintf)$/.test(o.key)) ? null : matched(c, names);
+      if (/^(?:echo|printf|ls|print)$/.test(name)) {
+        const wide = c.info.operands.map((/** @type {any} */ o) => o.word).filter((/** @type {any} */ x) => x.glob && !x.quoted);
+        return wide.length ? wide.flatMap((/** @type {any} */ x) => places(x, c).flatMap((/** @type {string} */ t) => { const re = matcher(level(t)); return re ? names.filter((n) => re.test(n)) : []; })) : name === 'ls' && !c.info.operands.length ? names.filter((n) => !n.includes('/')) : null;
+      }
+      return SAME.test(name) && (name === 'tee' || !c.info.operands.length) ? named(given(w[0]), names, depth + 1) : null;
+    };
+    // find や xargs や parallel が、中のコマンドに渡す名前。sets は、1 回ごとの並び。mark は、名前に置き換わる {} で、なければ、後ろに付く。sure は、必ずその並びで動くか。c が null なら、find が見つけるもの
+    /** @param {any} c @param {any} p @param {string[]} names @returns {{ sets: string[][], mark: string, sure: boolean, found: boolean }} */
+    const runs = (c, p, names) => {
+      if (p.info.name === 'find') {
+        const sure = p.info.opts.every((/** @type {any} */ o) => /^-(?:i?name|type|exec|execdir|delete|print0?|depth|H|L|P)$/.test(o.key));
+        const sets = matched(p, names).map((t) => [t]);
+        return c && c.node.words.some((/** @type {any} */ w) => w.value.includes('{}')) || !c ? { sets: c || p.info.opts.some((/** @type {any} */ o) => o.key === '-delete') ? sets : [], mark: '{}', sure, found: true } : { sets: sets.length ? [[]] : [], mark: '', sure, found: true };
+      }
+      const both = p.info.name === 'parallel';
+      const key = (/** @type {RegExp} */ re) => p.info.opts.find((/** @type {any} */ o) => re.test(o.key));
+      const own = key(/^-[Ii]$|^--replace$/), file = key(/^(?:-a|--arg-file|--arg-file)$/), count = key(/^(?:-[nLN]|--max-args|--max-lines)$/), cut = key(/^(?:-0|-d|--null|--delimiter)$/);
+      const words = c ? c.node.words : [];
+      // parallel は、{} を書かなければ、後ろに付ける
+      const mark = own ? own.value || '{}' : both && words.some((/** @type {any} */ w) => /\{\}/.test(w.value)) ? '{}' : '';
+      const none = { sets: [], mark, sure: false, found: false };
+      if (both) {
+        const all = p.node.words, at = all.findIndex((/** @type {any} */ w) => /^:::\+?$/.test(w.value));
+        if (at >= 0) {
+          const rest = all.slice(at + 1);
+          if (rest.some((/** @type {any} */ w) => /^:::/.test(w.value) || w.dynamic)) return none;
+          return { sets: rest.flatMap((/** @type {any} */ w) => (w.glob && !w.quoted ? (named([], names) || []) : [w.value])).map((/** @type {string} */ t) => [t]), mark, sure: true, found: false };
+        }
+      }
+      const door = file && file.valueWord ? opened(file.valueWord) : null;
+      const ends = door || given(p.node);
+      const list = file && !door ? null : named(ends, names);
+      const each = mark || both || count && Number(count.value || 1) === 1;
+      if (list) return { sets: each ? list.map((t) => [t]) : [list], mark, sure: true, found: true };
+      const texts = file && !door ? fileAt(optWord(file), p) : heard(ends, spot(p), 0);
+      if (!texts || cut && cut.value && !/^\\?n$|^\\n$/.test(cut.value) || count && !each) return none;
+      const split = (/** @type {string} */ t) => (mark || both || cut ? t.split(cut && !cut.value ? '\0' : '\n').map((x) => x.trim()) : t.split(/\s+/)).map((x) => (both ? x : x.replace(/["']/g, ''))).filter((x) => x && !/[$`\u0005]/.test(x)).slice(0, 20);
+      const all = texts.slice(0, 8).map(split);
+      return { sets: each ? all.flatMap((/** @type {string[]} */ l) => l.map((t) => [t])) : all.filter((/** @type {string[]} */ l) => l.length), mark, sure: texts.length === 1, found: false };
+    };
+    // find -exec bash {} の {} のように、あとで入る名前。w が null なら、xargs bash のように、後ろに足されるもの
+    /** @param {any} w @param {any} c @param {string[]} names @returns {string[]} */
+    const among = (w, c, names) => {
+      const p = c.parent;
+      if (!p || !/^(?:find|xargs|parallel)$/.test(p.info.name || '') || p.info.nested.every((/** @type {any} */ n) => n.type === 'script')) return [];
+      const got = runs(c, p, names);
+      return !w ? got.mark ? [] : got.sets.flatMap((l) => l.slice(0, 1)) : got.mark && w.value.includes(got.mark) ? got.sets.flatMap((l) => l.map((t) => w.value.split(got.mark).join(t))) : [];
+    };
+    return { near, among, runs, follow, found, from: (/** @type {any[]} */ ends) => from(ends, 0) };
   }
-  root.NearFiles = { of, filesOf };
+  root.NearFiles = { of, filesOf, matcher };
 })(typeof window !== 'undefined' ? window : globalThis);

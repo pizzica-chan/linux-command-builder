@@ -693,6 +693,7 @@
     const zip = x.has('-I') ? `${x.val('-I')} で` : x.has('--lzma') ? 'lzma で' : x.has('-Z') ? '古い方式（.Z）で' : x.has('-z') ? 'gzip で' : x.has('-j') ? 'bzip2 で' : x.has('-J') ? 'xz で' : x.has('--zstd') ? 'zstd で' : x.has('-a') ? 'ファイル名に合わせた方式で' : '';
     const dir = x.val('-C');
     if (x.has('-c')) return `${dir ? `${dir} に移ってから、` : ''}${x.join(x.args) || 'ファイル'} を ${x.raw('-f') === '-' || !x.has('-f') ? '1 つにまとめて、標準出力に出す' : `${f} にまとめる`}${zip ? `（${zip}圧縮する）` : '（圧縮はしない）'}`;
+    if (x.has('-x') && x.has('-O')) return `${f} の中身${x.args.length ? `のうち ${x.join(x.args)}` : ''} を、ファイルに書かずに、標準出力に出す`;
     if (x.has('-x')) return `${f} の中身${x.args.length ? `のうち ${x.join(x.args)}` : ''} を${dir || '今いるディレクトリ'} に${x.has('--strip-components') ? `、名前の先頭のディレクトリを ${x.val('--strip-components')} 段除いて` : ''}取り出す（同じ名前のファイルは${x.has('-k', '--skip-old-files') ? '上書きしない' : x.has('--keep-newer-files') ? '、古いものだけ置き換える' : '置き換える'}）`;
     if (x.has('-t')) return `${f} を取り出さずに、中身の一覧を表示する`;
     if (x.has('-d')) return `${f} を取り出さずに、中身と、今あるファイルの違いを調べる`;

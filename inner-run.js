@@ -21,27 +21,33 @@
   const SHELL = /^(?:sh|bash|zsh|dash|ksh)$/;
 
   let depth = 0;
+  /** @type {string[]} */
+  const reading = []; // 今、読んでいる途中の中身
   let left = 0;
   /** @type {Map<string, { level: string, text: string }[]>} */
   let known = new Map();
   let knownFor = '';
 
   // 中身を読んで、その注意を返す。zsh は、どちらの書き方で読むか。null なら、中身から決める
-  /** @param {string} code @param {boolean | null} zsh */
-  function warningsOf(code, zsh) {
-    const key = `${zsh}:${code}`;
+  // seeds は、外で書いたファイルの中身
+  /** @param {string} code @param {boolean | null} zsh @param {any[]} seeds */
+  function warningsOf(code, zsh, seeds) {
+    const key = `${zsh}:${seeds.length ? JSON.stringify(seeds) : ''}:${code}`;
     const has = known.get(key);
     if (has) return has;
     // ${x:+/} が空になり、消すものがない rm -rf だけになったもの。何も起きない
     if (/^\s*(?:sudo\s+)?rm(?:\s+-\S*)+\s*$/.test(code)) return [];
+    // 自分をもう一度読む . f は、終わらないだけ
+    if (reading.includes(code)) return [];
     if (depth > DEEP || left <= 0 || code.length > 20000) return [{ level: 'caution', text: LOST }];
     left--;
     depth++;
+    reading.push(code);
     try {
-      const list = root.CommandRisk.warnings(code, false, zsh);
+      const list = root.VarValues.amid(seeds, () => root.CommandRisk.warnings(code, false, zsh));
       if (left > 0) known.set(key, list);
       return list;
-    } finally { depth--; }
+    } finally { depth--; reading.pop(); }
   }
 
   // コメントを消したものと、さらに文字列の中身を伏せたもの。長さは変えない
@@ -279,7 +285,11 @@
     // zsh < f や echo … | zsh は zsh の、eval や source は、書いてある所の書き方で読む
     /** @type {boolean | null} */
     let speaks = null;
-    const run = (/** @type {any} */ node, /** @type {string} */ code) => { if (code.trim()) for (const w of warningsOf(code, speaks)) { const m = EMPTY.exec(w.text); add(w.level, node, m && !String(node.text || src.slice(node.start, node.end)).includes(m[1]) ? w.text.replace(EMPTY, (t) => `値を入れるときに${t}`) : w.text); } };
+    /** @type {any} 今、調べているコマンド */
+    let current = null;
+    // ファイルに書くものがあるか
+    const writing = root.VarValues.seeded() || />|\b(?:tee|cp|mv|ln|dd|tar|unzip|curl|wget|awk|install|open)\b/.test(src);
+    const run = (/** @type {any} */ node, /** @type {string} */ code) => { if (code.trim()) for (const w of warningsOf(code, speaks, current && writing ? values().seeds(current, code) : [])) { const m = EMPTY.exec(w.text); add(w.level, node, m && !String(node.text || src.slice(node.start, node.end)).includes(m[1]) ? w.text.replace(EMPTY, (t) => `値を入れるときに${t}`) : w.text); } };
     const fed = root.FedRun.of({ add, run, values, program, src, asts, inner: () => depth > 0, LOST, STDIN, FEED, NET });
     // その言葉が表すファイル。変数は、値が決まっているときだけ
     const paths = (/** @type {any} */ c, /** @type {any} */ w) => values().places(w, c);
@@ -307,6 +317,7 @@
       const { node, info } = c;
       if (skip(c) || c.dead && !info.foreign || info.items.some((/** @type {any} */ i) => i.type === 'unknown' && /^--(?:help|version)$/.test(i.name))) continue;
       at(c);
+      current = c;
       redirs(node.redirs, c);
       if (root.ShellParse.isDry(info) || info.name !== 'aws' && root.CommandDict.trialOf(info)) continue; // 文法を調べるだけか、試すだけ
       const name = info.name || '';

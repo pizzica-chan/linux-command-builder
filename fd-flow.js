@@ -48,9 +48,10 @@
    * @param {any[]} asts @param {any[]} commands
    * @param {(text: any, node: any) => string[] | null} fill 文字か言葉の、変数を値に置き換えたもの。分からなければ null
    * @param {Map<any, string>} asks read -u 3 の 3 のように、標準入力のほかに読む番号
+   * @param {Map<any, { ast: any, apart: boolean, lost: boolean }[]>} [inside] bash f や . f のように、書いたファイルなどの中身を動かすもの
    * @param {(node: any) => boolean} [single] zsh で、emulate sh や unsetopt multios をしたあとなら true
    */
-  function of(asts, commands, fill, asks, single = () => false) {
+  function of(asts, commands, fill, asks, single = () => false, inside = new Map()) {
     let ids = 0;
     let steps = 0;
     /** @returns {End} */
@@ -232,19 +233,24 @@
       let inner = n;
       /** @type {any[]} */
       const chain = [];
+      /** @type {any[]} */
+      const reached = [];
       const nest = (/** @type {any} */ i, /** @type {any} */ node, /** @type {boolean} */ plain) => {
         note(given, node, input);
+        reached.push(node);
         chain.push(i);
         if (plain) inner = node;
         for (const x of (i && i.nested) || []) if (x.type === 'command') nest(x.info, x.node, plain && WRAP.test(i.name || '')); else if (x.type === 'script' && x.ast) scripts.push({ x, i });
       };
+      const brought = [];
       nest(info, n, true);
+      for (const x of reached) brought.push(...inside.get(x) || []);
       if (asks.has(n)) note(opened, n, at(doors(/** @type {string} */ (asks.get(n)), n)));
       const own = infos.get(inner) || info;
       const main = inner === n ? name : (own && own.name) || '';
       const list = funcs.get(name) || [];
       // 中に書いたものが、代わりに書き込む
-      const passes = list.length || scripts.length && (SHELL.test(main) || main === 'eval');
+      const passes = list.length || brought.length > 0 && brought.every((x) => !x.lost) || scripts.length && (SHELL.test(main) || main === 'eval');
       // bash /dev/fd/$fd と、p=/dev/fd/3 のあとの bash $p も、番号の先から読む
       const script1 = SHELL.test(main) || /^(?:source|\.)$/.test(main) ? inner.words.slice(1).find((/** @type {any} */ w) => !/^[-+]/.test(w.value)) : null;
       const named = (/** @type {any} */ w) => { const list = (w === script1 || /^"?\$\{\w+:?[-=+][^\s]*\/(?:dev|proc)\//.test(w.text)) && /^"?\$/.test(w.text) && !/[`(]/.test(w.text) ? filled(w, n) : null; return Boolean(list && list.length) && /** @type {string[]} */ (list).every((t) => numberOf(t) !== null || doorIn(t) !== null); };
@@ -261,6 +267,14 @@
         if (main === 'tee' && opened.has(w)) writes(inner, open(w, n));
       }
       for (const { x, i } of scripts) if (/^(?:eval|source|\.)$/.test(i.name || '') || i.alias) script(x.ast); else apart(() => script(x.ast));
+      // どれか 1 つの中身になるものは、どれを通ったあとにもなる
+      if (brought.length) {
+        const before = now;
+        /** @type {State | null} */
+        let after = brought.some((x) => x.lost) ? before : null;
+        for (const x of brought) { now = copy(before); if (x.apart) apart(() => script(x.ast)); else script(x.ast); after = after ? either(after, now) : now; }
+        now = /** @type {State} */ (after);
+      }
       if (list.length) {
         const before = now;
         const held = new Map(now.vars);

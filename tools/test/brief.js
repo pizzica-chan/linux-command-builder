@@ -102,7 +102,7 @@ ${adds}  for (const n of '${quiet}'.split(' ')) root.CommandDict.QUIET.add(n);
 // ---------- 比べる ----------
 
 function engine(brief) {
-  const box = vm.createContext({ atob, TextDecoder });
+  const box = vm.createContext({ atob, btoa, TextDecoder });
   for (const [f, code] of [...BASE.map((f) => [f, read(f)]), ['commands/brief.js', brief], ...REST.map((f) => [f, read(f)])]) vm.runInContext(code, box, { filename: f });
   return box.CommandRisk;
 }

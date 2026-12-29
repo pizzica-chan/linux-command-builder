@@ -51,11 +51,24 @@ function script(/** @type {number} */ nth) {
     () => `echo ${text()} 3> ${file()} >&3`, () => { const n = pick('4', '5'); return `exec ${n}>> ${file()}; echo ${text()} >&${n}; exec ${n}>&-`; }, () => `x=$(cat < ${file()})`, () => `read -r x < ${file()}`, () => `while read -r y; do x=$y; done < ${file()}`,
     () => `echo x=V${id()} > ${at('s')}; . ${inside ? '../s' : './s'}`, () => `echo "echo V${id()} > ${file().replace(/["$]/g, '')}" > ${at('s')}; . ${inside ? '../s' : './s'}`, () => `(exec > ${file()}; echo ${text()})`,
   )();
+  // ほかのコマンドに包んだもの、ディレクトリごと写すもの、まとめて取り出すもの、別のシェルで書くもの。できる名前は、毎回変える
+  const wide = () => { const own = `${STAMP}${nth}_${id()}`; return pick(
+    () => `${pick('env A=1', 'timeout 5', 'nice', 'stdbuf -oL', 'env -i PATH="$PATH"', 'command')} cp ${pick('f g', 'g f')}`, () => `timeout 5 sed -i s/V/T/ ${file()}`, () => `find . -maxdepth 1 -name ${pick('f', 'g')} -exec cp {} ${pick('g', 'f', 't')} \\; 2> /dev/null`,
+    () => `echo f g | xargs cp`, () => `echo g | xargs -I{} cp {} f`, () => `find f g -name f | xargs sed -i s/V/R/`,
+    () => `${pick('tr V Q', 'tr -d V', 'tr a-z A-Z', 'grep V', 'grep -v V', 'grep .', 'paste -sd,', 'fold -w 2', 'head -c 3', 'tail -n +2', 'nl', 'expand', "awk '{sub(/V/,\"rm\")}1'", "awk '{gsub(/[0-9]/,\"<&>\");print}'")} < ${file()} > t; cp t ${pick('f', 'g')}`,
+    () => 'uniq f t; cat t > g', () => "awk '{print > \"t\"}' f; cat f t > g", () => "sed -n 'w t' f; cat t > g", () => 'echo ' + text() + ' | cp /dev/stdin ' + file(), () => `cp <(echo ${text()}) ${file()}`,
+    () => `python3 -c 'open("${pick('f', 'g')}","${pick('w', 'a')}").write("V${id()}\\n")'`,
+    () => `tar cf a${own} f 2> /dev/null; ${write()}; tar xf a${own}`, () => `tar czf a${own} f g; mkdir x${own}; tar xzf a${own} -C x${own}; cat x${own}/g > f`, () => `tar cf - f | tar xOf - > t; cat t > g`, () => `zip -q z${own}.zip f; ${write()}; unzip -p z${own} f > g`,
+    () => `split -l 1 f p${own}_; cat p${own}_* > g 2> /dev/null`, () => `echo ${text()} > d/k; cp -r d e${own}; cat e${own}/k > g`, () => `echo ${text()} > d/k; mkdir e${own}; cp -r d e${own}; cat e${own}/d/k > g`, () => `echo ${text()} > d/k; tar cf a${own} d; mkdir e${own}; tar xf a${own} -C e${own}; cat e${own}/d/k > f`,
+    () => `cp -n f ${pick('g', `n${own}; cat n${own} > g`)}`, () => `mkdir e${own}; cp f e${own}; mv e${own} o${own}; cat o${own}/f > g`, () => `mkdir e${own}; ln -s ../f e${own}; cat e${own}/f > g`,
+    () => `echo "echo V${id()} > ${pick('f', 'g')}" > s; ${pick('bash s', 'sh ./s', 'env bash s')}`, () => `echo "echo V${id()} > ${pick('f', 'g')}" | ${pick('bash', 'sh')}`, () => `bash <<< 'echo V${id()} >> f'`, () => `echo 'echo V${id()}; cat f' > s; bash s > t; cat t > g`, () => `echo 'x=Q; cd d; echo V${id()} > ../g' > s; bash ./s`,
+    () => `echo 'cd d; echo V${id()} > ../f; cd ..' > s; . ./s`,
+  )(); };
   const see = () => `echo "<${id()}>"; cat ${file()}; echo "</>"`;
   const some = (/** @type {number} */ n, /** @type {number} */ deep) => `\n${Array.from({ length: n }, () => part(deep - 1)).join('\n')}\n`;
   /** @param {number} deep @returns {string} */
   const part = (deep) => {
-    if (!deep || roll(3)) return roll(3) ? (roll(2) ? write() : more()) : see();
+    if (!deep || roll(3)) return roll(3) ? (roll(2) ? write() : inside || roll(2) ? more() : wide()) : see();
     const within = () => { if (inside) return write(); inside = true; const t = `cd d${some(2, deep)}cd ..`; inside = false; return t; };
     return pick(
       () => `if [ -n "$1" ]; then${some(1, deep)}else${some(1, deep)}fi`, () => `if ((${pick('0', '1', '1>2', '1<2')})); then${some(1, deep)}fi`, () => `(${some(2, deep)})`, () => `{${some(2, deep)}}`,
@@ -74,7 +87,7 @@ for (let k = 0; k < COUNT; k++) {
   const src = shell === 'sh' ? made.replace(/\(\((.*?)\)\)/g, (_, e) => `[ ${/^(?:1|1<2)$/.test(e) ? 0 : 1} -eq 0 ]`) : made;
   if (done.has(src)) continue;
   done.add(src);
-  for (const n of ['f', 'g', 't', 's']) fs.writeFileSync(path.join(DIR, n), '');
+  for (const n of ['f', 'g', 't', 's', 'd/k']) fs.writeFileSync(path.join(DIR, n), '');
   const out = spawnSync('bash', ['-c', 'ulimit -u 4000 -t 5; exec "$@"', '-', shell, ...(shell === 'zsh' ? ['-f'] : []), '-c', src], { cwd: DIR, encoding: 'utf8', timeout: 8000 });
   const now = explain(src, { zsh: shell === 'zsh' });
   const values = VarValues.of(now.asts, now.commands);

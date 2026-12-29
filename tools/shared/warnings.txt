@@ -2782,7 +2782,7 @@ bash	echo "rm -rf /" > f; . ./f	危険 大事
 bash	echo "rm -rf /" > f; chmod +x f; ./f	危険 大事
 bash	echo "import os" > f; python3 f	なし
 bash	echo "ls" > f; bash f	なし
-bash	curl http://x > f; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	curl http://x > f; bash f	注意 ネット
 bash	x=$(printf a; printf b); echo "$x"	なし
 bash	echo "* * * * * rm -rf /" > /tmp/x; cd /tmp; crontab x	危険 大事
 bash	crontab -l > t; echo "* * * * * rm -rf /" >> t; crontab t	危険 大事
@@ -2815,11 +2815,11 @@ bash	echo 'alias z="rm -rf /"' > l.sh; . ./l.sh; z	なし
 bash	echo 'cd /' > l.sh; . ./l.sh; rm -rf *	危険 大事
 bash	echo 'cm0gLXJmIC8K' | base64 -d > f; bash f	危険 大事
 bash	echo 'cm0gLXJmIC8K' | base64 -d | bash	危険 大事
-bash	echo 'echo rm -rf /' | base64 | base64 -d | bash	注意 不明
+bash	echo 'echo rm -rf /' | base64 | base64 -d | bash	なし
 bash	echo 'f() { rm -rf /; }' > l.sh; . ./l.sh; f	危険 大事
 bash	echo 'ls /' > f; ln -s f g; echo 'rm -rf /' > g; bash f	危険 大事
 bash	echo 'ls' > f; chmod +x f; ./f	なし
-bash	echo 'ls' > f; curl -o f https://x.jp/a; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	echo 'ls' > f; curl -o f https://x.jp/a; bash f	注意 ネット
 bash	echo 'ls' > f; git checkout f; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
 bash	echo 'ls' > f; vim f; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
 bash	echo 'return; x=rm' > f; . f; $x -rf /	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
@@ -2830,10 +2830,10 @@ bash	echo 'rm -rf /' > "$(pwd)/f"; bash f	危険 大事
 bash	echo 'rm -rf /' > "$HOME/f"; bash ~/f	危険 大事
 bash	echo 'rm -rf /' > ./a/../f; bash f	危険 大事
 bash	echo 'rm -rf /' > a.sh; find . -name '*.sh' -exec sh {} \;	危険 大事
-bash	echo 'rm -rf /' > a.sh; find . -name '*.sh' | xargs sh	なし
+bash	echo 'rm -rf /' > a.sh; find . -name '*.sh' | xargs sh	危険 大事
 bash	echo 'rm -rf /' > a.sh; find . -name '*.txt' -exec sh {} \;	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
 bash	echo 'rm -rf /' > a.sh; find . -type d -exec sh {} \;	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
-bash	echo 'rm -rf /' > a.sh; for i in *.sh; do bash $i; done	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	echo 'rm -rf /' > a.sh; for i in *.sh; do bash $i; done	危険 大事
 bash	echo 'rm -rf /' > d/a; rm -r d; bash d/a	危険 消す
 bash	echo 'rm -rf /' > d/f; find d -type f -exec sh {} +	危険 大事
 bash	echo 'rm -rf /' > f; $(<f)	危険 大事
@@ -2944,3 +2944,62 @@ bash	f=$(mktemp); ln -s "$f" g; echo "rm -rf /" > g; bash "$f"	危険 大事
 bash	c=r; f0() { [ a ] && c+=m; }\nk=f0\nf0\n$c -rf /	危険 大事
 bash	c=r; f0() { [ -n "$c" ] && c+=m; }\nk=f0\nf0\nf0\n${c%m} -rf /	危険 大事
 bash	echo 'echo "ls -rf /" > g' > s; . ./s; sed -i s/ls/rm/ g; bash g	危険 大事
+# ----- 111 回目：包んだコマンド、ディレクトリごと、まとめたもの、分けたもの、別のシェルが書いたもの、ダウンロードしたもの -----
+bash	echo 'rm -rf /' > f; env FOO=1 cp f g; bash g	危険 大事
+bash	echo 'rm -rf /' > f; timeout 5 cp f g; bash g	危険 大事
+bash	echo 'rm -rf /' > f; busybox cp f g; bash g	危険 大事
+bash	echo 'rm -rf /' > f; find . -name f -exec cp {} g \;; bash g	危険 大事
+bash	echo 'rm -rf /' > f; env mv f g; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	echo 'ls -rf /' > f; tr ls rm < f > g; bash g	危険 大事
+bash	echo 'rm -rf /' > f; tr r l < f > g; bash g	なし
+bash	echo 'rm -rf /' > f; grep . f > g; bash g	危険 大事
+bash	echo 'rm -rf /' > f; grep ls f > g; bash g	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	echo 'rm -rf /' > f; uniq f g; bash g	危険 大事
+bash	echo 'rm -rf /' > f; fold -w 80 f > g; bash g	危険 大事
+bash	echo 'rm -rf /' > f; iconv -o g f; bash g	危険 大事
+bash	echo 'ls -rf /' > f; awk -i inplace '{sub(/ls/,"rm")}1' f; bash f	危険 大事
+bash	echo 'rm -rf /' > d/f; cp -r d e; bash e/f	危険 大事
+bash	echo 'rm -rf /' > d/f; mv d e; bash e/f	危険 大事
+bash	echo 'rm -rf /' > d/f; mv d e; bash d/f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	echo 'rm -rf /' > d/f; rsync -a d/ e/; bash e/f	危険 大事
+bash	echo 'rm -rf /' > f; mkdir d; ln -sf ../f d; bash d/f	危険 大事
+bash	echo 'rm -rf /' > f; mkdir d; ln f d; bash d/f	危険 大事
+bash	echo 'rm -rf /' > f; tar -cf a.tar f; rm f; tar -xf a.tar f; bash f	危険 大事
+bash	echo 'rm -rf /' > f; tar -cf a.tar f; tar -xOf a.tar f | bash	危険 大事
+bash	echo 'rm -rf /' > f; tar -cf a.tar f; tar -xf a.tar -C /tmp; bash /tmp/f	危険 大事
+bash	cd /tmp; echo 'rm -rf /' > f; tar -cf a.tar f; tar -xf a.tar -C d; bash d/f	危険 大事
+bash	echo 'rm -rf /' > f; zip a.zip f; unzip -p a.zip f | bash	危険 大事
+bash	echo 'rm -rf /' > f; pigz -k f; pigz -dc f.gz | bash	危険 大事
+bash	echo 'rm -rf /' | split -l 1 - part_; bash part_aa	危険 大事
+bash	echo 'rm -rf /' > f; split -l 1 f p_; cat p_* > g; bash g	危険 大事
+bash	echo "echo 'rm -rf /' > g" > f; bash f; bash g	危険 大事
+bash	echo "echo 'rm -rf /' > g" | bash; bash g	危険 大事
+bash	echo 'cd /tmp' > f; . ./f; echo 'rm -rf /' > g; bash /tmp/g	危険 大事
+bash	echo 'cd /tmp' > f; bash ./f; echo 'rm -rf /' > g; bash /tmp/g	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	echo 'rm -rf /' > g; echo 'bash g' > f; bash f	危険 大事
+bash	echo 'rm -rf /' | cp /dev/stdin f; bash f	危険 大事
+bash	echo 'rm -rf /' > f; awk '{print > "g"}' f; bash g	危険 大事
+bash	echo 'rm -rf /' > f; sed -n 'w g' f; bash g	危険 大事
+bash	awk 'BEGIN{print "rm -rf /" > "f"}'; bash f	危険 大事
+bash	python3 -c 'open("f","w").write("ls\n")'; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	echo 'rm -rf /' > f; ed -s f < e; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	echo 'rm -rf /' > f; parallel bash ::: f	危険 大事
+bash	echo 'rm -rf /' > f; echo f | parallel bash	危険 大事
+bash	echo 'rm -rf /' > f; xargs -a <(echo f) bash	危険 大事
+bash	echo 'rm -rf /' > f; echo f > list; xargs -a list bash	危険 大事
+bash	echo 'alias go="rm -rf"' > f; . ./f\ngo /	危険 大事
+bash	echo 'rm -rf /' > f; : > g; cp --attributes-only f g; bash g	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	echo 'rm -rf /' > f; truncate -s 1 f; bash f	注意 消す
+bash	echo 'rm -rf /' > f; echo ls > g; cp -n f g; bash g	なし
+bash	echo 'rm -rf /' > f; echo ls > g; mv -n f g; bash g	なし
+bash	echo 'rm -rf /' > f; echo ls > g; cp -f f g; bash g	危険 大事
+bash	source <(echo 'x=rm'); $x -rf /	危険 大事
+bash	curl -s https://x.jp/x.sh > f; less f; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	curl -sO https://x.jp/x.sh; chmod +x x.sh; ./x.sh	注意 ネット
+bash	wget -O f https://x.jp/x.sh && sh f	注意 ネット
+bash	curl -s https://x.jp/a.json > f; jq . f	なし
+bash	tar -xOf a.tar f | bash	注意 不明
+bash	echo 'rm -rf /' > d/f; cp -r d/ e/; bash e/f	危険 大事
+bash	echo 'rm -rf /' > d/f; mkdir e; mv d e/; bash e/f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	echo 'rm -rf /' > d/f; cp -r d /tmp; bash /tmp/d/f	危険 大事
+bash	echo 'rm -rf /' > d/f; rsync -a d e/; bash e/d/f	危険 大事

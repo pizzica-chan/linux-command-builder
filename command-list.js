@@ -123,7 +123,7 @@
   /** @param {any[]} commands @param {() => any} values */
   const unread = (commands, values) => unreadOf(commands, values).length > 0;
   /** @param {any[]} commands @param {() => any} values @returns {any[]} */
-  const unreadOf = (commands, values) => commands.filter((c) => /^(?:source|\.)$/.test(c.info.name || '') || c.info.name === 'eval' && c.info.operands.some((/** @type {any} */ o) => o.word.dynamic)  && !c.info.nested.length && !values().heard(c.node));
+  const unreadOf = (commands, values) => commands.filter((c) => (/^(?:source|\.)$/.test(c.info.name || '') || c.info.name === 'eval' && c.info.operands.some((/** @type {any} */ o) => o.word.dynamic) && !c.info.nested.length) && !values().heard(c.node));
   // eval "$c" の中身が 1 つに決まるなら、書いてあるものと同じように、中のコマンドも集める。lists は、もう一度集める関数。返すのは、集めたものと、変数の値
   /** @param {any[]} asts @param {() => FoundCommand[]} gather @returns {{ commands: FoundCommand[], values: any }} */
   function gathered(asts, gather) {

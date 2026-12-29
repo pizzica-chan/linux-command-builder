@@ -8,6 +8,7 @@
 
   /** @typedef {(level: string, node: any, message: string) => void} Add */
 
+  const UNSEEN = 'ダウンロードしたファイルを、中身を見ずに動かします。先に less などで中身を見て、何をするものかを確かめてください';
   const SHELL = /^(?:sh|bash|zsh|dash|ksh)$/;
   // 書き方は少し違うが、コマンドを並べるところは同じシェル
   const OTHER = /^(?:fish|csh|tcsh)$/;
@@ -172,16 +173,31 @@
     // そのコマンドが、標準入力で受け取る文字のうち、分かるもの。( ) の中の、いくつかのコマンドが書き込むこともある
     /** @param {any} c @returns {string[]} */
     const heardBy = (c) => values().ends(c.node, null).flatMap((/** @type {any} */ e) => (e.kind === 'pipe' ? values().pours(e.pipe, c) || [...e.pipe.writers].flatMap((w) => values().said(w, c, true) || []) : feed(c, values()).list || []));
+    // xargs や parallel が受け取る文字。-a f なら、f の中身
+    /** @param {any} p @returns {Feed} */
+    const taken = (p) => {
+      const file = (p.info.opts.find((/** @type {any} */ o) => o.key === '-a' || o.key === '--arg-file') || {}).valueWord;
+      if (!file || door(file)) return feed(p, values(), file || undefined);
+      const got = values().stored(file, p);
+      return { list: got && !got.lost ? got.list : null, net: false, none: false, near: false };
+    };
     // xargs bash のように、受け取ったものが、後ろに引数として付くか
-    const behind = (/** @type {any} */ c) => Boolean(c.parent) && c.parent.info.name === 'xargs' && !c.parent.info.opts.some((/** @type {any} */ o) => /^(?:-[Ii]|--replace)$/.test(o.key)) && c.parent.info.nested.some((/** @type {any} */ n) => n.type === 'command' && n.node === c.node);
-    // bash f、. f、./f、crontab f のように、名前で渡したファイルに、手前で書いた中身。書いていなければ空
-    /** @param {any} c @returns {string[]} */
-    const fileOf = (c) => {
+    const behind = (/** @type {any} */ c) => Boolean(c.parent) && /^(?:xargs|parallel)$/.test(c.parent.info.name || '') && !c.parent.info.opts.some((/** @type {any} */ o) => /^(?:-[Ii]|--replace)$/.test(o.key)) && c.parent.info.nested.some((/** @type {any} */ n) => n.type === 'command' && n.node === c.node);
+    // bash f、. f、./f、crontab f のように、名前で渡したファイル。なければ null
+    /** @param {any} c @returns {any} */
+    const scriptOf = (c) => {
       const { info } = c, name = info.name || '', first = info.operands[0] && info.operands[0].word;
       const has = (/** @type {RegExp} */ key) => info.opts.some((/** @type {any} */ o) => key.test(o.key));
       const from = name === 'at' ? '-f' : name === 'parallel' && !info.operands.length && !info.nested.length ? '-a' : '';
       const given = from ? (info.opts.find((/** @type {any} */ o) => o.key === from) || {}).valueWord : null;
-      const own = given || (name === 'crontab' || /^(?:source|\.)$/.test(name) || SHELL.test(name) && !has(/^-[cs]$/) || OTHER.test(name) && !codeOf(name, c.node.words.slice(1)) ? first : info.nameWord && /^["']?[$~.\/\w-]*[$\/]/.test(info.nameWord.text) ? info.nameWord : null);
+      return given || (name === 'crontab' || /^(?:source|\.)$/.test(name) || SHELL.test(name) && !has(/^-[cs]$/) || OTHER.test(name) && !codeOf(name, c.node.words.slice(1)) ? first : info.nameWord && /^["']?[$~.\/\w-]*[$\/]/.test(info.nameWord.text) ? info.nameWord : null);
+    };
+    // そのファイルに、手前で書いた中身。書いていなければ空
+    /** @param {any} c @returns {string[]} */
+    const fileOf = (c) => {
+      const { info } = c, name = info.name || '', first = info.operands[0] && info.operands[0].word;
+      const has = (/** @type {RegExp} */ key) => info.opts.some((/** @type {any} */ o) => key.test(o.key));
+      const own = scriptOf(c);
       // xargs bash の後ろには、受け取った名前が付く
       const late = !first && !has(/^-[cs]$/) && behind(c);
       if (late ? !SHELL.test(name) : !own || own.value === '-' || door(own)) return [];
@@ -193,6 +209,8 @@
       // #!/usr/bin/python3 のような、ほかの言葉のプログラムは、読まない
       return got ? got.list.filter((/** @type {string} */ t) => own !== info.nameWord || !/^#!/.test(t) || /^#!.*\b(?:ba|z|da|k)?sh\b/.test(t)) : [];
     };
+    // curl -o f … のあとの bash f のように、中身を見ずに、ダウンロードしたファイルを動かすか
+    const fetchedBy = (/** @type {any} */ c) => { const w = scriptOf(c), got = w && !door(w) && w.value !== '-' ? values().stored(w, c) : null; return Boolean(got && got.web); };
     // echo '…' | crontab - で予定にする、コマンド
     /** @param {any} c @returns {string[]} */
     const tabled = (c) => { const all = table(c); return all.length ? all.filter((t) => !badLine(t)).flatMap((t) => cronOf(t)) : tabling(c).flatMap((t) => cronOf(t)); };
@@ -237,7 +255,7 @@
       let up = c.parent;
       while (up && !/^(?:xargs|parallel)$/.test(up.info.name || '') && up.info.nested.some((/** @type {any} */ n) => n.type === 'command')) up = up.parent;
       const name = up && up.info.name;
-      if (!/^(?:xargs|parallel)$/.test(name || '') || up.info.opts.some((/** @type {any} */ o) => o.key === '-a')) return null;
+      if (!/^(?:xargs|parallel)$/.test(name || '')) return null;
       const own = up.info.opts.find((/** @type {any} */ o) => /^-[Ii]$/.test(o.key));
       const mark = own ? own.value || '{}' : name === 'parallel' ? '{}' : '';
       return mark && c.node.words[0] && c.node.words[0].value === mark ? { from: up, mark } : null;
@@ -245,7 +263,7 @@
     // そのときに動くコマンド。分からなければ null
     /** @param {any} c @param {{ from: any, mark: string }} by @returns {string[] | null} */
     function filledBy(c, by) {
-      const { list, none } = feed(c.parent && by.from, values());
+      const { list, none } = taken(by.from);
       if (none) return [];
       const text = c.node.words.map((/** @type {any} */ w) => w.text).join(' ');
       // xargs では、空白があっても 1 つの名前になるので、そのコマンドは見つからない
@@ -261,7 +279,7 @@
       const mark = own ? own.value || '{}' : parent.info.name === 'parallel' ? '{}' : '';
       const text = code && typeof code.value === 'string' ? code.value : null;
       if (!code || text !== null && !(mark && text.includes(mark))) return;
-      const { list, net, none } = parent.info.opts.some((/** @type {any} */ o) => o.key === '-a') ? { list: null, net: false, none: false } : feed(parent, values);
+      const { list, net, none } = taken(parent);
       const whole = text === null || text.trim() === mark;
       if (net && whole) { add('danger', node, NET); return; }
       // xargs -I{} sh -c '{} -rf /' は、受け取った文字がコマンドの名前になる。find のように、名前を並べただけのものは除く
@@ -334,6 +352,9 @@
       if (code) return (code.dynamic ? values().fill(code.value, c, false, true) : [code.value]).flatMap(clearly);
       const file = fileOf(c);
       if (file.length) return file;
+      // bash <(echo …) と . <(echo …)
+      const first = c.info.operands[0] && c.info.operands[0].word;
+      if (first && (SHELL.test(c.info.name || '') && !c.info.opts.some((/** @type {any} */ o) => o.key === '-c') || /^(?:source|\.)$/.test(c.info.name || ''))) { const own = shownBy(first, c, values()); if (own) return own; }
       const from = drinks(c) || (OTHER.test(c.info.name || '') && c.node.words.length === 1 ? { word: null } : null);
       // << の中身は、もう中のコマンドとして読んでいる
       if (!from || c.info.nested.some((/** @type {any} */ n) => n.type === 'script')) return [];
@@ -427,7 +448,7 @@
       if (name === 'eval' && args.some((/** @type {any} */ w) => w.dynamic) && !(args.length === 1 && root.VarValues.onlyCommand(args[0].parts))) for (const t of values().fill(args.map((/** @type {any} */ w) => w.value).join(' '), c, false, true)) if (t !== args.map((/** @type {any} */ w) => w.value).join(' ')) run(node, t);
 
       kept(c, args);
-      if (name !== 'crontab') for (const t of fileOf(c)) run(node, t);
+      if (name !== 'crontab') { const all = fileOf(c); for (const t of all) run(node, t); if (!all.length && fetchedBy(c)) add('caution', node, UNSEEN); }
       const from = drinks(c);
       if (from) stdin(c, node, add, run, values(), STDIN, from.word);
       if (/^(?:xargs|parallel)$/.test((c.parent && c.parent.info.name) || '')) fromList(c, add, run, values());

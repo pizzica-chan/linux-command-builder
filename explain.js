@@ -2366,7 +2366,7 @@
     const each = new Map();
     for (const text of root.CommandList.riskiest(list, CASES, (/** @type {string} */ t) => t)) {
       const same = /^(?:source|\.)$/.test(c.info.name || '');
-      const now = explain(text, { zsh: c.info.name === 'zsh' || same && ctx.zsh, funcs: same ? [...ctx.funcs] : [], feeds: (ctx.feeds || 0) + 1 });
+      const now = root.VarValues.amid(ctx.values().seeds(c, text), () => explain(text, { zsh: c.info.name === 'zsh' || same && ctx.zsh, funcs: same ? [...ctx.funcs] : [], feeds: (ctx.feeds || 0) + 1 }));
       // コマンドとして読めないものは、説明しない
       if (now.errors.length || !now.steps.length) continue;
       const place = (/** @type {Step} */ s) => ({ ...s, start: node.start, end: node.end, detached: true, kids: s.kids.map(place) });

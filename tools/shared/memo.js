@@ -45,6 +45,15 @@ for (let k = 0; k < many; k++) {
   warnings('bash', src);
 }
 Memo.audit(null);
+// 深い所から先に聞いて、途中までしか分からなかった答えを、浅い所で使い回していないか。はじめに聞けば分かる値は、あとで聞いても分かる
+{
+  const deep = 'T=/opt/t\n[[ -d $T ]] || T=/usr\nP=$T/bin:/bin\nE=(PATH="$P" B="$T")\ngo() {\n  local n=$1 d=$2\n  cd "$d" || exit 1\n}\ngo vnc / "${E[@]}" X';
+  let asts = /** @type {any[]} */ ([]), commands = /** @type {any[]} */ ([]);
+  /** @type {any} */ (globalThis).CommandList.read(deep, (/** @type {any} */ x) => { ({ asts, commands } = x); });
+  const all = commands.flatMap((/** @type {any} */ c) => c.node.words.filter((/** @type {any} */ w) => w.dynamic && w.parts.length).map((/** @type {any} */ w) => [w, c]));
+  const ask = (/** @type {any[]} */ ...list) => { const v = /** @type {any} */ (globalThis).VarValues.of(asts, commands); return list.map(([w, c]) => show(v.pieces(w, c, false))).pop() || ''; };
+  for (const x of all) for (const y of all) if (ask(x) !== 'null' && ask(x) !== ask(y, x)) bad.set(`聞く順番 ${y[0].text} ${x[0].text}`, { count: 1, src: deep, text: `先に聞くと ${ask(x)} あとで聞くと ${ask(y, x)}` });
+}
 for (const [name, x] of bad) console.log(`違う: ${name}（${x.count} 回）${x.text}\n${x.src}\n`);
 console.log(`覚えた答えの点検: ${many} 本（種 ${seed}）、確かめた答え ${checked}`);
 console.log(bad.size ? `${bad.size} 種類が違う` : 'すべて合っている');

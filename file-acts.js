@@ -136,6 +136,7 @@
   const edited = (steps, quiet) => (l) => {
     /** @type {string[]} */
     const out = [];
+    let raw = -1; // 終わりの行を、そのまま出した所
     const open = steps.map(() => false);
     const hits = (/** @type {any} */ a, /** @type {number} */ k, /** @type {string} */ t) => (a === '$' ? k === l.length : typeof a === 'number' ? a === k : a.test(t));
     for (let k = 1; k <= l.length; k++) {
@@ -151,22 +152,23 @@
           else { on = hits(s.from, k, now); if (on) open[i] = !(typeof s.to === 'number' && s.to <= k || s.to === '$' && k === l.length); }
         }
         if (on === s.not) continue;
-        if (s.change) { const got = s.change(now); now = got.text; if (got.hit && s.print) out.push(now); }
-        else if (s.what === 'p') out.push(now); else if (s.what === 'i') out.push(s.text || ''); else if (s.what === 'a') after.push(s.text || '');
+        if (s.change) { const got = s.change(now); now = got.text; if (got.hit && s.print) { if (k === l.length) raw = out.length; out.push(now); } }
+        else if (s.what === 'p') { if (k === l.length) raw = out.length; out.push(now); } else if (s.what === 'i') out.push(s.text || ''); else if (s.what === 'a') after.push(s.text || '');
         else { if (s.what === 'c') out.push(s.text || ''); drop = s.what !== 'q'; stop = !drop; break; }
       }
-      if (!drop && !quiet) out.push(now);
+      if (!drop && !quiet) { if (k === l.length) raw = out.length; out.push(now); }
       out.push(...after);
       if (stop) break;
     }
-    return out;
+    // 改行のない終わりの行のほかは、改行を付けて出す
+    return Object.assign(out, { full: raw !== out.length - 1 });
   };
   const LINES = (/** @type {(l: string[]) => string[]} */ f) => (/** @type {string} */ t) => (t.length > 10000 ? null : byLine(f, t));
   // 終わりの改行は、あれば、あるまま。空の文字は、空の行 1 つなのか、1 行もないのかが分からないので、どちらでも空のままのときだけ
   /** @param {(l: string[]) => string[]} f @param {string} t */
   function byLine(f, t) {
-    const end = /\n$/.test(t), l = f((end ? t.slice(0, -1) : t).split('\n'));
-    return !t && l.join('\n') ? null : l.length ? l.join('\n') + (end ? '\n' : '') : '';
+    const end = /\n$/.test(t), l = /** @type {string[] & { full?: boolean }} */ (f((end ? t.slice(0, -1) : t).split('\n')));
+    return !t && l.join('\n') ? null : l.length ? l.join('\n') + (end || l.full ? '\n' : '') : '';
   }
   // sed の引数。ファイルは除いてあるもの。直接書き換える -i は、付いていても、出す文字は同じ
   /** @param {string[]} args */
@@ -189,6 +191,112 @@
     if (!code.length) code.push(own.shift() || '');
     const steps = own.length ? null : stepsOf(code.join('\n'), rich);
     return steps && LINES(edited(steps, quiet));
+  }
+  // tr の、文字の並び。a-z や [:upper:] を広げる。読めなければ null
+  /** @param {string} t @returns {string | null} */
+  function charsOf(t) {
+    const CLASS = /** @type {Record<string, string>} */ ({ upper: 'A-Z', lower: 'a-z', digit: '0-9', alpha: 'A-Za-z', alnum: '0-9A-Za-z', space: '\\t\\n\\v\\f\\r ', blank: '\\t ' });
+    if (/[^\x00-\x7f]|\[=|\[.\*/.test(t)) return null;
+    let bad = false;
+    t = t.replace(/\[:(\w+):\]/g, (_, w) => { if (!CLASS[w]) bad = true; return CLASS[w] || ''; });
+    /** @type {string[]} */
+    const all = [];
+    const re = /\\([\s\S])|([\s\S])/g;
+    /** @type {[string, boolean][]} */
+    const chars = [...t.matchAll(re)].map((m) => { if (m[1] === undefined) return [m[2], m[2] === '-']; const c = /** @type {Record<string, string>} */ ({ n: '\n', t: '\t', r: '\r', f: '\f', v: '\v', '\\': '\\', '-': '-' })[m[1]]; if (!c) bad = true; return [c || '', false]; });
+    for (let k = 0; k < chars.length; k++) {
+      if (chars[k + 1] && chars[k + 1][1] && chars[k + 2]) {
+        const a = chars[k][0].charCodeAt(0), b = chars[k + 2][0].charCodeAt(0);
+        if (a > b) return null;
+        for (let c = a; c <= b; c++) all.push(String.fromCharCode(c));
+        k += 2;
+      } else all.push(chars[k][0]);
+    }
+    return bad ? null : all.join('');
+  }
+  /** @param {string[]} args @returns {((t: string) => string | null) | null} */
+  function trOf(args) {
+    const flags = args.filter((t) => /^-[a-zA-Z]+$/.test(t)).join('').replace(/-/g, ''), sets = args.filter((t) => !/^-[a-zA-Z]+$/.test(t));
+    const [a, b] = sets.map(charsOf);
+    if (sets.length > 1 && /\[:/.test(sets[1]) && !/^\[:(?:upper|lower):\] \[:(?:upper|lower):\]$/.test(sets.join(' '))) return null;
+    if (args.some((t) => /^--/.test(t)) || /[^dsc]/i.test(flags) || typeof a !== 'string' || sets.length > 1 && typeof b !== 'string' || !sets.length || sets.length > 2) return null;
+    const drop = flags.includes('d'), squeeze = flags.includes('s'), not = /c/i.test(flags);
+    if (!drop && !squeeze && sets.length < 2 || drop && sets.length > 1 !== squeeze || not && !drop && b && b.length > 1 || !drop && sets.length > 1 && !b) return null;
+    const has = (/** @type {string} */ c) => a.includes(c) !== not;
+    const last = sets.length > 1 ? /** @type {string} */ (b) : a;
+    return (t) => {
+      if (not && /[^\x00-\x7f]/.test(t)) return null;
+      let out = '';
+      for (const c of t) {
+        if (drop && has(c)) continue;
+        const now = drop || sets.length < 2 || !has(c) ? c : not ? /** @type {string} */ (b) : /** @type {string} */ (b)[Math.min(a.lastIndexOf(c), /** @type {string} */ (b).length - 1)];
+        if (squeeze && out.endsWith(now) && (sets.length < 2 ? has(now) : last.includes(now))) continue;
+        out += now;
+      }
+      return out;
+    };
+  }
+  /** @param {string} name @param {string[]} args @returns {((t: string) => string | null) | null} */
+  function grepOf(name, args) {
+    let kind = name[0] === 'e' ? 'E' : name[0] === 'f' ? 'F' : 'G', not = false, any = '', whole = '', top = Infinity;
+    /** @type {string[]} */
+    const list = [];
+    const rest = [];
+    for (let k = 0; k < args.length; k++) {
+      const t = args[k], m = /^-([EFGivxwhays]*)(?:([em])([\s\S]*))?$/.exec(t);
+      if (!/^-./.test(t)) { rest.push(t); continue; }
+      if (/^--color(?:=never|=auto)?$/.test(t)) continue;
+      if (!m) return null;
+      for (const c of m[1]) if (/[EFG]/.test(c)) kind = c; else if (c === 'v') not = true; else if (/[iy]/.test(c)) any = 'i'; else if (/[xw]/.test(c)) whole = c;
+      if (m[2]) { const v = m[3] || args[++k]; if (v === undefined) return null; if (m[2] === 'e') list.push(v); else if (/^\d+$/.test(v)) top = Number(v); else return null; }
+    }
+    if (!list.length) { const p = rest.shift(); if (p === undefined) return null; list.push(p); }
+    if (rest.length) return null;
+    // 縦の棒で分けたものは、どれかに合えばよい
+    const each = list.flatMap((p) => p.split('\n')).flatMap((p) => (kind === 'E' && !/[()[\]\\]/.test(p) ? p.split('|') : [p]));
+    /** @type {RegExp[]} */
+    const res = [];
+    for (const p of each) {
+      const r = kind === 'F' ? { re: new RegExp(p.replace(/[.*+?^${}()|[\]\\\/]/g, '\\$&'), any) } : p ? pattern(p, kind === 'E', any) : { re: /(?:)/ };
+      if (!r) return null;
+      res.push(whole ? new RegExp(whole === 'x' ? `^(?:${r.re.source})$` : `(?<!\\w)(?:${r.re.source})(?!\\w)`, any) : r.re);
+    }
+    const pick = LINES((l) => l.filter((x) => res.some((r) => r.test(x)) !== not).slice(0, top));
+    return pick;
+  }
+  // 長い行を折り返すものと、タブを空白にするもの。形の変わらない、短い行だけを読む
+  /** @param {string} name @param {string} plain @returns {((t: string) => string | null) | null} */
+  function narrowed(name, plain) {
+    const m = /^(-s ?)?(?:(?:-w ?|--width=|-)(\d+))?( ?-s)?$/.exec(plain);
+    if (/expand$/.test(name)) return plain && !/^(?:-t ?\d+|-i|-a)$/.test(plain) ? null : (t) => (/\t/.test(t) || name === 'unexpand' && (/^ {2}/m.test(t) || plain && / {2}/.test(t)) ? null : t);
+    if (!m) return null;
+    const size = Number(m[2] || (name === 'fmt' ? 75 : 80)), soft = name === 'fmt' || Boolean(m[1] || m[3]);
+    if (!size) return null;
+    return (t) => {
+      const l = t.replace(/\n$/, '').split('\n');
+      if (/[^\x20-\x7e\n]/.test(t)) return null;
+      // fmt は、続く行をつないで、並べ直す
+      if (name === 'fmt' && (l.length > 1 || /^ | {2}| $/.test(l[0]))) return null;
+      if (soft) return l.some((x) => x.length > size) ? null : t;
+      return LINES((all) => all.flatMap((x) => x.match(new RegExp(`.{1,${size}}`, 'g')) || ['']))(t);
+    };
+  }
+  // awk '{sub(/a/, "b"); print}' を、sed の s/a/b/ と同じ手順にする。ほかは null
+  /** @param {string[]} args @returns {Step[] | null} */
+  function subsOf(args) {
+    const m = args.length === 1 && /^\{([\s\S]*?)(?:;? *print *;? *\}|\} *(?:1|\{ *print *;? *\}))$/.exec(args[0].trim());
+    if (!m || !m[1].trim()) return null;
+    let t = m[1].trim();
+    /** @type {Step[]} */
+    const out = [];
+    while (t) {
+      const s = /^(g?)sub\( *\/((?:[^\/\\[]|\\.|\[[^\]]*\])+)\/ *, *"([^"\\]*)" *(?:, *\$0 *)?\) *(?:;\s*|$)/.exec(t);
+      const own = s && stepsOf(`s/${s[2]}/${s[3].replace(/\//g, '\\/')}/${s[1]}`, true);
+      if (!s || !own) return null;
+      out.push(...own);
+      t = t.slice(s[0].length);
+    }
+    return out;
   }
   // perl の -pe、-ne、-i の付け方。code は、-e のあとの文。suffix は、-i.bak の .bak
   /** @param {string[]} args */
@@ -222,8 +330,11 @@
   }
   // 縮めるものと、戻すもの。[名前の終わりに付くもの, 戻すときの名前, 戻して出すもの]
   const PACKS = /** @type {Record<string, string[]>} */ ({ gzip: ['.gz', 'gunzip', 'zcat'], bzip2: ['.bz2', 'bunzip2', 'bzcat'], xz: ['.xz', 'unxz', 'xzcat'], zstd: ['.zst', 'unzstd', 'zstdcat'] });
+  // 同じ形に縮める、ほかの道具
+  const SAME = /** @type {Record<string, string>} */ ({ pigz: 'gzip', unpigz: 'gunzip', gzcat: 'zcat', lbzip2: 'bzip2', lbunzip2: 'bunzip2', pbzip2: 'bzip2', pbunzip2: 'bunzip2', pixz: 'xz', pzstd: 'zstd' });
   /** @param {string} name @param {string[]} args 縮めるものなら 'in'、戻すものなら 'out'。keep は、もとのファイルを残すもの、out は、標準出力に出すもの */
   function packing(name, args) {
+    name = SAME[name] || name;
     const kind = Object.keys(PACKS).find((k) => k === name || PACKS[k].includes(name));
     if (!kind) return null;
     const has = (/** @type {string} */ c, /** @type {RegExp} */ long) => args.some((t) => new RegExp(`^-[a-zA-Z\\d]*${c}`).test(t) || long.test(t));
@@ -232,13 +343,115 @@
     return { kind, back, mark: `${PACK}${kind}\n`, end: PACKS[kind][0], out: name === PACKS[kind][2] || has('c', /^--(?:stdout|to-stdout)$/), keep: kind === 'zstd' || has('k', /^--keep$/) };
   }
 
+  // 縮めたものを、もとに戻す。縮めたものを 2 つつないだものは、読まない
+  const opened = (/** @type {string} */ t, /** @type {string} */ mark) => (t.startsWith(mark) && !t.includes(mark, 1) ? t.slice(mark.length) : null);
+
+  // ---- いくつかのファイルを、1 つにまとめたもの ----
+
+  /** まとめたものの中身。[名前, 中身] の並び。中身が分からなければ null @typedef {[string, string | null][]} Entries */
+  /** @param {Entries} list @param {string} kind @param {string} zip まとめたあとに縮める形。縮めなければ空 */
+  const bundle = (list, kind, zip) => `${zip ? `${PACK}${zip}\n` : ''}${PACK}${kind}\n${JSON.stringify(list)}`;
+  /** @param {string} text @param {string} kind @returns {Entries | null} */
+  function unbundle(text, kind) {
+    const zip = Object.keys(PACKS).find((k) => text.startsWith(`${PACK}${k}\n`));
+    const t = zip ? opened(text, `${PACK}${zip}\n`) : text;
+    const own = t && t.startsWith(`${PACK}${kind}\n`) ? t.slice(kind.length + 2) : null;
+    if (own === null) return null;
+    try { return JSON.parse(own); } catch (_) { return null; }
+  }
+  /**
+   * tar や zip の、書いた言葉を読んだもの。mode は、作るなら c、取り出すなら x、足すなら r。file は、まとめたファイルで、標準入出力なら null。
+   * base は -C のディレクトリ、names は、まとめるファイルか、取り出す名前。say は、ファイルにせずに出力するもの。cut は、名前の前から除くディレクトリの数。
+   * flat は、名前だけにするもの、keep は、もうあるファイルを変えないもの。odd は、中身や名前の決め方を、読めないオプションがあるもの
+   * @typedef {{ kind: string, mode: string, file: any, base: any, names: any[], say: boolean, zip: string, cut: number, flat: boolean, keep: boolean, odd: boolean, gone: boolean }} Box */
+  /** @param {string} name @param {any[]} words @returns {Box | null} */
+  function boxOf(name, words) {
+    /** @type {Box} */
+    const box = { kind: 'tar', mode: '', file: null, base: null, names: [], say: false, zip: '', cut: 0, flat: false, keep: false, odd: false, gone: false };
+    const file = (/** @type {any} */ w) => { box.file = w && w.value !== '-' ? w : null; };
+    if (/^(?:tar|bsdtar|gtar|gnutar|jar)$/.test(name)) {
+      const TAKE = /[fCTXbHIgNKLFV]/;
+      const flag = (/** @type {string} */ c, /** @type {any} */ w) => {
+        if (/[cxrutdA]/.test(c)) box.mode = box.mode || (c === 'u' ? 'r' : c);
+        else if (c === 'f') file(w); else if (c === 'C') box.base = w; else if (c === 'O') box.say = true; else if (c === 'k') box.keep = true;
+        else if (/[zjJ]/.test(c)) box.zip = /** @type {Record<string, string>} */ ({ z: 'gzip', j: 'bzip2', J: 'xz' })[c]; else if (/[TXIgNKFV]/.test(c)) box.odd = true;
+      };
+      const LONG = /** @type {Record<string, string>} */ ({ create: 'c', extract: 'x', get: 'x', append: 'r', update: 'u', list: 't', file: 'f', directory: 'C', gzip: 'z', gunzip: 'z', bzip2: 'j', xz: 'J', 'to-stdout': 'O', 'keep-old-files': 'k', 'skip-old-files': 'k', 'files-from': 'T', 'exclude-from': 'X', 'use-compress-program': 'I' });
+      for (let k = 0; k < words.length; k++) {
+        const t = words[k].value, long = /^--([\w-]+)(?:=([\s\S]*))?$/.exec(t);
+        if (long) {
+          const c = LONG[long[1]];
+          if (c && TAKE.test(c)) flag(c, long[2] === undefined ? words[++k] : cut(words[k], long[1].length + 3));
+          else if (c) flag(c, null);
+          else if (long[1] === 'zstd') box.zip = 'zstd'; else if (long[1] === 'strip-components') box.cut = Number(long[2] || (words[++k] || {}).value) || 0;
+          else if (long[1] === 'remove-files') box.gone = true;
+          else if (/^(?:exclude|transform|xform|wildcards|one-top-level|sort-files|to-command)/.test(long[1])) box.odd = true;
+        } else if (/^-./.test(t) || !k && /^[a-zA-Z]+$/.test(t)) {
+          // 前の - を書かない tar xfC a.tar d は、値を、順に後ろから取る
+          const old = t[0] !== '-';
+          for (let i = old ? 0 : 1; i < t.length; i++) {
+            const takes = TAKE.test(t[i]) && !(name === 'jar' && t[i] !== 'f' && t[i] !== 'C');
+            if (takes && !old && i < t.length - 1) { flag(t[i], cut(words[k], i + 1)); break; }
+            flag(t[i], takes ? words[++k] : null);
+          }
+        } else box.names.push(words[k]);
+      }
+      return /^[cxr]$/.test(box.mode) ? box : null;
+    }
+    if (name === 'zip') {
+      box.kind = 'zip';
+      box.mode = 'c';
+      let first = true;
+      for (let k = 0; k < words.length; k++) {
+        const t = words[k].value;
+        if (/^-./.test(t)) {
+          if (/^-(?:x|i|@|b|n|t|tt|P|-exclude|-include)/.test(t)) box.odd = true;
+          if (/^-[a-zA-Z\d]*[dTsFu]/.test(t)) return null;
+          if (/^-[a-zA-Z\d]*j|^--junk-paths/.test(t)) box.flat = true;
+          if (/^-[a-zA-Z\d]*m/.test(t)) box.gone = true;
+        } else if (first) { first = false; file(t === '-' || /\.\w+$/.test(t) ? words[k] : renamed(words[k], '.zip')); } else box.names.push(words[k]);
+      }
+      return box.names.length ? box : null;
+    }
+    if (name === 'unzip') {
+      box.kind = 'zip';
+      box.mode = 'x';
+      let first = true;
+      for (let k = 0; k < words.length; k++) {
+        const t = words[k].value;
+        if (/^-[a-zA-Z]*d$/.test(t)) box.base = words[++k];
+        else if (/^-d./.test(t)) box.base = cut(words[k], 2);
+        else if (t === '-x') { box.odd = true; break; } else if (/^-./.test(t)) {
+          if (/[ltvzZ]/.test(t)) return null;
+          if (/[pc]/.test(t)) box.say = true;
+          if (/j/.test(t)) box.flat = true;
+          if (/n/.test(t)) box.keep = true;
+        } else if (first) { first = false; file(/\.\w+$/.test(t) ? words[k] : renamed(words[k], '.zip')); } else box.names.push(words[k]);
+      }
+      return box.file ? box : null;
+    }
+    if (/^7z[ar]?$/.test(name)) {
+      const own = words.filter((w) => !/^-/.test(w.value)), to = words.find((w) => /^-o./.test(w.value));
+      const mode = own.length > 1 ? own[0].value : '';
+      if (!/^[axe]$/.test(mode)) return null;
+      return { ...box, kind: '7z', mode: mode === 'a' ? 'c' : 'x', flat: mode === 'e', file: own[1], names: own.slice(2), base: to ? cut(to, 2) : null, say: words.some((w) => w.value === '-so'), odd: words.some((w) => /^-[xi]/.test(w.value)) };
+    }
+    return null;
+  }
+
   // head や tac のように、受け取った行を、選んだり、並べ替えたり、置き換えたりして出すもの。受け取った文字から、出す文字を作る関数を返す。ほかは null
   /** @param {string} name @param {string[]} args @returns {((t: string) => string | null) | null} */
   function through(name, args) {
+    const by = passed(name, args);
+    // 終わりの行に改行がなくても、改行を付けて出すもの
+    return by && /^(?:[gmn]?awk|[ef]?grep|nl|paste|sort|uniq|cut|fmt|jq)$/.test(name) && !(name === 'jq' && args.some((t) => /^-\w*j/.test(t))) ? (t) => by(!t || /\n$/.test(t) ? t : `${t}\n`) : by;
+  }
+  /** @param {string} name @param {string[]} args @returns {((t: string) => string | null) | null} */
+  function passed(name, args) {
     const plain = args.join(' ');
     const lines = LINES;
-    if (name === 'cat' && args.every((t) => t === '-') || name === 'tee' && args.every((t) => t === '-a' || !/^-/.test(t))) return (t) => t;
-    if (name === 'tac' && !plain) return lines((l) => l.reverse());
+    if (/^(?:cat|pv|paste)$/.test(name) && args.every((t) => t === '-') || name === 'tee' && args.every((t) => t === '-a' || !/^-/.test(t))) return (t) => t;
+    if (name === 'tac' && !plain) return (t) => (t.length > 10000 ? null : (t.match(/[^\n]*\n|[^\n]+$/g) || []).reverse().join(''));
     if (name === 'uniq' && !plain) return lines((l) => l.filter((x, i) => !i || x !== l[i - 1]));
     if (name === 'sort' && /^(?:-[ur]+)?$/.test(plain)) return lines((l) => { const all = (/u/.test(plain) ? [...new Set(l)] : l).sort(); return /r/.test(plain) ? all.reverse() : all; });
     if (name === 'sponge' && !plain) return (t) => t;
@@ -259,12 +472,25 @@
       return (/** @type {string} */ t) => (c && /[^\x00-\x7f]/.test(t) ? null : cuts(t));
     }
     if (name === 'sed') return sedOf(args);
+    if (name === 'tr') return trOf(args);
+    if (/^[ef]?grep$/.test(name)) return grepOf(name, args);
+    if (name === 'paste') { const m = /^(?:-s ?(?:-d ?([^\\]))?|-d ?([^\\]) -s|-sd ?([^\\]))$/.exec(plain); const all = m && lines((l) => [l.join(m[1] || m[2] || m[3] || '\t')]); return all && ((t) => all(t) || '\n'); }
+    if (name === 'nl' && /^(?:-b ?a)?$/.test(plain)) { let n = 0; return lines((l) => { n = 0; return l.map((x) => (x || plain ? `${String(++n).padStart(6)}\t${x}` : '       ')); }); }
+    if (/^(?:fold|fmt|expand|unexpand)$/.test(name)) return narrowed(name, plain);
+    if (name === 'jq') return /^(?:-R -?r|-r -R|-Rr|-rR) \.$/.test(plain) ? lines((l) => l) : /^-R \.$/.test(plain) ? (t) => (/[^\x20-\x7e\n]/.test(t) ? null : lines((l) => l.map((x) => JSON.stringify(x)))(t)) : null;
+    // 英数字と記号は、よく使う文字コードのどれでも同じ
+    if (name === 'iconv' || name === 'uconv') { const odd = /utf-?(?:16|32|7)|ucs|ebcdic|ibm|unicode/i.test(plain) || name === 'uconv' && args.some((t) => /^-x|--(?!from|to)/.test(t)); return (t) => (odd || /[^\x00-\x7f]/.test(t) ? null : t); }
+    if (name === 'dos2unix' && !plain) return (t) => t.replace(/\r\n/g, '\n');
+    if (name === 'unix2dos' && !plain) return (t) => (t.includes('\r') ? null : t.replace(/\n/g, '\r\n'));
+    if (name === 'openssl') return /^(?:base64|enc -base64)(?: -[dA])* -d(?: -A)*$/.test(plain) ? decoded : null;
     if (name === 'perl') { const p = perlOf(args); const steps = p && p.print && !p.rest.length ? stepsOf(p.code, true, true) : null; return steps && LINES(edited(steps, false)); }
-    if (name === 'base64') return /^(?:-d|-D|--decode|-di|-d -i)$/.test(plain) ? decoded : null;
+    if (name === 'base64') return /^(?:-d|-D|--decode|-di|-d -i)$/.test(plain) ? decoded : /^(?:-w ?0)?$/.test(plain) ? (t) => (/[^\x00-\x7f]/.test(t) ? null : `${btoa(t).replace(plain ? /$^/ : /.{76}(?=.)/g, '$&\n')}${plain ? '' : '\n'}`) : null;
     if (name === 'dd') return args.every((t) => /^(?:bs|status)=/.test(t)) ? (t) => t : null;
     const pack = packing(name, args);
-    if (pack) return (t) => (!pack.back ? pack.mark + t : t.startsWith(pack.mark) && !t.includes(PACK, 1) ? t.slice(pack.mark.length) : null);
+    if (pack) return (t) => (!pack.back ? pack.mark + t : opened(t, pack.mark));
     if (/^[gmn]?awk$/.test(name)) {
+      const steps = subsOf(args);
+      if (steps) return LINES(edited(steps, false));
       const m = /^(?:-F ?([^\s\\|.*+?^$()[\]{}]) )?(?:(?:(END) ?|NR ?(==|!=|<=|>=|<|>) ?(\d+) ?)?\{ ?print(?: ?\$(\d+|NF))? ?;? ?\}|NR ?(==|!=|<=|>=|<|>) ?(\d+)|1)$/.exec(plain);
       const cells = (/** @type {string} */ x) => (m && m[1] ? x.split(m[1]) : x.split(/\s+/).filter(Boolean));
       if (!m) return null;
@@ -274,24 +500,30 @@
       return lines((l) => (m[2] ? l.slice(-1) : l.filter((_, i) => fits(i + 1))).map((x) => (!m[5] || m[5] === '0' ? x : m[5] === 'NF' ? cells(x).pop() || '' : cells(x)[Number(m[5]) - 1] || '')));
     }
     const n = /^(?:(?:-n ?|--lines=|-)(\d+))?$/.exec(plain);
-    if (n && name === 'head') return lines((l) => l.slice(0, Number(n[1] || 10)));
+    // 途中の行で切ったものは、その行の終わりの改行まで出る
+    if (n && name === 'head') return (t) => { const all = t.split('\n'), k = Number(n[1] || 10); return all.length > k ? all.slice(0, k).map((x) => `${x}\n`).join('') : t; };
+    const from = /^(?:-n ?|--lines=)\+(\d+)$/.exec(plain), size = /^(?:-c ?|--bytes=)(\+?)(\d+)$/.exec(plain);
+    if (from && name === 'tail') return lines((l) => l.slice(Math.max(0, Number(from[1]) - 1)));
+    if (size && /^(?:head|tail)$/.test(name)) return (t) => { const k = Number(size[2]); return /[^\x00-\x7f]/.test(t) || size[1] && name === 'head' ? null : name === 'head' ? t.slice(0, k) : size[1] ? t.slice(Math.max(0, k - 1)) : k ? t.slice(-k) : ''; };
     if (n && name === 'tail') return lines((l) => l.slice(Math.max(0, l.length - Number(n[1] || 10))));
     return null;
   }
 
   // ---- 読むファイル ----
 
+  /** 縮めるものか、戻すものか @param {string} name */
+  const squeezes = (name) => { const own = SAME[name] || name; return Object.keys(PACKS).some((k) => k === own || PACKS[k].includes(own)); };
   // 後ろに値を取るオプション
-  const TAKES = /** @type {Record<string, RegExp>} */ ({ head: /^-[nc]$/, tail: /^-[nc]$/, cut: /^-[dfcb]$/, sort: /^-[ktoST]$/, sed: /^-[nErsz]*[ef]$|^--(?:expression|file)$/, awk: /^-[Fvf]$/, base64: /^-w$/, perl: /^-[pnlw]*[eE]$/, uniq: /^-[fsw]$/, nl: /^-\w$/ });
+  const TAKES = /** @type {Record<string, RegExp>} */ ({ head: /^-[nc]$/, tail: /^-[nc]$/, cut: /^-[dfcb]$/, sort: /^-[ktoST]$/, sed: /^-[nErsz]*[ef]$|^--(?:expression|file)$/, awk: /^-[Fvf]$/, base64: /^-w$/, perl: /^-[pnlw]*[eE]$/, uniq: /^-[fsw]$/, nl: /^-\w$/, grep: /^-[a-zA-Z]*[efmABC]$/, paste: /^-s?d$/, fold: /^-s?w$/, fmt: /^-w$/, expand: /^-t$/, unexpand: /^-t$/, iconv: /^-[ft]$|^--(?:from|to)-code$/, uconv: /^-[ftx]$|^--(?:from|to)-code$/ });
   // ファイルの前に書く、編集の文などの数
-  const FIRST = /** @type {Record<string, number>} */ ({ sed: 1, awk: 1, perl: 1, tr: 2, grep: 1 });
+  const FIRST = /** @type {Record<string, number>} */ ({ sed: 1, awk: 1, perl: 1, tr: 2, grep: 1, jq: 1 });
   const CODED = /^-(?:[a-zA-Z]*[ef]|-(?:expression|file)=?.*)/;
   // そのコマンドに渡した言葉を、読むファイルと、ほかのものに分ける。中身を順に出すだけのもののほかは、null
   /** @param {string} name @param {any[]} words @returns {{ files: any[], args: any[] } | null} */
   function inputs(name, words) {
     if (name === 'dd') { const from = words.find((w) => /^if=./.test(w.value)); return words.some((w) => /^of=/.test(w.value)) ? null : { files: from ? [cut(from, 3)] : [], args: words.filter((w) => w !== from) }; }
-    if (!/^(?:cat|tac|head|tail|sort|uniq|rev|nl|cut|sed|perl|[gmn]?awk|base64|[gbx]?zcat|xzcat|zstdcat|gzip|gunzip|bzip2|bunzip2|xz|unxz|zstd|unzstd)$/.test(name)) return null;
-    const id = /awk$/.test(name) ? 'awk' : name, takes = TAKES[id];
+    if (!/^(?:cat|pv|tac|head|tail|sort|uniq|rev|nl|cut|sed|perl|[gmn]?awk|base64|[ef]?grep|paste|fold|fmt|expand|unexpand|jq|iconv|uconv)$/.test(name) && !squeezes(name)) return null;
+    const id = /awk$/.test(name) ? 'awk' : /grep$/.test(name) ? 'grep' : name, takes = TAKES[id];
     let skip = FIRST[id] && !words.some((w) => CODED.test(w.value)) ? FIRST[id] : 0;
     const files = [], args = [];
     for (let k = 0; k < words.length; k++) {
@@ -343,7 +575,7 @@
     return out || null;
   }
   // 出したものの終わりに、改行を足さないもの。読んだものや、書いたものの終わりが、そのまま出る
-  const keepsEnd = (/** @type {string} */ name) => /^(?:perl|php|base64|dd|[gbx]?zcat|xzcat|zstdcat|gzip|gunzip|bzip2|bunzip2|xz|unxz|zstd|unzstd)$/.test(name);
+  const keepsEnd = (/** @type {string} */ name) => /^(?:perl|php|base64|openssl|dd|head|tail|tr|pv|iconv|uconv|dos2unix|unix2dos|expand|unexpand|fold|sed|rev|tac|tar|bsdtar|gtar|unzip|7z[ar]?)$/.test(name) || squeezes(name);
 
   // ---- ファイルをどう変えるか ----
 
@@ -357,7 +589,15 @@
    *   drop  at を消す
    *   link  to を、from を指す名前にする。hard は、ハードリンク。here は、from を、リンクのある所ではなく、今いる場所から見るもの
    *   touch at を、分からないものに変えることがある
-   * @typedef {{ kind: 'copy' | 'feed' | 'edit' | 'empty' | 'drop' | 'link' | 'touch', at?: any, from?: any, to?: any, by?: ((t: string) => string | null) | null, args?: any[], make?: (list: string[]) => ((t: string) => string | null) | null, more?: boolean, self?: boolean, hard?: boolean, here?: boolean, force?: boolean, maybe?: boolean }} Act
+   *   lose  at の中身が、分からないものに入れ替わる。web は、ダウンロードしたもの
+   *   text  to に、text を書く
+   *   dir   at は、ディレクトリ
+   *   pack  names を、box の形にまとめて、to に入れる
+   *   unpack  box の中身を取り出す
+   *   parts from を、cut で分けて、names に 1 つずつ入れる
+   *   all   今いるディレクトリの、どのファイルも変えることがある。gone は、消すもの
+   * into は、to がディレクトリのときに、代わりに入る名前。deep は、ディレクトリなら、中のものも変えるもの。keep は、to がもうあれば、何もしないもの
+   * @typedef {{ kind: 'copy' | 'feed' | 'edit' | 'empty' | 'drop' | 'link' | 'touch' | 'lose' | 'text' | 'dir' | 'pack' | 'unpack' | 'parts' | 'all', at?: any, from?: any, to?: any, into?: any, names?: any[], box?: Box, text?: string, by?: ((t: string) => string | null) | null, cut?: (t: string) => string[] | null, args?: any[], make?: (list: string[]) => ((t: string) => string | null) | null, more?: boolean, self?: boolean, hard?: boolean, here?: boolean, force?: boolean, maybe?: boolean, deep?: boolean, top?: any, inner?: string, keep?: boolean, web?: boolean, gone?: boolean }} Act
    */
 
   // 中身を変えないと分かっているもの
@@ -374,6 +614,126 @@
   /** @param {any} w @param {string} s */
   const renamed = (w, s) => ({ ...w, value: w.value + s, text: added(w.text, s), parts: [...w.parts, { type: 'text', value: s, start: w.end, end: w.end }] });
 
+  // 書いてあるとおりの言葉
+  const plainly = (/** @type {string} */ t) => ({ value: t, text: t, dynamic: false, glob: false, quoted: true, start: 0, end: 0, parts: [{ type: 'text', value: t, start: 0, end: 0 }] });
+  // split と csplit。できる名前は、はじめの 10 個まで
+  const PIECES = 10;
+  /** @param {string} name @param {any[]} words @returns {Act[]} */
+  function partsOf(name, words) {
+    /** @type {Record<string, string>} */
+    const opt = {};
+    /** @type {any} */
+    let front = null;
+    const own = [];
+    let odd = false;
+    for (let k = 0; k < words.length; k++) {
+      const t = words[k].value, long = /^--(lines|bytes|suffix-length|numeric-suffixes|additional-suffix|prefix|digits|elide-empty-files|quiet|silent|verbose)(?:=([\s\S]*))?$/.exec(t);
+      if (long) { const c = /** @type {Record<string, string>} */ ({ lines: 'l', bytes: 'b', 'suffix-length': 'a', 'numeric-suffixes': 'd', 'additional-suffix': '+', prefix: 'f', digits: 'n' })[long[1]]; if (c === 'f') front = long[2] === undefined ? words[++k] : cut(words[k], 9); else if (c) opt[c] = long[2] === undefined && c !== 'd' ? (words[++k] || {}).value || '' : long[2] || '0'; continue; }
+      const m = /^-([dszkqu]*)(?:([lbafnCtx])([\s\S]*))?$/.exec(t), size = /^-(\d+)$/.exec(t);
+      if (size && name === 'split') { opt.l = size[1]; continue; }
+      if (t === '-' || !/^-/.test(t)) { own.push(words[k]); continue; }
+      if (!m) { odd = true; continue; }
+      if (m[1].includes('d')) opt.d = '0';
+      if (m[2] === 'f') front = m[3] ? cut(words[k], t.length - m[3].length) : words[++k]; else if (m[2]) opt[m[2]] = m[3] || (words[++k] || {}).value || '';
+    }
+    const [from, ...rest] = own;
+    if (!from) return [];
+    const two = name === 'csplit';
+    const head = two ? front || plainly('xx') : rest[0] || plainly('x');
+    const wide = Number((two ? opt.n : opt.a) || 2), first = Number(opt.d || 0);
+    const label = (/** @type {number} */ k) => (two || opt.d !== undefined ? String(k + first).padStart(wide, '0') : 'a'.repeat(Math.max(0, wide - 1)) + String.fromCharCode(97 + k)) + (opt['+'] || '');
+    const by = (/** @type {string[]} */ l, /** @type {number[]} */ at) => { const out = []; let k = 0; for (const n of [...at, l.length]) { out.push(l.slice(k, n).join('')); k = n; } return out; };
+    /** @param {string} t @returns {string[] | null} */
+    const cutUp = (t) => {
+      const lines = t.match(/[^\n]*\n|[^\n]+$/g) || [];
+      if (odd || opt.C !== undefined || opt.t !== undefined || opt.x !== undefined || !two && opt.n !== undefined) return null;
+      if (two) {
+        const at = rest.map((w) => (/^\d+$/.test(w.value) ? Number(w.value) - 1 : NaN));
+        return at.some((n, k) => !(n >= (at[k - 1] || 0)) || n > lines.length) ? null : by(lines, at);
+      }
+      if (opt.b !== undefined) {
+        const m = /^(\d+)([kKmM]?)$/.exec(opt.b), n = m ? Number(m[1]) * ({ '': 1, k: 1024, m: 1048576 }[m[2].toLowerCase()] || 1) : 0;
+        return !n || /[^\x00-\x7f]/.test(t) ? null : t.match(new RegExp(`[\\s\\S]{1,${Math.min(n, 60000)}}`, 'g')) || [];
+      }
+      const n = Number(opt.l || 1000);
+      return n ? Array.from({ length: Math.ceil(lines.length / n) }, (_, k) => lines.slice(k * n, k * n + n).join('')) : null;
+    };
+    return [{ kind: 'parts', from: from.value === '-' ? null : from, names: Array.from({ length: PIECES }, (_, k) => renamed(head, label(k))), cut: cutUp }];
+  }
+  // git で、手元のファイルを変えるもの
+  /** @param {any[]} words @returns {Act[]} */
+  function gitOf(words) {
+    let k = 0;
+    while (words[k] && /^-/.test(words[k].value)) k += /^-[cC]$/.test(words[k].value) ? 2 : 1;
+    const sub = words[k] ? words[k].value : '', rest = words.slice(k + 1);
+    const at = rest.findIndex((w) => w.value === '--');
+    const has = (/** @type {RegExp} */ re) => rest.some((w) => re.test(w.value));
+    const own = (at >= 0 ? rest.slice(at + 1) : rest.filter((w, i) => !/^-/.test(w.value) && !(i && /^(?:-s|--source)$/.test(rest[i - 1].value))));
+    const lost = (/** @type {any[]} */ list) => list.map((x) => /** @type {Act} */ ({ kind: 'lose', at: x, deep: true }));
+    if (sub === 'restore') return has(/^(?:-S|--staged)$/) && !has(/^(?:-W|--worktree)$/) ? [] : lost(own);
+    // git checkout x の x は、ブランチの名前のこともある
+    if (sub === 'checkout') return at >= 0 ? lost(own) : has(/^-[bB]$/) ? [] : own.length === 1 && own[0].value === '.' ? lost(own) : own.map((x) => ({ kind: 'touch', at: x, deep: true }));
+    if (sub === 'rm') return has(/^(?:-n|--dry-run|--cached)$/) ? [] : own.map((x) => ({ kind: 'drop', at: x, deep: true }));
+    if (sub === 'mv') return acts('mv', rest);
+    if (sub === 'clean') return has(/^-[a-zA-Z]*n|^--dry-run$/) ? [] : [{ kind: 'all', gone: true, names: own }];
+    if (sub === 'reset' && has(/^--hard$/) || sub === 'stash' && !has(/^(?:list|show|drop|clear|branch|create|store)$/)) return [{ kind: 'all' }];
+    return [];
+  }
+
+  // プログラムの中で、書いてあるとおりの文字を、ファイルに書くもの。1 つ目がファイルの名前、2 つ目が文字。more は、後ろに足すもの
+  const NAMED = `("[^"\\\\\\n]+"|'[^'\\\\\\n]+')`;
+  const PENS = /** @type {Record<string, RegExp[]>} */ ({
+    python: [new RegExp(`open\\(${NAMED}, *(?:mode *= *)?["']([wax])[bt]?["'][^)]*\\)(?:\\.write\\(${TEXT}\\)|( as \\w+: *\\w+\\.write\\()${TEXT}\\))?`, 'g'), new RegExp(`Path\\(${NAMED}\\)\\.(w)rite_text\\(${TEXT}\\)`, 'g')],
+    ruby: [new RegExp(`(?:File|IO)\\.(w)rite[ (] *${NAMED} *, *${TEXT}`, 'g'), new RegExp(`File\\.open\\(${NAMED}, *["']([wa])`, 'g')],
+    node: [new RegExp(`(write|append)File(?:Sync)?\\(${NAMED} *, *${TEXT}`, 'g')],
+    perl: [new RegExp(`open[ (] *(?:my +)?\\$?\\w+ *, *["'](>>?)["'] *, *${NAMED} *\\)?(?: *;\\s*print *\\{?\\$?\\w+\\}? +${TEXT})?`, 'g')],
+    php: [new RegExp(`(file)_put_contents\\(${NAMED} *, *${TEXT} *\\)`, 'g')],
+  });
+  /** @param {string} name @param {any[]} words @returns {Act[] | null} 書くものがなければ null */
+  function writesOf(name, words) {
+    /** @type {Act[]} */
+    const out = [];
+    const bare = (/** @type {string} */ t) => t.slice(1, -1);
+    if (/^[gmn]?awk$/.test(name) || name === 'sed') {
+      const got = inputs(name, words);
+      if (!got || got.args.some((w) => w.dynamic)) return null;
+      const args = got.args.map((w) => w.value), from = got.files;
+      /** @type {{ file: string, args: string[] }[]} */
+      const all = [];
+      if (name === 'sed') {
+        const k = args.findIndex((t) => /(?:^|[;\s\d\/$}]|[gp])w +\S+\s*$/.test(t));
+        const m = k >= 0 && /^([\s\S]*?)w +(\S+)\s*$/.exec(args[k]);
+        if (!m) return null;
+        // -n のときに、w だけを書いたものは、p で出すものと同じ
+        const quiet = args.map((t, i) => (i === k ? `${m[1]}p` : t));
+        if (!/;/.test(m[1])) all.push({ file: m[2], args: args.some((t) => /^-[a-zA-Z]*n|^--quiet|^--silent/.test(t)) ? quiet : ['-n', ...quiet] }); else all.push({ file: m[2], args: ['-f'] });
+      } else {
+        const at = args.findIndex((t) => /\{/.test(t)), t = at >= 0 ? args[at] : '';
+        const re = /\s*>>?\s*"([^"\\]+)"/g;
+        for (const f of new Set([...t.matchAll(re)].map((m) => m[1]))) all.push({ file: f, args: [...t.matchAll(re)].length > 1 ? [] : args.map((x, i) => (i === at ? x.replace(re, '') : x)) });
+      }
+      for (const { file, args: rest } of all) {
+        if (/^\/dev\//.test(file)) continue;
+        const to = plainly(file), said = rest.length ? prints(name, rest) : null, by = rest.length ? through(name, rest) : null;
+        if (said !== null) out.push({ kind: 'text', to, text: said }); else if (by && from.length === 1) out.push({ kind: 'copy', from: from[0], to, by }); else if (by && !from.length) out.push({ kind: 'feed', to, by }); else out.push({ kind: 'lose', at: to });
+      }
+      return out.length ? out : null;
+    }
+    const id = /^python[\d.]*$/.test(name) ? 'python' : name === 'nodejs' ? 'node' : name, own = SPEAKS[id], pens = PENS[id];
+    const k = own && pens ? words.findIndex((w) => own.take.test(w.value)) : -1;
+    const code = k >= 0 && words[k + 1] ? words[k + 1].value : '';
+    if (!code) return null;
+    for (const pen of pens) for (const m of code.matchAll(pen)) {
+      const flip = /^["']/.test(m[1]), file = bare(flip ? m[1] : m[2]), how = flip ? m[2] : m[1];
+      const more = /^(?:a|append|>>)$/.test(how);
+      const last = [...m].slice(3).filter((t) => t && /^["']/.test(t)).pop();
+      const said = last ? literal(last, own.live) : null, to = plainly(file);
+      // 同じファイルに、続けて何度か書くものは、読まない
+      if (said !== null && (code.match(/write|print|puts|put_contents/g) || []).length === 1) out.push({ kind: 'text', to, text: said, more }); else out.push({ kind: 'lose', at: to });
+    }
+    return out.length ? out : null;
+  }
+
   // コマンドの名前と、渡した言葉から、ファイルの変え方を答える
   /** @param {string} name @param {any[]} words @returns {Act[]} */
   function acts(name, words) {
@@ -383,9 +743,27 @@
     /** @returns {Act[]} */
     const touched = (/** @type {any[]} */ list) => list.map((at) => ({ kind: 'touch', at }));
     if (name === 'tee' || name === 'sponge') return own.map((to) => ({ kind: 'feed', to, more: has('a', /^--append$/) }));
-    if (/^(?:rm|unlink|shred)$/.test(name)) return name === 'shred' && !has('u', /^--remove/) ? own.map((at) => ({ kind: 'edit', at, by: () => null })) : own.map((at) => ({ kind: 'drop', at, maybe: has('iI', /^--interactive/) }));
+    if (/^(?:rm|unlink|shred)$/.test(name)) return name === 'shred' && !has('u', /^--remove/) ? own.map((at) => ({ kind: 'edit', at, by: () => null })) : own.map((at) => ({ kind: 'drop', at, deep: has('rR', /^--recursive$/), maybe: has('iI', /^--interactive/) }));
+    if (name === 'mkdir') return own.filter((w) => !words.some((x, k) => x.value === '-m' && words[k + 1] === w)).map((at) => ({ kind: 'dir', at }));
+    const box = boxOf(name, words);
+    if (box) {
+      if (box.mode === 'x') return box.say ? [] : [{ kind: 'unpack', box, keep: box.keep }];
+      const gone = /** @type {Act[]} */ (box.gone ? box.names.map((at) => ({ kind: 'drop', at, deep: true })) : []);
+      return box.file ? [{ kind: 'pack', to: box.file, names: box.names, box, more: box.mode === 'r' || box.kind !== 'tar' }, ...gone] : gone;
+    }
+    if (name === 'split' || name === 'csplit') return partsOf(name, words);
+    if (/^(?:ed|ex|red|vim?|nvim|emacs|nano|patch|dos2unix|unix2dos)$/.test(name)) {
+      // 書いた手順で書き換えるもの。人が開くだけのエディターは、変えないこともある
+      const by = through(name, []);
+      const sure = /^(?:ed|ex|red)$/.test(name) || flags.some((w) => /^-(?:es|c|s)$|^-[esE]*c$|^--(?:batch|script)$/.test(w.value)) || words.some((w) => /^\+./.test(w.value));
+      return by ? own.map((at) => ({ kind: 'edit', at, by })) : sure ? own.map((at) => ({ kind: 'lose', at })) : touched(own);
+    }
+    if (name === 'git') return gitOf(words);
+    const told = writesOf(name, words);
+    if (told) return told;
+    if (name === 'uniq' && own.length > 1) { const got = inputs(name, words); return got && got.files.length === 2 ? [{ kind: 'copy', from: got.files[0], to: got.files[1], by: through(name, got.args.map(value)) || (() => null) }] : []; }
     if (/^(?:cp|mv|install|rsync|scp|ln)$/.test(name)) {
-      if (name === 'rsync' && has('n', /^--dry-run$/) || name === 'install' && has('d', /^--directory$/)) return [];
+      if (name === 'cp' && has('', /^--attributes-only$/) || name === 'rsync' && has('n', /^--dry-run$/) || name === 'install' && has('d', /^--directory$/)) return [];
       const at = words.findIndex((w) => /^(?:-[a-zA-Z]*t|--target-directory)$/.test(w.value));
       const into = /^(?:cp|mv|install|ln)$/.test(name) && at >= 0 ? words[at + 1] : null;
       const taken = name === 'install' ? words.filter((_, k) => k && /^-[mogS]$/.test(words[k - 1].value)) : name === 'rsync' ? words.filter((_, k) => k && /^(?:-[efTB]|--(?:exclude|include|rsh|filter))$/.test(words[k - 1].value)) : [];
@@ -395,17 +773,20 @@
       const far = (/** @type {any} */ w) => /^(?:rsync|scp)$/.test(name) && /^[^\/]*:/.test(w.value);
       if (far(to)) return [];
       const many = Boolean(into) || list.length > 1;
-      const maybe = has(name === 'rsync' ? 'u' : 'niu', /^--(?:no-clobber|interactive|update|ignore-existing|existing)/);
+      const keep = /^(?:cp|mv)$/.test(name) && has('n', /^--(?:no-clobber|update=none)/) || name === 'rsync' && has('', /^--ignore-existing$/);
+      const maybe = has(name === 'rsync' ? 'u' : 'iu', /^--(?:interactive|update$|update=older|existing)/);
+      const deep = /^(?:mv|rsync)$/.test(name) || has('raR', /^--(?:recursive|archive)$/);
       return list.flatMap((from) => {
         const dest = within(to, from, many);
-        if (far(from)) return touched([dest]);
-        if (name === 'ln' || name === 'cp' && has('sl', /^--(?:symbolic-link|link)$/)) { const soft = has('s', /^--symbolic(?:-link)?$/); return /** @type {Act[]} */ ([{ kind: 'link', from, to: dest, hard: !soft, here: !soft || has('r', /^--relative$/), force: has('fi', /^--force$/), maybe }]); }
-        /** @type {Act[]} */
-        const out = [{ kind: 'copy', from, to: dest, self: /^(?:mv|install|rsync)$/.test(name), maybe }];
         // to がディレクトリなら、その中に入る
         const inner = within(to, from, true);
-        if (!many && dest === to && inner !== to) out.push({ kind: 'copy', from, to: inner, maybe: true });
-        if (name === 'mv' || name === 'rsync' && flags.some((w) => w.value === '--remove-source-files')) out.push({ kind: 'drop', at: from, maybe });
+        const flat = name === 'ln' && has('nT', /^--no-(?:dereference|target-directory)$/) || /^(?:cp|mv|install)$/.test(name) && has('T', /^--no-target-directory$/);
+        const into1 = (/** @type {any} */ x) => (!many && !flat && x === to && inner !== to ? { into: inner } : {});
+        if (far(from)) return touched([dest]);
+        if (name === 'ln' || name === 'cp' && has('sl', /^--(?:symbolic-link|link)$/)) { const soft = has('s', /^--symbolic(?:-link)?$/); return /** @type {Act[]} */ ([{ kind: 'link', from, to: dest, hard: !soft, here: !soft || has('r', /^--relative$/), force: has('fi', /^--force$/), maybe, ...into1(dest) }]); }
+        /** @type {Act[]} */
+        const out = [{ kind: 'copy', from, to: dest, self: /^(?:mv|install|rsync)$/.test(name), maybe, keep, deep, ...into1(dest), ...(name === 'rsync' ? { more: true } : {}), ...(deep ? { top: to, inner: many ? 'in' : flat ? 'as' : '' } : {}) }];
+        if (name === 'mv' || name === 'rsync' && flags.some((w) => w.value === '--remove-source-files')) out.push({ kind: 'drop', at: from, maybe: maybe || keep, deep });
         return out;
       });
     }
@@ -419,7 +800,12 @@
     if (name === 'truncate') {
       const all = words.map(value).join(' ');
       const files = own.filter((w) => !words.some((x, k) => /^(?:-[srco]*[sr]|--(?:size|reference))$/.test(x.value) && words[k + 1] === w));
-      return /(?:^| )(?:-c?s ?|--size[= ])0(?: |$)/.test(all) ? files.map((at) => ({ kind: 'empty', at })) : touched(files);
+      const size = /(?:^| )(?:-c?s ?|--size[= ])(-?)(\d+)(?: |$)/.exec(all);
+      if (!size) return touched(files);
+      const n = Number(size[2]);
+      // 短くなる分は、分かる。長くするものは、読めない文字が足される
+      const by = (/** @type {string} */ t) => (/[^\x00-\x7f]/.test(t) || !size[1] && n > t.length ? null : t.slice(0, size[1] ? Math.max(0, t.length - n) : n));
+      return files.map((at) => (n || size[1] ? { kind: 'edit', at, by } : { kind: 'empty', at }));
     }
     if (name === 'sed' || name === 'perl') {
       const at = flags.find((w) => (name === 'sed' ? /^(?:-[nErsz]*i|--in-place)/ : /^-[pnlw]*i/).test(w.value));
@@ -439,16 +825,34 @@
       const got = inputs(name, words.filter((_, i) => i !== k && i !== k + 1)), by = got && got.files.length === 1 ? through(name, got.args.map(value)) : null;
       return got && by ? [{ kind: 'copy', from: got.files[0], to: words[k + 1], by }] : touched([words[k + 1]]);
     }
+    if (/^[gmn]?awk$/.test(name)) {
+      const k = words.findIndex((w) => w.value === '-i' || w.value === '--include');
+      if (k < 0 || (words[k + 1] || {}).value !== 'inplace') return [];
+      const got = inputs(name, words.filter((_, i) => i !== k && i !== k + 1)), by = got && !got.args.some((w) => w.dynamic) ? through(name, got.args.map(value)) : null;
+      return got ? got.files.map((at) => (by ? { kind: 'edit', at, by } : { kind: 'lose', at })) : [];
+    }
     const pack = packing(name, words.map(value));
     if (pack) return pack.out ? [] : own.flatMap((w) => {
       if (pack.back && !w.value.endsWith(pack.end)) return [];
       const to = pack.back ? { ...w, value: w.value.slice(0, -pack.end.length), text: w.text.replace(new RegExp(`\\${pack.end}(["']?)$`), '$1'), parts: w.parts.map((/** @type {any} */ p, /** @type {number} */ k) => (k === w.parts.length - 1 && p.type === 'text' ? { ...p, value: p.value.slice(0, -pack.end.length) } : p)) } : renamed(w, pack.end);
       return /** @type {Act[]} */ ([{ kind: 'copy', from: w, to, self: true, by: through(name, words.filter((x) => /^-/.test(x.value)).map(value)) }, ...(pack.keep ? [] : [{ kind: 'drop', at: w }])]);
     });
-    if (/^(?:curl|wget)$/.test(name)) return touched(words.filter((_, k) => k && /^(?:-[a-zA-Z]*[oO]|--output|--output-document)$/.test(words[k - 1].value)));
+    // -o f と書いたものは、f に書く
+    const out = words.flatMap((w, k) => (k && /^(?:--output(?:-document|-file)?|--outfile)$/.test(words[k - 1].value) || k && (name === 'curl' ? /^-[a-zA-Z]*o$/ : name === 'wget' ? /^-[a-zA-Z]*O$/ : /^-o$/).test(words[k - 1].value) ? [w] : /^--output=./.test(w.value) ? [cut(w, 9)] : /^(?:curl|wget)$/.test(name) && /^-[oO]./.test(w.value) ? [cut(w, 2)] : []));
+    if (/^(?:curl|wget)$/.test(name)) {
+      const links = own.filter((w) => /^\w+:\/\/[^\s?#]+\/[^\s\/?#]+$/.test(w.value) && !w.dynamic);
+      // 名前を書かなければ、URL の終わりの名前になる
+      const plain = out.length || (name === 'curl' ? !has('O', /^--remote-name/) : has('O', /^--output-document/)) ? [] : links.map((w) => plainly(w.value.replace(/^.*\//, '')));
+      return [...out.filter((w) => w.value !== '-'), ...plain].map((at) => ({ kind: 'lose', at, web: true }));
+    }
+    if (/^(?:iconv|uconv)$/.test(name) && out.length === 1) {
+      const got = inputs(name, words.filter((w, k) => w !== out[0] && words[k + 1] !== out[0] && !/^--output=/.test(w.value))), by = got && got.files.length === 1 ? through(name, got.args.map(value)) : null;
+      if (got && by) return [{ kind: 'copy', from: got.files[0], to: out[0], by }];
+    }
+    if (out.length && !/^(?:sh|bash|zsh|dash|ksh|grep|ps|ls|ssh|set|sort|find|test|\[|echo|printf)$/.test(name)) return out.map((at) => ({ kind: 'lose', at }));
     // ほかのものは、名前を渡したら、変えたかもしれない
     return CALM.test(name) ? [] : touched(own);
   }
 
-  root.FileActs = { acts, through, inputs, prints, keepsEnd, PACK };
+  root.FileActs = { acts, through, inputs, prints, keepsEnd, boxOf, bundle, unbundle, PACK };
 })(typeof window !== 'undefined' ? window : globalThis);
