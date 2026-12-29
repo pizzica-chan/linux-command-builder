@@ -2076,7 +2076,7 @@
         try { return safely(decodeURIComponent(all.map((c) => `%${c.toString(16).padStart(2, '0')}`).join(''))); } catch (_) { return m; }
       });
     }
-    // できた \ と % は、もう一度読まれないように、書き直しておく
+    // できた \ が、あとでもう一度読まれないように、2 つにしておく
     const safely = (/** @type {string} */ t) => t.replace(/\\/g, '\\\\');
     // printf が出力する文字。%s だけの形は、引数がなくなるまで繰り返す
     /** @param {any[]} list @param {Spot | null} u @param {number} depth @returns {string[] | null} */
