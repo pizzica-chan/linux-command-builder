@@ -9,6 +9,7 @@ jumps.js
 fd-flow.js
 memo.js
 guards.js
+file-acts.js
 var-values.js
 alias-scope.js
 near-files.js

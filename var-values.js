@@ -16,9 +16,11 @@
   /** @typedef {{ kind: string, node: any, at: number }} Frame at は、並びの中の何番目か */
   /** @typedef {{ path: Frame[], seq: number, via?: { call: Spot, put: Spot } }} Spot */
   /** @typedef {(u: Spot, depth: number) => Value[] | null} Source */
-  /** @typedef {Spot & { mode: 'set' | 'append' | 'item' | 'shift', index: string | null, more: boolean, wipe: boolean, map: boolean, many: boolean, from: Source, local: boolean, said?: boolean, bare?: boolean, maybe: boolean, host?: any, read: () => '' | 'file' | 'pipe', array: boolean, open: boolean, loose: boolean, head: any, own: Spot, turns?: boolean, hazy?: boolean, free?: boolean, late?: boolean, calls?: Set<any>, int?: string, on?: boolean, args?: boolean, fromOf?: (name: string, u: Spot, depth: number) => Value[] | null }} Put calls は、名前が変数で決まるとき、その名前になる呼び出し。args は、値に $1 などを使うか。int は、declare -i を付けることのある変数なら、その名前。on は、付ける所か。said は、その文が local のもの。hazy は、local にしたものか、外の変数か、決まらないもの。bare は、local x のように、値を書かないもの。free は、readonly の変数にも効くもの。turns は、繰り返しのある関数を呼んで変えるもの。own は、書いてある所。index は、変える要素の番号。more は、要素に書き足すか。wipe は、unset で消すか。map は、declare -A の配列か。many は、for で並べたものか。open は、コマンドの名前になる所に、書いてない言葉が入ることがあるか。head は、その所の言葉（for では、並べたもののすべて）。loose は、どこかの要素に、書いてない言葉が入ることがあるか */
+  /** @typedef {Spot & { mode: 'set' | 'append' | 'item' | 'shift', index: string | null, more: boolean, wipe: boolean, map: boolean, many: boolean, from: Source, local: boolean, file: boolean, said?: boolean, bare?: boolean, maybe: boolean, host?: any, read: () => '' | 'file' | 'pipe', array: boolean, open: boolean, loose: boolean, head: any, own: Spot, turns?: boolean, hazy?: boolean, free?: boolean, late?: boolean, calls?: Set<any>, int?: string, on?: boolean, args?: boolean, fromOf?: (name: string, u: Spot, depth: number) => Value[] | null }} Put calls は、名前が変数で決まるとき、その名前になる呼び出し。args は、値に $1 などを使うか。int は、declare -i を付けることのある変数なら、その名前。on は、付ける所か。said は、その文が local のもの。hazy は、local にしたものか、外の変数か、決まらないもの。bare は、local x のように、値を書かないもの。free は、readonly の変数にも効くもの。turns は、繰り返しのある関数を呼んで変えるもの。own は、書いてある所。index は、変える要素の番号。more は、要素に書き足すか。wipe は、unset で消すか。map は、declare -A の配列か。many は、for で並べたものか。open は、コマンドの名前になる所に、書いてない言葉が入ることがあるか。head は、その所の言葉（for では、並べたもののすべて）。loose は、どこかの要素に、書いてない言葉が入ることがあるか */
 
   const MOST = 5; // 候補の数
+  const AS_NAME = '\uE1F2'; // f=$(mktemp) の $f のように、値が決まらず、書いてあるとおりの名前で見分けるものの $
+  const GONE = '\uE1F1'; // なくなったファイル。読めば空だが、cp などは、エラーになって何もしない
   const UNREAD = '\u0005\u0006'; // ファイルに書いたものの、分からない所
   const MANY = 20; // 関数に渡した引数の、候補の数
   const LISTED = 5000; // for に並べたものの、候補の数
@@ -50,6 +52,7 @@
   //   alias?    エイリアスが働くか。'1' か '0'。決まっていなければ、呼ぶ側が決める
   //   int:x     declare -i で、数だけを入れるようにした変数 x は '1'
   // sh -c '…' のように、新しく始まるシェルでは、lock と int と alias は、何もない所から始まる
+  const FILED = /^(?:file|link):/; // ファイルの中身と、リンクの指す先
   const NONAME = '\u0000none';
   const SET = /^(?:lock|int):/; // readonly と declare -i の印。代入が失敗するかを決めるもとなので、失敗の影響は見ない
   const KEPT = /^(?:lock|int|[gs]?alias):/;
@@ -287,71 +290,7 @@
   /** @param {any} r */
   const poured = (r) => { const p = (r.target && r.target.parts) || []; return p.length === 1 && p[0].type === 'procsub' && p[0].body ? p[0].body : null; };
 
-  // head や tac のように、受け取った行を、選んだり並べ替えたりして出すだけのもの。受け取った文字から、出す文字を作る関数を返す。ほかは null
-  /** @param {string} name @param {string[]} args @returns {((t: string) => string | null) | null} */
-  function through(name, args) {
-    const plain = args.join(' ');
-    const lines = (/** @type {(l: string[]) => string[]} */ f) => (/** @type {string} */ t) => f(t.replace(/\n$/, '').split('\n')).join('\n');
-    if (name === 'cat' && args.every((t) => t === '-') || name === 'tee' && args.every((t) => t === '-a' || !/^-/.test(t))) return (t) => t;
-    if (name === 'tac' && !plain) return lines((l) => l.reverse());
-    if (name === 'uniq' && !plain) return lines((l) => l.filter((x, i) => !i || x !== l[i - 1]));
-    if (name === 'sort' && /^(?:-[ur]+)?$/.test(plain)) return lines((l) => { const all = (/u/.test(plain) ? [...new Set(l)] : l).sort(); return /r/.test(plain) ? all.reverse() : all; });
-    if (name === 'sponge' && !plain) return (t) => t;
-    if (name === 'rev' && !plain) return lines((l) => l.map((x) => [...x].reverse().join('')));
-    // xargs echo は、語を空白 1 つでつなぐ
-    // xargs -0 echo は、\0 で区切るので、改行もそのまま残る
-    if (name === 'xargs' && /^(?:-0|--null)(?: echo)?$/.test(plain)) return (t) => (t.includes('\0') ? null : `${t.replace(/\n$/, '')}\n\n`);
-    if (name === 'xargs' && /^(?:echo)?$/.test(plain)) return (t) => (/["'\\\0]/.test(t) ? null : t.trim().split(/\s+/).join(' '));
-    if (name === 'cut') {
-      const c = /^-[cb] ?([\d,-]+)$/.exec(plain);
-      const f = /^(?:-d ?([^\\]) )?-f ?([\d,-]+)(?: -d ?([^\\]))?$/.exec(plain);
-      const spans = ((c || f || [])[c ? 1 : 2] || '').split(',').map((x) => /^(?:(\d+)|(\d*)-(\d*))$/.exec(x));
-      if (!c && !f || spans.some((x) => !x || x[0] === '-')) return null;
-      const pick = (/** @type {string[]} */ l) => l.filter((_, i) => spans.some((x) => x && (x[1] ? i + 1 === Number(x[1]) : i + 1 >= Number(x[2] || 1) && i + 1 <= Number(x[3] || Infinity))));
-      const by = f ? f[1] || f[3] || '\t' : '';
-      const cuts = lines((l) => l.map((x) => (by && !x.includes(by) ? x : pick(by ? x.split(by) : [...x]).join(by))));
-      // GNU の cut -c は、文字ではなくバイトで数えるので、日本語などは読まない
-      return (/** @type {string} */ t) => (c && /[^\x00-\x7f]/.test(t) ? null : cuts(t));
-    }
-    if (name === 'sed') {
-      // 1d、2,3p、$!d、p;p のように、行の番号で選んで、出すか、消すか、終わるもの
-      const m = /^(-n |-ne |-n -e |-e )?([^ ].*)$/.exec(plain);
-      const quiet = Boolean(m && /n/.test(m[1] || ''));
-      const steps = (m ? m[2] : '').split(';').map((t) => /^ *(?:([1-9]\d*|\$)(?:,([1-9]\d*|\$))?)? *(!?) *([pdq]) *$/.exec(t));
-      // 2,3p の範囲は、前の d で飛ばされた行からは始まらない
-      if (steps.includes(null) || steps.length > 1 && steps.some((x) => x && x[2])) return null;
-      const run = lines((l) => {
-        const out = [];
-        const at = (/** @type {string} */ t) => (t === '$' ? l.length : Number(t));
-        for (let k = 1; k <= l.length; k++) {
-          let drop = false;
-          let stop = false;
-          for (const x of steps) {
-            if (!x || (!x[1] || (x[2] ? k >= at(x[1]) && k <= Math.max(at(x[1]), at(x[2])) : k === at(x[1]))) === Boolean(x[3])) continue;
-            if (x[4] === 'p') out.push(l[k - 1]); else { drop = x[4] === 'd'; stop = !drop; break; }
-          }
-          if (!drop && !quiet) out.push(l[k - 1]);
-          if (stop) break;
-        }
-        return out;
-      });
-      // p;p をいくつも通すと、行が倍々に増える
-      return (/** @type {string} */ t) => (t.length > 10000 ? null : run(t));
-    }
-    if (/^[gmn]?awk$/.test(name)) {
-      const m = /^(?:-F ?([^\s\\|.*+?^$()[\]{}]) )?(?:(?:(END) ?|NR ?(==|!=|<=|>=|<|>) ?(\d+) ?)?\{ ?print(?: ?\$(\d+|NF))? ?;? ?\}|NR ?(==|!=|<=|>=|<|>) ?(\d+)|1)$/.exec(plain);
-      const cells = (/** @type {string} */ x) => (m && m[1] ? x.split(m[1]) : x.split(/\s+/).filter(Boolean));
-      if (!m) return null;
-      const n = Number(m[4] || m[7]);
-      const fits = (/** @type {number} */ k) => ({ '==': k === n, '!=': k !== n, '<=': k <= n, '>=': k >= n, '<': k < n, '>': k > n })[m[3] || m[6] || ''] !== false;
-      // END のときの $0 は、最後の行のまま
-      return lines((l) => (m[2] ? l.slice(-1) : l.filter((_, i) => fits(i + 1))).map((x) => (!m[5] || m[5] === '0' ? x : m[5] === 'NF' ? cells(x).pop() || '' : cells(x)[Number(m[5]) - 1] || '')));
-    }
-    const n = /^(?:(?:-n ?|--lines=|-)(\d+))?$/.exec(plain);
-    if (n && name === 'head') return lines((l) => l.slice(0, Number(n[1] || 10)));
-    if (n && name === 'tail') return lines((l) => l.slice(Math.max(0, l.length - Number(n[1] || 10))));
-    return null;
-  }
+  const { through, inputs, prints, acts, keepsEnd, PACK } = root.FileActs;
   // ファイルなどから読んだ文字を、そのまま出すもの。ssh-agent や kubectl completion のように、動かすための文を作るものとは違う
   const READ = /^(?:cat|tac|head|tail|sed|[gmn]?awk|[ef]?grep|cut|tr|jq|yq|sort|uniq|base64|base32|xxd|rev|tee|zcat|gunzip|gzip|openssl|envsubst|echo|printf|ssh|nc|ncat|python[\d.]*|node|perl|ruby|php)$/;
   // その $( ) や <( ) が、中身の分からない文字を出すか
@@ -387,7 +326,7 @@
     const puts = new Map();
     /** @type {Map<any, Set<string>>} 必ず値を入れる変数。{ } や if で囲んだものを見るときに使う */
     const sets = new Map();
-    /** @type {Map<string, { to: string[], word: any, at: Spot, func: any, text?: string, node?: any, mine?: any, read?: ((t: string) => string[]) | null, calls?: Map<string, Set<any>> }[]>} declare -n の別名と、export $n=x のように、名前が変数で決まるもの。to は指す先、word は、指す先が変数で決まるときに書いた言葉 */
+    /** @type {Map<string, { to: string[], word: any, at: Spot, func: any, first?: boolean, text?: string, node?: any, mine?: any, read?: ((t: string) => string[]) | null, calls?: Map<string, Set<any>> }[]>} declare -n の別名と、export $n=x のように、名前が変数で決まるもの。to は指す先、word は、指す先が変数で決まるときに書いた言葉 */
     const refs = new Map();
     /** @type {Set<string>} declare -i で、数だけが入る変数 */
     /** @type {Map<string, boolean>} declare -A で、番号の代わりに名前を付けた配列。false は、番号の配列にも使う名前 */
@@ -488,7 +427,7 @@
     const put = (/** @type {string} */ name, /** @type {Partial<Put>} */ x, /** @type {Frame[]} */ path) => {
       const here = { path, seq: ++seq };
       const args = x.head ? [].concat(x.head).some((/** @type {any} */ w) => ARGS.test(w.value || '')) : false;
-      written.push({ name, put: { args, ...here, own: here, map: false, many: false, mode: 'set', index: null, more: false, wipe: false, from: () => null, maybe: false, read: () => UNFED, array: false, open: true, loose: true, head: null, ...(within ? { calls: within } : {}), ...x, local: Boolean(x.local), said: Boolean(x.local) } });
+      written.push({ name, put: { args, file: FILED.test(name), ...here, own: here, map: false, many: false, mode: 'set', index: null, more: false, wipe: false, from: () => null, maybe: false, read: () => UNFED, array: false, open: true, loose: true, head: null, ...(within ? { calls: within } : {}), ...x, local: Boolean(x.local), said: Boolean(x.local) } });
     };
     // その前に local と書いた変数か。eval の中身はあとで読むので、読んだ順ではなく、書いてある順で比べる
     /** @param {string} name @param {Spot} p @returns {{ local: boolean, hazy: boolean }} */
@@ -627,7 +566,7 @@
       const go = (/** @type {any[]} */ parts) => parts.flatMap((p) => (p.type === 'double' ? go(p.parts) : p.type === 'param' && p.index || p.type === 'arith' && p.text ? [...(p.index || p.text).matchAll(STEP)].filter((m) => m[1] || m[3]).map((m) => /** @type {[string, number]} */ ([m[2], (m[1] || m[3]) === '++' ? 1 : -1])) : []));
       return go(w.parts || []);
     };
-    const known = (/** @type {string[] | null} */ list) => (list && list.some((t) => /\$[\w{(]|[`\u0005]/.test(t.split(HOME).join(''))) ? null : list);
+    const known = (/** @type {string[] | null} */ list, packed = false) => (list && list.some((t) => /\$[\w{(]|[`\u0005]/.test(t.split(HOME).join('')) || !packed && t.includes(PACK)) ? null : list);
     // 受け取る文字が、ファイルなどから読んだものか。find … | のように、名前を並べただけのものは除く
     /** @param {any} n パイプの、いちばん前にあるもの */
     const loads = (n) => {
@@ -647,7 +586,7 @@
       const out = [];
       for (const e of ends) {
         if (calm([e])) continue;
-        const got = e.kind === 'pipe' ? poursOut(e.pipe, u, depth) : e.kind === 'file' && e.r && /^<>?$/.test(e.r.op) ? kept(e.r.target, u, depth) : e.kind === 'text' ? textOf(e.r, u && where.get(e.at) || u, depth) : null; // <<< "$y" の $y は、書いてある所の値
+        const got = e.kind === 'pipe' ? poursOut(e.pipe, u, depth) : e.kind === 'file' && e.r && /^<>?$/.test(e.r.op) ? kept(e.r.target, u, depth, where.get(e.at)) : e.kind === 'text' ? textOf(e.r, u && where.get(e.at) || u, depth) : null; // <<< "$y" の $y は、書いてある所の値
         if (!got) return null;
         out.push(...got);
       }
@@ -709,7 +648,8 @@
     };
     // 出力の終わりに付く改行。printf と echo -n は、付けない
     /** @param {any} n @param {string} text */
-    const ending = (n, text) => (!text && !/^(?:echo|print)$/.test(nameOf(n)) || n.type === 'simple' && (nameOf(n) === 'printf' || /^(?:echo|print)$/.test(nameOf(n)) && n.words.slice(1).some((/** @type {any} */ w, /** @type {number} */ k, /** @type {any[]} */ all) => /^-[neEr]*n[neEr]*$/.test(w.value) && all.slice(0, k).every((x) => /^-[neEr]+$/.test(x.value)))) || /\n$/.test(text) && nameOf(n) !== 'echo' ? '' : '\n');
+    const ending = (n, text) => (!text && !/^(?:echo|print)$/.test(nameOf(n)) || n.type === 'simple' && (nameOf(n) === 'printf' || /^(?:echo|print)$/.test(nameOf(n)) && n.words.slice(1).some((/** @type {any} */ w, /** @type {number} */ k, /** @type {any[]} */ all) => /^-[neEr]*n[neEr]*$/.test(w.value) && all.slice(0, k).every((x) => /^-[neEr]+$/.test(x.value)))) || (/\n$/.test(text) && nameOf(n) !== 'echo' || n.type === 'simple' && (keepsEnd(nameOf(n)) || !/^(?:sort|uniq|cut|[gmn]?awk)$/.test(nameOf(n)) && readsFile(n))) ? '' : '\n');
+    const readsFile = (/** @type {any} */ n) => { const io = n.words.length ? inputs(nameOf(n), n.words.slice(1)) : null; return Boolean(io && io.files.length || !n.words.length); };
     const wordsOf = (/** @type {any} */ n) => (n.words || []).map((/** @type {any} */ w) => w.value);
     const nameOf = (/** @type {any} */ n) => (wordsOf(n)[0] || '').replace(/^\\|^.*\//g, '');
     // 受け取ったものだけを出すコマンドが、端末や /dev/null から受け取っているとき。何も出てこない
@@ -725,6 +665,7 @@
     const deaf = (/** @type {any} */ n) => nameOf(n) in PASS && given(n).length > PASS[nameOf(n)] && !wordsOf(n).slice(1).includes('-');
     /** @param {any} n @returns {boolean} */
     const quiet = (n) => {
+      if (n.type === 'simple' && prints(nameOf(n), wordsOf(n).slice(1)) !== null) return false;
       const files = n.words && nameOf(n) === 'cat' ? n.words.slice(1).filter((/** @type {any} */ w) => !/^-/.test(w.value)) : [];
       if (files.length) return files.every((/** @type {any} */ w) => { const e = flow.opened(w); return Boolean(e) && calm(e); });
       if (n.type === 'simple' && !n.words.length) return calm(flow.given(n)); // $(< f)
@@ -861,6 +802,9 @@
     // echo … > f のあとの f の中身も、file: で始まる仮の名前の変数として、ほかの変数と同じに追う。
     // 途中で cd していれば、名前は、書いてある所での、今いる場所から決める
     const moves = commands.some((c) => /^(?:cd|chdir|pushd|popd)$/.test(c.info.name || ''));
+    // ln で作った名前があるか。hards は、ハードリンクもあるか
+    const linking = commands.flatMap((c) => (/^(?:ln|cp)$/.test(c.info.name || '') ? acts(c.info.name, c.node.words.slice(1)).filter((/** @type {any} */ a) => a.kind === 'link') : []));
+    const links = linking.length > 0, hards = linking.some((a) => a.hard);
     /** @type {Set<string>} */
     const filed = new Set(); // 中身を書いたことのある、ファイルの名前。/ より後ろだけ
     let astray = false; // 場所の決まらないファイルに書いたか、どのファイルを変えたか分からないコマンドがあるか
@@ -869,91 +813,199 @@
     // 手前で書いたファイルを指すことのある言葉か
     const maybeFiled = (/** @type {any} */ w) => {
       if (!stored) return false;
-      if (filed.has(leaf(w))) return true;
+      if (filed.has(leaf(w)) || links) return true;
       // 変数どうしでは、同じファイルかが分からない。1 つずつは追わず、どのファイルも、変わったかもしれないとみなす
       if (vaguely || w.dynamic) astray = true;
       return false;
     };
     let stored = false; // 中身を書いたファイルが、1 つでもあるか
-    const fileKey = (/** @type {string} */ t) => `file:${tidy(t).split(HOME).join('~').replace(/^(?:\.\/+)+(?=.)/, '')}`;
-    /** @param {any} w @param {Spot} at @returns {(t: string) => string[]} */
-    const filesOf = (w, at) => (t) => {
+    // ./f や d/../f を、f にそろえた名前
+    const evenly = (/** @type {string} */ t) => {
+      t = tidy(t).split(HOME).join('~');
+      const m = /^(~\/)?([\s\S]*)$/.exec(t), own = m && /(?:^|\/)(?:\.\.?)?(?:\/|$)/.test(m[2]) && m[2] ? root.ShellText.level(m[2]) : m ? m[2] : t;
+      return m && m[1] ? /^\.\./.test(own) ? t : m[1] + own : own;
+    };
+    const fileKey = (/** @type {string} */ t) => `file:${evenly(t)}`;
+    // リンクをたどった先の名前。self は、終わりの名前がリンクなら、そのリンクのほうを指すとき
+    /** @param {string} p @param {Spot} at @param {boolean} self @returns {string[]} */
+    const reached = (p, at, self, depth = 0) => {
+      const parts = p.split('/');
+      if (links && depth < 6) for (let k = 1; k <= parts.length - (self ? 1 : 0); k++) {
+        const head = parts.slice(0, k).join('/'), rest = parts.slice(k).join('/');
+        if (!head || !puts.has(`link:${head}`)) continue;
+        const v = lookAt(`link:${head}`, at, 0), to = v.list.map((t) => String(t).replace(AS_NAME, '$')).filter(Boolean);
+        if (!to.length) continue;
+        const out = to.flatMap((t) => reached(evenly(rest ? `${t}/${rest}` : t), at, self && rest !== '', depth + 1));
+        return [...new Set([...out, ...(v.lost || v.list.includes('') ? [p] : [])])];
+      }
+      return [p];
+    };
+    /** @param {any} w @param {Spot} at @param {boolean} [self] @returns {(t: string) => string[]} */
+    const filesOf = (w, at, self = false) => (t) => {
+      t = show(t).split(HOME).join('~').replace(/^\$HOME(?=\/)/, '~').replace(/^(?:\$PWD|\$\{PWD\}|\$\(pwd\)|`pwd`)(?=\/)/, '.');
       // f=$(mktemp) のように、名前の決まらないものは、書いてあるとおりの $f で見分ける
-      t = show(t).split(HOME).join('~').replace(/^\$HOME(?=\/)/, '~');
       if (/[$`]/.test(t)) return [`file:${w.value.replace(/[{}]/g, '')}`];
-      if (!moves || /^[\/~]/.test(t)) return [fileKey(t)];
+      // リンクの先から .. で戻る所は、書いてあることからは決まらない
+      if (links && /[^.\/][^\/]*\/\.\.(?:\/|$)/.test(t)) astray = true;
+      const keys = (/** @type {string[]} */ all) => [...new Set(all.flatMap((x) => reached(evenly(x), at, self)))].map((x) => `file:${x}`);
+      if (!moves || /^[\/~]/.test(t)) return keys([t]);
       // 今いる場所。分からなければ、はじめにいた場所から見た道
       const dir = lookAt('dir:', at, 0), rel = dir.lost || !dir.list.length ? lookAt('rel:', at, 0) : { list: [], lost: false };
       const all = [...dir.list.map((d) => placed(String(d), t)), ...rel.list.map((d) => root.ShellText.level(`${d}/${t}`))].filter((x) => x !== null);
       if (rel.lost) astray = true;
-      return [...new Set((all.length ? all : [t]).map((x) => fileKey(show(String(x)).replace(/^\$HOME(?=\/)/, '~'))))];
+      return keys((all.length ? all : [t]).map((x) => show(String(x)).replace(/^\$HOME(?=\/)/, '~')));
     };
-    /** @param {any} w @param {any} n 必ず入れ直すコマンド。>> などなら null @param {Frame[]} path @returns {string} */
-    const fileName = (w, n, path) => {
-      if (!w.dynamic && (!moves || /^[\/~]/.test(w.value))) return fileKey(w.value);
+    /** @param {any} w @param {any} n 必ず入れ直すコマンド。>> などなら null @param {Frame[]} path @param {boolean} [self] @returns {string} */
+    const fileName = (w, n, path, self = false) => {
+      if (!w.dynamic && !links && (!moves || /^[\/~]/.test(w.value))) return fileKey(w.value);
       const at = { path, seq };
-      return target(w, w.value, n, path, null, (t) => filesOf(w, at)(t));
+      return target(w, w.value, n, path, null, (t) => filesOf(w, at, self)(t));
     };
     // ( ) やパイプの中で書いたものも、外から見える
     const opened = (/** @type {Frame[]} */ path) => path.map((f) => (f.kind === 'sub' ? { ...f, kind: 'other' } : f));
-    /** @param {any} w @param {any} n @param {Frame[]} path @param {Partial<Put>} x */
-    const write = (w, n, path, x) => {
-      if (!w || w.glob && !w.quoted || /^\/dev\//.test(w.value)) return;
+    /** @param {any} w @param {any} n @param {Frame[]} path @param {Partial<Put>} x @param {boolean} [self] リンクなら、指す先ではなく、リンクのほうを置き換えるもの */
+    const write = (w, n, path, x, self = false) => {
+      if (!w || w.glob && !w.quoted || /^\/dev\//.test(w.value)) return '';
+      // ハードリンクのもう片方の名前には、もとの中身が残る
+      const maybe = Boolean(x.maybe || self && hards);
+      if (self && links) relink(w, n, path, () => [''], maybe);
       // >> で足すものは、入れ直したことにしない
-      const sure = !x.maybe && x.mode !== 'append';
-      const id = fileName(w, sure ? n : null, path);
+      const sure = !maybe && x.mode !== 'append';
+      const id = fileName(w, sure ? n : null, path, self);
       if (sure && id[0] !== '\u0000') mark(n, id);
       filed.add(leaf(w));
       if (w.dynamic) vaguely = true;
       stored = true;
-      put(id, { open: false, loose: false, ...x }, opened(path));
+      put(id, { open: false, loose: false, ...x, maybe }, opened(path));
+      return id;
+    };
+    // その名前が指す先。空は、リンクではないもの
+    /** @param {any} w @param {any} n @param {Frame[]} path @param {(u: Spot, depth: number) => string[]} from @param {boolean} maybe */
+    const relink = (w, n, path, from, maybe) => {
+      const at = { path, seq };
+      const id = target(w, w.value, maybe ? null : n, path, null, (t) => filesOf(w, at, true)(t).map((x) => `link:${x.slice(5)}`));
+      /** @type {any[]} */ (refs.get(id))[0].first = true;
+      put(id, { open: false, loose: false, maybe, from }, opened(path));
     };
     // 標準出力を、ほかの所につなぐものか
     const outward = (/** @type {any} */ r) => Boolean(r.target) && /^&?>(?:>|\||&)?$/.test(r.op) && !(r.fd && r.fd !== 1) && !r.fdVar;
     // そのコマンドが出力する文字の候補。分からない所は、UNREAD にしておく
     /** @param {any} n @param {Spot} u @param {number} depth @returns {string[]} */
-    const outputs = (n, u, depth, top = true) => {
+    const outputs = (n, u, depth, top = true, through = false) => {
       if (depth >= DEEP || !n) return [UNREAD];
       // 中のコマンドが、ほかの所に書いているもの
-      if (!top && (n.redirs || []).some(outward)) return [''];
+      if (!top && !through && (n.redirs || []).some(outward)) return [''];
       const body = (/** @type {any} */ list) => inTurn(list.items.map((/** @type {any} */ i) => i.node.cmds[i.node.cmds.length - 1]), (x) => outputs(x, where.get(x) || u, depth + 1, false)) || [UNREAD];
       if (n.type === 'simple') {
-        if (!n.words.length || /^(?::|true|false|cd|export|set|local|unset|shift|sleep|mkdir|chmod|chown|rm|touch)$/.test(nameOf(n))) return [''];
+        if (!n.words.length || /^(?::|true|false|exec|cd|export|set|local|unset|shift|sleep|mkdir|chmod|chown|rm|touch)$/.test(nameOf(n))) return [''];
         return saidBy(n, where.get(n) || u, depth, true) || [UNREAD];
       }
       if (/^(?:group|subshell|for|cfor|loop)$/.test(n.type) && n.body) return body(n.body);
       if (n.type === 'if') return few([...n.clauses.flatMap((/** @type {any} */ c) => body(c.body)), ...(n.otherwise ? body(n.otherwise) : [''])], MOST);
       return [UNREAD];
     };
+    /** @type {Map<any, { id: string, seq: number }>} 番号を付けて開いた、書き込むファイル。exec > f や 3> f。あとで、その番号に書いたものを足す */
+    const doors = new Map();
+    // 読んだ中身を、by で変えたもの。読めなければ UNREAD
+    /** @param {any} w @param {Spot} at @param {any} act @returns {(u: Spot, depth: number) => string[]} */
+    const copied = (w, at, act) => (u, depth) => {
+      const v = fileAt(w, at, depth, null, true);
+      const bys = act.make ? makings(act, at, depth) : [act.by];
+      return !v || !v.list.length ? [UNREAD] : [...new Set([...v.list.flatMap((t) => bys.map((by) => (t.includes(GONE) || by === null ? UNREAD : !by || t.includes(UNREAD) ? t : by(t) ?? UNREAD))), ...(v.lost ? [UNREAD] : [])])];
+    };
+    // sed -i "s/a/$x/" f の、変数の値ごとの書き換え方。分からなければ null
+    const makings = (/** @type {any} */ act, /** @type {Spot} */ at, /** @type {number} */ depth) => {
+      let all = /** @type {string[][]} */ ([[]]);
+      for (const w of act.args) {
+        const list = w.dynamic ? settled(w, w.value, at, depth + 1) : [w.value];
+        if (!list || !list.length || list.some((/** @type {string} */ t) => /[`\u0005]|\$[\w{(]/.test(t))) return [null];
+        all = all.flatMap((l) => list.map((/** @type {string} */ t) => [...l, t]));
+        if (all.length > MOST) return [null];
+      }
+      return all.map((l) => act.make(l));
+    };
+    // 手前で書いていないファイルを変えたもの。あとで読む . f の中で、書いていることもある
+    /** @type {{ a: any, n: any, path: Frame[], at: Spot }[]} */
+    let undone = [];
+    const alter = (/** @type {any} */ a, /** @type {any} */ n, /** @type {Frame[]} */ path, /** @type {Spot} */ at) => {
+      const { maybe } = a;
+      if (a.kind === 'edit') write(a.at, n, path, { from: copied(a.at, at, a) }, true);
+      else if (a.kind === 'drop') write(a.at, n, path, { maybe, from: () => [GONE] }, true);
+      else write(a.at, n, path, { maybe: true, from: () => [UNREAD] });
+    };
+    const recheck = () => {
+      const now = seq, all = undone;
+      undone = all.filter((x) => !filed.has(leaf(x.a.at)));
+      for (const x of all) if (!undone.includes(x)) { seq = x.at.seq - 0.5; alter(x.a, x.n, x.path, x.at); }
+      seq = now;
+    };
     /** @param {any} n @param {Frame[]} path */
     const writes = (n, path) => {
-      for (const r of n.redirs || []) if (outward(r) && !/&$/.test(r.op)) write(r.target, n, path, { mode: />>/.test(r.op) ? 'append' : 'set', from: (u, depth) => outputs(n, u, depth).map((t) => (t !== UNREAD ? t + ending(n, t) : t)) });
+      const name = n.type === 'simple' && n.words.length ? nameOf(n) : '';
+      const all = n.redirs || [], to = all.filter((/** @type {any} */ r) => outward(r));
+      for (const r of all) {
+        if (!r.target || r.broken || !/^&?>/.test(r.op) || /&$/.test(r.op) && !root.ShellParse.toBoth(r)) continue;
+        // > a > b の a は、空になるだけ。zsh では、どちらにも書く
+        const main = outward(r) && (n.zsh || r === to[to.length - 1]);
+        // エラーのほうには、何が出るか分からない
+        const loud = r.fd === 2 && !/^(?:echo|printf|print|:|true|exec)$/.test(name);
+        const id = write(r.target, n, path, { mode: />>/.test(r.op) ? 'append' : 'set', from: main ? (u, depth) => outputs(n, u, depth).map((t) => (t !== UNREAD ? t + ending(n, t) : t)) : () => (loud ? ['', UNREAD] : ['']) });
+        if (id && r.fd !== 2 && (name === 'exec' || !outward(r))) doors.set(r, { id, seq });
+      }
       if (n.type !== 'simple' || !n.words.length) return;
-      const words = n.words.slice(/^(?:sudo|doas)$/.test(n.words[0].value) ? 1 : 0);
-      const verb = words.length ? words[0].value.replace(/^.*\//, '') : '';
-      const own = words.slice(1).filter((/** @type {any} */ w) => !/^-/.test(w.value));
-      if (verb === 'tee') for (const w of own) write(w, n, path, { mode: words.some((/** @type {any} */ x) => /^(?:-a|--append)$/.test(x.value)) ? 'append' : 'set', from: (u, depth) => (flow && drained(flow.given(n), u, depth)) || [UNREAD] });
-      else if (/^(?:cp|mv|install)$/.test(verb) && own.length === 2) {
-        const [a, b] = own, at = { path, seq };
-        write(/\/$/.test(b.value) && !a.dynamic ? { ...b, value: b.value + a.value.replace(/^.*\//, '') } : b, n, path, { from: (u, depth) => { const v = fileAt(a, at, depth); return v ? [...v.list, ...(v.lost ? [UNREAD] : [])] : [UNREAD]; } });
-      // 中身を変えないと分かっているもののほかは、名前を渡したら、変えたかもしれない
-      } else if (stored && !/^(?:cat|tac|head|tail|less|more|grep|egrep|fgrep|wc|diff|cmp|stat|file|ls|ln|chmod|chown|chgrp|touch|echo|printf|print|test|\[|sha\d+sum|md5sum|sh|bash|zsh|dash|ksh|source|\.|crontab|at|batch|scp|rsync|xargs|export|local|declare|readonly|cd|mkdir|exec|exit|return|read|rm)$/.test(verb)) {
-        for (const w of own) if (maybeFiled(w)) write(w, n, path, { maybe: true, from: () => [UNREAD] });
-      } else if (verb === 'rm') for (const w of own) if (maybeFiled(w)) write(w, n, path, { from: () => [''] });
+      let skip = 0;
+      while (skip < n.words.length - 1 && /^(?:sudo|doas|command|builtin|nohup|time)$/.test(n.words[skip].value)) skip++;
+      const at = { path, seq };
+      for (const a of acts(n.words[skip].value.replace(/^\\|^.*\//g, ''), n.words.slice(skip + 1))) {
+        const { maybe } = a;
+        if (a.kind === 'feed') write(a.to, n, path, { mode: a.more ? 'append' : 'set', from: (u, depth) => (flow && drained(flow.given(n), u, depth)) || [UNREAD] });
+        else if (a.kind === 'copy') { if (!a.from.glob) write(a.to, n, path, { maybe, from: copied(a.from, at, a) }, a.self); }
+        else if (a.kind === 'link') {
+          relink(a.to, n, path, (u, depth) => {
+          // 相対の場所は、リンクのあるディレクトリから見たもの
+          const names = (/** @type {any} */ w) => { const got = w.dynamic ? settled(w, w.value, at, depth + 1) : null; return got && got.length && !got.some((/** @type {string} */ t) => t.includes('\u0005')) ? got : [w.value]; };
+          const list = a.here ? names(a.from).flatMap(filesOf(a.from, at, true)).map((t) => t.slice(5)) : names(a.from).flatMap((t) => (/^\$[\w{]/.test(t) ? [t.replace(/[{}]/g, '').replace('$', AS_NAME)] : /^[\/~]/.test(t) ? [t] : names(a.to).flatMap(filesOf(a.to, at, true)).map((x) => evenly(x.slice(5).replace(/[^\/]*$/, '') + t))));
+          return list.some((t) => /[`\u0005]|\$\(/.test(t)) ? ['?'] : list;
+          }, Boolean(maybe || !a.force && filed.has(leaf(a.to))));
+          filed.add(leaf(a.to));
+        } else if (a.kind === 'empty') write(a.at, n, path, { from: () => [''] });
+        else if (!maybeFiled(a.at)) { if (!a.at.dynamic) undone.push({ a, n, path, at }); }
+        else alter(a, n, path, at);
+        if (a.kind !== 'drop') continue;
+        // rm -r d は、d の中のものも消す
+        if (a.kind === 'drop' && !a.at.dynamic && !moves && !links) for (const x of new Set(written.map((y) => y.name))) if (x.startsWith(`${fileKey(a.at.value)}/`)) { put(x, { open: false, loose: false, maybe, from: () => [GONE] }, opened(path)); if (!maybe) mark(n, x); }
+      }
+    };
+    // exec > f のあとの echo や、echo … >&3 のように、番号を通して、ファイルに書いたもの。返すのは、足したものがあるか
+    const spill = () => {
+      if (!doors.size) return false;
+      let more = false;
+      for (const { node, ends } of flow.spilled()) for (const e of ends) {
+        const door = doors.get(e.r), at = where.get(node);
+        // 開いたのと同じコマンドが書くものは、開いたあと
+        const here = at && { path: at.path, seq: e.at === node && door ? door.seq + 0.5 : at.seq };
+        if (door && at && here) more = true;
+        if (door && at && here) put(door.id, { seq: here.seq, own: here, mode: 'append', open: false, loose: false, maybe: ends.length > 1, from: (u, depth) => outputs(node, u, depth, false, true).map((t) => (t !== UNREAD ? t + ending(node, t) : t)) }, opened(at.path));
+      }
+      if (more) { memo.forget(); sort(); }
+      return more;
     };
     // その名前のファイルの、書いてある中身の候補。書いていなければ null。lost は、ほかの中身になることもあるか
-    /** @param {any} w @param {Spot | null | undefined} u @param {number} depth @returns {{ list: string[], lost: boolean } | null} */
-    function fileAt(w, u, depth) {
+    /** @param {any} w @param {Spot | null | undefined} u @param {number} depth @param {Spot | null} [by] 名前を書いた所。exec 3< f で開いたものなど @param {boolean} [gone] なくなったものを、空と分けるか @returns {{ list: string[], lost: boolean } | null} */
+    function fileAt(w, u, depth, by = null, gone = false) {
       if (!stored || !w || !u || depth >= DEEP || w.glob && !w.quoted) return null;
-      const names = (w.dynamic ? settled(w, w.value, u, depth + 1) || [w.value] : [w.value]).flatMap(filesOf(w, u));
+      const at = by || u;
+      const names = (w.dynamic ? settled(w, w.value, at, depth + 1) || [w.value] : [w.value]).flatMap(filesOf(w, at));
       if (!names.some((x) => puts.has(x))) return null;
       const all = names.filter((x) => puts.has(x)).map((x) => lookAt(x, u, depth + 1));
-      const list = /** @type {string[]} */ ([...new Set(all.flatMap((v) => v.list))].filter((t) => typeof t === 'string'));
+      const list = [...new Set(all.flatMap((v) => /** @type {string[]} */ (v.list)).filter((t) => typeof t === 'string').map((t) => (gone && t === GONE ? t : t.split(GONE).join(''))))];
+      // >> だけのファイルの、書く前の中身。cp などは、ファイルがなければ、エラーになって何もしない
+      if (gone && list.includes('') && names.every((x) => (puts.get(x) || []).every((/** @type {any} */ p) => p.mode === 'append'))) list.splice(list.indexOf(''), 1, UNREAD);
       return { list, lost: astray || all.length < names.length || all.some((v) => v.lost) || list.some((t) => t.includes(UNREAD)) };
     }
     // 中身がすべて分かるファイルの中身。分からなければ null
-    /** @param {any} w @param {Spot | null | undefined} u @param {number} depth @returns {string[] | null} */
-    function kept(w, u, depth) { const v = astray ? null : fileAt(w, u, depth); return v && !v.lost && v.list.length ? v.list : null; }
+    /** @param {any} w @param {Spot | null | undefined} u @param {number} depth @param {Spot | null} [by] @returns {string[] | null} */
+    function kept(w, u, depth, by = null) { const v = astray ? null : fileAt(w, u, depth, by); return v && !v.lost && v.list.length ? v.list : null; }
     const simple = (/** @type {any} */ n, /** @type {Frame[]} */ path) => {
       where.set(n, { path, seq: ++seq });
       writes(n, path);
@@ -1539,20 +1591,22 @@
       /** @type {Put[]} */
       const out = [];
       // ファイルに書いたものは、( ) の中で呼んだ関数の中でも、外から見える
-      const from = /^file:/.test(name) ? opened : (/** @type {Frame[]} */ path) => path;
+      const from = FILED.test(name) ? opened : (/** @type {Frame[]} */ path) => path;
       const add = (/** @type {Put} */ p, /** @type {any[]} */ trail) => {
         if (out.length > 400) return;
         out.push(p);
         const func = funcOf(p.path);
         const inside = p.path.slice(p.path.findIndex((f) => f.node === func) + 1);
         const flat = outOf(inside);
-        const list = func && (!p.local || p.hazy) && !trail.includes(func) && !inside.some((f) => f.kind === 'sub') ? callsOf(func) : null;
+        const found = func && (!p.local || p.hazy) && !trail.includes(func) && !inside.some((f) => f.kind === 'sub') ? callsIn(func) : null;
+        const list = found && found.all ? found.list : null;
         // trap は、入れ直す前に終わったときにも動くので、入れ直すものも残す
         const late = Boolean(list) && gone(p, p.path.length - inside.length, name);
         if (late && !traps) return;
         // 途中で return せず、{ } の中をまっすぐ進むだけなら、呼べば必ず入る
         const must = Boolean(list) && !late && !p.maybe && !backs.has(func) && flat.length === 2 && flat[0].node.type === 'group' && flat[1].kind === 'list' && !chained(flat[1].node, flat[1].at);
-        for (const s of list || []) if (!p.calls || p.calls.has(s)) add({ ...p, calls: undefined, ...(p.args && /** @type {any[]} */ (list).length > 1 ? { from: (/** @type {Spot} */ u, /** @type {number} */ depth) => called(func, s, () => p.from(u, depth)) } : {}), ...(must && !p.hazy && runs(func, s) === 'sure' ? { path: from(s.path), maybe: false } : { path: [...from(s.path), { kind: 'other', node: func, at: 0 }], maybe: true }), turns: p.turns || inside.some((f) => f.kind === 'loop'), seq: s.seq + p.seq / 1e9, via: { call: s, put: p }, late: p.late || late, local: Boolean(funcOf(s.path) && (locals.get(funcOf(s.path)) || new Set()).has(name)) }, [...trail, func]);
+        // ほかからも呼ばれるかもしれない関数の中の += は、分かっている呼び出しの数だけ重なる
+        for (const s of list || p.mode === 'append' && found && found.list || []) if (!p.calls || p.calls.has(s)) add({ ...p, calls: undefined, ...(p.args && /** @type {any[]} */ (list).length > 1 ? { from: (/** @type {Spot} */ u, /** @type {number} */ depth) => called(func, s, () => p.from(u, depth)) } : {}), ...(must && !p.hazy && runs(func, s) === 'sure' ? { path: from(s.path), maybe: false } : { path: [...from(s.path), { kind: 'other', node: func, at: 0 }], maybe: true }), turns: p.turns || inside.some((f) => f.kind === 'loop'), seq: s.seq + p.seq / 1e9, via: { call: s, put: p }, late: p.late || late, local: Boolean(funcOf(s.path) && (locals.get(funcOf(s.path)) || new Set()).has(name)) }, [...trail, func]);
       };
       for (const p of puts.get(name) || []) add(p, []);
       return out;
@@ -1578,7 +1632,7 @@
         for (let j = f.at + 1; j < f.node.items.length; j++) {
           const item = f.node.items[j];
           if (leaves(item.node)) return false;
-          if (!chained(f.node, j) && alone(item) && fills(item.node.cmds[0], name)) return true;
+          if (!chained(f.node, j) && fillsIn(item, name)) return true;
         }
       }
       return false;
@@ -1675,10 +1729,10 @@
       return full.once(n, name, false, () => {
       let out = false;
       if (taken.has(n)) out = fills(taken.get(n), name);
-      else if (n.type === 'script') out = n.items.some((/** @type {any} */ item, /** @type {number} */ i) => !chained(n, i) && alone(item) && fills(item.node.cmds[0], name));
+      else if (n.type === 'script') out = n.items.some((/** @type {any} */ item, /** @type {number} */ i) => !chained(n, i) && fillsIn(item, name));
       else if (n.type === 'simple') out = surely(n, name) || evals.has(n) && /** @type {any[]} */ (evals.get(n)).every((a) => a && fills(stoppable() ? { type: 'script', items: a.items.slice(0, 1) } : a, name)) || stops(n);
       else if (n.type === 'arithcmd') out = surely(n, name);
-      else if (n.type === 'group') out = fills(n.body, name);
+      else if (n.type === 'group' || n.type === 'subshell' && FILED.test(name) && !goes(n.body)) out = fills(n.body, name);
       // 並びを書いた for は、必ず 1 回は動く。変数が readonly なら、エラーになって動かないこともある
       else if (n.type === 'for') out = Boolean(n.words) && n.words.some((/** @type {any} */ w) => !w.dynamic) && !(n.name && lockedAt(n.name.value, /** @type {Spot} */ (where.get(n)))) && (Boolean(n.name) && n.name.value === name || !leaves(n.body) && fills(n.body, name));
       else if (n.type === 'if') out = Boolean(n.otherwise) && fills(n.otherwise, name) && n.clauses.every((/** @type {any} */ c) => fills(c.body, name));
@@ -1686,6 +1740,9 @@
       return out;
       });
     }
+    // 並びの中の 1 つが、必ず入れるか。ファイルに書くものは、( ) やパイプの中のものも、外に残る
+    /** @param {any} item @param {string} name @returns {boolean} */
+    const fillsIn = (item, name) => (alone(item) ? fills(item.node.cmds[0], name) : FILED.test(name) && !behind.has(item) && !item.node.coproc && (item.node.cmds || []).some((/** @type {any} */ x) => !goes(x) && fills(x, name)));
     // そのコマンドが、変数に必ず値を入れるか
     function surely(/** @type {any} */ n, /** @type {string} */ name) {
       const own = sets.get(n), at = where.get(n);
@@ -1699,6 +1756,8 @@
     function saidBy(n, u, depth, flows = false) {
       // { echo rm; } のように、1 つだけを囲んだもの
       if (/^(?:group|subshell)$/.test(n.type) && n.body && n.body.items.length === 1 && !(n.redirs || []).length && !n.always && (n.body.items[0].node.cmds || []).length === 1) return saidBy(n.body.items[0].node.cmds[0], u, depth);
+      // $(< f)
+      if (n.type === 'simple' && !n.words.length && !n.assigns.length && n.redirs.length === 1 && n.redirs[0].op === '<' && !n.redirs[0].fd && n.redirs[0].target) return flow && flow.opened(n.redirs[0].target) ? null : kept(n.redirs[0].target, u || where.get(n), depth);
       if (n.type !== 'simple' || !n.words.length || !flows && n.redirs.some((/** @type {any} */ r) => /^&?>/.test(r.op) && r.fd !== 2)) return null;
       const name = n.words[0].value;
       let list = n.words.slice(1);
@@ -1706,11 +1765,24 @@
       const input = flow ? flow.given(n) : [];
       // tee >(bash) に渡しても、出すものは同じ
       if (flow && name === 'tee') list = list.filter((/** @type {any} */ w) => !flow.opened(w));
+      // python3 -c 'print("ls")' のように、書いてある文字を出すだけのプログラム
+      const told = list.some((/** @type {any} */ w) => w.dynamic) ? null : prints(name, list.map((/** @type {any} */ w) => w.value));
+      if (told !== null) return [keepsEnd(name) ? told : told.replace(/\n$/, '')];
+      // head f や sed 1d f のように、ファイルを読んで出すもの
+      const io = inputs(name, list);
+      if (io && io.files.length && !io.files.some((w) => w.value === '-' || flow && flow.opened(w)) && (name === 'cat' || io.files.length === 1)) {
+        const at = u || where.get(n);
+        const bys = at ? makings({ args: io.args, make: (/** @type {string[]} */ l) => through(name, l) }, at, depth) : [null];
+        const got = bys.includes(null) ? [null] : io.files.map((w) => kept(w, at, depth));
+        if (got.includes(null)) return null;
+        const out = few(/** @type {string[][]} */ (got).reduce((a, l) => a.flatMap((x) => l.map((y) => x + y)), ['']), MOST).flatMap((t) => bys.map((/** @type {any} */ by) => by(t)));
+        return out.includes(null) ? null : /** @type {string[]} */ ([...new Set(out)]);
+      }
       const pass = flow && !calm(input) && !list.some((/** @type {any} */ w) => w.dynamic) ? through(name, list.map((/** @type {any} */ w) => w.value)) : null;
       const filling = (/** @type {any} */ r, /** @type {Spot | null} */ v, /** @type {number} */ d) => (r.op === '<<<' ? r.target && filled(r.target.value, r.target.dynamic, v, d) : r.body && (v ? docOf(r, v, d) : [r.body.text]));
       if (pass) {
         const got = heard(input, u || where.get(n), depth, name === 'cat' ? filling : undefined);
-        const out = got && (name === 'cat' ? got : known(got) || [null]).map((t) => (t === null ? null : pass(t)));
+        const out = got && (name === 'cat' ? got : known(got, true) || [null]).map((t) => (t === null ? null : pass(t)));
         return out && !out.includes(null) ? /** @type {string[]} */ (out) : null;
       }
       if (name === 'cat') {
@@ -1901,7 +1973,8 @@
     function apply(now, p, must, turns, u, depth, arrays, most, again = null) {
       const before = vague;
       vague = false;
-      const read = p.from(p.own, depth);
+      // ファイルの中身は、どこから読んでも同じになるように、変数の中の変数とは別に、深さを数える
+      const read = p.file && hops < HOPS ? hop(() => p.from(p.own, 1)) : p.from(p.own, depth);
       const how = p.int && read && !p.wipe && !p.bare && p.mode !== 'shift' ? intAt(p.int, p) : '';
       // declare -i の変数には、計算した結果が入る
       const got = how ? [...how === 'may' ? /** @type {Value[]} */ (read) : [], .../** @type {Value[]} */ (read).flatMap((x) => (typeof x === 'string' ? worked(x, p.own, depth) : [Object.assign([], x, ...x.map((i, k) => (i ? { [k]: itemOf(worked(i.v, p.own, depth)[0]) } : {})))]))] : read;
@@ -2098,6 +2171,7 @@
         if (n.type === 'arithcmd') return { done: filled(n), st: sumOf(n) };
         if (n.type === 'if') return choose(n, 0);
         if (n.type === 'group') return every(n.body);
+        if (n.type === 'subshell') return { done: filled(n), st: null };
         if (n.type === 'case') {
           const l = useIn(n) ? branches(n, t, readAt(n), kshAt(n)) : routesOf(n);
           return { done: l ? l.every((x) => x.some((b) => every(b).done)) : filled(n), st: null };
@@ -2129,7 +2203,7 @@
           const goes = op === '&&' ? st : op === '||' ? st === null ? null : !st : true;
           if (goes === false) continue;
           const item = list.items[k];
-          const one = memo.firmly(() => (alone(item) ? exec(item.node.cmds[0]) : { done: false, st: null })), got = one.v;
+          const one = memo.firmly(() => (alone(item) ? exec(item.node.cmds[0]) : { done: FILED.test(name) && fillsIn(item, name), st: null })), got = one.v;
           firm = firm && one.firm;
           const own = got.st !== null && item.node.negated ? !got.st : got.st;
           if (got.done && goes) return DONE;
@@ -2348,12 +2422,12 @@
       });
     }
     // 絞ることのできる名前か
-    const narrow = (/** @type {string} */ name) => name === '@' || VAR.test(name);
+    const narrow = (/** @type {string} */ name) => name === '@' || VAR.test(name) || FILED.test(name);
     // 条件で比べる文字。$1 なら 1 つ目の引数、$# なら引数の数
     const elementOf = (/** @type {any} */ f, /** @type {Value} */ x) => (f.count ? String(typeof x === 'string' ? 1 : x.length) : typeof x === 'string' ? f.index ? '' : x : (x[f.index] || { v: '' }).v);
     // 値を変えるかもしれないのに、中身の読めないものがあるか。あれば、値と条件が合わなくても、条件のほうを信じる
     const unseen = memo.table('hidden', 'text');
-    const hidden = () => unseen.keep('', '', () => commands.some((/** @type {any} */ c) => { const i = c.info; return /^(?:source|\.)$/.test(i.name || '') || i.name === 'eval' && i.operands.some((/** @type {any} */ o) => o.word.dynamic) && !(evals.get(c.node) || [null]).every(Boolean) || Boolean(i.name) && !i.spec && !i.func && !i.alias && !i.nameWord.dynamic && !(i.nameWord.value.includes('/')); }));
+    const hidden = () => unseen.keep('', '', () => commands.some((/** @type {any} */ c) => { const i = c.info; return /^(?:source|\.)$/.test(i.name || '') && !(evals.get(c.node) || [null]).every(Boolean) || i.name === 'eval' && i.operands.some((/** @type {any} */ o) => o.word.dynamic) && !(evals.get(c.node) || [null]).every(Boolean) || Boolean(i.name) && !i.spec && !i.func && !i.alias && !i.nameWord.dynamic && !(i.nameWord.value.includes('/')); }));
     // 深さの限りに来ても、g "$1" のように、受け取った引数をそのまま渡すだけなら、もう少したどる
     const relayed = (/** @type {any} */ w) => !w.dynamic || /^"?\$(?:\d|\{\d+\}|@)"?$/.test(w.text);
     let hops = 0;
@@ -2470,7 +2544,7 @@
         const f = p.path[k], g = u.path[k];
         if (!f || !g || f.node !== g.node || f.kind !== 'list' || f.at >= g.at || f.at < 0) continue;
         const item = f.node.items[f.at];
-        if (alone(item) && (item.node.cmds[0].type !== 'simple' || evals.has(item.node.cmds[0])) && certain(f.node, f.at, g.at) && fills(item.node.cmds[0], name)) {
+        if ((item.node.cmds.length > 1 || item.node.cmds[0].type !== 'simple' || evals.has(item.node.cmds[0])) && certain(f.node, f.at, g.at) && fillsIn(item, name)) {
           const at = { path: p.path.slice(0, k + 1), seq: -1 };
           if (!last || after(at, last) > 0) last = at;
         }
@@ -2788,7 +2862,12 @@
       return { list, lost };
     }
     // 指す先が変数で決まる別名。local -n r=$1 など
-    const resolve = () => { for (const list of refs.values()) for (const r of list) if (r.word && !r.to.length) {
+    // リンクの名前は、ほかの名前を決めるもとになるので、先に決める（first）
+    const resolve = () => {
+      if (links && [...refs.values()].some((l) => l.some((r) => r.first && r.word && !r.to.length))) { settle(true); sort(); }
+      settle(false);
+    };
+    const settle = (/** @type {boolean} */ early) => { for (const list of refs.values()) for (const r of list) if (r.word && !r.to.length && (!early || r.first)) {
       const m = r.text === undefined ? HEAD.exec(r.word.value) : null;
       // setx a ls; setx b rm のように、呼び出しごとに名前が変わるもの
       const func = r.text !== undefined && ARGS.test(r.text) ? funcOf(r.at.path) : null;
@@ -2808,6 +2887,29 @@
     } };
     resolve();
     if (again) sort();
+    const linked = (/** @type {any[]} */ list) => root.FdFlow.of(asts, list, (/** @type {any} */ w, /** @type {any} */ node) => {
+      const kept = vague;
+      vague = false;
+      const u = where.get(node) || { path: [], seq: Infinity };
+      const got = typeof w === 'string' ? fillAt(w, u, 0, '') : filledIn([w], w.value, u, 0, 'hole') || [];
+      const lost = vague || !got.length || got.some((/** @type {string} */ t) => /[$`\u0005]/.test(t));
+      vague = kept;
+      return lost ? null : got;
+    }, asks, (/** @type {any} */ node) => { const u = where.get(node); return Boolean(u) && !lookAt('zsh:multios', /** @type {Spot} */ (u), 0).list.includes('1'); });
+    // 番号のつながりは、要るときに 1 度だけ読む。読む間は、つながりを使わずに値を調べるので、調べた値は残さない
+    const lazily = (/** @type {any[]} */ list) => {
+      /** @type {any} */
+      let real = null;
+      const now = () => {
+        if (real) return real;
+        const own = flow;
+        flow = null;
+        try { real = memo.fresh(() => freely(() => linked(list))); } finally { flow = own; }
+        return real;
+      };
+      return { given: (/** @type {any} */ n) => now().given(n), opened: (/** @type {any} */ k) => now().opened(k), fed: (/** @type {any} */ n) => now().fed(n), caught: (/** @type {any} */ b) => now().caught(b), spilled: () => now().spilled() };
+    };
+    flow = lazily(commands);
     // eval "$c" の中身も、値が分かれば、そこに書いてあるものとして読む。中で入れた値で、次の eval の中身が決まることもある
     // 候補の中に書いてある eval。候補がいくつもあると、commands には入っていないので、ここで集めて、次の回で読む
     /** @type {any[]} */
@@ -2821,12 +2923,24 @@
         if (at >= 0 && n.words[at].value === 'eval') deeper.push({ node: n, info: { name: 'eval', operands: n.words.slice(at + 1).map((/** @type {any} */ word) => ({ word })) } });
       } else for (const x of Object.values(n)) dig(x);
     };
+    // 手前で書いたファイルの . f も、eval と同じ。. <(echo x=1) や . /dev/stdin <<< x=1 は、受け取る文字を読む
+    const sourced = (/** @type {any} */ c) => /^(?:source|\.)$/.test(c.info.name || '') && c.info.operands.length === 1;
+    let changed = spill(); // つながりを読んだあとに、書いてあるものが変わったか
     for (let k = 0; k < 4; k++) {
-      const news = [...commands.filter((c) => c.info.name === 'eval' && c.info.operands.some((/** @type {any} */ o) => o.word.dynamic)), ...deeper].filter((c) => !evals.has(c.node) && c.info.operands.length && where.has(c.node)).flatMap((c) => {
+      if (changed) flow = lazily(commands);
+      changed = false;
+      const news = [...commands.filter((c) => c.info.name === 'eval' && c.info.operands.some((/** @type {any} */ o) => o.word.dynamic) || sourced(c)), ...deeper].filter((c) => !evals.has(c.node) && c.info.operands.length && where.has(c.node)).flatMap((c) => {
         const u = spot(c);
         const words = c.info.operands.map((/** @type {any} */ o) => o.word);
         // 値の中に書いてある $x は、読み直すときに置き換わる。分からないのは、置き換えられなかったもの
-        const read = () => { const kept = vague; vague = false; const got = asName(true, () => filledIn(words, words.map((/** @type {any} */ w) => w.value).join(' '), u, 0, 'hole')); const list = got && got.filter((t) => !t.includes('\u0005')); const lost = vague || Boolean(list && list.length < got.length); vague = kept; return { list: list || [], lost: lost || !list }; };
+        const poured = () => {
+          const door = flow.opened(words[0]);
+          const v = door ? { list: heard(door, u, 0) || [], lost: false } : fileAt(words[0], u, 0);
+          // return のあとは動かないので、そのままでは並べられない
+          const list = v ? v.list.filter((t) => !t.includes(UNREAD) && !t.includes(PACK) && !/\breturn\b/.test(t)) : [];
+          return { list, lost: !v || v.lost || list.length < v.list.length || !list.length };
+        };
+        const read = () => { if (sourced(c)) return poured(); const kept = vague; vague = false; const got = asName(true, () => filledIn(words, words.map((/** @type {any} */ w) => w.value).join(' '), u, 0, 'hole')); const list = got && got.filter((t) => !t.includes('\u0005')); const lost = vague || Boolean(list && list.length < got.length); vague = kept; return { list: list || [], lost: lost || !list }; };
         const func = words.some((/** @type {any} */ w) => ARGS.test(w.value)) ? funcOf(u.path) : null;
         const callers = func && callsOf(func) || [];
         const all = callers.length > 1 && callers.length <= MANY ? callers.map((s) => ({ ...called(func, s, read), calls: new Set([s]) })) : [{ ...read(), calls: null }];
@@ -2850,36 +2964,16 @@
         evals.set(c.node, asts);
         // どの呼び出しでも、同じ 1 つの中身になるもの
         const one = [...new Set(all.flatMap((x) => (x.lost ? [null] : x.list)))];
-        if (one.length === 1 && one[0] !== null) told.set(c.node, { text: show(one[0]), ast: asts[0] });
+        if (one.length === 1 && one[0] !== null && !sourced(c)) told.set(c.node, { text: show(one[0]), ast: asts[0] });
       }
+      recheck();
       memo.forget();
       resolve();
       sort();
+      changed = true;
     }
     anyCall = heads.some(({ word, path }) => open(word, path, 0));
-    const linked = (/** @type {any[]} */ list) => root.FdFlow.of(asts, list, (/** @type {any} */ w, /** @type {any} */ node) => {
-      const kept = vague;
-      vague = false;
-      const u = where.get(node) || { path: [], seq: Infinity };
-      const got = typeof w === 'string' ? fillAt(w, u, 0, '') : filledIn([w], w.value, u, 0, 'hole') || [];
-      const lost = vague || !got.length || got.some((/** @type {string} */ t) => /[$`\u0005]/.test(t));
-      vague = kept;
-      return lost ? null : got;
-    }, asks, (/** @type {any} */ node) => { const u = where.get(node); return Boolean(u) && !lookAt('zsh:multios', /** @type {Spot} */ (u), 0).list.includes('1'); });
-    // 番号のつながりは、要るときに 1 度だけ読む。読む間は、つながりを使わずに値を調べるので、調べた値は残さない
-    const lazily = (/** @type {any[]} */ list) => {
-      /** @type {any} */
-      let real = null;
-      const now = () => {
-        if (real) return real;
-        const own = flow;
-        flow = null;
-        try { real = memo.fresh(() => freely(() => linked(list))); } finally { flow = own; }
-        return real;
-      };
-      return { given: (/** @type {any} */ n) => now().given(n), opened: (/** @type {any} */ k) => now().opened(k), fed: (/** @type {any} */ n) => now().fed(n), caught: (/** @type {any} */ b) => now().caught(b) };
-    };
-    flow = lazily(commands);
+    if (changed) flow = lazily(commands);
     memo.forget();
 
     // その中で、2 つ以上の変数の値を決めている if と case。片方だけの道の値どうしを、組み合わせないために使う
@@ -2888,7 +2982,7 @@
     const forksOf = () => {
       if (forks) return forks;
       forks = new Map();
-      for (const name of puts.keys()) if (!/^(?:near|hash|file):/.test(name)) for (const p of putsOf(name)) p.path.forEach((f, i) => {
+      for (const name of puts.keys()) if (!/^(?:near|hash|file|link):/.test(name)) for (const p of putsOf(name)) p.path.forEach((f, i) => {
         const g = p.path[i + 1];
         if (g && /^(?:if|case)$/.test(f.node.type || '') && bodiesOf(f.node).includes(g.node)) /** @type {Map<any, Set<string>>} */ (forks).set(f.node, (/** @type {Map<any, Set<string>>} */ (forks).get(f.node) || new Set()).add(name));
       });
@@ -2988,6 +3082,8 @@
     };
     // * に合うものや、find が見つけるもの、リンクの指す先（near-files.js）
     nears = root.NearFiles.of({ commands, spot, lookAt, places: placesOf, heard, given: (/** @type {any} */ n) => flow.given(n), caught: (/** @type {any} */ b) => flow.caught(b), onlyCommand, optWord, callsOf, unitOf, after });
+    // gzip などで、読めない形になっているものは、分からないものとする
+    const openly = (/** @type {string[] | null} */ list) => (list && !list.some((t) => t.includes(PACK)) ? list.map(show) : null);
     const api = {
       // words に関わる if と case の、道の組み合わせ。それぞれは、node から、通る所の body への Map。なければ、空の Map が 1 つ
       /** @param {any[]} words @param {any} c @returns {Map<any, any>[]} */
@@ -3145,7 +3241,7 @@
       },
       // echo や cat <<EOF が出力する文字と、$( ) や <( ) の出力。分からなければ null
       // out は、> でファイルに書くものも読むか
-      said: (/** @type {any} */ node, /** @type {any} */ c, out = false) => { const list = saidBy(node, spot(c), 0, out); return list && list.map(show); },
+      said: (/** @type {any} */ node, /** @type {any} */ c, out = false) => { return openly(saidBy(node, spot(c), 0, out)); },
       // そのコマンドが受け取るもの。word は、/dev/fd/3 のような言葉から読むとき。番号や <( ) でなければ null
       ends: (/** @type {any} */ node, /** @type {any} */ word = null) => (word ? flow.opened(word) : flow.given(node)),
       // パイプの前のコマンドから、そのまま受け取っているか
@@ -3153,7 +3249,13 @@
       reaches: (/** @type {any} */ node) => flow.fed(node),
       calm,
       // その名前のファイルに、手前で書いた中身。lost は、ほかの中身になることもあるか。書いていなければ null
-      stored: (/** @type {any} */ w, /** @type {any} */ c) => { const v = fileAt(w, spot(c), 0); return v && { list: [...new Set(v.list.map((t) => show(t.split(UNREAD).join(''))))].filter(Boolean), lost: v.lost }; },
+      stored: (/** @type {any} */ w, /** @type {any} */ c, /** @type {any} */ by = null) => {
+        const v = fileAt(w, spot(c), 0, by && where.get(by));
+        const list = v ? v.list.filter((t) => !t.includes(PACK)) : [];
+        return v && { list: [...new Set(list.map((t) => show(t.split(UNREAD).join(''))))].filter(Boolean), lost: v.lost || list.length < v.list.length };
+      },
+      // find -exec bash {} の {} に入る、手前で書いたファイルの名前
+      fits: (/** @type {any} */ w, /** @type {any} */ c) => nears.among(w, c, [...puts.keys()].flatMap((k) => (k.startsWith('file:') && !/[$`]/.test(k) ? [k.slice(5)] : []))).map((/** @type {string} */ t) => ({ value: t, text: t, dynamic: false, parts: [] })),
       net: isNet,
       // $( ) や <( ) の中が、ダウンロードしたものを出すか
       fetched: (/** @type {any} */ body) => isNet(flow.caught(body)),
@@ -3204,10 +3306,10 @@
       apartAt: (/** @type {any} */ node) => { const at = where.get(node); return !at || at.path.some((/** @type {any} */ f) => f.kind === 'sub'); },
       file: isFile,
       // 通り道から出てくる文字。分からなければ null
-      pours: (/** @type {any} */ pipe, /** @type {any} */ c) => { const list = asName(true, () => poursOut(pipe, spot(c), 0)); return list && list.map(show); },
+      pours: (/** @type {any} */ pipe, /** @type {any} */ c) => { return openly(asName(true, () => poursOut(pipe, spot(c), 0))); },
       // $( ) の中が、端末や /dev/null から受け取ったものを出すだけか。surely は、標準入力のままの端末を除く
       empty: (/** @type {any} */ body, surely = false) => (surely ? shut(flow.caught(body), true) : calm(flow.caught(body))),
-      output: (/** @type {any} */ body, /** @type {any} */ c) => { const list = output(body, spot(c), 0); return list && list.map(show); },
+      output: (/** @type {any} */ body, /** @type {any} */ c) => { return openly(output(body, spot(c), 0)); },
     };
     return api;
   }

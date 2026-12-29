@@ -35,7 +35,7 @@
   /** @param {any} parent @param {any} nested @param {any} node */
   const whole = (parent, nested, node) => nested.ast && nested.ast.items.length === 1 && nested.ast.items[0].node.cmds.length === 1 && nested.ast.items[0].node.cmds[0] === node && parent.node.words.some((/** @type {any} */ w) => w.dynamic && w.start < nested.end && w.end > nested.start);
 
-  /** @typedef {{ list: string[] | null, net: boolean, none: boolean, near: boolean }} Feed list は、受け取る文字の候補。分からなければ null。none は、何も渡していないとき。near は、パイプではなく < や <<< で渡しているか */
+  /** @typedef {{ list: string[] | null, net: boolean, none: boolean, near: boolean, lost?: boolean }} Feed list は、受け取る文字の候補。分からなければ null。none は、何も渡していないとき。near は、パイプではなく < や <<< で渡しているか。lost は、ほかの中身になることもあるか */
 
   const NAMES = [[], [], [], 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' '), 'sun mon tue wed thu fri sat'.split(' ')];
   const LEAST = [0, 0, 1, 1, 0], MOST = [59, 23, 31, 12, 7]; // 分、時、日、月、曜日
@@ -145,15 +145,17 @@
       if (values.net(ends)) return { list: null, net: true, none: false, near };
       /** @type {string[] | null} */
       let list = [];
+      let lost = false; // 手前で書いたファイルの、ほかの中身になることもあるか
       for (const e of ends) {
         if (values.calm([e])) continue;
         // <<< "$y" の $y は、書いてある所の値になる。受け取る側が別のシェルなら、そこには渡っていないことがある
         const at = e.at ? { node: e.at, parent: c } : c;
-        const file = e.kind === 'file' && e.r && isFile(e.r) ? values.stored(e.r.target, c) : null;
-        const got = e.kind === 'pipe' ? values.pours(e.pipe, c) : file ? !file.lost && file.list : e.kind !== 'text' ? null : e.r.op === '<<<' ? shownBy(e.r.target, at, values) || values.fill(e.r.target.value, at, false, true) : !e.r.body ? null : values.doc(e.r, at);
+        const file = e.kind === 'file' && e.r && /^<>?$/.test(e.r.op) ? values.stored(e.r.target, c, e.at) : null;
+        lost = lost || Boolean(file && file.lost);
+        const got = e.kind === 'pipe' ? values.pours(e.pipe, c) : file ? (!file.lost || file.list.length) && file.list : e.kind !== 'text' ? null : e.r.op === '<<<' ? shownBy(e.r.target, at, values) || values.fill(e.r.target.value, at, false, true) : !e.r.body ? null : values.doc(e.r, at);
         list = list && got && [...new Set([...list, ...got])];
       }
-      return { list, net: false, none: false, near };
+      return { list, net: false, none: false, near, lost };
     }
     // cron の表の行にある、コマンド。user は、ユーザーの名前も書く /etc/crontab の形か
     /** @param {string} text @returns {string[]} */
@@ -170,14 +172,24 @@
     // そのコマンドが、標準入力で受け取る文字のうち、分かるもの。( ) の中の、いくつかのコマンドが書き込むこともある
     /** @param {any} c @returns {string[]} */
     const heardBy = (c) => values().ends(c.node, null).flatMap((/** @type {any} */ e) => (e.kind === 'pipe' ? values().pours(e.pipe, c) || [...e.pipe.writers].flatMap((w) => values().said(w, c, true) || []) : feed(c, values()).list || []));
+    // xargs bash のように、受け取ったものが、後ろに引数として付くか
+    const behind = (/** @type {any} */ c) => Boolean(c.parent) && c.parent.info.name === 'xargs' && !c.parent.info.opts.some((/** @type {any} */ o) => /^(?:-[Ii]|--replace)$/.test(o.key)) && c.parent.info.nested.some((/** @type {any} */ n) => n.type === 'command' && n.node === c.node);
     // bash f、. f、./f、crontab f のように、名前で渡したファイルに、手前で書いた中身。書いていなければ空
     /** @param {any} c @returns {string[]} */
     const fileOf = (c) => {
       const { info } = c, name = info.name || '', first = info.operands[0] && info.operands[0].word;
       const has = (/** @type {RegExp} */ key) => info.opts.some((/** @type {any} */ o) => key.test(o.key));
-      const own = name === 'crontab' || /^(?:source|\.)$/.test(name) || SHELL.test(name) && !has(/^-[cs]$/) ? first : info.nameWord && /^["']?[$~.\/\w-]*[$\/]/.test(info.nameWord.text) ? info.nameWord : null;
-      if (!own || own.value === '-' || door(own)) return [];
-      const got = values().stored(own, c);
+      const from = name === 'at' ? '-f' : name === 'parallel' && !info.operands.length && !info.nested.length ? '-a' : '';
+      const given = from ? (info.opts.find((/** @type {any} */ o) => o.key === from) || {}).valueWord : null;
+      const own = given || (name === 'crontab' || /^(?:source|\.)$/.test(name) || SHELL.test(name) && !has(/^-[cs]$/) || OTHER.test(name) && !codeOf(name, c.node.words.slice(1)) ? first : info.nameWord && /^["']?[$~.\/\w-]*[$\/]/.test(info.nameWord.text) ? info.nameWord : null);
+      // xargs bash の後ろには、受け取った名前が付く
+      const late = !first && !has(/^-[cs]$/) && behind(c);
+      if (late ? !SHELL.test(name) : !own || own.value === '-' || door(own)) return [];
+      // find -exec bash {} の {} は、見つけるものの名前になる
+      const names = late ? values().fits(null, c) : !own.dynamic && own.value.includes('{}') && c.parent ? values().fits(own, c) : [own];
+      const all = names.map((/** @type {any} */ w) => values().stored(w, c)).filter(Boolean);
+      const got = all.length ? { list: [...new Set(all.flatMap((/** @type {any} */ v) => v.list))] } : null;
+      if (got && OTHER.test(name)) return got.list.flatMap(clearly);
       // #!/usr/bin/python3 のような、ほかの言葉のプログラムは、読まない
       return got ? got.list.filter((/** @type {string} */ t) => own !== info.nameWord || !/^#!/.test(t) || /^#!.*\b(?:ba|z|da|k)?sh\b/.test(t)) : [];
     };
@@ -205,12 +217,13 @@
     // 標準入力で受け取ったものを、シェルなどが動かすとき。why は、中身が見えないときに出す文
     /** @param {any} c @param {any} node @param {Add} add @param {(node: any, code: string) => void} run @param {any} values @param {string} why @param {any} [word] */
     function stdin(c, node, add, run, values, why, word = null) {
-      const { list, net, none, near } = feed(c, values, word);
+      const { list, net, none, near, lost } = feed(c, values, word);
       if (none) return;
       // < <(…) と <<< は、渡すほうだけを動かしにくいので、bash <(…) と同じ文にする
       if (near) why = LOST;
       if (net) { add('danger', node, NET); return; }
-      if (!list) { add('caution', node, why); return; }
+      if (!list || lost) add('caution', node, why);
+      if (!list) return;
       // bash <<EOF の中は、もう読んでいる。変数を値に置き換えたものだけを調べる
       const read = c.info.nested.some((/** @type {any} */ n) => n.type === 'script') ? node.redirs.filter((/** @type {any} */ r) => r.body).map((/** @type {any} */ r) => r.body.text) : [];
       for (const t of list) {
@@ -292,6 +305,8 @@
       const rests = bodies.length ? values().fill(c.node.words.slice(1).map((/** @type {any} */ w) => ` ${w.text}`).join(''), c, true) : [];
       return [...(here.line ? [here.line.text] : []), ...bodies.flatMap((/** @type {string} */ t) => rests.map((/** @type {string} */ r) => t + r))];
     };
+    // 手前で書いていない、中身の分からないファイルから読むか
+    const unseen = (/** @type {any} */ c) => c.node.redirs.some((/** @type {any} */ r) => isFile(r) && !values().stored(r.target, c));
     // 標準入力で受け取った文字を、シェルのコマンドとして動かすか。word は、bash /dev/fd/3 のように、名前で書いたもの。動かさなければ null
     /** @param {any} c @returns {{ word: any } | null} */
     function drinks(c) {
@@ -302,11 +317,11 @@
       const has = (/** @type {string[]} */ ...keys) => info.opts.some((/** @type {any} */ o) => keys.includes(o.key));
       if (/^(?:source|\.)$/.test(name) && door(args[0])) return { word: args[0] };
       // echo … | bash と bash < f
-      if (SHELL.test(name) && !has('-c') && (!args.length || args[0].value === '-' || door(args[0]) || has('-s'))) return { word: !has('-s') && door(args[0]) ? args[0] : null };
+      if (SHELL.test(name) && !has('-c') && (args.length ? args[0].value === '-' || door(args[0]) : !behind(c)) || SHELL.test(name) && has('-s') && !has('-c')) return { word: !has('-s') && door(args[0]) ? args[0] : null };
       // 相手で動かすものを書かない ssh h は、相手のシェルが、受け取った文字を動かす。-n や -N などは、受け取らない
-      if (name === 'ssh' && args.length === 1 && !/^(?:xargs|parallel)$/.test((c.parent && c.parent.info.name) || '') && !info.nested.some((/** @type {any} */ n) => n.type !== 'script' || words.some((/** @type {any} */ w) => w.start < n.end && w.end > n.start)) && !has('-N', '-n', '-f', '-W', '-V', '-O', '-G', '-Q', '-s') && !node.redirs.some(isFile)) return { word: null };
+      if (name === 'ssh' && args.length === 1 && !/^(?:xargs|parallel)$/.test((c.parent && c.parent.info.name) || '') && !info.nested.some((/** @type {any} */ n) => n.type !== 'script' || words.some((/** @type {any} */ w) => w.start < n.end && w.end > n.start)) && !has('-N', '-n', '-f', '-W', '-V', '-O', '-G', '-Q', '-s') && !unseen(c)) return { word: null };
       // at now <<< … や、echo … | at now。parallel は、コマンドを書かなければ、受け取った行を動かす
-      if ((/^(?:at|batch)$/.test(name) && !has('-f', '-l', '-r', '-d', '-c') || name === 'parallel' && !args.length && !info.nested.length && !has('-a')) && !node.redirs.some(isFile)) return { word: null };
+      if ((/^(?:at|batch)$/.test(name) && !has('-f', '-l', '-r', '-d', '-c') || name === 'parallel' && !args.length && !info.nested.length && !has('-a')) && !unseen(c)) return { word: null };
       return null;
     }
     // 受け取って動かす文字の候補。要約で、中のコマンドを見せるのに使う。注意と同じ所から集める。分からなければ空

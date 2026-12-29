@@ -17,7 +17,7 @@ const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
 
 // 注意を調べるのに要るファイル。この順に読む
 const BASE = ['shell-parse.js', 'shell-scan.js', 'commands/base.js'];
-const REST = ['command-info.js', 'command-list.js', 'commands/aws-options.js', 'aws-check.js', 'shell-text.js', 'jumps.js', 'fd-flow.js', 'memo.js', 'guards.js', 'var-values.js', 'alias-scope.js', 'near-files.js', 'fed-run.js', 'temp-dir.js', 'inner-run.js', 'risk-rules.js', 'risk.js'];
+const REST = ['command-info.js', 'command-list.js', 'commands/aws-options.js', 'aws-check.js', 'shell-text.js', 'jumps.js', 'fd-flow.js', 'memo.js', 'guards.js', 'file-acts.js', 'var-values.js', 'alias-scope.js', 'near-files.js', 'fed-run.js', 'temp-dir.js', 'inner-run.js', 'risk-rules.js', 'risk.js'];
 
 // ---------- 抜き出す ----------
 
@@ -102,7 +102,7 @@ ${adds}  for (const n of '${quiet}'.split(' ')) root.CommandDict.QUIET.add(n);
 // ---------- 比べる ----------
 
 function engine(brief) {
-  const box = vm.createContext({});
+  const box = vm.createContext({ atob, TextDecoder });
   for (const [f, code] of [...BASE.map((f) => [f, read(f)]), ['commands/brief.js', brief], ...REST.map((f) => [f, read(f)])]) vm.runInContext(code, box, { filename: f });
   return box.CommandRisk;
 }

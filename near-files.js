@@ -179,7 +179,24 @@
       };
       return [...new Set(list.flatMap((p) => fromStart(p, c)))].flatMap((p) => walk(p, 0)).filter((s) => s.hit && s.path).map((s) => s.path);
     };
-    return { near, follow, found, from: (/** @type {any[]} */ ends) => from(ends, 0) };
+    // find -exec bash {} の {} のように、あとで入る名前。names は、手前で書いたファイルの名前で、find が見つけるのは、そのうちの合うもの。w が null なら、xargs bash のように、後ろに足されるもの
+    /** @param {any} w @param {any} c @param {string[]} names @returns {string[]} */
+    const among = (w, c, names) => {
+      const p = c.parent;
+      if (!p || p.info.nested.every((/** @type {any} */ n) => n.type === 'script')) return [];
+      const fill = (/** @type {string} */ mark, /** @type {string[]} */ list) => (mark && w.value.includes(mark) ? list.map((t) => w.value.split(mark).join(t)) : []);
+      if (p.info.name === 'xargs') { const h = hole(c); return !h ? [] : w ? fill(h.mark, h.list) : h.mark ? [] : h.list; }
+      if (p.info.name !== 'find' || p.info.items.some((/** @type {any} */ i) => i.type === 'findsym')) return [];
+      const starts = p.info.operands.length ? p.info.operands.flatMap((/** @type {any} */ o) => places(o.word, p)) : ['.'];
+      return fill('{}', names.filter((t) => starts.some((/** @type {string} */ s) => { const top = level(s); return t === top || (top === '.' ? !/^(?:[\/~]|\.\.)/.test(t) : t.startsWith(top === '/' ? top : `${top}/`)); })
+        && p.info.opts.every((/** @type {any} */ o) => {
+          if (o.key === '-type') return typeof o.value !== 'string' || o.value.includes('f');
+          if (!/^-i?name$/.test(o.key) || typeof o.value !== 'string') return true;
+          const re = matcher(o.value, true, o.key === '-iname' ? 'i' : '');
+          return !re || re.test(t.replace(/^.*\//, ''));
+        })));
+    };
+    return { near, among, follow, found, from: (/** @type {any[]} */ ends) => from(ends, 0) };
   }
   root.NearFiles = { of, filesOf };
 })(typeof window !== 'undefined' ? window : globalThis);

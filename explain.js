@@ -1202,6 +1202,8 @@
     // xargs の中のコマンドは、受け取った値も引数にして読んだほうで説明する
     if (info.given && env.passed) return givenText(sentence(info.given, info.given.node, { ...env, passed: false }));
     let text = mainText(info, node, env);
+    // 「スクリプト見つけたもの」は「見つけたスクリプト」、「スクリプト受け取った値」は「受け取った名前のスクリプト」にする
+    if (env.hole && text && info.spec) text = (env.hole === '見つけたもの' ? givenText(text).split('受け取った値').join('見つけたもの') : givenText(text)).replace(/((?:[A-Z][\w.]* の)?[ァ-ヶー]{3,}) ?見つけたもの/g, '見つけた$1');
     // エラーになるときは、オプションの動きを書き足さない
     if (info.spec && text && text === root.CommandDict.failOf(info)) return text;
     // < で渡したファイルの名前を書く
@@ -1315,6 +1317,7 @@
       return out && out.op !== '>>' ? `${out.target.glob ? meant(out.target) : `${C(out.target.text)} `}の中身を空にする（なければ、空のファイルを作る）` : node.redirs.some((r) => r.target && /^\/dev\/(?:tcp|udp)\//.test(r.target.value)) ? 'ネットワークの先につながるかを試すだけで、何も送らない' : 'ファイルを開くだけで、何も実行しない';
     }
     const evaled = /** @type {any} */ (info).evaled;
+    if (evaled !== undefined && !evaled.trim()) return `${info.operands.map((o) => C(o.word.text)).join(' ')} の値は空なので、何も動かない`;
     if (evaled !== undefined) return `${info.operands.map((o) => C(o.word.text)).join(' ')} を値に置き換えた${evaled.length > 60 || evaled.includes('\n') ? 'もの' : ` ${C(evaled)} `}を、もう一度シェルに読ませて、コマンドとして実行する${info.never ? `（ここまでの条件に合う ${C(info.never)} の値はないので、動かない）` : ''}`;
     if (info.alias && info.alias.many) return `${C(info.alias.name)} は、上の行の alias によって、次のどれかになる`;
     if (info.alias && info.alias.line) return `エイリアス ${join(info.alias.line.map(C))} を置き換えて、${C(info.alias.source.trim())} を実行する`;

@@ -124,6 +124,7 @@ Linux のコマンドを画面で組み立て、内容を日本語で説明す�
 | `inner-run.js` | `python3 -c` や `awk` のように、文字列で渡して動かすものの中身を調べて、注意を足す。PowerShell 版と同じファイル |
 | `fd-flow.js` | 番号（標準入力の 0、`exec 3< f` の 3 など）が、どこにつながっているかを、1 つの表で調べる。PowerShell 版と同じファイル |
 | `shell-text.js` | `${c#a}` や `${c:1:2}` のように、変数の値の一部を取り出したり書き換えたりする形を読む。PowerShell 版と同じファイル |
+| `file-acts.js` | どのコマンドが、どのファイルを、どう変えるか（`cp`、`mv`、`ln`、`sed -i` など）と、`sed` などが、受け取った文字から何を出すかの表。PowerShell 版と同じファイル |
 | `var-values.js` | 変数の値、`readonly`、今いる場所、エイリアス、`export` が、その場所でどうなっているかを調べる。PowerShell 版と同じファイル |
 | `jumps.js` | `exit`、`return`、`break`、`continue`、`exec` で、次にどこへ進むかを読む。この判断は、すべてここに聞く。PowerShell 版と同じファイル |
 | `memo.js` | 値の追い方で、一度調べた答えを覚えておく棚。どんなときの答えかの区別と、忘れることは、すべてここでする。PowerShell 版と同じファイル |

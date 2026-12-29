@@ -132,14 +132,14 @@
       const names = w.dynamic ? filled(w, node) || [w.value] : [w.value];
       // ${1:-/dev/stdin} の $1 が、何かのファイルのこともある
       const known = w.dynamic && !script ? fill(w, node) : names;
-      const other = known && known.length ? [] : [once(r || w, 'other', () => end('file', { r: r || null }))];
+      const other = known && known.length ? [] : [once(r || w, 'other', () => end('file', { r: r || null, at: node }))];
       return names.map((t) => {
         const inside = doorIn(t);
         if (inside && numberOf(t) === null) return at(doors(inside, node));
         const n = numberOf(t);
         // 開いていない番号は、中身の分からないファイルと同じ
         if (n !== null) return now.fds.get(n) || [LOST];
-        return [root.ShellParse.isQuiet(t) ? t === '/dev/null' ? CALM : TTY : once(r || w, 'file', () => end('file', { r: r || null }))];
+        return [root.ShellParse.isQuiet(t) ? t === '/dev/null' ? CALM : TTY : once(r || w, 'file', () => end('file', { r: r || null, at: node }))];
       }).reduce(join, /** @type {End[]} */ (other));
     };
 
@@ -210,7 +210,9 @@
     };
 
     // 書き込むもの。echo が、通り道につながっていれば、その通り道に覚えさせる
-    const writes = (/** @type {any} */ n, /** @type {End[]} */ ends) => { for (const e of ends) if (e.pipe) e.pipe.writers.add(n); };
+    /** @type {Map<any, End[]>} ファイルに書き込むコマンドと、その先 */
+    const spilled = new Map();
+    const writes = (/** @type {any} */ n, /** @type {End[]} */ ends) => { for (const e of ends) if (e.pipe) e.pipe.writers.add(n); if (ends.some((e) => e.kind === 'file' && e.r)) note(spilled, n, ends); };
 
     const simple = (/** @type {any} */ n) => {
       if (++steps > STEPS * 4) return;
@@ -403,6 +405,8 @@
       opened: (/** @type {any} */ key) => opened.get(key) || null,
       // パイプでつないだ前のコマンドが、本当に何かを渡すか。cat f >&2 | bash は、何も渡さない
       fed: (/** @type {any} */ node) => (given.get(node) || [LOST]).some((/** @type {End} */ e) => e.kind !== 'pipe' || /** @type {Pipe} */ (e.pipe).writers.size > 0),
+      // exec > f や 3> f で開いたファイルなどに、書き込むコマンドと、その先
+      spilled: () => [...spilled].map(([node, ends]) => ({ node, ends })),
       // $( ) の中が出力するものの通り道。変数の値を読み直した所のように、ここで動かしていないものは、分からない
       /** @returns {End[]} */
       caught: (/** @type {any} */ body) => (made.has(body) ? [pipeEnd(pipeAt(body))] : [LOST]),
