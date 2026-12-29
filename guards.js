@@ -333,12 +333,12 @@
 
   /**
    * case の変数が t のときに、動く中身の並び。分からない枝があれば、いくつかになる。空の並びは、どれも動かないとき。
-   * t が null なら、only に書いてある値のどれでもないとき。読めなければ null
-   * @param {any} node @param {string | null} t @param {Reader} [read] @param {() => string[]} [ksh] @returns {any[][] | null}
+   * t が null なら、only に書いてある値のどれでもないとき。whole は、t が変数ではなく、比べる言葉の全体の値のとき。読めなければ null
+   * @param {any} node @param {string | null} t @param {Reader} [read] @param {() => string[]} [ksh] @param {boolean} [whole] @returns {any[][] | null}
    */
-  function branches(node, t, read = unknown, ksh = both) {
+  function branches(node, t, read = unknown, ksh = both, whole = false) {
     const u = useOf(node.word);
-    if (!u || u.before || u.count) return null;
+    if (!whole && (!u || u.before || u.count)) return null;
     const { items } = node;
     // その枝に合うか。分からなければ null
     const hits = items.map((/** @type {any} */ item) => {

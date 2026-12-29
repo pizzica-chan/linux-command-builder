@@ -1865,6 +1865,20 @@
       if (!at || (n.type === 'cond' || n.words.some((/** @type {any} */ w) => !w.quoted && w.text === '==')) && isDash(n, at.path)) return null;
       return root.Guards.fate(n, hidden() ? undefined : readAt(n));
     });
+    // case で比べる言葉の値がすべて分かるとき、動く中身の並び。分からなければ null
+    /** @param {any} n @returns {any[][] | null} */
+    const routesOf = (n) => {
+      if (n.word.dynamic && hidden() || /^~/.test(n.word.text)) return null;
+      const read = readAt(n), all = n.word.dynamic ? read(n.word) : [n.word.value];
+      /** @type {any[][]} */
+      const out = [];
+      for (const t of all || []) { const l = branches(n, t, read, kshAt(n), true); if (!l) return null; out.push(...l); }
+      return all && out;
+    };
+    // for i in; do … や、空の $y を並べた for のように、中が 1 回も動かないか
+    /** @param {any} n */
+    const still = (n) => (n.type === 'cfor' ? /^[^;]*;\s*0\s*;[^;]*$/.test(n.expr || '')
+      : n.type === 'for' && Boolean(n.words) && n.words.every((/** @type {any} */ w) => { if (!w.dynamic || /["']/.test(w.text) || hidden()) return false; const l = readAt(n)(w); return Boolean(l) && /** @type {string[]} */ (l).every((t) => !t); }));
     const askers = memo.table('askers', 'text');
     /** @returns {Map<string, Set<any>>} */
     const askedBy = () => askers.keep('', '', () => {
@@ -1930,7 +1944,7 @@
         if (n.type === 'if') return choose(n, 0);
         if (n.type === 'group') return every(n.body);
         if (n.type === 'case') {
-          const l = useIn(n) ? branches(n, t, readAt(n), kshAt(n)) : null;
+          const l = useIn(n) ? branches(n, t, readAt(n), kshAt(n)) : routesOf(n);
           return { done: l ? l.every((x) => x.some((b) => every(b).done)) : filled(n), st: null };
         }
         if (n.type === 'loop') {
@@ -1938,6 +1952,7 @@
           if (c.done) return c;
           return { done: c.st === (n.kind === 'while') && !broken(n) && every(n.body).done, st: null };
         }
+        if ((n.type === 'for' || n.type === 'cfor') && still(n)) return DULL;
         if (n.type === 'for') return { done: Boolean(n.words) && n.words.some((/** @type {any} */ w) => !w.dynamic) && !(n.name && lockedAt(n.name.value, /** @type {Spot} */ (where.get(n)))) && (Boolean(n.name) && n.name.value === name || !broken(n) && every(n.body).done), st: null };
         return { done: filled(n), st: null };
       };
@@ -2014,9 +2029,11 @@
         } else if (node.type === 'loop' && node.body === next) {
           if (st === undefined) { const r = every(node.cond); if (r.done) return true; st = r.st; }
           return st === (node.kind !== 'while');
-        } else if (node.type === 'case' && useIn(node)) {
+        } else if ((node.type === 'for' || node.type === 'cfor') && node.body === next) {
+          return still(node);
+        } else if (node.type === 'case') {
           // ;& で続いてくる道では、手前の中身も動く
-          const l = branches(node, t, readAt(node), kshAt(node));
+          const l = useIn(node) ? branches(node, t, readAt(node), kshAt(node)) : routesOf(node);
           return Boolean(l) && !(/** @type {any[][]} */ (l).some((x) => x.includes(next) && !x.slice(0, x.indexOf(next)).some((b) => every(b).done)));
         }
         return false;
@@ -2047,6 +2064,8 @@
             if (r.done) return true;
             st = r.st;
             const up = i > 0 ? a[i - 1].node : null;
+            // ;& で終わる枝は、次の枝の中身も続けて動く
+            if (up && up.type === 'case' && i > k) for (let j = up.items.findIndex((/** @type {any} */ x) => x.body === f.node); j >= 0 && up.items[j].end_ === ';&' && up.items[j + 1]; j++) if (every(up.items[j + 1].body).done) return true;
             const c = up && up.type === 'if' ? up.clauses.findIndex((/** @type {any} */ x) => x.cond === f.node) : -1;
             if (i === k) {
               // if や while の条件から、その中身へ
@@ -2404,7 +2423,9 @@
       let unknowns = arrays && !args || !narrow(name) ? null : out.lost ? [null] : [];
       const thin = narrow(name) && !arrays && order.every((x) => x.p.mode === 'set' || x.p.mode === 'append');
       for (const [k, { p, how }] of order.entries()) {
-        const again = thin && p.mode === 'set' && !p.int && !p.wipe && order.slice(k + 1).some((x) => x.how === 'may' && x.p.mode === 'set') ? replaced(name, p, u) : null;
+        // 間に x+=… があると、そこで値が変わるので、その手前までで入れ直すものだけを除く。動くか分からない x+=… なら、除かない
+        const more = order.slice(k + 1).find((x) => x.p.mode === 'append');
+        const again = thin && p.mode === 'set' && !p.int && !p.wipe && !(more && more.how !== 'sure') && order.slice(k + 1).some((x) => x.how === 'may' && x.p.mode === 'set') ? replaced(name, p, more ? more.p : u) : null;
         // x+='' でも、もとの値は残る。条件で残る値を、つなぐ前に足しておく
         if (p.mode === 'append' && out.lost && unknowns && unknowns.length && !args) { const had = settledBy(name, p, unknowns, out); out = { ...had, lost: had.lost || how !== 'sure' }; }
         const turns = p.turns || shares(p.path, u.path, 'loop').some((f) => !cut || !cut.path.some((g) => g.node === f.node)) || p.path.some((f) => f.kind === 'loop' && !u.path.some((g) => g.node === f.node));

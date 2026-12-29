@@ -99,10 +99,12 @@
       }
       return { list, net: false, none: false, near };
     }
+    // 時刻の 5 つは、数と記号と、月や曜日の名前だけ。* * * * rm -rf / のように足りない行は、cron が受け付けない
+    const CRON = /^\s*(?:@[a-z_]+\s+|(?:(?:[\d*,\/~-]|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|sun|mon|tue|wed|thu|fri|sat)(?![a-z]))+\s+){5})(.+)$/i;
     // cron の表の行にある、コマンド。user は、ユーザーの名前も書く /etc/crontab の形か
     /** @param {string} text @returns {string[]} */
     const cronOf = (text, user = false) => text.split('\n').flatMap((line) => {
-      const m = /^\s*(?:@[a-z]+|(?:[\d*][^\s=]*|[A-Za-z]{3}(?:[-,][A-Za-z]{3})*)(?:\s+[\w*,\/-]+){4})\s+(.+)$/.exec(line);
+      const m = CRON.exec(line);
       const code = m && (user ? m[1].replace(/^[\w.-]+\s+/, '') : m[1]);
       // % は改行になる
       return code ? [code.replace(/(?<!\\)%[\s\S]*$/, '').replace(/\\%/g, '%')] : [];
@@ -116,10 +118,15 @@
     const heardBy = (c) => values().ends(c.node, null).flatMap((/** @type {any} */ e) => (e.kind === 'pipe' ? [...e.pipe.writers].flatMap((w) => values().said(w, c, true) || []) : feed(c, values()).list || []));
     // echo '…' | crontab - で予定にする、コマンド
     /** @param {any} c @returns {string[]} */
-    const tabled = (c) => {
+    const tabled = (c) => tabling(c).flatMap((t) => cronOf(t));
+    /** @param {any} c @returns {string[]} */
+    const tabling = (c) => {
       const args = c.info.operands.map((/** @type {any} */ o) => o.word);
-      return c.info.name === 'crontab' && !c.info.opts.some((/** @type {any} */ o) => /^-[lre]$/.test(o.key)) && (!args[0] || args[0].value === '-' || door(args[0])) ? heardBy(c).flatMap((/** @type {string} */ t) => cronOf(t)) : [];
+      return c.info.name === 'crontab' && !c.info.opts.some((/** @type {any} */ o) => /^-[lre]$/.test(o.key)) && (!args[0] || args[0].value === '-' || door(args[0])) ? heardBy(c) : [];
     };
+    // crontab - が受け取る中身の全部。いくつかのコマンドが書き込むときのように、つながりが分からなければ、空
+    /** @param {any} c @returns {string[]} */
+    const table = (c) => (c.info.name === 'crontab' && values().ends(c.node, null).every((/** @type {any} */ e) => e.kind !== 'pipe' || [...e.pipe.writers].length === 1) ? tabling(c) : []);
     // 書き込んだものが、あとで、ひとりでに動くもの
     /** @param {any} c @param {any[]} args */
     const kept = (c, args) => {
@@ -365,7 +372,7 @@
       return true;
     }
 
-    return { command, shownBy, unclear, runText, heard };
+    return { command, shownBy, unclear, runText, heard, table };
   }
 
   root.FedRun = { of, codeOf, whole, toSh };

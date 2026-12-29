@@ -17,7 +17,7 @@
   ];
   const SPECIAL = { '@reboot': 'マシンが起動したとき', '@yearly': '毎年 1 月 1 日の 0:00', '@annually': '毎年 1 月 1 日の 0:00', '@monthly': '毎月 1 日の 0:00', '@weekly': '毎週日曜日の 0:00', '@daily': '毎日 0:00', '@midnight': '毎日 0:00', '@hourly': '毎時 0 分' };
 
-  /** @param {string} text @param {any} f @param {{ why?: string }} [note] */
+  /** @param {string} text @param {any} f @param {{ why?: string, over?: boolean }} [note] over は、どの cron でも使えない、大きすぎる数のとき */
   function parseField(text, f, note = {}) {
     const bad = (/** @type {string} */ why) => { note.why = why; return null; };
     const num = (s) => {
@@ -36,7 +36,7 @@
       // 5/10 のような、範囲のない / は、cron の種類によって扱いが違うので読まない
       if (m[3] && !all && m[2] === undefined) return bad(`${f.name}の「${p}」のように、範囲を書かずに / を使う書き方は、cron の種類によって扱いが違います。${m[1]}-${f.max}/${m[3]} のように書いてください`);
       if ([from, to].some((x) => Number.isNaN(x))) return bad(`${f.name}の「${p}」は、cron で使える書き方ではありません`);
-      if ([from, to].some((x) => x < f.min || x > f.max)) return bad(`${f.name}は ${f.min} から ${f.max} までの数で書きます（「${p}」は使えません）`);
+      if ([from, to].some((x) => x < f.min || x > f.max)) return (note.over = true) && bad(`${f.name}は ${f.min} から ${f.max} までの数で書きます（「${p}」は使えません）`);
       if (from > to) return bad(`${f.name}の「${p}」は、範囲の始まりが終わりより大きくなっています`);
       if (stepBy < 1) return bad(`${f.name}の「${p}」の / のあとには、1 以上の数を書きます`);
       // */45 は 0 と 45 のことで、45 分ごとではない。当てはまる数が 2 つまでなら、その数で説明する
@@ -162,7 +162,7 @@
     const m = /^(\s*)(\S+)(\s+)(\S+)(\s+)(\S+)(\s+)(\S+)(\s+)(\S+)(?:(\s+)(?=\S)|\s*$)/.exec(line);
     if (!m || !/^[\d*]/.test(m[2])) return null;
     const texts = [m[2], m[4], m[6], m[8], m[10]];
-    /** @type {{ why?: string }[]} */
+    /** @type {{ why?: string, over?: boolean }[]} */
     const notes = texts.map(() => ({}));
     const fields = texts.map((t, k) => parseField(t, FIELDS[k], notes[k]));
     const wrong = fields.findIndex((x) => !x);
@@ -175,7 +175,7 @@
       return s;
     });
     const hasCmd = m[11] !== undefined;
-    if (wrong >= 0) return { when: '', bad: notes[wrong].why, badSpan: spans[wrong], start: m[1].length, end: spans[4].end, cmdStart: m[0].length, fields: null, spans };
+    if (wrong >= 0) return { when: '', bad: notes[wrong].why, over: notes.some((n) => n.over), badSpan: spans[wrong], start: m[1].length, end: spans[4].end, cmdStart: m[0].length, fields: null, spans };
     return { when: describe(...fields), start: m[1].length, end: spans[4].end, cmdStart: hasCmd ? m[0].length : line.length, fields, spans };
   }
 

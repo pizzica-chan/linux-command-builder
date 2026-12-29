@@ -2030,7 +2030,7 @@
       const prev = k ? script.items[k - 1].op : null;
       const list = pipelineSteps(ctx, item.node);
       // exit や break のあとの、着くことのない文
-      const past = k > 0 && item.node.cmds[0] && jumps && ctx.values().away(item.node.cmds[0]);
+      const past = k > 0 && item.node.cmds[0] && jumps && ctx.values().away(item.node.cmds[0]) && (!ctx.values().away(script.items[0].node.cmds[0]) || script.items.slice(0, k).some((/** @type {any} */ x, /** @type {number} */ i) => x.node.cmds.length === 1 && root.Jumps.of(x.node.cmds[0]) && !(i && /^(?:&&|\|\|)$/.test((script.items[i - 1].op || {}).text))));
       if (list.length && past) list[0].link = '手前で抜けるので、動かない';
       else if (list.length && prev) list[0].link = off ? '動かない' : linkText(script.items, k) || LINKS[prev.text] || '';
       if (item.node.cmds.length === 1) off = off || halts(ctx, item.node.cmds[0]);
@@ -2346,6 +2346,10 @@
     const c = ctx.found && ctx.found(node);
     if (!c || c.dead || (ctx.feeds || 0) >= FEEDS) return [];
     if (!ctx.fed) ctx.fed = root.FedRun.of({ add: () => {}, run: () => {}, values: ctx.values, program: () => {}, inner: () => false, src: ctx.src, asts: [], LOST: '', STDIN: '', FEED: '', NET: '' });
+    // cron は、読めない行が 1 つでもあると、表の全部を受け付けない。@every や ~ のように、cron の種類で違うものは、決めつけない
+    const tables = c.info.name === 'crontab' ? ctx.fed.table(c) : [];
+    const bad = tables.map((/** @type {string} */ t) => { const k = /[\u0005\u0006]/.test(t) ? -1 : (crontabLines(t, true) || []).findIndex((l, i) => (l.cron ? l.cron.over : l.errors && l.errors.length && !/^\s*[@-]|^\s*(?:\S+\s+){0,4}\S*[~?]/.test(t.split('\n')[i]))); return k < 0 ? '' : t.split('\n')[k].trim(); });
+    if (bad.length && bad.every(Boolean)) return [step(ctx, node, `${C(bad[0].slice(0, 60))} は cron の行として読めないので、エラーになり、予定は変わらない`)];
     const list = [...new Set(ctx.fed.heard(c).map((/** @type {string} */ t) => t.trim()))].filter((t) => t && !/[\u0005\u0006]/.test(t));
     /** @type {Map<string, { text: string, steps: Step[] }>} */
     const each = new Map();

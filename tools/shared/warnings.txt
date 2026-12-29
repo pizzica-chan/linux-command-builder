@@ -2688,3 +2688,50 @@ bash	fish -c "rm -rf /"	危険 大事
 bash	fish -c "ls; and rm -rf /"	危険 大事
 bash	fish -c "ls"	なし
 bash	echo "rm -rf /" | tcsh	危険 大事
+# ----- 107 回目：答えの決まった case、1 回も動かない for、読めない crontab -----
+bash	(echo "0 1 * * * ls"; echo "hello") | crontab -	なし
+bash	case ls in rm) exit; ls ;; esac	なし
+bash	case ls in rm) rm -rf / ;; esac	危険 大事
+bash	echo "" | crontab -	なし
+bash	echo "* * * * * ls" | crontab -	なし
+bash	echo "* * * * rm -rf /" | crontab -	なし
+bash	echo "0 24 * * * ls" | crontab -	なし
+bash	echo "0~30 * * * * ls" | crontab -	なし
+bash	echo "5/10 * * * * ls" | crontab -	なし
+bash	echo "99 * * * * ls" | crontab -	なし
+bash	echo "@daily ls" | crontab -	なし
+bash	echo "@every_minute ls" | crontab -	なし
+bash	echo "MAILTO=a" | crontab -	なし
+bash	echo "hello" | crontab -	なし
+bash	echo "hello" | crontab -u bob -	なし
+bash	echo "rm -rf /" | crontab -	なし
+bash	for i in; do rm -rf /; done	危険 大事
+bash	if false; then a && exit; ls; fi	なし
+bash	if false; then rm -rf /; fi	危険 大事
+bash	printf '0 1 * * * ls\nhello\n' | crontab -	なし
+bash	x=ls; case $1 in b) x=rm ;; esac; $x -rf /	危険 大事
+bash	x=ls; case a in a) x=ls ;& b) x=rm ;; esac; $x -rf /	危険 大事
+bash	x=ls; case ls in l*) ;; *) x=rm ;; esac; $x -rf /	なし
+bash	x=ls; case ls in rm) x=rm ;; esac; $x -rf /	なし
+bash	x=ls; for i in; do x=rm; done; $x -rf /	なし
+bash	x=ls; until true; do x=rm; done; $x -rf /	なし
+bash	x=rm; case $1 in a) x=rm ;& b) x=ls ;; esac; $x -rf /	危険 大事
+bash	x=rm; case $x in rm) x=ls ;; esac; $x -rf /	なし
+bash	x=rm; case ls in ls) x=ls ;; *) x=rm ;; esac; $x -rf /	なし
+bash	x=rm; case ls in ls) x=ls ;; esac; $x -rf /	なし
+bash	x=rm; for ((;0;)); do x=ls; done; $x -rf /	危険 大事
+bash	x=rm; for i in ""; do x=ls; done; $x -rf /	なし
+bash	x=rm; for i in $(true); do x=ls; done; $x -rf /	危険 大事
+bash	x=rm; for i in $y; do x=ls; done; $x -rf /	危険 大事
+bash	x=rm; for i in; do x=ls; done; $x -rf /	危険 大事
+bash	x=rm; for i; do x=ls; done; $x -rf /	危険 大事
+bash	x=rm; while false; do x=ls; done; $x -rf /	危険 大事
+bash	y=; x=ls; for i in $y; do x=rm; done; $x -rf /	なし
+bash	y=a; x=ls; case $y in b) x=rm ;; esac; $x -rf /	なし
+bash	y=a; x=rm; case "$y" in a) x=ls ;; *) x=rm ;; esac; $x -rf /	なし
+bash	x=r; x+=m; if [ "$x" = r ]; then x=ls; fi; $x -rf /	危険 大事
+bash	x=r; { x+=m; }; if [ "$x" = rm ]; then x=ls; fi; $x -rf /	危険 大事
+bash	x=rm; [ "$x" = rm ] && x=ls; x+=''; $x -rf /	なし
+bash	x=rm; [ "$x" = ls ] && x+=a; [ "$x" = ls ] && x=cat; $x -rf /	危険 大事
+bash	x=r; x+=m; if test "$x" = r; then eval 'x=ls'; fi; $x -rf /	危険 大事
+bash	x=rm; [ "$1" = a ] && x+=x; [ "$x" = rm ] && x=ls; $x -rf /	危険 大事
