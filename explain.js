@@ -275,8 +275,8 @@
   /** @param {{ n: number, first: ShellWord[], last: ShellWord | null }} x @returns {string} */
   function runText(x) {
     // 京は 1 のあとに 0 が 16 個付く数。そこまで多いと、1 つの単位までは数えられない
-    const n = x.n < 1e16 ? ` ${x.n} ` : `約 ${Math.round(x.n / 1e16)} 京`;
-    return `${x.first.map(shown).join('、')}${x.last === null ? '' : ` … ${shown(x.last)}`} の${n}個`;
+    const n = x.n < 1e16 ? ` ${x.n} 個` : x.n < 1e20 ? `約 ${Math.round(x.n / 1e16)} 京個` : ' 1 万京個以上';
+    return `${x.first.map(shown).join('、')}${x.last === null ? '' : ` … ${shown(x.last)}`} の${n}`;
   }
   /** @param {ShellWord} w */
   function braceText(w) {
@@ -1080,7 +1080,7 @@
     if (!ctx.locks) return [];
     const name = info && info.name || '';
     const words = info && !info.func ? info.operands.map((o) => o.word) : [];
-    const named = (/** @type {any[]} */ list) => list.flatMap((w) => { const m = /^([A-Za-z_]\w*)(?:\[[^\]]*\])?$/.exec(w.value); return m ? [m[1]] : []; });
+    const named = (/** @type {any[]} */ list) => list.flatMap((w) => { const m = w && /^([A-Za-z_]\w*)(?:\[[^\]]*\])?$/.exec(w.value); return m ? [m[1]] : []; });
     const opt = (/** @type {string} */ key) => { const o = info && info.opts.find((x) => x.key === key); return o && o.value ? [{ value: o.value }] : []; };
     const own = /^(?:declare|typeset|local|integer|float)$/.test(name);
     const sums = node.type === 'arithcmd' ? node.text : name === 'let' ? words.map((w) => w.value).join(' ') : '';

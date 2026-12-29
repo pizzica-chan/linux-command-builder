@@ -609,13 +609,13 @@
     // 受け取る文字が、ファイルなどから読んだものか。find … | のように、名前を並べただけのものは除く
     /** @param {any} n パイプの、いちばん前にあるもの */
     const loads = (n) => {
-      if (n && /^(?:group|subshell)$/.test(n.type)) return Boolean(n.body) && n.body.items.some((/** @type {any} */ i) => i.node.cmds && loads(i.node.cmds[0]));
+      if (n && /^(?:group|subshell)$/.test(n.type)) return Boolean(n.body) && n.body.items.some((/** @type {any} */ i) => i.node.cmds && i.node.cmds.length && loads(i.node.cmds[0]));
       if (!n || n.type !== 'simple') return false;
       if (!n.words.length) return n.redirs.some((/** @type {any} */ r) => r.op === '<');
       const name = n.words[0].value.replace(/^.*\//, '');
       return (READ.test(name) || /^(?:curl|wget)$/.test(name)) && !(/^(?:echo|printf)$/.test(name) && n.words.every((/** @type {any} */ w) => !w.dynamic));
     };
-    const pours = (/** @type {any} */ body) => Boolean(body && body.items && body.items.some((/** @type {any} */ i) => i.node.cmds && loads(i.node.cmds[0])));
+    const pours = (/** @type {any} */ body) => Boolean(body && body.items && body.items.some((/** @type {any} */ i) => i.node.cmds && i.node.cmds.length && loads(i.node.cmds[0])));
     /** @type {any} 番号のつながり。はじめに 1 度だけ作る（fd-flow.js） */
     let flow = null;
     // その所から受け取る文字の候補。分からないものがあれば null。端末や /dev/null からは、何も受け取らない
@@ -2540,7 +2540,7 @@
     // case で比べる言葉の値がすべて分かるとき、動く中身の並び。分からなければ null
     /** @param {any} n @returns {any[][] | null} */
     const routesOf = (n) => {
-      if (n.word.dynamic && hidden() || /^~/.test(n.word.text)) return null;
+      if (!n.word || n.word.dynamic && hidden() || /^~/.test(n.word.text)) return null;
       const read = readAt(n), all = n.word.dynamic ? read(n.word) : [n.word.value];
       /** @type {any[][]} */
       const out = [];
@@ -2649,7 +2649,7 @@
         return { done: filled(n), st: null };
       };
       // case の変数が、調べているものか
-      const useIn = (/** @type {any} */ n) => (name === '@' ? n.word.value.replace(/[{}]/g, '') === `$${index + 1}` : namesIn(n.word.value).join() === name);
+      const useIn = (/** @type {any} */ n) => Boolean(n.word) && (name === '@' ? n.word.value.replace(/[{}]/g, '') === `$${index + 1}` : namesIn(n.word.value).join() === name);
       // list の from 番目から to 番目の手前まで。st は、from の手前が成功したか
       /** @param {any} list @param {number} from @param {number} to @param {boolean | null} st @returns {Went} */
       const run = (list, from, to, st) => {
@@ -3008,7 +3008,7 @@
         const f = p.path[k], g = u.path[k];
         if (!f || !g || f.node !== g.node || f.kind !== 'list' || f.at >= g.at || f.at < 0) continue;
         const item = f.node.items[f.at];
-        if ((item.node.cmds.length > 1 || item.node.cmds[0].type !== 'simple' || evals.has(item.node.cmds[0])) && certain(f.node, f.at, g.at) && fillsIn(item, name)) {
+        if ((item.node.cmds.length !== 1 || item.node.cmds[0].type !== 'simple' || evals.has(item.node.cmds[0])) && certain(f.node, f.at, g.at) && fillsIn(item, name)) {
           const at = { path: p.path.slice(0, k + 1), seq: -1 };
           if (!last || after(at, last) > 0) last = at;
         }
@@ -3827,7 +3827,7 @@
       heard: (/** @type {any} */ node) => evals.has(node) && !/** @type {any[]} */ (evals.get(node)).includes(null),
       // eval "$c" の中身が 1 つに決まれば、その文字と、読んだもの
       // readonly -f f のあとの f() { … } のように、作り直せない関数
-      refused: () => [...funcs.keys()].filter((f) => lockedAt(`${f.name.value}()`, /** @type {Spot} */ (where.get(f))) === 'sure'),
+      refused: () => [...funcs.keys()].filter((f) => f.name && lockedAt(`${f.name.value}()`, /** @type {Spot} */ (where.get(f))) === 'sure'),
       evaled: (/** @type {any} */ node) => told.get(node) || null,
       // その行を読むときの、エイリアス（alias-scope.js）
       aliases: {

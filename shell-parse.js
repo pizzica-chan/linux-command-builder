@@ -474,6 +474,15 @@
     }
 
     // ここから単語を始められないか
+    // 語を 1 つ読む。語にならない記号の前や、zsh の } のように 1 文字も読めない所では null を返す。
+    // 語を続けて読む繰り返しは、必ずこれを使う。readWord は空の語を返すことがあり、同じ所を読み続けてしまう
+    function takeWord() {
+      if (stopsWord()) return null;
+      const before = i;
+      const w = readWord();
+      return i > before ? w : null;
+    }
+
     function stopsWord() {
       const c = src[i];
       if (!isMeta(c)) return false;
@@ -846,7 +855,7 @@
       if (kw === 'repeat') {
         zshOnly = true;
         skipBlank();
-        const count = stopsWord() ? null : readWord();
+        const count = takeWord();
         if (!count) error('repeat のあとには、繰り返す回数を書きます', start, i, i >= n);
         skipBlank();
         if (src[i] === ';') i++;
@@ -866,13 +875,13 @@
           const marks = node.expr.replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, '').split(';').length - 1;
           if (end >= 0 && marks !== 2) error('for (( )) の中には、始めにすること、続ける条件、1 回ごとにすることを ; で区切って 3 つ書きます', start, i);
         } else {
-          const w = isMeta(src[i]) ? null : readWord();
+          const w = isMeta(src[i]) ? null : takeWord();
           if (!w || !(zsh ? /^\w+$/ : /^[A-Za-z_]\w*$/).test(w.value)) error(`${kw} のあとには変数の名前を書きます`, start, w ? w.end - base : i, i >= n);
           node.name = w;
           // zsh では、変数を 2 つ以上並べて、値を組にして取り出せる
           for (skipBlank(); zsh && !isMeta(src[i]) && src[i] !== '{' && peekReserved() !== 'in' && peekReserved() !== 'do'; skipBlank()) {
-            const more = readWord();
-            if (!/^\w+$/.test(more.value)) { error(`${kw} のあとには変数の名前を書きます`, more.start - base, more.end - base); break; }
+            const more = takeWord();
+            if (!more || !/^\w+$/.test(more.value)) { error(`${kw} のあとには変数の名前を書きます`, more ? more.start - base : i, more ? more.end - base : i); break; }
             (node.names = node.names || [w]).push(more);
             zshOnly = true;
           }
@@ -886,10 +895,8 @@
             node.words = [];
             for (;;) {
               skipBlank();
-              if (stopsWord()) break;
-              const before = i;
-              const x = readWord();
-              if (i === before) break;
+              const x = takeWord();
+              if (!x) break;
               node.words.push(x);
             }
           }
@@ -913,7 +920,7 @@
       }
       if (kw === 'case') {
         skipBlank();
-        const word = stopsWord() ? null : readWord();
+        const word = takeWord();
         if (!word) error('case のあとに、調べる値がありません', start, i, i >= n);
         // zsh では、in と esac の代わりに { } で囲める
         skipNewlines();
@@ -987,9 +994,13 @@
       if (kw === 'function') {
         skipBlank();
         if (zsh && src[i] === '{') return readAnonymous(start);
-        const name = isMeta(src[i]) ? null : readWord();
+        const name = isMeta(src[i]) ? null : takeWord();
         const names = [name];
-        for (skipBlank(); zsh && !isMeta(src[i]) && src[i] !== '{' && /^[^\n{]*(?:\{|\(\))/.test(src.slice(i, i + 300)); skipBlank()) names.push(readWord());
+        for (skipBlank(); name && zsh && !isMeta(src[i]) && src[i] !== '{' && /^[^\n{]*(?:\{|\(\))/.test(src.slice(i, i + 300)); skipBlank()) {
+          const more = takeWord();
+          if (!more) break;
+          names.push(more);
+        }
         if (/^\([ \t]*\)/.test(src.slice(i, i + 20))) i = src.indexOf(')', i) + 1;
         return finishFunction(name, start, names);
       }
@@ -1047,10 +1058,9 @@
       skipNewlines();
       const body = src[i] === '{' ? parseCompound('{').body : parseScript(['}', ')', ';;'], 'one');
       const args = [];
-      for (skipBlank(); !stopsWord(); skipBlank()) {
-        const before = i;
-        const w = readWord();
-        if (i === before) break;
+      for (skipBlank(); ; skipBlank()) {
+        const w = takeWord();
+        if (!w) break;
         args.push(w);
       }
       const last = args.length ? args[args.length - 1].end - base : body.end - base;
@@ -1435,6 +1445,7 @@
     }
     return bracesIn(text, 0, text.length, pairs, zsh);
   }
+  const MANY = 1e300;
   /** @param {string} text @param {number} from @param {number} to @param {Map<number, { end: number, cut: number[] }>} pairs @param {boolean} zsh @returns {{ n: number, empty: number, wide: boolean, at: (k: number) => string, last: string }} */
   function bracesIn(text, from, to, pairs, zsh) {
     /** @type {{ n: number, at: (k: number) => string, last: string, empty?: number }[]} */
@@ -1454,13 +1465,14 @@
       if (run) list.push(run);
       else {
         const each = cut.map((c, k) => bracesIn(text, c + 1, k + 1 < cut.length ? cut[k + 1] : end, pairs, zsh));
-        list.push({ n: each.reduce((a, x) => a + x.n, 0), empty: each.reduce((a, x) => a + x.empty, 0), last: each[each.length - 1].last, at: (k) => { let m = 0; while (k >= each[m].n) k -= each[m++].n; return each[m].at(k); } });
+        list.push({ n: each.reduce((a, x) => Math.min(a + x.n, MANY), 0), empty: each.reduce((a, x) => a + x.empty, 0), last: each[each.length - 1].last, at: (k) => { let m = 0; while (k >= each[m].n) k -= each[m++].n; return each[m].at(k); } });
       }
       i = end;
     }
     flush();
+    // 数があふれて Infinity になると、引き算で NaN になり、最後の語を選べなくなる。多すぎる数は MANY で止める
     return {
-      n: list.reduce((a, x) => a * x.n, 1),
+      n: list.reduce((a, x) => Math.min(a * x.n, MANY), 1),
       // {a,} のように、何も書いていない分の数。引用符で囲んでいないので、引数としては渡らない
       empty: list.reduce((a, x) => a * (x.empty || 0), 1),
       wide,

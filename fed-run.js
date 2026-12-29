@@ -447,8 +447,8 @@
           const ends = only[0].body.items.map((/** @type {any} */ i) => i.node.cmds[i.node.cmds.length - 1]);
           const nameOf = (/** @type {any} */ x) => (x.words && x.words[0] ? x.words[0].value : '');
           const inner = cmds.map(nameOf);
-          // if $(grep -q …) のように、何も出力しないもの
-          const mute = ends.every((/** @type {any} */ x) => (x.redirs || []).some((/** @type {any} */ r) => /^&?>/.test(r.op) && r.fd !== 2 && r.target && r.target.value === '/dev/null') || /^(?:true|:|false)$/.test(nameOf(x)) || /grep$/.test(nameOf(x)) && x.words.some((/** @type {any} */ w) => /^(?:-[a-zA-Z]*q[a-zA-Z]*|--quiet|--silent)$/.test(w.value)));
+          // if $(grep -q …) のように、何も出力しないもの。$(time) のようにコマンドのないもの（x がない）も、何も出力しない
+          const mute = ends.every((/** @type {any} */ x) => !x || (x.redirs || []).some((/** @type {any} */ r) => /^&?>/.test(r.op) && r.fd !== 2 && r.target && r.target.value === '/dev/null') || /^(?:true|:|false)$/.test(nameOf(x)) || /grep$/.test(nameOf(x)) && x.words.some((/** @type {any} */ w) => /^(?:-[a-zA-Z]*q[a-zA-Z]*|--quiet|--silent)$/.test(w.value)));
           const rest = node.words.slice(node.words.indexOf(head) + 1).map((/** @type {any} */ w) => w.text).join(' ');
           // $(which rm) -rf / は、rm -rf / と同じ
           const found = cmds.length === 1 && /^(?:which|command|type|whence)$/.test(inner[0]) ? cmds[0].words.slice(1).filter((/** @type {any} */ w) => !w.value.startsWith('-')) : [];
