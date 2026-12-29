@@ -35,5 +35,6 @@ tools/shared/fd-bash.js
 tools/shared/split-shell.js
 tools/shared/mixes.js
 tools/shared/memo.js
+tools/shared/agree.js
 tools/shared/all.js
 .github/workflows/test.yml

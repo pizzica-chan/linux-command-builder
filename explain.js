@@ -2331,6 +2331,42 @@
     return list.length ? `${join(list.map(C), 3)} は、つないだ先の値になる` : '';
   }
   const UNSAID = 'このコマンドの説明はまだありません）';
+  const FEEDS = 2; // 受け取った文字の中で、また受け取るものを、いくつまでたどるか
+  const LINES = 40; // 受け取った文字の中のコマンドを、いくつまで並べるか
+  // echo … | bash や bash <<< … のように、受け取った文字をコマンドとして動かすものの、中のコマンドがすること。
+  // 候補は、注意と同じく fed-run.js から受け取る。中身が分からなければ、何も書かない
+  /** @param {any} ctx @param {any} node @returns {Step[]} */
+  function heardSteps(ctx, node) {
+    const c = ctx.found && ctx.found(node);
+    if (!c || c.dead || (ctx.feeds || 0) >= FEEDS) return [];
+    if (!ctx.fed) ctx.fed = root.FedRun.of({ add: () => {}, run: () => {}, values: ctx.values, program: () => {}, inner: () => false, src: ctx.src, asts: [], LOST: '', STDIN: '', FEED: '', NET: '' });
+    const list = [...new Set(ctx.fed.heard(c).map((/** @type {string} */ t) => t.trim()))].filter((t) => t && !/[\u0005\u0006]/.test(t));
+    /** @type {Map<string, { text: string, steps: Step[] }>} */
+    const each = new Map();
+    for (const text of root.CommandList.riskiest(list, CASES, (/** @type {string} */ t) => t)) {
+      const same = /^(?:source|\.)$/.test(c.info.name || '');
+      const now = explain(text, { zsh: c.info.name === 'zsh' || same && ctx.zsh, funcs: same ? [...ctx.funcs] : [], feeds: (ctx.feeds || 0) + 1 });
+      // コマンドとして読めないものは、説明しない
+      if (now.errors.length || !now.steps.length) continue;
+      const place = (/** @type {Step} */ s) => ({ ...s, start: node.start, end: node.end, detached: true, kids: s.kids.map(place) });
+      const steps = now.steps.slice(0, LINES).map(place);
+      if (now.steps.length > LINES) steps.push(step(ctx, node, `このあとも、${now.steps.length - LINES} 個のことをする`));
+      const key = JSON.stringify(steps);
+      if (!each.has(key)) each.set(key, { text, steps });
+    }
+    const all = [...each.values()];
+    if (all.length < 2) return all.flatMap((x) => x.steps);
+    // $(cat f) -rf / のように、名前の分からないものは、最後に 1 つにまとめる
+    const vague = all.filter((x) => /^["']?[$`]/.test(x.text));
+    const clear = all.filter((x) => !vague.includes(x));
+    const rest = clear.length && vague.length ? [step(ctx, node, 'ほかの中身なら、することも変わる（ここからは分からない）')] : [];
+    // 繰り返しの中の echo のように、どれも続けて受け取ることもあるので、「どれかになる」とは書かない
+    return [...(clear.length ? clear : vague).map(({ text, steps }) => {
+      const line = text.split('\n')[0];
+      const when = `${line === text && text.length <= 60 ? C(text) : `${C(line.slice(0, 60))} で始まるもの`} を受け取ったときは、`;
+      return steps.length === 1 ? { ...steps[0], text: `${when}${steps[0].text}` } : step(ctx, node, `${when}次を実行する`, steps);
+    }), ...rest];
+  }
   const CASES = 12; // 値の組み合わせを、要約にいくつまで並べるか
   /** 「`$a` が `push`、`$b` が `--force`」のように、いつその動きになるかを書く。all は、起こりうる組み合わせの全部
    * @param {string[]} names @param {string[][]} when @param {string[][]} all @returns {{ label: string, used: string[] }} */
@@ -2496,6 +2532,7 @@
       if (c.type === 'procsub' || !said && !(info.name === 'eval' && info.nested.length && !(/** @type {any} */ (info)).evaled)) show(c);
     }
     for (const r of node.redirs) if (r.target) for (const c of [...innerCommands(r.target.parts, true).filter((x) => x.type === 'procsub'), ...innerCommands((r.body && r.body.inner) || [])]) show(c);
+    if (!dead && !info.alias && !info.nested.length) s.kids.push(...heardSteps(ctx, node));
     return s;
   }
 
@@ -2585,9 +2622,9 @@
     });
   }
   /** @param {string} src @param {ExplainOptions} options @param {any[] | null} table @param {ShellParsed | null} top @param {boolean} zsh @returns {Explained} */
-  function explainTree(src, { script = false, funcs = [], aliases }, table, top, zsh) {
+  function explainTree(src, { script = false, funcs = [], aliases, feeds = 0 }, table, top, zsh) {
     /** @type {any} */
-    const ctx = { zsh, src, script, detached: false, funcs: new Map(funcs), trimmed: new Map() };
+    const ctx = { zsh, src, script, detached: false, funcs: new Map(funcs), trimmed: new Map(), feeds };
     const parsed = table || [{ start: 0, .../** @type {ShellParsed} */ (top) }];
     const errors = parsed.flatMap((x) => x.errors || []);
     const comments = parsed.flatMap((x) => x.comments || []);
@@ -2644,7 +2681,8 @@
     }
     for (const c of comments) rows.push(row(ctx, c.start, c.end, 'コメント（何も実行しない）', { kind: 'comment' }));
     rows.sort((a, b) => a.start - b.start);
-    const warnings = root.CommandDanger ? root.CommandDanger.check({ src, asts, values, cron: table, commands, blocks, script, aliases, zsh, infoOf: ctx.infoOf }) : [];
+    // 受け取った文字を読んだときの注意は、もとの入力の注意として出ている
+    const warnings = root.CommandDanger && !feeds ? root.CommandDanger.check({ src, asts, values, cron: table, commands, blocks, script, aliases, zsh, infoOf: ctx.infoOf }) : [];
     // sh -c '…' の中のコマンド置換も入れる
     const subs = /`|[$<>]\(/.test(src) ? subRanges(src, [...asts, ...commands.flatMap((c) => (c.detached ? [] : c.info.nested.filter((n) => n.type === 'script' && !n.detached).map((n) => n.ast)))]) : [];
     // flow.js がスクリプトの流れの図を作るときに使う

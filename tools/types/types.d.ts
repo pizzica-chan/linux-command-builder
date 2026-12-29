@@ -93,7 +93,7 @@ interface CompleteOptions {
   place?(box: HTMLElement, list: HTMLElement, at: number): void;
   script?: boolean;
 }
-interface ExplainOptions { cron?: boolean; script?: boolean; funcs?: [string, number | null][]; aliases?: Map<string, string>; zsh?: boolean }
+interface ExplainOptions { cron?: boolean; script?: boolean; funcs?: [string, number | null][]; aliases?: Map<string, string>; zsh?: boolean; feeds?: number }
 interface ShellError extends Span { message: string; incomplete?: boolean }
 
 // ---------- 辞書（commands/base.js） ----------

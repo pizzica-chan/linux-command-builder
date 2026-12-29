@@ -8,7 +8,7 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 
 const root = path.join(__dirname, '..', '..');
-const tests = ['tools/shared/warnings.js', 'tools/shared/memo.js', ...require('./app.js').tests];
+const tests = ['tools/shared/warnings.js', 'tools/shared/memo.js', 'tools/shared/agree.js', ...require('./app.js').tests];
 /** @type {string[]} */
 const bad = [];
 for (const t of tests) {

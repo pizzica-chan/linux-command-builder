@@ -146,6 +146,7 @@
   }
   const SHELLS = /^(?:sh|bash|dash|zsh|ksh)$/;
   const ROUNDS = 100; // 値の候補の組み合わせを、いくつまで調べるか
+  const WORLDS = 4; // 長いスクリプトで、変数の値を、いくつまで調べ直すか
   const PAIRS = 3000; // 動きの種類の組み合わせを、いくつまで並べるか
   const WIDE = 400; // ROUNDS に入らないとき、危ないものを探すために、いくつまで見るか
   // key は、どの変数の何番目の候補か。way は、通ったことにした if や case の道。rest は、変数のまま見せたもの
@@ -524,11 +525,26 @@
     // 長いスクリプトでは、候補を調べる数を減らす。置き換えたあとの値で調べ直すときは、その回数だけ掛かるので、もっと減らす
     const rounds = roundsOf(first, Math.min(ROUNDS, Math.max(deep ? 1 : 8, Math.floor((deep ? 1000 : 3000) / x.commands.length))), asts, x.values());
     const funcs = functionsOf([...x.asts, ...evalsOf(x.commands)]);
-    const before = first.map(({ c }) => ({ node: c.node, words: c.node.words, foreign: c.info.foreign, name: c.info.name, line: lineOf(c, asts) }));
+    const before = first.map(({ c }) => ({ c, node: c.node, words: c.node.words, foreign: c.info.foreign, name: c.info.name, line: lineOf(c, asts) }));
     const reads = x.commands.some((c) => c.node.words.some((/** @type {any} */ w, /** @type {number} */ i) => i < 3 && /^(?:read|mapfile|readarray)$/.test(w.value)));
     // どの関数にもなりうる名前が、値に置き換わってすべてなくなるか
     const opens = funcs.size ? x.values().opens() : [];
     const closed = opens.length > 0 && opens.every((/** @type {any} */ w) => before.some((b) => b.words[0] === w));
+    // いつ呼ばれるか分からない関数の引数からだけ来た候補では、変数の値までは調べ直さない。もとの言葉に戻して、値を決める。
+    // どの関数の値も、書いてある呼び出しから、もう調べているので、調べ直しても、時間が掛かるだけになる
+    /** @type {Map<string, boolean>} */
+    const firm = new Map();
+    const settled = (/** @type {any} */ b) => {
+      if (b.node.words.every((/** @type {any} */ w) => !w.swapped)) return b.node.words;
+      return b.words.flatMap((/** @type {any} */ w, /** @type {number} */ i) => {
+        const now = b.node.words.filter((/** @type {any} */ y) => y.start === w.start && y.end === w.end);
+        if (!w.dynamic || now.includes(w)) return now;
+        const to = now.map((/** @type {any} */ y) => y.value);
+        const id = `${idOf(w)} ${to.join('\u0001')}`;
+        if (!firm.has(id)) firm.set(id, x.values().grounded(w, b.c, !i, to));
+        return firm.get(id) ? now : [w];
+      });
+    };
     // 変数の値が変わるかもしれない置き換えか
     const loud = (/** @type {any} */ b, /** @type {CommandInfo} */ info) => {
       // eval の中身の候補は、var-values.js が、もうすべて読んでいる
@@ -558,13 +574,23 @@
     };
     const known = again.get(x.values()) || new Map();
     again.set(x.values(), known);
+    const most = Math.max(WORLDS, Math.floor(1500 / x.commands.length));
     for (const plans of rounds) {
       const left = new Set([...kept, ...plans.flatMap((p) => p.words.filter((w) => w.dynamic))]);
       try {
         /** @type {Map<any, CommandInfo>} */
         const infos = new Map();
         before.forEach((b, i) => { b.node.words = [...plans[i].words]; const info = formOf(b.node); if (b.foreign) info.foreign = b.foreign; infos.set(b.node, info); });
-        const key = before.map((b, i) => (loud(b, /** @type {CommandInfo} */ (infos.get(b.node))) ? `${idOf(b.node)} ${b.node.words.map((/** @type {any} */ w) => w.text).join('\u0001')}` : '')).filter(Boolean).concat(closed && before.every((b) => !b.node.words.some((/** @type {any} */ w) => opens.includes(w))) ? 'closed' : []).join('\u0002');
+        const firmly = before.map(settled);
+        // 値を決めるときの形。値に影響しない置き換えは、もとの形に戻す。その回だけの値にしないため
+        const base = before.map((b, i) => {
+          const now = b.node.words;
+          b.node.words = firmly[i];
+          try { return loud(b, formOf(b.node)) ? firmly[i] : b.words; } finally { b.node.words = now; }
+        });
+        const full = before.map((b, i) => (base[i] === b.words ? '' : `${idOf(b.node)} ${base[i].map((/** @type {any} */ w) => w.text).join('\u0001')}`)).filter(Boolean).concat(closed && firmly.every((l) => !l.some((/** @type {any} */ w) => opens.includes(w))) ? 'closed' : []).join('\u0002');
+        // 長いスクリプトでは、値を最初から調べ直すのに時間が掛かる。多すぎる分は、もとの値のまま、置き換えたコマンドだけを調べる
+        const key = worlds.has(full) || worlds.size <= most ? full : '';
         const infoOf = (/** @type {any} */ n) => infos.get(n) || x.infoOf(n);
         const commands = collect(x.asts, { infoOf, infos, funcs });
         settle(commands, blocks, x.values);
@@ -588,11 +614,10 @@
         const names = `${key}\u0003${before.map((b) => /** @type {CommandInfo} */ (infos.get(b.node)).name || b.node.words.map((/** @type {any} */ w) => w.text).join(' ')).join('\u0001')}`;
         const temp = () => { if (!temps.has(names)) temps.set(names, root.TempDir.of(x.asts, commands, x.src)); return temps.get(names); };
         const go = (/** @type {() => any} */ values) => expand({ ...x, commands, infoOf, values, skip, temp }, (/** @type {any} */ y) => fn(y.commands === commands ? y : { ...y, skip: undefined, temp: undefined }), calm, deep + 1, left, world.all ? under : null, (n) => world.more.add(n), sure);
-        // 値に影響しない置き換えは、もとの形に戻して読む。その回だけの値にしないため
         if (!world.values) world.values = known.get(key);
         if (!world.values) {
           const now = before.map((b) => b.node.words);
-          before.forEach((b) => { if (!loud(b, /** @type {CommandInfo} */ (infos.get(b.node)))) b.node.words = b.words; });
+          before.forEach((b, i) => { b.node.words = base[i]; });
           world.values = root.VarValues.of(x.asts, commands);
           known.set(key, world.values);
           before.forEach((b, i) => { b.node.words = now[i]; });
@@ -640,5 +665,5 @@
     });
   }
 
-  root.CommandList = { gathered, evalsOf, functionsOf, collect, brokenBlocks, settle, wordsOf, mixes, caughtIn, expand, runsOf, unread, unreadOf, read };
+  root.CommandList = { gathered, evalsOf, functionsOf, collect, brokenBlocks, settle, wordsOf, mixes, caughtIn, expand, riskiest, runsOf, unread, unreadOf, read };
 })(typeof window !== 'undefined' ? window : globalThis);

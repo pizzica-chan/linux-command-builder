@@ -15,9 +15,17 @@ const warnings = (how, src) => {
   return [...list, ...fails].map((/** @type {any} */ w) => ({ level: w.level, text: w.text.replace(/[\u0001\u0002]/g, '`') }));
 };
 
+/** 要約に出る文。中に入れ子で出るものも、すべて並べる
+ * @param {string} src @returns {string[]} */
+const summary = (src) => {
+  const flat = (/** @type {any[]} */ list) => /** @type {string[]} */ (list.flatMap((x) => [x.text, ...flat(x.kids)]));
+  return flat(explain(src, { cron: false }).steps);
+};
+
 module.exports = {
   id: 'linux',
   warnings,
+  summary,
   // all.js がまとめて動かすもの
   tests: ['tools/test/alias.js', 'tools/test/brief.js', 'tools/test/builder.js', 'tools/test/cases.js', 'tools/test/complete.js', 'tools/test/effect.js', 'tools/shared/fd-bash.js', 'tools/test/flow.js', 'tools/test/kinds.js', 'tools/test/parse-bash.js', 'tools/test/parse-zsh.js', 'tools/test/state.js', 'tools/test/subst.js', 'tools/test/texts.js', 'tools/test/vars.js', 'tools/test/words.js'],
   // screen.js が入力して確かめるもの

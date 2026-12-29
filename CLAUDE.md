@@ -32,6 +32,8 @@ https://github.com/pizzica-chan/powershell-command-builder
 
 `var-values.js` で調べた答えを覚えるときは、`memo.js` の `table` を使う。自分で `Map` を作って覚えると、どの道を通ったときの答えかの区別や、消し忘れで誤る。区別が足りているかは `node tools/shared/memo.js 種` で確かめる。
 
+要約と注意の候補は、同じ所から集める。受け取った文字を動かすもの（`echo … | bash` など）は `fed-run.js` の `drinks` と `heard`、値の候補は `var-values.js` と `command-list.js` の `expand` を使う。食い違いは `node tools/shared/agree.js` で確かめる。
+
 `if` などの条件が値をどう絞るかは `guards.js` で読む。でたらめなスクリプトを作るテストの乱数は、`tools/shared/random.js` を使う。自分で掛け算の式を書くと、すぐに同じ並びに戻ることがある。
 
 `tools/shared/files.txt` に並べた、同じ中身のファイル（画面の `dom.js` や `style.css`、シェルを読む `shell-parse.js`、`fd-flow.js`、`var-values.js`、`memo.js`、`guards.js`、`alias-scope.js`、`fed-run.js`、`near-files.js`、コマンドごとの注意の `risk.js`、`risk-rules.js`、`inner-run.js`、`aws-check.js` など）を直したとき：

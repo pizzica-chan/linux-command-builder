@@ -187,6 +187,32 @@
       const rests = bodies.length ? values().fill(c.node.words.slice(1).map((/** @type {any} */ w) => ` ${w.text}`).join(''), c, true) : [];
       return [...(here.line ? [here.line.text] : []), ...bodies.flatMap((/** @type {string} */ t) => rests.map((/** @type {string} */ r) => t + r))];
     };
+    // 標準入力で受け取った文字を、シェルのコマンドとして動かすか。word は、bash /dev/fd/3 のように、名前で書いたもの。動かさなければ null
+    /** @param {any} c @returns {{ word: any } | null} */
+    function drinks(c) {
+      const { node, info } = c;
+      const name = info.name || '';
+      const words = node.words.slice(1);
+      const args = info.operands.map((/** @type {any} */ o) => o.word);
+      const has = (/** @type {string[]} */ ...keys) => info.opts.some((/** @type {any} */ o) => keys.includes(o.key));
+      if (/^(?:source|\.)$/.test(name) && door(args[0])) return { word: args[0] };
+      // echo … | bash と bash < f
+      if (SHELL.test(name) && !has('-c') && (!args.length || args[0].value === '-' || door(args[0]) || has('-s'))) return { word: !has('-s') && door(args[0]) ? args[0] : null };
+      // 相手で動かすものを書かない ssh h は、相手のシェルが、受け取った文字を動かす。-n や -N などは、受け取らない
+      if (name === 'ssh' && args.length === 1 && !/^(?:xargs|parallel)$/.test((c.parent && c.parent.info.name) || '') && !info.nested.some((/** @type {any} */ n) => n.type !== 'script' || words.some((/** @type {any} */ w) => w.start < n.end && w.end > n.start)) && !has('-N', '-n', '-f', '-W', '-V', '-O', '-G', '-Q', '-s') && !node.redirs.some(isFile)) return { word: null };
+      // at now <<< … や、echo … | at now。parallel は、コマンドを書かなければ、受け取った行を動かす
+      if ((/^(?:at|batch)$/.test(name) && !has('-f', '-l', '-r', '-d', '-c') || name === 'parallel' && !args.length && !info.nested.length && !has('-a')) && !node.redirs.some(isFile)) return { word: null };
+      return null;
+    }
+    // 受け取って動かす文字の候補。要約で、中のコマンドを見せるのに使う。注意と同じ所から集める。分からなければ空
+    /** @param {any} c @returns {string[]} */
+    function heard(c) {
+      const from = drinks(c);
+      // << の中身は、もう中のコマンドとして読んでいる
+      if (!from || c.info.nested.some((/** @type {any} */ n) => n.type === 'script')) return [];
+      const { list, none, net } = feed(c, values(), from.word);
+      return none || net ? [] : list || [];
+    }
     // 1 つのコマンドを調べる。返すのは、続けて、ほかのことも調べるか
     /** @param {any} c @returns {boolean} */
     function command(c) {
@@ -274,13 +300,8 @@
       if (name === 'eval' && args.some((/** @type {any} */ w) => w.dynamic) && !(args.length === 1 && root.VarValues.onlyCommand(args[0].parts))) for (const t of values().fill(args.map((/** @type {any} */ w) => w.value).join(' '), c, false, true)) if (t !== args.map((/** @type {any} */ w) => w.value).join(' ')) run(node, t);
 
       kept(c, args);
-      if (/^(?:source|\.)$/.test(name) && door(args[0])) stdin(c, node, add, run, values(), STDIN, args[0]);
-      // echo … | bash と bash < f
-      if (SHELL.test(name) && !has('-c') && (!args.length || args[0].value === '-' || door(args[0]) || has('-s'))) stdin(c, node, add, run, values(), STDIN, !has('-s') && door(args[0]) ? args[0] : null);
-      // 相手で動かすものを書かない ssh h は、相手のシェルが、受け取った文字を動かす。-n や -N などは、受け取らない
-      if (name === 'ssh' && args.length === 1 && !/^(?:xargs|parallel)$/.test((c.parent && c.parent.info.name) || '') && !info.nested.some((/** @type {any} */ n) => n.type !== 'script' || words.some((/** @type {any} */ w) => w.start < n.end && w.end > n.start)) && !has('-N', '-n', '-f', '-W', '-V', '-O', '-G', '-Q', '-s') && !node.redirs.some(isFile)) stdin(c, node, add, run, values(), STDIN);
-      // at now <<< … や、echo … | at now。parallel は、コマンドを書かなければ、受け取った行を動かす
-      if ((/^(?:at|batch)$/.test(name) && !has('-f', '-l', '-r', '-d', '-c') || name === 'parallel' && !args.length && !info.nested.length && !has('-a')) && !node.redirs.some(isFile)) stdin(c, node, add, run, values(), STDIN);
+      const from = drinks(c);
+      if (from) stdin(c, node, add, run, values(), STDIN, from.word);
       if (/^(?:xargs|parallel)$/.test((c.parent && c.parent.info.name) || '')) fromList(c, add, run, values());
       const code = codeOf(name, words);
       const say = (/** @type {string} */ level, /** @type {string} */ text) => add(level, node, text);
@@ -302,7 +323,7 @@
       return true;
     }
 
-    return { command, shownBy, unclear, runText };
+    return { command, shownBy, unclear, runText, heard };
   }
 
   root.FedRun = { of, codeOf, whole };

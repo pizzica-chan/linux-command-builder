@@ -22,7 +22,7 @@
   const MANY = 20; // 関数に渡した引数の、候補の数
   const LISTED = 5000; // for に並べたものの、候補の数
   const WAYS = 12; // if と case の道の組み合わせを、いくつまで調べるか
-  const DEEP = 3; // 変数の中の変数を、たどる深さ
+  const DEEP = 4; // 変数の中の変数を、たどる深さ
   const LIMIT = 200000; // 見比べる回数
   const LONG = 5000; // 配列の要素の数
 
@@ -1311,15 +1311,17 @@
     let naming = false;
     // 条件の中の、[ "$x" = "$y" ] の $y を読んでいるか
     let reading = false;
-    // この 4 つを変えるのは、ここだけ。覚えておく棚も、いっしょに替わる
-    /** @template T @param {{ taken?: Map<any, any>, limits?: any[], naming?: boolean, reading?: boolean }} to @param {() => T} fn @returns {T} */
+    // いつ呼ばれるか分からない関数の引数を、書いてある呼び出しからは調べないか
+    let strict = false;
+    // この 5 つを変えるのは、ここだけ。覚えておく棚も、いっしょに替わる
+    /** @template T @param {{ taken?: Map<any, any>, limits?: any[], naming?: boolean, reading?: boolean, strict?: boolean }} to @param {() => T} fn @returns {T} */
     function posed(to, fn) {
-      const before = { taken, limits, naming, reading };
-      ({ taken, limits, naming, reading } = { ...before, ...to });
+      const before = { taken, limits, naming, reading, strict };
+      ({ taken, limits, naming, reading, strict } = { ...before, ...to });
       const way = taken === before.taken ? null : [...taken].map(([n, b]) => (typeof n === 'string' ? `${n}=${b}` : `${idOf(n)}:${idOf(b)}`)).join(' ');
       const had = wayId;
       if (way !== null) wayId = way;
-      try { return memo.within({ mode: reading ? 'r' : '', way: wayId, here: `${naming ? 'n' : ''}${limits.map((f) => f.id).join()}` }, fn); } finally { ({ taken, limits, naming, reading } = before); wayId = had; }
+      try { return memo.within({ mode: `${reading ? 'r' : ''}${strict ? 's' : ''}`, way: wayId, here: `${naming ? 'n' : ''}${limits.map((f) => f.id).join()}` }, fn); } finally { ({ taken, limits, naming, reading, strict } = before); wayId = had; }
     }
     let wayId = '';
     /** @type {Map<any, any>} */
@@ -1344,15 +1346,19 @@
     }
     // いつ呼ばれるかが、すべて分かる関数か。その名前を呼ぶ所のほかに書いていれば、分からない
     const sure = memo.table('callsOf', 'value');
-    /** @param {any} func @returns {(Spot & { node: any, words: any[] })[] | null} */
-    function callsOf(func) {
-      return sure.once(func, '', null, () => {
+    // 書いてある呼び出し。all は、ほかから呼ばれることはないか
+    /** @param {any} func @returns {{ list: (Spot & { node: any, words: any[] })[], all: boolean }} */
+    function callsIn(func) {
+      return sure.once(func, '', { list: [], all: false }, () => {
         const name = func.name ? func.name.value : '';
         // 別のシェルでは、外で作った関数は動かない
         const own = hostOf(/** @type {Spot} */ (where.get(func)).path);
-        return anyCall || !name || saidIn(name) ? null : (calls.get(name) || []).filter((s) => hostOf(s.path) === own && runs(func, s));
+        return { list: name ? (calls.get(name) || []).filter((s) => hostOf(s.path) === own && runs(func, s)) : [], all: !anyCall && Boolean(name) && !saidIn(name) };
       });
     }
+    // いつ呼ばれるかが、すべて分かる関数か。その名前を呼ぶ所のほかに書いていれば、分からない
+    /** @param {any} func @returns {(Spot & { node: any, words: any[] })[] | null} */
+    const callsOf = (func) => { const { list, all } = callsIn(func); return all ? list : null; };
     // その呼び出しのときの値で、fn の中を調べる
     /** @template T @param {any} func @param {any} s @param {() => T} fn @returns {T} */
     function called(func, s, fn) {
@@ -1423,7 +1429,9 @@
       let again = false;
       let order = 0;
       for (; k < a.length && k < b.length && a[k].node === b[k].node; k++) {
-        if (a[k].kind === 'loop' || a[k].kind === 'func' && !(callsOf(a[k].node) || []).length) again = true;
+        // 引数は、関数を呼ぶたびに新しくなる。前の呼び出しや、外の繰り返しで変えたものは残らない
+        if (a[k].kind === 'func' && name === '@') again = false;
+        else if (a[k].kind === 'loop' || a[k].kind === 'func' && !(callsOf(a[k].node) || []).length) again = true;
         if (a[k].at !== b[k].at) { order = a[k].at - b[k].at; break; }
       }
       if (!again && k && apartIn(a[k - 1].node, a[k], b[k])) return '';
@@ -2264,15 +2272,17 @@
         if (func && !own && !args && after(p, u) >= 0 && funcOf(cut.path) !== func && !callsOf(func)) return true;
         if (after(p, u) >= 0 && u.path.some((g) => g.kind === 'later' && !p.path.some((f) => f.node === g.node))) return true;
         // あとで変えるもの。繰り返しで戻ってきても、その前に入れ直していれば、届かない
-        return after(p, u) >= 0 && ['loop', 'func'].some((kind) => shares(p.path, u.path, kind).some((f) => !cut.path.some((g) => g.node === f.node)));
+        return after(p, u) >= 0 && (args ? ['loop'] : ['loop', 'func']).some((kind) => shares(p.path, u.path, kind).some((f) => !cut.path.some((g) => g.node === f.node)));
       });
       /** @type {Values} */
       let out = { list: arrays && !args ? [[]] : [], lost: !cut && !arrays || args, fed: UNFED };
-      const callers = func && callsOf(func);
+      // $x で何を呼ぶか分からなくても、書いてある呼び出しの引数は、候補になる。引数のほかは、入れている所のすべてを、もう候補にしている
+      const { list: calls, all: whole } = func ? callsIn(func) : { list: [], all: false };
+      const callers = args && !strict || whole ? calls : [];
       if (cut) out = { list: [], lost: false, fed: UNFED };
-      else if (callers && callers.length) {
+      else if (callers.length) {
         // 関数を呼んだ所での値
-        out = { list: [], lost: false, fed: UNFED };
+        out = { list: [], lost: !whole, fed: UNFED };
         const more = adding(out.list);
         const only = taken.get(tokens.get(func));
         // 関数の中の trap は、呼び出しが終わったあとに動く
@@ -2487,7 +2497,12 @@
           if (all.length) all.forEach(add); else add(null);
         } else { const all = x.filter(Boolean).map((i) => { const t = change(i.v, rest); return t === null ? null : itemOf(t); }); add(all.some((i) => i === null) ? null : /** @type {Item[]} */ (all)); }
       };
+      // [ "$1" = rm ] && $1 の $1 のように、引数の 1 つだけが条件で決まるもの
+      const said = digits && v.lost && !v.dead ? factsOf(u).filter((f) => f.name === '@' && !f.count && f.index === +name - 1 && same('@', f.at, u)) : [];
+      const only = said.length ? (said.find((f) => f.only) || { only: null }).only : null;
       for (const x of v.list) {
+        // 条件で決まるなら、合わないものや、分からないものは残さない
+        if (only) { const t = elementOf(said[0], x); if (t.includes('\u0005') || !said.every((f) => f.ok(t))) continue; }
         // declare -A の配列の要素は、書いた順に並ぶとは限らない
         if (ALL.test(at || '')) { if (map && m[2] !== '#' && x.length && typeof x !== 'string' && x.filter(Boolean).length > 1) lost = true; one(x); continue; }
         // zsh の $a は、配列なら、すべての要素
@@ -2497,9 +2512,6 @@
         if (!found) lost = true;
         for (const k of found || (typeof x === 'string' ? [0] : Object.keys(x).map(Number).filter((k) => x[k]).slice(0, MANY))) one(typeof x === 'string' ? k ? '' : x : (x[k] || { v: '' }).v);
       }
-      // [ "$1" = rm ] && $1 の $1 のように、引数の 1 つだけが条件で決まるもの
-      const said = digits && v.lost && !v.dead ? factsOf(u).filter((f) => f.name === '@' && !f.count && f.index === +name - 1 && same('@', f.at, u)) : [];
-      const only = said.length ? (said.find((f) => f.only) || { only: null }).only : null;
       if (only) only.filter((/** @type {string} */ t) => said.every((f) => f.ok(t))).forEach(one);
       else if (v.lost) {
         // 引数の 1 つについて、入れ直さなかった道に残る値
@@ -2713,7 +2725,7 @@
     };
     // * に合うものや、find が見つけるもの、リンクの指す先（near-files.js）
     nears = root.NearFiles.of({ commands, spot, lookAt, places: placesOf, heard, given: (/** @type {any} */ n) => flow.given(n), caught: (/** @type {any} */ b) => flow.caught(b), onlyCommand, optWord, callsOf, unitOf, after });
-    return {
+    const api = {
       // words に関わる if と case の、道の組み合わせ。それぞれは、node から、通る所の body への Map。なければ、空の Map が 1 つ
       /** @param {any[]} words @param {any} c @returns {Map<any, any>[]} */
       paths: (words, c) => {
@@ -2790,6 +2802,9 @@
       // その道を通ったことにして、fn の中で値を調べる
       /** @template T @param {Map<any, any>} way @param {() => T} fn @returns {T} */
       assume,
+      // その言葉が、呼び出しの確かな関数の引数や、変数に入れた値だけから、to になりうるか
+      /** @param {any} w @param {any} c @param {boolean} head @param {string[]} to @returns {boolean} */
+      grounded: (w, c, head, to) => { const all = posed({ strict: true }, () => api.pieces(w, c, head)); return Boolean(all) && all.list.some((/** @type {string[]} */ l) => l.join('\u0001') === to.join('\u0001')); },
       // コマンドの言葉を、変数の値に影響しない範囲で置き換えたとき、fn の中だけ、番号のつながりを list で読み直す。値は、もう調べたものを使う。
       // share は、つながりが変わっても、変数の値が変わらないとき
       /** @template T @param {any[]} list @param {boolean} share @param {() => T} fn @returns {T} */
@@ -2923,6 +2938,7 @@
       empty: (/** @type {any} */ body, surely = false) => (surely ? shut(flow.caught(body), true) : calm(flow.caught(body))),
       output: (/** @type {any} */ body, /** @type {any} */ c) => { const list = output(body, spot(c), 0); return list && list.map(show); },
     };
+    return api;
   }
 
   // of=$(echo a) や -o$x のように、つなげて書いたオプションの、値だけの言葉

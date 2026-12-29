@@ -2616,3 +2616,20 @@ bash	[[ $x == rm || $y == ls ]] && eval "$y -rf /"	なし
 bash	[[ $x == rm || $y == ls ]] && eval "echo $x"	なし
 bash	[[ $x == rm || $y == ls ]] && printf '%s -rf /\n' "$x" | sh	危険 大事
 bash	[[ $x == rm || $y == ls ]] && bash <<A\n$x -rf /\nA	危険 大事
+
+# ----- 104 回目：要約と注意で、同じ候補を使う。引数で渡したコマンドの名前 -----
+bash	x=${q:-rm}; g() { "$@"; }; g $x -rf /	危険 大事
+bash	x=$(echo rm); g() { $1 -rf /; }; g $x	危険 大事
+bash	f() { c="$1 -rf /"; $c; }; f rm	危険 大事
+bash	f() { x=$1; c="$x -rf /"; $c; }; f ls; f rm	危険 大事
+bash	f() { x=$1; g() { "$@"; }; g $x -rf /; }; f ls; f rm	危険 大事
+bash	echo rm | while read x; do g() { "$@"; }; g $x -rf /; done	危険 大事
+bash	x=$(cat f); $x; g() { dd if=a of="$1"; }; g /dev/sda	危険 消す
+bash	x=$(cat f); $x; g() { rm -rf "$1"; }; g /	危険 大事
+bash	f() { cat "$1"; shift; }; f "$q" -REMOVE z	なし
+bash	f() { rm -rf "$1"; shift; }; f a /; f b /	危険 消す
+bash	f() { for i in 1 2; do rm -rf "$1"; shift; done; }; f /tmp/a /; $x	危険 大事
+bash	f() { x=$1; c="$x -l /"; $c; }; f ls; f cat	なし
+bash	g() { "$@"; }; x=${q:-ls}; g $x -l /	なし
+bash	if a; then x=rm; else x=ls; fi; echo "$x -rf /" | sudo bash -s	危険 大事
+bash	for x in a b c; do echo "rm -rf /srv/$x"; done | sh	危険 消す
