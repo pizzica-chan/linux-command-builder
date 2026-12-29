@@ -385,7 +385,7 @@
     const told = new Map(); // そのうち、eval "$c" の $c を置き換えて、1 つに決まるもの
     const dashes = new Set(); // sh -c '…' の中身。sh は dash のことも、bash のこともある
     const isDash = (/** @type {any} */ n, /** @type {Frame[]} */ path) => { for (let k = path.length - 1; k >= 0; k--) if (hosts.has(path[k].node)) return dashes.has(path[k].node); return Boolean(n.still && n.still.posix); };
-    const joint = (/** @type {any} */ list, /** @type {number} */ i) => { const op = i >= 0 && list.items[i].op; return op ? op.text : ''; };
+    const joint = (/** @type {any} */ list, /** @type {number} */ i) => { const op = list.items[i] && list.items[i].op; return op ? op.text : ''; };
     const chained = (/** @type {any} */ list, /** @type {number} */ i) => /^(?:&&|\|\|)$/.test(joint(list, i - 1));
     let unnamed = 0;
     // 変数で決まる名前に、仮の名前を付ける。名前は、値を調べられるようになってから決める
@@ -2409,7 +2409,7 @@
       const out = [];
       node.items.forEach((/** @type {any} */ x, /** @type {number} */ j) => {
         if (chained(node, j)) return;
-        if (link(j) ? !link(j + 1) && ends(node.items[j + 1]) : alone(x) && x.node.cmds[0].type === 'if') out.push(j);
+        if (link(j) ? node.items[j + 1] && !link(j + 1) && ends(node.items[j + 1]) : alone(x) && x.node.cmds[0].type === 'if') out.push(j);
       });
       return out;
       });

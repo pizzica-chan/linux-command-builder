@@ -216,7 +216,7 @@
     const programFiles = (c) => {
       const name = c.info.name || '', words = c.node.words.slice(1);
       // python3 < f のように、受け取ったものを動かすもの
-      if (LANG.test(name) && !OTHER.test(name) && words.every((/** @type {any} */ w) => PLAIN.test(w.value)) && !root.ShellScan.deaf(name, words.map((/** @type {any} */ w) => w.value))) return c.node.redirs.filter(isFile).map((/** @type {any} */ r) => r.target);
+      if (LANG.test(name) && !OTHER.test(name) && words.every((/** @type {any} */ w) => PLAIN.test(w.value)) && !root.ShellScan.deaf(name, words.map((/** @type {any} */ w) => w.value))) return c.node.redirs.filter(isFile).map((/** @type {any} */ r) => r.target).filter(Boolean);
       return root.ProgramFiles.filesOf(c.info, Boolean(codeOf(name, words))).filter((/** @type {any} */ w) => w.value !== '-' && !door(w));
     };
     // 動かすファイルに書いてあるプログラムと、それを読む言語

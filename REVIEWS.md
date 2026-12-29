@@ -1887,6 +1887,7 @@ Tab キーでの補完：
 - **取ってきたものの中のファイル**：`wget …; tar xzf …; ./configure`、`git clone …; bash x/run.sh`、`git clone …; cd x; make`、`curl … | tar xz`、`scp host:run.sh f; bash f`、`rsync`、`aws s3 cp`。取ってきたディレクトリの名前を覚えておいて、その中のファイルを動かすときに知らせる。`for f in x/*.sh; do bash "$f"; done` と `find x -name '*.sh' -exec bash {} \;` でも同じ。112 回目に「知らせない」と決めた `tar xf a.tgz; ./configure` は、`a.tgz` をダウンロードしているときだけ、知らせるように改めた
 - **置いてから動かすもの**：`install -m755 f /usr/local/bin/x; x` のように、名前だけで動かすときは、`/usr/local/bin` や `~/bin` などに書いたファイルを探す。`cp f /etc/cron.d/x`、`mv f /etc/profile.d/a.sh` のように、置くだけで動くようになる場所は、`>` で書いたときと同じに中身を調べる
 - **細かいもの**：`node --check`、`perl -c`、`ruby -c`、`php -l` は、動かさないので、知らせない。`strings`、`col`、1 行だけのファイルの `shuf` は、中身が分かれば読む。`brotli`、`unbrotli`、`brcat`、`unlz4`、`lz4cat` を辞書に入れた
+- **打っている途中の形**：`x=a; ls $x &&` のように、続きをまだ書いていないときに、説明が止まることがあった。1 文字ずつ増やして確かめる `tools/test/typing.js` を足した
 - **速さ**：書き込みと実行の組が増えると、比例よりも重くなっていた。書いてあるファイルの名前を、調べるたびに数え直していたため。`foo > f1; bash f1` のような組が 6400 個で、30 秒から 4 秒になった
 
 確かめたこと：手元のスクリプト 673 本で、増えた注意も減った注意もない。`tools/test/files.js` に、`strings` と `shuf` を足し、本物の bash と sh と zsh と比べて違いはない

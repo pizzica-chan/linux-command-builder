@@ -153,6 +153,7 @@ Linux のコマンドを画面で組み立て、内容を日本語で説明す�
 | `node tools/test/words.js` | 「詳しく」の行の、引数の呼び名が、読んで確かめた正解（`words.tsv`）と同じか |
 | `node tools/test/subst.js` | `$(コマンド)` と `` `コマンド` `` の中の説明と、位置 |
 | `node tools/test/complete.js` | Tab キーでの補完。出した候補が、辞書のすべてのコマンドで、そのオプションとして読めるか |
+| `node tools/test/typing.js` | 打っている途中の形でも、説明が止まらないか（`node tools/test/typing.js 種 本数`） |
 | `node tools/test/kinds.js` | マウスを乗せた所の種類。例と正解のすべてのコマンドで、どの位置でも決まるか |
 | `node tools/test/jumps.js` | `exit`、`break`、`readonly` への代入の失敗などで、次にどこへ進むか。抜け方と包み方の組み合わせ 1 万通りほどを、本物の bash、sh、zsh と比べる |
 | `node tools/test/state.js` | 変数、`readonly`、今いる場所、エイリアスが、`if`、関数、`eval`、`sh -c` などのどこを通っても、本物の bash、sh、zsh と同じに読めるか。でたらめに作ったスクリプトで調べる（`node tools/test/state.js 種 本数`） |
