@@ -11,17 +11,20 @@
    * name は変数。$1 などは '@' で、index が何番目か。count は、値ではなく、引数の数（$#）についてのもの。
    * ok は、その値が条件に合うか。only は、値がこの中のどれかに決まるとき
    * like は、r* のように、書いてある形に似たものだけに合うとき
-   * @typedef {{ name: string, index: number, count: boolean, ok: (v: string) => boolean, only: string[] | null, like?: boolean }} Fact
+   * element は、${a[1]} のような、配列の 1 つの要素。said は、書いてあるままの変数
+   * @typedef {{ name: string, index: number, count: boolean, ok: (v: string) => boolean, only: string[] | null, like?: boolean, element?: boolean, said?: string }} Fact
    */
 
   // "$a"、${a}、$1、$#。前に、決まった文字を付けた "x$a" もある
-  const USE = /^([\w.\/:-]*)\$(?:([A-Za-z_]\w*|[1-9]|#)|\{([A-Za-z_]\w*|[1-9]\d*|#)\})$/;
-  /** @param {any} w @returns {{ name: string, index: number, count: boolean, before: string } | null} */
+  const USE = /^([\w.\/:-]*)\$(?:([A-Za-z_]\w*|[1-9]|#)|\{([A-Za-z_]\w*|[1-9]\d*|#)\}|\{([A-Za-z_]\w*)\[(\d+)\]\})$/;
+  /** @param {any} w @returns {{ name: string, index: number, count: boolean, before: string, element: boolean, said: string } | null} */
   function useOf(w) {
     const m = w && w.dynamic && /^"?[^"'\\]*"?$/.test(w.text) && USE.exec(w.value);
     if (!m) return null;
+    const said = w.value.slice(m[1].length);
+    if (m[4]) return { name: m[4], index: Number(m[5]), count: false, before: m[1], element: true, said };
     const name = m[2] || m[3];
-    return { name: /^[\d#]/.test(name) ? '@' : name, index: /^\d/.test(name) ? Number(name) - 1 : 0, count: name === '#', before: m[1] };
+    return { name: /^[\d#]/.test(name) ? '@' : name, index: /^\d/.test(name) ? Number(name) - 1 : 0, count: name === '#', before: m[1], element: false, said };
   }
 
   // a*、[ab]?、"x y"* のような形を、正規表現にする。読めない形なら null
@@ -70,18 +73,20 @@
   /** 変数の入った言葉の、値の候補。すべては分からなければ null @typedef {(w: any) => string[] | null} Reader */
   /** @type {Reader} */
   const unknown = () => null;
+  const both = () => ['1', ''];
   /** @param {string} t @returns {Shape} */
   const plain = (t) => ({ ok: (v) => v === t, only: [t], exact: true });
-  /** @param {string} text @param {boolean} zsh @returns {Shape | null} */
+  /** zsh なら、setopt ksh_glob をしているか。'1' か ''。はっきりしなければ両方。zsh でなければ null @typedef {(() => string[]) | null} Zsh */
+  /** @param {string} text @param {Zsh} zsh @returns {Shape | null} */
   function patternOf(text, zsh) {
     if (!/[*?[(\\'"]/.test(text)) return plain(text);
-    const re = globRe(text);
-    // zsh の @(rm|ls) は、setopt ksh_glob をしていなければ、@rm と @ls に合う。どちらかは分からない
-    const other = zsh && /[@?*+!]\(/.test(text) ? globRe(text, true) : re;
-    if (!re || !other) return null;
-    // r@(m|mdir) に合うのは、rm と rmdir だけ
-    const m = /^([\w.\/-]*)@?\(([\w.\/|-]*)\)([\w.\/-]*)$/.exec(text);
-    return { ok: (v) => re.test(v) || other.test(v), only: m ? m[2].split('|').map((t) => m[1] + t + m[3]) : null, exact: other === re };
+    // zsh の @(rm|ls) は、setopt ksh_glob をしていなければ、@rm と @ls に合う
+    return anyOf((zsh && /[@?*+!]\(/.test(text) ? zsh() : ['1']).map((ksh) => {
+      const re = globRe(text, !ksh);
+      // r@(m|mdir) に合うのは、rm と rmdir だけ
+      const m = (ksh ? /^([\w.\/-]*)@?\(([\w.\/|-]*)\)([\w.\/-]*)$/ : /^([\w.\/-]*[@+!]?)\(([\w.\/|-]*)\)([\w.\/-]*)$/).exec(text);
+      return re && { ok: (/** @type {string} */ v) => re.test(v), only: m ? m[2].split('|').map((t) => m[1] + t + m[3]) : null, exact: true };
+    }));
   }
   // 候補がいくつかあるときは、そのどれかに合う
   /** @param {(Shape | null)[]} list @returns {Shape | null} */
@@ -92,8 +97,8 @@
   }
   const WHOLE = /^\$(?:\w+|\{\w+\})$/;
   // 1 つの形（言葉）に合うか
-  /** @param {any} w @param {boolean} glob * などを、いろいろな文字に合う印として読むか @param {Reader} read @param {boolean} [zsh] @returns {Shape | null} */
-  function shapeOf(w, glob, read, zsh = false) {
+  /** @param {any} w @param {boolean} glob * などを、いろいろな文字に合う印として読むか @param {Reader} read @param {Zsh} zsh @returns {Shape | null} */
+  function shapeOf(w, glob, read, zsh) {
     if (!w || w.brace) return null;
     if (w.dynamic) {
       // zsh の $~g は、値を形として読むもの
@@ -151,10 +156,19 @@
     try { const re = new RegExp(text); return { ok: (v) => re.test(v), only: list ? (list[1] || list[2]).split('|') : null, exact: true }; } catch (_) { return null; }
   }
   // [ ] や [[ ]] の中の、1 つの条件
-  /** @param {any[]} words @param {boolean} double @param {Reader} read @param {boolean} zsh @returns {Both} */
+  // [ ] や case を読む間に出てきた、1 つずつの条件を集める所
+  /** @type {Fact[] | null} */
+  let heard = null;
+  /** @param {any[]} words @param {boolean} double @param {Reader} read @param {Zsh} zsh @returns {Both} */
   function oneOf(words, double, read, zsh) {
+    const out = readOne(words, double, read, zsh);
+    if (heard) heard.push(...out.yes, ...out.no);
+    return out;
+  }
+  /** @param {any[]} words @param {boolean} double @param {Reader} read @param {Zsh} zsh @returns {Both} */
+  function readOne(words, double, read, zsh) {
     /** @param {any} u @param {(v: string) => boolean} ok @param {string[] | null} only @param {(v: string) => boolean} [anti] @param {boolean} [like] @returns {Both} */
-    const told = (u, ok, only, anti, like = false) => { const v = { name: u.name, index: u.index, count: u.count }; return { yes: [{ ...v, ok, only, like }], no: [{ ...v, ok: anti || ((x) => !ok(x)), only: null }] }; };
+    const told = (u, ok, only, anti, like = false) => { const v = { name: u.name, index: u.index, count: u.count, element: u.element, said: u.said }; return { yes: [{ ...v, ok, only, like }], no: [{ ...v, ok: anti || ((x) => !ok(x)), only: null }] }; };
     // 相手の形が 1 つに決まらなければ、合わなかったときのことは分からない
     const sure = (/** @type {Both} */ b, /** @type {Shape} */ s) => (s.exact ? b : { yes: b.yes, no: [] });
     const text = words[1] ? words[1].text : '';
@@ -209,9 +223,9 @@
 
   /**
    * 1 つのコマンドが条件のとき、成り立てば分かること（yes）と、成り立たなければ分かること（no）
-   * @param {any} n @param {Reader} [read] @returns {Both}
+   * @param {any} n @param {Reader} [read] @param {() => string[]} [ksh] @returns {Both}
    */
-  function of(n, read = unknown) {
+  function of(n, read = unknown, ksh = both) {
     if (!isTest(n)) return nothing();
     const double = n.type === 'cond';
     /** @type {any[]} */
@@ -230,7 +244,7 @@
       if (is('(')) { k++; const a = any(); if (!is(')')) throw new Error('unread'); k++; return a; }
       const from = k;
       while (k < words.length && !is(AND) && !is(OR) && !is(')')) k++;
-      return oneOf(words.slice(from, k), double, read, Boolean(n.zsh));
+      return oneOf(words.slice(from, k), double, read, n.zsh ? ksh : null);
     };
     // 読めない書き方なら、何も絞らない
     try { const out = any(); return k === words.length ? out : nothing(); } catch (_) { return nothing(); }
@@ -244,17 +258,18 @@
 
   /**
    * case の、その body の中で分かること
-   * @param {any} node @param {any} body @param {Reader} [read] @returns {Fact[]}
+   * @param {any} node @param {any} body @param {Reader} [read] @param {() => string[]} [ksh] @returns {Fact[]}
    */
-  function inCase(node, body, read = unknown) {
+  function inCase(node, body, read = unknown, ksh = both) {
     const u = useOf(node.word);
     if (!u || u.before || u.count) return [];
     const items = node.items.map((/** @type {any} */ item) => {
-      const shapes = item.patterns.map((/** @type {any} */ p) => shapeOf(p, true, read, Boolean(node.zsh)));
+      const shapes = item.patterns.map((/** @type {any} */ p) => shapeOf(p, true, read, node.zsh ? ksh : null));
       const all = !shapes.includes(null);
       const only = all && shapes.every((/** @type {any} */ s) => s.only) ? shapes.flatMap((/** @type {any} */ s) => s.only) : null;
       return { end: item.end_ || ';;', all, only, hit: (/** @type {string} */ v) => shapes.some((/** @type {any} */ s) => s && s.ok(v)), miss: (/** @type {string} */ v) => shapes.every((/** @type {any} */ s) => !s || !s.exact || !s.ok(v)) };
     });
+    if (heard) for (const i of items) if (i.all) heard.push({ ...u, ok: i.hit, only: i.only, like: true });
     // ;& は、次の中身に続く。続いた先が ;; で終わるなら、そこで case を出る
     const leaves = (/** @type {number} */ k) => { while (k < items.length - 1 && items[k].end === ';&') k++; return items[k].end !== ';;&'; };
     /** @param {number} k @returns {Fact[]} */
@@ -275,5 +290,16 @@
   /** @param {{ ok: (v: string) => boolean, like?: boolean }[]} facts @returns {string[]} */
   const guess = (facts) => (facts.some((f) => f.like && !['zq', 'q', 'aq9', 'Zq'].some((t) => f.ok(t))) ? RISKY.filter((t) => facts.every((f) => f.ok(t))) : []);
 
-  root.Guards = { of, inCase, isTest, and, or, swap, nothing, guess };
+  /**
+   * その条件や case で、変数と比べている相手を、1 つずつ。どれが成り立つかは決めない
+   * @param {any} n @param {Reader} [read] @param {() => string[]} [ksh] @returns {Fact[]}
+   */
+  function compared(n, read, ksh) {
+    /** @type {Fact[]} */
+    const out = heard = [];
+    try { if (n.type === 'case') inCase(n, null, read, ksh); else of(n, read, ksh); } finally { heard = null; }
+    return out;
+  }
+
+  root.Guards = { of, compared, inCase, isTest, and, or, swap, nothing, guess };
 })(typeof window !== 'undefined' ? window : globalThis);

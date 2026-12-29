@@ -50,8 +50,8 @@ function script(shell) {
   const dir = () => pick('p', 'q', '..', 'p/q', '../q', './p/', `${TOP}`, `${TOP}/q`, 'q/..', '"$OLDPWD"', '-');
   const stop = () => (rich ? pick(';;', ';;', ';;', ';&', shell === 'zsh' ? ';|' : ';;&') : ';;');
   const cd = () => { const to = dir(); return `cd ${to}${to === '-' ? ' >/dev/null' : ''}`; };
-  const test = () => pick(...rich ? [`[[ $${v()} == @(${few()}|${few()}) ]]`, `[[ $${v()} =~ $e ]]`, `[[ $${v()} == ${shell === 'zsh' ? '$~g' : '$g'} ]]`, `[[ $${v()} != @(${few()}|V*) ]]`] : [], `[ "$c" = "$d" ]`, `[ "$${v()}" != "$w" ]`, `[ "$${v()}" = ${few()} ]`, `[ "$${v()}" != ${few()} ]`, `[ -${pick('n', 'z')} "$${v()}" ]`, `! [ "$${v()}" = ${few()} ]`, `[ x$${v()} = x${few()} ]`, `test "$${v()}" = ${few()}`, `[ "$1" = ${few()} ]`, `[ $# -${pick('eq', 'gt', 'ne')} ${pick('0', '1')} ]`, rich ? `[[ $${v()} == ${pick('W*', 'V*', '?1', '*[12]', few())} ]]` : 'true', ((x) => pick(`[ ${few()} = "$${x}" ]`, `[ "$${x}" = ${few()} -o "$${x}" = ${few()} ]`, `[ "$${x}" != ${few()} -a "$${x}" != ${few()} ]`, ...(rich ? [`[[ ${few()} == $${x} ]]`, `[[ $${x} == ${few()} || $${x} == ${pick('W*', '?1', few())} ]]`, `[[ ! ( $${x} == ${few()} || $${v()} == ${few()} ) ]]`, `[[ $${x} =~ ^(W1|${few()})$ ]]`, `[[ $${x} =~ ${pick('^W', '[12]$', '^W3$')} ]]`, `[[ $c == ${few()} || $d == ${few()} && $c != ${few()} ]]`] : [])))(v()), rich ? `[[ $c != ${few()} && $d == ${few()} ]]` : 'false');
-  const yes = () => pick(() => 'true', () => 'false', () => '[ "$c" = "$d" ]', () => '[ -n "$c" ]', test, test, test, test, () => `${test()} ${pick('&&', '||')} ${test()}`)();
+  const test = () => pick(...rich ? [`[[ $${v()} == @(${few()}|${few()}) ]]`, `[[ $${v()} =~ $e ]]`, `[[ $${v()} == ${shell === 'zsh' ? '$~g' : '$g'} ]]`, `[[ $${v()} != @(${few()}|V*) ]]`, `[[ $${v()} == !(${few()}) ]]`, `[[ $${v()} == ${few()} || $${v()} == ${few()} ]]`] : [], `[ "$c" = "$d" ]`, `[ "$${v()}" != "$w" ]`, `[ "$${v()}" = ${few()} ]`, `[ "$${v()}" != ${few()} ]`, `[ -${pick('n', 'z')} "$${v()}" ]`, `! [ "$${v()}" = ${few()} ]`, `[ x$${v()} = x${few()} ]`, `test "$${v()}" = ${few()}`, `[ "$1" = ${few()} ]`, `[ $# -${pick('eq', 'gt', 'ne')} ${pick('0', '1')} ]`, rich ? `[[ $${v()} == ${pick('W*', 'V*', '?1', '*[12]', few())} ]]` : 'true', ((x) => pick(`[ ${few()} = "$${x}" ]`, `[ "$${x}" = ${few()} -o "$${x}" = ${few()} ]`, `[ "$${x}" != ${few()} -a "$${x}" != ${few()} ]`, ...(rich ? [`[[ ${few()} == $${x} ]]`, `[[ $${x} == ${few()} || $${x} == ${pick('W*', '?1', few())} ]]`, `[[ ! ( $${x} == ${few()} || $${v()} == ${few()} ) ]]`, `[[ $${x} =~ ^(W1|${few()})$ ]]`, `[[ $${x} =~ ${pick('^W', '[12]$', '^W3$')} ]]`, `[[ $c == ${few()} || $d == ${few()} && $c != ${few()} ]]`] : [])))(v()), rich ? `[[ $c != ${few()} && $d == ${few()} ]]` : 'false');
+  const yes = () => pick(() => 'true', () => `${v()}=${value()}`, () => `eval "${v()}=${few()}"`, () => 'false', () => '[ "$c" = "$d" ]', () => '[ -n "$c" ]', test, test, test, test, () => `${test()} ${pick('&&', '||')} ${test()}`)();
   /** @param {{ bare: boolean, inside: boolean, loop?: boolean, plain?: boolean }} at bare は、' を使ってよい所か */
   const change = (at) => {
     const n = v();
@@ -100,6 +100,7 @@ function script(shell) {
     )();
   };
   const lines = [`cd ${TOP}`, 'c=C0; d=D0; n=0; i=1; w=W1'];
+  if (shell === 'zsh' && !roll(3)) lines.push('setopt ksh_glob');
   if (rich) lines.push('r=(V1 V2 V3)', "e='^W[12]$'; g='W[13]'");
   for (let k = 7 + roll(9); k > 0; k--) lines.push(line(3, { bare: true, inside: false }));
   // 終わるときに動くもの。あとで入れた値になる
@@ -142,6 +143,7 @@ function check(shell, opts, src) {
         continue;
       }
       // 着いたのに、着かないと答えていないか
+      if (values.never(c)) { out.wrong.push(`${key} は ${real}。合わない条件の中と答えた`); continue; }
       const v = values.look(key[0] === 'N' ? 'c' : key[0] === 'M' ? 'd' : 'dir:', c);
       if (v.dead) { out.wrong.push(`${key} は ${real}。着かない所と答えた`); continue; }
       if (v.lost) open = true;

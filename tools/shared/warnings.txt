@@ -2352,7 +2352,7 @@ bash	[ "$x" = cat ] || [ "$x" = ls ] && $x -rf /	なし
 bash	for x in rm ls cat; do [[ $x == cat || $x == ls ]] && $x -rf /; done	なし
 bash	for x in rm ls cat; do [[ $x == cat || $x == ls ]] || $x -rf /; done	危険 大事
 bash	for x in rm ls; do [[ $x =~ ^l ]] && $x -rf /; done	なし
-bash	[[ $y == a || $x == rm ]] && $x -rf /	なし	PowerShell版：注意 不明（値の決まらない変数で動かすときも知らせる）
+bash	[[ $y == a || $x == rm ]] && $x -rf /	危険 大事
 bash	ln -s /etc x; cd x && echo y > passwd	危険 大事
 bash	ln -s /etc x; cd x; cd ..; echo y > passwd	なし
 bash	ln -s /etc x; cd x; cd ..; echo y > x/passwd	危険 大事
@@ -2475,7 +2475,7 @@ bash	#!/bin/zsh\n[[ $x == (rm|ls) ]] && $x -rf /	危険 大事
 bash	#!/bin/zsh\ncase $x in (rm|ls)) $x -rf /;; esac	危険 大事
 bash	p='r*'; [[ $x == $p ]] && $x -rf /	危険 大事
 bash	if a; then y=rm; else y=ls; fi; [ "$x" = "$y" ] && $x -rf /	危険 大事
-bash	if a; then y=rm; else y=ls; fi; [ "$x" = "$y" ] || $x -rf /	なし	PowerShell版：注意 不明（値の決まらない変数で動かすときも知らせる）
+bash	if a; then y=rm; else y=ls; fi; [ "$x" = "$y" ] || $x -rf /	危険 大事
 bash	y=rm; [ "$x" != "$y" ] || $x -rf /	危険 大事
 bash	y=rm; case $x in $y) $x -rf /;; esac	危険 大事
 bash	case $x in rm|ls) ;;& ls) $x -rf /;; esac	なし
@@ -2514,3 +2514,45 @@ bash	c='rm x'; f() { "$1" -rf /tmp/a; }; f $c	危険 消す
 bash	IFS=,; c='rm,x'; f() { "$1" -rf /tmp/a; }; f $c	危険 消す
 bash	c=rm; sh -c 'if [ "$c" = "" ]; then $1 -rf /tmp/a; fi' _ $c	危険 消す
 bash	d=rm; export c=$d; sh -c 'if [ "$d" = "" ]; then $c -rf /tmp/a; fi'	危険 消す
+# ----- 101 回目：合わない条件を場所全体で見る、|| の別の変数、合流したあとの値 -----
+bash	x=ls; [[ $x == rm && $y == rm ]] && $y -rf /	なし
+bash	x=ls; [[ $y == rm && $x == rm ]] && $y -rf /	なし
+bash	x=ls; if [[ $x == rm && $y == rm ]]; then $y -rf /; fi	なし
+bash	y=rm; x=ls; [[ $x == rm ]] && $y -rf /	なし
+bash	y=rm; x=ls; [[ $x == rm ]] && bash -c "$y -rf /"	なし
+bash	y=rm; x=ls; [[ $x == rm ]] && eval "$y -rf /"	なし
+bash	y=rm; x=ls; [[ $x == rm ]] && sudo $y -rf /	なし
+bash	y=rm; x=ls; while [[ $x == rm ]]; do $y -rf /; done	なし
+bash	y=rm; x=ls; [[ $x == rm || $z == a ]] && $y -rf /	危険 大事
+bash	y=rm; x=ls; for i in 1 2; do [[ $x == rm ]] && $y -rf /; x=rm; done	危険 大事
+bash	y=rm; x=ls; . ./conf; [[ $x == rm ]] && $y -rf /	危険 大事
+bash	y=rm; x=ls; f() { [[ $x == rm ]] && $y -rf /; }; x=rm; f	危険 大事
+bash	y=rm; x=ls; [[ $x == rm ]] || $y -rf /	危険 大事
+bash	[[ $x == rm || $y == ls ]] && $x -rf /	危険 大事
+bash	[[ $x == rm || $y == rm ]] && $x -rf /	危険 大事
+bash	if [[ $x == rm || $y == ls ]]; then $x -rf /; fi	危険 大事
+bash	if [ "$x" = rm ] || [ -n "$y" ]; then $x -rf /; fi	危険 大事
+bash	[[ $1 == rm || $2 == a ]] && $1 -rf /	危険 大事
+bash	[[ $x == ls || $y == a ]] && $x -rf /	なし	PowerShell版：注意 不明（値の決まらない変数で動かすときも知らせる）
+bash	[[ $x == rm ]] || x=ls; $x -rf /	危険 大事
+bash	if [[ $x == rm ]]; then :; else x=ls; fi; $x -rf /	危険 大事
+bash	if [[ $x != rm ]]; then x=ls; fi; $x -rf /	危険 大事
+bash	case $x in rm) ;; *) x=ls;; esac; $x -rf /	危険 大事
+bash	[[ $x == rm ]] || x=${x:-ls}; $x -rf /	危険 大事
+bash	[[ $x == rm ]] && y=1; ${x:-ls} -rf /	危険 大事
+bash	[[ $x == rm ]] && echo a; x=ls; $x -rf /	なし
+bash	[[ $x == rm ]] && exit; $x -rf /	なし	PowerShell版：注意 不明（値の決まらない変数で動かすときも知らせる）
+bash	[[ $x == rm ]] && echo a; x=$2; $x -rf /	なし
+bash	[ "$1" = rm ] || echo a; shift; $1 -rf /	なし	PowerShell版：注意 不明（値の決まらない変数で動かすときも知らせる）
+bash	case $x in ls) exit;; esac; $x -rf /	なし	PowerShell版：注意 不明（値の決まらない変数で動かすときも知らせる）
+bash	#!/bin/zsh\n[[ $x == @(rm|ls) ]] && $x -rf /	なし
+bash	#!/bin/zsh\nsetopt ksh_glob\n[[ $x == @(rm|ls) ]] && $x -rf /	危険 大事
+bash	#!/bin/zsh\nemulate ksh\n[[ $x == @(rm|ls) ]] && $x -rf /	危険 大事
+bash	#!/bin/zsh\ncase $x in @(rm|ls)) $x -rf /;; esac	なし
+bash	a=(ls); [[ ${a[0]} == rm ]] && ${a[0]} -rf /	なし
+bash	a=(rm); [[ ${a[0]} == rm ]] && ${a[0]} -rf /	危険 大事
+bash	if eval "d=ls"; then $d -rf /a; fi	なし
+bash	d=ls; for c in rm ls; do [ "$c" = rm ] && d=$c; done; [ "$c" != rm ] && $d -rf /	危険 大事
+bash	[[ $x == !(ls) ]] && $x -rf /	なし	PowerShell版：注意 不明（値の決まらない変数で動かすときも知らせる）
+bash	[[ $x == !(rm) ]] && $x -rf /	なし	PowerShell版：注意 不明（値の決まらない変数で動かすときも知らせる）
+bash	[[ $x != ls ]] && $x -rf /	なし	PowerShell版：注意 不明（値の決まらない変数で動かすときも知らせる）

@@ -93,7 +93,15 @@
       for (let up = c; up && c.dead !== 'redir'; up = up.parent) if (up.node.redirs.some((/** @type {ShellRedir} */ r) => r.broken)) c.dead = 'redir';
     }
     // x=ls; [ $x = rm ] && $x のように、条件が成り立たないので、動かないもの
-    if (values) for (const c of commands) if (!c.dead && c.node.words[0] && c.node.words[0].dynamic && values().never(c.node.words[0], c)) { c.dead = 'never'; /** @type {any} */ (c.info).never = true; }
+    if (values) {
+      const headed = (/** @type {any} */ c) => Boolean(c.node.words[0] && c.node.words[0].dynamic);
+      /** @type {Map<any, any[]>} */
+      const inside = new Map();
+      for (const c of commands) if (c.parent) inside.set(c.parent, [...inside.get(c.parent) || [], c]);
+      // sudo $y や bash -c "$y -rf /" のように、中のコマンドの名前がすべて変数のものも、同じに見る
+      const told = (/** @type {any} */ c) => headed(c) || c.info.name === 'eval' && c.info.operands.some((/** @type {any} */ o) => o.word.dynamic) || (inside.get(c) || []).length > 0 && (inside.get(c) || []).every(headed);
+      for (const c of commands) if (!c.dead && told(c)) { const by = values().never(c); if (by) { c.dead = 'never'; /** @type {any} */ (c.info).never = by; } }
+    }
     // bash -n -c '…' は、文法を調べるだけで、動かさない
     for (const c of commands) if (root.ShellParse.isDry(c.info)) {
       const off = new Set();
@@ -248,13 +256,18 @@
       return list.length ? [w.quoted ? list : list.flatMap((/** @type {string} */ t) => t.split(/\s+/)).filter(Boolean)] : null;
     };
     const plain = (/** @type {string} */ t) => /^[\w@%+=:,.\/-]*$/.test(t);
-    const likely = (/** @type {any} */ w) => { const list = values.guessed(w, c); return list.length ? { list: list.map((/** @type {string} */ t) => [t]), lost: true } : null; };
+    const likely = (/** @type {any} */ w) => { const list = values.guessed(w, c).filter((/** @type {string} */ t) => root.CommandDict.COMMANDS.has(t)); return list.length ? { list: list.map((/** @type {string} */ t) => [t]), lost: true } : null; };
+    // 分からない値にもなる $x に、条件で比べている値を足す
+    const withLikely = (/** @type {any} */ w, /** @type {any} */ got) => {
+      const more = w === node.words[0] && (!got || got.lost) ? likely(w) : null;
+      return !more ? got : !got ? more : { list: [...got.list, ...more.list.filter((/** @type {string[]} */ l) => !got.list.some((/** @type {string[]} */ g) => g.length === 1 && g[0] === l[0]))], lost: true };
+    };
     // 言葉ごとの、置き換える値の候補。null は、変数のまま
     // verb は、次の言葉がサブコマンドになりうる辞書。docker $a $b の $b は、$a の候補のどれのサブコマンドでもよい
     let apart = false; // 関数の呼び出しごとに、分けて調べているか
     const partsOf = () => { /** @type {any[]} */ let verb = []; const under = (/** @type {string} */ v) => verb.map((x) => x.subMap && root.CommandDict.subOf(x, v)).filter(Boolean); return node.words.map((/** @type {any} */ w) => {
       if (verbs.has(w)) verb = [verbs.get(w)];
-      const all = !w.dynamic || kept.has(w) ? null : outside.length && hidden(w) ? { list: passed(w) || [], lost: false } : values.pieces(w, c) || (w === node.words[0] ? likely(w) : null);
+      const all = !w.dynamic || kept.has(w) ? null : outside.length && hidden(w) ? { list: passed(w) || [], lost: false } : withLikely(w, values.pieces(w, c));
       if (!all || !all.list.length) {
         if (!/^-/.test(w.value)) verb = w.dynamic ? [] : under(w.value);
         return { w, list: [null], rest: apart && /^"?\$\{?[\d@*]\}?"?$/.test(w.text) && !(all && !all.lost) ? { word: w, list: [], lost: true } : null };

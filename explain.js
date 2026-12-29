@@ -1329,7 +1329,7 @@
       if (/^"\$@"$|^\$@$/.test(n.text)) return `受け取った引数（${C(n.text)}）を、そのままコマンドとして実行する${pass}`;
       if (outputOnly(n)) return `次のコマンドの出力を、コマンドとして実行する${pass}`;
       if (SELF.test(n.text)) return `このスクリプト自身を、もう一度はじめから動かす${pass}`;
-      if (n.dynamic && !/[^{$(\s]\//.test(n.text)) return `${C(n.text)} に入っているコマンドを実行する${pass}${info.never ? `（ここまでの条件に合う ${C(n.text)} の値はないので、動かない）` : ''}`;
+      if (n.dynamic && !/[^{$(\s]\//.test(n.text)) return `${C(n.text)} に入っているコマンドを実行する${pass}${info.never ? `（ここまでの条件に合う ${C(info.never)} の値はないので、動かない）` : ''}`;
       const past = V.explainHistory(n.text);
       if (past) return `${past.text}を${past.print ? '、実行せずに表示する' : past.whole ? '、もう一度実行する' : 'コマンドとして実行する'}${past.rest ? `（後ろに ${C(past.rest)} を付ける）` : ''}${pass}`;
       if (n.text.includes('/')) return `${C(n.text)} を実行する${pass}`;
@@ -1965,6 +1965,8 @@
     const has = ctx.trimmed.get(node);
     if (has) return has;
     const same = { node, info: infoOf(ctx, node), swaps: [], plans: [] };
+    // 条件が成り立たないので動かないものは、値に置き換えない
+    if (/** @type {any} */ (same.info).never) return same;
     const at = ctx.found && node.words.some((/** @type {any} */ w) => w.dynamic) && ctx.found(node);
     // 先に読み込んだファイルや eval "$x" が、値を変えることもあるので、そのときは決めない
     const all = at && !(ctx.unread.length && ctx.values().doubtful(ctx.unread, at)) ? root.CommandList.wordsOf(at, ctx.values(), true) : null;
