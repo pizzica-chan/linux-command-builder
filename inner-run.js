@@ -92,6 +92,8 @@
   /** @param {string} name @param {string} source @param {(code: string) => void} run @param {(level: string, text: string) => void} say @param {number} [deep] */
   function program(name, source, run, say, deep = 0) {
     if (source.length > 20000 || deep > DEEP) return;
+    // fish と csh は、コマンドを並べるところは sh と同じ。読めない書き方なら、調べない
+    if (/^(?:fish|csh|tcsh)$/.test(name)) { const text = root.FedRun.toSh(source); if (!root.ShellParse.parse(text).errors.length) run(text); return; }
     // 変数を入れない `…` は、"…" と同じ
     const code = strip(name, name.startsWith('node') ? source.replace(/`([^`$\\"'\n]*)`/g, '"$1"') : source);
     const { bare } = code;

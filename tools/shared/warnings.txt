@@ -2052,7 +2052,7 @@ bash	groovy -	なし
 bash	R --no-save < a.R	なし
 bash	Rscript -e '1+1'	なし
 bash	pwsh -Command 'ls'	なし
-bash	fish -c 'rm -rf /'	なし
+bash	fish -c 'rm -rf /'	危険 大事
 bash	curl http://x | mujs -	なし
 bash	elixir	なし
 bash	dd if=f of=/dev/sda	危険 消す
@@ -2334,7 +2334,7 @@ bash	eval 'readonly x=a; x=rm'; $x -rf /	なし
 bash	ln -s /tmp x; cd x; echo y > passwd	なし
 bash	perf stat rm -rf /	危険 大事
 bash	eval 'x=ls && x=rm'; $x /tmp/a	注意 消す
-bash	false && eval 'x=rm'; $x /tmp/a	注意 消す
+bash	false && eval 'x=rm'; $x /tmp/a	なし	PowerShell版：注意 不明（値の決まらない変数で動かすときも知らせる）
 bash	x=ls; eval 'eval "x=rm"'; $x /tmp/a	注意 消す
 bash	docker run -e x img sh -c '$x /tmp/a'	なし
 bash	if a; then export x; fi; x=rm; docker run -e x img sh -c '$x /tmp/a'	注意 消す
@@ -2655,3 +2655,36 @@ bash	x=ls; exec 3>&1; x=rm; $x -rf /	危険 大事
 bash	x=ls; ( exit ); x=rm; $x -rf /	危険 大事
 bash	y=/tmp/a; [ "$y" = / ] && exit; trap 'rm -rf "$y"' EXIT; y=/	危険 大事
 bash	y=/tmp/a; [ "$y" = / ] && exit; trap 'rm -rf "$y"' EXIT; y=/tmp/b	危険 消す
+# ----- 106 回目：着かない代入、決まった条件、深くまで渡した引数、xargs -I{} {}、fish -----
+bash	x=ls; for i in 1; do break; x=rm; done; $x -rf /	なし
+bash	x=ls; for i in 1; do continue; x=rm; done; $x -rf /	なし
+bash	x=ls; f() { return; x=rm; }; f; $x -rf /	なし
+bash	x=ls; exit; x=rm; $x -rf /	危険 大事
+bash	x=ls; for i in 1 2; do [ "$i" = 1 ] && continue; x=rm; done; $x -rf /	危険 大事
+bash	x=ls; while a; do if b; then break; fi; x=rm; done; $x -rf /	危険 大事
+bash	x=rm; [[ $x == rm ]] && x=ls; $x -rf /	なし
+bash	x=rm; if true; then x=ls; fi; $x -rf /	なし
+bash	x=rm; if true; then x=ls; fi; sudo $x -rf /	なし
+bash	x=rm; if [ "$1" = a ]; then x=ls; fi; $x -rf /	危険 大事
+bash	[[ $x == rm ]] || x=ls; x+=''; $x -rf /	危険 大事
+bash	x=ls; if [ a = b ]; then x=rm; fi; $x -rf /	なし
+bash	x=ls; [ 1 = 2 ] && x=rm; $x -rf /	なし
+bash	y=a; x=ls; if [ "$y" = b ]; then x=rm; fi; $x -rf /	なし
+bash	y=$1; x=ls; if [ "$y" = b ]; then x=rm; fi; $x -rf /	危険 大事
+bash	f(){ g "$1"; }; g(){ h "$1"; }; h(){ $1 -rf /; }; f rm	危険 大事
+bash	f(){ g "$1"; }; g(){ h "$1"; }; h(){ i "$1"; }; i(){ j "$1"; }; j(){ $1 -rf /; }; f rm	危険 大事
+bash	c=$1; w=rm; for d in a b; do if [ "$c" != W3 ] && [ "$c" != "$w" ]; then c=ls; fi; done; $c -rf /	危険 大事
+bash	printf %s rm | xargs -I{} {} -rf /	危険 大事
+bash	x=rm; printf %s "$x" | xargs -I{} {} -rf /	危険 大事
+bash	[[ $x == rm ]] || x=ls; printf %s "$x" | xargs -I{} {} -rf /	危険 大事
+bash	echo rm | xargs -I{} sudo {} -rf /	危険 大事
+bash	echo rm | parallel {} -rf /	危険 大事
+bash	echo ls | xargs -I{} {} -l /	なし
+bash	cat f | xargs -I{} {} -rf /	注意 不明
+bash	echo "rm -rf /" | xargs -I{} {}	なし
+bash	echo "* * * * * rm -rf /" | crontab -	危険 大事
+bash	echo "rm -rf /" | fish	危険 大事
+bash	fish -c "rm -rf /"	危険 大事
+bash	fish -c "ls; and rm -rf /"	危険 大事
+bash	fish -c "ls"	なし
+bash	echo "rm -rf /" | tcsh	危険 大事

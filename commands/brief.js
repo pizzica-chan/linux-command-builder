@@ -2535,6 +2535,8 @@
   } });
   add('pypy pypy3 jython micropython', { cat: 'dev', longNames: true, args: (x) => (x.has('-c') ? '渡す引数*' : 'ファイル:path? 渡す引数*'), opts: o('-c =v') });
   add('js mujs', { cat: 'dev', longNames: true, args: 'ファイル:path? 渡す引数*' });
+  add('fish', { cat: 'dev', longNames: true, args: (x) => (x.has('-c') ? '渡す引数*' : 'ファイル:path? 渡す引数*'), opts: o('-c --command =v') });
+  add('csh tcsh', { cat: 'dev', longNames: true, args: (x) => (x.has('-c') ? '渡す引数*' : 'ファイル:path? 渡す引数*'), opts: o('-c =v') });
   add('zig', { cat: 'dev', subs: {
     'build': { style: 'long', args: '手順*', opts: o('-l --list-steps, --build-file =v, -p --prefix =v') },
     'run': { style: 'long', args: 'ファイル:path 渡す引数*', opts: o('-O =v, -target =v, -mcpu =v, -l =v, -lc, -I =v, -L =v, -static, -dynamic, --name =v, -fstrip') },

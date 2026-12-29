@@ -51,7 +51,9 @@ function script(shell) {
   const stop = () => (rich ? pick(';;', ';;', ';;', ';&', shell === 'zsh' ? ';|' : ';;&') : ';;');
   const cd = () => { const to = dir(); return `cd ${to}${to === '-' ? ' >/dev/null' : ''}`; };
   const test = () => pick(...rich ? [`[[ $${v()} == @(${few()}|${few()}) ]]`, `[[ $${v()} =~ $e ]]`, `[[ $${v()} == ${shell === 'zsh' ? '$~g' : '$g'} ]]`, `[[ $${v()} != @(${few()}|V*) ]]`, `[[ $${v()} == !(${few()}) ]]`, `[[ $${v()} == ${few()} || $${v()} == ${few()} ]]`] : [], `[ "$c" = "$d" ]`, `[ "$${v()}" != "$w" ]`, `[ "$${v()}" = ${few()} ]`, `[ "$${v()}" != ${few()} ]`, `[ -${pick('n', 'z')} "$${v()}" ]`, `! [ "$${v()}" = ${few()} ]`, `[ x$${v()} = x${few()} ]`, `test "$${v()}" = ${few()}`, `[ "$1" = ${few()} ]`, `[ $# -${pick('eq', 'gt', 'ne')} ${pick('0', '1')} ]`, rich ? `[[ $${v()} == ${pick('W*', 'V*', '?1', '*[12]', few())} ]]` : 'true', ((x) => pick(`[ ${few()} = "$${x}" ]`, `[ "$${x}" = ${few()} -o "$${x}" = ${few()} ]`, `[ "$${x}" != ${few()} -a "$${x}" != ${few()} ]`, ...(rich ? [`[[ ${few()} == $${x} ]]`, `[[ $${x} == ${few()} || $${x} == ${pick('W*', '?1', few())} ]]`, `[[ ! ( $${x} == ${few()} || $${v()} == ${few()} ) ]]`, `[[ $${x} =~ ^(W1|${few()})$ ]]`, `[[ $${x} =~ ${pick('^W', '[12]$', '^W3$')} ]]`, `[[ $c == ${few()} || $d == ${few()} && $c != ${few()} ]]`] : [])))(v()), rich ? `[[ $c != ${few()} && $d == ${few()} ]]` : 'false');
-  const yes = () => pick(() => 'true', () => `${v()}=${value()}`, () => `eval "${v()}=${few()}"`, () => 'false', () => '[ "$c" = "$d" ]', () => '[ -n "$c" ]', test, test, test, test, () => `${test()} ${pick('&&', '||')} ${test()}`)();
+  // いつも同じ答えになる条件。比べる相手の変数 w は、はじめに入れたまま変えない
+  const fixed = () => pick('[ a = a ]', '[ a = b ]', '[ a != b ]', '[ 1 -lt 2 ]', '[ 2 -le 1 ]', '[ -n "" ]', '[ -z "" ]', '[ ! a = b ]', '[ "$w" = W1 ]', '[ "$w" = W2 ]', '[ "$w" != W1 ]', '[ "$n" -ge 0 ]', `[ "$i" -gt ${roll(3)} ]`, ...rich ? ['[[ $w == W* ]]', '[[ W2 == @(W1|W3) ]]', '[[ $w != W1 ]]'] : []);
+  const yes = () => pick(fixed, fixed, () => 'true', () => `${v()}=${value()}`, () => `eval "${v()}=${few()}"`, () => 'false', () => '[ "$c" = "$d" ]', () => '[ -n "$c" ]', test, test, test, test, () => `${test()} ${pick('&&', '||')} ${test()}`)();
   /** @param {{ bare: boolean, inside: boolean, loop?: boolean, plain?: boolean }} at bare は、' を使ってよい所か */
   const change = (at) => {
     const n = v();
@@ -61,7 +63,7 @@ function script(shell) {
       const go = pick('exit', 'exit 1', 'exec true', 'command exit', 'die', 'die', 'stay', ...(rich ? ['builtin exit'] : []), ...at.inside ? ['return', 'return 1', 'command return'] : [], ...at.loop ? ['break', 'continue', 'break 2', 'continue 2', 'command break'] : []);
       if (at.plain && /die|stay/.test(go)) return see();
       return pick(() => `${test()} && ${go}`, () => `${test()} || ${go}`, () => `if ${test()}; then ${go}; fi`, () => `if ${test()}; then ${n}=${value()}; ${go}; fi`, () => `if ${test()}; then ${go}; else ${n}=${value()}; fi`,
-        () => `${test()} || { ${n}=${value()}; ${go}; }`, () => `(${go})`, () => `${go} | cat`, () => 'exec 3>&1', () => `case $${n} in ${few()}) ${go};; *) ${n}=${value()};; esac`, () => `${n}=${value()}; ${go}`, () => `${test()} && { ( ${go} ); ${n}=${value()}; }`)();
+        () => `${test()} || { ${n}=${value()}; ${go}; }`, () => `(${go})`, () => `${go} | cat`, () => `${fixed()} && ${go}`, () => `if ${fixed()}; then ${go}; fi`, () => `if ${fixed()}; then ${n}=${value()}; fi`, () => `${fixed()} || ${n}=${value()}`, () => `${n}+=\'\'`.replace(/''/, at.bare ? "''" : '""'), () => 'exec 3>&1', () => `case $${n} in ${few()}) ${go};; *) ${n}=${value()};; esac`, () => `${n}=${value()}; ${go}`, () => `${test()} && { ( ${go} ); ${n}=${value()}; }`)();
     };
     return pick(
       () => `${n}=${value()}`, () => `${n}=${value()}`, () => `${n}=${value()}`, cd, cd, cd, alias, alias, alias,

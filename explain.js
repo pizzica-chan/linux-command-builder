@@ -1096,7 +1096,9 @@
   // その代入がエラーになると、続きが動かないか。line は、その行だけ
   /** @param {any} ctx @param {any} node @returns {'' | 'line' | 'all'} */
   function halts(ctx, node) {
-    if (!ctx.locks || node.type !== 'simple' || node.words.length || !lockedIn(ctx, node, null).length || ctx.values().apartAt(node)) return '';
+    if (!ctx.locks || node.type !== 'simple' || ctx.values().apartAt(node)) return '';
+    // 関数の中で失敗すると、呼んだ所の、行の残りも動かない
+    if (node.words.length ? !ctx.values().fails(node) : !lockedIn(ctx, node, null).length) return '';
     return /ここで終わる/.test(lockedRest(ctx, node)) ? 'all' : 'line';
   }
   // エラーになった代入のあとに動かないもの。zsh と sh のスクリプトは、そこで終わる（bash 5.2、dash、zsh で確かめた）
@@ -2023,10 +2025,14 @@
     const steps = [];
     /** @type {'' | 'line' | 'all'} */
     let off = '';
+    const jumps = root.Jumps.any(root.Jumps.out(script));
     script.items.forEach((item, k) => {
       const prev = k ? script.items[k - 1].op : null;
       const list = pipelineSteps(ctx, item.node);
-      if (list.length && prev) list[0].link = off ? '動かない' : linkText(script.items, k) || LINKS[prev.text] || '';
+      // exit や break のあとの、着くことのない文
+      const past = k > 0 && item.node.cmds[0] && jumps && ctx.values().away(item.node.cmds[0]);
+      if (list.length && past) list[0].link = '手前で抜けるので、動かない';
+      else if (list.length && prev) list[0].link = off ? '動かない' : linkText(script.items, k) || LINKS[prev.text] || '';
       if (item.node.cmds.length === 1) off = off || halts(ctx, item.node.cmds[0]);
       if (off === 'line' && item.line) off = '';
       if (list.length && item.op && item.op.text === '&') list[0].text = `裏で動かす（終わるのを待たずに、先へ進む）: ${list[0].text}`;

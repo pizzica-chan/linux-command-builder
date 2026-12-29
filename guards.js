@@ -249,6 +249,32 @@
     // 読めない書き方なら、何も絞らない
     try { const out = any(); return k === words.length ? out : nothing(); } catch (_) { return nothing(); }
   }
+  /**
+   * [ a = b ] のように、比べる相手がすべて分かっていて、いつも同じ答えになるとき、その答え。分からなければ null
+   * @param {any} n @param {Reader} [read] @returns {boolean | null}
+   */
+  function fate(n, read = unknown) {
+    const double = n.type === 'cond';
+    let words = double ? n.words : n.words[0].value === '[' ? n.words.slice(1, -1) : n.words.slice(1);
+    const not = words.length > 1 && !words[0].quoted && words[0].text === '!';
+    if (not) words = words.slice(1);
+    /** @param {any} w @returns {string[] | null} */
+    const said = (w) => (w.brace || w.glob || !double && w.dynamic && !w.quoted || /^~/.test(w.text) ? null : w.dynamic ? read(w) : [w.value]);
+    /** @type {(boolean | null)[]} */
+    let all = [];
+    if (words.length === 2 && /^-[nz]$/.test(words[0].text)) all = (said(words[1]) || []).map((v) => (v === '') === (words[0].text === '-z'));
+    else if (words.length === 3 && !words[1].quoted) {
+      const op = words[1].text, a = said(words[0]);
+      if (/^(?:==?|!=)$/.test(op)) {
+        const to = double ? shapeOf(words[2], true, read, n.zsh ? both : null) : (said(words[2]) || []).length ? anyOf((said(words[2]) || []).map(plain)) : null;
+        all = !a || !to ? [] : a.map((v) => { const hit = to.ok(v); return hit && !to.exact ? null : hit === (op !== '!='); });
+      } else if (COMPARE[op]) {
+        const b = said(words[2]), num = /^-?\d{1,15}$/;
+        all = !a || !b ? [] : a.flatMap((x) => b.map((y) => (num.test(x) && num.test(y) ? COMPARE[op](Number(x), Number(y)) : null)));
+      }
+    }
+    return !all.length || all[0] === null || all.some((x) => x !== all[0]) ? null : all[0] !== not;
+  }
   /** [ ] や [[ ]] だけの、値を変えない条件か @param {any} n @returns {boolean} */
   function isTest(n) {
     if (!n) return false;
@@ -296,8 +322,12 @@
    */
   function compared(n, read, ksh) {
     /** @type {Fact[]} */
-    const out = heard = [];
-    try { if (n.type === 'case') inCase(n, null, read, ksh); else of(n, read, ksh); } finally { heard = null; }
+    const out = [], before = heard;
+    // 変数の値を読む間に、ほかの条件を読むことがある。その答えは、混ぜない
+    /** @template {any[]} A @template R @param {(...a: A) => R} fn @returns {(...a: A) => R} */
+    const apart = (fn) => (...a) => { const was = heard; heard = null; try { return fn(...a); } finally { heard = was; } };
+    heard = out;
+    try { if (n.type === 'case') inCase(n, null, read && apart(read), ksh && apart(ksh)); else of(n, read && apart(read), ksh && apart(ksh)); } finally { heard = before; }
     return out;
   }
 
@@ -337,5 +367,5 @@
     return [...out, ...open, ...run];
   }
 
-  root.Guards = { of, compared, branches, inCase, isTest, and, or, swap, nothing, guess };
+  root.Guards = { of, fate, compared, branches, inCase, isTest, and, or, swap, nothing, guess };
 })(typeof window !== 'undefined' ? window : globalThis);

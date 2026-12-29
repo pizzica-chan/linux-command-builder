@@ -9,15 +9,21 @@
   /** @typedef {(level: string, node: any, message: string) => void} Add */
 
   const SHELL = /^(?:sh|bash|zsh|dash|ksh)$/;
+  // 書き方は少し違うが、コマンドを並べるところは同じシェル
+  const OTHER = /^(?:fish|csh|tcsh)$/;
   const quote = (/** @type {string} */ w) => (/^[\w./=:@%+,-]+$/.test(w) ? w : `'${w.replace(/'/g, "'\\''")}'`);
-  // python3 -c や perl -e の、すぐ後ろに書いたプログラム。なければ null
-  const CODE = { python: /^-[a-zA-Z]*c$/, perl: /^-[a-zA-Z]*[eE]$/, ruby: /^-[a-zA-Z]*e$/, node: /^(?:-[ep]|-pe|--eval|--print)$/, php: /^-r$/ };
+  // python3 -c や perl -e、fish -c の、すぐ後ろに書いたプログラム。なければ null
+  const CODE = { fish: /^(?:-[a-zA-Z]*c|--command)$/, csh: /^-[a-zA-Z]*c$/, tcsh: /^-[a-zA-Z]*c$/, python: /^-[a-zA-Z]*c$/, perl: /^-[a-zA-Z]*[eE]$/, ruby: /^-[a-zA-Z]*e$/, node: /^(?:-[ep]|-pe|--eval|--print)$/, php: /^-r$/ };
   /** @param {string} name @param {any[]} words */
   function codeOf(name, words) {
     const own = CODE[/** @type {'python'} */ (root.ShellScan.family(name))];
     const at = own ? words.findIndex((w) => own.test(w.value)) : -1;
     return at >= 0 && words[at + 1] ? words[at + 1] : null;
   }
+  // fish の ; and と ; or は、&& と || にして読む
+  const toSh = (/** @type {string} */ t) => t.replace(/\s*[;\n]\s*(and|or)\s+/g, (_, w) => (w === 'and' ? ' && ' : ' || '));
+  // そのうち、sh と同じ意味になるもの。set などは違う
+  const clearly = (/** @type {string} */ t) => (/(?:^|[;\n&|])\s*(?:set|setenv|begin|end|not|function|foreach|alias|source)\b/.test(t) ? [] : [toSh(t)]);
   const { LANG } = root.ShellScan;
   // 値を取らないオプション。これだけなら、プログラムを標準入力から読む
   const ANY = /^(?:-(?!-?(?:version|help|v|h|V)$)[^=\s]*)$/; // オプションだけを書いた lua や R
@@ -108,12 +114,18 @@
     // そのコマンドが、標準入力で受け取る文字のうち、分かるもの。( ) の中の、いくつかのコマンドが書き込むこともある
     /** @param {any} c @returns {string[]} */
     const heardBy = (c) => values().ends(c.node, null).flatMap((/** @type {any} */ e) => (e.kind === 'pipe' ? [...e.pipe.writers].flatMap((w) => values().said(w, c, true) || []) : feed(c, values()).list || []));
+    // echo '…' | crontab - で予定にする、コマンド
+    /** @param {any} c @returns {string[]} */
+    const tabled = (c) => {
+      const args = c.info.operands.map((/** @type {any} */ o) => o.word);
+      return c.info.name === 'crontab' && !c.info.opts.some((/** @type {any} */ o) => /^-[lre]$/.test(o.key)) && (!args[0] || args[0].value === '-' || door(args[0])) ? heardBy(c).flatMap((/** @type {string} */ t) => cronOf(t)) : [];
+    };
     // 書き込んだものが、あとで、ひとりでに動くもの
     /** @param {any} c @param {any[]} args */
     const kept = (c, args) => {
       const { node, info } = c;
       const each = (/** @type {any} */ at, /** @type {string[]} */ texts, /** @type {(t: string) => string[]} */ read) => { for (const t of new Set(texts)) for (const code of read(t)) run(at, code); };
-      if (info.name === 'crontab' && !info.opts.some((/** @type {any} */ o) => /^-[lre]$/.test(o.key)) && (!args[0] || args[0].value === '-' || door(args[0]))) each(node, heardBy(c), (t) => cronOf(t));
+      each(node, tabled(c), (t) => [t]);
       for (const r of node.redirs || []) if (r.target && /^&?>(?!&)/.test(r.op) && r.fd !== 2) for (const p of values().places(r.target, c)) { const read = autoRun(p); if (read) each(r, values().said(node, c, true) || [], read); }
       if (info.name === 'tee') for (const w of args) for (const p of values().places(w, c)) { const read = autoRun(p); if (read) each(w, heardBy(c), read); }
     };
@@ -132,6 +144,26 @@
         if (!read.includes(t)) run(node, t);
         if (unclear(t, c, values)) add('caution', node, LOST);
       }
+    }
+    // xargs -I{} {} -rf / のように、受け取った言葉がコマンドの名前になるもの。sudo {} も同じ。そうでなければ null
+    /** @param {any} c @returns {{ from: any, mark: string } | null} */
+    function named(c) {
+      let up = c.parent;
+      while (up && !/^(?:xargs|parallel)$/.test(up.info.name || '') && up.info.nested.some((/** @type {any} */ n) => n.type === 'command')) up = up.parent;
+      const name = up && up.info.name;
+      if (!/^(?:xargs|parallel)$/.test(name || '') || up.info.opts.some((/** @type {any} */ o) => o.key === '-a')) return null;
+      const own = up.info.opts.find((/** @type {any} */ o) => /^-[Ii]$/.test(o.key));
+      const mark = own ? own.value || '{}' : name === 'parallel' ? '{}' : '';
+      return mark && c.node.words[0] && c.node.words[0].value === mark ? { from: up, mark } : null;
+    }
+    // そのときに動くコマンド。分からなければ null
+    /** @param {any} c @param {{ from: any, mark: string }} by @returns {string[] | null} */
+    function filledBy(c, by) {
+      const { list, none } = feed(c.parent && by.from, values());
+      if (none) return [];
+      const text = c.node.words.map((/** @type {any} */ w) => w.text).join(' ');
+      // xargs では、空白があっても 1 つの名前になるので、そのコマンドは見つからない
+      return list && list.flatMap((t) => t.split('\n').slice(0, 20).map((l) => l.trim()).filter((l) => l && (by.from.info.name === 'parallel' || !/[\s"']/.test(l)))).map((l) => text.split(by.mark).join(l));
     }
     // xargs bash -c と、xargs -I{} bash -c {}。受け取った文字が、そのままコマンドになる
     /** @param {any} c @param {Add} add @param {(node: any, code: string) => void} run @param {any} values */
@@ -207,11 +239,16 @@
     // 受け取って動かす文字の候補。要約で、中のコマンドを見せるのに使う。注意と同じ所から集める。分からなければ空
     /** @param {any} c @returns {string[]} */
     function heard(c) {
-      const from = drinks(c);
+      if (c.info.name === 'crontab') return /** @type {string[]} */ (tabled(c));
+      const by = named(c);
+      if (by) return filledBy(c, by) || [];
+      const code = OTHER.test(c.info.name || '') ? codeOf(c.info.name || '', c.node.words.slice(1)) : null;
+      if (code) return (code.dynamic ? values().fill(code.value, c, false, true) : [code.value]).flatMap(clearly);
+      const from = drinks(c) || (OTHER.test(c.info.name || '') && c.node.words.length === 1 ? { word: null } : null);
       // << の中身は、もう中のコマンドとして読んでいる
       if (!from || c.info.nested.some((/** @type {any} */ n) => n.type === 'script')) return [];
       const { list, none, net } = feed(c, values(), from.word);
-      return none || net ? [] : list || [];
+      return none || net ? [] : OTHER.test(c.info.name || '') ? (list || []).flatMap(clearly) : list || [];
     }
     // 1 つのコマンドを調べる。返すのは、続けて、ほかのことも調べるか
     /** @param {any} c @returns {boolean} */
@@ -303,6 +340,11 @@
       const from = drinks(c);
       if (from) stdin(c, node, add, run, values(), STDIN, from.word);
       if (/^(?:xargs|parallel)$/.test((c.parent && c.parent.info.name) || '')) fromList(c, add, run, values());
+      const by = named(c);
+      if (by) {
+        const list = filledBy(c, by);
+        if (list) for (const t of list) run(node, t); else add('caution', node, STDIN);
+      }
       const code = codeOf(name, words);
       const say = (/** @type {string} */ level, /** @type {string} */ text) => add(level, node, text);
       if (code) {
@@ -326,5 +368,5 @@
     return { command, shownBy, unclear, runText, heard };
   }
 
-  root.FedRun = { of, codeOf, whole };
+  root.FedRun = { of, codeOf, whole, toSh };
 })(typeof window !== 'undefined' ? window : globalThis);
