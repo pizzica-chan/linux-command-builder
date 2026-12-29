@@ -353,6 +353,7 @@
     setsid: (x) => (x.nested ? PASS : READ),
     fakeroot: (x) => (x.has('-s') ? change(writes(x.val('-s'), x.raw('-s'))) : x.nested ? PASS : maybe('開いたシェルで打つコマンドで決まる。開くだけなら、何も変わらない')),
     chronic: (x) => (x.nested ? PASS : READ),
+    eatmydata: (x) => (x.nested ? PASS : READ),
     'xvfb-run': (x) => (x.has('-e') ? change(writes(x.val('-e'), x.raw('-e'))) : x.nested ? PASS : READ),
     'dbus-run-session': (x) => (x.nested ? PASS : READ),
     chroot: (x) => (x.nested ? PASS : maybe('開いたシェルで打つコマンドで決まる。開くだけなら、何も変わらない')),

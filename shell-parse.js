@@ -70,6 +70,7 @@
     let i = 0;
     // zsh だけの書き方があったか
     let zshOnly = false;
+    let goesOn = false; // \ で終わっているか。シェルに打つと、次の行に続く
     let depth = 0;
     const n = src.length;
     const errors = [];
@@ -197,6 +198,7 @@
           i = end + 2;
           return span({ type: 'arith', text, inner }, start, i);
         }
+        if (openArith(i + 3)) return span({ type: 'arith', ...restOfArith(i + 3, start, '$((') }, start, n);
       }
       if (c === '(') {
         i += 2;
@@ -314,6 +316,30 @@
         }
       }
       return -1;
+    }
+
+    // (( ( ) )) の書きかけか。$((1+ や $((1+2) のように、閉じる前に終わっているもの。((ls); pwd) のように、中で閉じて続くものは違う
+    /** @param {number} from */
+    function openArith(from) {
+      let level = 0;
+      for (let j = from; j < n; j++) {
+        if (src[j] === '(') level++;
+        else if (src[j] === ')' && level-- === 0) return !src.slice(j + 1).trim();
+      }
+      return true;
+    }
+    // 書きかけの計算。終わりまでを、計算の中として読む
+    /** @param {number} from @param {number} start @param {string} mark */
+    function restOfArith(from, start, mark) {
+      // $((1+2) の終わりの ) は、計算の中ではなく、閉じる )) の 1 つめ
+      let level = 0;
+      let end = from;
+      while (end < n && !(src[end] === ')' && level === 0)) { if (src[end] === '(') level++; else if (src[end] === ')') level--; end++; }
+      const text = src.slice(from, end).trimEnd();
+      const inner = readInner(from, from + text.length);
+      error(`${mark} に対応する )) がありません`, start, n, true);
+      i = n;
+      return { text, inner };
     }
 
     // かっこの中のコマンド。閉じる記号まで読む
@@ -517,7 +543,7 @@
         }
         if (isMeta(c)) break;
         if (c === '\\') {
-          if (i + 1 >= n) { text += '\\'; i++; continue; }
+          if (i + 1 >= n) { text += '\\'; i++; goesOn = true; continue; }
           if (src[i + 1] === '\n') { i += 2; continue; }
           flush(i);
           parts.push(span({ type: 'escape', value: src[i + 1] }, i, i + 2));
@@ -1053,6 +1079,7 @@
             if (/\$\+[A-Za-z_]|\$\{(?:\+|\()/.test(text)) zshOnly = true;
             return readRedirs(span({ type: 'arithcmd', text, inner }, start, i));
           }
+          if (openArith(i + 2)) { const start = i; return readRedirs(span({ type: 'arithcmd', ...restOfArith(i + 2, start, '((') }, start, n)); }
         }
         if (src[i] === '(') {
           const start = i;
@@ -1239,7 +1266,7 @@
     }
     // 途中で読むのをやめたときは、そのせいで出る「対応する ) がありません」を並べない
     const deep = errors.find((x) => x.message.startsWith('入れ子が深すぎる'));
-    return { ast, errors: deep ? [deep] : errors, comments, keywords, zsh, zshOnly };
+    return { ast, errors: deep ? [deep] : errors, comments, keywords, zsh, zshOnly, goesOn };
   }
 
   // zsh の <1-10>（数の範囲）、予約語、強制的に書き込むリダイレクト、ファイル名の条件

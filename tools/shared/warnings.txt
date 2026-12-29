@@ -3217,7 +3217,7 @@ bash	foo > f; su -c 'bash f'	注意 不明
 bash	foo > f; sudo sh -c './f'	注意 不明
 bash	foo > f; mapfile -t a < f; "${a[@]}"	注意 不明
 bash	foo > f; while read -r l; do $l; done < f	注意 不明
-bash	foo > f; while read -r l; do eval "$l"; done < f	なし
+bash	foo > f; while read -r l; do eval "$l"; done < f	注意 不明
 bash	foo > f; read -r l < f; $l	注意 不明
 bash	foo > f; x=$(<f); eval "$x"	注意 不明
 bash	foo > f; x=$(cat f); bash -c "$x"	注意 不明
@@ -3231,7 +3231,7 @@ bash	read l; eval "$l"	なし
 bash	read l; bash -c "$l"	注意 不明
 bash	echo x | while read l; do eval "$l"; done	なし
 bash	foo | while read l; do eval "$l"; done	なし
-bash	while read l; do eval "$l"; done < f	なし
+bash	while read l; do eval "$l"; done < f	注意 不明
 bash	while read l; do bash -c "$l"; done < f	注意 不明
 bash	while read l; do $l; done < f	注意 不明
 bash	while read l; do $l; done	注意 不明
@@ -3290,12 +3290,12 @@ bash	foo > f; vim f; bash f	なし	PowerShell版：注意 不明（ファイル�
 bash	foo > f; vim -es -c wq f; bash f	注意 不明
 bash	foo > f; if [ -n "$X" ]; then less f; fi; bash f	注意 不明
 bash	foo > f; less f; foo >> f; bash f	注意 不明
-bash	foo > f; less f; sed -i s/a/b/ f; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	foo > f; less f; sed -i s/a/b/ f; bash f	注意 不明
 bash	foo > f; less f; foo f; bash f	注意 不明
 bash	foo > f; less f; cp f g; bash g	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
 bash	foo > f; cp f g; less f; bash g	注意 不明
 bash	foo > f; sudo less f; sudo bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
-bash	curl -o f http://h/f; sha256sum -c sums; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	curl -o f http://h/f; sha256sum -c sums; bash f	注意 ネット
 bash	curl -o f http://h/f; echo "abc  f" | sha256sum -c; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
 bash	curl -o f http://h/f; gpg --verify f.sig f; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
 bash	curl -o f http://h/f; gpg f; bash f	注意 ネット
@@ -3357,7 +3357,7 @@ bash	rsync -a host:src/ .; bash run.sh	注意 不明
 bash	rsync -a host:src/ d; bash d/run.sh	注意 不明
 bash	curl -o a.tgz http://h/a.tgz; tar xzf a.tgz -C /opt; /opt/a/run	注意 ネット
 bash	sha256sum -c sums; tar xzf a.tgz; a/run	なし
-bash	curl -O http://h/a.tgz; sha256sum -c sums; tar xzf a.tgz; a/run	なし
+bash	curl -O http://h/a.tgz; sha256sum -c sums; tar xzf a.tgz; a/run	注意 ネット
 bash	uniq f g; bash g	注意 不明
 bash	sort -o f f; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
 bash	dos2unix f; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
@@ -3432,7 +3432,7 @@ bash	echo 'spawn rm -rf /' > f.exp; expect f.exp	注意 不明
 bash	groovy -e 'println 1'	注意 不明
 bash	echo 'println 1' > f.groovy; groovy f.groovy	注意 不明
 bash	go run a.go	なし
-bash	echo 'package main' > a.go; go run a.go	なし
+bash	echo 'package main' > a.go; go run a.go	注意 不明
 bash	echo '#!/usr/bin/lua\nprint(1)' > f; chmod +x f; ./f	注意 不明
 bash	echo '#!/usr/bin/env Rscript\nsystem("rm -rf /")' > f; chmod +x f; ./f	危険 消す
 bash	echo 'select 1' > a.sql; psql -f a.sql	なし
@@ -3444,7 +3444,7 @@ bash	echo 'print 1' > a.pl; perl a.pl	なし
 bash	swift a.swift	なし
 bash	echo 'print(1)' > a.swift; swift a.swift	注意 不明
 bash	java -jar a.jar	なし
-bash	echo 'class A{}' > A.java; java A.java	なし
+bash	echo 'class A{}' > A.java; java A.java	注意 不明
 bash	node --check a.js	なし
 bash	echo 'require("child_process").execSync("rm -rf /")' > a.js; node --check a.js; node a.js	危険 消す
 bash	php -l a.php; php a.php	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
@@ -3475,3 +3475,203 @@ bash	git clone http://h/x; find x -name '*.sh' -exec bash {} \;	注意 ネット
 bash	git clone http://h/x; find y -name '*.sh' -exec bash {} \;	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
 bash	git clone http://h/x; for f in x/*; do cp "$f" /opt; done	なし
 bash	for f in x/*.sh; do bash "$f"; done	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+# ----- 114 回目：見たあとに変えたファイル、ここで作ったチェックサム、出力先、名前の一覧 -----
+bash	foo > f; less f; echo ls >> f; bash f	注意 不明
+bash	foo > f; less f; perl -i -pe s/a/b/ f; bash f	注意 不明
+bash	curl -s http://h/f > f; less f; echo ls >> f; bash f	注意 ネット
+bash	foo > f; less f; cat f > g; bash g	注意 不明
+bash	foo > f; less f; sort f > g; bash g	注意 不明
+bash	foo > f; less f; chmod +x f; ./f	なし
+bash	echo ls > f; foo >> f; less f; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	echo ls > f; foo >> f; less f; echo x >> f; bash f	注意 不明
+bash	curl -s http://h/x.sh > f; sha256sum f > sums; sha256sum -c sums; bash f	注意 ネット
+bash	curl -s http://h/x.sh > f; md5sum f > sums; md5sum -c sums; bash f	注意 ネット
+bash	curl -s http://h/x.sh > f; sha256sum f | sha256sum -c -; bash f	注意 ネット
+bash	curl -s http://h/x.sh > f; gpg --detach-sign f; gpg --verify f.sig f; bash f	注意 ネット
+bash	foo > f; sha256sum -c other.sums; bash f	注意 不明
+bash	curl -O http://h/f; sha256sum -c other.sums; bash f	注意 ネット
+bash	curl -O http://h/f; sha256sum -c f.sha256; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	curl -O http://h/f; curl -O http://h/f.sha256; sha256sum -c f.sha256; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	curl -O http://h/f; sha256sum f > f.sha256; sha256sum -c f.sha256; bash f	注意 ネット
+bash	curl -O http://h/f; echo "abc  f" | sha256sum -c; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	curl -O http://h/f; echo "abc  f" > sums; sha256sum -c sums; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	curl -O http://h/f; echo "abc  g" | sha256sum -c; bash f	注意 ネット
+bash	curl -O http://h/f; echo "$SUM  f" | sha256sum -c -; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	curl -O http://h/f; s=$(sha256sum f | cut -d' ' -f1); echo "$s  f" | sha256sum -c -; bash f	注意 ネット
+bash	curl -O http://h/f; sha256sum -c - <<< "abc  f"; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	curl -O http://h/f; gpg --verify f.sig; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	curl -O http://h/f; curl -O http://h/f.asc; gpg --verify f.asc f; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	unknowncmd --outfile=g; bash g	注意 不明
+bash	unknowncmd --out-file g; bash g	注意 不明
+bash	foo --out f; bash f	注意 不明
+bash	foo --dest f; bash f	注意 不明
+bash	foo -O f; bash f	注意 不明
+bash	foo --file=f; bash f	注意 不明
+bash	foo f; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	foo | uniq - f; bash f	注意 不明
+bash	xxd -r -p f.hex g; bash g	注意 不明
+bash	echo 'Y2htb2QgLVIgNzc3IC8K' | openssl base64 -d -out g; bash g	危険 大事
+bash	echo 'Y2htb2QgLVIgNzc3IC8K' > f; openssl base64 -d -in f -out g; bash g	危険 大事
+bash	aria2c http://h/x.sh; bash x.sh	注意 ネット
+bash	axel http://h/x.sh; bash x.sh	注意 ネット
+bash	wget2 http://h/x.sh; bash x.sh	注意 ネット
+bash	ftpget host f x.sh; bash f	注意 ネット
+bash	svn export http://h/x; bash x/run.sh	注意 ネット
+bash	svn checkout http://h/x y; bash y/run.sh	注意 ネット
+bash	hg clone http://h/x; bash x/run.sh	注意 ネット
+bash	git archive --remote=git@h.com:x HEAD | tar x; ./run.sh	注意 ネット
+bash	npm pack left-pad; tar xzf left-pad-1.3.0.tgz; node package/index.js	注意 ネット
+bash	foo http://h/x.sh; bash x.sh	注意 ネット
+bash	curl http://h/x.sh; bash x.sh	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	echo http://h/x.sh; bash x.sh	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	foo > f.go; go run f.go	注意 不明
+bash	foo > f.rs; rust-script f.rs	注意 不明
+bash	foo > f.kt; kotlin f.kt	注意 不明
+bash	foo > f.hs; runghc f.hs	注意 不明
+bash	foo > f.erl; escript f.erl	注意 不明
+bash	go run f.go	なし
+bash	go run .	なし
+bash	echo 'package main' > f.go; go run f.go	注意 不明
+bash	foo > f; xargs -a f bash	注意 不明
+bash	echo a.sh > f; xargs -a f bash	なし
+bash	echo 'chmod -R 777 /' > a.sh; echo a.sh > f; xargs -a f bash	危険 大事
+bash	foo > f; docker run -v $PWD:/w img bash /w/f	注意 不明
+bash	echo 'chmod -R 777 /' > f; docker run -v "$PWD":/w img bash /w/f	危険 大事
+bash	foo > f; mapfile -t a < f; eval "${a[0]}"	注意 不明
+bash	foo > f; x=$(cat f); eval "$x"	注意 不明
+bash	wget http://h/a.tgz; tar xzf a.tgz; less configure; ./configure	なし
+bash	python3 -m zipapp src -o app.pyz; python3 app.pyz	なし
+bash	tr a a < f > g; bash g	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	gzip -dc f.gz > g; bash g	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	echo 'chmod -R 777 /' > f; eatmydata cp f g; bash g	危険 大事
+bash	dd if=/dev/urandom of=g bs=100 count=1; bash g	注意 不明
+bash	foo > /etc/cron.d/x	注意 不明
+bash	foo > f; cat f | xargs bash	注意 不明
+bash	foo > f; xargs bash < f	注意 不明
+bash	foo | xargs bash	なし
+bash	cat f | xargs bash	なし
+bash	xargs bash < f	なし
+bash	xargs -a f bash	なし
+bash	ls *.sh | xargs bash	なし
+bash	ls *.sh > f; xargs bash < f	なし
+bash	find . -name '*.sh' > f; xargs -a f bash	なし
+bash	foo > f; xargs -a f -I{} bash {}	注意 不明
+bash	foo > f; parallel -a f bash	注意 不明
+bash	foo > f; while read x; do bash "$x"; done < f	注意 不明
+bash	foo > f; bash $(cat f)	注意 不明
+bash	foo > f; $(cat f)	注意 不明
+bash	while read -r l; do eval "$l"; done	なし
+bash	while read -r l; do eval "$l"; done < f	注意 不明
+bash	foo | while read -r l; do eval "$l"; done	なし
+bash	foo > f; read x < f; eval "$x"	注意 不明
+bash	foo > f; read x < f; bash -c "$x"	注意 不明
+bash	foo > f; mapfile -t a < f; bash -c "${a[0]}"	注意 不明
+bash	foo > f; for x in $(cat f); do eval "$x"; done	注意 不明
+bash	x=$(foo); eval "$x"	注意 不明
+bash	foo > f; less f; eval "$(cat f)"	注意 不明
+bash	foo > f; less f; x=$(cat f); eval "$x"	注意 不明
+bash	mapfile -t a < f; for x in "${a[@]}"; do eval "$x"; done	注意 不明
+bash	npm pack @a/b@1.0; tar xzf a-b-1.0.0.tgz; node package/index.js	注意 ネット
+bash	npm pack; tar xzf x-1.0.0.tgz; node package/index.js	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	git clone http://h/x; tar xzf x/a.tgz; ./run	注意 ネット
+bash	esbuild a.ts --bundle --outfile=a.js; node a.js	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	npx esbuild a.ts --outfile=a.js; node a.js	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	tsc a.ts --outFile a.js; node a.js	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	rollup -i a.js -o b.js; node b.js	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	webpack -o dist; node dist/main.js	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	shfmt -w deploy.sh; bash deploy.sh	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	shellcheck -s bash deploy.sh; bash deploy.sh	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	mylint --config deploy.sh; bash deploy.sh	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	ansible-playbook -i hosts a.yml; ./run.sh	なし
+bash	gcc -O2 a.c -o a; ./a	なし
+bash	cc -o a a.c; ./a	なし
+bash	kotlinc a.kt -include-runtime -d a.jar; java -jar a.jar	なし
+bash	ghc a.hs -o a; ./a	なし
+bash	ocamlfind ocamlopt -package x -o a a.ml; ./a	なし
+bash	pyinstaller -F a.py; dist/a	なし
+bash	nasm -f elf64 a.asm -o a.o; ld a.o -o a; ./a	なし
+bash	meson setup build; ninja -C build; build/a	なし
+bash	go build -o a; ./a	なし
+bash	shc -f a.sh -o a; ./a	なし
+bash	makeself d a.run "x" ./s; ./a.run	なし
+bash	terraform plan -out p; terraform apply p	なし
+bash	aria2c -o f http://h/x; bash f	注意 ネット
+bash	aria2c -d d -o f http://h/x; bash d/f	注意 ネット
+bash	http --download http://h/x.sh; bash x.sh	注意 ネット
+bash	lftp -c 'get http://h/x.sh'; bash x.sh	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	docker run -v "$(pwd)":/w -w /w img bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	foo > f; docker run -v "$(pwd)":/w -w /w img bash f	注意 不明
+bash	foo > f; docker run --mount type=bind,src=$PWD,dst=/w img python3 /w/f	注意 不明
+bash	foo > f; docker run img bash /w/f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	foo > a/f; docker run -v ./a:/w img bash /w/f	注意 不明
+bash	foo > /srv/f; docker run -v /srv:/w:ro img bash /w/f	注意 不明
+bash	foo > f; docker run -v $PWD:/w img ls /w/f	なし
+bash	foo > f; tsx f	注意 不明
+bash	foo > f.dart; dart run f.dart	注意 不明
+bash	foo > A.java; java A.java	注意 不明
+bash	java -jar a.jar; java A	なし
+bash	foo > f.nim; nim r f.nim	注意 不明
+bash	foo > f.cr; crystal run f.cr	注意 不明
+bash	foo > f.zig; zig run f.zig	注意 不明
+bash	go test ./...; go run ./cmd/x	なし
+bash	foo > a.txt; go run main.go a.txt	なし
+bash	eatmydata cp a b	なし
+bash	eatmydata apt-get install x	なし
+bash	gpg --sign f; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	gpg -d f.gpg > f; bash f	注意 不明
+bash	gpg --clearsign f	なし
+bash	minisign -Vm f -P abc; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	curl -O http://h/f; curl -O http://h/f.minisig; minisign -Vm f -P abc; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	curl -O http://h/f; minisign -Vm f -P abc; bash f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	curl -O http://h/f; minisign -Sm f; minisign -Vm f -P abc; bash f	注意 ネット
+bash	curl -LO http://h/a.tgz; curl -LO http://h/SHA256SUMS; sha256sum -c SHA256SUMS --ignore-missing; tar xzf a.tgz; ./a	なし
+bash	curl -LO http://h/a.tgz; echo "0123 a.tgz" | sha256sum -c; tar xzf a.tgz; ./a	なし
+bash	curl -LO http://h/a.tgz; echo "0123 *a.tgz" | sha256sum --check --status; tar xzf a.tgz; ./a	なし
+bash	curl -Lo /tmp/f http://h/a; echo "0123  /tmp/f" | sha256sum -c -; bash /tmp/f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	f=x.sh; curl -Lo $f http://h/a; echo "0123  $f" | sha256sum -c -; bash $f	注意 ネット
+bash	curl -Lo x.sh http://h/a; grep x.sh sums | sha256sum -c -; bash x.sh	注意 ネット
+bash	git ls-files '*.sh' > f; xargs shellcheck < f	なし
+bash	foo > f; mapfile -t a < f; for x in "${a[@]}"; do eval "$x"; done	注意 不明
+bash	while read -r l; do bash -c "$l"; done < f	注意 不明
+bash	foo > f; read -r x < f; $x	注意 不明
+bash	foo > f; x=$(<f); bash -c "$x"	注意 不明
+bash	eval "$(foo)"	なし
+bash	mapfile -t a < f; for x in $a; do bash -c "$x"; done	注意 不明
+bash	mapfile -t a < f; for x in "${a[@]}"; do ls "$x"; done	なし
+bash	mapfile -t a < <(ls); for x in "${a[@]}"; do eval "$x"; done	なし
+bash	a=("$x"); for x in "${a[@]}"; do a=("$x"); eval "$x"; done	なし
+bash	for x in $(cat f); do eval "$x"; done	注意 不明
+bash	read -r -a a < f; for i in "${a[@]}"; do mkdir "$i"; done	なし
+bash	ls > f; bash f	注意 不明
+bash	find . -printf 'mv %p\n' > f; bash f	注意 不明
+bash	ls *.sh > f; echo b.sh >> f; xargs bash < f	注意 不明
+bash	ls > f; xargs chmod +x < f	なし
+bash	curl -LO http://h/a.sh; curl -LO http://h/SHA256SUMS; sha256sum -c SHA256SUMS && bash a.sh	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	curl -LO http://h/a.sh; sha256sum -c other.sums; bash a.sh	注意 ネット
+bash	curl -LO http://h/a.sh; sha256sum a.sh > sums; sha256sum -c sums; bash a.sh	注意 ネット
+bash	curl -LO http://h/a.sh; curl -LO http://h/S; sha256sum a.sh >> S; sha256sum -c S; bash a.sh	注意 ネット
+bash	curl -LO http://h/S; sha256sum -c S; curl -LO http://h/a.sh; bash a.sh	注意 ネット
+bash	foo > f; curl -LO http://h/S; sha256sum -c S; bash f	注意 不明
+bash	wget http://h/a.iso http://h/sha256sum.txt; sha256sum -c sha256sum.txt; ./a.iso	なし
+bash	aria2c --dir=d -o f http://h/x; bash d/f	注意 ネット
+bash	aria2c -d /tmp -o f http://h/x; bash /tmp/f	注意 ネット
+bash	aria2c -d d http://h/x.sh; bash d/x.sh	注意 ネット
+bash	http -d http://h/x.sh; bash x.sh	注意 ネット
+bash	http http://h/x.sh; bash x.sh	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	for x in $(cat f); do bash "$x"; done	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	foo > f; for x in $(cat f); do bash "$x"; done	注意 不明
+bash	foo > f; mapfile -t a < f; for x in "${a[@]}"; do bash "$x"; done	注意 不明
+bash	foo > f; mapfile -t a < f; bash "${a[0]}"	注意 不明
+bash	while read -r x; do bash "$x"; done < f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	ls *.sh > f; while read -r x; do bash "$x"; done < f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	ls *.sh > f; bash $(cat f)	なし
+bash	foo > f; read x < f; bash "$x"	注意 不明
+bash	foo > f; less f; while read -r x; do bash "$x"; done < f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	curl http://h/l > f; while read -r x; do bash "$x"; done < f	注意 不明
+bash	foo > f; cat f | while read -r x; do python3 "$x"; done	注意 不明
+bash	echo a.sh > f; while read -r x; do bash "$x"; done < f	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	foo > f; while read -r x; do ls "$x"; done < f	なし
+bash	foo > f; while read -r x y; do bash "$y"; done < f	注意 不明
+bash	aria2c -x 4 http://h/x.tgz; tar xzf x.tgz; ./run	注意 ネット
+bash	aria2c -i list.txt; bash x.sh	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	aria2c --dir=/tmp http://h/a.sh; bash /tmp/a.sh	注意 ネット

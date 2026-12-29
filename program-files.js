@@ -24,20 +24,32 @@
       const own = valuesOf(/^(?:-f|--(?:make)?file)$/);
       return (own.length ? own : ['GNUmakefile', 'makefile', 'Makefile'].map(wordOf)).map(under).filter(Boolean);
     }
-    if (given || checks(info) || !root.ShellScan.LANG.test(name) && !['bun', 'deno', 'Rscript'].includes(name)) return [];
+    const runs = RUNS.find((r) => r.name.test(name));
+    if (given || checks(info) || !runs && !root.ShellScan.LANG.test(name)) return [];
     if (opts.some((/** @type {any} */ o) => o.key === '-m')) return [];
     const php = /^php/.test(name) ? valuesOf(/^(?:-f|--file)$/) : [];
     const list = info.operands.map((/** @type {any} */ o) => o.word);
+    // go run f.go の run。辞書にないコマンドでは、引数に入っている
+    if (runs && runs.sub) { if (info.sub ? !runs.sub.test(info.sub.name) : !list[0] || !runs.sub.test(list.shift().value)) return []; }
+    if (runs && runs.file) return list.filter((w) => /** @type {RegExp} */ (runs.file).test(w.value)).slice(0, 1);
     // R CMD BATCH f.R
     if (name === 'R') return list[0] && list[0].value === 'CMD' ? (list[1] && list[1].value === 'BATCH' ? list.slice(2).filter((w) => !/^-/.test(w.value)).slice(0, 1) : []) : [...valuesOf(/^(?:-f|--file)$/), ...list].slice(0, 1);
     return php.length ? php : list.length ? [list[0]] : [];
   }
 
+  // プログラムのファイルを、その場で動かすもの。sub は、動かすときのサブコマンド、file は、プログラムだと分かる名前
+  /** @type {{ name: RegExp, sub?: RegExp, file?: RegExp }[]} */
+  const RUNS = [
+    { name: /^(?:bun|deno|Rscript|tsx|rust-script|runghc|runhaskell|escript|raku|perl6|kotlin|amm|bb|hy|janet|fennel|gforth|osh|ysh)$/ },
+    { name: /^go$/, sub: /^run$/, file: /\.go$/ }, { name: /^(?:zig|crystal|v|vlang|gleam)$/, sub: /^run$/ }, { name: /^nim$/, sub: /^(?:r|e)$/ },
+    { name: /^dart$/, file: /\.dart$/ }, { name: /^java$/, file: /\.java$/ }, { name: /^kotlinc$/, file: /\.kts$/ }, { name: /^dotnet$/, file: /\.(?:fsx|csx)$/ }, { name: /^stack$/, file: /\.hs$/ },
+  ];
+
   // 書き方が合っているかを調べるだけで、動かさないもの。node --check f など
   const CHECKS = /** @type {Record<string, RegExp>} */ ({ node: /^(?:-c|--check)$/, perl: /^-[a-zA-Z]*c$/, ruby: /^-[a-zA-Z]*c$/, php: /^(?:-l|--syntax-check)$/ });
   const checks = (/** @type {any} */ info) => { const re = CHECKS[as(info.name || '')]; return Boolean(re) && info.items.some((/** @type {any} */ i) => re.test(i.key || i.name || '')); };
   // どの言語として読むか。bun や deno は、node と同じ
-  const as = (/** @type {string} */ name) => (/^(?:bun|deno|ts-node|qjs)$/.test(name) ? 'node' : root.ShellScan.family(name));
+  const as = (/** @type {string} */ name) => (/^(?:bun|deno|ts-node|tsx|qjs)$/.test(name) ? 'node' : root.ShellScan.family(name));
   // 中身を読める言語か
   const reads = (/** @type {string} */ name) => AWK.test(name) || SED.test(name) || MAKE.test(name) || /^(?:python|perl|ruby|node|php|fish|csh|tcsh|sh|bash|zsh|dash|ksh|awk)$/.test(as(name));
 

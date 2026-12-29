@@ -186,9 +186,29 @@
     };
     // xargs bash のように、受け取ったものが、後ろに引数として付くか
     const behind = (/** @type {any} */ c) => Boolean(c.parent) && /^(?:xargs|parallel)$/.test(c.parent.info.name || '') && !c.parent.info.opts.some((/** @type {any} */ o) => /^(?:-[Ii]|--replace)$/.test(o.key)) && c.parent.info.nested.some((/** @type {any} */ n) => n.type === 'command' && n.node === c.node);
+    // docker run -v $PWD:/w img bash /w/f の /w/f は、外側の f と同じファイル
+    /** @param {any} w @param {any} c @returns {any} */
+    const hosted = (w, c) => {
+      let box = c.parent;
+      while (box && !/^(?:docker|podman|nerdctl)$/.test(box.info.name || '')) box = box.parent;
+      if (!box || !w || w.dynamic || w.value === '-') return w;
+      const all = (/** @type {RegExp} */ re) => box.info.opts.filter((/** @type {any} */ o) => re.test(o.key) && o.value).map((/** @type {any} */ o) => o.value);
+      const base = all(/^(?:-w|--workdir)$/).pop(), full = /^\//.test(w.value) ? w.value : base ? `${base.replace(/\/$/, '')}/${w.value.replace(/^\.\//, '')}` : '';
+      const mounts = [...all(/^(?:-v|--volume)$/).map((/** @type {string} */ t) => /^(.*?):(\/[^:]*)/.exec(t)), ...all(/^--mount$/).map((/** @type {string} */ t) => { const of = (/** @type {string} */ k) => (new RegExp(`(?:^|,)(?:${k})=([^,]*)`).exec(t) || [])[1]; const from = of('src|source'), to = of('dst|destination|target'); return from && to ? ['', from, to] : null; })];
+      for (const m of mounts) if (m && full && (full === m[2] || full.startsWith(`${m[2].replace(/\/$/, '')}/`))) {
+        const rest = full.slice(m[2].replace(/\/$/, '').length).replace(/^\//, ''), here = /^(?:\$PWD|\$\{PWD\}|\$\(pwd\)|`pwd`|\.)\/?/.exec(m[1]);
+        const from = here ? m[1].slice(here[0].length) : m[1];
+        if (/[$`]/.test(from)) return w;
+        const t = [from.replace(/\/$/, ''), rest].filter(Boolean).join('/');
+        return { ...w, value: t, text: t, parts: [{ type: 'text', value: t, start: w.start, end: w.end }] };
+      }
+      return w;
+    };
     // bash f、. f、./f、crontab f のように、名前で渡したファイル。なければ null
     /** @param {any} c @returns {any} */
-    const scriptOf = (c) => {
+    const scriptOf = (c) => hosted(nameIn(c), c);
+    /** @param {any} c @returns {any} */
+    const nameIn = (c) => {
       const { info } = c, name = info.name || '', first = info.operands[0] && info.operands[0].word;
       const has = (/** @type {RegExp} */ key) => info.opts.some((/** @type {any} */ o) => key.test(o.key));
       const from = name === 'at' ? '-f' : name === 'parallel' && !info.operands.length && !info.nested.length ? '-a' : '';
@@ -217,7 +237,7 @@
       const name = c.info.name || '', words = c.node.words.slice(1);
       // python3 < f のように、受け取ったものを動かすもの
       if (LANG.test(name) && !OTHER.test(name) && words.every((/** @type {any} */ w) => PLAIN.test(w.value)) && !root.ShellScan.deaf(name, words.map((/** @type {any} */ w) => w.value))) return c.node.redirs.filter(isFile).map((/** @type {any} */ r) => r.target).filter(Boolean);
-      return root.ProgramFiles.filesOf(c.info, Boolean(codeOf(name, words))).filter((/** @type {any} */ w) => w.value !== '-' && !door(w));
+      return root.ProgramFiles.filesOf(c.info, Boolean(codeOf(name, words))).filter((/** @type {any} */ w) => w.value !== '-' && !door(w)).map((/** @type {any} */ w) => hosted(w, c));
     };
     // 動かすファイルに書いてあるプログラムと、それを読む言語
     /** @param {any} c @returns {{ name: string, t: string }[]} */
@@ -227,12 +247,22 @@
       const named = run1 && (run1 === head || run1.key) ? texts(run1).map((/** @type {string} */ t) => ({ name: root.ProgramFiles.shebang(t), t })) : [];
       return [...programFiles(c).flatMap(texts).map((/** @type {string} */ t) => ({ name: info.name || '', t })), ...named].filter((x) => x.name);
     };
+    // xargs -a f bash や、cat f | xargs -I{} bash {} の f が、中身を読み取れないものか。どのファイルを動かすのかが、分からない
+    /** @param {any} c @param {any} own */
+    const listed = (c, own) => {
+      const p = c.parent;
+      if (!p || !/^(?:xargs|parallel)$/.test(p.info.name || '') || !unnamed(c) && !(own && SHELL.test(c.info.name || '') && /\{\}/.test(own.value))) return false;
+      const file = (p.info.opts.find((/** @type {any} */ o) => o.key === '-a' || o.key === '--arg-file') || {}).valueWord, prev = p.group[p.group.findIndex((/** @type {any} */ g) => g.node === p.node) - 1];
+      const from = file ? [file] : [...p.node.redirs.filter(isFile).map((/** @type {any} */ r) => r.target), ...prev && prev.info.name === 'cat' ? prev.info.operands.map((/** @type {any} */ o) => o.word) : []].filter(Boolean);
+      return from.some((/** @type {any} */ w) => { const v = values().stored(w, p); return Boolean(v && !v.names && (v.dark || v.web)); });
+    };
     // 動かすファイルの中身が、ここからは分からないときに出す文。分かるときと、もとからあったファイルのときは、空
     /** @param {any} c @returns {string} */
     const unknownOf = (c) => {
       const own = scriptOf(c), words = [...own && own.value !== '-' && !door(own) ? [own] : [], ...programFiles(c)];
       const all = unnamed(c) ? storedOf(null, c) : words.flatMap((w) => storedOf(w, c));
       if (all.some((v) => v.web)) return UNSEEN;
+      if (!all.length && (listed(c, own) || words.some((w) => w.dynamic && values().unlisted(w, c)))) return LOST;
       if (all.some((v) => v.dark || v.list.some((/** @type {string} */ t) => unclear(t, c, values())))) return LOST;
       if (all.length) return '';
       // $x や x だけのものは、コマンドの名前かもしれない
@@ -479,6 +509,11 @@
         for (const t of own || []) run(node, t);
         // eval "set -- $(…)" は、引数を分けて入れ直すだけ
         if (!own && !(name === 'eval' && /^set\s+--(?:\s|$)/.test(args.map((/** @type {any} */ w) => w.value).join(' '))) && (name === 'eval' ? args : args.slice(0, 1)).some((/** @type {any} */ w) => (name === 'eval' || w.parts.some((/** @type {any} */ p) => p.type === 'procsub')) && !emptyOf(w, values()) && !told(w, c) && root.VarValues.reads(w.parts))) add('caution', node, LOST);
+      }
+      // read x < f; eval "$x" のように、ファイルから読んだ値を動かすもの
+      if (name === 'eval') for (const w of args) {
+        const one = /^["']?\$(?:(\w+)|\{(\w+)(?:\[[^\]]*\])?\})(?=["']?$|\s)/.exec(w.text), from = one && values().look(one[1] || one[2], c);
+        if (from && from.lost && from.fed === 'file' && !values().netted(w, c)) { add('caution', node, LOST); break; }
       }
       if (name === 'eval' && args.some((/** @type {any} */ w) => w.dynamic) && !(args.length === 1 && root.VarValues.onlyCommand(args[0].parts))) for (const t of values().fill(args.map((/** @type {any} */ w) => w.value).join(' '), c, false, true)) if (t !== args.map((/** @type {any} */ w) => w.value).join(' ')) run(node, t);
 

@@ -2633,7 +2633,13 @@
   /** @param {string} src @param {ExplainOptions} options @returns {Explained} */
   function explainAll(src, options) {
     const table = options.cron ? crontabLines(src, true) : null;
-    const top = table ? null : parse(src, 0, options.zsh === undefined ? null : options.zsh);
+    let top = table ? null : parse(src, 0, options.zsh === undefined ? null : options.zsh);
+    // 打ちかけの「ls \」は、次の行に続く。その前までを説明し、まだ続くことを知らせる
+    if (top && top.goesOn && !options.script && !options.feeds) {
+      const end = src.length;
+      top = parse(src.slice(0, end - 1), 0, options.zsh === undefined ? null : options.zsh);
+      if (!top.errors.length) top.errors.push({ message: '終わりの \\ は、次の行に続ける印です。続きがありません', start: end - 1, end, incomplete: true });
+    }
     // 中の文字列や $( ) も、同じシェルの書き方として読む
     const zsh = Boolean(top ? top.zsh : table && table.some((x) => x.set && x.set.name === 'SHELL' && /\bzsh$/.test(x.set.value)));
     return root.ShellParse.within(zsh, () => {

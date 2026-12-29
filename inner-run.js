@@ -243,9 +243,6 @@
     ...['gzip', 'gunzip', 'bzip2', 'bunzip2', 'xz', 'unxz', 'lzma', 'unlzma', 'compress', 'uncompress'].map((n) => [n, PACK]), ...['zstd', 'unzstd', 'lz4', 'unlz4', 'brotli', 'unbrotli'].map((n) => [n, { ...PACK, only: ['--rm'] }]),
     ...['dos2unix', 'unix2dos'].map((n) => [n, LINES]), ['yq', { not: [], only: ['-i'], from: 1 }], ['strip', { not: ['-o'] }],
   ]);
-  // 書き込む先を書く引数。at は、何番目か（負の数なら、後ろから）。least は、その書き方になる引数の数
-  /** @type {Record<string, { at: number, least: number }>} */
-  const SPOTS = Object.fromEntries([['xxd', { at: 1, least: 2 }], ['convert', { at: -1, least: 2 }], ['magick', { at: -1, least: 2 }], ['ffmpeg', { at: -1, least: 1 }], ['script', { at: 0, least: 1 }], ['patch', { at: 0, least: 1 }]]);
   const EDIT = 'sed の e は、文字をそのままコマンドとして動かします。何が動くかは、読み込む中身で変わります。先に e を付けずに動かして、確かめてください';
   // その権限にすると、ほかの人が書けるか、中身を読まれるか、要る人が読めなくなるか
   /** @param {string} mode @param {string} path */
@@ -394,7 +391,7 @@
       // gawk -i inplace '…' f は、f を書き換える
       if (/^g?awk$/.test(name) && info.opts.some((/** @type {any} */ o) => o.key === '-i' && /^inplace(?:\.awk)?$/.test(o.value || ''))) for (const w of args.slice(has('-f') ? 0 : 1)) guard(c, w, 'caution');
       // 書き込む先を、引数の決まった所に書くもの
-      const spot = SPOTS[name];
+      const spot = root.FileActs.SPOTS[name];
       if (spot && args.length >= spot.least) { const w = args[spot.at < 0 ? args.length + spot.at : spot.at]; if (w) { guard(c, w, 'danger'); all(c, w); } }
 
       // 大事なファイルへの書き込みと、移動
