@@ -451,10 +451,10 @@
   }
   // そのうち、ファイルを変えるか、中身を動かすもの
   const MOVES = /^(?:rm|cp|mv|ln|dd|tee|install|sed|awk|gawk|mawk|shred|truncate|tar|unzip|gzip|gunzip|chmod|chown|sh|bash|zsh|dash|ksh|python[\d.]*|perl|ruby|node|php|make|sudo|env|timeout|nohup|nice|xargs|find|mkfs(?:\.\w+)?|wipefs|eval)$/;
-  // シェルの組み込みのコマンド。echo や [ は、同じ名前のプログラムもあるので、辞書では組み込みとして扱っていない
+  // シェルの組み込みのコマンド。echo や [ は、同じ名前のプログラムもあるので、辞書では組み込みとして扱っていない。nvm は、シェルに読み込んで使う関数で、組み込みではない（辞書の func）
   const TWIN = new Set('[ echo false kill printf pwd test true which'.split(' '));
   /** @param {string} name */
-  const isBuiltin = (name) => { const s = /** @type {any} */ (COMMANDS.get(name)); return TWIN.has(name) || Boolean(s && s.builtin); };
+  const isBuiltin = (name) => { const s = /** @type {any} */ (COMMANDS.get(name)); return TWIN.has(name) || Boolean(s && s.builtin && !s.func); };
 
   root.CommandDict = { isBuiltin, onlyOne, TRIAL, trialOf, WRITES, writesOf, unversioned, COMMANDS, QUIET, CATEGORIES, descOf, sumOf, add, addSubs, addActs, addModes, addWords, addOps, addTail, addShort, subOf, actOf, opName, opValue, fullArgs, lackOp, failOf, extraArgs, idleOpt, unusedOpt, oneOutput, strangeOp, addZsh, parseArgs, ZSH, innerAt, get: (name) => COMMANDS.get(name) || null };
 })(typeof window !== 'undefined' ? window : globalThis);

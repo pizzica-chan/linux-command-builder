@@ -10954,3 +10954,4 @@ ansible all -m replace -a "path=/etc/ssh/sshd_config regexp=a/b replace=c"	chang
 ansible all -m replace -a "path=/srv/a.conf regexp=a replace=b"	change	`all` のマシンで、部品 `replace` を使う（`path=/srv/a.conf regexp=a replace=b`）	
 a(){ log x; a; }; log(){ echo; }	read	関数 `a` を作る（名前を打つと、次が動く） | 関数 `log` を作る（名前を打つと、次が動く）	caution 関数 `a` は、やめる条件がないまま自分を呼ぶので、エラーで止まるまで終わりません	> 関数 `log` を動かす（`$1` に `x` を渡す） | > 関数 `a` を動かす | > 空の行を表示する
 a(){ log x; a; }; log(){ exit 1; }	shell	関数 `a` を作る（名前を打つと、次が動く） | 関数 `log` を作る（名前を打つと、次が動く）		> 関数 `log` を動かす（`$1` に `x` を渡す） | > 関数 `a` を動かす | > スクリプトを終える（失敗を表す `1` を返す）
+builtin nvm ls	read	同じ名前の関数があっても、シェルの組み込みコマンドを使う	pitfall `nvm` はシェルの組み込みコマンドではないので、エラーになります。`builtin` を付けずに書いてください	> 入っている版の一覧を表示する
