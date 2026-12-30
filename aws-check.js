@@ -50,6 +50,7 @@
     'ec2 get-password-data': ['Windows の管理者のパスワード', '--priv-launch-key'],
     'lightsail create-key-pair': ['秘密鍵（受け取れるのは、このときだけ）'],
     'lightsail download-default-key-pair': ['秘密鍵'],
+    'lightsail get-instance-access-details': ['しばらくの間使える SSH の鍵かパスワード'],
     'acm export-certificate': ['証明書の秘密鍵'],
     'kms decrypt': ['暗号を解いた中身（base64 の形）'],
     'kms generate-data-key': ['暗号化していないキー'],
@@ -62,6 +63,51 @@
     'redshift get-cluster-credentials': ['データベースのパスワード'],
     'redshift get-cluster-credentials-with-iam': ['データベースのパスワード'],
   };
+
+  // ---------- 操作が、何かを変えるか ----------
+  // 操作の名前は、することを表す言葉で始まる。botocore 1.45 にある 2 万あまりの操作の、はじめの言葉をすべて分けたもの
+  const words = (/** @type {string} */ t) => new Set(t.split(' '));
+  // 調べるか、渡したものを計算して返すだけのもの
+  const LOOKS = words('list describe get head search lookup filter query scan count check validate verify detect calculate compare predict recognize infer analyze classify contains decrypt encrypt re sign decode decapsulate encapsulate derive simulate preview estimate discover resolve select is translate autocomplete geocode snap traverse introspect forecast rerank rescore synthesize suggest view sample evaluate assume retrieve agentic render carrier domain tail show');
+  // 中身や、頼む相手によって、変わることも、変わらないこともあるもの
+  const DEPENDS = words('test invoke generate receive poll chat converse initiate respond prepare process probe exchange refresh reverse optimize transcribe global wizard ssh socks');
+  const CHANGES = words('delete create update put start tag untag associate disassociate stop modify cancel add enable disable remove register send set deregister accept import restore reject reset export attach revoke detach copy execute terminate publish reboot resume complete submit purchase authorize activate deactivate upload failover apply post confirm replace request rotate retry merge allocate notify pause upgrade configure change release disconnect rollback move run switchover provision deprecate archive assign transfer abort promote resend invite subscribe deprovision restart dissociate renew connect report approve suspend initialize define acknowledge unsubscribe decrease increase decline close issue flush record redact continue claim replicate unassign unarchive join extend undeprecate clone expire ingest split logout populate signal build index override unlink monitor schedule reload reorder unshare transact advertise lock unlock withdraw rebuild deauthorize resync distribute clear open redrive deploy commit grant checkout download manage rename write sync opt quarantine unquarantine reimport unregister drain enter exit launch end capture save synchronize redeem provide regenerate channel disallow dispose invalidate skip forget forgot bulk deliver dismiss install share bundle unmonitor rebalance compose swap allow deny reserve acquire undeploy insert retire checkpoint peer setup unpeer vote take meter finalize mark shrink insight leave amend recall phone discard backtrack begin resize convert group ungroup push return purge label unlabel evict shutdown migrate package');
+  // はじめの言葉だけでは決まらない操作
+  /** @type {[RegExp, 'r' | 'c' | 'm'][]} */
+  const APART = [
+    [/^verify-(?:email|domain|destination|phone|otp|software|user)/, 'c'], [/^resolve-case$/, 'c'], [/^(?:sign-up|re-(?!encrypt).*)$/, 'c'],
+    [/^generate-(?:data-key.*|mac|random|db-auth-token|presigned.*)$/, 'r'], [/^generate-(?:credential-report|.*-access-report|service-last-accessed-details)$/, 'c'],
+    [/^(?:batch-)?execute-(?:sql|statement|transaction|query|provisioned-sql|.*-query)$/, 'm'], [/^transact-get-/, 'r'], [/^reverse-geocode$/, 'r'], [/^download-db-log-file-portion$/, 'r'], [/^get-object$/, 'c'], [/^export-credentials$/, 'r'],
+  ];
+  /** 操作の名前から、調べるだけ（r）、変わる（c）、渡す中身による（m）を決める。知らない言葉なら '' @param {string} op @returns {'r' | 'c' | 'm' | ''} */
+  function verb(op) {
+    const own = APART.find(([re]) => re.test(op));
+    if (own) return own[1];
+    // batch-get-item や admin-delete-user は、2 つ目の言葉で決まる
+    const [first, second = ''] = op.split('-');
+    const w = /^(?:batch|admin)$/.test(first) && second ? second : first;
+    return LOOKS.has(w) ? 'r' : CHANGES.has(w) ? 'c' : DEPENDS.has(w) ? 'm' : '';
+  }
+
+  // 動かす前に知っておいたほうがよい操作。3 つ目の関数があれば、それが true のときだけ出す。words は、書いた語をつないだもの
+  /** @type {[RegExp, string, string, ((words: string) => boolean)?][]} */
+  const HEED = [
+    [/^\S+ purchase-/, 'caution', 'お金がかかる購入で、取り消せないことがあります。買うものと数を、先に確かめてください'],
+    [/^cloudformation execute-change-set$/, 'caution', '変更セットに書いてあるとおりに変わり、作り直しや、中のデータの消える変更が入っていることもあります。先に describe-change-set で確かめてください'],
+    [/^dynamodb (?:transact-write-items|batch-write-item)$/, 'caution', '1 回で、いくつもの項目を書き換えたり、消したりします。書いた内容が合っているかを、先に確かめてください'],
+    [/^route53 change-resource-record-sets$/, 'caution', 'DNS の設定が変わります。間違えると、サイトやメールにつながらなくなることがあります'],
+    [/^kms schedule-key-deletion$/, 'danger', 'キーが消えると、そのキーで暗号化したデータは、二度と元に戻せません。決めた日数がたつまでは、cancel-key-deletion で取り消せます'],
+    [/^kms disable-key$/, 'caution', '有効に戻すまで、そのキーで暗号化したデータを読めず、使っているサービスが止まることがあります'],
+    [/^organizations close-account$/, 'danger', 'アカウントが閉じて、中のものがすべて使えなくなります。90 日を過ぎると、元に戻せません'],
+    [/^organizations leave-organization$/, 'caution', '組織から外れて、支払いがこのアカウントに移り、組織でかけていた制限も効かなくなります'],
+    [/^rds backtrack-db-cluster$/, 'caution', 'データベース全体が、決めた時刻の中身に戻り、そのあとの変更は消えます'],
+    [/^sqs purge-queue$/, 'danger', 'キューの中のメッセージがすべて消えます。元に戻せません'],
+    [/^(?!ec2 terminate-instances$)\S+ terminate-/, 'caution', '終わらせたものは、元に戻せないことがあります。対象が合っているかを、先に確かめてください'],
+    [/^ec2 authorize-security-group-ingress$/, 'caution', 'インターネットの誰からでも、このポートにつなげるようになります。つなぐ相手が決まっているなら、その IP アドレスだけにしてください', (t) => /(?:^|[^\d.])0\.0\.0\.0\/0|::\/0/.test(t) && !/(?:--port[ =]|(?:From|To)Port"?[=:]\s*)(?:80|443)(?!\d)/.test(t)],
+    [/^iam (?:attach-(?:user|role|group)-policy|put-(?:user|role|group)-policy)$/, 'caution', '管理者の権限を渡します。AWS のすべてを変えられるようになるので、相手が合っているかを確かめてください', (t) => /\/AdministratorAccess\b|"Action"\s*:\s*\[?\s*"\*"/.test(t)],
+    [/^s3api put-bucket-(?:policy|acl)$/, 'caution', 'バケットを使える相手が変わり、今の設定は置き換わります。相手を全員（*）にすると、インターネットの誰からでも使えることがあります'],
+    [/^(?:cloudtrail stop-logging|configservice stop-configuration-recorder)$/, 'caution', 'このあとの操作や変更の記録が残らず、何があったかを、あとから調べられません'],
+  ];
 
   // --generate-cli-skeleton のない操作。付けると、エラーになる（AWS CLI 1.46 の、操作ごとの引数の表から）
   // 自分で作った仕組みで動く操作と
@@ -124,6 +170,10 @@
       if (!own.startsWith(name)) return none(`${C(key)} に ${C(name)} はない${own ? `（${C(own)} と書く）` : ''}`);
       dry = w;
     }
+    // s3 の操作は AWS CLI の中で作られているので、書けるオプションが決まっている。ほかの操作は、新しい版で増えたものかもしれないので、check で知らせるだけにする
+    const all = s3 ? optionsOf(key) : '';
+    const odd = all && words.find((w, k) => { const m = /^(--[a-z][a-z0-9-]*)(?:=|$)/.exec(w); return m && !eaten.includes(k) && !all.some((/** @type {string} */ o) => o.startsWith(m[1])); });
+    if (odd) return { kind: 'refused', word: odd, why: key === 's3 sync' && /^--recursive\b/.test(odd) ? `${C('sync')} に ${C('--recursive')} はない（付けなくても、中のディレクトリまで含む）` : `${C(key)} に ${C(odd.split('=')[0])} というオプションはない` };
     if (skeleton) return { kind: 'skeleton', word: skeleton };
     // s3 のほか、eks update-kubeconfig なども、確かめるのは権限ではなく、何が起きるか
     return dry ? { kind: CUSTOM.test(key) ? 'dryrun' : 'dry', word: dry } : { kind: '' };
@@ -197,8 +247,9 @@
       if (S3 && info.opts.some((/** @type {any} */ o) => o.key === '--acl' && /^public-/.test(o.value || ''))) add('danger', node, 'インターネットの誰からでも読めるようになります');
       if (key === 'ec2 stop-instances') add('caution', node, '止めている間は使えません。起動し直すと、公開の IP アドレスが変わることがあり、一時的なディスク（インスタンスストア）の中身は消えます');
       if (key === 'ec2 terminate-instances') add('danger', node, `仮想マシン（インスタンス）は元に戻せません。止めるだけなら ${C('stop-instances')} を使います`);
+      for (const [re, level, text, when] of HEED) if (re.test(key) && (!when || when(node.words.map((/** @type {any} */ w) => w.value).join(' ')))) add(level, node, text);
       if (key === 'cloudformation delete-stack') add('danger', node, 'スタックで作ったものが、まとめて消えます。先に、消えるものを確かめてください');
-      else if (/^(?:batch-)?delete-/.test(op)) add('caution', node, '消したものは、元に戻せないことがあります。対象が合っているかを、先に確かめてください');
+      else if (/^(?:(?:batch|admin)-)?delete-/.test(op)) add('caution', node, '消したものは、元に戻せないことがあります。対象が合っているかを、先に確かめてください');
       const n = opt('--desired-count');
       if (key === 'ecs update-service' && n && n.value === '0') add('caution', node, '動かす数が 0 になるので、サービスが止まります');
 
@@ -246,5 +297,5 @@
   /** @param {any} info */
   const refusal = (info) => { const { kind, why } = stance(info); return kind === 'refused' ? `${why}ので、エラーになり、何もしない` : ''; };
 
-  root.AwsCheck = { check, stance, refusal, stanceOf, commandsOf, isShell };
+  root.AwsCheck = { check, verb, stance, refusal, stanceOf, commandsOf, isShell };
 })(typeof window !== 'undefined' ? window : globalThis);

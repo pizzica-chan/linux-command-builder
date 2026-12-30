@@ -23,7 +23,7 @@
   const colors = (/** @type {string} */ src, /** @type {string} */ c, /** @type {number} */ at) => c === '\u001b' && /^\u001b\[(?!(?:\d*;)*0*8[;m])[\d;]*m/.test(src.slice(at, at + 40));
   function hiddenIn(/** @type {string} */ src, /** @type {string} */ sh) {
     const list = [...src.matchAll(HIDDEN)].filter((m) => !m[1] && !colors(src, m[0], m.index));
-    return list.length ? { level: 'pitfall', text: `見えない文字（${[...new Set(list.map((m) => C(m[0])))].slice(0, 5).join('、')}）が混ざっています。${sh}は、名前や値の一部として扱うので、見た目とは違うものを指します`, start: list[0].index, end: list[0].index + 1, fix: 'hidden' } : null;
+    return list.length ? { level: 'pitfall', text: `見えない文字（${[...new Set(list.map((m) => C(m[0])))].slice(0, 5).join('、')}）が混ざっています。${sh}は、名前や値の一部として扱うので、見た目とは違うものを指します。わざと入れた文字なら、消すと値が変わります`, start: list[0].index, end: list[0].index + 1, fix: 'hidden' } : null;
   }
   const dropHidden = (/** @type {string} */ src) => src.replace(HIDDEN, (c, emoji, at) => emoji || (colors(src, c, at) ? c : ''));
 

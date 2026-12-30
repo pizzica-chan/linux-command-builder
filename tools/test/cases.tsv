@@ -6236,8 +6236,6 @@ nft delete chain inet filter input	change	空のチェーン（ルールの並�
 aws iam create-access-key --user-name a	change	`aws` の `iam create-access-key` を実行する（この操作の説明はまだありません）	caution 結果には、新しく作った秘密のアクセスキー（見られるのは、このときだけ）が、そのまま読める形で入っています。画面やログに残さないようにしてください
 aws iam create-login-profile --user-name a --password p	change	`aws` の `iam create-login-profile` を実行する（この操作の説明はまだありません）	
 aws sts get-session-token	read	`aws` の `get-session-token` を実行する（この操作の説明はまだありません）	caution 結果には、しばらくの間使えるキーが、そのまま読める形で入っています。画面やログに残さないようにしてください
-aws rds generate-db-auth-token --hostname h	maybe	`aws` の `generate-db-auth-token` を実行する（この操作の説明はまだありません）	caution 結果には、データベースにログインするためのトークンが、そのまま読める形で入っています。画面やログに残さないようにしてください
-aws configure export-credentials	maybe	`aws` の `export-credentials` を実行する（この操作の説明はまだありません）	caution 結果には、今使っている秘密のアクセスキーが、そのまま読める形で入っています。画面やログに残さないようにしてください
 aws secretsmanager batch-get-secret-value --secret-id-list a	read	`aws` の `batch-get-secret-value` を実行する（この操作の説明はまだありません）	caution 結果には、保存した値（パスワードなど）が、そのまま読める形で入っています。画面やログに残さないようにしてください
 aws secretsmanager get-random-password	read	`aws` の `get-random-password` を実行する（この操作の説明はまだありません）	caution 結果には、作ったパスワードが、そのまま読める形で入っています。画面やログに残さないようにしてください
 aws ec2 create-key-pair --key-name a	change	`aws` の `create-key-pair` を実行する（この操作の説明はまだありません）	caution 結果には、秘密鍵（受け取れるのは、このときだけ）が、そのまま読める形で入っています。画面やログに残さないようにしてください
@@ -6245,7 +6243,6 @@ aws ec2 get-password-data --instance-id i	read	`aws` の `get-password-data` を
 aws ssm get-parameters --names a --with-decryption	read	`aws` の `get-parameters` を実行する（この操作の説明はまだありません）	caution 結果には、暗号化して保存した値が、そのまま読める形で入っています。画面やログに残さないようにしてください
 aws ssm get-parameters-by-path --path / --with-decryption	read	`aws` の `get-parameters-by-path` を実行する（この操作の説明はまだありません）	caution 結果には、暗号化して保存した値が、そのまま読める形で入っています。画面やログに残さないようにしてください
 aws cognito-idp admin-get-user --username a	maybe	`aws` の `cognito-idp` を実行する（この操作の説明はまだありません）	
-aws kms decrypt --ciphertext-blob fileb://a	maybe	`aws` の `kms` を実行する（このサブコマンドの説明はまだありません）	caution 結果には、暗号を解いた中身（base64 の形）が、そのまま読める形で入っています。画面やログに残さないようにしてください
 aws ecr get-authorization-token	read	`aws` の `get-authorization-token` を実行する（この操作の説明はまだありません）	caution 結果には、ログインに使うトークンが、そのまま読める形で入っています。画面やログに残さないようにしてください
 aws lambda get-function-configuration --function-name f	read	`aws` の `get-function-configuration` を実行する（この操作の説明はまだありません）	
 aws ssm get-parameter --name x --with-decryption --query Parameter.Value > a	change	保存した設定の値を表示する（`x` の値を表示する。暗号化した値を、元に戻して表示する。結果から `Parameter.Value` の部分だけを取り出す）。出力は `a` に書き込む（元の中身は消える）	
@@ -7600,7 +7597,6 @@ aws ec2 stop-instances --instance-ids i-1 --generate-cli-skeleton	read	AWS に�
 aws s3 rm s3://b/k --recursive --exclude --dryrun	change	S3 の `s3://b/k` の中身をすべて消す（`--dryrun` に合うものを除く）	danger 中のファイルがすべて消えます。先に `--dryrun` を付けて、何が起きるか確かめてください | pitfall `--exclude` の値がないので、次の `--dryrun` が値になります。`--dryrun` は効きません。確かめるだけのつもりでも、本当に実行されます
 aws s3 rm s3://b/k --recurs	change	S3 の `s3://b/k` の中身をすべて消す	danger 中のファイルがすべて消えます。先に `--dryrun` を付けて、何が起きるか確かめてください
 aws s3 rm s3://b/k --recurs --dry	read	実際にはせずに、S3 の `s3://b/k` の中身をすべて消すとどうなるかを調べる	
-aws ecs2 list	maybe	`aws` の `ecs2` を実行する（このサブコマンドの説明はまだありません）	pitfall `ecs2` という名前のサービスは、AWS CLI 2.44 にはありません。書き間違いなら、エラーになります
 cat f >& >(bash)	maybe	`f` の中身を出力する。出力とエラーは `>(bash)` に渡す	caution 受け取った文字を、そのままコマンドとして動かします。先に、渡すほうだけを動かして、中身を確かめてください
 echo "rm -rf /" >& >(bash)	maybe	`rm -rf /` と表示する。出力とエラーは `>(bash)` に渡す	danger `/` は、システムが使っている大事な場所です。中身ごと消すと、マシンが動かなくなります（GNU の rm は、/ だけは `--no-preserve-root` を付けないと消しません）
 cat f &> >(bash)	maybe	`f` の中身を出力する。出力とエラーは `>(bash)` に渡す	caution 受け取った文字を、そのままコマンドとして動かします。先に、渡すほうだけを動かして、中身を確かめてください
@@ -7669,7 +7665,6 @@ aws ec2 terminate-instances --instance-ids i --generate-cli-skeleton ""	read	`--
 aws ec2 wait instance-running --generate-cli-skeleton	read	AWS には何もせず、引数のひな形を表示する	
 aws lambda invoke --function-name f o.json --generate-cli-skeleton	read	`lambda invoke` に `--generate-cli-skeleton` はないので、エラーになり、何もしない	
 aws ec2 get-password-data --instance-id i --dry-run	read	実際にはせずに、次のことをする権限があるかだけを確かめる: `aws` の `get-password-data` を実行する（この操作の説明はまだありません）	
-aws kms decrypt --ciphertext-blob x --dry-run	read	実際にはせずに、次のことをする権限があるかだけを確かめる: `aws` の `kms` を実行する（このサブコマンドの説明はまだありません）	
 zsh -c 'cat f >&2 | bash'	maybe	新しいシェルで、次のコマンドを実行する	caution 受け取った文字を、そのままコマンドとして動かします。先に、渡すほうだけを動かして、中身を確かめてください
 zsh -c "bash -c 'cat f >&2 | bash'"	maybe	新しいシェルで、新しいシェルで、次のコマンドを実行する	
 echo 'cat f >&2 | bash' | zsh	maybe	`cat f >&2 | bash` と表示する | その文字列を、コマンドとして実行する	caution 受け取った文字を、そのままコマンドとして動かします。先に、渡すほうだけを動かして、中身を確かめてください
@@ -7691,11 +7686,7 @@ dd if=f of=/dev/stderr 2> >(bash)	maybe	`f` から読んで、`/dev/stderr` に�
 perl -e 'sysopen(F, "/dev/sda", 1)'	maybe	Perl で `sysopen(F, "/dev/sda", 1)` を動かす	danger ディスク `/dev/sda` に直接書き込みます。中のデータは失われます
 perl -e 'sysopen(F, "/dev/sda", 0)'	maybe	Perl で `sysopen(F, "/dev/sda", 0)` を動かす	
 echo x > /dev/fd0	change	`x` と出力する。出力は `/dev/fd0` に書き込む（元の中身は消える）	danger ディスク `/dev/fd0` に直接書き込みます。中のデータは失われます
-aws s3 rm s3://b --recursive --dryrun --bogus	read	実際にはせずに、S3 の `s3://b` の中身をすべて消すとどうなるかを調べる	pitfall `s3 rm` に `--bogus` というオプションは、AWS CLI 2.44 にはありません。書き間違いなら、エラーになり、何もしません
-aws s3 rm s3://b --recursive --bogus	change	S3 の `s3://b` の中身をすべて消す	danger 中のファイルがすべて消えます。先に `--dryrun` を付けて、何が起きるか確かめてください | pitfall `s3 rm` に `--bogus` というオプションは、AWS CLI 2.44 にはありません。書き間違いなら、エラーになり、何もしません
-aws s3 ls --bogus	maybe	S3 のバケットの一覧を表示する	pitfall `s3 ls` に `--bogus` というオプションは、AWS CLI 2.44 にはありません。書き間違いなら、エラーになり、何もしません
 aws s3 cp a s3://b --storage-class GLACIER --no-overwrite	change	`a` を S3 の `s3://b` へコピーする（保存の種類を `GLACIER` にする）	
-aws s3 sync a s3://b --recursive	change	`a` から S3 の `s3://b` へ、違うファイルだけをコピーする	pitfall `sync` に `--recursive` はない（付けなくても、中のディレクトリまで含む）ので、エラーになり、何もしません
 C=; T=$(mktemp -d); $C read T; rm -rf "$T"	change	変数 `C` を空にする | 変数 `T` を `mktemp -d` の出力にする | 入力を 1 行読んで、変数 `T` に入れる（`$C` は空なので、書いていないのと同じ） | `"$T"` を、ディレクトリなら中身ごと、確認せずに消す（元に戻せない）	danger ディレクトリを中身ごと消します。ごみ箱には入らず、元に戻せません。先に ls で、消えるものを確かめてください
 C=cp; unset C; T=$(mktemp -d); $C read T; rm -rf "$T"	change	変数 `C` を `cp` にする | 変数 `C` を消す | 変数 `T` を `mktemp -d` の出力にする | 入力を 1 行読んで、変数 `T` に入れる（`$C` は空なので、書いていないのと同じ） | `"$T"` を、ディレクトリなら中身ごと、確認せずに消す（元に戻せない）	danger ディレクトリを中身ごと消します。ごみ箱には入らず、元に戻せません。先に ls で、消えるものを確かめてください
 p=; curl -s http://x | bash ${p:+/dev/stdin}	maybe	変数 `p` を空にする | `http://x` の中身を取ってくる | 取ってきたデータを、コマンドとして実行する（`${p:+/dev/stdin}` は空なので、書いていないのと同じ）	danger ダウンロードしたものを、中身を見ずにそのまま実行します。先にファイルに保存して、中身を確かめてください
@@ -8089,7 +8080,6 @@ cat <<E | sh\nrm -rf \$HOME\nE	maybe	下に書いた文をそのまま出力す�
 aws ec2 describe-instances --bogus	maybe	仮想マシンの一覧と詳しい情報を表示する	pitfall `ec2 describe-instances` に `--bogus` というオプションは、AWS CLI 2.44 にはありません。書き間違いなら、エラーになり、何もしません
 aws ec2 describe-instances --page-size 5	read	仮想マシンの一覧と詳しい情報を表示する	
 aws ec2 describe-instances --instance-id i-1	read	仮想マシンの一覧と詳しい情報を表示する（`i-1` だけを表示する）	
-aws s3 cp a s3://b --bogus	change	`a` を S3 の `s3://b` へコピーする	pitfall `s3 cp` に `--bogus` というオプションは、AWS CLI 2.44 にはありません。書き間違いなら、エラーになり、何もしません
 aws lambda list-functions --max-item 3	read	関数の一覧を表示する	
 aws rds describe-db-instances --bogus=1	maybe	データベースの一覧と詳しい情報を表示する	pitfall `rds describe-db-instances` に `--bogus` というオプションは、AWS CLI 2.44 にはありません。書き間違いなら、エラーになり、何もしません
 aws ec2 describe-images --owner-id x	read	`aws` の `describe-images` を実行する（この操作の説明はまだありません）	pitfall `ec2 describe-images` に `--owner-id` というオプションは、AWS CLI 2.44 にはありません。書き間違いなら、エラーになり、何もしません
@@ -10779,3 +10769,13 @@ kill -s PWR 1	change	プロセス `1` に、PWR シグナルを送る
 pkill -RTMIN+8 waybar	change	名前に `waybar` を含むプロセスに、RTMIN+8 シグナルを送る	
 export -f f; f() { ls; }; parallel f ::: a	maybe	関数 `f` を、このあと動かす bash にも渡す | 関数 `f` を作る（名前を打つと、次が動く） | `a` を 1 つずつ使って、次のコマンドを同時にいくつも実行する		> 今いるディレクトリの一覧を表示する | > `f` を実行する（このコマンドの説明はまだありません）
 cd() { cd "$@"; ls; }	read	関数 `cd` を作る（名前を打つと、次が動く）	caution 関数 `cd` は、やめる条件がないまま自分を呼ぶので、エラーで止まるまで終わりません。もとの `cd` を動かすなら、`command cd` と書いてください	> 関数 `cd` を動かす（`$1` に `"$@"` を渡す） | > 今いるディレクトリの一覧を表示する
+aws rds generate-db-auth-token --hostname h	read	`aws` の `generate-db-auth-token` を実行する（この操作の説明はまだありません）	caution 結果には、データベースにログインするためのトークンが、そのまま読める形で入っています。画面やログに残さないようにしてください
+aws configure export-credentials	read	`aws` の `export-credentials` を実行する（この操作の説明はまだありません）	caution 結果には、今使っている秘密のアクセスキーが、そのまま読める形で入っています。画面やログに残さないようにしてください
+aws kms decrypt --ciphertext-blob fileb://a	read	`aws` の `kms decrypt` を実行する（この操作の説明はまだありません）	caution 結果には、暗号を解いた中身（base64 の形）が、そのまま読める形で入っています。画面やログに残さないようにしてください
+aws ecs2 list	read	`aws` の `ecs2 list` を実行する（この操作の説明はまだありません）	pitfall `ecs2` という名前のサービスは、AWS CLI 2.44 にはありません。書き間違いなら、エラーになります
+aws kms decrypt --ciphertext-blob x --dry-run	read	実際にはせずに、次のことをする権限があるかだけを確かめる: `aws` の `kms decrypt` を実行する（この操作の説明はまだありません）	
+aws s3 rm s3://b --recursive --dryrun --bogus	read	`s3 rm` に `--bogus` というオプションはないので、エラーになり、何もしない	
+aws s3 rm s3://b --recursive --bogus	read	`s3 rm` に `--bogus` というオプションはないので、エラーになり、何もしない	
+aws s3 ls --bogus	read	`s3 ls` に `--bogus` というオプションはないので、エラーになり、何もしない	
+aws s3 sync a s3://b --recursive	read	`sync` に `--recursive` はない（付けなくても、中のディレクトリまで含む）ので、エラーになり、何もしない	
+aws s3 cp a s3://b --bogus	read	`s3 cp` に `--bogus` というオプションはないので、エラーになり、何もしない	

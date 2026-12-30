@@ -1047,14 +1047,16 @@
     if (info.name !== 'aws' || !info.unknownSub) return '';
     const at = info.items.findIndex((/** @type {any} */ i) => i.type === 'unknownsub');
     const words = info.items.slice(at, at + 2).filter((/** @type {any} */ i) => (i.type === 'unknownsub' || i.type === 'arg') && !i.word.dynamic).map((/** @type {any} */ i) => i.word.value);
-    return words.find((/** @type {string} */ w) => /^[a-z]+(?:-[a-z\d]+)+$/.test(w)) || '';
+    // scan や publish のように、1 つの言葉だけの操作もある
+    return words.find((/** @type {string} */ w) => /^[a-z]+(?:-[a-z\d]+)+$/.test(w)) || (words[1] && root.AwsCheck.verb(words[1]) ? words[1] : '');
   }
   /** @param {any} info @returns {EffectResult | null} */
   function awsVerb(info) {
     const op = awsOp(info);
     if (op === 'get-object') return change('取ってきたものをファイルに書き込む');
-    if (/^(?:describe|list|get|batch-get|head|search|lookup|filter)-/.test(op)) return READ;
-    if (/^(?:create|delete|batch-delete|put|batch-write|update|modify|remove|terminate|start|stop|reboot|attach|detach|associate|disassociate|register|deregister|tag|untag|copy|restore|reset|enable|disable|set|add|authorize|revoke|send|publish|cancel|abort|complete|import|upload|allocate|release|purge|replace|rotate|run)-/.test(op)) return change(`AWS の中のものを変える（${C(op)}）`);
+    const verb = op && root.AwsCheck.verb(op);
+    if (verb === 'r') return READ;
+    if (verb === 'c') return change(`AWS の中のものを変える（${C(op)}）`);
     return null;
   }
 

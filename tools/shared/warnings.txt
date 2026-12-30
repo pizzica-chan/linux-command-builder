@@ -1651,7 +1651,7 @@ bash	perl -e 'sysopen(F, "/dev/sda", 0)'	なし
 bash	echo x > /dev/fd0	危険 消す
 # ----- 87 回目：aws s3 にないオプション -----
 同じ	aws s3 rm s3://b --recursive --dryrun --bogus	間違い エラー
-同じ	aws s3 rm s3://b --recursive --bogus	危険 消す
+同じ	aws s3 rm s3://b --recursive --bogus	間違い エラー
 同じ	aws s3 ls --bogus	間違い エラー
 同じ	aws s3 cp a s3://b --storage-class GLACIER --no-overwrite	なし
 # 囲まない変数が空だと、言葉ごとなくなり、入力を読む
@@ -3969,3 +3969,28 @@ bash	truncate -s '<10M' file	注意 消す
 bash	truncate -s -10M file	注意 消す
 bash	umount -l /	危険 大事
 bash	umount /	注意 大事
+
+# ----- a5acbe5 への指摘：AWS の、買うもの、権限、記録、鍵 -----
+同じ	aws ec2 purchase-reserved-instances-offering --reserved-instances-offering-id a --instance-count 1	注意 お金
+同じ	aws ec2 purchase-reserved-instances-offering --reserved-instances-offering-id a --instance-count 1 --dry-run	なし
+同じ	aws cloudformation execute-change-set --change-set-name a --stack-name b	注意 消す
+同じ	aws cloudformation describe-change-set --change-set-name a --stack-name b	なし
+同じ	aws dynamodb transact-write-items --transact-items file://a.json	注意 消す
+同じ	aws dynamodb transact-get-items --transact-items file://a.json	なし
+同じ	aws route53 change-resource-record-sets --hosted-zone-id Z --change-batch file://a.json	注意 通信
+同じ	aws kms schedule-key-deletion --key-id a	危険 消す
+同じ	aws kms disable-key --key-id a	注意 止まる
+同じ	aws organizations close-account --account-id 1	危険 消す
+同じ	aws organizations leave-organization	注意 お金
+同じ	aws cognito-idp admin-delete-user --user-pool-id p --username bob	注意 消す
+同じ	aws sqs purge-queue --queue-url u	危険 消す
+同じ	aws emr terminate-clusters --cluster-ids j-1	注意 消す
+同じ	aws ec2 authorize-security-group-ingress --group-id sg-1 --protocol tcp --port 22 --cidr 0.0.0.0/0	注意 公開
+同じ	aws ec2 authorize-security-group-ingress --group-id sg-1 --protocol tcp --port 443 --cidr 0.0.0.0/0	なし
+同じ	aws ec2 authorize-security-group-ingress --group-id sg-1 --protocol tcp --port 22 --cidr 10.0.0.0/8	なし
+同じ	aws iam attach-user-policy --user-name bob --policy-arn arn:aws:iam::aws:policy/AdministratorAccess	注意 権限
+同じ	aws iam attach-user-policy --user-name bob --policy-arn arn:aws:iam::aws:policy/ReadOnlyAccess	なし
+同じ	aws s3api put-bucket-policy --bucket b --policy file://p.json	注意 公開
+同じ	aws cloudtrail stop-logging --name prod	注意 記録
+同じ	aws lightsail get-instance-access-details --instance-name x	注意 秘密
+同じ	aws sns publish --topic-arn a --message b	なし
