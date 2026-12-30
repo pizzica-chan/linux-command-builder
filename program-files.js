@@ -51,7 +51,7 @@
   // どの言語として読むか。bun や deno は、node と同じ
   const as = (/** @type {string} */ name) => (/^(?:bun|deno|ts-node|tsx|qjs)$/.test(name) ? 'node' : root.ShellScan.family(name));
   // 中身を読める言語か
-  const reads = (/** @type {string} */ name) => AWK.test(name) || SED.test(name) || MAKE.test(name) || /^(?:python|perl|ruby|node|php|fish|csh|tcsh|sh|bash|zsh|dash|ksh|awk)$/.test(as(name));
+  const reads = (/** @type {string} */ name) => AWK.test(name) || SED.test(name) || MAKE.test(name) || /^(?:python|perl|ruby|node|php|awk)$/.test(as(name)) || root.ShellParse.SHELL.test(as(name)) || root.ShellParse.LIKE.test(as(name));
 
   // プログラムを、引数で渡したときのコマンドに直す。読めない言語なら空
   /** @param {string} name @param {string} text @param {string[]} [goals] @returns {string[]} */

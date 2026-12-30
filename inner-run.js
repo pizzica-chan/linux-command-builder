@@ -100,7 +100,7 @@
   function program(name, source, run, say, deep = 0) {
     if (source.length > 20000 || deep > DEEP) return;
     // fish と csh は、コマンドを並べるところは sh と同じ。読めない書き方なら、調べない
-    if (/^(?:fish|csh|tcsh)$/.test(name)) { const text = root.FedRun.toSh(source); if (!root.ShellParse.parse(text).errors.length) run(text); return; }
+    if (root.ShellParse.LIKE.test(name)) { const text = root.FedRun.toSh(source); if (!root.ShellParse.parse(text).errors.length) run(text); return; }
     if (!root.ProgramFiles.reads(name)) say('caution', FOREIGN);
     // 変数を入れない `…` は、"…" と同じ
     const code = strip(name, name.startsWith('node') ? source.replace(/`([^`$\\"'\n]*)`/g, '"$1"') : source);
@@ -364,7 +364,7 @@
       if (name === 'socat' && words.some((/** @type {any} */ w) => /^(?:exec|system):(?:[^,]*[\\\/\s'"])?(?:(?:(?:ba|z|da|k|a|c|tc|fi)?sh|cmd|powershell|pwsh)\b|\$SHELL\b)/i.test(w.value)) && words.some((/** @type {any} */ w) => /^(?:tcp|udp|openssl|ssl)/i.test(w.value))) add('danger', node, REMOTE);
 
       // ssh -o ProxyCommand='…' や、GIT_SSH_COMMAND='…' git のように、値を動かすもの
-      for (const t of root.RiskRules.runs({ name, info, node, sub: info.path.map((/** @type {any} */ s) => s.name).join(' '), words: args })) run(node, t);
+      for (const t of root.RiskRules.runs({ name, info, node, sub: info.path.map((/** @type {any} */ s) => s.name).join(' '), words: args, fill: (/** @type {string} */ t) => values().fill(t, c, false, true) })) run(node, t);
 
       const code = root.FedRun.codeOf(name, words);
       const say = (/** @type {string} */ level, /** @type {string} */ text) => add(level, node, text);

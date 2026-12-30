@@ -39,6 +39,7 @@
       -U --safe-updates --i-am-a-dummy | キーを使う WHERE も LIMIT もない UPDATE と DELETE をエラーにする
       -H --html | HTML で表示する
       -X --xml | XML で表示する
+      --pager [=コマンド:filter] | 結果を {v} に渡して、1 画面ずつ表示する
       -w --wait | つながらないとき、やめずに待ってやり直す
       -v --verbose | 実行する SQL も表示する
       -V --version | 版を表示する

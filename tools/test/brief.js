@@ -27,7 +27,7 @@ function chosen() {
   // 後ろに並べたものは、PowerShell 版だけの注意（unix-own.js）で使うもの
   const words = new Set([...[...code.matchAll(/'([a-z][\w.+-]*)'/g)].map((m) => m[1]), 'passwd', 'userdel', 'kill', 'pkill', 'killall', 'php', 'ruby', 'perl', 'node', 'source', '.']);
   const tests = [...code.matchAll(/(\/\^(?:\\.|\[(?:\\.|[^\]\n])*\]|[^/\n\\[])+\/)\.test\((?:name|info\.name|\w+\.info\.name|n\b)/g)].map((m) => new RegExp(m[1].slice(1, -1)));
-  const nests = (s) => s.nest !== undefined || ['nestAfter', 'nestString', 'nestUntil', 'nestAssign', 'dashNest', 'evalWords'].some((k) => s[k]) || s.optList.some((o) => o.arg && o.arg.kind === 'script') || Array.isArray(s.roles) && s.roles.some((r) => r.kind === 'script') || Boolean(s.subMap) && [...s.subMap.values()].some(nests);
+  const nests = (s) => s.nest !== undefined || ['nestAfter', 'nestString', 'nestUntil', 'nestAssign', 'dashNest', 'evalWords'].some((k) => s[k]) || s.optList.some((o) => o.arg && /^(?:script|prog|filter)$/.test(o.arg.kind)) || Array.isArray(s.roles) && s.roles.some((r) => r.kind === 'script') || Boolean(s.subMap) && [...s.subMap.values()].some(nests);
   // 結果を書き込むファイルを指定できるもの
   const saves = (s) => s.optList.some(writing) || Boolean(s.subMap) && [...s.subMap.values()].some(saves);
   return [...new Set([...COMMANDS].filter(([n, s]) => words.has(n) || tests.some((re) => re.test(n)) || nests(s) || saves(s)).map(([, s]) => s))];

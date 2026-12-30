@@ -2102,6 +2102,8 @@
       if (k) s.link = none ? 'その出力は渡らないまま' : p.pipes[k - 1].text === '|&' ? 'その出力とエラーを渡して' : 'その出力を渡して';
       steps.push(s);
     });
+    // コマンドを書かない time と !。どちらも、何も動かさない
+    if (!p.cmds.length && !p.coproc && p.marks.length) return [step(ctx, p, p.timed ? 'コマンドを書いていないので、何も計らない（bash では 0 秒、zsh では今のシェルが使った時間を表示する）' : `何も動かさず、${p.negated ? '失敗' : '成功'}として終わる`)];
     if (steps.length && p.timed) steps[0].text = `かかった時間を計りながら、${steps[0].text}`;
     if (steps.length && p.coproc) steps[0].text = `裏で動かし、その出力を ${C(`${p.coproc}[0]`)} から、入力を ${C(`${p.coproc}[1]`)} へ、このシェルとやり取りできるようにする。${steps[0].text}`;
     if (steps.length && p.negated) steps[0].text = `成功と失敗を逆にして${steps.length > 1 ? '（最後のコマンドの結果で決まる）' : ''}、${steps[0].text}`;

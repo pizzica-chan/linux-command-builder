@@ -48,6 +48,8 @@ https://github.com/pizzica-chan/powershell-command-builder
 
 オプションや環境変数に書いたプログラムをツールが動かすものは、辞書の値の種類に `prog`（ファイルの名前を渡す）か `filter`（標準入力だけを渡す）と書く。環境変数は `risk-rules.js` の表に書く。判定と注意は、どちらも `RiskRules.programs()` から読む。
 
+ダウンロード先を決めるオプションは、`file-acts.js` の `DIR`（置く場所）と `SAVE`（ファイルの名前）に、名前だけを書く。離した形や `=` の形は `valuesOf` が読む。`ansible` の部品は、同じことをするシェルのコマンドを `risk-rules.js` の `PARTS` に書く。
+
 `sudo`、`xargs`、`command` などのあとの文には `far` の印が付き、シェルの関数として読まない。中の文を作るときは `command-info.js` の `nestWords` を使う。
 
 `if` などの条件が値をどう絞るかは `guards.js` で読む。でたらめなスクリプトを作るテストの乱数は、`tools/shared/random.js` を使う。自分で掛け算の式を書くと、すぐに同じ並びに戻ることがある。

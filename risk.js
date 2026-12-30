@@ -15,6 +15,8 @@
   const DEVICE = root.ShellScan.DISK;
   const SYSTEM = /^\/(?:\*|(?:bin|boot|dev|etc|home|lib|lib64|opt|proc|root|run|sbin|srv|sys|usr|var)(?:\/\*?)?)?$/;
   const OPEN = 'このマシンを使うほかの人も、読んだり、書き換えたり、実行したりできるようになります。自分だけなら 700、ほかの人は読むだけなら 755 のように、必要な分だけ付けるほうが安全です';
+  // ほかの人のホームディレクトリ
+  const THEIRS = /^(?:\/home\/|~(?=[a-zA-Z_]))([\w.-]+)\/?$/;
   const HOME = /^(?:~|\$HOME|\$\{HOME\}|"\$HOME"|"\$\{HOME\}")\/?\*?$/;
 
   // 文の中のオプション名もコードの書体にする。ハイフンの所で行が分かれるのも防ぐ
@@ -165,12 +167,12 @@
         // 自分のものに戻すのは、よくある使い方。持ち主の名前がディレクトリの名前と違うときだけ知らせる
         const to = String((info.operands.find((o) => o.role && o.role.name !== '対象') || { word: { value: '' } }).word.value).split(/[:.]/)[0];
         // ~ は誰のものかが分からないので、root などのときだけ
-        const t = to && !/[$`]/.test(to) && info.operands.find((o) => o.role && o.role.name === '対象' && (HOME.test(o.word.text) && /^(?:root|0|nobody|www-data|nginx|apache|daemon|bin)$/.test(to) || /^\/home\/[\w.-]+\/?$/.test(o.word.value) && o.word.value.replace(/\/$/, '').slice(6) !== to));
+        const t = to && !/[$`]/.test(to) && info.operands.find((o) => o.role && o.role.name === '対象' && (HOME.test(o.word.text) && /^(?:root|0|nobody|www-data|nginx|apache|daemon|bin)$/.test(to) || THEIRS.test(o.word.value) && /** @type {any} */ (THEIRS.exec(o.word.value))[1] !== to));
         if (t) add('caution', t, `${C(t.word.text)} の中身すべての所有者が変わります。元のユーザーは、鍵や設定を読めなくなり、ログインできなくなることがあります`);
       }
       if (name === 'mv') for (const o of info.operands.slice(0, has('-t') ? undefined : -1)) {
         const own = HOME.test(o.word.text) && !/\*$/.test(o.word.text);
-        if (own || /^\/home\/[\w.-]+\/?$/.test(o.word.value)) add(own ? 'danger' : 'caution', o, `ホームディレクトリ ${C(o.word.text)} がなくなります。ログインや、設定を読むプログラムが、動かなくなることがあります`);
+        if (own || THEIRS.test(o.word.value) && !/^~root\b/.test(o.word.value)) add(own ? 'danger' : 'caution', o, `ホームディレクトリ ${C(o.word.text)} がなくなります。ログインや、設定を読むプログラムが、動かなくなることがあります`);
       }
       if (name === 'umount') for (const o of info.operands) if (SYSTEM.test(o.word.value) && !/^\/(?:home|opt|srv|root)\b|\*/.test(o.word.value)) add(has('-l', '-f') ? 'danger' : 'caution', o, `${C(o.word.text)} は、動いているシステムが使っています。${has('-l', '-f') ? '無理に外すと、マシンが動かなくなることがあります' : 'ふつうは「使用中」というエラーになります。外せたときは、マシンが動かなくなることがあります'}`);
       // 権限を決めて、置いたり作ったりするもの
@@ -340,16 +342,24 @@
     root.CommandInnerRun.check({ commands, asts, src, add, C, values, at, skip });
     at(null);
 
-    // 上から順に見て、必ず自分を呼ぶか。前に return などや、&& や || があれば、決めない
-    const endless = (/** @type {any} */ body, /** @type {string} */ name) => {
+    // その関数が、シェルを終わらせることがあるか
+    const quits = (/** @type {string} */ name, /** @type {Map<string, any>} */ all, /** @type {Set<string>} */ seen = new Set()) => {
+      if (!all.has(name) || seen.has(name)) return false;
+      seen.add(name);
+      let out = false;
+      root.ShellParse.eachSimple(all.get(name), (s) => { const w = infoOf(s).nameWord; if (w && (w.dynamic || /^(?:exit|exec|set|kill|source|\.|eval)$/.test(w.value) || quits(w.value, all, seen))) out = true; });
+      return out;
+    };
+    // 上から順に見て、必ず自分を呼ぶか。前に return などや、&& や || があれば、決めない。a が b を呼び、b が a を呼ぶ形は、by に、間に入る関数を入れる
+    const endless = (/** @type {any} */ body, /** @type {string} */ name, /** @type {Map<string, any>} */ all, /** @type {string[]} */ by, /** @type {Set<string>} */ seen = new Set()) => {
       if (!body || body.type !== 'group' || !body.body) return false;
       for (const item of body.body.items) {
         const cmds = item.node.cmds;
-        if (cmds.length === 1 && cmds[0].type === 'simple' && !item.node.coproc) { const w = infoOf(cmds[0]).nameWord; if (w && w.value === name) return true; }
+        if (cmds.length === 1 && cmds[0].type === 'simple' && !item.node.coproc) { const w = infoOf(cmds[0]).nameWord; if (w && w.value === name) return true; if (w && all.has(w.value) && !seen.has(w.value)) { seen.add(w.value); by.push(w.value); if (endless(all.get(w.value), name, all, by, seen)) return true; by.pop(); } }
         if (item.op && /^(?:&&|\|\||&)$/.test(item.op.text)) return false;
         // source や eval などの中で抜けるかは、ここからは分からない
         let leaves = cmds.some((/** @type {any} */ x) => root.Jumps.any(root.Jumps.out(x)));
-        for (const x of cmds) root.ShellParse.eachSimple({ type: 'script', items: [{ node: { type: 'pipeline', cmds: [x] } }] }, (s) => { const w = infoOf(s).nameWord; if (w && (w.dynamic || /^(?:set|kill|source|\.|eval)$/.test(w.value))) leaves = true; });
+        for (const x of cmds) root.ShellParse.eachSimple({ type: 'script', items: [{ node: { type: 'pipeline', cmds: [x] } }] }, (s) => { const w = infoOf(s).nameWord; if (w && (w.dynamic || /^(?:set|kill|source|\.|eval)$/.test(w.value) || quits(w.value, all))) leaves = true; });
         if (leaves) return false;
       }
       return false;
@@ -358,14 +368,26 @@
     // フォーク爆弾。bash -c '…' の中も見る
     /** @type {[FoundCommand | null, any][]} */
     const scripts = [...asts.map((a) => /** @type {[null, any]} */ ([null, a])), ...commands.filter((c) => !c.dead).flatMap((c) => c.info.nested.filter((n) => n.type === 'script').map((n) => /** @type {[FoundCommand, any]} */ ([c, n])))];
-    for (const [c, a] of scripts) root.ShellParse.eachFunction(c ? a.ast : a, (/** @type {any} */ f) => {
-      const n = f.name && f.name.value;
-      let calls = 0;
-      root.ShellParse.eachSimple(f.body, (s) => { const i = infoOf(s); if (i.nameWord && i.nameWord.value === n) calls++; });
-      if (n && calls >= 2) add('danger', c ? c.node : f, '自分自身を呼び続ける関数です。動かすと、プロセスが増え続けて、マシンが動かなくなります');
-      // 途中で抜ける所も、条件もなしに自分を呼ぶもの
-      else if (n && calls === 1 && endless(f.body, n)) add('caution', c ? c.node : f, `関数 ${C(n)} は、やめる条件がないまま自分を呼ぶので、エラーで止まるまで終わりません${root.CommandDict.COMMANDS.has(n) ? `。もとの ${C(n)} を動かすなら、${C(`command ${n}`)} と書いてください` : ''}`);
-    });
+    for (const [c, a] of scripts) {
+      /** @type {Map<string, any>} */
+      const all = new Map();
+      /** @type {Set<string>} */
+      const told = new Set();
+      root.ShellParse.eachFunction(c ? a.ast : a, (/** @type {any} */ f) => { if (f.name) all.set(f.name.value, f.body); });
+      root.ShellParse.eachFunction(c ? a.ast : a, (/** @type {any} */ f) => {
+        const n = f.name && f.name.value;
+        /** @type {string[]} */
+        const by = [];
+        let calls = 0;
+        root.ShellParse.eachSimple(f.body, (s) => { const i = infoOf(s); if (i.nameWord && i.nameWord.value === n) calls++; });
+        if (n && calls >= 2) add('danger', c ? c.node : f, '自分自身を呼び続ける関数です。動かすと、プロセスが増え続けて、マシンが動かなくなります');
+        // 途中で抜ける所も、条件もなしに自分を呼ぶもの
+        else if (n && calls < 2 && !told.has(n) && endless(f.body, n, all, by)) {
+          by.forEach((x) => told.add(x));
+          add('caution', c ? c.node : f, `関数 ${C(n)} は、やめる条件がないまま${by.length ? `、${by.map(C).join(' と ')} を通して` : ''}自分を呼ぶので、エラーで止まるまで終わりません${root.CommandDict.COMMANDS.has(n) ? `。もとの ${C(n)} を動かすなら、${C(`command ${n}`)} と書いてください` : ''}`);
+        }
+      });
+    }
   }
 
   /**

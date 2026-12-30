@@ -191,7 +191,7 @@
     enable: (x) => (x.args.length || x.has('-f', '-d') ? SHELL : READ),
     bind: (x) => (x.args.length || x.has('-f', '-x', '-u', '-r') ? SHELL : READ),
     // 何が変わるかは辞書の説明の文を使う
-    ...all(() => change(), `cp, mv, rm, mkdir, rmdir, ln, chmod, chown, chgrp, truncate, shred, split,
+    ...all(() => change(), `cp, mv, rm, mkdir, rmdir, ln, chmod, chown, chgrp, truncate, shred,
       systemctl set-environment, systemctl unset-environment, systemctl import-environment, systemctl daemon-reexec, systemctl try-reload-or-restart, systemctl reenable, systemctl preset, systemctl set-property, systemctl halt, systemctl hibernate, systemctl hybrid-sleep, systemctl rescue, systemctl emergency, systemctl default,
       systemctl start, systemctl stop, systemctl restart, systemctl reload, systemctl reload-or-restart, systemctl try-restart, systemctl enable, systemctl disable, systemctl mask, systemctl unmask, systemctl daemon-reload, systemctl edit, systemctl reset-failed, systemctl kill, systemctl poweroff, systemctl reboot, systemctl suspend, systemctl set-default, systemctl isolate,
       reboot, poweroff, halt, useradd, usermod, userdel, groupadd, groupdel, setfacl, umount, mkswap, swapoff, logger,
@@ -627,6 +627,7 @@
       if (/\bprintf?\b[^;}\n]*[^|]\|[^|]/.test(bare)) return maybe('プログラムの中で、別のコマンドを動かす');
       return /\bprintf?\b[^;}\n]*>/.test(bare) ? change('プログラムの中で、ファイルに書き込む') : READ;
     },
+    split: (x) => (x.has('--filter') ? PASS : change()),
     sort: (x) => toFile(x.has('-o') && writes(x.val('-o'), x.raw('-o'))),
     uniq: (x) => toFile(x.args.length > 1 && writes(x.arg(1), x.args[1])),
     shuf: (x) => toFile(x.has('-o') && writes(x.val('-o'), x.raw('-o'))),
@@ -1120,8 +1121,13 @@
       if (out) r = change(`${C(out.opt.value)} に${out.add ? '書き足す' : '書き込む'}`);
     }
     // ページャや --pre のように、途中で別のプログラムを動かすもの。動かすものが見るだけだと分かるときのほかは、そのプログラムで決まる
-    if (r === null || r && r.level === 'read') {
-      for (const { written, text, edits } of root.RiskRules.programs({ name: info.name, info, node: cmd.node, sub: info.path.map((/** @type {any} */ s) => s.name).join(' '), words: info.operands.map((/** @type {any} */ o) => o.word) })) {
+    // -n で試すだけのときは、動かさない
+    if ((r === null || r && r.level !== 'change') && !root.CommandDict.trialOf(info)) {
+      const calm = r === null || r.level === 'read';
+      for (const { written, text, edits, same } of root.RiskRules.programs({ name: info.name, info, node: cmd.node, sub: info.path.map((/** @type {any} */ s) => s.name).join(' '), words: info.operands.map((/** @type {any} */ o) => o.word) })) {
+        // ansible の部品のように、することがほかのコマンドと同じもの
+        if (same) { r = programEffect(text); continue; }
+        if (!calm) break;
         // ssh は、つなぐために使うだけ
         if (edits || /^\s*(?:\S*\/)?(?:ssh|rsh)(?:\s|$)/.test(text)) continue;
         const e = programEffect(text);

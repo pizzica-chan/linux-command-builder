@@ -5052,7 +5052,6 @@ xargs -I {} echo {}	read	標準入力から受け取ったものを、1 行ず�
 xargs -n {1,2} echo	maybe	標準入力から受け取ったものを、`1` 個ずつ引数にして、次のコマンドを実行する	pitfall `{1,2}` はいくつかに広がりますが、`-n` の値になるのは、はじめの `1` だけです。次の `2` は、動かすコマンドの名前として読まれます	> `2` を実行する（引数は `echo`。このコマンドの説明はまだありません）
 sudo -u {a,b} ls	maybe	ユーザー `a` として、`b` を実行する（引数は `ls`。このコマンドの説明はまだありません）	pitfall `{a,b}` はいくつかに広がりますが、`-u` の値になるのは、はじめの `a` だけです。次の `b` は、動かすコマンドの名前として読まれます
 env -u {A,B} ls	maybe	環境を変えて、`B` を実行する（引数は `ls`。このコマンドの説明はまだありません）（変数 `A` を外す）	pitfall `{A,B}` はいくつかに広がりますが、`-u` の値になるのは、はじめの `A` だけです。次の `B` は、動かすコマンドの名前として読まれます
-timeout -s {INT,TERM} 5 ls	maybe	`TERM`（単位がなければ秒）たっても終わらなければ、INT シグナル（Ctrl+C と同じ割り込み）を送って止めることにして、`5` を実行する（引数は `ls`。このコマンドの説明はまだありません）	pitfall `{INT,TERM}` はいくつかに広がりますが、`-s` の値になるのは、はじめの `INT` だけです。残りは、別の引数になります
 ssh -p {1,2} h	maybe	`2` につないで、`h` を実行する（このコマンドの説明はまだありません）（ポート `1`）	pitfall `{1,2}` はいくつかに広がりますが、`-p` の値になるのは、はじめの `1` だけです。残りは、別の引数になります
 nice -n {1,2} ls	maybe	優先度を 1 だけ下げて（ほかのプロセスに譲って）、コマンドを実行する	pitfall `{1,2}` はいくつかに広がりますが、`-n` の値になるのは、はじめの `1` だけです。次の `2` は、動かすコマンドの名前として読まれます	> `2` を実行する（引数は `ls`。このコマンドの説明はまだありません）
 head -n {1,2} f	read	`2`、`f` の最初の 1 行を表示する	pitfall `{1,2}` はいくつかに広がりますが、`-n` の値になるのは、はじめの `1` だけです。残りは、別の引数になります
@@ -10360,7 +10359,6 @@ apt-get source x; cd x-1.0; ./configure	change	パッケージ `x` のソース�
 apt-get download x; dpkg -x x_1.0_amd64.deb d; d/usr/bin/x	change	パッケージ `x` のファイルを、今いるディレクトリにダウンロードする | `x_1.0_amd64.deb` の中身を `d` に取り出す | `d/usr/bin/x` を実行する	caution ダウンロードしたものの中にあるファイルを、中身を見ずに動かすかもしれません。先に less などで中身を見て、何をするものかを確かめてください
 cargo download x; tar xzf x-1.0.crate; bash x-1.0/a.sh	change	`cargo` の `download` を実行する（このサブコマンドの説明はまだありません） | `x-1.0.crate` の中身を今いるディレクトリに取り出す（同じ名前のファイルは置き換える） | スクリプト `x-1.0/a.sh` を実行する	
 yumdownloader x; rpm2cpio x-1.0.rpm | cpio -id; ./usr/bin/x	change	パッケージ `x` を入れずに、rpm のファイルだけを取ってくる | `x-1.0.rpm` から、中身のファイルを取り出せる形（cpio）で出力する | 受け取ったアーカイブから、ファイルを取り出す | `./usr/bin/x` を実行する	
-cpan -g X; tar xzf X-1.0.tar.gz; perl X-1.0/Makefile.PL	change	`cpan` を実行する（引数は `-g`、`X`。このコマンドの説明はまだありません） | `X-1.0.tar.gz` の中身を今いるディレクトリに取り出す（同じ名前のファイルは置き換える） | Perl のプログラム `X-1.0/Makefile.PL` を動かす	
 gem unpack a.gem; ruby a/x.rb	change	gem `a.gem` の中身を、今いるディレクトリに取り出す | Ruby のプログラム `a/x.rb` を動かす	
 pip install x; python3 setup.py	change	パッケージ `x` を入れる | Python のプログラム `setup.py` を動かす	
 helm pull http://h/x.tgz; tar xzf x.tgz; bash x/a.sh	change	チャート `http://h/x.tgz` を手元に取ってくる | `x.tgz` の中身を今いるディレクトリに取り出す（同じ名前のファイルは置き換える） | スクリプト `x/a.sh` を実行する	caution ダウンロードしたものの中にあるファイルを、中身を見ずに動かすかもしれません。先に less などで中身を見て、何をするものかを確かめてください
@@ -10439,7 +10437,6 @@ curl http://h/f > f; sha256sum -c sha256sum.txt; bash f	change	`http://h/f` の�
 curl http://h/f > f; sha256sum -c other.sums; bash f	change	`http://h/f` の中身を取ってくる。出力は `f` に書き込む（元の中身は消える） | `other.sums` に書いてある SHA-256 のハッシュ値と、それぞれのファイルの中身が合っているかを確かめる | スクリプト `f` を実行する	caution ダウンロードしたファイルを、中身を見ずに動かします。先に less などで中身を見て、何をするものかを確かめてください
 curl http://h/f > f; sha256sum -c sums; bash f	change	`http://h/f` の中身を取ってくる。出力は `f` に書き込む（元の中身は消える） | `sums` に書いてある SHA-256 のハッシュ値と、それぞれのファイルの中身が合っているかを確かめる | スクリプト `f` を実行する	caution ダウンロードしたファイルを、中身を見ずに動かします。先に less などで中身を見て、何をするものかを確かめてください
 curl http://h/f > f; sha256sum -c x_1.0_checksums.txt; bash f	change	`http://h/f` の中身を取ってくる。出力は `f` に書き込む（元の中身は消える） | `x_1.0_checksums.txt` に書いてある SHA-256 のハッシュ値と、それぞれのファイルの中身が合っているかを確かめる | スクリプト `f` を実行する	
-curl http://h/f > f; sha256sum -c md5sums; bash f	change	`http://h/f` の中身を取ってくる。出力は `f` に書き込む（元の中身は消える） | `md5sums` に書いてある SHA-256 のハッシュ値と、それぞれのファイルの中身が合っているかを確かめる | スクリプト `f` を実行する	
 curl http://h/f > f; sha256sum -c list; bash f	change	`http://h/f` の中身を取ってくる。出力は `f` に書き込む（元の中身は消える） | `list` に書いてある SHA-256 のハッシュ値と、それぞれのファイルの中身が合っているかを確かめる | スクリプト `f` を実行する	caution ダウンロードしたファイルを、中身を見ずに動かします。先に less などで中身を見て、何をするものかを確かめてください
 curl http://h/f > f; sha256sum f > SHA256SUMS; sha256sum -c SHA256SUMS; bash f	change	`http://h/f` の中身を取ってくる。出力は `f` に書き込む（元の中身は消える） | `f` の SHA-256 のハッシュ値（中身が同じかを確かめるための値）を表示する。出力は `SHA256SUMS` に書き込む（元の中身は消える） | `SHA256SUMS` に書いてある SHA-256 のハッシュ値と、それぞれのファイルの中身が合っているかを確かめる | スクリプト `f` を実行する	caution ダウンロードしたファイルを、中身を見ずに動かします。先に less などで中身を見て、何をするものかを確かめてください
 foo > f; sha256sum -c SHA256SUMS; bash f	change	`foo` を実行する（このコマンドの説明はまだありません）。出力は `f` に書き込む（元の中身は消える） | `SHA256SUMS` に書いてある SHA-256 のハッシュ値と、それぞれのファイルの中身が合っているかを確かめる | スクリプト `f` を実行する	
@@ -10582,9 +10579,6 @@ PAGER=less man ls	read	環境変数 `PAGER=less` を付けて（このコマン�
 EDITOR=vim crontab -e	change	環境変数 `EDITOR=vim` を付けて（このコマンドの間だけ）、自分の cron の予定をエディターで編集する	
 LESSOPEN="|/bin/rm %s" less f	change	環境変数 `LESSOPEN="|/bin/rm %s"` を付けて（このコマンドの間だけ）、`f` の中身を、1 画面ずつ見る（q で終わる）	caution 消したファイルはごみ箱に入らず、元に戻せません
 BAT_PAGER=rm bat f	change	環境変数 `BAT_PAGER=rm` を付けて（このコマンドの間だけ）、`f` の中身を、行番号と色を付けて表示する	
-ansible all -m shell -a "chmod -R 777 /"	maybe	`all` のマシンで、部品 `shell` を使う（`chmod -R 777 /`）	danger `/` の中身すべての権限が変わり、マシンが動かなくなることがあります。元の状態には、簡単には戻せません | caution このマシンを使うほかの人も、読んだり、書き換えたり、実行したりできるようになります。自分だけなら 700、ほかの人は読むだけなら 755 のように、必要な分だけ付けるほうが安全です
-ansible all -a "chmod -R 777 /"	maybe	`all` のマシンで、コマンドを動かす（`chmod -R 777 /`）	danger `/` の中身すべての権限が変わり、マシンが動かなくなることがあります。元の状態には、簡単には戻せません | caution このマシンを使うほかの人も、読んだり、書き換えたり、実行したりできるようになります。自分だけなら 700、ほかの人は読むだけなら 755 のように、必要な分だけ付けるほうが安全です
-ansible all -m command -a "ls /"	maybe	`all` のマシンで、部品 `command` を使う（`ls /`）	
 ksh -c "chmod -R 777 /"	change	新しいシェルで、`/` の権限を、中身もすべてたどって `777` に変える（所有者も、グループも、そのほかの人も、読みと書きと実行ができる）	danger `/` の中身すべての権限が変わり、マシンが動かなくなることがあります。元の状態には、簡単には戻せません | caution このマシンを使うほかの人も、読んだり、書き換えたり、実行したりできるようになります。自分だけなら 700、ほかの人は読むだけなら 755 のように、必要な分だけ付けるほうが安全です
 mksh -c "chmod -R 777 /"	change	新しいシェルで、`/` の権限を、中身もすべてたどって `777` に変える（所有者も、グループも、そのほかの人も、読みと書きと実行ができる）	danger `/` の中身すべての権限が変わり、マシンが動かなくなることがあります。元の状態には、簡単には戻せません | caution このマシンを使うほかの人も、読んだり、書き換えたり、実行したりできるようになります。自分だけなら 700、ほかの人は読むだけなら 755 のように、必要な分だけ付けるほうが安全です
 busybox rm x	change	BusyBox に入っているほうを使って、`x` を消す（元に戻せない）	caution 消したファイルはごみ箱に入らず、元に戻せません
@@ -10779,3 +10773,184 @@ aws s3 rm s3://b --recursive --bogus	read	`s3 rm` に `--bogus` というオプ�
 aws s3 ls --bogus	read	`s3 ls` に `--bogus` というオプションはないので、エラーになり、何もしない	
 aws s3 sync a s3://b --recursive	read	`sync` に `--recursive` はない（付けなくても、中のディレクトリまで含む）ので、エラーになり、何もしない	
 aws s3 cp a s3://b --bogus	read	`s3 cp` に `--bogus` というオプションはないので、エラーになり、何もしない	
+timeout -s {INT,TERM} 5 ls	maybe	`TERM`（単位がなければ秒）たっても終わらなければ、INT シグナル（Ctrl+C と同じ割り込み）を送って止めることにして、`5` を実行する（引数は `ls`。このコマンドの説明はまだありません）	pitfall `{INT,TERM}` はいくつかに広がりますが、`-s` の値になるのは、はじめの `INT` だけです。残りは、別の引数になります | pitfall 止めるまでの時間には数を書きます。`TERM` では、エラーになります
+cpan -g X; tar xzf X-1.0.tar.gz; perl X-1.0/Makefile.PL	change	`cpan` を実行する（引数は `-g`、`X`。このコマンドの説明はまだありません） | `X-1.0.tar.gz` の中身を今いるディレクトリに取り出す（同じ名前のファイルは置き換える） | Perl のプログラム `X-1.0/Makefile.PL` を動かす	caution ダウンロードしたものの中にあるファイルを、中身を見ずに動かすかもしれません。先に less などで中身を見て、何をするものかを確かめてください
+curl http://h/f > f; sha256sum -c md5sums; bash f	change	`http://h/f` の中身を取ってくる。出力は `f` に書き込む（元の中身は消える） | `md5sums` に書いてある SHA-256 のハッシュ値と、それぞれのファイルの中身が合っているかを確かめる | スクリプト `f` を実行する	caution ダウンロードしたファイルを、中身を見ずに動かします。先に less などで中身を見て、何をするものかを確かめてください
+ansible all -m shell -a "chmod -R 777 /"	change	`all` のマシンで、部品 `shell` を使う（`chmod -R 777 /`）	danger `/` の中身すべての権限が変わり、マシンが動かなくなることがあります。元の状態には、簡単には戻せません | caution このマシンを使うほかの人も、読んだり、書き換えたり、実行したりできるようになります。自分だけなら 700、ほかの人は読むだけなら 755 のように、必要な分だけ付けるほうが安全です
+ansible all -a "chmod -R 777 /"	change	`all` のマシンで、コマンドを動かす（`chmod -R 777 /`）	danger `/` の中身すべての権限が変わり、マシンが動かなくなることがあります。元の状態には、簡単には戻せません | caution このマシンを使うほかの人も、読んだり、書き換えたり、実行したりできるようになります。自分だけなら 700、ほかの人は読むだけなら 755 のように、必要な分だけ付けるほうが安全です
+ansible all -m command -a "ls /"	read	`all` のマシンで、部品 `command` を使う（`ls /`）	
+curl -OL https://x.jp/x.sh; bash x.sh	change	`https://x.jp/x.sh` の中身を取ってくる。結果は URL と同じ名前のファイルに保存する（別の URL への移動（リダイレクト）を指示されたら、その先を取りに行く） | スクリプト `x.sh` を実行する	caution ダウンロードしたファイルを、中身を見ずに動かします。先に less などで中身を見て、何をするものかを確かめてください
+curl -fsSLO https://x.jp/x.sh; bash x.sh	change	`https://x.jp/x.sh` の中身を取ってくる。結果は URL と同じ名前のファイルに保存する（HTTP のエラー（400 以上）のとき、中身を出さずに失敗として終わる。別の URL への移動（リダイレクト）を指示されたら、その先を取りに行く） | スクリプト `x.sh` を実行する	caution ダウンロードしたファイルを、中身を見ずに動かします。先に less などで中身を見て、何をするものかを確かめてください
+curl -OfsSL https://x.jp/x.sh; bash x.sh	change	`https://x.jp/x.sh` の中身を取ってくる。結果は URL と同じ名前のファイルに保存する（HTTP のエラー（400 以上）のとき、中身を出さずに失敗として終わる。別の URL への移動（リダイレクト）を指示されたら、その先を取りに行く） | スクリプト `x.sh` を実行する	caution ダウンロードしたファイルを、中身を見ずに動かします。先に less などで中身を見て、何をするものかを確かめてください
+curl -fsSLox.sh https://x.jp/y; bash x.sh	change	`https://x.jp/y` の中身を取ってくる。結果は `x.sh` に保存する（HTTP のエラー（400 以上）のとき、中身を出さずに失敗として終わる。別の URL への移動（リダイレクト）を指示されたら、その先を取りに行く） | スクリプト `x.sh` を実行する	caution ダウンロードしたファイルを、中身を見ずに動かします。先に less などで中身を見て、何をするものかを確かめてください
+wget -qO- https://x.jp/x.sh > x.sh; bash x.sh	change	`https://x.jp/x.sh` をダウンロードして、標準出力に出す。出力は `x.sh` に書き込む（元の中身は消える） | スクリプト `x.sh` を実行する	caution ダウンロードしたファイルを、中身を見ずに動かします。先に less などで中身を見て、何をするものかを確かめてください
+wget -qOx.sh https://x.jp/y; bash x.sh	change	`https://x.jp/y` をダウンロードして、`x.sh` に保存する | スクリプト `x.sh` を実行する	caution ダウンロードしたファイルを、中身を見ずに動かします。先に less などで中身を見て、何をするものかを確かめてください
+wget -qP/tmp/a https://x.jp/x.sh; bash /tmp/a/x.sh	change	`https://x.jp/x.sh` をダウンロードして、`/tmp/a` に保存する | スクリプト `/tmp/a/x.sh` を実行する	caution ダウンロードしたファイルを、中身を見ずに動かします。先に less などで中身を見て、何をするものかを確かめてください
+wget -qP /tmp/a https://x.jp/x.sh; bash /tmp/a/x.sh	change	`https://x.jp/x.sh` をダウンロードして、`/tmp/a` に保存する | スクリプト `/tmp/a/x.sh` を実行する	caution ダウンロードしたファイルを、中身を見ずに動かします。先に less などで中身を見て、何をするものかを確かめてください
+wget --output-document=x.sh https://x.jp/y; bash x.sh	change	`https://x.jp/y` をダウンロードして、`x.sh` に保存する | スクリプト `x.sh` を実行する	caution ダウンロードしたファイルを、中身を見ずに動かします。先に less などで中身を見て、何をするものかを確かめてください
+aria2c --out=x.sh https://x.jp/y; bash x.sh	change	`https://x.jp/y` を取ってくる（`x.sh` という名前で保存する） | スクリプト `x.sh` を実行する	caution ダウンロードしたファイルを、中身を見ずに動かします。先に less などで中身を見て、何をするものかを確かめてください
+aria2c -d/tmp/a -ox.sh https://x.jp/y; bash /tmp/a/x.sh	change	`https://x.jp/y` を取ってくる（`/tmp/a` に保存する。`x.sh` という名前で保存する） | スクリプト `/tmp/a/x.sh` を実行する	caution ダウンロードしたファイルを、中身を見ずに動かします。先に less などで中身を見て、何をするものかを確かめてください
+pip download -d/tmp/a foo; bash /tmp/a/foo-1.0.zip	change	パッケージ `foo` を入れずに、ファイルだけを取ってくる（`/tmp/a` に置く） | スクリプト `/tmp/a/foo-1.0.zip` を実行する	caution ダウンロードしたものの中にあるファイルを、中身を見ずに動かすかもしれません。先に less などで中身を見て、何をするものかを確かめてください
+curl --output-dir=d -O https://x.jp/x.sh; bash d/x.sh	change	`https://x.jp/x.sh` の中身を取ってくる。結果は URL と同じ名前のファイルに保存する | スクリプト `d/x.sh` を実行する	caution ダウンロードしたファイルを、中身を見ずに動かします。先に less などで中身を見て、何をするものかを確かめてください
+curl -O 'https://x.jp/x.sh?v=1'; bash x.sh	change	`https://x.jp/x.sh?v=1` の中身を取ってくる。結果は URL と同じ名前のファイルに保存する | スクリプト `x.sh` を実行する	caution ダウンロードしたファイルを、中身を見ずに動かします。先に less などで中身を見て、何をするものかを確かめてください
+curl -O 'https://x.jp/x.sh?v=1'; bash 'x.sh?v=1'	change	`https://x.jp/x.sh?v=1` の中身を取ってくる。結果は URL と同じ名前のファイルに保存する | スクリプト `x.sh?v=1` を実行する	
+wget 'https://x.jp/x.sh?v=1'; bash x.sh	change	`https://x.jp/x.sh?v=1` をダウンロードして、今いるディレクトリに保存する | スクリプト `x.sh` を実行する	
+wget 'https://x.jp/x.sh?v=1'; bash 'x.sh?v=1'	change	`https://x.jp/x.sh?v=1` をダウンロードして、今いるディレクトリに保存する | スクリプト `x.sh?v=1` を実行する	caution ダウンロードしたファイルを、中身を見ずに動かします。先に less などで中身を見て、何をするものかを確かめてください
+wget 'https://x.jp/x.sh?v=1'; bash x.sh*	change	`https://x.jp/x.sh?v=1` をダウンロードして、今いるディレクトリに保存する | スクリプト `x.sh*` に合うファイルを実行する	caution ダウンロードしたファイルを、中身を見ずに動かします。先に less などで中身を見て、何をするものかを確かめてください
+cpan -g Foo::Bar; bash Foo-Bar-1.0.tar.gz	maybe	`cpan` を実行する（引数は `-g`、`Foo::Bar`。このコマンドの説明はまだありません） | スクリプト `Foo-Bar-1.0.tar.gz` を実行する	caution ダウンロードしたものの中にあるファイルを、中身を見ずに動かすかもしれません。先に less などで中身を見て、何をするものかを確かめてください
+yumdownloader foo; rpm -i foo-1.0.rpm	change	パッケージ `foo` を入れずに、rpm のファイルだけを取ってくる | `foo-1.0.rpm` を入れる	
+yumdownloader foo; bash foo-1.0.rpm	change	パッケージ `foo` を入れずに、rpm のファイルだけを取ってくる | スクリプト `foo-1.0.rpm` を実行する	caution ダウンロードしたものの中にあるファイルを、中身を見ずに動かすかもしれません。先に less などで中身を見て、何をするものかを確かめてください
+aria2c -d d https://x.jp/x.sh; bash d/x.sh	change	`https://x.jp/x.sh` を取ってくる（`d` に保存する） | スクリプト `d/x.sh` を実行する	caution ダウンロードしたファイルを、中身を見ずに動かします。先に less などで中身を見て、何をするものかを確かめてください
+aria2c --dir=d -o y.sh https://x.jp/x.sh; bash d/y.sh	change	`https://x.jp/x.sh` を取ってくる（`d` に保存する。`y.sh` という名前で保存する） | スクリプト `d/y.sh` を実行する	caution ダウンロードしたファイルを、中身を見ずに動かします。先に less などで中身を見て、何をするものかを確かめてください
+gh release download -D d -R a/b; bash d/x.sh	change	配っているファイルを取ってくる（リポジトリ `a/b` の中で行う） | スクリプト `d/x.sh` を実行する	caution ダウンロードしたものの中にあるファイルを、中身を見ずに動かすかもしれません。先に less などで中身を見て、何をするものかを確かめてください
+gh release download -Dd -R a/b; bash d/x.sh	change	配っているファイルを取ってくる（リポジトリ `a/b` の中で行う） | スクリプト `d/x.sh` を実行する	caution ダウンロードしたものの中にあるファイルを、中身を見ずに動かすかもしれません。先に less などで中身を見て、何をするものかを確かめてください
+curl -oX https://x.jp/x.sh; bash x.sh	change	`https://x.jp/x.sh` の中身を取ってくる。結果は `X` に保存する | スクリプト `x.sh` を実行する	
+curl -H -o https://x.jp/x.sh; bash x.sh	maybe	`https://x.jp/x.sh` の中身を取ってくる（ヘッダー `-o` を付けて送る） | スクリプト `x.sh` を実行する	
+foo --outfile=g x; bash g	maybe	`foo` を実行する（引数は `--outfile=g`、`x`。このコマンドの説明はまだありません） | スクリプト `g` を実行する	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+esbuild a.js --outfile=g; bash g	maybe	`esbuild` を実行する（引数は `a.js`、`--outfile=g`。このコマンドの説明はまだありません） | スクリプト `g` を実行する	
+x=/bin/rm; rg --pre $x hello dir	change	変数 `x` を `/bin/rm` にする | `dir` から、`hello` に合う行を探して表示する（`$x` は `/bin/rm`）	caution 消したファイルはごみ箱に入らず、元に戻せません
+x=/bin/rm; rg --pre "$x" hello dir	change	変数 `x` を `/bin/rm` にする | `dir` から、`hello` に合う行を探して表示する（`"$x"` は `/bin/rm`）	caution 消したファイルはごみ箱に入らず、元に戻せません
+x=/bin/rm; rg --pre=$x hello dir	change	変数 `x` を `/bin/rm` にする | `dir` から、`hello` に合う行を探して表示する（`--pre=$x` は `--pre=/bin/rm`）	caution 消したファイルはごみ箱に入らず、元に戻せません
+x="chmod -R 777 /"; git log | PAGER=$x git log	maybe	変数 `x` を `"chmod -R 777 /"` にする | コミットの履歴を表示する | 環境変数 `PAGER=$x` を付けて（このコマンドの間だけ）、コミットの履歴を表示する	danger `/` の中身すべての権限が変わり、マシンが動かなくなることがあります。元の状態には、簡単には戻せません | caution このマシンを使うほかの人も、読んだり、書き換えたり、実行したりできるようになります。自分だけなら 700、ほかの人は読むだけなら 755 のように、必要な分だけ付けるほうが安全です
+x="chmod -R 777 /"; PAGER=$x git log	maybe	変数 `x` を `"chmod -R 777 /"` にする | 環境変数 `PAGER=$x` を付けて（このコマンドの間だけ）、コミットの履歴を表示する	danger `/` の中身すべての権限が変わり、マシンが動かなくなることがあります。元の状態には、簡単には戻せません | caution このマシンを使うほかの人も、読んだり、書き換えたり、実行したりできるようになります。自分だけなら 700、ほかの人は読むだけなら 755 のように、必要な分だけ付けるほうが安全です
+x="chmod -R 777 /"; PAGER="$x" man ls	maybe	変数 `x` を `"chmod -R 777 /"` にする | 環境変数 `PAGER="$x"` を付けて（このコマンドの間だけ）、コマンド `ls` のマニュアルを表示する	danger `/` の中身すべての権限が変わり、マシンが動かなくなることがあります。元の状態には、簡単には戻せません | caution このマシンを使うほかの人も、読んだり、書き換えたり、実行したりできるようになります。自分だけなら 700、ほかの人は読むだけなら 755 のように、必要な分だけ付けるほうが安全です
+x="chmod -R 777 /"; export PAGER=$x; git log	shell	変数 `x` を `"chmod -R 777 /"` にする | 環境変数 `PAGER` を `$x` にする（このあと動かすコマンドにも渡る） | コミットの履歴を表示する	danger `/` の中身すべての権限が変わり、マシンが動かなくなることがあります。元の状態には、簡単には戻せません | caution このマシンを使うほかの人も、読んだり、書き換えたり、実行したりできるようになります。自分だけなら 700、ほかの人は読むだけなら 755 のように、必要な分だけ付けるほうが安全です
+x="chmod -R 777 /"; export PAGER="$x"; git log	shell	変数 `x` を `"chmod -R 777 /"` にする | 環境変数 `PAGER` を `"$x"` にする（このあと動かすコマンドにも渡る） | コミットの履歴を表示する	danger `/` の中身すべての権限が変わり、マシンが動かなくなることがあります。元の状態には、簡単には戻せません | caution このマシンを使うほかの人も、読んだり、書き換えたり、実行したりできるようになります。自分だけなら 700、ほかの人は読むだけなら 755 のように、必要な分だけ付けるほうが安全です
+x="chmod -R 777 /"; PAGER="$x"; export PAGER; git log	shell	変数 `x` を `"chmod -R 777 /"` にする | 変数 `PAGER` を `"$x"` にする | 変数 `PAGER` を環境変数にする（このあと動かすコマンドにも渡る） | コミットの履歴を表示する	danger `/` の中身すべての権限が変わり、マシンが動かなくなることがあります。元の状態には、簡単には戻せません | caution このマシンを使うほかの人も、読んだり、書き換えたり、実行したりできるようになります。自分だけなら 700、ほかの人は読むだけなら 755 のように、必要な分だけ付けるほうが安全です
+x="chmod -R 777 /"; env PAGER="$x" git log	maybe	変数 `x` を `"chmod -R 777 /"` にする | 環境変数 `PAGER="$x"` を付けて、コミットの履歴を表示する	danger `/` の中身すべての権限が変わり、マシンが動かなくなることがあります。元の状態には、簡単には戻せません | caution このマシンを使うほかの人も、読んだり、書き換えたり、実行したりできるようになります。自分だけなら 700、ほかの人は読むだけなら 755 のように、必要な分だけ付けるほうが安全です
+x="chmod -R 777 /"; git -c core.pager="$x" log	maybe	変数 `x` を `"chmod -R 777 /"` にする | コミットの履歴を表示する	danger `/` の中身すべての権限が変わり、マシンが動かなくなることがあります。元の状態には、簡単には戻せません | caution このマシンを使うほかの人も、読んだり、書き換えたり、実行したりできるようになります。自分だけなら 700、ほかの人は読むだけなら 755 のように、必要な分だけ付けるほうが安全です
+p="less -R"; PAGER="$p" git log	maybe	変数 `p` を `"less -R"` にする | 環境変数 `PAGER="$p"` を付けて（このコマンドの間だけ）、コミットの履歴を表示する	
+x="chmod -R 777 /"; ssh -o ProxyCommand="$x" h	maybe	変数 `x` を `"chmod -R 777 /"` にする | `h` につないで、操作できるようにする	danger `/` の中身すべての権限が変わり、マシンが動かなくなることがあります。元の状態には、簡単には戻せません | caution このマシンを使うほかの人も、読んだり、書き換えたり、実行したりできるようになります。自分だけなら 700、ほかの人は読むだけなら 755 のように、必要な分だけ付けるほうが安全です
+x="chmod -R 777 /"; rsync -e "$x" a b:	change	変数 `x` を `"chmod -R 777 /"` にする | `a` を `b:` に、違う所だけコピーする	danger `/` の中身すべての権限が変わり、マシンが動かなくなることがあります。元の状態には、簡単には戻せません | caution このマシンを使うほかの人も、読んだり、書き換えたり、実行したりできるようになります。自分だけなら 700、ほかの人は読むだけなら 755 のように、必要な分だけ付けるほうが安全です
+ansible all -m file -a "path=/etc/passwd state=absent"	change	`all` のマシンで、部品 `file` を使う（`path=/etc/passwd state=absent`）	danger ディレクトリを中身ごと消します。ごみ箱には入らず、元に戻せません。先に ls で、消えるものを確かめてください | danger `/etc/passwd` は、システムが動くのに要るものです。書き間違えたり、なくなったりすると、ログインできなくなったり、起動しなくなったりします。先に控えを取ってください
+ansible all -m ansible.builtin.file -a "path=/srv/a state=directory mode=777 recurse=yes"	change	`all` のマシンで、部品 `ansible.builtin.file` を使う（`path=/srv/a state=directory mode=777 recurse=yes`）	caution このマシンを使うほかの人も、読んだり、書き換えたり、実行したりできるようになります。自分だけなら 700、ほかの人は読むだけなら 755 のように、必要な分だけ付けるほうが安全です
+ansible all -m file -a '{"path": "/etc/passwd", "state": "absent"}'	change	`all` のマシンで、部品 `file` を使う（`{"path": "/etc/passwd", "state": "absent"}`）	danger ディレクトリを中身ごと消します。ごみ箱には入らず、元に戻せません。先に ls で、消えるものを確かめてください | danger `/etc/passwd` は、システムが動くのに要るものです。書き間違えたり、なくなったりすると、ログインできなくなったり、起動しなくなったりします。先に控えを取ってください
+ansible all -m file -a "path=/etc/shadow owner=bob mode=0644"	change	`all` のマシンで、部品 `file` を使う（`path=/etc/shadow owner=bob mode=0644`）	danger `/etc/shadow` は、システムが動くのに要るものです。持ち主や権限を間違えると、ログインや sudo ができなくなったり、ほかの人に中身を見られたり書き換えられたりします。今の持ち主と権限を、先に控えてください
+ansible all -m copy -a "src=a dest=/etc/sudoers"	change	`all` のマシンで、部品 `copy` を使う（`src=a dest=/etc/sudoers`）	danger `/etc/sudoers` は、システムが動くのに要るものです。書き間違えたり、なくなったりすると、ログインできなくなったり、起動しなくなったりします。先に控えを取ってください
+ansible all -m copy -a "content='x y' dest=/tmp/a mode=600"	change	`all` のマシンで、部品 `copy` を使う（`content='x y' dest=/tmp/a mode=600`）	
+ansible all -m lineinfile -a "path=/etc/sudoers line='bob ALL=(ALL) ALL'"	change	`all` のマシンで、部品 `lineinfile` を使う（`path=/etc/sudoers line='bob ALL=(ALL) ALL'`）	caution `/etc/sudoers` は、システムが動くのに要るものです。書き間違えたり、なくなったりすると、ログインできなくなったり、起動しなくなったりします。先に控えを取ってください
+ansible all -m replace -a "path=/etc/hosts regexp=a replace=b"	change	`all` のマシンで、部品 `replace` を使う（`path=/etc/hosts regexp=a replace=b`）	caution `/etc/hosts` が丸ごと置き換わり、ほかの人やプログラムが書いた行は消えます。先に控えを取ってください
+ansible all -m apt -a "name=nginx state=absent"	change	`all` のマシンで、部品 `apt` を使う（`name=nginx state=absent`）	caution 一緒に消えるパッケージの一覧を確かめてから進めてください
+ansible all -m apt -a "name=nginx state=present update_cache=yes"	change	`all` のマシンで、部品 `apt` を使う（`name=nginx state=present update_cache=yes`）	
+ansible all -m apt -a "update_cache=yes"	change	`all` のマシンで、部品 `apt` を使う（`update_cache=yes`）	
+ansible all -m apt -a "upgrade=dist"	change	`all` のマシンで、部品 `apt` を使う（`upgrade=dist`）	
+ansible all -m yum -a "name=nginx"	change	`all` のマシンで、部品 `yum` を使う（`name=nginx`）	
+ansible all -m service -a "name=sshd state=stopped"	change	`all` のマシンで、部品 `service` を使う（`name=sshd state=stopped`）	danger 離れた所からつないでいると、つながらなくなることがあります
+ansible all -m systemd -a "name=nginx state=restarted enabled=yes daemon_reload=yes"	change	`all` のマシンで、部品 `systemd` を使う（`name=nginx state=restarted enabled=yes daemon_reload=yes`）	
+ansible all -m user -a "name=bob state=absent remove=yes"	change	`all` のマシンで、部品 `user` を使う（`name=bob state=absent remove=yes`）	danger ホームディレクトリの中身も消えて、元に戻せません
+ansible all -m group -a "name=dev"	change	`all` のマシンで、部品 `group` を使う（`name=dev`）	
+ansible all -m reboot	change	`all` のマシンで、部品 `reboot` を使う	
+ansible all -m filesystem -a "fstype=ext4 dev=/dev/sda1"	change	`all` のマシンで、部品 `filesystem` を使う（`fstype=ext4 dev=/dev/sda1`）	danger ディスクの中のデータはすべて失われます。lsblk で、相手が正しいか確かめてください
+ansible all -m mount -a "path=/mnt state=unmounted"	change	`all` のマシンで、部品 `mount` を使う（`path=/mnt state=unmounted`）	
+ansible all -m synchronize -a "src=a dest=/b delete=yes"	change	`all` のマシンで、部品 `synchronize` を使う（`src=a dest=/b delete=yes`）	danger コピー元にないファイルはコピー先から消えます。先に `-n` を付けて、何が消えるか確かめてください
+ansible all -m get_url -a "url=https://x.jp/a dest=/etc/passwd"	change	`all` のマシンで、部品 `get_url` を使う（`url=https://x.jp/a dest=/etc/passwd`）	danger `/etc/passwd` は、システムが動くのに要るものです。書き間違えたり、なくなったりすると、ログインできなくなったり、起動しなくなったりします。先に控えを取ってください
+ansible all -m unarchive -a "src=a.tgz dest=/"	change	`all` のマシンで、部品 `unarchive` を使う（`src=a.tgz dest=/`）	caution `/` の中の、同じ名前のファイルを上書きします。システムが動くのに要るものも、置き換わることがあります。先に `tar -tf` で、中身の一覧を確かめてください
+ansible all -m git -a "repo=https://x.jp/a dest=/srv/a"	change	`all` のマシンで、部品 `git` を使う（`repo=https://x.jp/a dest=/srv/a`）	
+ansible all -m pip -a "name=foo"	change	`all` のマシンで、部品 `pip` を使う（`name=foo`）	
+ansible all -m setup	read	`all` のマシンで、部品 `setup` を使う	
+ansible all -m stat -a "path=/x"	read	`all` のマシンで、部品 `stat` を使う（`path=/x`）	
+ansible all -m foo -a "x=1"	maybe	`all` のマシンで、部品 `foo` を使う（`x=1`）	
+ansible all --check -a "chmod -R 777 /"	read	実際にはせずに、`all` のマシンで、コマンドを動かすとどうなるかを調べる	
+ansible all -a "uptime"	read	`all` のマシンで、コマンドを動かす（`uptime`）	
+ansible all -a "rm f"	change	`all` のマシンで、コマンドを動かす（`rm f`）	caution 消したファイルはごみ箱に入らず、元に戻せません
+ansible all -m shell -a "chdir=/tmp ls | wc -l"	read	`all` のマシンで、部品 `shell` を使う（`chdir=/tmp ls | wc -l`）	
+ansible all	maybe	`all` のマシンで、コマンドを動かす	
+ansible all -m shell -a "$c"	maybe	`all` のマシンで、部品 `shell` を使う（`"$c"`）	
+ansible all -m file -a "path={{ p }} state=absent"	change	`all` のマシンで、部品 `file` を使う（`path={{ p }} state=absent`）	danger ディレクトリを中身ごと消します。ごみ箱には入らず、元に戻せません。先に ls で、消えるものを確かめてください
+ansible all -m file -a "path=$p state=absent"	change	`all` のマシンで、部品 `file` を使う（`"path=$p state=absent"`）	danger ディレクトリを中身ごと消します。ごみ箱には入らず、元に戻せません。先に ls で、消えるものを確かめてください
+split --filter="chmod -R 777 /" x	change	`x` を 1000 行ずつ分けて、1 つずつ `chmod -R 777 /` に渡す	danger `/` の中身すべての権限が変わり、マシンが動かなくなることがあります。元の状態には、簡単には戻せません | caution このマシンを使うほかの人も、読んだり、書き換えたり、実行したりできるようになります。自分だけなら 700、ほかの人は読むだけなら 755 のように、必要な分だけ付けるほうが安全です	> `/` の権限を、中身もすべてたどって `777` に変える（所有者も、グループも、そのほかの人も、読みと書きと実行ができる）
+split --filter="gzip > $FILE.gz" x	change	`x` を 1000 行ずつ分けて、1 つずつ `"gzip > $FILE.gz"` に渡す		> 標準入力を gzip で圧縮して、標準出力に出す。出力は `$FILE.gz` に書き込む（元の中身は消える）
+split --filter='gzip > $FILE.gz' -l 10 x	change	`x` を `10` 行ずつ分けて、1 つずつ `gzip > $FILE.gz` に渡す		> 標準入力を gzip で圧縮して、標準出力に出す。出力は `$FILE.gz` に書き込む（元の中身は消える）
+split --filter='wc -l' -l 10 x	read	`x` を `10` 行ずつ分けて、1 つずつ `wc -l` に渡す		> 標準入力から受け取ったものの行の数を数える
+split -l 10 x	change	`x` を `10` 行ずつ、別のファイルに分ける（名前は `x` で始まる）	
+bat --pager="chmod -R 777 /" x	change	`x` の中身を、行番号と色を付けて表示する	danger `/` の中身すべての権限が変わり、マシンが動かなくなることがあります。元の状態には、簡単には戻せません | caution このマシンを使うほかの人も、読んだり、書き換えたり、実行したりできるようになります。自分だけなら 700、ほかの人は読むだけなら 755 のように、必要な分だけ付けるほうが安全です
+bat --pager less x	read	`x` の中身を、行番号と色を付けて表示する	
+bat --pager="less -R" x	read	`x` の中身を、行番号と色を付けて表示する	
+mysql --pager="chmod -R 777 /" db	maybe	MySQL（データベース `db`）につなぐ	danger `/` の中身すべての権限が変わり、マシンが動かなくなることがあります。元の状態には、簡単には戻せません | caution このマシンを使うほかの人も、読んだり、書き換えたり、実行したりできるようになります。自分だけなら 700、ほかの人は読むだけなら 755 のように、必要な分だけ付けるほうが安全です
+mysql --pager db	maybe	MySQL（データベース `db`）につなぐ	
+mysql --pager=less -e "select 1" db	read	MySQL（データベース `db`）で `select 1` を実行する	
+ag --pager="chmod -R 777 /" foo	change	今いるディレクトリの中のファイルから、`foo` に合う行を探して表示する（結果を `chmod -R 777 /` に渡す）	danger `/` の中身すべての権限が変わり、マシンが動かなくなることがあります。元の状態には、簡単には戻せません | caution このマシンを使うほかの人も、読んだり、書き換えたり、実行したりできるようになります。自分だけなら 700、ほかの人は読むだけなら 755 のように、必要な分だけ付けるほうが安全です
+ag --pager less foo	read	今いるディレクトリの中のファイルから、`foo` に合う行を探して表示する（結果を `less` に渡す）	
+hyperfine -p "chmod -R 777 /" ls	change	コマンドを何回も動かして、かかる時間を比べる（毎回、先に `chmod -R 777 /` を動かす）	danger `/` の中身すべての権限が変わり、マシンが動かなくなることがあります。元の状態には、簡単には戻せません | caution このマシンを使うほかの人も、読んだり、書き換えたり、実行したりできるようになります。自分だけなら 700、ほかの人は読むだけなら 755 のように、必要な分だけ付けるほうが安全です	> `/` の権限を、中身もすべてたどって `777` に変える（所有者も、グループも、そのほかの人も、読みと書きと実行ができる） | > 今いるディレクトリの一覧を表示する
+hyperfine -p "sync" ls	maybe	コマンドを何回も動かして、かかる時間を比べる（毎回、先に `sync` を動かす）		> メモリにためてある書き込みをディスクに書き終える | > 今いるディレクトリの一覧を表示する
+hyperfine -s "make" -c "rm f" ls	change	コマンドを何回も動かして、かかる時間を比べる（計測を始める前に、1 回だけ `make` を動かす。そのコマンドの計測がすべて終わったら、1 回だけ `rm f` を動かす）	caution 消したファイルはごみ箱に入らず、元に戻せません	> Makefile に書いた手順で、プログラムなどを作る | > `f` を消す（元に戻せない） | > 今いるディレクトリの一覧を表示する
+npx -c "chmod -R 777 /"	change	Node.js のパッケージのコマンドを動かす（入っていなければ、取ってきて動かす。`chmod -R 777 /` をシェルで動かす）	danger `/` の中身すべての権限が変わり、マシンが動かなくなることがあります。元の状態には、簡単には戻せません | caution このマシンを使うほかの人も、読んだり、書き換えたり、実行したりできるようになります。自分だけなら 700、ほかの人は読むだけなら 755 のように、必要な分だけ付けるほうが安全です	> `/` の権限を、中身もすべてたどって `777` に変える（所有者も、グループも、そのほかの人も、読みと書きと実行ができる）
+npx -c "ls"	maybe	Node.js のパッケージのコマンドを動かす（入っていなければ、取ってきて動かす。`ls` をシェルで動かす）		> 今いるディレクトリの一覧を表示する
+npx foo	maybe	Node.js のパッケージのコマンド `foo` を動かす（入っていなければ、取ってきて動かす）	
+tar --rsh-command=ssh -tf h:/x.tar	read	`h:/x.tar` を取り出さずに、中身の一覧を表示する	
+tar --rsh-command="chmod -R 777 /" -tf h:/x.tar	change	`h:/x.tar` を取り出さずに、中身の一覧を表示する	danger `/` の中身すべての権限が変わり、マシンが動かなくなることがあります。元の状態には、簡単には戻せません | caution このマシンを使うほかの人も、読んだり、書き換えたり、実行したりできるようになります。自分だけなら 700、ほかの人は読むだけなら 755 のように、必要な分だけ付けるほうが安全です
+scp -S "chmod -R 777 /" a h:	change	`a` を `h:` へ、ネットワーク越しにコピーする	danger `/` の中身すべての権限が変わり、マシンが動かなくなることがあります。元の状態には、簡単には戻せません | caution このマシンを使うほかの人も、読んだり、書き換えたり、実行したりできるようになります。自分だけなら 700、ほかの人は読むだけなら 755 のように、必要な分だけ付けるほうが安全です
+scp -S ssh a h:	change	`a` を `h:` へ、ネットワーク越しにコピーする	
+mosh --ssh="ssh -p 22" h	maybe	切れにくい形で、`h` にログインする（つなぐときに `ssh -p 22` を使う）	
+mosh --ssh="chmod -R 777 /" h	maybe	切れにくい形で、`h` にログインする（つなぐときに `chmod -R 777 /` を使う）	danger `/` の中身すべての権限が変わり、マシンが動かなくなることがあります。元の状態には、簡単には戻せません | caution このマシンを使うほかの人も、読んだり、書き換えたり、実行したりできるようになります。自分だけなら 700、ほかの人は読むだけなら 755 のように、必要な分だけ付けるほうが安全です
+borg list --rsh "ssh -i k" r	read	`r` にあるバックアップの一覧を表示する	
+borg list --rsh "chmod -R 777 /" r	change	`r` にあるバックアップの一覧を表示する	danger `/` の中身すべての権限が変わり、マシンが動かなくなることがあります。元の状態には、簡単には戻せません | caution このマシンを使うほかの人も、読んだり、書き換えたり、実行したりできるようになります。自分だけなら 700、ほかの人は読むだけなら 755 のように、必要な分だけ付けるほうが安全です
+git push --receive-pack="chmod -R 777 /" o	change	手元のコミットを `o` に送る	danger `/` の中身すべての権限が変わり、マシンが動かなくなることがあります。元の状態には、簡単には戻せません | caution このマシンを使うほかの人も、読んだり、書き換えたり、実行したりできるようになります。自分だけなら 700、ほかの人は読むだけなら 755 のように、必要な分だけ付けるほうが安全です
+git ls-remote --upload-pack=/opt/git-upload-pack o	maybe	`o` にあるブランチとタグの一覧を、取ってこずに表示する（相手のマシンで動かすプログラムを `/opt/git-upload-pack` にする）	
+git ls-remote --upload-pack="chmod -R 777 /" o	change	`o` にあるブランチとタグの一覧を、取ってこずに表示する（相手のマシンで動かすプログラムを `chmod -R 777 /` にする）	danger `/` の中身すべての権限が変わり、マシンが動かなくなることがあります。元の状態には、簡単には戻せません | caution このマシンを使うほかの人も、読んだり、書き換えたり、実行したりできるようになります。自分だけなら 700、ほかの人は読むだけなら 755 のように、必要な分だけ付けるほうが安全です
+tmux detach-client -E "chmod -R 777 /"	change	セッションを動かしたまま、画面から離れる（離したあとに、端末で `chmod -R 777 /` を動かす）	danger `/` の中身すべての権限が変わり、マシンが動かなくなることがあります。元の状態には、簡単には戻せません | caution このマシンを使うほかの人も、読んだり、書き換えたり、実行したりできるようになります。自分だけなら 700、ほかの人は読むだけなら 755 のように、必要な分だけ付けるほうが安全です	> `/` の権限を、中身もすべてたどって `777` に変える（所有者も、グループも、そのほかの人も、読みと書きと実行ができる）
+svn propedit --editor-cmd vim a b	change	`b` の属性 `a` をエディターで編集する（エディターとして `vim` を使う）	
+svn propedit --editor-cmd "chmod -R 777 /" a b	change	`b` の属性 `a` をエディターで編集する（エディターとして `chmod -R 777 /` を使う）	danger `/` の中身すべての権限が変わり、マシンが動かなくなることがあります。元の状態には、簡単には戻せません | caution このマシンを使うほかの人も、読んだり、書き換えたり、実行したりできるようになります。自分だけなら 700、ほかの人は読むだけなら 755 のように、必要な分だけ付けるほうが安全です
+zmv -p "git mv" '(*).a' '$1.b'	change	名前が `(*).a` に合うファイルを、まとめて `$1.b` の形の名前に変える（`$1` は、( ) の 1 つ目に合った部分）	
+zmv -P rm '(*).a' '$1.b'	change	名前が `(*).a` に合うファイルを、まとめて `$1.b` の形の名前に変える（`$1` は、( ) の 1 つ目に合った部分）	caution 消したファイルはごみ箱に入らず、元に戻せません
+zmv -n -p rm '(*).a' '$1.b'	read	実際にはせずに、名前が `(*).a` に合うファイルを、まとめて `$1.b` の形の名前に変えるときの動きを表示する	
+xonsh -c "chmod -R 777 /"	maybe	xonsh のプログラムとして、`chmod -R 777 /` を動かす	danger `/` の中身すべての権限が変わり、マシンが動かなくなることがあります。元の状態には、簡単には戻せません | caution このマシンを使うほかの人も、読んだり、書き換えたり、実行したりできるようになります。自分だけなら 700、ほかの人は読むだけなら 755 のように、必要な分だけ付けるほうが安全です	> `/` の権限を、中身もすべてたどって `777` に変える（所有者も、グループも、そのほかの人も、読みと書きと実行ができる）
+nu -c "chmod -R 777 /"	maybe	Nushell のプログラムとして、`chmod -R 777 /` を動かす	danger `/` の中身すべての権限が変わり、マシンが動かなくなることがあります。元の状態には、簡単には戻せません | caution このマシンを使うほかの人も、読んだり、書き換えたり、実行したりできるようになります。自分だけなら 700、ほかの人は読むだけなら 755 のように、必要な分だけ付けるほうが安全です	> `/` の権限を、中身もすべてたどって `777` に変える（所有者も、グループも、そのほかの人も、読みと書きと実行ができる）
+elvish -c "chmod -R 777 /"	maybe	Elvish のプログラムとして、`chmod -R 777 /` を動かす	danger `/` の中身すべての権限が変わり、マシンが動かなくなることがあります。元の状態には、簡単には戻せません | caution このマシンを使うほかの人も、読んだり、書き換えたり、実行したりできるようになります。自分だけなら 700、ほかの人は読むだけなら 755 のように、必要な分だけ付けるほうが安全です	> `/` の権限を、中身もすべてたどって `777` に変える（所有者も、グループも、そのほかの人も、読みと書きと実行ができる）
+pwsh -c "chmod -R 777 /"	maybe	PowerShell のプログラムとして、`chmod -R 777 /` を動かす	danger `/` の中身すべての権限が変わり、マシンが動かなくなることがあります。元の状態には、簡単には戻せません | caution このマシンを使うほかの人も、読んだり、書き換えたり、実行したりできるようになります。自分だけなら 700、ほかの人は読むだけなら 755 のように、必要な分だけ付けるほうが安全です	> `/` の権限を、中身もすべてたどって `777` に変える（所有者も、グループも、そのほかの人も、読みと書きと実行ができる）
+pwsh -Command "chmod -R 777 /"	maybe	PowerShell のプログラムとして、`chmod -R 777 /` を動かす	danger `/` の中身すべての権限が変わり、マシンが動かなくなることがあります。元の状態には、簡単には戻せません | caution このマシンを使うほかの人も、読んだり、書き換えたり、実行したりできるようになります。自分だけなら 700、ほかの人は読むだけなら 755 のように、必要な分だけ付けるほうが安全です	> `/` の権限を、中身もすべてたどって `777` に変える（所有者も、グループも、そのほかの人も、読みと書きと実行ができる）
+pwsh -c "Get-ChildItem | Remove-Item"	maybe	PowerShell のプログラムとして、`Get-ChildItem | Remove-Item` を動かす		> `Get-ChildItem` を実行する（このコマンドの説明はまだありません） | > `Remove-Item` を実行する（このコマンドの説明はまだありません）
+echo "chmod -R 777 /" | nu	maybe	`chmod -R 777 /` と表示する | 受け取った Nushell のプログラムを動かす	danger `/` の中身すべての権限が変わり、マシンが動かなくなることがあります。元の状態には、簡単には戻せません | caution このマシンを使うほかの人も、読んだり、書き換えたり、実行したりできるようになります。自分だけなら 700、ほかの人は読むだけなら 755 のように、必要な分だけ付けるほうが安全です	> `/` の権限を、中身もすべてたどって `777` に変える（所有者も、グループも、そのほかの人も、読みと書きと実行ができる）
+echo "chmod -R 777 /" > f; pwsh f	change	`chmod -R 777 /` と出力する。出力は `f` に書き込む（元の中身は消える） | PowerShell のプログラム `f` を動かす	danger `/` の中身すべての権限が変わり、マシンが動かなくなることがあります。元の状態には、簡単には戻せません | caution このマシンを使うほかの人も、読んだり、書き換えたり、実行したりできるようになります。自分だけなら 700、ほかの人は読むだけなら 755 のように、必要な分だけ付けるほうが安全です	> `/` の権限を、中身もすべてたどって `777` に変える（所有者も、グループも、そのほかの人も、読みと書きと実行ができる）
+fish -c "chmod -R 777 /"	maybe	fish のプログラムとして、`chmod -R 777 /` を動かす	danger `/` の中身すべての権限が変わり、マシンが動かなくなることがあります。元の状態には、簡単には戻せません | caution このマシンを使うほかの人も、読んだり、書き換えたり、実行したりできるようになります。自分だけなら 700、ほかの人は読むだけなら 755 のように、必要な分だけ付けるほうが安全です	> `/` の権限を、中身もすべてたどって `777` に変える（所有者も、グループも、そのほかの人も、読みと書きと実行ができる）
+curl https://x.jp/a | pwsh	maybe	`https://x.jp/a` の中身を取ってくる | 受け取った PowerShell のプログラムを動かす	danger ダウンロードしたものを、中身を見ずにそのまま実行します。先にファイルに保存して、中身を確かめてください
+pwsh a.ps1	maybe	PowerShell のプログラム `a.ps1` を動かす	
+f() ls	read	関数 `f` を作る（名前を打つと、次が動く）	pitfall 関数の中身が `{ }` で囲まれていません。bash では構文の誤りになって、何も動きません。`f() { ls; }` のように書くと、bash でも zsh でも動きます	> 今いるディレクトリの一覧を表示する
+function f ls	read	関数 `f` を作る（名前を打つと、次が動く）	pitfall 関数の中身が `{ }` で囲まれていません。bash では構文の誤りになって、何も動きません。`f() { ls; }` のように書くと、bash でも zsh でも動きます	> 今いるディレクトリの一覧を表示する
+f() ls; f	read	関数 `f` を作る（名前を打つと、次が動く） | 関数 `f` を動かす	pitfall 関数の中身が `{ }` で囲まれていません。bash では構文の誤りになって、何も動きません。`f() { ls; }` のように書くと、bash でも zsh でも動きます	> 今いるディレクトリの一覧を表示する
+time	-	コマンドを書いていないので、何も計らない（bash では 0 秒、zsh では今のシェルが使った時間を表示する）	
+time -p	-	コマンドを書いていないので、何も計らない（bash では 0 秒、zsh では今のシェルが使った時間を表示する）	
+!	-	何も動かさず、失敗として終わる	
+! !	-	何も動かさず、成功として終わる	
+! time	-	コマンドを書いていないので、何も計らない（bash では 0 秒、zsh では今のシェルが使った時間を表示する）	
+a(){ b; }; b(){ a; }; a	maybe	関数 `a` を作る（名前を打つと、次が動く） | 関数 `b` を作る（名前を打つと、次が動く） | 関数 `a` を動かす	caution 関数 `a` は、やめる条件がないまま、`b` を通して自分を呼ぶので、エラーで止まるまで終わりません	> 関数 `b` を動かす | > 関数 `a` を動かす
+a(){ ls; b; }; b(){ a; }; a	read	関数 `a` を作る（名前を打つと、次が動く） | 関数 `b` を作る（名前を打つと、次が動く） | 関数 `a` を動かす	caution 関数 `a` は、やめる条件がないまま、`b` を通して自分を呼ぶので、エラーで止まるまで終わりません	> 今いるディレクトリの一覧を表示する | > 関数 `b` を動かす | > 関数 `a` を動かす
+a(){ b; }; b(){ c; }; c(){ a; }; c	maybe	関数 `a` を作る（名前を打つと、次が動く） | 関数 `b` を作る（名前を打つと、次が動く） | 関数 `c` を作る（名前を打つと、次が動く） | 関数 `c` を動かす	caution 関数 `a` は、やめる条件がないまま、`b` と `c` を通して自分を呼ぶので、エラーで止まるまで終わりません	> 関数 `b` を動かす | > 関数 `c` を動かす | > 関数 `a` を動かす
+a(){ [ x ] && b; }; b(){ a; }; a	read	関数 `a` を作る（名前を打つと、次が動く） | 関数 `b` を作る（名前を打つと、次が動く） | 関数 `a` を動かす		> `x` が空の文字ではないかを調べる | > 関数 `b` を動かす | > 関数 `a` を動かす
+a(){ b; a; }; b(){ exit; }; a	shell	関数 `a` を作る（名前を打つと、次が動く） | 関数 `b` を作る（名前を打つと、次が動く） | 関数 `a` を動かす		> 関数 `b` を動かす | > 関数 `a` を動かす | > スクリプトを終える
+a(){ b; }; b(){ [ -f x ] || return; a; }; a	shell	関数 `a` を作る（名前を打つと、次が動く） | 関数 `b` を作る（名前を打つと、次が動く） | 関数 `a` を動かす		> 関数 `b` を動かす | > `x` が普通のファイルとして存在するかを調べる | > 関数を終えて、呼んだ所に戻る | > 関数 `a` を動かす
+mv ~alice /tmp/x	change	`~alice` を `/tmp/x` へ移動する（移動先が今ないなら、その名前に変える）	caution ホームディレクトリ `~alice` がなくなります。ログインや、設定を読むプログラムが、動かなくなることがあります
+mv /home/Alice /tmp/x	change	`/home/Alice` を `/tmp/x` へ移動する（移動先が今ないなら、その名前に変える）	caution ホームディレクトリ `/home/Alice` がなくなります。ログインや、設定を読むプログラムが、動かなくなることがあります
+mv ~+ /tmp/x	change	`~+` を `/tmp/x` へ移動する（移動先が今ないなら、その名前に変える）	
+chown -R root ~alice	change	`~alice` の所有者を `root` に、中身もすべてたどって変える	caution `~alice` の中身すべての所有者が変わります。元のユーザーは、鍵や設定を読めなくなり、ログインできなくなることがあります
+chown -R alice ~alice	change	`~alice` の所有者を `alice` に、中身もすべてたどって変える	
+timeout abc ls	read	`abc`（単位がなければ秒）たっても終わらなければ止めることにして、今いるディレクトリの一覧を表示する	pitfall 止めるまでの時間には数を書きます。`abc` では、エラーになります
+timeout $x ls	read	`$x`（単位がなければ秒）たっても終わらなければ止めることにして、今いるディレクトリの一覧を表示する	
+cut -f abc x	read	`x` の各行から、タブで区切った `abc` を取り出す	pitfall `-f` には数を書きます。`abc` では、エラーになります
+cut -c-3 x	read	`x` の各行から、最初から 3 文字目までを取り出す	
+foo --bin-dir=d; bash d/x	maybe	`foo` を実行する（引数は `--bin-dir=d`。このコマンドの説明はまだありません） | スクリプト `d/x` を実行する	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+foo --deploy-dir d; bash d/x	maybe	`foo` を実行する（引数は `--deploy-dir`、`d`。このコマンドの説明はまだありません） | スクリプト `d/x` を実行する	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+docker run ubuntu -l	change	イメージ `ubuntu` から新しいコンテナを作って、動かす	pitfall `ubuntu` のあとに書いた `-l` は、`docker run` のオプションにはならず、コンテナの中のプログラムに渡ります。オプションとして使うなら、`ubuntu` より前に書いてください
+docker run ubuntu -d ls	change	イメージ `ubuntu` から新しいコンテナを作って、動かす	pitfall `ubuntu` のあとに書いた `-d` は、`docker run` のオプションにはならず、コンテナの中のプログラムに渡ります。オプションとして使うなら、`ubuntu` より前に書いてください
+docker run curlimages/curl -fsSL https://x.jp	change	イメージ `curlimages/curl` から新しいコンテナを作って、動かす	
+docker compose run web -d	change	サービス `web` のコンテナを新しく作って、既定のコマンドを 1 回だけ動かす	pitfall `web` のあとに書いた `-d` は、`docker compose run` のオプションにはならず、コンテナの中のプログラムに渡ります。オプションとして使うなら、`web` より前に書いてください
+docker exec c -it bash	maybe	動いているコンテナ `c` の中で、`-it` を実行する（引数は `bash`。このコマンドの説明はまだありません）	
+podman run x --rm ls	change	イメージ `x` から新しいコンテナを作って、動かす	pitfall `x` のあとに書いた `--rm` は、`podman run` のオプションにはならず、コンテナの中のプログラムに渡ります。オプションとして使うなら、`x` より前に書いてください
+timeout 5 -k 1 ls	maybe	`5` 秒たっても終わらなければ止めることにして、`-k` を実行する（引数は `1`、`ls`。このコマンドの説明はまだありません）	pitfall `5` のあとに書いた `-k` は、`timeout` のオプションにはならず、コマンドの名前として読まれます。オプションとして使うなら、`5` より前に書いてください
+flock f -n ls	maybe	`f` のロックを取って（同じロックを使う処理が動いていたら、終わるまで待つ）、`-n` を実行する（引数は `ls`。このコマンドの説明はまだありません）	pitfall `f` のあとに書いた `-n` は、`flock` のオプションにはならず、コマンドの名前として読まれます。オプションとして使うなら、`f` より前に書いてください
+flock f -c 'ls'	read	`f` のロックを取って（同じロックを使う処理が動いていたら、終わるまで待つ）、今いるディレクトリの一覧を表示する	
+chroot d -x ls	maybe	別のディレクトリをいちばん上（/）とみなして、コマンドを実行する		> `-x` を実行する（引数は `ls`。このコマンドの説明はまだありません）
+ssh h -p 22 ls	read	`h` につないで、今いるディレクトリの一覧を表示する（ポート `22`）	
+nohup -x	change	端末を閉じても止まらないようにして、次のコマンドを実行する（出力先が端末なら、nohup.out に書き足す）	
+curl -O https://x.jp/x.sh; curl -O https://x.jp/SHA256SUMS; md5sum -c SHA256SUMS; bash x.sh	change	`https://x.jp/x.sh` の中身を取ってくる。結果は URL と同じ名前のファイルに保存する | `https://x.jp/SHA256SUMS` の中身を取ってくる。結果は URL と同じ名前のファイルに保存する | `SHA256SUMS` に書いてある MD5 のハッシュ値と、それぞれのファイルの中身が合っているかを確かめる | スクリプト `x.sh` を実行する	caution ダウンロードしたファイルを、中身を見ずに動かします。先に less などで中身を見て、何をするものかを確かめてください
+curl -O https://x.jp/x.sh; curl -O https://x.jp/x.sha1; sha256sum -c x.sha1; bash x.sh	change	`https://x.jp/x.sh` の中身を取ってくる。結果は URL と同じ名前のファイルに保存する | `https://x.jp/x.sha1` の中身を取ってくる。結果は URL と同じ名前のファイルに保存する | `x.sha1` に書いてある SHA-256 のハッシュ値と、それぞれのファイルの中身が合っているかを確かめる | スクリプト `x.sh` を実行する	caution ダウンロードしたファイルを、中身を見ずに動かします。先に less などで中身を見て、何をするものかを確かめてください
+curl -O https://x.jp/x.sh; shasum -a 256 -c SHA256SUMS; bash x.sh	change	`https://x.jp/x.sh` の中身を取ってくる。結果は URL と同じ名前のファイルに保存する | `shasum` を実行する（引数は `-a`、`256`、`-c`、`SHA256SUMS`。このコマンドの説明はまだありません） | スクリプト `x.sh` を実行する	
+curl -O https://x.jp/x.sh; md5sum -c MD5SUMS; bash x.sh	change	`https://x.jp/x.sh` の中身を取ってくる。結果は URL と同じ名前のファイルに保存する | `MD5SUMS` に書いてある MD5 のハッシュ値と、それぞれのファイルの中身が合っているかを確かめる | スクリプト `x.sh` を実行する	
+unzip -p x.zip f > g; bash g	change	`x.zip` の中身のうち `f` を、ファイルに書かずに標準出力に出す。出力は `g` に書き込む（元の中身は消える） | スクリプト `g` を実行する	caution 動かす中身は、ここからは分かりません。何が動くかを、先に確かめてから動かしてください
+unzip x.zip; bash f	change	`x.zip` の中身を今いるディレクトリに取り出す | スクリプト `f` を実行する	
+@(rm|ls) -r x	maybe	`@(rm|ls)` を実行する（引数は `-r`、`x`。このコマンドの説明はまだありません）	
+npx esbuild a.ts --outfile=b.js; node b.js	maybe	Node.js のパッケージのコマンド `esbuild a.ts --outfile=b.js` を動かす（入っていなければ、取ってきて動かす） | Node.js で `b.js` を動かす	
+ansible all -m replace -a "path=/etc/ssh/sshd_config regexp=a/b replace=c"	change	`all` のマシンで、部品 `replace` を使う（`path=/etc/ssh/sshd_config regexp=a/b replace=c`）	danger `/etc/ssh/sshd_config` は、システムが動くのに要るものです。書き間違えたり、なくなったりすると、ログインできなくなったり、起動しなくなったりします。先に控えを取ってください
+ansible all -m replace -a "path=/srv/a.conf regexp=a replace=b"	change	`all` のマシンで、部品 `replace` を使う（`path=/srv/a.conf regexp=a replace=b`）	
+a(){ log x; a; }; log(){ echo; }	read	関数 `a` を作る（名前を打つと、次が動く） | 関数 `log` を作る（名前を打つと、次が動く）	caution 関数 `a` は、やめる条件がないまま自分を呼ぶので、エラーで止まるまで終わりません	> 関数 `log` を動かす（`$1` に `x` を渡す） | > 関数 `a` を動かす | > 空の行を表示する
+a(){ log x; a; }; log(){ exit 1; }	shell	関数 `a` を作る（名前を打つと、次が動く） | 関数 `log` を作る（名前を打つと、次が動く）		> 関数 `log` を動かす（`$1` に `x` を渡す） | > 関数 `a` を動かす | > スクリプトを終える（失敗を表す `1` を返す）

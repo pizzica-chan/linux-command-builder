@@ -701,7 +701,10 @@
     // kill -T の、- の後ろにシグナルの名前を書く形
     const sig = info.name === 'kill' && /^-[A-Z]*$/.test(prefix) && !info.operands.some((o) => o.word.end < start) ? Object.entries(SIGNALS).filter(([k]) => `-${k}`.startsWith(prefix)).map(([k, v]) => item(`-${k}`, `${k} シグナルを送る。${v[1]}`)) : [];
     const marked = /^[-+]/.test(prefix) || spec.style === 'dd';
-    if (marked && !info.items.some((i) => i.type === 'end' && i.end < start)) {
+    // -- のあとと、echo a のように、引数のあとはすべて引数になるコマンドでは、- で始めてもオプションにならない
+    const past1 = info.operands.filter((o) => o.word.end < start).length;
+    const over = info.items.some((i) => i.type === 'end' && i.end < start) || spec.style === 'posix' && spec.nest === undefined && past1 > 0 || root.CommandAnalyze.atInner(info, spec, past1, prefix || '-');
+    if (marked && !over) {
       // -la のように、短いオプションをまとめて書いているところ
       const own = info.items.filter((i) => i.start >= start && i.start < at && (i.type === 'opt' || i.type === 'unknown'));
       if (/^-[^-]{2,}$/.test(prefix) && own.length && own[0].type === 'opt' && (own.length > 1 || own[0].opt.arg && own[0].attached)) {
@@ -709,6 +712,8 @@
         if (bad) return none(`まとめて書いたうちの「${bad.name.replace(MARK, '')}」は、このツールの一覧にはありません`);
         const last = own[own.length - 1];
         if (last.opt.arg && !last.opt.arg.optional) return none(`「${last.name}」のあとには「${last.opt.arg.name}」を書きます`);
+        const both = root.CommandDict.onlyOne(spec).map((keys) => own.filter((i) => keys.includes(i.key))).find((x) => new Set(x.map((i) => i.key)).size > 1);
+        if (both) return none(`「${both[0].name}」と「${both[1].name}」は一緒に使えないので、どちらかを消してください`);
         const { items } = optionItems(info, '-', -1);
         const past = new Set(own.flatMap((i) => i.opt.names));
         const more = items.flatMap((x) => { const n = x.text; return /^-[^-]$/.test(n) && !past.has(n) ? [{ ...x, text: prefix + n[1] }] : []; });
@@ -734,8 +739,8 @@
     // ulimit -n や taskset -c のように、すぐ前のオプションが、次に書く値を決めるもの
     const asked = info.items.filter((i) => i.type === 'opt' && i.end < start).pop();
     if (!prefix && asked && ASKED[info.name] && ASKED[info.name].test(asked.name) && asked.end === before.slice(0, start).trimEnd().length) return none(info.name === 'make' ? 'ここには、同時に動かす数を書けます（書かないと、数を決めずに動かします）' : say(role));
-    // まだ何も打っていないときは、書けるオプションを見せる。-- のあとは、- で始めてもオプションにならない
-    if (!prefix && !info.items.some((i) => i.type === 'end' && i.end < start)) {
+    // まだ何も打っていないときは、書けるオプションを見せる
+    if (!prefix && !over) {
       const { items, names } = optionItems(info, '', start);
       if (items.length) return answer(start, prefix, items.filter((x) => /^[-+]/.test(x.text)), role ? `ここには「${role.name}」も書けます` : '', [...names, '']);
     }

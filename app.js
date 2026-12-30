@@ -392,7 +392,7 @@
       return box;
     }
     box.append(...subFields(cmd), ...argFields(cmd), ...optionFields(cmd), ...otherItems(cmd));
-    if (spec.nest !== undefined && !info.nestOff && !info.nested.length && !info.sub) {
+    if (B.innerFrom(cmd) !== undefined && !info.nestOff && !info.nested.length && !info.sub) {
       const first = B.beforeInner(cmd);
       box.append(first ? h('p', { class: 'hint', text: `先に「${first}」を書くと、中で動かすコマンドを選べます。` }) : h('div', { class: 'now-tools' }, h('button', { type: 'button', text: '中で動かすコマンドを選ぶ', 'data-key': 'inner', onclick: () => openPicker('inner') })));
     }
@@ -797,12 +797,13 @@
     const src = inputEl.value;
     const mode = picker ? picker.mode : 'new';
     let r;
+    const note = current ? B.shifted(current, mode, text, now.asts) : '';
     if (mode === 'replace') r = B.setName(src, current, text);
     else if (mode === 'inner') r = B.addInner(src, current, text);
     else if (mode === 'new' || !current) r = { text: src.trim() ? `${src.replace(/\s+$/, '')}\n${text}` : text, at: src.trim() ? src.replace(/\s+$/, '').length + 1 + text.length : text.length };
     else r = B.append(src, current, mode, text, now.asts);
     picker = null;
-    commit(r, { select: 'end' });
+    if (commit(r, { select: 'end' }) && note) toast(note);
     showBuildTop();
   }
 
@@ -879,9 +880,16 @@
         title = mode === '|' ? 'よくつなぐコマンド' : 'よく使うコマンド';
         commands = (mode === '|' ? FILTERS : POPULAR).map((n) => COMMANDS.get(n));
       }
+      // builtin のあとに書けるのは、組み込みのコマンドだけ。何も探していないときは、組み込みのコマンドを全部見せる
+      if (mode === 'inner') {
+        const fits = (/** @type {any} */ s) => B.canInner(current, s.name);
+        if (!q && !picker.cat && !commands.every(fits)) { title = 'シェルの組み込みコマンド'; commands = specs; }
+        commands = commands.filter(fits);
+      }
       // 例はコマンドをまるごと入れ替えるので、つなぐときには出さない
       if (mode !== 'new') examples = [];
-      const mine = picker.cat && !q ? [] : [...window.AliasApp.get()].filter(([name, text]) => !q || norm(`${name} ${text}`).includes(norm(q)));
+      // エイリアスは、sudo などの後ろでは使えない
+      const mine = mode === 'inner' || picker.cat && !q ? [] : [...window.AliasApp.get()].filter(([name, text]) => !q || norm(`${name} ${text}`).includes(norm(q)));
       const max = q ? 30 : 300;
       const FEW = 6;
       const rest = examples.length - FEW;

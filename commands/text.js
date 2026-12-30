@@ -674,7 +674,7 @@
     say: (x) => { const from = x.has('-i') ? `パッチ ${x.val('-i')} ` : x.args.length > 1 ? `パッチ ${x.arg(1)} ` : x.from ? `パッチ ${x.from} ` : x.stdin ? '受け取ったパッチ' : null; return from ? `${x.has('--dry-run') ? 'ファイルは変えずに、' : ''}${from}を${x.args.length ? ` ${x.arg(0)} に` : '、中に書いてあるファイルに'}${x.has('-R') ? '逆向きに' : ''}${x.has('--dry-run') ? '当てはめられるかを試す' : '当てはめる'}` : null; },
   });
   add('split', {
-    say: (x) => { const how = x.has('-l') ? `${x.val('-l')} 行ずつ` : x.has('-b', '-C') ? `${x.val('-b') || x.val('-C')} ずつ` : x.has('-n') ? `${x.val('-n')} の分け方で` : '1000 行ずつ'; return `${x.args.length && x.rawArg(0) !== '-' ? x.arg(0) : `${x.input}受け取ったもの`} を${how}、別のファイルに分ける（名前は ${x.args.length > 1 ? x.arg(1) : x.code('x')} で始まる）`; },
+    say: (x) => { const how = x.has('-l') ? `${x.val('-l')} 行ずつ` : x.has('-b', '-C') ? `${x.val('-b') || x.val('-C')} ずつ` : x.has('-n') ? `${x.val('-n')} の分け方で` : '1000 行ずつ'; const from = x.args.length && x.rawArg(0) !== '-' ? x.arg(0) : `${x.input}受け取ったもの`; return x.has('--filter') ? `${from} を${how}分けて、1 つずつ ${x.val('--filter')} に渡す` : `${from} を${how}、別のファイルに分ける（名前は ${x.args.length > 1 ? x.arg(1) : x.code('x')} で始まる）`; },
     cat: 'text',
     sum: '1 つのファイルをいくつかのファイルに分ける',
     args: 'ファイル:path? 名前の始まり?',
@@ -686,6 +686,7 @@
       -a --suffix-length =桁数:num | 名前の終わりを {v} 文字にする
       -C --line-bytes =大きさ | 行の途中で切らずに、{v} までに分ける
       --additional-suffix =文字 | 名前の最後に {v} も付ける
+      --filter =コマンド:script | ファイルに書き込む代わりに、分けたものを 1 つずつ {v} に渡す（$FILE は、付くはずだった名前）
     `,
   });
   add('factor', { cat: 'text', sum: '数を素因数分解する', args: '素因数分解する数*', opts: '-h --exponents | 同じ数の掛け算を、2^3 のような形で表示する', say: (x) => (x.args.length ? `${x.join(x.args)} を素因数分解して表示する` : null) });

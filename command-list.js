@@ -233,6 +233,8 @@
       if (i.name === 'emulate' && i.operands[0] && i.node.words.some((/** @type {any} */ w) => /^-[A-Za-z]*c/.test(w.value))) heads.add(i.operands[0].word);
       // eval "$c" の値は、丸ごとがコマンドになる
       if (i.name === 'eval' && !i.nested.length) for (const o of i.operands) if (o.word.dynamic) { heads.add(o.word); codes.add(o.word); }
+      // rg --pre $x の値も、動かすプログラムの名前
+      for (const o of i.opts) if (o.opt.arg && root.RiskRules.STARTS.test(o.opt.arg.kind) && o.valueWord && o.valueWord.dynamic) { heads.add(o.valueWord); codes.add(o.valueWord); }
       const at = i.sub || i.spec;
       const first = at && at.subMap && i.items.find((/** @type {any} */ x) => /^(?:arg|unknown|unknownsub)$/.test(x.type) && x.word && !/^-/.test(x.word.value));
       if (first && first.word.dynamic) verbs.set(first.word, at);

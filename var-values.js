@@ -69,7 +69,7 @@
   // 書き込む先を受け取りそうなオプション。--outfile、--out-file、--output-dir、--dest、-O など。--timeout や --config-file は違う
   // 名前を言葉に分けて、書き込む意味の言葉があるかで決める。log や install は、file や dir などと続くときだけ
   const GOAL = /^(?:out|output|dest|destination|target|to|save|saveas|saveto|write|writeto|emit|export|dump|results?)$/i;
-  const HALF = /^(?:install|extract|unpack|unzip|download|log|pid|report|artifacts?|backup|build|dist|generated?|store|stdout|stderr)$/i;
+  const HALF = /^(?:install|extract|unpack|unzip|download|log|pid|report|artifacts?|backup|build|dist|generated?|store|stdout|stderr|bin|deploy|release)$/i;
   const GIVEN = /^(?:no|in|input|config|conf|env|key|cert|ca|src|source|from|read|include|exclude|ignore|template|secret|password|token|work|working|root|project|base|home|cache|time|with|list|schema|load|import|script)$/i;
   /** @param {string} o */
   const OUTWARD = (o) => {
@@ -318,7 +318,7 @@
   /** @param {any} r */
   const poured = (r) => { const p = (r.target && r.target.parts) || []; return p.length === 1 && p[0].type === 'procsub' && p[0].body ? p[0].body : null; };
 
-  const { through, inputs, cut, prints, acts, looks, BUILDS, SPOTS, FETCH, placed: putAt, lister: listsNames, signed, same: alike, packing, keepsEnd, boxOf, bundle, unbundle, PACK } = root.FileActs;
+  const { toolOf, through, inputs, cut, prints, acts, looks, BUILDS, SPOTS, FETCH, placed: putAt, lister: listsNames, signed, same: alike, packing, keepsEnd, boxOf, bundle, unbundle, PACK } = root.FileActs;
   // bash f の f の中を調べるときに、外で書いたファイルの中身と、今いる場所を渡すもの
   /** @type {[string, string[], boolean][]} */
   let around = [];
@@ -1321,7 +1321,7 @@
         const spot1 = SPOTS[name], operands = c.info.operands.map((/** @type {any} */ o) => o.word);
         if (spot1 && operands.length >= spot1.least) { const to = operands[spot1.at < 0 ? operands.length + spot1.at : spot1.at]; all = [...all.filter((a) => a.kind !== 'touch' || a.at.value !== to.value), { kind: 'lose', at: to, made: true }]; }
         // 辞書にないコマンドの、--outfile=g や -O g の g は、そこに書き込むのかもしれない
-        if (!c.info.spec && !BUILDS.test(/^(?:npx|pnpx|bunx|uvx)$/.test(name) && words[0] ? words[0].value : name) && !signed(name, words) && !c.node.words[0].dynamic) {
+        if (!c.info.spec && !BUILDS.test(toolOf(name, words)) && !signed(name, words) && !c.node.words[0].dynamic) {
           const given = words.flatMap((/** @type {any} */ w, /** @type {number} */ k) => (/^--?[\w-]+=./.test(w.value) ? OUTWARD(w.value.split('=')[0]) ? [cut(w, w.value.indexOf('=') + 1)] : [] : k && !/^-/.test(w.value) && OUTWARD(words[k - 1].value) ? [w] : []));
           const net = words.some((/** @type {any} */ w) => /^\w[\w+.-]*:\/\//.test(w.value));
           // --output-dir=d のように、ディレクトリかもしれない。. や / は、前からあったものまで含むので、数えない
@@ -2510,7 +2510,7 @@
       const out = [];
       node.items.forEach((/** @type {any} */ x, /** @type {number} */ j) => {
         if (chained(node, j)) return;
-        if (link(j) ? node.items[j + 1] && !link(j + 1) && ends(node.items[j + 1]) : alone(x) && x.node.cmds[0].type === 'if') out.push(j);
+        if (link(j) ? node.items[j + 1] && !link(j + 1) && ends(node.items[j + 1]) : alone(x) && x.node.cmds[0].type === 'if' && fills(x.node.cmds[0].clauses[0].body, '\u0000')) out.push(j);
       });
       return out;
       });

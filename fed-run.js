@@ -11,11 +11,10 @@
   const UNSEEN = 'ダウンロードしたファイルを、中身を見ずに動かします。先に less などで中身を見て、何をするものかを確かめてください';
   const CHAIN = 'ダウンロードしたものの中にあるファイルを、中身を見ずに動かすかもしれません。先に less などで中身を見て、何をするものかを確かめてください';
   const SHELL = root.ShellParse.SHELL;
-  // 書き方は少し違うが、コマンドを並べるところは同じシェル
-  const OTHER = /^(?:fish|csh|tcsh)$/;
+  const OTHER = root.ShellParse.LIKE;
   const quote = (/** @type {string} */ w) => (/^[\w./=:@%+,-]+$/.test(w) ? w : `'${w.replace(/'/g, "'\\''")}'`);
   // python3 -c や perl -e、fish -c の、すぐ後ろに書いたプログラム。なければ null
-  const CODE = { fish: /^(?:-[a-zA-Z]*c|--command)$/, csh: /^-[a-zA-Z]*c$/, tcsh: /^-[a-zA-Z]*c$/, python: /^-[a-zA-Z]*c$/, perl: /^-[a-zA-Z]*[eE]$/, ruby: /^-[a-zA-Z]*e$/, node: /^(?:-[ep]|-pe|--eval|--print)$/, php: /^-r$/ };
+  const CODE = { fish: /^(?:-[a-zA-Z]*c|--command)$/, csh: /^-[a-zA-Z]*c$/, tcsh: /^-[a-zA-Z]*c$/, xonsh: /^-[a-zA-Z]*c$/, nu: /^(?:-[a-zA-Z]*c|--commands)$/, elvish: /^-c$/, pwsh: /^-c(?:ommand)?$/i, powershell: /^-c(?:ommand)?$/i, python: /^-[a-zA-Z]*c$/, perl: /^-[a-zA-Z]*[eE]$/, ruby: /^-[a-zA-Z]*e$/, node: /^(?:-[ep]|-pe|--eval|--print)$/, php: /^-r$/ };
   // 中身は読めないが、プログラムを引数に書けるもの
   const MORE = /** @type {Record<string, RegExp>} */ ({ lua: /^-e$/, luajit: /^-e$/, texlua: /^-e$/, R: /^-e$/, Rscript: /^-e$/, expect: /^-c$/, julia: /^(?:-e|--eval)$/, groovy: /^-e$/, elixir: /^(?:-e|--eval)$/, scala: /^-e$/, racket: /^-e$/, osascript: /^-e$/, gnuplot: /^-e$/, clojure: /^(?:-e|--eval)$/, guile: /^-c$/, octave: /^--eval$/, bun: /^(?:-e|--eval)$/ });
   /** @param {string} name @param {any[]} words */

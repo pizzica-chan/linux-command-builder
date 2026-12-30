@@ -151,6 +151,13 @@ const CASES = [
   ['aws s3 ls --profile old', 'aws', val('--profile', '-x'), 'aws s3 ls --profile=-x'],
   ['timeout', 'timeout', (c, e) => B.addInner(e.src, c, 'ls -la'), null],
   ['timeout 5', 'timeout', (c, e) => B.addInner(e.src, c, 'ls -la'), 'timeout 5 ls -la'],
+  ['f() ls', 'ls', (c, e) => B.append(e.src, c, '&&', 'pwd', e.asts), null],
+  ['f() ls', 'ls', (c, e) => B.removeCommand(e.src, c, e.asts), null],
+  // builtin のあとは組み込みのコマンドだけ。command -v は、何も動かさない
+  ['builtin', 'builtin', (c, e) => B.addInner(e.src, c, 'ls -la'), null],
+  ['builtin', 'builtin', (c, e) => B.addInner(e.src, c, 'cd /tmp'), 'builtin cd /tmp'],
+  ['command -v', 'command', (c, e) => B.addInner(e.src, c, 'ls'), null],
+  ['command -p', 'command', (c, e) => B.addInner(e.src, c, 'ls'), 'command -p ls'],
   ['ls 2>&1 | wc', 'ls', (c, e) => B.addRedirect(e.src, c, '>', 'o p'), "ls > 'o p' 2>&1 | wc"],
   ['ls > a', 'ls', (c, e) => B.setRedirect(e.src, c, c.node.redirs[0], 'b c'), "ls > 'b c'"],
   ['ls > a | wc', 'ls', (c, e) => B.removeRedirect(e.src, c, c.node.redirs[0]), 'ls | wc'],
@@ -217,6 +224,11 @@ for (const [src, name, f, want] of CASES) {
 for (const [src, name, want] of [['if grep -q a b; then rm c; fi', 'grep', true], ['if grep -q a b; then rm c; fi', 'rm', false], ['while read x; do ls; done', 'read', true], ['for i in a; do ls; done', 'ls', false], ['if a; then b; elif ls; then c; fi', 'ls', true]]) {
   const e = explain(src);
   if (B.inCondition(e.asts, e.commands.find((c) => c.info.name === name)) !== want) fail('条件の中か', src, name);
+}
+// | でつないだことで、後ろの && や条件の決まり方が変わるなら、知らせる
+for (const [src, name, op, want] of [['ls && echo ok', 'ls', '|', 'このあとの && は、ls ではなく、grep が'], ['ls || echo ok', 'ls', '|', 'このあとの || は、'], ['if ls; then echo a; fi', 'ls', '|', 'この条件は、'], ['ls && echo ok', 'echo', '|', ''], ['ls | wc && echo ok', 'ls', '|', ''], ['ls; echo ok', 'ls', '|', ''], ['ls && echo ok', 'ls', '&&', '']]) {
+  const e = explain(src), got = B.shifted(e.commands.find((c) => c.info.name === name), op, 'grep x', e.asts);
+  if (want ? !got.startsWith(want) : got) fail('つなぐときの知らせ', src, got, want);
 }
 console.log(`決まった書き換え: ${CASES.length} 件`);
 

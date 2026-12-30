@@ -170,24 +170,80 @@
   const gitRuns = (key, v) => (GIT_RUNS.test(key) && !/^(?:true|false|)$/.test(v) ? v : /^(?:alias\.|credential\.(?:.*\.)?helper$)/i.test(key) && v[0] === '!' ? v.slice(1) : '');
   // LESSOPEN は、| や || や |- で始まると、出力を読む
   const opened = (/** @type {string} */ key, /** @type {string} */ v) => (key === 'LESSOPEN' ? v.replace(/^\s*\|{0,2}-?/, '') : v);
-  /** そのコマンドが、オプションの値などから動かすもの @param {any} x @returns {string[]} */
-  function runs(x) {
-    return programs(x).map(({ text }) => text).filter((t) => /\s/.test(t.trim()));
+
+  // ansible -m file -a "path=x state=absent" のような部品を、同じことをするシェルのコマンドにする。注意も、変更があるかも、そのコマンドで決める
+  /** @type {(t: string) => string} */
+  const quote = (t) => (/^[\w@%+=:,.\/~*-]+$/.test(t) ? t : /^[^"'`\\]*\$[^"'`\\]*$/.test(t) ? `"${t}"` : `'${t.replace(/'/g, "'\\''")}'`);
+  /** 部品に渡した path=x state=absent を、名前と値に分ける。{"path": "x"} の形でもよい @param {string} text @returns {Record<string, string>} */
+  function given(text) {
+    /** @type {Record<string, string>} */
+    const out = Object.create(null);
+    try { const all = /^\s*\{/.test(text) ? JSON.parse(text) : null; if (all) for (const k of Object.keys(all)) out[k] = String(all[k]); } catch (e) { /* JSON として読めないものは、名前=値 として読む */ }
+    for (const m of text.matchAll(/(?:^|\s)(\w+)=("(?:[^"\\]|\\.)*"|'[^']*'|(?:\{\{.*?\}\}|\S)*)/g)) if (!(m[1] in out)) out[m[1]] = m[2].replace(/^(["'])([^]*)\1$/, '$2');
+    return out;
   }
+  const YES = /^(?:yes|true|on|1)$/i, NO = /^(?:no|false|off|0)$/i, ABSENT = /^(?:absent|removed|uninstalled)$/;
+  // ファイルを作る部品に共通の、権限と所有者
+  const mark = (/** @type {Record<string, string>} */ a, /** @type {string} */ to) => { const deep = YES.test(a.recurse || a.recursive || '') ? '-R ' : ''; return [a.mode ? `chmod ${deep}${quote(a.mode)} ${to}` : '', a.owner || a.group ? `chown ${deep}${quote(`${a.owner || ''}${a.group ? `:${a.group}` : ''}`)} ${to}` : '']; };
+  const packs = (/** @type {string} */ tool) => (/** @type {Record<string, string>} */ a) => { const name = (a.name || a.pkg || a.package || '').split(/[\s,]+/).filter(Boolean).map(quote).join(' '); return [a.upgrade && !NO.test(a.upgrade) || name === '*' ? `${tool} upgrade` : '', !name || name === '*' ? '' : `${tool} ${ABSENT.test(a.state || '') ? 'remove' : 'install'} ${name}`, YES.test(a.autoremove || '') ? `${tool} autoremove` : '', YES.test(a.update_cache || '') && !name ? `${tool} update` : '']; };
+  const unit = (/** @type {Record<string, string>} */ a) => { const who = quote(a.name || a.service || ''), verb = { started: 'start', stopped: 'stop', restarted: 'restart', reloaded: 'reload' }[/** @type {'started'} */ (a.state || '')]; return [YES.test(a.daemon_reload || '') ? 'systemctl daemon-reload' : '', ...(a.name || a.service ? [verb ? `systemctl ${verb} ${who}` : '', a.enabled ? `systemctl ${YES.test(a.enabled) ? 'enable' : 'disable'} ${who}` : '', a.masked ? `systemctl ${YES.test(a.masked) ? 'mask' : 'unmask'} ${who}` : ''] : [])]; };
+  const laid = (/** @type {Record<string, string>} */ a) => (a.dest ? [`cp ${quote(a.src || '書く中身')} ${quote(a.dest)}`, ...mark(a, quote(a.dest))] : []);
+  const edited = (/** @type {Record<string, string>} */ a) => { const at = a.path || a.dest; return at ? [`echo ${quote(a.line || a.block || '書く中身')} >> ${quote(at)}`, ...mark(a, quote(at))] : []; };
+  const looked = () => ['true'];
+  /** @type {Record<string, (a: Record<string, string>, text: string) => string[]>} */
+  const PARTS = Object.assign(Object.create(null), {
+    file: (/** @type {Record<string, string>} */ a) => {
+      const to = quote(a.path || a.dest || a.name || ''), from = quote(a.src || '');
+      if (to === "''") return [];
+      const by = { absent: `rm -rf ${to}`, directory: `mkdir -p ${to}`, touch: `touch ${to}`, link: `ln -sfn ${from} ${to}`, hard: `ln -f ${from} ${to}` }[/** @type {'absent'} */ (a.state || '')];
+      return a.state === 'absent' ? [by] : [by || '', ...mark(a, to)];
+    },
+    copy: laid, template: laid, fetch: laid, lineinfile: edited, blockinfile: edited,
+    replace: (/** @type {Record<string, string>} */ a) => (a.path || a.dest ? [`sponge ${quote(a.path || a.dest)}`] : []),
+    get_url: (/** @type {Record<string, string>} */ a) => (a.url && a.dest ? [`curl -o ${quote(a.dest)} ${quote(a.url)}`, ...mark(a, quote(a.dest))] : []),
+    unarchive: (/** @type {Record<string, string>} */ a) => (a.src && a.dest ? [`tar -xf ${quote(a.src)} -C ${quote(a.dest)}`] : []),
+    synchronize: (/** @type {Record<string, string>} */ a) => (a.src && a.dest ? [`rsync -a ${YES.test(a.delete || '') ? '--delete ' : ''}${quote(a.src)} ${quote(a.dest)}`] : []),
+    git: (/** @type {Record<string, string>} */ a) => (a.repo && a.dest ? [`git clone ${quote(a.repo)} ${quote(a.dest)}`] : []),
+    service: unit, systemd: unit, systemd_service: unit, sysvinit: unit,
+    apt: packs('apt'), package: packs('apt'), dnf: packs('dnf'), dnf5: packs('dnf'), yum: packs('yum'), pip: (/** @type {Record<string, string>} */ a) => (a.name ? [`pip ${ABSENT.test(a.state || '') ? 'uninstall' : 'install'} ${a.name.split(/[\s,]+/).map(quote).join(' ')}`] : []),
+    user: (/** @type {Record<string, string>} */ a) => (a.name ? [ABSENT.test(a.state || '') ? `userdel ${YES.test(a.remove || '') ? '-r ' : ''}${quote(a.name)}` : `useradd ${quote(a.name)}`] : []),
+    group: (/** @type {Record<string, string>} */ a) => (a.name ? [`${ABSENT.test(a.state || '') ? 'groupdel' : 'groupadd'} ${quote(a.name)}`] : []),
+    mount: (/** @type {Record<string, string>} */ a) => { const at = a.path || a.name; return !at ? [] : /^(?:absent|unmounted)$/.test(a.state || '') ? [`umount ${quote(at)}`] : a.src ? [`mount ${quote(a.src)} ${quote(at)}`] : []; },
+    filesystem: (/** @type {Record<string, string>} */ a) => (a.dev ? [ABSENT.test(a.state || '') ? `wipefs -a ${quote(a.dev)}` : `mkfs -t ${quote(a.fstype || a.type || 'ext4')} ${quote(a.dev)}`] : []),
+    hostname: (/** @type {Record<string, string>} */ a) => (a.name ? [`hostnamectl set-hostname ${quote(a.name)}`] : []),
+    reboot: () => ['reboot'],
+    shell: (/** @type {Record<string, string>} */ a, /** @type {string} */ text) => [a.cmd && /^\s*(?:cmd=|\{)/.test(text) ? a.cmd : text.replace(/^(?:\s*(?:chdir|creates|removes|executable)=(?:"[^"]*"|'[^']*'|\S+))+\s*/, '')],
+    ping: looked, setup: looked, gather_facts: looked, stat: looked, debug: looked, find: looked, slurp: looked, getent: looked, assert: looked, wait_for: looked, service_facts: looked, package_facts: looked,
+  });
+  PARTS.command = PARTS.raw = PARTS.shell;
+  /** ansible でする操作。知らない部品は、空 @param {any} info @returns {string} */
+  function playOf(info) {
+    const last = (/** @type {string} */ key) => { const all = info.opts.filter((/** @type {any} */ o) => o.key === key); return all.length ? String(all[all.length - 1].value || '') : ''; };
+    if (info.opts.some((/** @type {any} */ o) => /^(?:-C|--list-hosts)$/.test(o.key))) return '';
+    const own = PARTS[(last('-m') || 'command').replace(/^.*\./, '')], text = last('-a');
+    return own ? own(given(text), text).filter(Boolean).join('; ') : '';
+  }
+
+  /** そのコマンドが、オプションの値などから動かすもの。fill は、変数を値に置き換えるもの @param {any} x @returns {string[]} */
+  function runs({ fill = (/** @type {string} */ t) => [t], ...x }) {
+    return programs(x).flatMap(({ text }) => fill(text)).filter((t) => /\s/.test(t.trim()));
+  }
+  // 値がプログラムになるオプションの、辞書での印。prog は、ファイルの名前を渡して動かす。filter は、標準入力に渡すだけ
+  const STARTS = /^(?:prog|filter)$/;
   /**
    * コマンドが、途中で動かす別のプログラム。written は、書いたままの文字。text は、渡されるファイルの名前を f として足したもの。
-   * edits は、エディター。書き換えるときだけ動くので、見るだけのコマンドでは動かない
-   * @param {any} x @returns {{ written: string, text: string, edits: boolean }[]}
+   * edits は、エディター。書き換えるときだけ動くので、見るだけのコマンドでは動かない。same は、途中ではなく、することがそのまま text と同じもの
+   * @param {any} x @returns {{ written: string, text: string, edits: boolean, same?: boolean }[]}
    */
   function programs({ name, info, node, sub, words }) {
-    /** @type {{ written: string, text: string, edits: boolean }[]} */
+    /** @type {{ written: string, text: string, edits: boolean, same?: boolean }[]} */
     const all = [];
     const put = (/** @type {string} */ v, given = false, edits = false) => { if (v.trim()) all.push({ written: v, text: given ? withFile(v) : v, edits }); };
     // PAGER=less のような環境変数の、名前と値
     const setTo = (/** @type {string} */ key, /** @type {string} */ v) => put(opened(key, v), GIVEN.test(key), /EDITOR$|^VISUAL$/.test(key));
     const out = { push: (/** @type {string[]} */ ...list) => list.forEach((v) => put(v)) };
     // 辞書で、値がプログラムだと決まっているオプション
-    for (const o of info.opts) if (o.opt.arg && /^(?:prog|filter)$/.test(o.opt.arg.kind) && typeof o.value === 'string') put(o.value, o.opt.arg.kind === 'prog');
+    for (const o of info.opts) if (o.opt.arg && STARTS.test(o.opt.arg.kind) && typeof o.value === 'string') put(o.value, o.opt.arg.kind === 'prog');
     const vals = (/** @type {RegExp} */ re) => info.opts.filter((/** @type {any} */ o) => re.test(o.key) && typeof o.value === 'string').map((/** @type {any} */ o) => o.value);
     if (/^(?:ssh|scp|sftp|autossh|ssh-copy-id)$/.test(name)) for (const v of vals(/^-o$/)) { const m = /^(?:ProxyCommand|LocalCommand|KnownHostsCommand)[=\s]\s*([\s\S]+)$/i.exec(v); if (m && m[1] !== 'none') out.push(m[1].replace(/%%/g, '%')); }
     if (name === 'git') {
@@ -197,8 +253,8 @@
     if (name === 'rsync') out.push(...vals(/^(?:-e|--rsync-path)$/).filter((v) => !/^(?:rsh|ssh|rsync)$/.test(v)));
     if (name === 'tar') for (const v of vals(/^--checkpoint-action$/)) { const m = /^exec=([\s\S]+)$/.exec(v); if (m) out.push(m[1]); }
     if (name === 'tar') out.push(...vals(/^-F$/));
-    // 相手のマシンで動かすもの。部品が shell や command のときだけ、値がコマンドになる
-    if (name === 'ansible' && (vals(/^-m$/)[0] === undefined || /^(?:ansible\.builtin\.)?(?:shell|command|raw)$/.test(vals(/^-m$/)[0]))) out.push(...vals(/^-a$/));
+    const play = name === 'ansible' ? playOf(info) : '';
+    if (play) all.push({ written: play, text: play, edits: false, same: true });
     if (/^(?:vim?|nvim|gvim|ex|view)$/.test(name)) for (const w of node.words.slice(1)) { const m = /^(?:\+|-c)?:?!([\s\S]+)$/.exec(w.value); if (m) out.push(m[1]); }
     for (const a of node.assigns) {
       const m = /^(\w+)=([\s\S]*)$/.exec(a.value);
@@ -255,5 +311,5 @@
     else if (words.some((w) => MEM.test(w.value)) || name === 'dd' && info.opts.some((/** @type {any} */ o) => o.key === 'if' && MEM.test(o.value || ''))) add('caution', node, 'メモリの中身には、パスワードや鍵が入っていることがあります');
   }
 
-  root.RiskRules = { check, runs, programs, SHIELDS, WEAK };
+  root.RiskRules = { check, runs, programs, STARTS, SHIELDS, WEAK };
 })(typeof window !== 'undefined' ? window : globalThis);

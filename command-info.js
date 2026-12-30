@@ -441,6 +441,15 @@
     setValue(o, w.value, w.text, w.start, w.end, w, false);
   }
 
+  // 相手やファイルの名前のあとにも、オプションを書けるもの。flock は、-c だけ
+  /** @type {Record<string, RegExp>} */
+  const LATE = { ssh: /^-/, sshpass: /^-/, flock: /^(?:-c|--command\b)/ };
+  /**
+   * timeout 5 -k の -k のように、中で動かすコマンドの所に書いた、- で始まる語か。オプションではなく、コマンドの名前として読まれる。count は、もう書いた引数の数
+   * @param {any} info @param {any} spec @param {number} count @param {string} v
+   */
+  const atInner = (info, spec, count, v) => spec.style === 'posix' && spec.nest > 0 && count >= spec.nest && !(LATE[info.name || ''] || /$^/).test(v);
+
   function runGetopt(ctx, spec, style) {
     const { info, words } = ctx;
     let ended = false;
@@ -451,7 +460,7 @@
       const v = w.value;
       // tmux の \; のあとは、次の操作
       if (info.spec.chain && v === ';') { nestNext(ctx); return undefined; }
-      const looksOpt = !ended && v.length > 1 && v[0] === '-' && !(w.dynamic && w.parts[0].type !== 'text');
+      const looksOpt = !ended && !atInner(info, spec, count, v) && v.length > 1 && v[0] === '-' && !(w.dynamic && w.parts[0].type !== 'text');
 
       if (!ended && v === '--' && !w.quoted && !spec.noDoubleDash) {
         ctx.i++;
@@ -557,6 +566,11 @@
 
       // ここから先が別のコマンド
       const nest = nestAt(info, spec);
+      // docker run イメージ -x の -x は、イメージの中で動くと決まっているプログラムに渡る
+      if (/^(?:run|create)$/.test(spec.name) && spec.parent && v[0] === '-' && atInner(info, spec, count, v)) {
+        for (; ctx.i < words.length; ctx.i++) addOperand(ctx, words[ctx.i], { fixedRole: 'コンテナの中のプログラムに渡す引数' });
+        return undefined;
+      }
       if (nest !== undefined && count >= nest && !(spec.nestAssign && /^[A-Za-z_]\w*=/.test(v))) {
         nestFrom(ctx, spec);
         return undefined;
@@ -1008,5 +1022,5 @@
     for (const o of info.operands) if (o.role && o.role.kind === 'script' && !/^-?$/.test(o.word.value)) nestScript({ info }, o.word, { note: '' });
   }
 
-  root.CommandAnalyze = { speaksZsh, asSh, analyze, read, pieces, wrapAt, commandName, specPath, namesOf, lookupName };
+  root.CommandAnalyze = { atInner, speaksZsh, asSh, analyze, read, pieces, wrapAt, commandName, specPath, namesOf, lookupName };
 })(typeof window !== 'undefined' ? window : globalThis);

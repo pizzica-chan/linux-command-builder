@@ -176,6 +176,8 @@
       }
       if (name === 'local' && !zsh && !c.parent && !infuncs().some(([a, b]) => node.start >= a && node.end <= b)) add('pitfall', node, `${C('local')} は、関数の中だけで使えます。bash では、外に書くとエラーになります`);
       if (name === 'sleep') for (const o of info.operands) wrongNum(o.word, o.word, o.word.value, 'duration', '待つ時間');
+      if (name === 'timeout' && info.operands[0]) wrongNum(info.operands[0].word, info.operands[0].word, info.operands[0].word.value, 'duration', '止めるまでの時間');
+      if (name === 'cut') for (const o of info.opts) if (/^-[fbc]$/.test(o.key) && o.value) wrongNum(o.valueSpan || o, o.valueWord, o.value, 'num', `${C(o.name)} `);
 
       if (name === 'find') {
         for (const o of info.opts) {
@@ -192,6 +194,13 @@
       if (/^(?:bsd)?tar$/.test(name || '') && info.oldStyle === undefined) {
         const f = info.opts.find((o) => o.key === '-f');
         if (f && f.attached && /^[a-zA-Z]{1,4}$/.test(f.value)) add('pitfall', f, `-f のすぐあとの ${C(f.value)} がファイルの名前として扱われます。f は、まとめて書くオプションの最後に書いてください`);
+      }
+      // timeout 5 -k 1 ls や docker run x -d のように、オプションを書くのが遅すぎるもの
+      const spec1 = /** @type {any} */ (info.sub || info.spec);
+      if (spec1 && spec1.style === 'posix' && spec1.nest > 0) {
+        const inner = info.nested.find((/** @type {any} */ x) => x.type === 'command'), late = inner ? inner.info.nameWord : (info.operands.find((o) => o.fixedRole === 'コンテナの中のプログラムに渡す引数') || {}).word;
+        const before = info.operands[spec1.nest - 1];
+        if (late && !late.dynamic && /^-./.test(late.value) && before && spec1.optMap.has(late.value.replace(/=.*/, '')) && late.value !== '--help') add('pitfall', late, `${C(before.word.text)} のあとに書いた ${C(late.text)} は、${C([info.name, ...info.path.map((/** @type {any} */ p) => p.name)].join(' '))} のオプションにはならず、${inner ? 'コマンドの名前として読まれます' : 'コンテナの中のプログラムに渡ります'}。オプションとして使うなら、${C(before.word.text)} より前に書いてください`);
       }
       if (name === 'builtin') { const n = info.nested.find((/** @type {any} */ x) => x.type === 'command'); const w = n && n.info.nameWord; if (w && !w.dynamic && !root.CommandDict.isBuiltin(w.value)) add('pitfall', w, `${C(w.value)} はシェルの組み込みコマンドではないので、エラーになります。${C('builtin')} を付けずに書いてください`); }
       if (/^(?:bsd)?tar$/.test(name || '') && info.spec && !info.spec.needOne.some((k) => has(k)) && !info.items.some((i) => i.type === 'unknown')) add('pitfall', node, 'することを決めるオプション（作る c、取り出す x、一覧の t など）がありません');
@@ -336,6 +345,9 @@
     // bash や sh で動かすのに、zsh だけの書き方を使っているもの
     const head = /^#!\s*(?:\S*\/env\s+(?:-S\s+)?)?(?:\S*\/)?(sh|dash|bash)\b/.exec(src);
     if (!zsh && head) zshOnly(asts, commands, src, split).forEach((x, k) => add('pitfall', x, k ? `${x.what}も zsh の書き方です。${head[1]} では${x.then}` : `${x.what}は zsh の書き方です。1 行目が ${head[1]} なので${x.then}。zsh で動かすなら、1 行目を ${C('#!/bin/zsh')} に変えてください`));
+
+    // f() ls は zsh では正しいが、どのシェルで動かすかを書いていなければ、{ } の書き忘れのことが多い
+    if (zsh && !/^#/.test(src)) walk(asts, 'func', (f) => { if (f.name && f.body && f.body.type === 'simple' && !split(f.start)) add('pitfall', f, `関数の中身が ${C('{ }')} で囲まれていません。bash では構文の誤りになって、何も動きません。${C(`${f.name.value}() { ${src.slice(f.body.start, f.body.end)}; }`)} のように書くと、bash でも zsh でも動きます`); });
 
     // crontab の % は改行になる
     if (cron) {

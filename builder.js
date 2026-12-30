@@ -466,20 +466,26 @@
     return apply(src, [{ start: at, end: at, text: ` ${name}` }]);
   }
 
+  // 中のコマンドを書くのは、何番目の引数か。command -v のように、今のオプションでは何も動かさないなら undefined
+  /** @param {any} cmd @returns {number | undefined} */
+  function innerFrom({ info }) {
+    const { nest } = specOf(info);
+    return typeof nest === 'function' ? nest({ has: (/** @type {string[]} */ ...keys) => info.opts.some((/** @type {any} */ o) => keys.some((k) => o.opt.names.includes(k))), args: info.operands.map((/** @type {any} */ o) => o.word.value) }) : nest;
+  }
+  // 中で動かすコマンドとして、name を書けるか。builtin のあとは、シェルの組み込みコマンドだけ
+  /** @param {any} cmd @param {string} name @returns {boolean} */
+  const canInner = (cmd, name) => innerFrom(cmd) !== undefined && (cmd.info.name !== 'builtin' || root.CommandDict.isBuiltin(name));
+
   // 中のコマンドより先に書く引数（timeout の時間や、ssh の相手）のうち、まだ書いていないものの名前。なければ空
   /** @param {any} cmd @returns {string} */
   function beforeInner(cmd) {
-    const { info } = cmd;
-    const spec = specOf(info);
-    const at = typeof spec.nest === 'function' ? spec.nest({ has: (/** @type {string[]} */ ...keys) => info.opts.some((/** @type {any} */ o) => keys.some((k) => o.opt.names.includes(k))), args: info.operands.map((/** @type {any} */ o) => o.word.value) }) : spec.nest;
-    const role = (info.roles || [])[info.operands.length];
-    return at > info.operands.length ? role && role.name || '引数' : '';
+    const role = (cmd.info.roles || [])[cmd.info.operands.length];
+    return Number(innerFrom(cmd)) > cmd.info.operands.length ? role && role.name || '引数' : '';
   }
 
   // sudo のように、中で別のコマンドを動かすものに、中のコマンドを書き足す
   function addInner(src, cmd, text) {
-    if (beforeInner(cmd)) return null;
-    if (!editable(cmd)) return null;
+    if (beforeInner(cmd) || !canInner(cmd, text.split(/\s/)[0]) || !editable(cmd)) return null;
     const at = Math.max(...cmd.info.items.map((i) => (i.type === 'opt' ? endOf(cmd.info, i) : i.end)));
     return apply(src, [{ start: at, end: at, text: ` ${text}` }]);
   }
@@ -500,6 +506,7 @@
   function append(src, cmd, op, text, asts) {
     if (!editable(cmd) || !LINKS[op]) return null;
     const c = outermost(cmd);
+    if (!c.node.pipeline) return null;
     let at = LINKS[op] === 'cmd' ? c.node.end : c.node.pipeline.end;
     const f = LINKS[op] === 'line' && listOf(rootsOf(c, asts), c.node.pipeline);
     if (f) {
@@ -511,6 +518,14 @@
       if (op === ';' && last.op && last.op.text === '&') return apply(src, [{ start: last.op.end, end: last.op.end, text: ` ${text}${f.items[k + 1] && !/^\s*\n/.test(src.slice(last.op.end)) ? ';' : ''}` }]);
     }
     return apply(src, [{ start: at, end: at, text: `${op === ';' ? '' : ' '}${op} ${text}` }]);
+  }
+
+  // つないだことで、すぐ後ろの && や || の決まり方が変わるときに、それを知らせる文。変わらなければ空。パイプの成否は、最後のコマンドで決まる
+  /** @param {any} cmd @param {string} op @param {string} text @param {any[]} asts @returns {string} */
+  function shifted(cmd, op, text, asts) {
+    const c = outermost(cmd), line = c.node.pipeline, f = op === '|' && line && line.cmds[line.cmds.length - 1] === c.node && listOf(rootsOf(c, asts), line);
+    const next = f && f.items[f.i].op && f.items[f.i + 1] && /^(?:&&|\|\|)$/.test(f.items[f.i].op.text) ? f.items[f.i].op.text : '';
+    return next || f && f.cond ? `${next ? `このあとの ${next} ` : 'この条件'}は、${c.info.name} ではなく、${text.trim().split(/\s/)[0]} が成功したかで決まるようになりました` : '';
   }
 
   // a から b までに書いてあるヒアドキュメントの、本文の範囲。本文は、別の行にある
@@ -570,6 +585,7 @@
       return removeCommand(src, up, asts);
     }
     const line = c.node.pipeline;
+    if (!line) return null; // zsh の f() ls のように、関数の中身を { } で囲んでいないもの
     const k = c.node.pipeIndex;
     if (line.cmds.length > 1) return done([k ? { start: line.cmds[k - 1].end, end: c.node.end, text: '' } : { start: c.node.start, end: line.cmds[1].start, text: '' }]);
     const f = listOf(rootsOf(c, asts), line);
@@ -644,7 +660,7 @@
     quote, shownValue, operandsOf, specOf, outermost,
     needsValue, addOption, removeOption, setOptionValue, removeItem,
     setOperand, addOperand, removeOperand,
-    setName, setSub, beforeInner, addInner, append, removeCommand,
+    setName, setSub, innerFrom, canInner, beforeInner, addInner, append, shifted, removeCommand,
     addRedirect, setRedirect, removeRedirect, toggleSudo, inCondition,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

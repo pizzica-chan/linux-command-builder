@@ -14,6 +14,8 @@
 
   // スクリプトや、-c に書いた文字を動かすシェル
   const SHELL = /^(?:sh|bash|zsh|dash|ksh|mksh|ash)$/;
+  // 書き方は少し違うが、rm x; ls のようにコマンドを並べるところは同じシェル
+  const LIKE = /^(?:fish|csh|tcsh|xonsh|nu|elvish|pwsh|powershell)$/;
   const RESERVED = new Set(['if', 'then', 'else', 'elif', 'fi', 'for', 'while', 'until', 'do', 'done', 'case', 'esac', 'in', 'function', 'select', '{', '}', '[[', '!', 'time', 'coproc']);
   const CLOSERS = new Set(['then', 'else', 'elif', 'fi', 'do', 'done', 'esac', '}']);
   const ASSIGN = /^[A-Za-z_][A-Za-z0-9_]*(?:\[(?:[^[\]]|\[[^\]]*\])*\])?\+?=/;
@@ -1163,7 +1165,7 @@
           node.marks.push(span({ type: 'mark', text: kw }, i, i + kw.length));
           i += kw.length;
           skipBlank();
-          if (kw === 'time' && /^-p(?=\s)/.test(src.slice(i, i + 3))) { node.marks.push(span({ type: 'mark', text: '-p' }, i, i + 2)); i += 2; skipBlank(); }
+          if (kw === 'time' && /^-p(?=\s|$)/.test(src.slice(i, i + 3))) { node.marks.push(span({ type: 'mark', text: '-p' }, i, i + 2)); i += 2; skipBlank(); }
           if (kw === 'coproc') {
             // 名前を付けられるのは、{ } や while などのまとまりのときだけ
             const m = /^([A-Za-z_]\w*)[ \t]+(?=(?:\{|\(|\[\[|(?:if|while|until|for|case|select)(?=\s)))/.exec(src.slice(i, i + 200));
@@ -1587,5 +1589,5 @@
   /** @param {any} node */
   const docOf = (node) => { const r = fedBy(node.redirs); return r && /^<<-?$/.test(r.op) && r.body ? r : null; };
 
-  root.ShellParse = { SHELL, linkOf, toBoth, isQuiet, isDry, fedBy, doorOf, docOf, parse, braces, wordOf, within, isZsh: () => dialect === true, settle, eachSimple, eachFunction };
+  root.ShellParse = { SHELL, LIKE, linkOf, toBoth, isQuiet, isDry, fedBy, doorOf, docOf, parse, braces, wordOf, within, isZsh: () => dialect === true, settle, eachSimple, eachFunction };
 })(typeof window !== 'undefined' ? window : globalThis);

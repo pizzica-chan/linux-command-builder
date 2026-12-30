@@ -854,8 +854,8 @@
     --lzip | lzip で圧縮、または展開する
     --lzop | lzop で圧縮、または展開する
     --no-auto-compress | 名前から圧縮の方式を決めない
-    --rsh-command =コマンド | 離れたマシンに、ssh などの {v} でつなぐ
-    --rmt-command =コマンド | 離れたマシンで動かすプログラムを {v} にする
+    --rsh-command =コマンド:filter | 離れたマシンに、ssh などの {v} でつなぐ
+    --rmt-command =コマンド:filter | 離れたマシンで動かすプログラムを {v} にする
     --posix | 新しい POSIX 形式（pax）にする
     --old-archive --portability | とても古い形（v7）にする
     --pax-option =設定 | pax の形の設定 {v} を使う
