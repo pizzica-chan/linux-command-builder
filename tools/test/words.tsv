@@ -67,3 +67,7 @@ o=-n; head $o 5 f	$o = 値は `-n`	f = ファイル
 p=; $p ls d	d = 見る場所
 c='sudo ls -l'; $c d	$c = 値は `sudo ls -l`	d = 見る場所
 u="-u bob"; sudo $u ls	$u = 値は `-u bob`
+docker run ubuntu -d ls	ubuntu = イメージ	-d = コンテナの中のプログラムに渡す引数	ls = コンテナの中のプログラムに渡す引数
+jq --arg a b . f.json	b = 変数に入れる値	. = フィルター	f.json = ファイル
+parallel echo ::: a b	::: = 渡すものの始まり	a = 渡すもの	b = 渡すもの
+env A=1 ls	A=1 = 変数 `A` を `1` にする

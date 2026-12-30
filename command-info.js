@@ -1000,7 +1000,8 @@
     const roles = typeof spec.roles === 'function' ? root.CommandDict.parseArgs(spec.roles({ has, count: info.operands.length })) : spec.roles;
     info.roles = roles;
     const list = info.operands.filter((o) => {
-      if (o.fixedRole) o.role = { name: o.fixedRole, kind: 'assign' };
+      // 変数に入れる値として読むのは、env の 変数=値 だけ。コンテナの中のプログラムに渡す ls などは、ただの文字
+      if (o.fixedRole) o.role = { name: o.fixedRole, kind: o.fixedRole === '変数=値' ? 'assign' : 'text' };
       return !o.fixedRole;
     });
     const n = list.length;
