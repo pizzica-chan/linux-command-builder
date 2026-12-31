@@ -132,7 +132,7 @@
   // ---- 変更が起きるか ----
 
   function renderEffect() {
-    const r = window.CommandEffect.summary(now.commands, now.asts);
+    const r = window.RiskRules.doubt(window.CommandEffect.summary(now.commands, now.asts), now.warnings);
     const box = $('effect');
     const badge = $('effect-badge');
     box.hidden = !r;

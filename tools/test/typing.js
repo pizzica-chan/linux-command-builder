@@ -52,7 +52,7 @@ if (isMainThread) {
 
   const all = fs.readFileSync(path.join(__dirname, 'cases.tsv'), 'utf8').split('\n').filter(Boolean).map((l) => l.split('\t')[0].replace(/\\\\n|\\n/g, (m) => (m.length === 3 ? '\\n' : '\n')));
   // 前に止まったことや、例外の出たことのある形
-  const list = ['python3 < < f', 'x=a; ls $x && ls', 'foo > f; bash f || ls', 'function } f()', 'function } a} ; f() echo', 'case) return (s', '[[ $x = y ]] || case <<< for EOF ${x[@]}'];
+  const list = ['python3 < < f', 'x=a; ls $x && ls', 'foo > f; bash f || ls', 'function } f()', 'function } a} ; f() echo', 'case) return (s', '[[ $x = y ]] || case <<< for EOF ${x[@]}', 'bash ${p:-${q:-/dev/fd/3 -c }} 3< f'];
   while (list.length < workerData.count) list.push(all[roll(all.length)]);
   for (const src of list) for (let k = 1; k <= Math.min(src.length, 200); k++) read(src.slice(0, k));
   say(`打っている途中の形: ${count} 通り`);

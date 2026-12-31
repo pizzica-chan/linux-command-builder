@@ -311,6 +311,12 @@
   }
 
   /**
+   * 「危険」の注意が出ているのに、判定では変更が見つからなかったときは、「場合による」にする。判定と注意は別々に調べるので、判定だけが見落とすことがある
+   * @template {{ level: string, what: string[] } | null} T @param {T} r @param {{ level: string }[]} warnings @returns {T | { level: 'maybe', what: string[], also: string[] }}
+   */
+  const doubt = (r, warnings) => (r && /^(?:read|shell)$/.test(r.level) && warnings.some((w) => w.level === 'danger') ? { level: 'maybe', what: ['「危険」の注意に書いた操作が動くかどうかで決まる'], also: [] } : r);
+
+  /**
    * コマンド 1 つを調べる
    * @param {{ c: any, node: any, info: any, name: string, sub: string, words: any[], has: (...keys: string[]) => boolean, places: (w: any) => string[], add: (level: string, node: any, text: string) => void }} x
    */
@@ -350,5 +356,5 @@
     else if (words.some((w) => MEM.test(w.value)) || name === 'dd' && info.opts.some((/** @type {any} */ o) => o.key === 'if' && MEM.test(o.value || ''))) add('caution', node, 'メモリの中身には、パスワードや鍵が入っていることがあります');
   }
 
-  root.RiskRules = { check, runs, programs, STARTS, SHIELDS, WEAK };
+  root.RiskRules = { check, runs, programs, doubt, STARTS, SHIELDS, WEAK };
 })(typeof window !== 'undefined' ? window : globalThis);

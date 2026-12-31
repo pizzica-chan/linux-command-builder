@@ -80,3 +80,5 @@ wget -P=d https://x.jp/x.sh	https://x.jp/x.sh = URL
 docker run -p=80:80 -v=/a:/b x	x = イメージ
 gh -R a/b pr merge 1	1 = プルリクエストの番号
 restic -o a=b -r=r snapshots	snapshots = バックアップの一覧を表示する
+wget https://x.jp/x.sh?v=1	https://x.jp/x.sh?v=1 = URL
+curl https://x.jp/a?.txt	https://x.jp/a?.txt = URL

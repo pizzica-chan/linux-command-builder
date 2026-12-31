@@ -139,7 +139,8 @@
     // 標準入力で受け取る文字。word は、bash /dev/fd/3 のように、名前で書いたもの
     /** @param {any} c @param {any} values @param {any} [word] @returns {Feed} */
     function feed(c, values, word) {
-      const ends = values.ends(c.node, word);
+      // どこにつながるか決まらない名前なら、何が来るか分からない
+      const ends = values.ends(c.node, word) || [{ kind: 'lost' }];
       // 自分か、外側のコマンドに < や <<< を書いているか
       let near = false;
       for (let up = c; up && !near; up = up.prev ? null : up.parent) near = up.node.redirs.some((/** @type {any} */ r) => /^</.test(r.op) && !r.fd && !r.fdVar && root.ShellParse.linkOf(r) !== '0');

@@ -46,7 +46,7 @@ https://github.com/pizzica-chan/powershell-command-builder
 
 語を続けて読む所は、`shell-parse.js` の `takeWord` を使い、null なら抜ける。`readWord` は 1 文字も進まないことがあるので、そのままくり返すと戻ってこない。`case`、`for`、`function` の言葉は、打っている途中だと null になる。直したら `node tools/test/typing.js` を動かす。
 
-オプションや環境変数に書いたプログラムをツールが動かすものは、辞書の値の種類に `prog`（ファイルの名前を渡す）か `filter`（標準入力だけを渡す）と書く。環境変数は `risk-rules.js` の表に書く。判定と注意は、どちらも `RiskRules.programs()` から読む。
+オプションや環境変数に書いたプログラムをツールが動かすものは、辞書の値の種類に `prog`（ファイルの名前を渡す）か `filter`（標準入力だけを渡す）と書く。環境変数は `risk-rules.js` の表に書く。判定と注意は、どちらも `RiskRules.programs()` から読む。PowerShell 版の要約（`unix-say.js`）も、同じ所から読む。それでも判定だけが見落としたときのために、「危険」の注意が出ていれば、画面には「変更は見つからず」と出さない（`RiskRules.doubt`）。
 
 サブコマンドのオプションを、サブコマンドより前にも書けるコマンド（`svn -v log`）には、辞書に `early` を付ける。どのサブコマンドでも同じオプションなら、上のコマンドに書いて `globalAnywhere` を付ける。`-P=d` の `=` は、多くのコマンドで値に入る。Go の Cobra で作ったコマンドは入らないので、`commands/base.js` の `COBRA` に名前を足す。
 

@@ -337,6 +337,10 @@ interface Window {
   };
   CronText: { parseLine(line: string): any; nextRuns(fields: any, from: Date, count: number): Date[] };
   CommandDanger: { check(input: any): Warning[]; findWide(src: string): (Span & { ch: string })[]; fixWide(src: string): string; SHELLS: Set<string> };
+  RiskRules: {
+    doubt(r: EffectResult | null, warnings: { level: string }[]): EffectResult | null;
+    [name: string]: any;
+  };
   CommandEffect: {
     of(cmd: FoundCommand): EffectResult | null;
     ofCommand(cmd: FoundCommand): EffectResult | null;

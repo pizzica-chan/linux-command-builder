@@ -2023,9 +2023,16 @@ Tab キーでの補完：
 
 - **サブコマンドの前に書いたオプション**：`borg --rsh "rm -rf x" list repo` の `--rsh` を、知らないオプションとして読んでいた。`borg` は、共通のオプションを上のコマンドに移した。`svn`、`npm`、`gh`、`kubectl`、`helm` は、後ろのサブコマンドを見て、そのオプションとして読む（辞書の `early`）
 - **途中で動かすプログラム**：`restic` の `-o sftp.command=`、`-o rclone.program=`、`--password-command`、`svn` の `--editor-cmd`、`--diff-cmd`、`--diff3-cmd`、環境変数の `BORG_RSH`、`BORG_PASSCOMMAND`、`RESTIC_PASSWORD_COMMAND`。`borg` 1.2.8、`restic` 0.16.4、`svn` で、書いたプログラムが動くことを確かめた（`rclone.program` と `--password-command` も含む。`--editor-cmd` と `--diff3-cmd` は、マニュアルだけで確かめた）
-- **引用符のない URL の `?`**：`wget https://x.jp/x.sh?v=1` の URL を、合うファイルの名前に広がるものとして読み、どこに保存するかを調べていなかった。`curl -o` でも同じだった（`ShellScan.isWide`）
+- **引用符のない URL の `?`**：`wget https://x.jp/x.sh?v=1` の URL を、合うファイルの名前に広がるものとして読み、どこに保存するかを調べていなかった。`curl -o` でも同じだった（`ShellScan.isWide`）。説明と要約にも「合うファイル」と出ていたので、読み取りの所で広がらない語にした（`shell-parse.js` の `settle`）。`[[ ]]` と `case` のパターンと、`zsh` の URL は、前のまま
 - **`-P=d` の `=`**：`wget` では `=d` が保存先になる。説明だけが `d` になっていた。逆に、`docker run -p=80:80` や `gh pr list -L=5` では `=` が値に入らない。こちらは `=80:80` と説明していた（`COBRA`）
 - **`ansible` の部品**：付いてくる部品（`ansible.builtin`、ansible-core 2.16）のうち、マシンを変えるものは全部入れた。`mount` は `/etc/fstab` も書き換える。`reboot` のように 1 語だけのコマンドになる部品で、注意が出ていなかった
+
+### 公開したあとに画面で見つけたもの
+
+- PowerShell 版で、`bash -c 'borg --rsh="chmod -R 777 /" list repo'` に、危険の注意と「変更は見つからず」が同時に出ていた。要約が、途中で動かすプログラムの表（`RiskRules.programs`）を見ていなかった。`git -c core.pager=x log` も同じだった
+- 注意の表で「危険」が付くもの 1532 件を調べると、「変更は見つからず」と出るものが、ほかに Linux 版で 6 件、PowerShell 版で 7 件あった（`${c@P}`、フォーク爆弾、`export PAGER=$x` など）。判定と注意は別々に調べているので、片方の見落としは今後も起きうる。そこで、危険の注意が出ていれば、判定は「場合による」より低くしない（`RiskRules.doubt`）
+- PowerShell 版の辞書で、`nmcli radio wifi on` が見るだけになっていた。引数が 2 個のときの答えを、違いの出ない言葉だけで決めていた（`tools/unix/gen.js`）。`find -- . -delete` の `-delete` も読んでいなかった
+- でたらめな入力のテストで、`bash ${p:-${q:-/dev/fd/3 -c }} 3< f` のときに説明が出なくなる例外が見つかった。前の版からあったもの
 
 ### 性能
 

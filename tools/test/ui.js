@@ -213,6 +213,9 @@ a.type('ls');
 ok('次に書き換えたら、前の知らせの「元に戻す」を消す', !a.button('元に戻す', '#toast-area'));
 a.type('rm -rf /');
 ok('危険の表示', a.$('alert-badge').textContent.startsWith('危険') && a.$('alert-badge').classList.contains('danger'));
+// 判定と注意は別々に調べる。危険と出したら、変更は見つからずとは出さない
+a.type('export LESSOPEN="||- rm -rf /"');
+is('危険と出したら、場合によるにする', [a.$('alert-badge').textContent, a.$('effect-badge').textContent], ['危険な操作 1 件', '場合による']);
 a.type("echo 'abc");
 ok('書きかけの誤り', !a.$('error').hidden && a.$('error').classList.contains('soft'));
 a.type('ls | | wc');

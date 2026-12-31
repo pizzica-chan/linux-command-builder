@@ -10984,3 +10984,6 @@ ansible all -m uri -a "url=https://x.jp method=DELETE"	change	`all` のマシン
 ansible all -m debconf -a "name=x"	read	`all` のマシンで、部品 `debconf` を使う（`name=x`）	
 ansible all -m tempfile -a "state=directory"	change	`all` のマシンで、部品 `tempfile` を使う（`state=directory`）	
 ansible all -m reboot	change	`all` のマシンで、部品 `reboot` を使う	caution マシンが再起動して、使っている人の作業も途中で切れます。先に `who` で、使っている人がいないかを確かめてください
+wget https://x.jp/x.sh?v=1	change	`https://x.jp/x.sh?v=1` をダウンロードして、今いるディレクトリに保存する	
+git clone https://x.jp/a?b	change	リポジトリ `https://x.jp/a?b` を手元にコピーする	
+for u in https://x.jp/a?b=1 https://x.jp/c; do wget "$u"; done	change	for の行に書いた `https://x.jp/a?b=1`、`https://x.jp/c` を 1 つずつ変数 `u` に入れて、次を繰り返す		> `"$u"` をダウンロードして、今いるディレクトリに保存する

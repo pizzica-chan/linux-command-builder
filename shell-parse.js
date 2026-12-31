@@ -56,7 +56,7 @@
   function parse(src, base = 0, zsh = dialect) {
     const out = choose(src, base, zsh);
     const head = /^#!.*/.exec(src);
-    if (head || /noglob|no_glob|\bset\s[^\n;]*-\w*f/i.test(src)) settle(out.ast, { off: Boolean(head && !out.zsh && /\s-\w*f/.test(head[0])), posix: Boolean(head && /^#!\s*(?:\S*\/env\s+)?(?:\S*\/)?(?:sh|dash)\b/.test(head[0])) }, src, out.zsh);
+    if (head || /noglob|no_glob|\bset\s[^\n;]*-\w*f|:\/\/[^\s]*[?*[]/i.test(src)) settle(out.ast, { off: Boolean(head && !out.zsh && /\s-\w*f/.test(head[0])), posix: Boolean(head && /^#!\s*(?:\S*\/env\s+)?(?:\S*\/)?(?:sh|dash)\b/.test(head[0])) }, src, out.zsh);
     return out;
   }
   function choose(src, base, zsh) {
@@ -1328,7 +1328,10 @@
   }
 
   // set -f（noglob）のあとの * は、ファイルの名前に広がらない。sh では、> の後ろの * も広がらない。広がらないと決まる語の glob を消す。
-  // if の中だけで set -f をしているときのように、決まらないものは、広がるとみなす
+  // if の中だけで set -f をしているときのように、決まらないものは、広がるとみなす。
+  // https://x.jp/f?v=1 の ? も広がらない。合うファイルはまずないので、bash では書いたまま渡る（zsh では、エラーになる）。
+  // http://[::1]/ の [ ] は、アドレスの間違いを調べるので、command-info.js で扱う
+  const LINK = /^(?:-[\w-]*=)?\w[\w+.-]*:\/\//;
   /** @param {any} ast @param {{ off?: boolean, posix?: boolean }} from はじめから広げないか（off）、sh で動かすか（posix） @param {string} src @param {boolean} [zsh] */
   function settle(ast, { off = false, posix = false }, src, zsh = false) {
     // どこかで元に戻していれば、関数と繰り返しの中では、どちらか決まらない
@@ -1341,7 +1344,7 @@
       else if (p.type === 'array') p.words.forEach((/** @type {any} */ x) => word(x, on));
     };
     // plain は、* をファイルの名前に広げない所（[[ ]] と case）
-    const word = (/** @type {any} */ w, /** @type {boolean} */ on, plain = false) => { if (!w) return; if (on && !plain) fix(w); w.parts.forEach((/** @type {any} */ p) => part(p, on)); };
+    const word = (/** @type {any} */ w, /** @type {boolean} */ on, plain = false) => { if (!w) return; if ((on || !zsh && w.glob && LINK.test(w.value) && !root.ShellScan.sixIn(w.text)) && !plain) fix(w); w.parts.forEach((/** @type {any} */ p) => part(p, on)); };
     // set -f や set +f をしたあとの状態
     const after = (/** @type {any} */ node, /** @type {boolean} */ on) => {
       const name = node.words[0] && node.words[0].value;

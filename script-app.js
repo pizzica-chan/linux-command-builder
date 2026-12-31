@@ -463,13 +463,15 @@
 
   /** @param {FlowFile} model */
   function renderSummary(model) {
-    const level = project.level({ type: 'script', to: model.index });
+    const found = project.level({ type: 'script', to: model.index });
     const changes = Flow.changesOf(model, project);
     const alerts = [];
     const from = (blocks, within) => Flow.eachBlock(blocks, (b) => { if (b.kind !== 'list') for (const w of b.warnings || []) alerts.push({ w, b, within }); });
     from(model.blocks, '');
     for (const f of model.funcs) from(f.blocks, f.name);
     alerts.sort((a, b) => a.w.start - b.w.start);
+    const doubted = found && window.RiskRules.doubt({ level: found, what: [] }, alerts.map((x) => x.w));
+    const level = doubted && doubted.level;
     const kinds = ['danger', 'caution', 'pitfall'];
     const facts = [
       model.vars.outside.length && ['この中で決めていない変数', `${model.vars.outside.map((v) => `\u0001$${v.name}\u0002`).join('、')}（動かす前に決めておくか、環境変数で渡す）`],
