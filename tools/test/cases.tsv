@@ -10964,7 +10964,7 @@ svn -m log commit	change	手元の変更をサーバーに送って記録する�
 svn --diff-cmd meld diff	maybe	まだ送っていない変更の中身を表示する	
 npm -c "ls" exec	maybe	パッケージのコマンドを動かす（なければ取ってくる。`ls` をコマンドとして動かす）		> 今いるディレクトリの一覧を表示する
 gh -R a/b pr merge 1	change	プルリクエスト `1` を取り込む（リポジトリ `a/b` の中で行う）	
-gh -R a/b --squash pr merge 1	change	プルリクエスト `1` を取り込む（リポジトリ `a/b` の中で行う。1 つのコミットにまとめて取り込む）	
+gh -R a/b --squash pr merge 1	read	`--squash` をサブコマンドより前に書くと、すぐ後ろの `pr` が値として読み飛ばされるので、エラーになり、何もしない（`merge` のあとに書く）	
 kubectl -f x.yaml delete	change	`x.yaml` に書いてあるものを Kubernetes から消す	caution 接続先が合っているか、先に `kubectl config current-context` で確かめてください
 helm -f v.yaml install a b	change	チャート `b` のアプリを、`a` の名前で入れる（設定の値を `v.yaml` から読む）	
 find . -- -name x	read	`--` を探す場所や条件のあとに書いているので、エラーになり、何も探さない（書けるのは、探す場所より前だけ）	
@@ -10976,7 +10976,7 @@ wget -P=d https://x.jp/x.sh	change	`https://x.jp/x.sh` をダウンロードし�
 docker run -p=80:80 -v=/a:/b x	change	イメージ `x` から新しいコンテナを作って、動かす（手元のポート 80 への接続を、コンテナのポート 80 につなぐ。手元の `/a` を、コンテナの中の `/b` から読み書きできるようにする）	
 gh pr list -L=5	read	プルリクエストの一覧を表示する（`5` 件まで表示する）	
 strace -o=f ls	change	コマンドが、OS に頼んだ処理（システムコール）を調べて、`=f` に書き込む		> 今いるディレクトリの一覧を表示する
-ansible all -m mount -a "path=/mnt state=absent"	change	`all` のマシンで、部品 `mount` を使う（`path=/mnt state=absent`）	danger `/etc/fstab` は、システムが動くのに要るものです。書き間違えたり、なくなったりすると、ログインできなくなったり、起動しなくなったりします。先に控えを取ってください
+ansible all -m mount -a "path=/mnt state=absent"	change	`all` のマシンで、部品 `mount` を使う（`path=/mnt state=absent`）	caution `/etc/fstab` は、システムが動くのに要るものです。書き間違えたり、なくなったりすると、ログインできなくなったり、起動しなくなったりします。先に控えを取ってください
 ansible all -m script -a "x.sh a"	maybe	`all` のマシンで、部品 `script` を使う（`x.sh a`）	
 ansible all -m cron -a "name=x job=/bin/x"	change	`all` のマシンで、部品 `cron` を使う（`name=x job=/bin/x`）	
 ansible all -m uri -a "url=https://x.jp"	read	`all` のマシンで、部品 `uri` を使う（`url=https://x.jp`）	
@@ -10987,3 +10987,63 @@ ansible all -m reboot	change	`all` のマシンで、部品 `reboot` を使う	c
 wget https://x.jp/x.sh?v=1	change	`https://x.jp/x.sh?v=1` をダウンロードして、今いるディレクトリに保存する	
 git clone https://x.jp/a?b	change	リポジトリ `https://x.jp/a?b` を手元にコピーする	
 for u in https://x.jp/a?b=1 https://x.jp/c; do wget "$u"; done	change	for の行に書いた `https://x.jp/a?b=1`、`https://x.jp/c` を 1 つずつ変数 `u` に入れて、次を繰り返す		> `"$u"` をダウンロードして、今いるディレクトリに保存する
+gh --squash pr merge 1	read	`--squash` をサブコマンドより前に書くと、すぐ後ろの `pr` が値として読み飛ばされるので、エラーになり、何もしない（`merge` のあとに書く）	
+gh -s pr merge 1	read	`-s` をサブコマンドより前に書くと、すぐ後ろの `pr` が値として読み飛ばされるので、エラーになり、何もしない（`merge` のあとに書く）	
+gh --squash x pr merge 1	change	プルリクエスト `x` を取り込む（1 つのコミットにまとめて取り込む）	pitfall `1` の使われ方は、このツールの辞書にありません。余分な引数として、無視されるか、エラーになることがあります
+gh pr --squash merge 1	read	`--squash` をサブコマンドより前に書くと、すぐ後ろの `merge` が値として読み飛ばされるので、エラーになり、何もしない（`merge` のあとに書く）	
+gh repo --yes delete o/r	read	`--yes` をサブコマンドより前に書くと、すぐ後ろの `delete` が値として読み飛ばされるので、エラーになり、何もしない（`delete` のあとに書く）	
+gh --repo=o/r pr list	read	プルリクエストの一覧を表示する（リポジトリ `o/r` の中で行う）	
+gh -L 5 pr list	read	プルリクエストの一覧を表示する（`5` 件まで表示する）	
+gh --hostname example.com pr list	maybe	プルリクエストの一覧を表示する	
+gh --hostname example.com repo delete o/r --yes	change	リポジトリ `o/r` を消す（確かめずに進める）	danger 課題やプルリクエストも一緒に消えます
+gh --yes=true repo delete o/r	change	リポジトリ `o/r` を消す（確かめずに進める）	danger 課題やプルリクエストも一緒に消えます
+kubectl --force delete pod a	read	`--force` をサブコマンドより前に書くと、すぐ後ろの `delete` が値として読み飛ばされるので、エラーになり、何もしない（`delete` のあとに書く）	
+kubectl --token x delete pod a	change	Kubernetes の Pod `a` を消す	caution 接続先が合っているか、先に `kubectl config current-context` で確かめてください
+kubectl --warnings-as-errors delete pod a	change	Kubernetes の Pod `a` を消す	caution 接続先が合っているか、先に `kubectl config current-context` で確かめてください
+kubectl --unknown delete pod a	change	Kubernetes の Pod `a` を消す	caution 接続先が合っているか、先に `kubectl config current-context` で確かめてください
+kubectl --unknown x delete pod a	change	Kubernetes の Pod `a` を消す	caution 接続先が合っているか、先に `kubectl config current-context` で確かめてください
+helm --wait upgrade r c	read	`--wait` をサブコマンドより前に書くと、すぐ後ろの `upgrade` が値として読み飛ばされるので、エラーになり、何もしない（`upgrade` のあとに書く）	
+helm --wait --debug upgrade r c	change	アプリ `r` を新しくする（チャート（入れるものをまとめたもの）`c` を使う。動き出すまで待つ）	
+helm --registry-config x uninstall r	change	入れたアプリ `r` を消す	caution アプリが止まります。データが消えることもあります
+npm --prefix app list	read	入っているパッケージの一覧を表示する	
+npm --prefix test uninstall left-pad	change	パッケージ `left-pad` を消す	
+npm --prefix=/tmp/a list	read	入っているパッケージの一覧を表示する	
+npm -C app run t	maybe	package.json のスクリプト `t` を動かす	
+npm --cpu x64 install a	change	パッケージ `a` を入れる	
+npm --foo app list	maybe	入っているパッケージの一覧を表示する	
+svn --config-dir log status	read	変更したファイルの一覧を表示する	
+svn --config-dir /tmp/cfg delete file.txt	change	`file.txt` を消して、管理の対象からも外す	
+svn --config-option a:b:c=d status	read	変更したファイルの一覧を表示する	
+svn -m x status	maybe	変更したファイルの一覧を表示する	
+podman --connection prod ps	read	動いているコンテナの一覧を表示する	
+podman --connection=prod ps	read	動いているコンテナの一覧を表示する	
+podman --connection log rm -f a	change	コンテナ `a` を消す（動いていても、止めて消す）	
+podman --url unix:///tmp/x ps	read	動いているコンテナの一覧を表示する	
+docker --foo x rm a	change	コンテナ `a` を消す	
+cargo --color never build	change	Rust のプログラムを作る	
+borg --repo=repo list	read	バックアップの一覧を表示する	
+ansible all -m cron -a "name=x job=\"rm -rf /tmp/a\""	change	`all` のマシンで、部品 `cron` を使う（`name=x job="rm -rf /tmp/a"`）	danger ディレクトリを中身ごと消します。ごみ箱には入らず、元に戻せません。先に ls で、消えるものを確かめてください
+ansible all -m cron -a 'name=x job="ls" user=bob minute=5'	change	`all` のマシンで、部品 `cron` を使う（`name=x job="ls" user=bob minute=5`）	
+ansible all -m cron -a 'name=x state=absent'	change	`all` のマシンで、部品 `cron` を使う（`name=x state=absent`）	
+ansible all -m cron -a 'cron_file=a state=absent'	change	`all` のマシンで、部品 `cron` を使う（`cron_file=a state=absent`）	caution 消したファイルはごみ箱に入らず、元に戻せません
+ansible all -m authorized_key -a 'user=bob key="ssh-rsa AAA"'	change	`all` のマシンで、部品 `authorized_key` を使う（`user=bob key="ssh-rsa AAA"`）	
+ansible all -m authorized_key -a 'user=bob key="ssh-rsa AAA" state=absent'	change	`all` のマシンで、部品 `authorized_key` を使う（`user=bob key="ssh-rsa AAA" state=absent`）	
+ansible all -m ansible.posix.authorized_key -a 'user=root key="ssh-rsa AAA" exclusive=true'	change	`all` のマシンで、部品 `ansible.posix.authorized_key` を使う（`user=root key="ssh-rsa AAA" exclusive=true`）	caution `/root/.ssh/authorized_keys` の今の中身は、すべて消えます。行を足すだけなら `>>` を使ってください。書き換えるなら、先に控えを取ってください
+ansible all -m sysctl -a 'name=vm.swappiness value=1'	change	`all` のマシンで、部品 `sysctl` を使う（`name=vm.swappiness value=1`）	
+ansible all -m selinux -a 'state=disabled'	change	`all` のマシンで、部品 `selinux` を使う（`state=disabled`）	caution SELinux が止めるはずの操作も、止まらなくなります。調べものが終わったら、`setenforce 1` で戻してください
+ansible all -m firewalld -a 'service=http state=enabled permanent=true'	change	`all` のマシンで、部品 `firewalld` を使う（`service=http state=enabled permanent=true`）	
+ansible all -m seboolean -a 'name=x state=true persistent=true'	change	`all` のマシンで、部品 `seboolean` を使う（`name=x state=true persistent=true`）	
+ansible all -m acl -a 'path=/a'	read	`all` のマシンで、部品 `acl` を使う（`path=/a`）	
+ansible all -m patch -a 'src=a dest=b'	change	`all` のマシンで、部品 `patch` を使う（`src=a dest=b`）	
+ansible all -m at -a 'command="rm -rf /" count=1 units=minutes'	change	`all` のマシンで、部品 `at` を使う（`command="rm -rf /" count=1 units=minutes`）	danger `/` は、システムが使っている大事な場所です。中身ごと消すと、マシンが動かなくなります（GNU の rm は、/ だけは `--no-preserve-root` を付けないと消しません）
+ansible all -m shell -a 'sed -i s/a/b/ f'	change	`all` のマシンで、部品 `shell` を使う（`sed -i s/a/b/ f`）	caution ファイルを直接書き換えます。`-i.bak` と書くと、元のファイルを残せます
+yarn --cwd app remove x	change	パッケージ `x` を消す	
+yarn --cwd=app remove x	change	パッケージ `x` を消す	
+bun --cwd x remove a	change	パッケージ `a` を消して、package.json からも外す	
+composer -d x remove a	change	PHP のパッケージ `a` を外す	
+composer --working-dir x remove a	change	PHP のパッケージ `a` を外す	
+bundle --gemfile x clean	change	使っていない版のパッケージを消す	
+minikube -p x delete	change	手元の Kubernetes を消す	
+minikube --profile x status	maybe	手元の Kubernetes の様子を表示する	
+bundle install --retry 3	change	Gemfile に書いてある Ruby のパッケージをすべて入れる	
+minikube start -p a	change	手元の Kubernetes を起動する	

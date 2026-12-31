@@ -288,7 +288,9 @@
     let current = null;
     // ファイルに書くものがあるか
     const writing = root.VarValues.seeded() || />|\b(?:tee|cp|mv|ln|dd|tar|unzip|curl|wget|awk|install|open)\b/.test(src);
-    const run = (/** @type {any} */ node, /** @type {string} */ code, firm = false) => { if (code.trim()) for (const w of warningsOf(code, speaks, current && writing ? values().seeds(current, code) : [])) { if (firm && w.level !== 'danger' && w.text !== LOST) continue; const m = EMPTY.exec(w.text); add(w.level, node, m && !String(node.text || src.slice(node.start, node.end)).includes(m[1]) ? w.text.replace(EMPTY, (t) => `値を入れるときに${t}`) : w.text); } };
+    // ansible の部品がすることを sed -i で表したときの、sed だけの案内
+    const OWN_WAY = /^ファイルを直接書き換えます/;
+    const run = (/** @type {any} */ node, /** @type {string} */ code, firm = false, skip = /$^/) => { if (code.trim()) for (const w of warningsOf(code, speaks, current && writing ? values().seeds(current, code) : [])) { if (firm && w.level !== 'danger' && w.text !== LOST || skip.test(w.text)) continue; const m = EMPTY.exec(w.text); add(w.level, node, m && !String(node.text || src.slice(node.start, node.end)).includes(m[1]) ? w.text.replace(EMPTY, (t) => `値を入れるときに${t}`) : w.text); } };
     const fed = root.FedRun.of({ add, run, values, program, src, asts, inner: () => depth > 0, LOST, STDIN, FEED, NET });
     // その言葉が表すファイル。変数は、値が決まっているときだけ
     const paths = (/** @type {any} */ c, /** @type {any} */ w) => values().places(w, c);
@@ -364,7 +366,7 @@
       if (name === 'socat' && words.some((/** @type {any} */ w) => /^(?:exec|system):(?:[^,]*[\\\/\s'"])?(?:(?:(?:ba|z|da|k|a|c|tc|fi)?sh|cmd|powershell|pwsh)\b|\$SHELL\b)/i.test(w.value)) && words.some((/** @type {any} */ w) => /^(?:tcp|udp|openssl|ssl)/i.test(w.value))) add('danger', node, REMOTE);
 
       // ssh -o ProxyCommand='…' や、GIT_SSH_COMMAND='…' git のように、値を動かすもの
-      for (const t of root.RiskRules.runs({ name, info, node, sub: info.path.map((/** @type {any} */ s) => s.name).join(' '), words: args, fill: (/** @type {string} */ t) => values().fill(t, c, false, true) })) run(node, t);
+      for (const t of root.RiskRules.runs({ name, info, node, sub: info.path.map((/** @type {any} */ s) => s.name).join(' '), words: args, fill: (/** @type {string} */ t) => values().fill(t, c, false, true) })) run(node, t, false, name === 'ansible' && !/\bsed\b/.test(src.slice(node.start, node.end)) ? OWN_WAY : undefined);
 
       const code = root.FedRun.codeOf(name, words);
       const say = (/** @type {string} */ level, /** @type {string} */ text) => add(level, node, text);

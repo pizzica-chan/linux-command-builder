@@ -56,7 +56,7 @@
   /** @param {any} spec @returns {string} */
   function namesOf(spec) {
     const path = specPath(spec);
-    const own = (root.OptionNames || {})[path];
+    const own = `${(root.OptionNames || {})[path] || ''}${spec.globals || ''}`;
     if (own || !root.AwsOptions || !path.startsWith('aws ')) return own || '';
     const list = root.AwsOptions(path.slice(4), true);
     return list && `${list}${root.AwsCommon.slice(1)}`;
@@ -511,7 +511,7 @@
         if (spec.onlyKnown && !(v.length > 1 && [...v.slice(1)].every((c) => spec.optMap.has(`-${c}`)))) { ended = true; continue; }
         if (style === 'ps' && readPsWord(ctx, spec, w)) continue;
         const before = info.opts.length;
-        readOption(ctx, earlyFrom(ctx, spec, v) || spec, w, style);
+        readAhead(ctx, spec, w, style);
         // aws の --instance-ids のように、値がなくても、付けていないのと同じになるもの
         const last = info.opts[info.opts.length - 1];
         if (last && last.bare && spec.emptyOk && spec.many.includes(last.key)) { last.empty = true; info.opts.pop(); }
@@ -540,6 +540,9 @@
         info.items.push({ type: 'optvar', start: w.start, end: w.end, word: w });
         continue;
       }
+
+      // 読み飛ばされて、サブコマンドの引数になる語
+      if (ctx.loose === w) { ctx.i++; addOperand(ctx, w); continue; }
 
       // サブコマンド
       if (spec.subMap && !count && !w.dynamic) {
@@ -636,23 +639,109 @@
     return true;
   }
 
-  // svn -v log や gh --squash pr merge のように、サブコマンドのオプションを、サブコマンドより前に書いたもの（辞書の early）。
-  // どのサブコマンドのものかを、後ろを見て決める。そのままでよければ null
-  /** @param {any} ctx @param {any} spec @param {string} v */
-  function earlyFrom(ctx, spec, v) {
-    if (!spec.subMap || !(spec.early || spec.parent && spec.parent.early)) return null;
-    const name = v.startsWith('--') ? v.replace(/=.*/, '') : v.slice(0, 2);
-    if (findOpt(spec, name)) return null;
+  // ---------- サブコマンドより前に書いたオプション ----------
+
+  // 値を取るか。true、false、分からなければ null。spec と、その上で決める
+  /** @param {any} spec @param {string} name @returns {boolean | null} */
+  function takes(spec, name) {
+    if (/^(?:--help|--version|-h)$/.test(name)) return false;
+    const f = findOpt(spec, name);
+    if (f) return Boolean(f.opt.arg && !f.opt.arg.optional);
+    const n = lookupName(spec, name);
+    return n && n.known ? n.arg : null;
+  }
+  const nameOf = (/** @type {string} */ v) => (v.startsWith('--') ? v.replace(/=.*/, '') : v.slice(0, 2));
+
+  // 後ろのサブコマンドのうち、name のオプションを持つもの。すぐ後ろの語は、オプションの値かもしれない（svn -m log commit の log）
+  /** @param {any} ctx @param {any} spec @param {string} name */
+  function homeOf(ctx, spec, name) {
     let own = spec;
     for (let k = ctx.i + 1; k < ctx.words.length && own.subMap; k++) {
       const sub = !/^-/.test(ctx.words[k].value) && root.CommandDict.subOf(own, ctx.words[k].value);
       if (!sub) continue;
       const opt = sub.optMap.get(name);
-      // すぐ後ろの語は、オプションの値かもしれない。svn -m log commit の log
-      if (opt && !(k === ctx.i + 1 && opt.arg && !opt.arg.optional && v === name)) return sub;
+      if (opt && !(k === ctx.i + 1 && opt.arg && !opt.arg.optional && ctx.words[ctx.i].value === name)) return sub;
       if (sub.subMap) own = sub;
     }
     return null;
+  }
+  // 中のサブコマンドのどれかが、name のオプションを持っていれば、それ
+  /** @param {any} spec @param {string} name @returns {any} */
+  function anyOf(spec, name) {
+    for (const sub of new Set(spec.subMap ? spec.subMap.values() : [])) {
+      const got = sub.optMap.get(name) || anyOf(sub, name);
+      if (got) return got;
+    }
+    return null;
+  }
+
+  /**
+   * gh や kubectl（Go の Cobra）が、サブコマンドを探すときの読み方。今の段で知らないオプションは、値を取るものとみなして、すぐ後ろの語を読み飛ばす。
+   * gh --squash pr merge 1 は、pr を読み飛ばして merge を探すので、エラーになる。gh -L 5 pr list は、動く（gh 2.89 と、Cobra 1.8、1.10 で確かめた）。
+   * leaf は、たどり着いたサブコマンド。skipped は、読み飛ばした語。lost は、サブコマンドになかった語。何も残らなければ none
+   * @param {any} ctx @param {any} spec
+   */
+  function land(ctx, spec) {
+    let leaf = spec;
+    let rest = ctx.words.slice(ctx.i);
+    /** @type {any[]} */
+    let skipped = [];
+    while (leaf.subMap) {
+      skipped = [];
+      let at = -1;
+      for (let k = 0; k < rest.length; k++) {
+        const v = rest[k].value;
+        if (v === '--') break;
+        if (!/^-./.test(v)) { at = k; break; }
+        if (v.includes('=') || (!v.startsWith('--') && v.length > 2)) continue;
+        const t = takes(leaf, v);
+        // 辞書のどこにもないオプションは、値を取らない共通のオプションかもしれないので、すぐ後ろがサブコマンドなら、読み飛ばさない
+        if (t === false || t === null && !anyOf(leaf, v) && rest[k + 1] && root.CommandDict.subOf(leaf, rest[k + 1].value)) continue;
+        if (rest.length - k - 1 <= 1) break;
+        skipped.push(rest[++k]);
+      }
+      if (at < 0) return { leaf, skipped, lost: null, none: true };
+      const sub = root.CommandDict.subOf(leaf, rest[at].value);
+      if (!sub) return { leaf, skipped, lost: rest[at], none: false };
+      leaf = sub;
+      rest = rest.filter((/** @type {any} */ _, /** @type {number} */ k) => k !== at);
+    }
+    return { leaf, skipped, lost: null, none: false };
+  }
+
+  // サブコマンドより前に書くと、エラーになるオプションか。gh の --squash のように、中のサブコマンドにだけあって、値を取らないもの
+  const isLate = (/** @type {any} */ spec, /** @type {string} */ name) => { const o = spec && spec.early === 'cobra' && anyOf(spec, name); return Boolean(o && !(o.arg && !o.arg.optional)); };
+
+  // サブコマンドを決める前に書いたオプション。どのサブコマンドのものかを、後ろを見て決めて読む
+  /** @param {any} ctx @param {any} spec @param {any} w @param {string} style */
+  function readAhead(ctx, spec, w, style) {
+    const { info, words } = ctx;
+    const name = nameOf(w.value);
+    const next = words[ctx.i + 1];
+    if (!spec.subMap || name === '-' || findOpt(spec, name)) return readOption(ctx, spec, w, style);
+    const home = spec.early ? homeOf(ctx, spec, name) : null;
+    const from = info.items.length;
+    if (spec.early === 'cobra') {
+      const { leaf, skipped, lost, none } = land(ctx, spec);
+      // すぐ後ろの語を値とみなしたために、サブコマンドが見つからなくなるもの
+      if (home && (lost || none) && next && skipped.includes(next) && root.CommandDict.subOf(spec, next.value)) info.astray = info.astray || { name, skipped: next.value, home: home.name, word: w };
+      if (home && (lost || none)) return readOption(ctx, home, w, style);
+      if (leaf !== spec && leaf.optMap.get(name)) {
+        readOption(ctx, leaf, w, style);
+        // 値を取らないオプションなら、読み飛ばした語は、サブコマンドの引数になる
+        if (skipped.includes(next) && words[ctx.i] === next && !/^-/.test(next.value)) ctx.loose = next;
+        return undefined;
+      }
+    } else if (home) return readOption(ctx, home, w, style);
+    readOption(ctx, spec, w, style);
+    // 名前の分からないオプションの値。podman --foo x ps の x。値を取るかは、ほかのサブコマンドのオプションか、後ろの語から決める
+    const item = info.items[info.items.length - 1];
+    if (info.items.length !== from + 1 || item.type !== 'unknown' || w.value !== name || !next || words[ctx.i] !== next || /^-/.test(next.value)) return undefined;
+    const known = spec.early ? anyOf(spec, name) : null;
+    const after = words.slice(ctx.i + 1).find((/** @type {any} */ x) => !/^-/.test(x.value));
+    const guess = !(item.man && item.man.known) && !root.CommandDict.subOf(spec, next.value) && after && root.CommandDict.subOf(spec, after.value);
+    if (known ? known.arg && !known.arg.optional : guess) unknownValue(ctx, item);
+    return undefined;
   }
 
   function readOption(ctx, spec, w, style) {
@@ -1045,5 +1134,5 @@
     for (const o of info.operands) if (o.role && o.role.kind === 'script' && !/^-?$/.test(o.word.value)) nestScript({ info }, o.word, { note: '' });
   }
 
-  root.CommandAnalyze = { atInner, speaksZsh, asSh, analyze, read, pieces, wrapAt, commandName, specPath, namesOf, lookupName };
+  root.CommandAnalyze = { isLate, atInner, speaksZsh, asSh, analyze, read, pieces, wrapAt, commandName, specPath, namesOf, lookupName };
 })(typeof window !== 'undefined' ? window : globalThis);

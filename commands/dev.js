@@ -690,7 +690,8 @@
     style: 'posix',
     args: '',
     subMan: (name) => `docker-${name}`,
-    opts: '-H --host =接続先 | {v} の Docker につなぐ\n-c --context =名前 | 接続の設定 {v} を使う\n-v --version | 版を表示する',
+    globals: ' --address= --cgroup-manager= --conmon= --config= --events-backend= --hooks-dir= --identity= --log-level= --module= --namespace= --network-config-dir= --noout --out= --remote --root= --runroot= --runtime= --runtime-flag= --ssh= --storage-driver= --storage-opt= --syslog --tmpdir= --transient-store --volumepath= -a= -n= ',
+    opts: '-H --host =接続先 | {v} の Docker につなぐ\n-c --context =名前 | 接続の設定 {v} を使う\n--connection =名前 | 接続の設定 {v} を使う（podman だけ）\n--url =接続先 | {v} の Podman につなぐ（podman だけ）\n-v --version | 版を表示する',
     subs: {
       run: C_RUN,
       exec: C_EXEC,

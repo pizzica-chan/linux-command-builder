@@ -4193,7 +4193,7 @@ bash	find -L -- d -delete	危険 消す
 bash	ansible all -m ansible.builtin.reboot	注意 止まる
 bash	ansible all -a reboot	注意 止まる
 bash	ansible all -m mount -a "path=/mnt src=/dev/sdb1 fstype=ext4 state=mounted"	注意 大事
-bash	ansible all -m mount -a "path=/mnt state=absent"	危険 大事
+bash	ansible all -m mount -a "path=/mnt state=absent"	注意 大事
 bash	ansible all -m expect -a "command='rm -rf /' responses={}"	危険 消す
 bash	ansible all -m script -a "x.sh a"	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
 bash	ansible all -m cron -a "name=x minute=0 job=/bin/x"	なし
@@ -4206,3 +4206,22 @@ bash	ansible all -m yum_repository -a "name=epel state=absent"	注意 消す
 bash	ansible all -m rpm_key -a "key=https://x.jp/k"	なし
 bash	ansible all -m uri -a "url=https://x.jp/a dest=/etc/passwd"	危険 大事
 bash	ansible all -m wait_for_connection	なし
+bash	gh --hostname example.com repo delete o/r --yes	危険 消す
+bash	gh --yes repo delete o/r	間違い エラー	PowerShell版：なし（書き方の間違いまでは調べない）
+bash	gh repo --yes delete o/r	間違い エラー	PowerShell版：なし（書き方の間違いまでは調べない）
+bash	gh -R o/r release delete v1	なし
+bash	kubectl --token x delete pod a	注意 対象
+bash	kubectl --unknown delete pod a	注意 対象
+bash	kubectl --force delete pod a	間違い エラー	PowerShell版：なし（書き方の間違いまでは調べない）
+bash	helm --registry-config x uninstall r	注意 消す 止まる
+bash	helm --wait uninstall r	間違い エラー	PowerShell版：なし（書き方の間違いまでは調べない）
+bash	ansible all -m cron -a "name=x job='rm -rf /tmp/a'"	危険 消す
+bash	ansible all -m cron -a "name=x cron_file=a job='rm -rf /'"	危険 消す 大事
+bash	ansible all -m cron -a "name=x job=ls"	なし
+bash	ansible all -m cron -a "name=x state=absent"	なし
+bash	ansible all -m authorized_key -a "user=root key=AAA exclusive=true"	注意 消す
+bash	ansible all -m authorized_key -a "user=bob key=AAA state=absent"	なし
+bash	ansible all -m at -a "command='rm -rf /' count=1 units=minutes"	危険 消す 大事
+bash	ansible all -m selinux -a "state=disabled"	注意 守り
+bash	podman --connection x system prune -af	注意 消す
+bash	docker --foo x system prune -af	注意 消す

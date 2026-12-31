@@ -194,6 +194,8 @@
   const bared = (/** @type {string} */ text) => text.replace(/^(?:\s*(?:chdir|creates|removes|executable)=(?:"[^"]*"|'[^']*'|\S+))+\s*/, '');
   // 配布元の一覧のように、名前ごとに 1 つのファイルを作るもの
   const listed = (/** @type {string} */ dir, /** @type {string} */ end) => (/** @type {Record<string, string>} */ a) => { const to = quote(`${dir}${a.file || a.name || ''}${end}`); return !a.name ? [] : ABSENT.test(a.state || '') ? [`rm -f ${to}`] : [`echo ${quote(a.baseurl || a.uris || a.name)} > ${to}`]; };
+  // ファイルの中の、決まった行だけを消すもの。ほかの行は残る
+  const dropped = (/** @type {string} */ line, /** @type {string} */ to) => `sed -i ${quote(`/${line.replace(/[\\/.*[\]^$]/g, '\\$&')}/d`)} ${to}`;
   /** @type {Record<string, (a: Record<string, string>, text: string) => string[]>} */
   const PARTS = Object.assign(Object.create(null), {
     file: (/** @type {Record<string, string>} */ a) => {
@@ -217,7 +219,7 @@
       const at = a.path || a.name;
       if (!at) return [];
       const act = /^(?:absent|unmounted)$/.test(a.state || '') ? `umount ${quote(at)}` : a.state === 'remounted' ? `mount -o remount ${quote(at)}` : a.src && a.state !== 'present' && a.state !== 'absent_from_fstab' ? `mount ${quote(a.src)} ${quote(at)}` : '';
-      return [act, /^absent/.test(a.state || '') ? `sponge ${quote(a.fstab || '/etc/fstab')}` : /^(?:mounted|present)$/.test(a.state || '') ? `echo ${quote(`${a.src || ''} ${at}`.trim())} >> ${quote(a.fstab || '/etc/fstab')}` : ''];
+      return [act, /^absent/.test(a.state || '') ? dropped(at, quote(a.fstab || '/etc/fstab')) : /^(?:mounted|present)$/.test(a.state || '') ? `echo ${quote(`${a.src || ''} ${at}`.trim())} >> ${quote(a.fstab || '/etc/fstab')}` : ''];
     },
     filesystem: (/** @type {Record<string, string>} */ a) => (a.dev ? [ABSENT.test(a.state || '') ? `wipefs -a ${quote(a.dev)}` : `mkfs -t ${quote(a.fstype || a.type || 'ext4')} ${quote(a.dev)}`] : []),
     hostname: (/** @type {Record<string, string>} */ a) => (a.name ? [`hostnamectl set-hostname ${quote(a.name)}`] : []),
@@ -228,7 +230,10 @@
     expect: (/** @type {Record<string, string>} */ a) => [a.command || ''],
     cron: (/** @type {Record<string, string>} */ a) => {
       const to = quote(a.cron_file ? (a.cron_file[0] === '/' ? a.cron_file : `/etc/cron.d/${a.cron_file}`) : `/var/spool/cron/crontabs/${a.user || 'root'}`);
-      return [ABSENT.test(a.state || '') && a.cron_file && !a.name ? `rm -f ${to}` : ABSENT.test(a.state || '') ? `sponge ${to}` : `echo ${quote(a.job || a.value || a.name || '予定')} >> ${to}`];
+      if (ABSENT.test(a.state || '')) return [a.cron_file && !a.name ? `rm -f ${to}` : dropped(a.name || a.job || '', to)];
+      // 動かすコマンドまで調べられるように、cron の行の形にする
+      const when = a.special_time ? `@${a.special_time}` : [a.minute, a.hour, a.day, a.month, a.weekday].map((x) => x || '*').join(' ');
+      return [`echo ${quote(YES.test(a.env || '') ? `${a.name}=${a.job || a.value || ''}` : `${when} ${a.cron_file ? `${a.user || 'root'} ` : ''}${a.job || a.value || a.name || '予定'}`)} >> ${to}`];
     },
     iptables: (/** @type {Record<string, string>} */ a) => {
       const head = `iptables ${a.table ? `-t ${quote(a.table)} ` : ''}`, chain = quote(a.chain || '');
@@ -249,6 +254,18 @@
     subversion: (/** @type {Record<string, string>} */ a) => (a.repo && a.dest ? [`svn checkout ${quote(a.repo)} ${quote(a.dest)}`] : []),
     tempfile: (/** @type {Record<string, string>} */ a) => [a.state === 'directory' ? 'mktemp -d' : 'mktemp'],
     uri: (/** @type {Record<string, string>} */ a) => (a.url ? [`curl ${a.method && a.method !== 'GET' ? `-X ${quote(a.method)} ` : ''}${a.dest ? `-o ${quote(a.dest)} ` : ''}${quote(a.url)}`] : []),
+    // ここからは、一緒に入ることの多い ansible.posix の部品。上の mount と synchronize も、これに入る
+    authorized_key: (/** @type {Record<string, string>} */ a) => {
+      const to = quote(a.path || (!a.user || a.user === 'root' ? '/root/.ssh/authorized_keys' : `/home/${a.user}/.ssh/authorized_keys`));
+      return a.key ? [ABSENT.test(a.state || '') ? dropped(a.key, to) : `echo ${quote(a.key)} ${YES.test(a.exclusive || '') ? '>' : '>>'} ${to}`] : [];
+    },
+    acl: (/** @type {Record<string, string>} */ a) => { const at = quote(a.path || a.name || ''), who = quote(a.entry || `${a.etype || 'user'}:${a.entity || ''}:${a.permissions || ''}`); return !a.path && !a.name ? [] : /^(?:absent|present)$/.test(a.state || '') ? [`setfacl ${YES.test(a.recursive || '') ? '-R ' : ''}${ABSENT.test(a.state || '') ? '-x' : '-m'} ${who} ${at}`] : ['true']; },
+    at: (/** @type {Record<string, string>} */ a) => (a.command ? [`echo ${quote(a.command)} | at now`] : []),
+    firewalld: (/** @type {Record<string, string>} */ a) => { const [k, v] = [['service', a.service], ['port', a.port], ['source', a.source], ['interface', a.interface], ['rich-rule', a.rich_rule], ['masquerade', a.masquerade]].find(([, x]) => x) || []; return k ? [`firewall-cmd ${YES.test(a.permanent || '') ? '--permanent ' : ''}--${/^(?:disabled|absent)$/.test(a.state || '') ? 'remove' : 'add'}-${k}${k === 'masquerade' ? '' : `=${quote(v || '')}`}`] : []; },
+    patch: (/** @type {Record<string, string>} */ a) => (a.src ? [`patch ${a.dest || a.name ? `${quote(a.dest || a.name)} ` : ''}< ${quote(a.src)}`] : []),
+    seboolean: (/** @type {Record<string, string>} */ a) => (a.name ? [`setsebool ${YES.test(a.persistent || '') ? '-P ' : ''}${quote(a.name)} ${YES.test(a.state || '') ? 'on' : 'off'}`] : []),
+    selinux: (/** @type {Record<string, string>} */ a) => (a.state ? [a.state === 'enforcing' ? 'setenforce 1' : 'setenforce 0', `echo ${quote(`SELINUX=${a.state}`)} >> /etc/selinux/config`] : []),
+    sysctl: (/** @type {Record<string, string>} */ a) => { const at = quote(a.sysctl_file || '/etc/sysctl.conf'); return !a.name ? [] : ABSENT.test(a.state || '') ? [dropped(a.name, at)] : [YES.test(a.sysctl_set || '') ? `sysctl -w ${quote(`${a.name}=${a.value || ''}`)}` : '', `echo ${quote(`${a.name}=${a.value || ''}`)} >> ${at}`]; },
     async_status: looked, wait_for_connection: looked, fail: looked, add_host: looked, group_by: looked, set_fact: looked, set_stats: looked, pause: looked, include_vars: looked, validate_argument_spec: looked,
     ping: looked, setup: looked, gather_facts: looked, stat: looked, debug: looked, find: looked, slurp: looked, getent: looked, assert: looked, wait_for: looked, service_facts: looked, package_facts: looked,
   });

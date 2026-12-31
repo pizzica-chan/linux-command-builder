@@ -48,11 +48,11 @@ https://github.com/pizzica-chan/powershell-command-builder
 
 オプションや環境変数に書いたプログラムをツールが動かすものは、辞書の値の種類に `prog`（ファイルの名前を渡す）か `filter`（標準入力だけを渡す）と書く。環境変数は `risk-rules.js` の表に書く。判定と注意は、どちらも `RiskRules.programs()` から読む。PowerShell 版の要約（`unix-say.js`）も、同じ所から読む。それでも判定だけが見落としたときのために、「危険」の注意が出ていれば、画面には「変更は見つからず」と出さない（`RiskRules.doubt`）。
 
-サブコマンドのオプションを、サブコマンドより前にも書けるコマンド（`svn -v log`）には、辞書に `early` を付ける。どのサブコマンドでも同じオプションなら、上のコマンドに書いて `globalAnywhere` を付ける。`-P=d` の `=` は、多くのコマンドで値に入る。Go の Cobra で作ったコマンドは入らないので、`commands/base.js` の `COBRA` に名前を足す。
+サブコマンドのオプションを、サブコマンドより前にも書けるコマンド（`svn -v log`）には、辞書に `early: 'any'` を付ける。`gh` や `kubectl` のように Cobra で作ったコマンドは、`commands/base.js` の `AHEAD` で決まり、本物と同じ探し方で読む（`command-info.js` の `land`）。値を取らないオプションを前に書くと、すぐ後ろの語が値として読み飛ばされ、エラーになる。説明のない共通のオプションは、名前と、値を取るかだけを `globals` に書く。どのサブコマンドでも同じオプションなら、上のコマンドに書いて `globalAnywhere` を付ける。`-P=d` の `=` は、多くのコマンドで値に入る。Go の Cobra で作ったコマンドは入らないので、`commands/base.js` の `COBRA` に名前を足す。
 
 `*` や `?` がファイルの名前に広がるかは、`w.glob` ではなく `ShellScan.isWide` で調べる。`https://x.jp/f?v=1` は広がらない。
 
-ダウンロード先を決めるオプションは、`file-acts.js` の `DIR`（置く場所）と `SAVE`（ファイルの名前）に、名前だけを書く。離した形や `=` の形は `valuesOf` が読む。`ansible` の部品は、同じことをするシェルのコマンドを `risk-rules.js` の `PARTS` に書く。`ansible` に付いてくる部品（`ansible.builtin`）のうち、マシンを変えるものは入れてある。
+ダウンロード先を決めるオプションは、`file-acts.js` の `DIR`（置く場所）と `SAVE`（ファイルの名前）に、名前だけを書く。離した形や `=` の形は `valuesOf` が読む。`ansible` の部品は、同じことをするシェルのコマンドを `risk-rules.js` の `PARTS` に書く。`ansible` に付いてくる部品（`ansible.builtin`）と、`ansible.posix` のうち、マシンを変えるものは入れてある。
 
 `sudo`、`xargs`、`command` などのあとの文には `far` の印が付き、シェルの関数として読まない。中の文を作るときは `command-info.js` の `nestWords` を使う。
 

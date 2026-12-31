@@ -158,13 +158,17 @@
   });
   const NPM_SAVE = '* -D --save-dev | 開発のときだけ使うものとして package.json に書く\n* -g --global | マシン全体で使えるように入れる\n-E --save-exact | 版を幅を持たせずに package.json に書く\n--no-save | package.json に書かない\n';
   const NPM_COMMON = '--ignore-scripts | パッケージに書いてあるスクリプトを動かさない\n--dry-run | 変えずに、することだけを表示する\n-w --workspace =名前 | ワークスペース {v} に対して行う';
+  // npm 10 の設定の一覧（@npmcli/config）から。= は、値を取る種類のもの
+  const NPM_ALL = ' --access= --all --allow-same-version --also= --audit --audit-level= --auth-type= --before= --bin-links --browser? --ca= --cache= --cache-max= --cache-min= --cafile= --call= --cert= --cidr= --color? --commit-hooks --cpu= --depth= --description --dev --diff= --diff-ignore-all-space --diff-name-only --diff-no-prefix --diff-dst-prefix= --diff-src-prefix= --diff-text --diff-unified= --dry-run --editor= --engine-strict --expect-result-count= --expect-results --fetch-retries= --fetch-retry-factor= --fetch-retry-maxtimeout= --fetch-retry-mintimeout= --fetch-timeout= --force --foreground-scripts --format-package-lock --fund --git= --git-tag-version --global --globalconfig= --global-style --heading= --https-proxy= --if-present --ignore-scripts --include= --include-staged --include-workspace-root --init-author-email= --init-author-name= --init-author-url= --init-license= --init-module= --init-version= --install-links --install-strategy= --json --key= --legacy-bundling --legacy-peer-deps --libc= --link --local-address= --location= --lockfile-version= --loglevel= --logs-dir= --logs-max= --long --maxsockets= --message= --node-options= --noproxy= --offline --omit= --omit-lockfile-registry-resolved --only= --optional --os= --otp= --package= --package-lock --package-lock-only --pack-destination= --parseable --prefer-dedupe --prefer-offline --prefer-online --prefix= --preid= --production --progress --provenance --provenance-file= --proxy= --read-only --rebuild-bundle --registry= --replace-registry-host= --save --save-bundle --save-dev --save-exact --save-optional --save-peer --save-prefix= --save-prod --sbom-format= --sbom-type= --scope= --script-shell= --searchexclude= --searchlimit= --searchopts= --searchstaleness= --shell= --shrinkwrap --sign-git-commit --sign-git-tag --strict-peer-deps --strict-ssl --tag= --tag-version-prefix= --timing --umask= --unicode --update-notifier --usage --user-agent= --userconfig= --version --versions --viewer= --which= --workspace= --workspaces --workspaces-update --yes -L= -a -c= -d -f -l -m= -n -p -q -y -B -O -P -S -H -h ';
   add('npm', {
     cat: 'dev',
-    early: true,
+    early: 'any',
     noman: true,
+    globalAnywhere: true,
+    globals: NPM_ALL,
     sum: 'Node.js のパッケージを入れたり、package.json に書いたコマンドを動かしたりする',
     args: '',
-    opts: '-v --version | 版を表示する',
+    opts: '-v --version | 版を表示する\n-C --prefix =場所:path | {v} にあるパッケージを対象にする\n--registry =URL:url | パッケージの置き場所として {v} を使う\n--userconfig =ファイル:path | 自分用の設定ファイルとして {v} を使う\n--cache =場所:path | 取ってきたものを {v} にためておく\n--loglevel =段階 | 出力の細かさを {v} にする\n-s --silent | npm からの知らせを表示しない',
     subs: {
       'install i add': { sum: 'パッケージを入れる（名前を書かないと、package.json に書いてあるものをすべて入れる）', args: 'パッケージ*', opts: `${NPM_SAVE}--omit =種類{dev:開発のときだけ使うもの;optional:なくてもよいもの;peer:一緒に使うもの} | {v}を入れない\n--legacy-peer-deps | 版の組み合わせが合わなくても止まらない\n-f --force | 問題があっても進める\n${NPM_COMMON}`, say: (x) => (x.args.length ? `パッケージ ${x.join(x.args)} を${x.has('-g') ? 'マシン全体に' : x.has('-D') ? '、開発のときだけ使うものとして' : ''}入れる` : x.has('-g') ? '今いるディレクトリのパッケージを、マシン全体に入れる' : 'package.json に書いてあるパッケージをすべて入れる') },
       ci: { sum: 'package-lock.json に書いてあるとおりの版で、パッケージをすべて入れ直す', args: '', opts: `* --omit =種類{dev:開発のときだけ使うもの;optional:なくてもよいもの;peer:一緒に使うもの} | {v}を入れない\n${NPM_COMMON}` },
@@ -215,12 +219,12 @@
   const MSG = `* -m --message =説明 | 説明を {v} にする\n-F --file =ファイル:path | 説明を {v} から読む\n${ED}`;
   add('svn', {
     cat: 'dev',
-    early: true,
+    early: 'any',
     noman: true,
     globalAnywhere: true,
     sum: 'Subversion（SVN）で、ファイルの変更を記録し、サーバーとやり取りする',
     args: '',
-    opts: '--username =ユーザー | ユーザー {v} としてつなぐ\n--password =パスワード | パスワード {v} でつなぐ\n--non-interactive | 対話しない\n--no-auth-cache | ユーザーとパスワードを保存しない\n--version | 版を表示する',
+    opts: '--username =ユーザー | ユーザー {v} としてつなぐ\n--password =パスワード | パスワード {v} でつなぐ\n--non-interactive | 対話しない\n--no-auth-cache | ユーザーとパスワードを保存しない\n--password-from-stdin | パスワードを標準入力から読む\n--force-interactive | 端末につながっていなくても、対話する\n--trust-server-cert | 確かめられない証明書でも、つなぐ（偽のサーバーでも気づけない）\n--trust-server-cert-failures =種類 | 証明書の問題のうち、{v} は見逃してつなぐ\n--config-dir =場所:path | 自分用の設定を {v} から読む\n--config-option =設定 | 設定を {v} のように一時的に変える\n--version | 版を表示する',
     subs: {
       log: { sum: '変更の履歴を表示する', args: 'ファイルかURL:path*', opts: `${REV}\n${DIFF}\n* -l --limit =件数:num | {v} 件まで調べる\n* -v --verbose | 変わったファイルの一覧も表示する\n* --diff | 変更の中身も表示する\n* --search =文字:pattern | 変更した人、日時、説明が {v} に合うものだけを表示する\n-c --change =リビジョン | リビジョン {v} の変更だけを表示する\n-q --quiet | 説明を表示しない\n--stop-on-copy | コピー（ブランチを作った所）より前にさかのぼらない\n-g --use-merge-history | マージした変更の履歴も表示する\n--xml | XML で表示する`, say: (x) => `${x.args.length ? `${x.join(x.args)} の` : ''}変更の履歴を${x.has('-c') ? `、リビジョン ${x.val('-c')} だけ` : x.has('-r') ? `、${x.val('-r')} のリビジョンについて` : ''}${x.has('-l') ? `、新しい順に ${x.val('-l')} 件まで` : ''}${x.has('--diff') ? '、変更の中身も付けて' : x.has('-v') ? '、変わったファイルの一覧も付けて' : ''}表示する` },
       'diff di': { sum: '変更の中身を表示する', args: 'ファイルかURL:path*', opts: `${REV}\n${DIFF}\n* -c --change =リビジョン | リビジョン {v} の変更を表示する\n* --summarize | 変わったファイルの一覧だけを表示する\n--old =場所:path | 古いほうを {v} にする\n--new =場所:path | 新しいほうを {v} にする\n-x --extensions =設定 | 比べ方の設定 {v} を使う（-w で空白の違いを無視する）\n--git | Git 形式で表示する`, say: (x) => `${x.args.length ? `${x.join(x.args)} の` : ''}${x.has('-c') ? `リビジョン ${x.val('-c')} での` : x.has('-r') ? `${x.val('-r')} のリビジョンの間での` : 'まだ送っていない'}${x.has('--summarize') ? '変更があるファイルの一覧' : '変更の中身'}を表示する` },
@@ -297,9 +301,9 @@
   const kTry = (x) => (x.has('--dry-run') && x.raw('--dry-run') !== 'none' ? '（--dry-run なので、試すだけ）' : '');
   add('kubectl', { also: '-n --context',
     cat: 'dev',
-    early: true,
     noman: true,
     globalAnywhere: true,
+    globals: ' --as-group= --as-uid= --as-user-extra= --cache-dir= --certificate-authority= --client-certificate= --client-key= --disable-compression --kuberc= --log-flush-frequency= --match-server-version --password= --profile= --profile-output= --tls-server-name= --username= --v= --vmodule= --warnings-as-errors -v= ',
     sum: 'Kubernetes（コンテナをまとめて動かす仕組み）の状態を調べたり、設定を変えたりする',
     args: '',
     opts: `
@@ -311,6 +315,7 @@
       --as =ユーザー | ユーザー {v} になったつもりで実行する
       -s --server =URL:url | API のサーバー {v} につなぐ
       --request-timeout =時間:duration | 返事を {v} まで待つ
+      --token =トークン | トークン {v} でログインする
       --insecure-skip-tls-verify | サーバーの証明書を確かめない（偽のサーバーでも気づけない）
     `,
     subs: {
@@ -443,7 +448,7 @@
     return x.has('-p', '-n') ? `${src} の行ごとに Perl の ${code} を動かして${x.has('-i') ? '、ファイルを直接書き換える' : x.has('-p') ? '、結果を表示する' : ''}`.replace(/して$/, 'す') : `Perl で ${code} を動かす`;
   } });
   add('php', { modes: '-i -m --ini -l -a -w -s --rf --rc --re --ri', say: (x) => (x.has('-S') ? `${x.has('-t') ? x.val('-t') : '今いるディレクトリ'}の中の PHP のページを、${x.val('-S')} で見られるようにする（PHP に付いている、試すための Web サーバー）` : x.has('-f') ? `PHP のプログラム ${x.val('-f')} を動かす` : x.has('-R') ? `入力の 1 行ごとに、PHP の ${x.val('-R')} を動かす` : x.has('-w') && x.args.length ? `${x.arg(0)} から、コメントと余計な空白を除いて表示する` : x.has('-s') && x.args.length ? `${x.arg(0)} を、色を付けた HTML にして表示する` : null), cat: 'dev', noman: true, style: 'posix', sum: 'PHP のプログラムを動かす', given: ['PHP のプログラム {1} を動かす'], args: 'スクリプト:path? 渡す引数*', opts: '* -r =コード:code | {v} を動かす\n* -l | 動かさずに、書き方の誤りだけを調べる\n* -v --version | 版を表示する\n* -i | PHP の設定をすべて表示する\n* -m | 入っている機能の一覧を表示する\n-S =場所 | 確認用の Web サーバーを {v} で動かす\n-t =場所:path | -S のとき、公開する場所を {v} にする\n-d =名前=値 | 設定 {v} を一時的に変える\n--ini | 読んでいる設定ファイルの場所を表示する\n-a --interactive | 打ったものをその場で動かす画面を開く\n-b --bindpath =場所 | FastCGI として {v} で受け付ける（php-cgi だけ）\n-c --php-ini =場所:path | 設定ファイル php.ini を {v} から読む\n-n --no-php-ini | 設定ファイル php.ini を読まない\n-e | デバッガーのための情報を付ける\n-f --file =ファイル:path | {v} を動かす\n-H --hide-args | スクリプトの名前と引数を ps などから見えなくする\n-B --process-begin =コード:script | 入力を読む前に {v} を動かす\n-R --process-code =コード:script | 入力の 1 行ごとに {v} を動かす\n-F --process-file =ファイル:path | 入力の 1 行ごとに {v} を動かす\n-E --process-end =コード:script | 入力を読み終えたあとに {v} を動かす\n-s --syntax-highlight | 色を付けたコードを HTML で表示する\n-w --strip | コメントと余計な空白を除いたコードを表示する\n-z --zend-extension =ファイル:path | Zend の拡張 {v} を読み込む\n--rf --rfunction =関数 | 関数 {v} の情報を表示する\n--rc --rclass =クラス | クラス {v} の情報を表示する\n--re --rextension =拡張 | 拡張 {v} の情報を表示する\n--ri --rextinfo =拡張 | 拡張 {v} の設定を表示する' });
-  add('yarn', { cat: 'dev', noman: true, sum: 'Node.js のパッケージを入れたり、package.json に書いたコマンドを動かしたりする（npm と同じ役目）', args: 'スクリプト? 引数*', say: (x) => ({ add: `パッケージ ${x.join(x.args.slice(1))} を${x.has('-D') ? '、開発のときだけ使うものとして' : ''}入れる`, remove: `パッケージ ${x.join(x.args.slice(1))} を消す`, install: `package.json に書いてあるパッケージをすべて入れる${x.has('--frozen-lockfile') ? '（yarn.lock は変えない）' : ''}`, run: `package.json のスクリプト ${x.arg(1)} を動かす` })[x.rawArg(0) || 'install'] || `package.json のスクリプト ${x.arg(0)} を動かす`, opts: '* -D --dev | 開発のときだけ使うものとして入れる\n--frozen-lockfile | yarn.lock を変えずに入れる\n-v --version | 版を表示する' });
+  add('yarn', { cat: 'dev', noman: true, globals: ' --cwd= --cache-folder= --modules-folder= --mutex= --network-timeout= --registry= --use-yarnrc= ', sum: 'Node.js のパッケージを入れたり、package.json に書いたコマンドを動かしたりする（npm と同じ役目）', args: 'スクリプト? 引数*', say: (x) => ({ add: `パッケージ ${x.join(x.args.slice(1))} を${x.has('-D') ? '、開発のときだけ使うものとして' : ''}入れる`, remove: `パッケージ ${x.join(x.args.slice(1))} を消す`, install: `package.json に書いてあるパッケージをすべて入れる${x.has('--frozen-lockfile') ? '（yarn.lock は変えない）' : ''}`, run: `package.json のスクリプト ${x.arg(1)} を動かす` })[x.rawArg(0) || 'install'] || `package.json のスクリプト ${x.arg(0)} を動かす`, opts: '* -D --dev | 開発のときだけ使うものとして入れる\n--frozen-lockfile | yarn.lock を変えずに入れる\n-v --version | 版を表示する' });
   add('ldd', { cat: 'dev', sum: 'プログラムが使う共有ライブラリの一覧と場所を表示する', args: 'プログラム:path+', opts: '-v --verbose | シンボルの版の情報も表示する\n-r --function-relocs | 足りないものがないかも調べる\n-u --unused | 使っていないものを表示する' });
 
   // ---------- Web サーバー ----------
@@ -688,7 +693,7 @@
   const HELM_G = '* -n --namespace =名前空間 | 名前空間 {v} の中で行う\n--kube-context =名前 | 接続先を {v} にする\n--kubeconfig =ファイル:path | 接続先の設定を {v} から読む\n--debug | 途中でしていることも、細かく表示する';
   const HELM_V = '* -f --values =ファイル:path | 設定の値を {v} から読む\n* --set =名前=値 | 値を {v} にする\n--set-string =名前=値 | 値を文字として {v} にする\n--set-file =名前=ファイル | 値をファイルの中身にする（{v}）\n--set-json =名前=値 | 値を JSON で {v} にする\n* --version =版 | 版 {v} を使う\n--repo =場所 | {v} から取ってくる';
   const HELM_DO = `${HELM_V}\n* --create-namespace | 名前空間がなければ作る\n* --wait | 動き出すまで待つ\n--wait-for-jobs | 1 回だけの作業（Job）が終わるまで待つ\n* --atomic | 失敗したら、元に戻す\n* --timeout =時間:duration | 長くても {v} まで待つ\n* --dry-run [=方法] | 実際には変えずに試す\n--description =文 | 説明の文を {v} にする\n-o --output =形式 | {v} の形式で表示する`;
-  add('helm', { early: true, also: '-n --kube-context --dry-run -f --set --version --wait --atomic --timeout --create-namespace --reuse-values --reset-values --force --keep-history', cat: 'dev', noman: true, globalAnywhere: true, sum: 'Kubernetes に、アプリをまとめて入れる', args: '', opts: HELM_G, subs: {
+  add('helm', { globals: ' --burst-limit= --color= --colour= --content-cache= --kube-apiserver= --kube-as-group= --kube-as-user= --kube-ca-file= --kube-insecure-skip-tls-verify --kube-tls-server-name= --kube-token= --qps= --registry-config= --repository-cache= --repository-config= ', also: '-n --kube-context --dry-run -f --set --version --wait --atomic --timeout --create-namespace --reuse-values --reset-values --force --keep-history', cat: 'dev', noman: true, globalAnywhere: true, sum: 'Kubernetes に、アプリをまとめて入れる', args: '', opts: HELM_G, subs: {
     install: { sum: 'アプリを入れる', given: ['アプリを {1} の名前で入れる', 'チャート {2} のアプリを、{1} の名前で入れる'], args: '名前 チャート:path?', opts: `${HELM_DO}\n-g --generate-name | 名前を自動で決める` },
     upgrade: { sum: '入れたアプリを新しくする', args: '名前 チャート:path', opts: `* -i --install | まだ入れていなければ、入れる\n--reuse-values | 前の値を引き継ぐ\n--reset-values | 値をチャートの既定の値に戻す\n--force | 作り直して置き換える\n--cleanup-on-fail | 失敗したら、作ったものを消す\n--history-max =数:num | 記録を {v} 回分まで残す\n${HELM_DO}`, say: (x) => (x.args.length === 2 ? `${x.has('-i') ? `アプリ ${x.arg(0)} がまだなければ入れ、もうあれば新しくする` : `アプリ ${x.arg(0)} を新しくする`}（チャート（入れるものをまとめたもの） ${x.arg(1)} を使う）` : null) },
     'uninstall delete del un': { sum: '入れたアプリを消す', given: ['入れたアプリ {*} を消す'], args: '名前+', opts: '--keep-history | 記録は残す\n--wait | 消え終わるまで待つ\n--dry-run | 実際には変えずに試す' },
@@ -710,7 +715,7 @@
   const GH_WEB = '* -w --web | ブラウザで開く';
   const GH_TEXT = '* -t --title =題 | 題を {v} にする\n* -b --body =文 | 本文を {v} にする\n* -F --body-file =ファイル:path | 本文を {v} から読む\n* -l --label =名前 | ラベル {v} を付ける\n-a --assignee =ユーザー | 担当を {v} にする（@me で自分）\n-m --milestone =名前 | マイルストーンを {v} にする\n-p --project =名前 | プロジェクト {v} に加える';
   const GH_FIND = '* -s --state =状態{open:開いている;closed:閉じた;merged:取り込んだ;all:すべての} | {v}ものを表示する\n* -L --limit =件数:num | {v} 件まで表示する\n* -l --label =名前 | ラベル {v} が付いたものだけを表示する\n* -A --author =ユーザー | {v} が作ったものだけを表示する\n-a --assignee =ユーザー | 担当が {v} のものだけを表示する\n-S --search =言葉 | {v} で探す';
-  add('gh', { cat: 'dev', early: true, subMan: (n) => `gh-${n}`, sum: 'GitHub のプルリクエストや issue などを、調べたり、作ったり、変えたりする', args: '', opts: '', subs: {
+  add('gh', { cat: 'dev', subMan: (n) => `gh-${n}`, sum: 'GitHub のプルリクエストや issue などを、調べたり、作ったり、変えたりする', args: '', opts: '', subs: {
     auth: { sum: 'GitHub にログインしたり、ログインの状態を調べたりする', args: '', subs: { login: { sum: 'GitHub にログインする', args: '', opts: '-w --web | ブラウザでログインする\n--with-token | トークンを標準入力から読む\n-h --hostname =ホスト:host | {v} にログインする' }, status: 'ログインの状態を表示する', logout: 'ログアウトする', token: '使っているトークンを表示する' } },
     repo: { sum: 'リポジトリを、調べたり、取ってきたり、作ったり、消したりする', args: '', subs: {
       clone: { sum: 'リポジトリを手元にコピーする', given: ['リポジトリ {1} を手元にコピーする', 'リポジトリ {1} を、手元の {2} にコピーする'], args: 'リポジトリ 場所:path?' },

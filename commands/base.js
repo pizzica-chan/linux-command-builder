@@ -23,7 +23,9 @@
  * eqOnly   -color=never のように、省ける値を = でだけつなぐ（ip）
  * shortEq  -f=形式 のように、短いオプションの値を = でつなげても書ける（dpkg）
  * literalEq  長い名前も - 1 つで書けるが、-P=d の = は値に入る（wget）
- * early    サブコマンドのオプションを、サブコマンドより前にも書ける（svn、gh）
+ * early    サブコマンドのオプションを、サブコマンドより前にも書ける。any は、どこに書いても同じように読む（svn、npm）。
+ *          cobra は、Go の Cobra の読み方（下の AHEAD。名前で決まるので、辞書には書かない）
+ * globals  どのサブコマンドでも使えるオプションのうち、説明のないものの名前。option-names.js と同じ書き方（= は値が要るもの、? は省けるもの）
  * nestAfter  そのオプションのあとがすべて別のコマンドになる（fd -x）
  * pairs  オプションの値のあとに、さらに続く引数の役割の一覧（jq の --arg 名前 値）
  * subs   サブコマンド。中身はコマンドと同じ形
@@ -108,9 +110,14 @@
   // wget -P=d のように、ほかの多くのコマンドでは、=d が値になる
   const COBRA = new Set('docker podman nerdctl docker-compose kubectl helm gh restic rclone minikube kind hugo trivy skopeo buildah etcdctl stern fly k9s cosign'.split(' '));
 
+  // そのうち、サブコマンドより前のオプションを、値を取るか分からないまま読み飛ばして、サブコマンドを探すもの（command-info.js の land）。
+  // docker と podman は、上から順に読むので、サブコマンドのオプションを前に書くと、いつもエラーになる
+  const AHEAD = (/** @type {string} */ name) => COBRA.has(name) && !/^(?:docker|podman|nerdctl|docker-compose)$/.test(name);
+
   function build(name, def, parent) {
     const spec = { ...def, name, parent: parent || null };
     if (!parent && COBRA.has(name)) spec.shortEq = true;
+    if (parent ? parent.early : AHEAD(name)) spec.early = parent ? parent.early : 'cobra';
     spec.optList = parseOpts(def.opts);
     spec.optMap = new Map();
     for (const o of spec.optList) {
@@ -364,6 +371,7 @@
     if (info.foreign && info.spec) return `${root.ShellScan.C(info.spec.name)} は bash や sh にないので、エラーになり、何もしない`;
     if (info.unknownSub && info.name === 'aws') return root.AwsCheck.refusal(info);
     const C = root.ShellScan.C;
+    if (info.astray) return `${C(info.astray.name)} をサブコマンドより前に書くと、すぐ後ろの ${C(info.astray.skipped)} が値として読み飛ばされるので、エラーになり、何もしない（${C(info.astray.home)} のあとに書く）`;
     // --no-hard のようにないオプションや、--forc のようにどれのことか決まらないもの（command-info.js が見分ける）
     const bad = info.items.find((i) => i.none || i.vague || i.cut);
     if (bad) return bad.cut ? `${C(bad.name)} というオプションはないので、エラーになり、何もしない（${C(bad.cut)} は、短く書けない）` : bad.none ? `${C(bad.name)} というオプションはないので、エラーになり、何もしない` : `${C(bad.name)} は、${C(bad.vague[0])} とも ${C(bad.vague[1])} とも読めるので、エラーになり、何もしない`;
