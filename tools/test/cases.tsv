@@ -11000,7 +11000,7 @@ gh --yes=true repo delete o/r	change	リポジトリ `o/r` を消す（確かめ
 kubectl --force delete pod a	read	`--force` をサブコマンドより前に書くと、すぐ後ろの `delete` が値として読み飛ばされるので、エラーになり、何もしない（`delete` のあとに書く）	
 kubectl --token x delete pod a	change	Kubernetes の Pod `a` を消す	caution 接続先が合っているか、先に `kubectl config current-context` で確かめてください
 kubectl --warnings-as-errors delete pod a	change	Kubernetes の Pod `a` を消す	caution 接続先が合っているか、先に `kubectl config current-context` で確かめてください
-kubectl --unknown delete pod a	change	Kubernetes の Pod `a` を消す	caution 接続先が合っているか、先に `kubectl config current-context` で確かめてください
+kubectl --unknown delete pod a	maybe	`--unknown` がないオプションなら、すぐ後ろの `delete` が値として読み飛ばされるので、エラーになる。新しい版で足されたオプションなら、`delete` を動かす	caution 接続先が合っているか、先に `kubectl config current-context` で確かめてください
 kubectl --unknown x delete pod a	change	Kubernetes の Pod `a` を消す	caution 接続先が合っているか、先に `kubectl config current-context` で確かめてください
 helm --wait upgrade r c	read	`--wait` をサブコマンドより前に書くと、すぐ後ろの `upgrade` が値として読み飛ばされるので、エラーになり、何もしない（`upgrade` のあとに書く）	
 helm --wait --debug upgrade r c	change	アプリ `r` を新しくする（チャート（入れるものをまとめたもの）`c` を使う。動き出すまで待つ）	
@@ -11039,11 +11039,100 @@ ansible all -m at -a 'command="rm -rf /" count=1 units=minutes'	change	`all` の
 ansible all -m shell -a 'sed -i s/a/b/ f'	change	`all` のマシンで、部品 `shell` を使う（`sed -i s/a/b/ f`）	caution ファイルを直接書き換えます。`-i.bak` と書くと、元のファイルを残せます
 yarn --cwd app remove x	change	パッケージ `x` を消す	
 yarn --cwd=app remove x	change	パッケージ `x` を消す	
-bun --cwd x remove a	change	パッケージ `a` を消して、package.json からも外す	
+bun --cwd x remove a	maybe	JavaScript や TypeScript のファイル `remove` を動かす（引数は `a`）	pitfall `remove` は、サブコマンドではなく、動かすスクリプトの名前として読まれます。サブコマンドの前では、`--cwd=x` のように、値を `=` でつないで書いてください
 composer -d x remove a	change	PHP のパッケージ `a` を外す	
 composer --working-dir x remove a	change	PHP のパッケージ `a` を外す	
-bundle --gemfile x clean	change	使っていない版のパッケージを消す	
+bundle --gemfile x clean	read	`--gemfile` を先に書くと、`bundle install` として読まれて、`clean` が余るので、エラーになり、何もしない（`clean` のあとに書く）	
 minikube -p x delete	change	手元の Kubernetes を消す	
 minikube --profile x status	maybe	手元の Kubernetes の様子を表示する	
 bundle install --retry 3	change	Gemfile に書いてある Ruby のパッケージをすべて入れる	
 minikube start -p a	change	手元の Kubernetes を起動する	
+bundle --retry 3	change	Gemfile に書いてある Ruby のパッケージをすべて入れる	
+bundle -h	read	`bundle` の使い方を表示する	
+gh --squash --auto pr merge 1	change	プルリクエスト `1` を取り込む（1 つのコミットにまとめて取り込む）	
+gh --squash --auto --delete-branch pr merge 1	read	`--delete-branch` をサブコマンドより前に書くと、すぐ後ろの `pr` が値として読み飛ばされるので、エラーになり、何もしない（`merge` のあとに書く）	
+gh pr --squash merge	read	`--squash` をサブコマンドより前に書くと、すぐ後ろの `merge` が値として読み飛ばされるので、エラーになり、何もしない（`merge` のあとに書く）	
+gh --force pr merge 1	read	`--force` をサブコマンドより前に書くと、すぐ後ろの `pr` が値として読み飛ばされるので、エラーになり、何もしない	
+gh --foo pr merge 1	maybe	`--foo` がないオプションなら、すぐ後ろの `pr` が値として読み飛ばされるので、エラーになる。新しい版で足されたオプションなら、`pr` を動かす	
+gh -- pr list	read	`--` より後ろの `pr` は、サブコマンドとして読まれないので、エラーになるか、使い方を表示するだけで、何もしない	
+gh pr -- merge 1	read	`--` より後ろの `merge` は、サブコマンドとして読まれないので、エラーになるか、使い方を表示するだけで、何もしない	
+gh --squash x pr merge	change	プルリクエスト `x` を取り込む（1 つのコミットにまとめて取り込む）	
+gh --web -R o/r pr merge 1	read	`--web` をサブコマンドより前に書くと、すぐ後ろの `-R` が値として読み飛ばされるので、エラーになり、何もしない	
+gh -z x pr list	maybe	プルリクエストの一覧を表示する	
+gh repo delete o/r -h	read	`gh` の使い方を表示する	
+gh repo delete o/r --yes=false	change	リポジトリ `o/r` を消す	danger 課題やプルリクエストも一緒に消えます
+kubectl --force --grace-period=0 delete pod x	change	Kubernetes の Pod `x` を、後始末を待たずに消す	caution 接続先が合っているか、先に `kubectl config current-context` で確かめてください
+kubectl --force --grace-period 0 delete pod x	read	`--force` をサブコマンドより前に書くと、すぐ後ろの `--grace-period` が値として読み飛ばされるので、エラーになり、何もしない（`delete` のあとに書く）	
+kubectl delete pod x -h	read	`kubectl` の使い方を表示する	
+helm --wait --kubeconfig k uninstall x	read	`--wait` をサブコマンドより前に書くと、すぐ後ろの `--kubeconfig` が値として読み飛ばされるので、エラーになり、何もしない（`uninstall` のあとに書く）	
+helm uninstall x -h	read	`helm` の使い方を表示する	
+docker --rm run alpine	read	`docker` に `--rm` というオプションはないので、エラーになり、何もしない（`run` のあとに書く）	
+docker container --force rm x	read	`docker container` に `--force` というオプションはないので、エラーになり、何もしない（`rm` のあとに書く）	
+docker container -- rm x	read	`--` より後ろの `rm` は、サブコマンドとして読まれないので、エラーになるか、使い方を表示するだけで、何もしない	
+docker -- rm x	change	コンテナ `x` を消す	
+docker compose -- down	read	`--` より後ろの `down` は、サブコマンドとして読まれないので、エラーになるか、使い方を表示するだけで、何もしない	
+docker -v restart x	change	コンテナ `x` を起動し直す	
+docker compose -v down	change	コンテナを止めて消す。ネットワークも消す	
+docker rm x -h	read	`docker` の使い方を表示する	
+docker run -h web alpine	change	イメージ `alpine` から新しいコンテナを作って、動かす	
+docker --connection x rm y	read	`docker` に `--connection` というオプションはないので、エラーになり、何もしない（`podman` のオプション）	
+podman -c x rm y	change	コンテナ `y` を消す	
+podman --connection x rm y	change	コンテナ `y` を消す	
+podman -- rm x	read	`--` より後ろの `rm` は、サブコマンドとして読まれないので、エラーになるか、使い方を表示するだけで、何もしない	
+nerdctl -n k8s.io rm x	change	コンテナ `x` を消す	
+npm publish --dry-run=false	change	今いるディレクトリのパッケージを、誰でも使えるように公開する	caution 公開すると、誰でも見られるようになり、同じ版の番号は、消しても、もう使えません。先に `--dry-run` を付けて、入るファイルを確かめてください
+npm publish --dry-run false	change	今いるディレクトリのパッケージを、誰でも使えるように公開する	caution 公開すると、誰でも見られるようになり、同じ版の番号は、消しても、もう使えません。先に `--dry-run` を付けて、入るファイルを確かめてください
+npm publish --dry-run=true	read	実際にはせずに、今いるディレクトリのパッケージを、誰でも使えるように公開するとどうなるかを調べる	
+npm publish --dry-run true	read	実際にはせずに、今いるディレクトリのパッケージを、誰でも使えるように公開するとどうなるかを調べる	
+npm publish --no-dry-run	change	今いるディレクトリのパッケージを、誰でも使えるように公開する	caution 公開すると、誰でも見られるようになり、同じ版の番号は、消しても、もう使えません。先に `--dry-run` を付けて、入るファイルを確かめてください
+npm publish --no-dry-run=false	read	実際にはせずに、今いるディレクトリのパッケージを、誰でも使えるように公開するとどうなるかを調べる	
+npm publish --dry	read	実際にはせずに、今いるディレクトリのパッケージを、誰でも使えるように公開するとどうなるかを調べる	
+npm publ	change	今いるディレクトリのパッケージを、誰でも使えるように公開する	caution 公開すると、誰でも見られるようになり、同じ版の番号は、消しても、もう使えません。先に `--dry-run` を付けて、入るファイルを確かめてください
+npm unin left-pad	change	パッケージ `left-pad` を消す	
+npm ins left-pad	change	パッケージ `left-pad` を入れる	
+npm --prefi app uninstall x	change	パッケージ `x` を消す	
+npm uninstall -g false x	change	パッケージ `x` を消す	
+npm publish --offline false	change	今いるディレクトリのパッケージを、誰でも使えるように公開する	caution 公開すると、誰でも見られるようになり、同じ版の番号は、消しても、もう使えません。先に `--dry-run` を付けて、入るファイルを確かめてください
+npm publish -h	read	`npm` の使い方を表示する	
+npm publish -?	read	`npm` の使い方を表示する	
+npm publish --hel	read	`npm` の使い方を表示する	
+npm run build -h	read	`npm` の使い方を表示する	
+npm run build -- -h	maybe	package.json のスクリプト `build` を動かす（引数は `-h`）	
+npm xyz	maybe	`npm` の `xyz` を実行する（このサブコマンドの説明はまだありません）	
+pnpm publish --dry-run=false	maybe	`pnpm` の `publish` を実行する（このサブコマンドの説明はまだありません）	
+pnpm run hi --help	maybe	package.json のスクリプト `hi` を動かす	
+pnpm remove x -h	read	`pnpm` の使い方を表示する	
+yarn remove x -h	read	`yarn` の使い方を表示する	
+yarn hi -h	maybe	package.json のスクリプト `hi` を動かす	
+yarn --otp 1 publish	maybe	package.json のスクリプト `publish` を動かす	caution 公開すると、誰でも見られるようになり、同じ版の番号は、消しても、もう使えません。先に `--dry-run` を付けて、入るファイルを確かめてください
+bun --cwd=app remove x	change	パッケージ `x` を消して、package.json からも外す	
+bun remove --cwd app x	change	パッケージ `x` を消して、package.json からも外す	
+bun --cwd . hi	maybe	JavaScript や TypeScript のファイル `hi` を動かす	
+bun remove x -h	read	`bun` の使い方を表示する	
+rclone sync a b --dry-run=false	change	`b` を `a` と同じ中身にする（元にないファイルは消す）	danger コピー元にないファイルはコピー先から消えます。先に `--dry-run` を付けて、何が消えるか確かめてください
+rclone sync a b --dry-run=true	read	実際にはせずに、`b` を `a` と同じ中身にするとどうなるかを調べる	
+terraform apply -auto-approve=false	change	設定のファイルのとおりに、確かめてから環境を変える	
+terraform destroy -h	read	`terraform` の使い方を表示する	
+systemctl stop nginx -h	read	`systemctl` の使い方を表示する	
+git push -h	read	`git` の使い方を表示する	
+git clean -fdxh	read	`git` の使い方を表示する	
+git clean -h	read	`git` の使い方を表示する	
+git ls-remote -h	maybe	リモートにあるブランチとタグの一覧を、取ってこずに表示する	
+apt remove nginx -h	read	`apt` の使い方を表示する	
+pip uninstall x -h	read	`pip` の使い方を表示する	
+cargo publish -h	read	`cargo` の使い方を表示する	
+cargo --version publish	read	`cargo` の版を表示する	
+svn delete a -h	read	`svn` の使い方を表示する	
+svn delete a -?	read	`svn` の使い方を表示する	
+ip link delete x -h	change	ネットワークインターフェース `x` を消す	
+minikube --rootless delete	change	手元の Kubernetes を消す	
+docker rm -f=false x	change	コンテナ `x` を消す	
+docker compose --verbose down	change	コンテナを止めて消す。ネットワークも消す	
+docker-compose --version down	change	コンテナを止めて消す。ネットワークも消す	
+docker buildx --builder b prune	change	途中の結果（キャッシュ）を消す	
+git show -h	read	`git` の使い方を表示する	
+npm config get x -h	read	`npm` の使い方を表示する	
+docker compose -f a.yml logs	read	ログを表示する（設定ファイルとして `a.yml` を使う）	
+docker compose -v logs	read	ログを表示する	
+docker -c ctx run -c 5 alpine	change	イメージ `alpine` から新しいコンテナを作って、動かす	
+nerdctl --tls rm x	change	コンテナ `x` を消す	

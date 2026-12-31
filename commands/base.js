@@ -112,12 +112,19 @@
 
   // そのうち、サブコマンドより前のオプションを、値を取るか分からないまま読み飛ばして、サブコマンドを探すもの（command-info.js の land）。
   // docker と podman は、上から順に読むので、サブコマンドのオプションを前に書くと、いつもエラーになる
-  const AHEAD = (/** @type {string} */ name) => COBRA.has(name) && !/^(?:docker|podman|nerdctl|docker-compose)$/.test(name);
+  const AHEAD = (/** @type {string} */ name) => (!COBRA.has(name) ? undefined : /^(?:docker|podman|nerdctl|docker-compose)$/.test(name) ? 'steps' : 'cobra');
+
+  // -h で、使い方を表示するだけになるコマンド。マニュアルに -h のあるものは、option-names.js で分かるので、書かない。Cobra のものも書かない
+  const TELLS = new Set('cargo rustc rustup go gofmt bun pnpm yarn composer gem npx node deno uv poetry conda pipx ruff black vite next jest tsc eslint prettier pytest bundle vagrant pm2 terraform vault consul pulumi cdk sam kustomize firebase vercel netlify gcloud az brew snap apk aptitude svn dotnet borg yt-dlp kopia flutter fwupdmgr rfkill qemu-img perf code zig mvn valgrind shfmt jo yq hyperfine duf dust glances tldr netplan redis-server julia perl java mongosh virtualenv memcached tig lazygit lazydocker'.split(' '));
+  // マニュアルの -h が、使い方の表示ではないコマンド（Ubuntu 24.04 のマニュアルで確かめた）
+  const OTHER_H = new Set('aureport btrfs cal chcon dialog exim ip lpr mailq newaliases nkf pinky postmap sendmail sftp sgdisk ssh-keygen uudecode uuencode xfs_db'.split(' '));
 
   function build(name, def, parent) {
     const spec = { ...def, name, parent: parent || null };
+    if (!parent && !spec.helpAs) spec.helpAs = COBRA.has(name) || TELLS.has(name) ? /^-h$/ : null;
     if (!parent && COBRA.has(name)) spec.shortEq = true;
-    if (parent ? parent.early : AHEAD(name)) spec.early = parent ? parent.early : 'cobra';
+    const early = parent ? parent.early : AHEAD(name);
+    if (early) spec.early = early;
     spec.optList = parseOpts(def.opts);
     spec.optMap = new Map();
     for (const o of spec.optList) {
@@ -266,8 +273,17 @@
       spec.shortSubs = names.split(' ');
     }
   }
+  // 短く書いた操作の、元の名前。1 つに決まるときだけ（npm の publ は publish）。cmds は、辞書の cmds
+  /** @param {string} cmds @param {string} word */
+  function shortCmd(cmds, word) {
+    const pairs = cmds.split(' ');
+    const near = pairs.filter((p) => p.startsWith(word));
+    const hit = pairs.find((p) => p.replace(/>.*/, '') === word) || (near.length === 1 ? near[0] : '');
+    return hit.replace(/.*>/, '');
+  }
   /** @param {any} spec @param {string} word */
   function subOf(spec, word) {
+    if (spec.cmds && word && !spec.subMap.has(word)) return spec.subMap.get(shortCmd(spec.cmds, word)) || null;
     const full = !spec.subMap.has(word) && word && (spec.shortSubs || []).find((/** @type {string} */ n) => n.startsWith(word));
     return spec.subMap.get(full || word) || null;
   }
@@ -351,8 +367,24 @@
     const own = TRIAL_SUBS[info.name || ''];
     if (own && !own.test(info.path.map((s) => s.name).join(' '))) return null;
     // kubectl の --dry-run=none は、付けないのと同じ
-    return info.opts.find((o) => o.opt && (TRIAL.test(o.opt.desc || '') || o.opt.names.includes('--assume-no') && ASKS.test(info.path.map((s) => s.name).join(' '))) && o.value !== 'none') || null;
+    return info.opts.find((o) => o.opt && (TRIAL.test(o.opt.desc || '') || o.opt.names.includes('--assume-no') && ASKS.test(info.path.map((s) => s.name).join(' '))) && o.value !== 'none' && !/^(?:false|f|no|n|off|0)$/i.test(o.extraValue || '')) || null;
   }
+
+  // o は、name のオプションか。docker compose -f a.yml logs の -f のように、上の段のオプションなら、下の段の同じ名前のもの（logs の -f）とは数えない
+  /** @param {any} o @param {string} name @returns {boolean} */
+  const isOpt = (o, name) => !(o.above && o.above.includes(name)) && (o.key === name || o.name === name || o.opt.names.includes(name));
+
+  // 使い方か版を表示するだけで終わるか。書いてあるほかのことは、しない。'help'、'version'、どちらでもなければ空
+  /** @param {CommandInfo} info @returns {string} */
+  function onlyTells(info) {
+    if (info.items.some((i) => i.type === 'unknown' && i.help)) return 'help';
+    if (info.items.some((i) => i.type === 'unknown' && i.name === '--version')) return 'version';
+    const o = info.opts.find((p) => p.opt && /^(?:版|使い方)を表示する$/.test(p.opt.desc) && !idleTell(info, p));
+    return !o ? '' : /^版/.test(o.opt.desc) ? 'version' : 'help';
+  }
+  // docker -v restart x の -v のように、サブコマンドがあると使われないものか。docker 29 では、版を表示せずに、起動し直す
+  /** @param {CommandInfo} info @param {any} o @returns {boolean} */
+  const idleTell = (info, o) => Boolean(info.sub && /** @type {any} */ (info.spec).early === 'steps' && info.sub.optMap.get(o.key) !== o.opt && /^版を表示する$/.test(o.opt.desc));
 
   // 「{v} に書き込む」のような、結果や記録を書き込むファイルを指定するオプションの説明
   const WRITES = /\{v\} ?(?:にも?書き(?:込む|足す|出す)|に保存する|という名前で保存する)|できたものの名前を \{v\} にする/;
@@ -371,7 +403,13 @@
     if (info.foreign && info.spec) return `${root.ShellScan.C(info.spec.name)} は bash や sh にないので、エラーになり、何もしない`;
     if (info.unknownSub && info.name === 'aws') return root.AwsCheck.refusal(info);
     const C = root.ShellScan.C;
-    if (info.astray) return `${C(info.astray.name)} をサブコマンドより前に書くと、すぐ後ろの ${C(info.astray.skipped)} が値として読み飛ばされるので、エラーになり、何もしない（${C(info.astray.home)} のあとに書く）`;
+    if (info.astray) {
+      const { name, skipped, home, dash, steps, at, only, sure } = info.astray;
+      if (dash) return `${C('--')} より後ろの ${C(skipped)} は、サブコマンドとして読まれないので、エラーになるか、使い方を表示するだけで、何もしない`;
+      const after = home ? `（${C(home)} のあとに書く）` : only ? `（${C(only)} のオプション）` : '';
+      if (steps) return `${C(at)} に ${C(name)} というオプションはないので、エラーになり、何もしない${after}`;
+      if (sure) return `${C(name)} をサブコマンドより前に書くと、すぐ後ろの ${C(skipped)} が値として読み飛ばされるので、エラーになり、何もしない${after}`;
+    }
     // --no-hard のようにないオプションや、--forc のようにどれのことか決まらないもの（command-info.js が見分ける）
     const bad = info.items.find((i) => i.none || i.vague || i.cut);
     if (bad) return bad.cut ? `${C(bad.name)} というオプションはないので、エラーになり、何もしない（${C(bad.cut)} は、短く書けない）` : bad.none ? `${C(bad.name)} というオプションはないので、エラーになり、何もしない` : `${C(bad.name)} は、${C(bad.vague[0])} とも ${C(bad.vague[1])} とも読めるので、エラーになり、何もしない`;
@@ -471,5 +509,5 @@
   /** @param {string} name */
   const isBuiltin = (name) => { const s = /** @type {any} */ (COMMANDS.get(name)); return TWIN.has(name) || Boolean(s && s.builtin && !s.func); };
 
-  root.CommandDict = { isBuiltin, onlyOne, TRIAL, trialOf, WRITES, writesOf, unversioned, COMMANDS, QUIET, CATEGORIES, descOf, sumOf, add, addSubs, addActs, addModes, addWords, addOps, addTail, addShort, subOf, actOf, opName, opValue, fullArgs, lackOp, failOf, extraArgs, idleOpt, unusedOpt, oneOutput, strangeOp, addZsh, parseArgs, ZSH, innerAt, get: (name) => COMMANDS.get(name) || null };
+  root.CommandDict = { isOpt, onlyTells, idleTell, OTHER_H, isBuiltin, onlyOne, TRIAL, trialOf, WRITES, writesOf, unversioned, COMMANDS, QUIET, CATEGORIES, descOf, sumOf, add, addSubs, addActs, addModes, addWords, addOps, addTail, addShort, subOf, actOf, opName, opValue, fullArgs, lackOp, failOf, extraArgs, idleOpt, unusedOpt, oneOutput, strangeOp, addZsh, parseArgs, ZSH, innerAt, get: (name) => COMMANDS.get(name) || null };
 })(typeof window !== 'undefined' ? window : globalThis);

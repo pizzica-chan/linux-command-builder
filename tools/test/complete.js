@@ -55,6 +55,10 @@ is('オプションにならない所', ['echo -- ', 'echo a -', 'npx foo -', 't
 is('find の -- のあと', ['find . -- ', 'find . -- -', 'find . -name x -- -t'].map((t) => names(t).length), [0, 0, 0]);
 is('find の -- のあとの注記', note('find . -- '), '「--」は、探す場所より前にしか書けません。消してください');
 // サブコマンドより前に書くと、エラーになるもの
+is('サブコマンドの前の --', ['gh -- ', 'gh pr -- m', 'docker container -- '].map(note), ['', '', ''].map(() => '「--」より後ろは、サブコマンドになりません。「--」を消してください'));
+is('docker -- のあと', names('docker -- p').length > 0, true);
+is('docker にない --connection のあと', note('docker --connection x '), '「--connection」は、docker にはないオプションです（podman のオプション）。消してください');
+is('podman の --connection のあと', note('podman --connection x '), '');
 is('gh --squash のあと', ['gh --squash ', 'gh --squash pr ', 'gh --squash pr merge ', 'kubectl --force '].map(note), ['--squash', '--squash', '--squash', '--force'].map((n) => `「${n}」は、サブコマンドのあとに書きます。ここからは消してください`));
 is('値を取る共通のオプションのあと', ['npm --prefix app ', 'svn --config-dir a ', 'podman --connection a ', 'gh -L 5 ', 'kubectl -f x '].map((t) => names(t).length > 0 && !note(t)), [true, true, true, true, true]);
 is('一緒に書けないものを書いたあと', ['tar -ct ', 'tar -c -t -'].map(note), Array(2).fill('「-c」と「-t」は一緒に使えないので、どちらかを消してください'));

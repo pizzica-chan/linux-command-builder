@@ -48,7 +48,7 @@ https://github.com/pizzica-chan/powershell-command-builder
 
 オプションや環境変数に書いたプログラムをツールが動かすものは、辞書の値の種類に `prog`（ファイルの名前を渡す）か `filter`（標準入力だけを渡す）と書く。環境変数は `risk-rules.js` の表に書く。判定と注意は、どちらも `RiskRules.programs()` から読む。PowerShell 版の要約（`unix-say.js`）も、同じ所から読む。それでも判定だけが見落としたときのために、「危険」の注意が出ていれば、画面には「変更は見つからず」と出さない（`RiskRules.doubt`）。
 
-サブコマンドのオプションを、サブコマンドより前にも書けるコマンド（`svn -v log`）には、辞書に `early: 'any'` を付ける。`gh` や `kubectl` のように Cobra で作ったコマンドは、`commands/base.js` の `AHEAD` で決まり、本物と同じ探し方で読む（`command-info.js` の `land`）。値を取らないオプションを前に書くと、すぐ後ろの語が値として読み飛ばされ、エラーになる。説明のない共通のオプションは、名前と、値を取るかだけを `globals` に書く。どのサブコマンドでも同じオプションなら、上のコマンドに書いて `globalAnywhere` を付ける。`-P=d` の `=` は、多くのコマンドで値に入る。Go の Cobra で作ったコマンドは入らないので、`commands/base.js` の `COBRA` に名前を足す。
+サブコマンドのオプションを、サブコマンドより前にも書けるコマンド（`svn -v log`）には、辞書に `early: 'any'` を付ける。`gh` や `kubectl` のように Cobra で作ったコマンドは、`commands/base.js` の `AHEAD` で決まり、本物の手順をそのまま写した `command-info.js` の `seek` で読む。その段にないオプションは、すぐ後ろの語を 1 つ読み飛ばすので、`gh --squash pr merge 1` はエラーになり、`gh --squash --auto pr merge 1` はマージする。`docker` の仲間は `steps`（上から順に読み、その段にないオプションはエラー）。どちらも「エラーになり、何もしない」と言い切るので、サブコマンドの集まり（`docker compose` など）に前から書けるオプションは、漏らさずに辞書か `globals` に書く。`docker`、`podman`、`nerdctl` は 1 つの辞書を使うので、どれに書けるかを `roots` に分けて書く。`bun` のように、`-` で始まらないはじめの語だけがサブコマンドになるものは `lead`、`npm` のように操作の名前を短く書けるものは `cmds` を付ける。`-h` で使い方を表示するだけのコマンドは、`base.js` の `TELLS` に名前を足す（マニュアルに `-h` のあるものは、足さなくてよい）。`--dry-run=false` のように `=` で打ち消せるコマンドは、`command-info.js` の `SWITCHES` に足す。説明のない共通のオプションは、名前と、値を取るかだけを `globals` に書く。どのサブコマンドでも同じオプションなら、上のコマンドに書いて `globalAnywhere` を付ける。`-P=d` の `=` は、多くのコマンドで値に入る。Go の Cobra で作ったコマンドは入らないので、`commands/base.js` の `COBRA` に名前を足す。
 
 `*` や `?` がファイルの名前に広がるかは、`w.glob` ではなく `ShellScan.isWide` で調べる。`https://x.jp/f?v=1` は広がらない。
 

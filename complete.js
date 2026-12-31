@@ -694,6 +694,9 @@
     const spec = info.sub || info.spec;
     // gh --squash pr のように、サブコマンドより前に書くと、エラーになるもの
     const astray = info.astray ? info.astray.name : (info.items.find((/** @type {any} */ i) => i.type === 'unknown' && i.end < start && root.CommandAnalyze.isLate(i.spec, i.name)) || {}).name;
+    if (info.astray && info.astray.only) return none(`「${astray}」は、${info.astray.at} にはないオプションです（${info.astray.only} のオプション）。消してください`);
+    // gh -- pr のように、-- の後ろは、サブコマンドにならないもの。docker のすぐ後ろの -- だけは、サブコマンドになる
+    if (astray === '--' || spec.subMap && (spec.early === 'cobra' || spec.early === 'steps' && (spec.parent || info.name !== 'docker')) && info.items.some((i) => i.type === 'end' && i.end < start)) return none('「--」より後ろは、サブコマンドになりません。「--」を消してください');
     if (astray) return none(`「${astray}」は、サブコマンドのあとに書きます。ここからは消してください`);
     // tar -ct のように、一緒に書けないものを、もう書いてある
     const pair = root.CommandDict.onlyOne(spec).map((keys) => info.opts.filter((o) => o.end < start && keys.includes(o.key))).find((x) => new Set(x.map((o) => o.key)).size > 1);

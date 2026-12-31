@@ -4225,3 +4225,21 @@ bash	ansible all -m at -a "command='rm -rf /' count=1 units=minutes"	危険 消�
 bash	ansible all -m selinux -a "state=disabled"	注意 守り
 bash	podman --connection x system prune -af	注意 消す
 bash	docker --foo x system prune -af	注意 消す
+
+# ----- サブコマンドの前のオプション、=false、-h（120 回目） -----
+bash	gh --yes --hostname=h repo delete o/r	危険 消す
+bash	gh -- repo delete o/r	間違い エラー	PowerShell版：なし（書き方の間違いまでは調べない）
+bash	gh repo delete o/r -h	なし
+bash	npm publish --dry-run=false	注意 消す
+bash	npm publish --dry-run false	注意 消す
+bash	npm publish --dry-run=true	なし
+bash	npm publish --dry	なし
+bash	npm publ	注意 消す
+bash	npm publish -h	なし
+bash	rclone sync a b --dry-run=false	危険 消す
+bash	docker compose -f a.yml down	なし
+bash	docker compose -f a.yml down -v	危険 消す
+bash	docker compose -v down	なし
+bash	docker system prune -af -h	なし
+bash	git clean -fdxh	なし
+bash	cargo --version publish	なし

@@ -36,10 +36,14 @@
     return w ? w[1] : v;
   }
 
+  const hasGlobals = (/** @type {any} */ spec) => { let s = spec; while (s && !s.globals) s = s.parent; return Boolean(s); };
   // 辞書にないオプションを man の名前の一覧で調べる。{ known, arg } を返す。一覧がなければ null
   function lookupName(spec, name) {
-    if (!root.OptionNames) return null;
+    // PowerShell 版には option-names.js がない。辞書の globals だけを見る
+    if (!root.OptionNames && !hasGlobals(spec)) return null;
     for (let s = spec; s; s = s.parent) {
+      // docker のように、上から順に読むものは、サブコマンドのあとに、上の段のオプションを書けない
+      if (s !== spec && spec.early === 'steps') break;
       const list = namesOf(s);
       if (!list) continue;
       if (list.includes(` ${name} `)) return { known: true, arg: false };
@@ -264,6 +268,7 @@
     if (style === 'find') return runFind(ctx, spec);
     if (style === 'dd') return runDd(ctx, spec);
     if (style === 'test') return runTest(ctx);
+    if (spec.early === 'cobra' && !spec.parent && routeAhead(ctx, spec)) return undefined;
     return runGetopt(ctx, spec, style);
   }
 
@@ -275,9 +280,11 @@
     return at;
   }
 
-  // --rm=false のように、値を取らないオプションに =false などを付けると、付けないのと同じになるコマンド
-  const SWITCH_OFF = { go: /^(?:false|f|0)$/i, mysql: /^(?:false|off|0)$/i };
-  const SWITCHES = { ...Object.fromEntries(['docker', 'docker-compose', 'podman', 'nerdctl', 'kubectl', 'helm', 'gh', 'crictl', 'minikube'].map((n) => [n, 'go'])), ...Object.fromEntries(['mysql', 'mysqldump', 'mysqladmin', 'mysqlcheck', 'mysqlimport', 'mysqlshow', 'mysqlbinlog', 'mariadb', 'mariadb-dump'].map((n) => [n, 'mysql'])) };
+  // --rm=false のように、値を取らないオプションに =false などを付けると、付けないのと同じになるコマンド。nopt は、--dry-run false のように空けて書いても、同じに読む（npm 10 で確かめた）
+  const SWITCH_OFF = { go: /^(?:false|f|0)$/i, mysql: /^(?:false|off|0)$/i, nopt: /^false$/ };
+  const SWITCHES = { ...Object.fromEntries('terraform vault consul crictl shfmt go'.split(' ').map((n) => [n, 'go'])), npm: 'nopt', pnpm: 'nopt', ...Object.fromEntries('mysql mysqldump mysqladmin mysqlcheck mysqlimport mysqlshow mysqlbinlog mariadb mariadb-dump'.split(' ').map((n) => [n, 'mysql'])) };
+  // Cobra で作ったもの（辞書の shortEq）は、どれも go と同じ
+  const switchOf = (/** @type {any} */ info) => SWITCHES[info.name] || (info.spec.shortEq ? 'go' : '');
 
   const push = (info, item) => {
     info.items.push(item);
@@ -395,6 +402,24 @@
     for (let s = spec; s; s = s.parent) for (const [k, opt] of s.optMap) if (k.startsWith(name)) found.set(opt, { opt, spec: s, full: k });
     return found.size === 1 ? [...found.values()][0] : null;
   }
+  /**
+   * npm の長いオプション。--no- を付けた形と、ほかと区別できる所まで縮めた形も読む（nopt の読み方）。no は、--no- が付いているか
+   * @param {any} spec @param {string} name
+   */
+  function noptFind(spec, name) {
+    const no = name.startsWith('--no-'), bare = no ? `--${name.slice(5)}` : name;
+    const full = noptFull(bare);
+    const f = full && findOpt(spec, no ? `--no-${full.slice(2)}` : full);
+    if (f) return { ...f, full: no ? `--no-${full.slice(2)}` : full };
+    const base = no && full && findOpt(spec, full);
+    return base && !base.opt.arg ? { ...base, full, no: true } : null;
+  }
+  // 縮めて書いた名前の、元の名前。1 つに決まらなければ空
+  /** @param {string} name */
+  function noptFull(name) {
+    const list = [...new Set([...manLongs(COMMANDS.get('npm')), '--silent', '--verbose', '--quiet', '--help', '--local', '--readonly'])].filter((n) => n.startsWith(name));
+    return list.includes(name) ? name : list.length === 1 ? list[0] : '';
+  }
   function shortened(spec, name) {
     if (specPath(spec).startsWith('aws ')) return awsShort(spec, name);
     if (!SHORTEN.has(specPath(spec)) && (!spec.negate || spec.whole) || name.length < 4) return null;
@@ -450,6 +475,17 @@
    */
   const atInner = (info, spec, count, v) => spec.style === 'posix' && spec.nest > 0 && count >= spec.nest && !(LATE[info.name || ''] || /$^/).test(v);
 
+  /**
+   * docker compose -f a.yml logs の -f のように、下の段の -f とは意味の違う、上の段のオプション。下の段のもの（logs の -f）と数えないように、above に書いておく（CommandDict.isOpt が見る）。
+   * git の -c のように、ほかの名前がないものは、そのまま
+   * @param {any} o @param {any} sub
+   */
+  function rise(o, sub) {
+    const names = o.opt.names.filter((/** @type {string} */ n) => !sub.optMap.has(n) || sub.optMap.get(n) === o.opt);
+    if (!names.length || names.length === o.opt.names.length) return;
+    o.above = o.opt.names.filter((/** @type {string} */ n) => !names.includes(n));
+  }
+
   function runGetopt(ctx, spec, style) {
     const { info, words } = ctx;
     let ended = false;
@@ -466,6 +502,9 @@
         ctx.i++;
         ended = true;
         info.items.push({ type: 'end', start: w.start, end: w.end, word: w });
+        // docker container -- rm x の rm は、サブコマンドとして読まれない。docker のすぐ後ろの -- だけは、あってもなくても同じ（docker 29 で確かめた）
+        const lost = spec.early === 'steps' && spec.subMap && (spec.parent || info.name !== 'docker') && words[ctx.i];
+        if (lost && root.CommandDict.subOf(spec, lost.value)) info.astray = info.astray || { name: '--', skipped: lost.value, dash: true, word: w, sure: true };
         info.afterDash = info.afterDash || info.operands.length;
         if (spec.dashNest && words[ctx.i]) { nestFrom(ctx, spec); return undefined; }
         continue;
@@ -541,16 +580,16 @@
         continue;
       }
 
-      // 読み飛ばされて、サブコマンドの引数になる語
-      if (ctx.loose === w) { ctx.i++; addOperand(ctx, w); continue; }
-
       // サブコマンド
       if (spec.subMap && !count && !w.dynamic) {
+        const lead = spec.lead && words.slice(1).find((/** @type {any} */ x) => !/^-/.test(x.value));
         const sub = root.CommandDict.subOf(spec, v);
-        if (sub) {
+        if (sub && lead && lead !== w) info.lateSub = { word: w, lead };
+        else if (sub) {
           ctx.i++;
           info.path.push(sub);
           info.sub = sub;
+          for (const o of info.opts) rise(o, sub);
           info.items.push({ type: 'sub', start: w.start, end: w.end, word: w, spec: sub });
           return runSpec(ctx, sub);
         }
@@ -644,7 +683,6 @@
   // 値を取るか。true、false、分からなければ null。spec と、その上で決める
   /** @param {any} spec @param {string} name @returns {boolean | null} */
   function takes(spec, name) {
-    if (/^(?:--help|--version|-h)$/.test(name)) return false;
     const f = findOpt(spec, name);
     if (f) return Boolean(f.opt.arg && !f.opt.arg.optional);
     const n = lookupName(spec, name);
@@ -675,42 +713,105 @@
     return null;
   }
 
+  // 後ろの引数を、動かすプログラムに渡すコマンド。pnpm run build --help の --help は、build に渡る（pnpm、bun、yarn は動かして確かめた。npm run は、渡さない）
+  const HANDS = /^(?:(?:pnpm|bun|uv|poetry|conda|go) (?:run|exec|dlx|x)|yarn(?: .*)?)$/;
+  // yarn の、決まった操作。ほかの名前は、package.json のスクリプト
+  const YARN = /^(?:access|add|audit|autoclean|bin|cache|check|config|create|generate-lock-entry|global|help|import|info|init|install|licenses|link|list|login|logout|outdated|owner|pack|policies|publish|remove|run|tag|team|unlink|unplug|upgrade|upgrade-interactive|version|versions|why|workspace|workspaces)$/;
+  // 使い方を表示させるオプションか。--help のほかに、-h などが使えるコマンドは、辞書の helpAs と、マニュアルの名前の一覧で決める
+  /** @param {any} info @param {any} spec @param {string} name @param {any} man */
+  function asksHelp(info, spec, name, man) {
+    const first = info.operands[0] && info.operands[0].word.value;
+    if (first !== undefined && HANDS.test(specPath(info.sub || info.spec)) && !(info.name === 'yarn' && YARN.test(first) && !(first === 'run' && info.operands[1]))) return false;
+    if (name === '-h' && specPath(spec) === 'git ls-remote') return false;
+    if (name === '--help' || info.spec.helpAs && info.spec.helpAs.test(name) || info.name === 'npm' && name.startsWith('--') && /^--(?:help|usage)$/.test(noptFull(name))) return true;
+    return name === '-h' && Boolean(man && man.known && !man.arg) && !root.CommandDict.OTHER_H.has(info.spec.name);
+  }
+
   /**
-   * gh や kubectl（Go の Cobra）が、サブコマンドを探すときの読み方。今の段で知らないオプションは、値を取るものとみなして、すぐ後ろの語を読み飛ばす。
-   * gh --squash pr merge 1 は、pr を読み飛ばして merge を探すので、エラーになる。gh -L 5 pr list は、動く（gh 2.89 と、Cobra 1.8、1.10 で確かめた）。
-   * leaf は、たどり着いたサブコマンド。skipped は、読み飛ばした語。lost は、サブコマンドになかった語。何も残らなければ none
-   * @param {any} ctx @param {any} spec
+   * gh や kubectl（Go の Cobra）が、サブコマンドを探す手順（Find と stripFlags）を、そのまま写したもの。
+   * 今の段にないオプションは、どれも値を取るものとみなして、すぐ後ろの語を 1 つ飛ばす。だから、gh --squash pr merge 1 は pr を見つけられず、
+   * gh --squash --auto pr merge 1 は、--auto が飛ばされるので、マージする。-- まで来るか、オプションの後ろの語が 1 つ以下になったら、そこでやめる。
+   * picks は、サブコマンドになった語。path は、その辞書。ate は、飛ばした語。odd は、今の段にないオプションか -- があったか。
+   * wanted は、サブコマンドが見つからない原因になった、読み飛ばされた語（word）と、その前のオプション（by）。
+   * 変数で決まる語に当たったら、null（どれがサブコマンドになるか決められない）
+   * @param {any} spec @param {any[]} words
    */
-  function land(ctx, spec) {
-    let leaf = spec;
-    let rest = ctx.words.slice(ctx.i);
+  function seek(spec, words) {
+    let leaf = spec, rest = words, odd = false;
     /** @type {any[]} */
-    let skipped = [];
+    const picks = [], path = [];
+    /** @type {Map<any, any>} */
+    const ate = new Map();
     while (leaf.subMap) {
-      skipped = [];
+      const isSub = (/** @type {any} */ w) => Boolean(w && !/^-/.test(w.value) && root.CommandDict.subOf(leaf, w.value));
+      /** @type {{ by: any, word: any } | null} */
+      let missed = null, slip = null;
       let at = -1;
       for (let k = 0; k < rest.length; k++) {
         const v = rest[k].value;
-        if (v === '--') break;
-        if (!/^-./.test(v)) { at = k; break; }
-        if (v.includes('=') || (!v.startsWith('--') && v.length > 2)) continue;
-        const t = takes(leaf, v);
-        // 辞書のどこにもないオプションは、値を取らない共通のオプションかもしれないので、すぐ後ろがサブコマンドなら、読み飛ばさない
-        if (t === false || t === null && !anyOf(leaf, v) && rest[k + 1] && root.CommandDict.subOf(leaf, rest[k + 1].value)) continue;
+        if (v === '--') { odd = true; if (isSub(rest[k + 1])) missed = missed || { by: rest[k], word: rest[k + 1] }; break; }
+        if (rest[k].dynamic && !/^-/.test(v)) return null;
+        if (v && v[0] !== '-') { at = k; break; }
+        if (v.length < 2) { odd = true; continue; }
+        const t = takes(leaf, nameOf(v));
+        if (t === null) odd = true;
+        if (v.includes('=') || !v.startsWith('--') && v.length > 2 || t === false) continue;
+        const pair = t === null && rest[k + 1] ? { by: rest[k], word: rest[k + 1] } : null;
+        if (isSub(rest[k + 1])) missed = missed || pair;
+        slip = slip || pair;
         if (rest.length - k - 1 <= 1) break;
-        skipped.push(rest[++k]);
+        ate.set(rest[k], rest[k + 1]);
+        k++;
       }
-      if (at < 0) return { leaf, skipped, lost: null, none: true };
-      const sub = root.CommandDict.subOf(leaf, rest[at].value);
-      if (!sub) return { leaf, skipped, lost: rest[at], none: false };
+      const sub = at >= 0 && root.CommandDict.subOf(leaf, rest[at].value);
+      if (!sub) return { leaf, picks, path, ate, odd, wanted: missed || (rest.some(isSub) ? slip : null) };
+      picks.push(rest[at]);
+      path.push(sub);
       leaf = sub;
-      rest = rest.filter((/** @type {any} */ _, /** @type {number} */ k) => k !== at);
+      rest = rest.filter((_, k) => k !== at);
     }
-    return { leaf, skipped, lost: null, none: false };
+    return { leaf, picks, path, ate, odd, wanted: null };
+  }
+
+  /**
+   * サブコマンドより前にオプションを書いた、gh や kubectl を読む。ふつうの順に読んでも同じになるときは、何もせずに false
+   * @param {any} ctx @param {any} spec
+   */
+  function routeAhead(ctx, spec) {
+    const { info } = ctx;
+    const got = seek(spec, ctx.words.slice(ctx.i));
+    if (!got || !got.odd) return false;
+    if (got.wanted) {
+      const { by, word } = got.wanted;
+      const name = nameOf(by.value);
+      // どのサブコマンドのものか。word から後ろに書いてあるサブコマンドで探す
+      let own = got.leaf, home = '';
+      for (const w of ctx.words.slice(ctx.words.indexOf(word))) {
+        const sub = own.subMap && !/^-/.test(w.value) && root.CommandDict.subOf(own, w.value);
+        if (!sub) continue;
+        if (sub.optMap.has(name)) { home = sub.name; break; }
+        own = sub;
+      }
+      info.astray = { name, skipped: word.value, home, word: by, dash: name === '--', sure: name === '--' || Boolean(home || anyOf(spec, name)) };
+      return false;
+    }
+    if (got.leaf.subMap) return false;
+    // サブコマンドになる語を抜いて、残りをすべて、そのサブコマンドのものとして読む（argsMinusFirstX）
+    ctx.words = ctx.words.filter((/** @type {any} */ w) => !got.picks.includes(w));
+    ctx.ate = got.ate;
+    info.path.push(...got.path);
+    info.sub = got.leaf;
+    runSpec(ctx, got.leaf);
+    info.items.push(...got.picks.map((w, k) => ({ type: 'sub', start: w.start, end: w.end, word: w, spec: got.path[k] })));
+    info.items.sort((/** @type {any} */ a, /** @type {any} */ b) => a.start - b.start);
+    return true;
   }
 
   // サブコマンドより前に書くと、エラーになるオプションか。gh の --squash のように、中のサブコマンドにだけあって、値を取らないもの
   const isLate = (/** @type {any} */ spec, /** @type {string} */ name) => { const o = spec && spec.early === 'cobra' && anyOf(spec, name); return Boolean(o && !(o.arg && !o.arg.optional)); };
+
+  // 名前の一覧（' -a --all --name= '）に、name があるか
+  const HAS = (/** @type {string} */ list, /** @type {string} */ name) => list.includes(` ${name} `) || list.includes(` ${name}= `);
 
   // サブコマンドを決める前に書いたオプション。どのサブコマンドのものかを、後ろを見て決めて読む
   /** @param {any} ctx @param {any} spec @param {any} w @param {string} style */
@@ -718,26 +819,23 @@
     const { info, words } = ctx;
     const name = nameOf(w.value);
     const next = words[ctx.i + 1];
+    // docker --connection の --connection のように、同じ辞書を使う、ほかのコマンドにだけあるもの
+    const roots = !info.path.length && spec.roots;
+    if (roots && info.name !== 'nerdctl' && !HAS(roots[info.name], name)) {
+      const other = Object.keys(roots).find((n) => n !== info.name && HAS(roots[n], name));
+      if (other) info.astray = info.astray || { name, steps: true, home: '', at: info.nameWord.text, only: other, word: w, sure: true };
+    }
     if (!spec.subMap || name === '-' || findOpt(spec, name)) return readOption(ctx, spec, w, style);
-    const home = spec.early ? homeOf(ctx, spec, name) : null;
+    const known = spec.early && !(roots && HAS(roots[info.name], name)) ? anyOf(spec, name) : null;
+    const home = known ? homeOf(ctx, spec, name) : null;
+    // docker のように、上から順に読むものは、今の段にないオプションがあれば、エラーになる
+    if (spec.early === 'steps' && known && takes(spec, name) === null) info.astray = info.astray || { name, steps: true, home: home ? home.name : '', at: [info.nameWord.text, ...info.path.map((/** @type {any} */ p) => p.name)].join(' '), word: w, sure: true };
     const from = info.items.length;
-    if (spec.early === 'cobra') {
-      const { leaf, skipped, lost, none } = land(ctx, spec);
-      // すぐ後ろの語を値とみなしたために、サブコマンドが見つからなくなるもの
-      if (home && (lost || none) && next && skipped.includes(next) && root.CommandDict.subOf(spec, next.value)) info.astray = info.astray || { name, skipped: next.value, home: home.name, word: w };
-      if (home && (lost || none)) return readOption(ctx, home, w, style);
-      if (leaf !== spec && leaf.optMap.get(name)) {
-        readOption(ctx, leaf, w, style);
-        // 値を取らないオプションなら、読み飛ばした語は、サブコマンドの引数になる
-        if (skipped.includes(next) && words[ctx.i] === next && !/^-/.test(next.value)) ctx.loose = next;
-        return undefined;
-      }
-    } else if (home) return readOption(ctx, home, w, style);
+    if (home) return readOption(ctx, home, w, style);
     readOption(ctx, spec, w, style);
     // 名前の分からないオプションの値。podman --foo x ps の x。値を取るかは、ほかのサブコマンドのオプションか、後ろの語から決める
     const item = info.items[info.items.length - 1];
     if (info.items.length !== from + 1 || item.type !== 'unknown' || w.value !== name || !next || words[ctx.i] !== next || /^-/.test(next.value)) return undefined;
-    const known = spec.early ? anyOf(spec, name) : null;
     const after = words.slice(ctx.i + 1).find((/** @type {any} */ x) => !/^-/.test(x.value));
     const guess = !(item.man && item.man.known) && !root.CommandDict.subOf(spec, next.value) && after && root.CommandDict.subOf(spec, after.value);
     if (known ? known.arg && !known.arg.optional : guess) unknownValue(ctx, item);
@@ -763,7 +861,8 @@
     }
     if (v.startsWith('--') || longStyle && !(spec.literalEq && /^-[^-]=/.test(v))) {
       const name = eq > 0 ? v.slice(0, eq) : v;
-      const f = findOpt(spec, name) || shortened(spec, name);
+      const kind = switchOf(info);
+      const f = findOpt(spec, name) || (spec.cmds || spec.parent && spec.parent.cmds ? noptFind(spec, name) : shortened(spec, name));
       // virsh の --domain 名前 のように、並べて書く引数を、名前を付けて書いたもの
       const table = spec.slotTable && info.operands[0] && slotsOf(spec, info.operands[0].word.value);
       const slot = table ? table.slots.indexOf(name.slice(2)) : -1;
@@ -776,13 +875,18 @@
       if (f) {
         const nameEnd = eq > 0 && plainTo(w, eq) ? w.start + eq : w.end;
         const o = makeOpt(f.spec, f.opt, name, w.start, nameEnd, w);
-        const kind = eq > 0 && !f.opt.arg ? SWITCHES[ctx.info.name] : '';
         if (f.full) o.full = f.full;
-        if (kind && SWITCH_OFF[kind].test(v.slice(eq + 1))) { o.off = true; info.items.push(o); } else push(info, o);
+        // npm の --dry-run false のように、空けて書いた true と false
+        const next = ctx.words[ctx.i];
+        const apart = kind === 'nopt' && eq < 0 && !f.opt.arg && next && /^(?:true|false)$/.test(next.value);
+        if (apart) { ctx.i++; o.end = next.end; o.apart = true; }
+        const set = apart ? next.value : eq > 0 ? v.slice(eq + 1) : '';
+        const off = Boolean(!f.opt.arg && kind && SWITCH_OFF[kind].test(set)) !== Boolean(f.no);
+        if (off) { o.off = true; info.items.push(o); } else push(info, o);
         if (f.spec.negate) undo(info, o);
         if (eq > 0) {
           if (f.opt.arg) setValue(o, v.slice(eq + 1), plainTo(w, eq) ? w.text.slice(eq + 1) : v.slice(eq + 1), plainTo(w, eq) ? w.start + eq + 1 : w.start, w.end, w, true);
-          else if (!kind) o.extraValue = v.slice(eq + 1);
+          else if (!kind || kind === 'nopt' && !/^(?:true|false)$/.test(set)) o.extraValue = set;
         } else if (f.opt.arg && (!f.opt.arg.optional || wantsNext(spec, name, ctx))) takeNext(ctx, o);
         return;
       }
@@ -795,10 +899,11 @@
         }
         const no = spec.negate && negated(spec, name);
         if (no && !no.none) { undo(info, push(info, makeOpt(spec, no, name, w.start, w.end, w))); return; }
-        const n = table && table.named.includes(name.slice(2)) ? { known: true, arg: true } : lookupName(spec, name);
-        const item = { type: 'unknown', reason: 'opt', name, start: w.start, end: w.end, word: w, spec, man: n, none: Boolean(no), cut: spec.negate && !no && !(n && n.known) ? cut(spec, name) : '', vague: spec.negate ? vague(spec, name) : null };
+        const n = table && table.named.includes(name.slice(2)) ? { known: true, arg: true } : lookupName(spec, kind === 'nopt' && info.name === 'npm' && noptFull(name) || name);
+        const item = { type: 'unknown', reason: 'opt', name, start: w.start, end: w.end, word: w, spec, man: n, none: Boolean(no), cut: spec.negate && !no && !(n && n.known) ? cut(spec, name) : '', vague: spec.negate ? vague(spec, name) : null, help: asksHelp(info, spec, name, n) };
         info.items.push(item);
-        if (n && n.arg && eq < 0 && ctx.words[ctx.i]) unknownValue(ctx, item);
+        if (eq < 0 && ctx.words[ctx.i] && (n && n.arg || ctx.ate && !(n && n.known) && ctx.ate.get(w) === ctx.words[ctx.i])) unknownValue(ctx, item);
+        else if (kind === 'nopt' && n && n.known && eq < 0 && ctx.words[ctx.i] && /^(?:true|false)$/.test(ctx.words[ctx.i].value)) unknownValue(ctx, item);
         // aws の --instance-ids i-1 i-2 のように、値をいくつも並べるもの
         if (n && n.many && eq < 0) while (ctx.words[ctx.i] && !/^--[a-z]/.test(ctx.words[ctx.i].value)) unknownValue(ctx, item);
         return;
@@ -850,11 +955,15 @@
       const f = findOpt(spec, name);
       if (!f) {
         const n = lookupName(spec, name);
-        const item = { type: 'unknown', reason: 'opt', name, start: k === 1 ? w.start : s, end: plain ? w.start + k + 1 : w.end, word: w, spec, man: n };
+        const item = { type: 'unknown', reason: 'opt', name, start: k === 1 ? w.start : s, end: plain ? w.start + k + 1 : w.end, word: w, spec, man: n, help: asksHelp(info, spec, name, n) };
         info.items.push(item);
+        // go tool cover -html=c.out のように、- 1 つの長い名前かもしれないもの
+        if (item.help && k === 1 && v.length > 2) item.help = false;
+        if (item.help) return;
         // 値を取るかどうかが分からないので、残りの文字は読み分けられない
         if (!n || !n.known) {
           if (k + 1 < v.length) { item.end = w.end; item.name = `-${v.slice(k)}`; }
+          else if (ctx.ate && ctx.words[ctx.i] && ctx.ate.get(w) === ctx.words[ctx.i]) unknownValue(ctx, item);
           return;
         }
         if (n.arg) {
@@ -868,8 +977,16 @@
       o.bundle = v.length > 2;
       if (f.spec.negate) undo(info, o);
       const arg = f.opt.arg;
-      if (!arg) continue;
       const rest = v.slice(k + 1);
+      if (!arg) {
+        // docker rm -f=false と、npm の -g false
+        const kind = switchOf(info), next = ctx.words[ctx.i];
+        const apart = kind === 'nopt' && !rest && next && /^(?:true|false)$/.test(next.value);
+        if (!apart && !(kind === 'go' && rest[0] === '=')) continue;
+        if (apart) { ctx.i++; o.end = next.end; o.apart = true; } else o.end = w.end;
+        if (SWITCH_OFF[kind].test(apart ? next.value : rest.slice(1))) { o.off = true; info.opts.pop(); }
+        return;
+      }
       const eq = (spec.shortEq || ctx.info.spec.shortEq) && rest[0] === '=' && plain ? 1 : 0;
       if (arg.optional) {
         // git の -O や -S は、値を付けるなら、必ずくっつけて書く（-l と -t は、値を付けられるのは長い名前だけ）
@@ -1107,7 +1224,7 @@
 
   function assignRoles(info) {
     const spec = info.sub || info.spec;
-    const has = (...keys) => info.opts.some((o) => keys.includes(o.key) || keys.some((k) => o.opt.names.includes(k)));
+    const has = (...keys) => info.opts.some((o) => keys.some((k) => root.CommandDict.isOpt(o, k)));
     const roles = typeof spec.roles === 'function' ? root.CommandDict.parseArgs(spec.roles({ has, count: info.operands.length })) : spec.roles;
     info.roles = roles;
     const list = info.operands.filter((o) => {

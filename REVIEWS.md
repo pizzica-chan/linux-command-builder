@@ -2064,3 +2064,31 @@ Tab キーでの補完：
 ### 残したもの
 
 - `npm --foo app list` のように、`npm` にないオプションのあとの語は、本物ではサブコマンドになる（エラーになる）。説明は、値として読む
+
+## 120 回目（オプションの読み飛ばし、=false、-h）
+
+`f25a51a` の再検証の指摘。
+
+### 本物で確かめたこと
+
+- **Cobra**：119 回目は、読み方を似せただけで、オプションが 2 つ続く形を間違えていた。`gh --squash --auto pr merge 1` は、`--squash` が `--auto` を読み飛ばし、`pr` が見つかるので、マージする。ソース（1.8 と 1.10 の `stripFlags`、`argsMinusFirstX`、`Find`）を読んで、同じ手順に作り直した
+- **`docker` 29**：その段にないオプションはエラー。`docker -v restart x` は、版を表示せずに、起動し直す。`docker -- ps` は動き、`docker container -- ls` はエラーになる
+- **`npm` 10**：`--dry-run=false`、`--dry-run false`、`--no-dry-run` は、どれも試すだけにしない。`--dry` や `publ` のように、短くも書ける
+- **`bun` 1.4**：`-` で始まらないはじめの語だけが、サブコマンドになる。`bun --cwd app install` は、`install` という名前のスクリプトを探す
+- **`bundle` 4**：オプションを先に書くと、`bundle install` として読まれる
+- **`-h`**：Ubuntu 24.04 のマニュアルで、使い方の表示ではないもの（`ip`、`btrfs`、`ssh-keygen` など 20 個）を分けた。`yarn hi -h` や `pnpm run hi --help` は、スクリプトに渡る
+
+### 直したもの
+
+- **サブコマンドの探し方**：`command-info.js` の `seek` と `routeAhead`。辞書と同じオプションを持つ見本を Cobra で作り、`gh`、`kubectl`、`helm` のでたらめな 4 万通りあまりで、たどり着くサブコマンド、引数、エラーになるかを比べた。動くものをエラーと言う、エラーになるものを動くと言う食い違いは 0 件（エラーと言わずに、サブコマンドがないとだけ読むものが、数件残る）
+- **知らないオプション**：`gh --foo pr merge 1` は、ないオプションならエラーになるが、新しい版で足されたものかもしれない。「何もしない」と言い切らず、判定も「場合による」にした
+- **`=false`**：`npm`、`pnpm`、`terraform`、Cobra で作ったもの（`rclone` など）は、付けないのと同じに読む。ほかのコマンドでも、`--dry-run=false` を「試すだけ」と判定しない
+- **使い方と版の表示**：`-h`、`--help`、`--version` で終わるかを、`CommandDict.onlyTells` の 1 か所で決める。`cargo --version publish` に公開の注意が出ていたのも直した
+- **上の段と下の段で意味の違うオプション**：`docker compose -f a.yml logs` を「表示し続ける」と説明していた。`-f` を `logs` の `-f` と数えていたため（`CommandDict.isOpt`）
+- **`docker` と `podman` の混ざり**：`docker --connection x ps` はエラーと説明する
+- **共通のオプション**：`docker compose`、`docker buildx`、`yarn`、`minikube` に足りなかったものを足した
+- **PowerShell 版**：`=false`、短く書いた操作、`-h` を、Linux 版と同じ読み取りの結果で決める
+
+### 残したもの
+
+- `npm --foo app list` のように、`npm` にないオプションのあとの語は、値として読む（本物では、サブコマンドになってエラー）

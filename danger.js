@@ -108,7 +108,7 @@
       }
       // 実行しても動かないものに、ほかの注意は要らない
       if (c.dead && !info.foreign) continue;
-      const has = (...keys) => info.opts.some((o) => keys.some((k) => o.name === k || o.opt.names.includes(k)));
+      const has = (...keys) => info.opts.some((o) => keys.some((k) => root.CommandDict.isOpt(o, k)));
       const words = info.operands.map((o) => o.word);
       const name = info.name;
       // 使い方や版を表示するだけのときは、何も起きない
@@ -147,6 +147,8 @@
       if (name === 'less' && has('-o', '-O') && info.operands.length) add('pitfall', node, `${C('-o')} はパイプで受け取ったときだけ効きます。ファイルを見るときは、何も書き込まれません`);
 
       // ls --all=x のように、値を取らないオプションに値を付けたもの
+      const late = info.lateSub;
+      if (late) add('pitfall', late.word, `${C(late.word.text)} は、サブコマンドではなく、動かすスクリプトの名前として読まれます。サブコマンドの前では、${C(`--cwd=${late.lead.text}`)} のように、値を ${C('=')} でつないで書いてください`);
       for (const o of info.opts) if (o.extraValue !== undefined) add('pitfall', { start: o.start, end: o.word.end }, `${C(o.name)} は値を取らないオプションです。${C(`=${o.extraValue}`)} を付けると、エラーになることがあります`);
       if (name === 'lslogins' && /^-u\d/.test((node.words.find((/** @type {any} */ w) => /^-u\d/.test(w.value)) || { value: '' }).value)) add('pitfall', node, `${C('-u')} は値を取らないので、番号を続けて書くとエラーになります。1 人だけ調べるなら、${C('lslogins 1000')} のように、名前か番号だけを書きます`);
       if (name === 'unshare') { const w = node.words.find((/** @type {any} */ y) => /^-[mnpuiCU]\//.test(y.value)); if (w) add('pitfall', w, `${C(w.value.slice(0, 2))} には、空白を空けずに場所を書いても渡せず、エラーになります。場所を渡すなら、${C(`--${{ m: 'mount', n: 'net', p: 'pid', u: 'uts', i: 'ipc', C: 'cgroup', U: 'user' }[w.value[1]]}=${w.value.slice(2)}`)} と書きます`); }

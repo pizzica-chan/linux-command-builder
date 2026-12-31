@@ -316,7 +316,7 @@
 
     for (const c of commands) {
       const { node, info } = c;
-      if (skip(c) || c.dead && !info.foreign || info.items.some((/** @type {any} */ i) => i.type === 'unknown' && /^--(?:help|version)$/.test(i.name))) continue;
+      if (skip(c) || c.dead && !info.foreign || info.spec && root.CommandDict.onlyTells(info)) continue;
       at(c);
       current = c;
       redirs(node.redirs, c);

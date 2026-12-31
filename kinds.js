@@ -266,7 +266,7 @@
           case 'findsym': case 'execend': case 'end': word(w, 'op'); break;
           case 'opt':
             // --name=値 の = までを、オプションの名前とみなす。--yes=true のように、値を取らないものは、全体
-            put(it.start, it.off || it.extraValue || !it.valueSpan && w && text[it.end] === '=' ? w.end : it.valueSpan && text[it.end] === '=' ? it.end + 1 : it.end, 'opt');
+            put(it.start, it.apart ? it.end : it.off || it.extraValue || !it.valueSpan && w && text[it.end] === '=' ? w.end : it.valueSpan && text[it.end] === '=' ? it.end + 1 : it.end, 'opt');
             if (it.valueSpan) word(it.valueWord || w, 'optval', '', { clip: it.valueSpan });
             break;
           case 'unknown': case 'num': case 'signal': case 'plus': case 'plusword': case 'plusoff': case 'optvar':

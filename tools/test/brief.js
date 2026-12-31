@@ -55,12 +55,14 @@ function need(text) {
 const put = (v) => (typeof v === 'function' ? need(v.toString()) : v instanceof RegExp ? v.toString() : JSON.stringify(v).replace(/"/g, "'"));
 // 注意に要る、オプションの説明。書き込む先か、試すだけにするものか
 const writing = (/** @type {any} */ o) => o.arg && WRITES.test((o.desc || '').replace(/（[^）]*）/g, ''));
-const mark = (/** @type {any} */ o) => (writing(o) ? /書き足す/.test(o.desc) ? ' >>' : ' >' : TRIAL.test(o.desc || '') ? ' ?' : '');
+const mark = (/** @type {any} */ o) => (writing(o) ? /書き足す/.test(o.desc) ? ' >>' : ' >' : TRIAL.test(o.desc || '') ? ' ?' : /^(?:版|使い方)を表示する$/.test(o.desc || '') ? ' !' : '');
 function shorten(spec, aliases, pad) {
   const parts = [];
   // 種類は、fd-flow.js が使うものだけ（net は、アドレスを読むのにも使う）
   if (/^(?:dev|net|archive|package|db|service)$/.test(spec.cat)) parts.push(`cat: '${spec.cat}'`);
-  for (const k of Object.keys(spec)) if (!SKIP.has(k) && spec[k] !== undefined) parts.push(`${k}: ${k === 'plusToggle' ? "() => ''" : put(k === 'negate' ? ` ${spec.negate.split(' ').filter((/** @type {string} */ n) => n && spec.optMap.has(n)).join(' ')} ` : spec[k])}`); // plusToggle は、説明の文を返すだけ
+  for (const k of Object.keys(spec)) if (!SKIP.has(k) && spec[k] !== undefined && !(k === 'helpAs' && !spec[k])) parts.push(`${k}: ${k === 'plusToggle' ? "() => ''" : put(k === 'negate' ? ` ${spec.negate.split(' ').filter((/** @type {string} */ n) => n && spec.optMap.has(n)).join(' ')} ` : spec[k])}`); // plusToggle は、説明の文を返すだけ
+  // PowerShell 版は、マニュアルの名前の一覧（option-names.js）を持たないので、-h で使い方を表示することも、ここに書いておく
+  if (!spec.parent && !spec.helpAs && !spec.optMap.has('-h') && !globalThis.CommandDict.OTHER_H.has(spec.name) && [spec, ...(spec.subMap ? spec.subMap.values() : [])].some((/** @type {any} */ s) => globalThis.CommandAnalyze.namesOf(s).includes(' -h '))) parts.push('helpAs: /^-h$/');
   if (spec.steps) parts.push(`ops: ${put(spec.ops)}, shortOps: ${put(spec.shortOps)}`);
   if (spec.args) parts.push(`args: ${put(spec.args)}`);
   // 値の名前は使わない。中のコマンドなどの種類と、省けるかだけを残す
@@ -88,10 +90,10 @@ function make() {
   'use strict';
 
   const { add } = root.CommandDict;
-  // 後ろの > と >> は、書き込む先のファイルを指定するもの。? は、試すだけにするもの
+  // 後ろの > と >> は、書き込む先のファイルを指定するもの。? は、試すだけにするもの。! は、版か使い方を表示するだけのもの
   /** @type {Record<string, string>} */
-  const TEXT = { '>': '{v} に書き込む', '>>': '{v} に書き足す', '?': '変えずに試す' };
-  const o = (/** @type {string} */ t) => t.split(', ').map((l) => { const m = / (>>?|\\?)$/.exec(l); return m ? \`\${l.slice(0, m.index)} | \${TEXT[m[1]]}\` : \`\${l} | -\`; }).join('\\n');
+  const TEXT = { '>': '{v} に書き込む', '>>': '{v} に書き足す', '?': '変えずに試す', '!': '版を表示する' };
+  const o = (/** @type {string} */ t) => t.split(', ').map((l) => { const m = / (>>?|[?!])$/.exec(l); return m ? \`\${l.slice(0, m.index)} | \${TEXT[m[1]]}\` : \`\${l} | -\`; }).join('\\n');
 ${own.join('\n')}
 
 ${adds}  for (const n of '${quiet}'.split(' ')) root.CommandDict.QUIET.add(n);

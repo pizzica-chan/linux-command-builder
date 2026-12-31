@@ -918,7 +918,7 @@
   // 規則に渡すもの。args と raw は引用符を外した値。val と arg は説明の文に入れる形
   function helper(cmd) {
     const { info, node } = cmd;
-    const find = (keys) => info.opts.filter((o) => keys.includes(o.key) || keys.some((k) => o.opt.names.includes(k)));
+    const find = (keys) => info.opts.filter((o) => keys.some((k) => root.CommandDict.isOpt(o, k)));
     const own = info.operands.filter((o) => !o.fixedRole);
     const code = (w) => (w.hole ? HOLE : w.run ? root.CommandExplain.meant(w) : C(w.value === undefined ? '' : w.text));
     const pick = (keys) => [...find(keys).map((o) => o.valueWord).filter(Boolean), ...own.filter((o) => o.role && keys.includes(o.role.name)).map((o) => o.word)];
@@ -1093,7 +1093,8 @@
     if (info.unknownSub && info.unknownSub.text === 'help') return READ;
     if (info.unknownSub) return maybe(`${C(info.unknownSub.text)} はこのツールの辞書にないので、判定できない。${C(`${info.nameWord.text} --help`)} などで確かめる必要がある`);
     // 使い方や版を表示するだけのとき
-    if (info.items.some((i) => i.type === 'unknown' && /^--(?:help|version)$/.test(i.name)) || info.opts.some((o) => o.opt && /^(?:版|使い方)を表示する$/.test(o.opt.desc))) return READ;
+    if (root.CommandDict.onlyTells(info)) return READ;
+    if (info.astray && !info.astray.sure) return maybe(`${C(info.astray.name)} の説明がないので、分からない`);
     // 辞書にない操作は、変わるとも、変わらないとも言い切れない
     const strange = root.CommandDict.strangeOp(info);
     if (strange && /^(?:help|version)$/.test(strange.text)) return READ;

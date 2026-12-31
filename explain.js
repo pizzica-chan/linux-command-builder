@@ -900,7 +900,7 @@
   }
   // 要約の文を作る関数（辞書の say）に渡すもの
   function sayHelper(info, node, env) {
-    const find = (keys) => info.opts.filter((o) => keys.includes(o.key) || keys.includes(o.name) || keys.some((k) => o.opt.names.includes(k)));
+    const find = (keys) => info.opts.filter((o) => keys.some((k) => root.CommandDict.isOpt(o, k)));
     // cat - のように、- を標準入力と読むコマンド
     const named = (o) => /^(?:cat|tac|nl|head|tail|wc|sort|uniq|cut|grep|egrep|fgrep|zcat|zgrep|awk|gawk|mawk|sed|less|more|rev|od|xxd|base64|\w+sum)$/.test(info.name) && o.role && o.role.kind === 'path' && !/書く/.test(o.role.name) && outputOnly(o.word) && !o.word.run;
     // sort $(echo f) は、出力そのものではなく、出力に書いてある名前のファイルを読む
@@ -1350,9 +1350,11 @@
     if (info.unknownSub) return `${C(info.nameWord.text)} の ${C(info.unknownSub.text)} を実行する（このサブコマンドの説明はまだありません）`;
     if (info.name === '[' || info.name === 'test') { const t = testText(testWords(info), false); return t ? `${t}かを調べる`.replace('であるかを', 'かを') : info.spec.sum; }
     if (info.spec.style === 'find') return root.CommandDict.failOf(info) || findSentence(info);
+    if (info.astray && !info.astray.sure) return `${C(info.astray.name)} がないオプションなら、すぐ後ろの ${C(info.astray.skipped)} が値として読み飛ばされるので、エラーになる。新しい版で足されたオプションなら、${C(info.astray.skipped)} を動かす`;
     const x = sayHelper(info, node, env);
-    if (x.has('--help') || info.items.some((i) => i.type === 'unknown' && i.name === '--help')) return `${C(info.nameWord.text)} の使い方を表示する`;
-    if (info.items.some((i) => i.type === 'unknown' && i.name === '--version') || (!info.sub && info.opts.some((o) => o.opt && /^版を表示する$/.test(o.opt.desc)))) return `${C(info.nameWord.text)} の版を表示する`;
+    const tells = root.CommandDict.onlyTells(info);
+    if (x.has('--help') || tells === 'help' && info.items.some((i) => i.type === 'unknown' && i.help)) return `${C(info.nameWord.text)} の使い方を表示する`;
+    if (tells === 'version') return `${C(info.nameWord.text)} の版を表示する`;
     const use = info.sub || info.spec;
     const modes = woken(info) ? modeOpts(info).filter((o) => o.key !== '-n') : modeOpts(info);
     const alone = modes.length === 1 && use.modeSay && use.modeSay[modes[0].key];
@@ -1830,7 +1832,7 @@
     if (it.reason === 'func') return `関数の中で ${C(`$${it.nth}`)} になる引数`;
     if (it.reason === 'command') return '知らないコマンドのオプションなので、説明できません';
     if (it.reason === 'sub') return '知らないサブコマンドのオプションなので、説明できません';
-    if (it.name === '--help') return '使い方を表示する';
+    if (it.help) return '使い方を表示する';
     if (it.name === '--version') return '版を表示する';
     if (it.man && it.man.known) return `${C(it.name)} はマニュアルにあるオプションですが、このツールにはまだ説明がありません`;
     if (it.man) return `${C(it.name)} は、このツールが確かめたマニュアルにありません。書き間違いか、別の版の機能です`;
@@ -1885,8 +1887,8 @@
           const twins = (/** @type {string} */ side) => (` ${/** @type {any} */ (info.sub || info.spec || {})[side] || ''} `.includes(` ${it.key} `) ? info.opts.filter((o) => o.key === it.key && o.value !== null) : []);
           const unused = it.missing ? '' : twins('first').length && twins('first')[0] !== it ? 'はじめ' : twins('last').length && twins('last').slice(-1)[0] !== it ? 'あと' : '';
           const noted = (/** @type {string} */ t) => optText(it).replace(/）$/, '。').replace(/([^。])$/, '$1（') + `${t}）`;
-          const text = it.empty ? noted('値がないので、付けていないのと同じになる') : it.undone ? noted(`あとの ${C(it.undone)} で取り消されるので、付けても変わらない`) : vain ? noted('ここでは、付けても変わらない') : unused ? noted(`${unused}に書いたほうが使われるので、付けても変わらない`) : /** @type {any} */ (info).astray && /** @type {any} */ (info).astray.word === it.word ? noted('サブコマンドより前に書いているので、エラーになる') : isRefused(info, it) ? noted('この指定は受け付けないので、エラーになる') : info.name === 'bind' && it.key === '-x' && it.value ? mainText(info, node, {}) : it.missing ? `${optText(it)}（値がまだありません）` : it.off ? `「${optText(it)}」を、しないようにする` : it.extraValue ? `${optText(it)}（値を取らないオプションなので、${C(`=${it.extraValue}`)} は要りません）` : optText(it);
-          add({ word: it.word && it.word.from && (!it.valueWord || it.attached) ? it.word : null, start: it.start, end: it.off || it.extraValue ? it.word.end : near ? it.valueSpan.end : it.end }, text, { kind: 'opt', note: it.opt.arg && it.opt.arg.kind === 'sed' && root.CommandDict.failOf(info) ? '' : tidy(v.note || ''), kids });
+          const text = it.empty ? noted('値がないので、付けていないのと同じになる') : it.undone ? noted(`あとの ${C(it.undone)} で取り消されるので、付けても変わらない`) : vain || it.opt.desc && !it.missing && root.CommandDict.idleTell(info, it) ? noted('ここでは、付けても変わらない') : unused ? noted(`${unused}に書いたほうが使われるので、付けても変わらない`) : /** @type {any} */ (info).astray && /** @type {any} */ (info).astray.word === it.word ? noted(/** @type {any} */ (info).astray.only ? 'このコマンドにはないので、エラーになる' : 'サブコマンドより前に書いているので、エラーになる') : isRefused(info, it) ? noted('この指定は受け付けないので、エラーになる') : info.name === 'bind' && it.key === '-x' && it.value ? mainText(info, node, {}) : it.missing ? `${optText(it)}（値がまだありません）` : it.off ? `「${optText(it)}」を、しないようにする` : it.extraValue ? `${optText(it)}（値を取らないオプションなので、${C(`=${it.extraValue}`)} は要りません）` : optText(it);
+          add({ word: it.word && it.word.from && (!it.valueWord || it.attached) ? it.word : null, start: it.start, end: it.apart ? it.end : it.off || it.extraValue ? it.word.end : near ? it.valueSpan.end : it.end }, text, { kind: 'opt', note: it.opt.arg && it.opt.arg.kind === 'sed' && root.CommandDict.failOf(info) ? '' : tidy(v.note || ''), kids });
           // -ltn のようにまとめて書いたものも 1 つずつ - を付けて見せる
           const last = rows[rows.length - 1];
           if (it.bundle && /^-/.test(it.word.value) && !/^-/.test(last.src)) last.src = `-${last.src}`;
@@ -1935,7 +1937,7 @@
         case 'findsym': add(it, { '(': '条件のまとまりの始まり', ')': '条件のまとまりの終わり', '!': '次の条件が成り立たないもの', ',': '前を調べたあと、続けて次も調べる' }[it.word.value], { kind: 'op' }); break;
         case 'misplaced': add(it, it.word.value === '--' ? '探す場所や条件のあとには書けないので、エラーになる' : '探す場所は条件より前に書きます', { kind: 'unknown' }); break;
         case 'execend': add(it, it.batch ? '-exec の終わり。見つけたものをできるだけまとめて 1 回で渡す' : '-exec の終わり。見つけたもの 1 つごとに、1 回実行する', { kind: 'op' }); break;
-        case 'unknown': add(it, isRefused(info, it) ? 'この指定は受け付けないので、エラーになる' : unknownText(it), { kind: it.name === '--help' || it.name === '--version' ? 'opt' : it.reason === 'func' ? 'arg' : 'unknown' }); break;
+        case 'unknown': add(it, isRefused(info, it) ? 'この指定は受け付けないので、エラーになる' : unknownText(it), { kind: it.help || it.name === '--version' ? 'opt' : it.reason === 'func' ? 'arg' : 'unknown' }); break;
         case 'unknownvalue': add(it, `${C(it.name)} の値`, { kind: 'arg' }); break;
         case 'nest': rows.push(...nestRows(ctx, it.nested, info)); break;
         default:

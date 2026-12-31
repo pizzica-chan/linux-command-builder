@@ -59,7 +59,7 @@
       const { info, node } = c;
       at(c);
       trial = Boolean(root.CommandDict.trialOf(info));
-      const has = (/** @type {string[]} */ ...keys) => info.opts.some((o) => keys.some((k) => o.name === k || o.opt.names.includes(k)));
+      const has = (/** @type {string[]} */ ...keys) => info.opts.some((o) => keys.some((k) => root.CommandDict.isOpt(o, k)));
       const words = info.operands.map((o) => o.word);
       // xargs rm の rm は、受け取ったものも引数になる
       const passed = /** @type {any} */ (info).given ? /** @type {any} */ (info).given.operands.map((/** @type {any} */ o) => o.word).filter((/** @type {any} */ w) => w.hole).map((/** @type {any} */ w) => ({ ...w, start: node.start, end: node.end })) : [];
@@ -71,7 +71,7 @@
       // 辞書ではサブコマンドを引数として書いているコマンドの、はじめの引数
       const verb = words[0] ? words[0].value : '';
       // 使い方や版を表示するだけのときは、何も起きない
-      if (info.items.some((i) => i.type === 'unknown' && /^--(?:help|version)$/.test(i.name))) continue;
+      if (info.spec && root.CommandDict.onlyTells(info)) continue;
       // xargs sudo rm のように、間に sudo などがあっても、xargs や find から呼ばれたものとして見る
       let caller = c.parent;
       while (caller && caller.parent && /^(?:sudo|doas|env|nice|ionice|nohup|time|command|busybox)$/.test(caller.info.name || '')) caller = caller.parent;
