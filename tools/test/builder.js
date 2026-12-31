@@ -107,6 +107,8 @@ const CASES = [
   ['find . -name a -delete', 'find', add('-type', 'f'), 'find . -name a -type f -delete'],
   ['find . -name a -delete', 'find', add('-maxdepth', '2'), 'find . -maxdepth 2 -name a -delete'],
   ['find . -name a', 'find', add('-delete'), 'find . -name a -delete'],
+  ['find --', 'find', add('-maxdepth', '2'), 'find -- -maxdepth 2'],
+  ['find -L -- . -name a', 'find', add('-type', 'f'), 'find -L -- . -name a -type f'],
   ["find . -name '*.log' -exec rm {} +", 'find', del('-exec'), "find . -name '*.log'"],
   ["find . -exec rm -rf {} \\; -print", 'find', del('-exec'), 'find . -print'],
   ['find . -name a', 'find', add('-L'), 'find -L . -name a'],

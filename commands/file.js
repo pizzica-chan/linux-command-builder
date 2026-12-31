@@ -569,6 +569,7 @@
     style: 'find',
     fail: (/** @type {any} */ info, /** @type {(v: string) => string} */ C) => {
       const bad = info.items.find((/** @type {any} */ i) => i.type === 'misplaced' && !i.word.dynamic);
+      if (bad && bad.word.value === '--') return `${C('--')} を探す場所や条件のあとに書いているので、エラーになり、何も探さない（書けるのは、探す場所より前だけ）`;
       return bad ? `条件の後ろに ${C(bad.word.text)} があるので、エラーになり、何も探さない（探す場所は、条件より前に書く）` : '';
     },
     sum: '条件に合うファイルやディレクトリを、中のディレクトリまでたどって探す',

@@ -773,7 +773,7 @@
   });
 
   add('make', { also: '-C -f', each: (v, code) => { const m = /^([\w.-]+)(?:[:?+]?=)([\s\S]*)$/.exec(v); return m ? `Makefile の変数 ${code(m[1])} を${m[2] ? ` ${code(m[2])} ` : '空'}にする` : null; }, cat: 'dev', noman: true, sum: 'Makefile に書いた手順で、プログラムなどを作る', args: '作るもの*', opts: '* -j --jobs [=数:num] | 同時に {v} 個まで動かす\n* -f --file --makefile =ファイル:path | Makefile として {v} を使う\n* -C --directory =場所:path | {v} に移ってから実行する\n* -n --just-print --dry-run --recon | 実行せずに、動かすコマンドを表示する\n-B --always-make | 変わっていなくても、すべて作り直す\n-k --keep-going | 失敗しても、できる所まで続ける\n-s --silent --quiet | 動かすコマンドを表示しない', shortOptional: ['-j'], valueNextNum: ['-j'], say: (x) => { const set = x.texts.filter((w) => /^[A-Za-z_]\w*[:+?]?=/.test(w.text)); const own = x.args.filter((_, k) => !set.includes(x.texts[k])); const vars = set.length ? `（変数 ${x.join(set.map((w) => x.code(w.text)))} を渡す）` : ''; return own.length ? `Makefile に書いた ${x.join(own)} の手順を${x.has('-n') ? '実行せずに表示する' : '実行する'}${vars}` : x.has('-n') ? `実行はせずに、Makefile に書いた手順で、動かすコマンドを表示する${vars}` : vars ? `Makefile に書いた手順で、プログラムなどを作る${vars}` : null; } });
-  add('strace', { last: '-o', longNames: true, say: (x) => {
+  add('strace', { last: '-o', longNames: true, literalEq: true, say: (x) => {
     const at = x.vals('-p');
     const save = x.has('-o') ? `、${x.val('-o')} に書き込む` : '';
     // -e trace=openat や -e trace=network。種類の名前は、% を付けても付けなくてもよい

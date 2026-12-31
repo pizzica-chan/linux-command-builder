@@ -526,8 +526,11 @@
     }
 
     /** @param {string} name @param {FoundCommand} cmd */
+    /** @type {boolean | null} */
+    let any = null; // 一時的な場所を作っていそうか。文字の全体を見るので、1 回だけ調べる
     return (name, cmd) => {
-      if (!/mktemp|=(?:""|'')?(?=[\s;&|)]|$)/.test(src)) return false;
+      if (any === null) any = /mktemp|=(?:""|'')?(?=[\s;&|)]|$)/.test(src);
+      if (!any) return false;
       if (!puts) prepare();
       return isMade(name, spotOf(cmd), []);
     };

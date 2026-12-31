@@ -22,6 +22,8 @@
  * many   値をいくつでも並べて書けるオプション（cmake --target a b）
  * eqOnly   -color=never のように、省ける値を = でだけつなぐ（ip）
  * shortEq  -f=形式 のように、短いオプションの値を = でつなげても書ける（dpkg）
+ * literalEq  長い名前も - 1 つで書けるが、-P=d の = は値に入る（wget）
+ * early    サブコマンドのオプションを、サブコマンドより前にも書ける（svn、gh）
  * nestAfter  そのオプションのあとがすべて別のコマンドになる（fd -x）
  * pairs  オプションの値のあとに、さらに続く引数の役割の一覧（jq の --arg 名前 値）
  * subs   サブコマンド。中身はコマンドと同じ形
@@ -102,8 +104,13 @@
     });
   }
 
+  // -p=80:80 のように、短いオプションの = を、値に含めないもの。Go の Cobra で作ったコマンドは、どれもこう読む（docker、gh、restic で確かめた）。
+  // wget -P=d のように、ほかの多くのコマンドでは、=d が値になる
+  const COBRA = new Set('docker podman nerdctl docker-compose kubectl helm gh restic rclone minikube kind hugo trivy skopeo buildah etcdctl stern fly k9s cosign'.split(' '));
+
   function build(name, def, parent) {
     const spec = { ...def, name, parent: parent || null };
+    if (!parent && COBRA.has(name)) spec.shortEq = true;
     spec.optList = parseOpts(def.opts);
     spec.optMap = new Map();
     for (const o of spec.optList) {

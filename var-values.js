@@ -8,6 +8,7 @@
   'use strict';
 
   const { bare, slice, change, tidy } = root.ShellText;
+  const { isWide } = root.ShellScan;
   const { of: testOf, compared, branches, inCase, isTest, and, or, swap, nothing, guess } = root.Guards;
 
   /** @typedef {{ v: string, t: string }} Item 配列の要素。v は値、t はコマンドの行に並べるときの書き方 */
@@ -442,9 +443,9 @@
     const LISTS = /(?:\$\(|`)\s*(?:ls|find|realpath|readlink)\b|^["']?\$\{?[\d@*]/; // ファイルの名前を出すものか、渡された引数
     /** @param {string} name @param {any[]} words @param {any} node @param {Frame[]} path */
     const nearBy = (name, words, node, path) => {
-      const wide = words.filter((w) => w.glob && !w.quoted || w.dynamic);
+      const wide = words.filter((w) => isWide(w) || w.dynamic);
       if (!wide.length) return;
-      lists.set(name, [...lists.get(name) || [], ...wide.filter((w) => w.glob && !w.quoted)]);
+      lists.set(name, [...lists.get(name) || [], ...wide.filter((w) => isWide(w))]);
       const own = { path, seq };
       const at = () => commands.find((c) => c.node === node) || { node: { words: [] }, info: { name: null, nested: [], opts: [], operands: [], items: [] }, parent: null, spot: where.get(node) || own };
       put(`near:${name}`, { open: false, loose: false, many: true, from: () => (nears ? wide.flatMap((w) => nears.near(w, at())) : []) }, path);
@@ -939,7 +940,7 @@
     const opened = (/** @type {Frame[]} */ path) => path.map((f) => (f.kind === 'sub' ? { ...f, kind: 'other' } : f));
     /** @param {any} w @param {any} n @param {Frame[]} path @param {Partial<Put>} x @param {boolean} [self] リンクなら、指す先ではなく、リンクのほうを置き換えるもの */
     const write = (w, n, path, x, self = false) => {
-      if (!w || w.glob && !w.quoted || /^\/dev\//.test(w.value)) return '';
+      if (!w || isWide(w) || /^\/dev\//.test(w.value)) return '';
       // ハードリンクのもう片方の名前には、もとの中身が残る
       const maybe = Boolean(x.maybe || self && hards);
       if (self && links) relink(w, n, path, () => [''], maybe);
@@ -1049,8 +1050,8 @@
       /** @type {[string, string | null][][]} */
       let all = had.length ? had.map((t) => unbundle(t, box.kind) || [[UNREAD, null]]) : [[]];
       const now = present(at), odd = box.odd || box.names.some((/** @type {any} */ w) => w.dynamic);
-      for (const w of box.names) for (const k of w.glob && !w.quoted ? globbed(joinedTo(box.base, w.value), at) : pathsOf(joinedTo(box.base, w.value), at)) {
-        const top = w.glob && !w.quoted ? k.slice(5) : w.value.replace(/(?<=.)\/$/, '');
+      for (const w of box.names) for (const k of isWide(w) ? globbed(joinedTo(box.base, w.value), at) : pathsOf(joinedTo(box.base, w.value), at)) {
+        const top = isWide(w) ? k.slice(5) : w.value.replace(/(?<=.)\/$/, '');
         for (const x of now.filter((x) => x === k || inDir(k.slice(5), x))) {
           const own = `${top}${x === k ? '' : `/${x.slice(k.length).replace(/^\//, '')}`}`.replace(/^(?:\.?\/)+/, '');
           const v = fileAt(wordAt(x), at, depth + 1, null, true);
@@ -1309,7 +1310,7 @@
       let outer = c;
       while (outer.parent && holds1(outer.parent) && outer.parent.node !== n && !/^(?:find|xargs|parallel)$/.test(outer.parent.info.name || '')) outer = outer.parent;
       const from = outer.parent && holds1(outer.parent) && /^(?:find|xargs|parallel)$/.test(outer.parent.info.name || '') ? outer.parent : c.info.name === 'find' ? c : null;
-      const wide = (/** @type {any} */ w) => w.glob && !w.quoted;
+      const wide = (/** @type {any} */ w) => isWide(w);
       if (!from && !words.some(wide)) {
         let all = acts(name, words);
         // 辞書で、書き込む先だと分かっているオプション。openssl enc -out f など
@@ -1412,7 +1413,7 @@
       // "$(readlink -f f)" や "$(realpath f)" は、f と同じファイル
       const body = w.dynamic && w.parts && onlyCommand(w.parts), one = body && body.items && body.items.length === 1 && body.items[0].node.cmds.length === 1 ? body.items[0].node.cmds[0] : null;
       if (one && one.type === 'simple' && /^(?:readlink|realpath)$/.test(nameOf(one))) { const own = one.words.slice(1).filter((/** @type {any} */ x) => !/^-/.test(x.value)); return own.length === 1 && (nameOf(one) === 'realpath' || one.words.length > 2) ? fileAt(own[0], where.get(one) || u, depth + 1, null, gone) : null; }
-      const wide = w.glob && !w.quoted;
+      const wide = isWide(w);
       const names = wide ? globbed(w, at) : (w.dynamic ? settled(w, w.value, at, depth + 1) || [w.value] : [w.value]).flatMap(filesOf(w, at)).filter((x) => !/^file:(?:\.|\$[@*])?$/.test(x));
       if (!names.some((x) => puts.has(x))) return null;
       const all = names.filter((x) => puts.has(x)).map((x) => lookAt(x, u, depth + 1));
@@ -1716,7 +1717,7 @@
       } else if (n.type === 'cfor') count(n.expr || '', inner, n);
       // for の変数は、中身のはじめに入る
       if (n.type === 'for' && n.name && n.body) {
-        const plain = n.words && n.words.length && n.words.every((/** @type {any} */ w) => !w.dynamic && !w.glob && !w.brace);
+        const plain = n.words && n.words.length && n.words.every((/** @type {any} */ w) => !w.dynamic && !isWide(w) && !w.brace);
         const list = plain ? [...new Set(/** @type {string[]} */ (n.words.map((/** @type {any} */ w) => homed(w.text, w.value))))] : null;
         // for x in "${a[@]}" は、配列の要素を 1 つずつ入れる
         // in を書かない for は、"$@" を並べたのと同じ
@@ -1724,10 +1725,10 @@
         const taken = (/** @type {Spot} */ u, /** @type {number} */ depth) => {
           const out = new Set();
           for (const w of given) {
-            const use = w.dynamic && !w.glob && USE.exec(w.value);
+            const use = w.dynamic && !isWide(w) && USE.exec(w.value);
             const v = use && use[0] === w.value && /^"/.test(w.text) ? valuesOf(use, u, depth + 1) : null;
-            const got = v ? v.list : w.glob && !w.quoted && !w.brace && stored ? globbed(w, u).map((k) => k.slice(5)) : w.glob || w.brace ? null : itemsOf([w], u, depth, reads(w.parts));
-            if (!got || v && v.lost || w.glob && !v) vague = true;
+            const got = v ? v.list : isWide(w) && !w.brace && stored ? globbed(w, u).map((k) => k.slice(5)) : isWide(w) || w.brace ? null : itemsOf([w], u, depth, reads(w.parts));
+            if (!got || v && v.lost || isWide(w) && !v) vague = true;
             for (const x of got || []) if (typeof x === 'string') out.add(x); else for (const one of x) if (one) out.add(one.v);
           }
           return out.size ? /** @type {string[]} */ ([...out]) : null;
@@ -1740,7 +1741,7 @@
         const fedBy = () => { if (asking || !source) return UNFED; asking = true; try { return lookAt(source[1], start, 1).fed || UNFED; } finally { asking = false; } };
         const only = given.length === 1 && soleOf(onlyCommand(given[0].parts || []));
         if (stored && (source || only)) put(`murk:${n.name.value}`, { open: false, loose: false, many: true, from: (u, depth) => (only ? catsUnlisted(only, start, depth) : Boolean(source) && !tooDeep(depth) && lookAt(`murk:${/** @type {any} */ (source)[1]}`, start, depth + 1).list.includes('1')) ? ['1'] : [''] }, [...inner, { kind: 'list', node: n.body, at: -1 }]);
-        put(n.name.value, { read: fedBy, open: !plain, loose: !plain, head: given.some((/** @type {any} */ w) => w.glob || w.brace) ? null : given, many: true, from: plain ? () => list : taken }, [...inner, { kind: 'list', node: n.body, at: -1 }]);
+        put(n.name.value, { read: fedBy, open: !plain, loose: !plain, head: given.some((/** @type {any} */ w) => isWide(w) || w.brace) ? null : given, many: true, from: plain ? () => list : taken }, [...inner, { kind: 'list', node: n.body, at: -1 }]);
       }
       for (const k in n) { const v = n[k]; if (k === 'pipeline' || !v || typeof v !== 'object') continue; if (k === 'body' && got) receive(got, 'read', [...inner, { kind: 'list', node: n.body, at: -1 }], true); walk(v, inner); }
       if (ended.has(n) && !goes(n.body)) for (const [id, on, inside] of /** @type {[string, boolean, boolean][]} */ (ended.get(n))) {
@@ -2215,7 +2216,7 @@
       // head f や sed 1d f のように、ファイルを読んで出すもの
       const io = inputs(name, list);
       // split で分けたものを、cat part_* でつなぐ。ほかの * は、書いていないファイルにも合うので、分からない
-      if (io && io.files.some((w) => w.glob && !w.quoted)) {
+      if (io && io.files.some((w) => isWide(w))) {
         const at = u || where.get(n);
         const each = io.files.map((w) => (!at || !w.glob || w.quoted ? [] : globbed(w, at)));
         if (name !== 'cat' || each.some((l) => !l.length || l.some((k) => !pieces.has(k)))) return null;
@@ -3041,7 +3042,7 @@
       const none = () => { const v = narrow(name) && !args ? settledBy(name, u, [null], NONE) : NONE; return mine.length ? fitting(mine, v) : v; };
       const every = args ? putsOf(name).filter((p) => { const own = unitOf(p.path); return own === unit || Boolean(own && unit && own.node === unit.node); }) : putsOf(name);
       // readonly にしたあとの代入は、エラーになって効かない
-      const all = (taken.size ? every.filter((p) => !skipped(p)) : every).flatMap((p) => {
+      const all = !taken.size && !locks && !hosts.size ? every : (taken.size ? every.filter((p) => !skipped(p)) : every).flatMap((p) => {
         if (p.host) {
           const h = hosts.get(p.host);
           if (!h || !h.from.path.every((f, k) => u.path[k] && u.path[k].node === f.node)) return [];
@@ -3062,7 +3063,9 @@
       const from = narrow(name) && (limits.length || known.some((f) => f.name !== name)) ? rootsOf(name) : null;
       const active = from ? [...limits, ...known.filter((f) => f.name !== name && from.has(f.name) && same(f.name, f.at, u))] : [];
       const arrays = args || all.some((p) => p.array);
-      let found = all.map((p) => ({ p, how: reach(p, u, name) })).filter((x) => x.how && !(x.how === 'may' && (idle(x.p) || clashes(x.p, u, known))));
+      /** @type {{ p: Put, how: any }[]} */
+      let found = [];
+      for (const p of all) { const how = reach(p, u, name); if (how && !(how === 'may' && (idle(p) || clashes(p, u, known)))) found.push({ p, how }); }
       // u にも着かないなら、着いたものとして読む
       if (narrow(name) && found.some((x) => unrun(x.p)) && !away(u)) found = found.filter((x) => !unrun(x.p));
       const cut = cutOf(found, u, name, arrays);

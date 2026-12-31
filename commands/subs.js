@@ -118,13 +118,13 @@
 
   // ---------- svn ----------
 
-  const MSG = '* -m --message =文 | 変更の説明を {v} にする\n-F --file =ファイル:path | 変更の説明を {v} から読む';
+  const MSG = '* -m --message =文 | 変更の説明を {v} にする\n-F --file =ファイル:path | 変更の説明を {v} から読む\n--editor-cmd =コマンド:prog | エディターとして {v} を使う';
   addSubs('svn', {
     'propset pset ps': { sum: 'ファイルやディレクトリに、設定（属性）を付ける', args: '属性 値 対象:path+', given: [null, null, '{3} の属性 {1} を {2} にする'], opts: '* -R --recursive | 中のものにも付ける\n* -F --file =ファイル:path | 値を {v} から読む\n--revprop | リビジョンの属性を変える\n-r --revision =リビジョン | リビジョン {v} に対して行う\n-q --quiet | 途中の知らせを表示しない', does: 'change:ファイルの属性を変える', say: (x) => (x.has('-F') && x.args.length > 1 ? `${x.join(x.args.slice(1))} の属性 ${x.arg(0)} を${x.val('-F')} の中身にする` : null) },
     'propget pget pg': { sum: '属性の値を表示する', args: '属性 対象:path*', given: ['属性 {1} の値を表示する', '{2} の属性 {1} の値を表示する'], opts: '* -R --recursive | 中のものもすべて表示する\n--strict | 値だけをそのまま表示する\n-r --revision =リビジョン | リビジョン {v} の値を表示する', does: 'read' },
     'proplist plist pl': { sum: '付いている属性の一覧を表示する', args: '対象:path*', given: ['{*} に付いている属性の一覧を表示する'], opts: '* -v --verbose | 値も表示する\n* -R --recursive | 中のものもすべて表示する\n-q --quiet | 途中の知らせを表示しない', does: 'read' },
     'propdel pdel pd': { sum: '属性を消す', args: '属性 対象:path*', given: ['属性 {1} を消す', '{2} の属性 {1} を消す'], opts: '* -R --recursive | 中のものからも消す\n-q --quiet | 途中の知らせを表示しない', does: 'change' },
-    'propedit pedit pe': { sum: '属性の値をエディターで編集する', args: '属性 対象:path+', given: [null, '{2} の属性 {1} をエディターで編集する'], opts: `--editor-cmd =コマンド:prog | エディターとして {v} を使う\n${MSG}`, does: 'change:ファイルの属性を変える' },
+    'propedit pedit pe': { sum: '属性の値をエディターで編集する', args: '属性 対象:path+', given: [null, '{2} の属性 {1} をエディターで編集する'], opts: MSG, does: 'change:ファイルの属性を変える' },
     import: { sum: '手元のファイル一式をリポジトリに初めて入れる', args: '元:path URL:url?', given: ['{1} の中身をリポジトリに初めて入れる', '{1} の中身を{2} に初めて入れる'], opts: `${MSG}\n--no-ignore | 無視するルールのファイルも入れる\n-q --quiet | 途中の知らせを表示しない`, does: 'change:リポジトリにファイルを入れる' },
     mkdir: { sum: '記録するディレクトリを作る', args: '場所+', given: ['記録するディレクトリ {*} を作る'], opts: `* --parents | 途中のディレクトリもまとめて作る\n${MSG}`, does: 'change' },
     lock: { sum: 'ほかの人が変えられないように、ファイルにロックをかける', args: '対象+', given: ['ほかの人が変えられないように、{*} にロックをかける'], opts: '* -m --message =文 | 理由を {v} と書く\n--force | ほかの人のロックを奪う', does: 'change' },

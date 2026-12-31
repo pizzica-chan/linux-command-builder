@@ -703,7 +703,8 @@
     const marked = /^[-+]/.test(prefix) || spec.style === 'dd';
     // -- のあとと、echo a のように、引数のあとはすべて引数になるコマンドでは、- で始めてもオプションにならない
     const past1 = info.operands.filter((o) => o.word.end < start).length;
-    const over = info.items.some((i) => i.type === 'end' && i.end < start) || spec.style === 'posix' && spec.nest === undefined && past1 > 0 || root.CommandAnalyze.atInner(info, spec, past1, prefix || '-');
+    if (spec.style === 'find' && info.items.some((i) => i.type === 'misplaced' && i.end < start && i.word.value === '--')) return none('「--」は、探す場所より前にしか書けません。消してください');
+    const over = spec.style !== 'find' && info.items.some((i) => i.type === 'end' && i.end < start) || spec.style === 'posix' && spec.nest === undefined && past1 > 0 || root.CommandAnalyze.atInner(info, spec, past1, prefix || '-');
     if (marked && !over) {
       // -la のように、短いオプションをまとめて書いているところ
       const own = info.items.filter((i) => i.start >= start && i.start < at && (i.type === 'opt' || i.type === 'unknown'));

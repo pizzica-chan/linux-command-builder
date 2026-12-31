@@ -71,3 +71,12 @@ docker run ubuntu -d ls	ubuntu = イメージ	-d = コンテナの中のプロ�
 jq --arg a b . f.json	b = 変数に入れる値	. = フィルター	f.json = ファイル
 parallel echo ::: a b	::: = 渡すものの始まり	a = 渡すもの	b = 渡すもの
 env A=1 ls	A=1 = 変数 `A` を `1` にする
+borg --rsh "ssh -p 22" list repo	repo = 置き場所
+svn -v log
+svn -m log commit
+find . -- -name x	. = 探す場所
+find -L -- d -name x	d = 探す場所
+wget -P=d https://x.jp/x.sh	https://x.jp/x.sh = URL
+docker run -p=80:80 -v=/a:/b x	x = イメージ
+gh -R a/b pr merge 1	1 = プルリクエストの番号
+restic -o a=b -r=r snapshots	snapshots = バックアップの一覧を表示する

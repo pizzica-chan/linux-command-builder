@@ -51,7 +51,10 @@ is('tar -czf の注記', note('tar -czf'), '「-f」のあとには「ファイ�
 is('tar -ct の注記', note('tar -ct'), '「-c」と「-t」は一緒に使えないので、どちらかを消してください');
 // 引数のあとはオプションにならないコマンドと、-- のあと
 is('オプションにならない所', ['echo -- ', 'echo a -', 'npx foo -', 'timeout 5 -', 'docker run ubuntu -', 'mosh h -', 'ls -- -'].map((t) => names(t).length), [0, 0, 0, 0, 0, 0, 0]);
-is('オプションになる所', ['echo -', 'npx -', 'timeout -', 'docker run -it -', 'ssh h -', 'find . -- ', 'ls a -'].map((t) => names(t).length > 0), [true, true, true, true, true, true, true]);
+// find の -- は、探す場所より前だけに書ける
+is('find の -- のあと', ['find . -- ', 'find . -- -', 'find . -name x -- -t'].map((t) => names(t).length), [0, 0, 0]);
+is('find の -- のあとの注記', note('find . -- '), '「--」は、探す場所より前にしか書けません。消してください');
+is('オプションになる所', ['echo -', 'npx -', 'timeout -', 'docker run -it -', 'ssh h -', 'find -- ', 'ls a -'].map((t) => names(t).length > 0), [true, true, true, true, true, true, true]);
 // 構文の言葉。その場所に書けるものだけを、コマンドより先に出す
 for (const [a, b] of [
   ['if true; th', 'if true; then '], ['if a; then b; els', 'if a; then b; else '], ['while a; do b; don', 'while a; do b; done'], ['for f i', 'for f in '], ['for f in a; d', 'for f in a; do '], ['case $x i', 'case $x in '],

@@ -6,6 +6,7 @@
 (function (root) {
   'use strict';
 
+  const { isWide } = root.ShellScan;
   // どのマシンにもあって、間違えると困るファイル。あるかどうかを確かめられないので、ここにあるものだけを答える
   const FILES = ['/etc/passwd', '/etc/shadow', '/etc/group', '/etc/gshadow', '/etc/sudoers', '/etc/fstab', '/etc/crypttab', '/etc/hosts', '/etc/crontab', '/etc/nsswitch.conf', '/etc/ld.so.conf', '/etc/ssh/sshd_config', '/etc/default/grub', '/etc/pam.d/sudo', '/etc/sudoers.d/x', '/boot/vmlinuz', '/bin/bash', '/bin/sh', '/usr/bin/bash', '/usr/bin/sudo', '/usr/sbin/init', '/lib/libc.so.6', '/usr/lib/libc.so.6', '~/.ssh/authorized_keys'];
   const DIRS = ['/etc', '/boot', '/usr', '/var', '/bin', '/sbin', '/lib', '/usr/bin', '/usr/sbin', '/usr/lib', '/etc/ssh', '/etc/pam.d', '/etc/sudoers.d', '/root', '/home'];
@@ -112,14 +113,14 @@
         const h = hole(c);
         if (h && (w.hole ? !h.mark : h.mark && w.value.includes(h.mark))) return h.list.flatMap((t) => { const v = w.hole ? t : w.value.split(h.mark).join(t); return /[*?[]/.test(v) ? filesOf(v) : places({ value: v, dynamic: false }, c); });
       }
-      if (!w.dynamic) return w.glob && !w.quoted ? places(w, c).flatMap(filesOf) : [];
+      if (!w.dynamic) return isWide(w) ? places(w, c).flatMap(filesOf) : [];
       const body = w.parts && onlyCommand(w.parts);
       if (body) return from(caught(body), depth + 1);
       const m = /\$(?:([\w@*])(?!\w)|(\w+)|\{([\w@*]+)(?:\[[@*]\])?\})/.exec(w.value);
       const name = m && (m[1] || m[2] || m[3]);
       if (!m || !name || /[$`]/.test(w.value.replace(m[0], ''))) return [];
       if (!/^[\d@*]$/.test(name)) { const v = lookAt(name, spot(c), 0); if (!v.lost && v.list.every((/** @type {any} */ x) => typeof x === 'string' && !x.includes('\u0005'))) return []; }
-      return held(name, c, depth).flatMap((t) => { const v = w.value.replace(m[0], () => t); return w.glob && !w.quoted || /[*?[]/.test(v) ? filesOf(v) : [v]; });
+      return held(name, c, depth).flatMap((t) => { const v = w.value.replace(m[0], () => t); return isWide(w) || /[*?[]/.test(v) ? filesOf(v) : [v]; });
     };
 
     // はじめにいた場所から見た名前と、/ から見た名前。ln -s /etc x; cd x; のあとの passwd は、x/passwd
@@ -199,7 +200,7 @@
       const c = w.length === 1 && depth < 5 ? infoOf(w[0]) : null, name = c ? c.info.name || '' : '';
       if (name === 'find') return c.info.opts.some((/** @type {any} */ o) => /^-(?:exec|execdir|ok|okdir|printf|delete|ls|fprint0?|fprintf)$/.test(o.key)) ? null : matched(c, names);
       if (/^(?:echo|printf|ls|print)$/.test(name)) {
-        const wide = c.info.operands.map((/** @type {any} */ o) => o.word).filter((/** @type {any} */ x) => x.glob && !x.quoted);
+        const wide = c.info.operands.map((/** @type {any} */ o) => o.word).filter((/** @type {any} */ x) => isWide(x));
         return wide.length ? wide.flatMap((/** @type {any} */ x) => places(x, c).flatMap((/** @type {string} */ t) => { const re = matcher(level(t)); return re ? names.filter((n) => re.test(n)) : []; })) : name === 'ls' && !c.info.operands.length ? names.filter((n) => !n.includes('/')) : name === 'ls' ? c.info.operands.flatMap((/** @type {any} */ o) => { const own = places(o.word, c); return names.filter((n) => own.includes(n)); }) : null;
       }
       // readlink -f f や realpath f は、f の場所を出す
@@ -226,7 +227,7 @@
         if (at >= 0) {
           const rest = all.slice(at + 1);
           if (rest.some((/** @type {any} */ w) => /^:::/.test(w.value) || w.dynamic)) return none;
-          return { sets: rest.flatMap((/** @type {any} */ w) => (w.glob && !w.quoted ? (named([], names) || []) : [w.value])).map((/** @type {string} */ t) => [t]), mark, sure: true, found: false };
+          return { sets: rest.flatMap((/** @type {any} */ w) => (isWide(w) ? (named([], names) || []) : [w.value])).map((/** @type {string} */ t) => [t]), mark, sure: true, found: false };
         }
       }
       const door = file && file.valueWord ? opened(file.valueWord) : null;

@@ -4105,7 +4105,7 @@ bash	ansible all -m service -a "name=sshd state=stopped"	危険 通信
 bash	ansible all -m systemd -a "name=nginx state=restarted enabled=yes daemon_reload=yes"	なし
 bash	ansible all -m user -a "name=bob state=absent remove=yes"	危険 消す
 bash	ansible all -m group -a "name=dev"	なし
-bash	ansible all -m reboot	なし
+bash	ansible all -m reboot	注意 止まる
 bash	ansible all -m filesystem -a "fstype=ext4 dev=/dev/sda1"	危険 消す
 bash	ansible all -m mount -a "path=/mnt state=unmounted"	なし
 bash	ansible all -m synchronize -a "src=a dest=/b delete=yes"	危険 消す
@@ -4158,3 +4158,51 @@ bash	docker exec c -it bash	なし
 bash	podman run x --rm ls	なし
 bash	ssh h -p 22 ls	なし
 bash	@(rm|ls) -r x	なし
+bash	borg --rsh="rm -rf /tmp/a" list repo	危険 消す
+bash	borg --rsh "rm -rf /tmp/a" list repo	危険 消す
+bash	borg --lock-wait 5 --rsh "rm -rf /tmp/a" list repo	危険 消す
+bash	borg --info list --rsh="rm -rf /tmp/a" repo	危険 消す
+bash	borg --rsh "ssh -p 22" list repo	なし
+bash	borg --info -p create r::a d	なし
+bash	BORG_RSH="rm -rf /tmp/a" borg list repo	危険 消す
+bash	BORG_PASSCOMMAND="rm -rf /tmp/a" borg list repo	危険 消す
+bash	restic -o sftp.command="rm -rf /tmp/a" -r sftp:u@h:/r snapshots	危険 消す
+bash	restic -o rclone.program="rm -rf /tmp/a" -r rclone:x:y snapshots	危険 消す
+bash	restic -o sftp.args="-oProxyCommand='rm -rf /tmp/a'" -r sftp:u@h:/r snapshots	危険 消す
+bash	restic -o s3.connections=5 -r r snapshots	なし
+bash	restic -r r --password-command "rm -rf /tmp/a" snapshots	危険 消す
+bash	RESTIC_PASSWORD_COMMAND="rm -rf /tmp/a" restic -r r snapshots	危険 消す
+bash	svn --editor-cmd "rm -rf /tmp/a" commit	危険 消す
+bash	svn commit --editor-cmd "rm -rf /tmp/a"	危険 消す
+bash	svn diff --diff-cmd "rm -rf /tmp/a"	危険 消す
+bash	svn update --diff3-cmd "rm -rf /tmp/a"	危険 消す
+bash	svn -m log commit	なし
+bash	npm -c "rm -rf /tmp/a" exec	危険 消す
+bash	kubectl -f x.yaml delete	注意 対象
+bash	wget https://x.jp/x.sh?v=1; bash 'x.sh?v=1'	注意 ネット
+bash	wget https://x.jp/x.sh?v=1; bash x.sh?v=1	注意 ネット
+bash	wget -P d https://x.jp/x.sh?v=1; bash 'd/x.sh?v=1'	注意 ネット
+bash	curl https://x.jp/x.sh?v=1 -o y; bash y	注意 ネット
+bash	curl -O https://x.jp/x.sh?v=1; bash x.sh	注意 ネット
+bash	wget https://x.jp/a[1].sh; bash 'a[1].sh'	注意 ネット
+bash	wget -P=d https://x.jp/x.sh; bash =d/x.sh	注意 ネット
+bash	wget -P=d https://x.jp/x.sh; bash d/x.sh	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	find . -name x -- -delete	間違い エラー	PowerShell版：なし（書き方の間違いまでは調べない）
+bash	find -- . -delete	危険 消す
+bash	find -L -- d -delete	危険 消す
+bash	ansible all -m ansible.builtin.reboot	注意 止まる
+bash	ansible all -a reboot	注意 止まる
+bash	ansible all -m mount -a "path=/mnt src=/dev/sdb1 fstype=ext4 state=mounted"	注意 大事
+bash	ansible all -m mount -a "path=/mnt state=absent"	危険 大事
+bash	ansible all -m expect -a "command='rm -rf /' responses={}"	危険 消す
+bash	ansible all -m script -a "x.sh a"	なし	PowerShell版：注意 不明（ファイルの中身を見られないことを、いつも知らせる）
+bash	ansible all -m cron -a "name=x minute=0 job=/bin/x"	なし
+bash	ansible all -m cron -a "cron_file=x state=absent"	注意 消す
+bash	ansible all -m iptables -a "flush=yes"	危険 通信
+bash	ansible all -m iptables -a "chain=INPUT protocol=tcp destination_port=22 jump=DROP"	危険 通信
+bash	ansible all -m iptables -a "chain=INPUT policy=DROP"	危険 通信
+bash	ansible all -m assemble -a "src=/tmp/a dest=/etc/passwd"	危険 大事
+bash	ansible all -m yum_repository -a "name=epel state=absent"	注意 消す
+bash	ansible all -m rpm_key -a "key=https://x.jp/k"	なし
+bash	ansible all -m uri -a "url=https://x.jp/a dest=/etc/passwd"	危険 大事
+bash	ansible all -m wait_for_connection	なし

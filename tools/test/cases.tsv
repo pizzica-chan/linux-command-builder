@@ -10839,7 +10839,6 @@ ansible all -m service -a "name=sshd state=stopped"	change	`all` のマシンで
 ansible all -m systemd -a "name=nginx state=restarted enabled=yes daemon_reload=yes"	change	`all` のマシンで、部品 `systemd` を使う（`name=nginx state=restarted enabled=yes daemon_reload=yes`）	
 ansible all -m user -a "name=bob state=absent remove=yes"	change	`all` のマシンで、部品 `user` を使う（`name=bob state=absent remove=yes`）	danger ホームディレクトリの中身も消えて、元に戻せません
 ansible all -m group -a "name=dev"	change	`all` のマシンで、部品 `group` を使う（`name=dev`）	
-ansible all -m reboot	change	`all` のマシンで、部品 `reboot` を使う	
 ansible all -m filesystem -a "fstype=ext4 dev=/dev/sda1"	change	`all` のマシンで、部品 `filesystem` を使う（`fstype=ext4 dev=/dev/sda1`）	danger ディスクの中のデータはすべて失われます。lsblk で、相手が正しいか確かめてください
 ansible all -m mount -a "path=/mnt state=unmounted"	change	`all` のマシンで、部品 `mount` を使う（`path=/mnt state=unmounted`）	
 ansible all -m synchronize -a "src=a dest=/b delete=yes"	change	`all` のマシンで、部品 `synchronize` を使う（`src=a dest=/b delete=yes`）	danger コピー元にないファイルはコピー先から消えます。先に `-n` を付けて、何が消えるか確かめてください
@@ -10955,3 +10954,33 @@ ansible all -m replace -a "path=/srv/a.conf regexp=a replace=b"	change	`all` の
 a(){ log x; a; }; log(){ echo; }	read	関数 `a` を作る（名前を打つと、次が動く） | 関数 `log` を作る（名前を打つと、次が動く）	caution 関数 `a` は、やめる条件がないまま自分を呼ぶので、エラーで止まるまで終わりません	> 関数 `log` を動かす（`$1` に `x` を渡す） | > 関数 `a` を動かす | > 空の行を表示する
 a(){ log x; a; }; log(){ exit 1; }	shell	関数 `a` を作る（名前を打つと、次が動く） | 関数 `log` を作る（名前を打つと、次が動く）		> 関数 `log` を動かす（`$1` に `x` を渡す） | > 関数 `a` を動かす | > スクリプトを終える（失敗を表す `1` を返す）
 builtin nvm ls	read	同じ名前の関数があっても、シェルの組み込みコマンドを使う	pitfall `nvm` はシェルの組み込みコマンドではないので、エラーになります。`builtin` を付けずに書いてください	> 入っている版の一覧を表示する
+borg --rsh "ssh -p 22" list repo	read	`repo` にあるバックアップの一覧を表示する	
+borg --lock-wait 5 create r::a d	change	`d` のバックアップを、`r::a` に取る	
+borg --info -p create r::a d	change	`d` のバックアップを、`r::a` に取る	
+restic -r r --password-command "cat p" snapshots	read	バックアップの一覧を表示する	
+restic -o s3.connections=5 -r r snapshots	read	バックアップの一覧を表示する	
+svn -v log	read	変更の履歴を、変わったファイルの一覧も付けて表示する	
+svn -m log commit	change	手元の変更をサーバーに送って記録する（説明を `log` にする）	
+svn --diff-cmd meld diff	maybe	まだ送っていない変更の中身を表示する	
+npm -c "ls" exec	maybe	パッケージのコマンドを動かす（なければ取ってくる。`ls` をコマンドとして動かす）		> 今いるディレクトリの一覧を表示する
+gh -R a/b pr merge 1	change	プルリクエスト `1` を取り込む（リポジトリ `a/b` の中で行う）	
+gh -R a/b --squash pr merge 1	change	プルリクエスト `1` を取り込む（リポジトリ `a/b` の中で行う。1 つのコミットにまとめて取り込む）	
+kubectl -f x.yaml delete	change	`x.yaml` に書いてあるものを Kubernetes から消す	caution 接続先が合っているか、先に `kubectl config current-context` で確かめてください
+helm -f v.yaml install a b	change	チャート `b` のアプリを、`a` の名前で入れる（設定の値を `v.yaml` から読む）	
+find . -- -name x	read	`--` を探す場所や条件のあとに書いているので、エラーになり、何も探さない（書けるのは、探す場所より前だけ）	
+find . --	read	`--` を探す場所や条件のあとに書いているので、エラーになり、何も探さない（書けるのは、探す場所より前だけ）	
+find -- . -name x	read	`.` の中から、名前が `x` に合うものを探して、名前を表示する	
+find -L -- d -delete	change	`d` の中から、すべてのものを探して、消す（元に戻せない）	danger 条件がないので、中身をすべて消します
+find . -name x -- -delete	read	`--` を探す場所や条件のあとに書いているので、エラーになり、何も探さない（書けるのは、探す場所より前だけ）	
+wget -P=d https://x.jp/x.sh	change	`https://x.jp/x.sh` をダウンロードして、`=d` に保存する	
+docker run -p=80:80 -v=/a:/b x	change	イメージ `x` から新しいコンテナを作って、動かす（手元のポート 80 への接続を、コンテナのポート 80 につなぐ。手元の `/a` を、コンテナの中の `/b` から読み書きできるようにする）	
+gh pr list -L=5	read	プルリクエストの一覧を表示する（`5` 件まで表示する）	
+strace -o=f ls	change	コマンドが、OS に頼んだ処理（システムコール）を調べて、`=f` に書き込む		> 今いるディレクトリの一覧を表示する
+ansible all -m mount -a "path=/mnt state=absent"	change	`all` のマシンで、部品 `mount` を使う（`path=/mnt state=absent`）	danger `/etc/fstab` は、システムが動くのに要るものです。書き間違えたり、なくなったりすると、ログインできなくなったり、起動しなくなったりします。先に控えを取ってください
+ansible all -m script -a "x.sh a"	maybe	`all` のマシンで、部品 `script` を使う（`x.sh a`）	
+ansible all -m cron -a "name=x job=/bin/x"	change	`all` のマシンで、部品 `cron` を使う（`name=x job=/bin/x`）	
+ansible all -m uri -a "url=https://x.jp"	read	`all` のマシンで、部品 `uri` を使う（`url=https://x.jp`）	
+ansible all -m uri -a "url=https://x.jp method=DELETE"	change	`all` のマシンで、部品 `uri` を使う（`url=https://x.jp method=DELETE`）	
+ansible all -m debconf -a "name=x"	read	`all` のマシンで、部品 `debconf` を使う（`name=x`）	
+ansible all -m tempfile -a "state=directory"	change	`all` のマシンで、部品 `tempfile` を使う（`state=directory`）	
+ansible all -m reboot	change	`all` のマシンで、部品 `reboot` を使う	caution マシンが再起動して、使っている人の作業も途中で切れます。先に `who` で、使っている人がいないかを確かめてください

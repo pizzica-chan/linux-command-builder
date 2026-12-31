@@ -349,5 +349,9 @@
   // その言語が、python や node のどれと同じか
   /** @param {string} name */
   const family = (name) => { const m = /^[A-Za-z]+/.exec(name); const n = m ? m[0] : ''; return /^(?:pythonw|py|pypy|jython|micropython)$/.test(n) ? 'python' : /^(?:nodejs|js|mujs)$/.test(n) ? 'node' : n === 'jruby' ? 'ruby' : n; };
-  root.ShellScan = { LANG, hiddenIn, dropHidden, DASHED, deaf, runner, family, C, uncode, SIGNALS, signalName, notSignal, until, SCREEN, NOWHERE, DISK, media, sixIn, sedScan, sqlParts };
+  // * や ? が、ファイルの名前に広がる言葉か。https://x.jp/f?v=1 は、合うファイルがないので、bash では書いたまま渡る
+  /** @param {any} w */
+  const isWide = (w) => w.glob && !w.quoted && !/^\w[\w+.-]*:\/\//.test(w.value);
+
+  root.ShellScan = { isWide, LANG, hiddenIn, dropHidden, DASHED, deaf, runner, family, C, uncode, SIGNALS, signalName, notSignal, until, SCREEN, NOWHERE, DISK, media, sixIn, sedScan, sqlParts };
 })(typeof window !== 'undefined' ? window : globalThis);

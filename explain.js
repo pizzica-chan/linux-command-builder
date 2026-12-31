@@ -1925,7 +1925,7 @@
           mergeSub(rows[rows.length - 1]);
           break;
         }
-        case 'end': add(it, 'ここから先は - で始まっていてもオプションとして扱わない', { kind: 'op' }); break;
+        case 'end': add(it, info.spec && info.spec.style === 'find' ? 'はじめに書くオプション（-L など）の終わり。このあとに、探す場所と条件を書く' : 'ここから先は - で始まっていてもオプションとして扱わない', { kind: 'op' }); break;
         case 'num': add(it, it.text.replace(/\{v\}/g, it.value), { kind: 'opt' }); break;
         case 'signal': add(it, it.dynamic ? `${C(it.value)} の番号か名前のシグナルを送る` : `${signalText(it.value)}を送る`, { kind: 'opt', kids: it.dynamic ? wordRows(ctx, it.word, { split: false }) : [] }); break;
         case 'plus': add(it, it.text.replace(/\{v\}/g, C(it.word.text.replace(/^\+/, ''))), { kind: 'opt' }); break;
@@ -1933,7 +1933,7 @@
         case 'plusword': add(it, it.text || 'この設定の説明はまだありません', { kind: it.text ? 'opt' : 'unknown' }); break;
         case 'plusoff': add(it, it.text, { kind: 'opt' }); break;
         case 'findsym': add(it, { '(': '条件のまとまりの始まり', ')': '条件のまとまりの終わり', '!': '次の条件が成り立たないもの', ',': '前を調べたあと、続けて次も調べる' }[it.word.value], { kind: 'op' }); break;
-        case 'misplaced': add(it, '探す場所は条件より前に書きます', { kind: 'unknown' }); break;
+        case 'misplaced': add(it, it.word.value === '--' ? '探す場所や条件のあとには書けないので、エラーになる' : '探す場所は条件より前に書きます', { kind: 'unknown' }); break;
         case 'execend': add(it, it.batch ? '-exec の終わり。見つけたものをできるだけまとめて 1 回で渡す' : '-exec の終わり。見つけたもの 1 つごとに、1 回実行する', { kind: 'op' }); break;
         case 'unknown': add(it, isRefused(info, it) ? 'この指定は受け付けないので、エラーになる' : unknownText(it), { kind: it.name === '--help' || it.name === '--version' ? 'opt' : it.reason === 'func' ? 'arg' : 'unknown' }); break;
         case 'unknownvalue': add(it, `${C(it.name)} の値`, { kind: 'arg' }); break;

@@ -511,7 +511,7 @@
         if (spec.onlyKnown && !(v.length > 1 && [...v.slice(1)].every((c) => spec.optMap.has(`-${c}`)))) { ended = true; continue; }
         if (style === 'ps' && readPsWord(ctx, spec, w)) continue;
         const before = info.opts.length;
-        readOption(ctx, spec, w, style);
+        readOption(ctx, earlyFrom(ctx, spec, v) || spec, w, style);
         // aws の --instance-ids のように、値がなくても、付けていないのと同じになるもの
         const last = info.opts[info.opts.length - 1];
         if (last && last.bare && spec.emptyOk && spec.many.includes(last.key)) { last.empty = true; info.opts.pop(); }
@@ -636,6 +636,25 @@
     return true;
   }
 
+  // svn -v log や gh --squash pr merge のように、サブコマンドのオプションを、サブコマンドより前に書いたもの（辞書の early）。
+  // どのサブコマンドのものかを、後ろを見て決める。そのままでよければ null
+  /** @param {any} ctx @param {any} spec @param {string} v */
+  function earlyFrom(ctx, spec, v) {
+    if (!spec.subMap || !(spec.early || spec.parent && spec.parent.early)) return null;
+    const name = v.startsWith('--') ? v.replace(/=.*/, '') : v.slice(0, 2);
+    if (findOpt(spec, name)) return null;
+    let own = spec;
+    for (let k = ctx.i + 1; k < ctx.words.length && own.subMap; k++) {
+      const sub = !/^-/.test(ctx.words[k].value) && root.CommandDict.subOf(own, ctx.words[k].value);
+      if (!sub) continue;
+      const opt = sub.optMap.get(name);
+      // すぐ後ろの語は、オプションの値かもしれない。svn -m log commit の log
+      if (opt && !(k === ctx.i + 1 && opt.arg && !opt.arg.optional && v === name)) return sub;
+      if (sub.subMap) own = sub;
+    }
+    return null;
+  }
+
   function readOption(ctx, spec, w, style) {
     const { info } = ctx;
     const v = w.value;
@@ -653,7 +672,7 @@
       setValue(o, v.slice(k), plain ? w.text.slice(k) : v.slice(k), plain ? w.start + k : w.start, w.end, w, true);
       return;
     }
-    if (v.startsWith('--') || longStyle) {
+    if (v.startsWith('--') || longStyle && !(spec.literalEq && /^-[^-]=/.test(v))) {
       const name = eq > 0 ? v.slice(0, eq) : v;
       const f = findOpt(spec, name) || shortened(spec, name);
       // virsh の --domain 名前 のように、並べて書く引数を、名前を付けて書いたもの
@@ -762,7 +781,7 @@
       const arg = f.opt.arg;
       if (!arg) continue;
       const rest = v.slice(k + 1);
-      const eq = spec.shortEq && rest[0] === '=' && plain ? 1 : 0;
+      const eq = (spec.shortEq || ctx.info.spec.shortEq) && rest[0] === '=' && plain ? 1 : 0;
       if (arg.optional) {
         // git の -O や -S は、値を付けるなら、必ずくっつけて書く（-l と -t は、値を付けられるのは長い名前だけ）
         if (!(spec.shortOptional || []).includes(name) && !(/^git /.test(specPath(f.spec)) && !/^-[lt]$/.test(name))) {
@@ -806,10 +825,13 @@
       const o = push(info, makeOpt(spec, spec.optMap.get(name), name, w.start, w.end, w));
       if (name === '-D') takeNext(ctx, o);
     }
+    // -- を書けるのは、探す場所より前だけ。あとに書くと、知らない条件としてエラーになる（GNU find 4.9 で確かめた）
+    if (ctx.i < words.length && words[ctx.i].value === '--') { const w = words[ctx.i++]; info.items.push({ type: 'end', start: w.start, end: w.end, word: w }); }
     while (ctx.i < words.length && !isExpr(words[ctx.i])) addOperand(ctx, words[ctx.i++]);
     while (ctx.i < words.length) {
       const w = words[ctx.i++];
       const v = w.value;
+      if (v === '--') { info.items.push({ type: 'misplaced', start: w.start, end: w.end, word: w }); continue; }
       if (v === '(' || v === ')' || v === '!' || v === ',') {
         info.items.push({ type: 'findsym', start: w.start, end: w.end, word: w });
         continue;

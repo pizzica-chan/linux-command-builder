@@ -254,7 +254,7 @@
       const isOpt = (i) => i.type === 'opt' && !spec.preOpts.includes(i.name);
       const firstTest = items.find((i) => isOpt(i) || i.type === 'findsym' || i.type === 'unknown');
       const paths = items.filter((i) => i.type === 'arg' && (!firstTest || i.start < firstTest.start));
-      const pre = items.filter((i) => i.type === 'opt' && spec.preOpts.includes(i.name));
+      const pre = items.filter((i) => i.type === 'end' || i.type === 'opt' && spec.preOpts.includes(i.name));
       const start = Math.max(info.nameWord.end, ...paths.map((i) => i.end), ...pre.map((i) => i.end));
       if (FIND_GLOBAL.test(opt.names[0])) return start;
       const last = Math.max(start, ...items.map((i) => (i.type === 'opt' ? endOf(info, i) : i.end)));

@@ -257,6 +257,7 @@
     sum: 'URL のファイルをダウンロードする',
     args: 'URL:url*',
     longNames: true,
+    literalEq: true,
     opts: `
       * -O --output-document =ファイル:path | {v} に書き込む（- なら標準出力に出す）
       * -P --directory-prefix =場所:path | ディレクトリ {v} に保存する
@@ -1255,6 +1256,7 @@
   add('telnet', { given: ['{1} につなぐ（暗号化しない）', '{1} のポート {2} につなぐ（暗号化しない。つながるかを調べるのによく使う）'], cat: 'net', noman: true, sum: '相手のマシンのポートにつなぐ（暗号化しない。つながるかを調べるのによく使う）', args: '相手:host? ポート?', opts: '' });
   add('tcpdump', {
     longNames: true,
+    literalEq: true,
     modes: '-L -J -d',
     say: (x) => (x.has('-r') ? `${x.val('-r')} に保存したパケット` : `${x.has('-i') ? `${x.raw('-i') === 'any' ? 'すべてのインターフェース' : x.val('-i')} を` : ''}流れているパケット`) + (x.args.length ? `のうち、${x.code(x.texts.map((w) => w.value).join(' '))} に合うもの` : '') + (x.has('-w') ? `を ${x.val('-w')} に保存する` : 'を表示する') + (x.has('-c') ? `（${x.val('-c')} 個で終わる）` : '') + (x.has('-r') ? '' : '（管理者の権限が必要）'),
     cat: 'net',

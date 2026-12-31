@@ -160,7 +160,7 @@
     GIT_SSH_COMMAND: /^git$/, GIT_PAGER: /^git$/, GIT_EDITOR: /^git$/, GIT_EXTERNAL_DIFF: /^git$/, GIT_SEQUENCE_EDITOR: /^git$/, GIT_ASKPASS: /^git$/,
     PAGER: /^(?:git|man|systemctl|journalctl|psql|mysql|bat|batcat|gh|aws)$/, MANPAGER: /^man$/, SYSTEMD_PAGER: /^(?:systemctl|journalctl)$/, PSQL_PAGER: /^psql$/, BAT_PAGER: /^bat(?:cat)?$/, AWS_PAGER: /^aws$/, GH_PAGER: /^gh$/,
     KUBECTL_EXTERNAL_DIFF: /^kubectl$/, LESSOPEN: /^(?:less|man|git|systemctl|journalctl|psql)$/, LESSCLOSE: /^(?:less|man|git|systemctl|journalctl|psql)$/,
-    EDITOR: /^(?:git|crontab|visudo|sudoedit|less|systemctl)$/, VISUAL: /^(?:git|crontab|visudo|sudoedit|less|systemctl)$/, SYSTEMD_EDITOR: /^systemctl$/, PROMPT_COMMAND: null, RSYNC_RSH: /^rsync$/, BROWSER: null,
+    EDITOR: /^(?:git|crontab|visudo|sudoedit|less|systemctl)$/, VISUAL: /^(?:git|crontab|visudo|sudoedit|less|systemctl)$/, SYSTEMD_EDITOR: /^systemctl$/, PROMPT_COMMAND: null, RSYNC_RSH: /^rsync$/, BORG_RSH: /^borg$/, BORG_PASSCOMMAND: /^borg$/, RESTIC_PASSWORD_COMMAND: /^restic$/, BROWSER: null,
   };
   // 動かすときに、ファイルの名前を渡すもの。rm だけを書いても、ファイルが消える
   const GIVEN = /^(?:GIT_EXTERNAL_DIFF|KUBECTL_EXTERNAL_DIFF|LESSOPEN|LESSCLOSE|(?:\w+_)?EDITOR|VISUAL|diff\.external|(?:core|sequence)\.editor|.*\.(?:command|textconv))$/i;
@@ -190,6 +190,10 @@
   const laid = (/** @type {Record<string, string>} */ a) => (a.dest ? [`cp ${quote(a.src || '書く中身')} ${quote(a.dest)}`, ...mark(a, quote(a.dest))] : []);
   const edited = (/** @type {Record<string, string>} */ a) => { const at = a.path || a.dest; return at ? [`echo ${quote(a.line || a.block || '書く中身')} >> ${quote(at)}`, ...mark(a, quote(at))] : []; };
   const looked = () => ['true'];
+  // chdir=/tmp などを除いた、動かすコマンドだけ
+  const bared = (/** @type {string} */ text) => text.replace(/^(?:\s*(?:chdir|creates|removes|executable)=(?:"[^"]*"|'[^']*'|\S+))+\s*/, '');
+  // 配布元の一覧のように、名前ごとに 1 つのファイルを作るもの
+  const listed = (/** @type {string} */ dir, /** @type {string} */ end) => (/** @type {Record<string, string>} */ a) => { const to = quote(`${dir}${a.file || a.name || ''}${end}`); return !a.name ? [] : ABSENT.test(a.state || '') ? [`rm -f ${to}`] : [`echo ${quote(a.baseurl || a.uris || a.name)} > ${to}`]; };
   /** @type {Record<string, (a: Record<string, string>, text: string) => string[]>} */
   const PARTS = Object.assign(Object.create(null), {
     file: (/** @type {Record<string, string>} */ a) => {
@@ -208,11 +212,44 @@
     apt: packs('apt'), package: packs('apt'), dnf: packs('dnf'), dnf5: packs('dnf'), yum: packs('yum'), pip: (/** @type {Record<string, string>} */ a) => (a.name ? [`pip ${ABSENT.test(a.state || '') ? 'uninstall' : 'install'} ${a.name.split(/[\s,]+/).map(quote).join(' ')}`] : []),
     user: (/** @type {Record<string, string>} */ a) => (a.name ? [ABSENT.test(a.state || '') ? `userdel ${YES.test(a.remove || '') ? '-r ' : ''}${quote(a.name)}` : `useradd ${quote(a.name)}`] : []),
     group: (/** @type {Record<string, string>} */ a) => (a.name ? [`${ABSENT.test(a.state || '') ? 'groupdel' : 'groupadd'} ${quote(a.name)}`] : []),
-    mount: (/** @type {Record<string, string>} */ a) => { const at = a.path || a.name; return !at ? [] : /^(?:absent|unmounted)$/.test(a.state || '') ? [`umount ${quote(at)}`] : a.src ? [`mount ${quote(a.src)} ${quote(at)}`] : []; },
+    // mounted と present と absent は、/etc/fstab も書き換える
+    mount: (/** @type {Record<string, string>} */ a) => {
+      const at = a.path || a.name;
+      if (!at) return [];
+      const act = /^(?:absent|unmounted)$/.test(a.state || '') ? `umount ${quote(at)}` : a.state === 'remounted' ? `mount -o remount ${quote(at)}` : a.src && a.state !== 'present' && a.state !== 'absent_from_fstab' ? `mount ${quote(a.src)} ${quote(at)}` : '';
+      return [act, /^absent/.test(a.state || '') ? `sponge ${quote(a.fstab || '/etc/fstab')}` : /^(?:mounted|present)$/.test(a.state || '') ? `echo ${quote(`${a.src || ''} ${at}`.trim())} >> ${quote(a.fstab || '/etc/fstab')}` : ''];
+    },
     filesystem: (/** @type {Record<string, string>} */ a) => (a.dev ? [ABSENT.test(a.state || '') ? `wipefs -a ${quote(a.dev)}` : `mkfs -t ${quote(a.fstype || a.type || 'ext4')} ${quote(a.dev)}`] : []),
     hostname: (/** @type {Record<string, string>} */ a) => (a.name ? [`hostnamectl set-hostname ${quote(a.name)}`] : []),
     reboot: () => ['reboot'],
-    shell: (/** @type {Record<string, string>} */ a, /** @type {string} */ text) => [a.cmd && /^\s*(?:cmd=|\{)/.test(text) ? a.cmd : text.replace(/^(?:\s*(?:chdir|creates|removes|executable)=(?:"[^"]*"|'[^']*'|\S+))+\s*/, '')],
+    shell: (/** @type {Record<string, string>} */ a, /** @type {string} */ text) => [a.cmd && /^\s*(?:cmd=|\{)/.test(text) ? a.cmd : bared(text)],
+    // ここから下と上で、ansible に付いてくる部品（ansible.builtin）のうち、マシンを変えるものは全部（ansible-core 2.16）
+    script: (/** @type {Record<string, string>} */ a, /** @type {string} */ text) => [`bash ${a.cmd || bared(text)}`],
+    expect: (/** @type {Record<string, string>} */ a) => [a.command || ''],
+    cron: (/** @type {Record<string, string>} */ a) => {
+      const to = quote(a.cron_file ? (a.cron_file[0] === '/' ? a.cron_file : `/etc/cron.d/${a.cron_file}`) : `/var/spool/cron/crontabs/${a.user || 'root'}`);
+      return [ABSENT.test(a.state || '') && a.cron_file && !a.name ? `rm -f ${to}` : ABSENT.test(a.state || '') ? `sponge ${to}` : `echo ${quote(a.job || a.value || a.name || '予定')} >> ${to}`];
+    },
+    iptables: (/** @type {Record<string, string>} */ a) => {
+      const head = `iptables ${a.table ? `-t ${quote(a.table)} ` : ''}`, chain = quote(a.chain || '');
+      if (YES.test(a.flush || '')) return [`${head}-F${a.chain ? ` ${chain}` : ''}`];
+      if (!a.chain) return [];
+      if (a.policy) return [`${head}-P ${chain} ${quote(a.policy)}`];
+      const parts = [['-p', a.protocol], ['-s', a.source], ['-d', a.destination], ['-i', a.in_interface], ['-o', a.out_interface], ['--sport', a.source_port], ['--dport', a.destination_port], ['-j', a.jump]].filter(([, v]) => v).map(([k, v]) => `${k} ${quote(v)}`);
+      return [`${head}${ABSENT.test(a.state || '') ? '-D' : a.action === 'insert' ? '-I' : '-A'} ${chain} ${parts.join(' ')}`];
+    },
+    apt_repository: (/** @type {Record<string, string>} */ a) => (a.repo ? [`add-apt-repository ${ABSENT.test(a.state || '') ? '--remove ' : ''}${quote(a.repo)}`] : []),
+    yum_repository: listed('/etc/yum.repos.d/', '.repo'), deb822_repository: listed('/etc/apt/sources.list.d/', '.sources'),
+    rpm_key: (/** @type {Record<string, string>} */ a) => (a.key ? [ABSENT.test(a.state || '') ? `rpm -e ${quote(a.key)}` : `rpm --import ${quote(a.key)}`] : []),
+    apt_key: (/** @type {Record<string, string>} */ a) => [ABSENT.test(a.state || '') ? `gpg --delete-keys ${quote(a.id || '鍵')}` : `gpg --import ${quote(a.file || a.url || a.id || '鍵')}`],
+    debconf: (/** @type {Record<string, string>} */ a) => [a.question || a.selection || a.setting ? 'sponge /var/cache/debconf/config.dat' : 'true'],
+    dpkg_selections: (/** @type {Record<string, string>} */ a) => (a.name ? [a.selection === 'hold' ? `apt-mark hold ${quote(a.name)}` : a.selection === 'install' ? `apt-mark unhold ${quote(a.name)}` : `apt remove ${quote(a.name)}`] : []),
+    assemble: (/** @type {Record<string, string>} */ a) => (a.src && a.dest ? [`cat ${quote(a.src)} > ${quote(a.dest)}`, ...mark(a, quote(a.dest))] : []),
+    known_hosts: (/** @type {Record<string, string>} */ a) => { const who = a.name || a.host || ''; return [ABSENT.test(a.state || '') ? `ssh-keygen -R ${quote(who)}` : `echo ${quote(a.key || who)} >> ${quote(a.path || '~/.ssh/known_hosts')}`]; },
+    subversion: (/** @type {Record<string, string>} */ a) => (a.repo && a.dest ? [`svn checkout ${quote(a.repo)} ${quote(a.dest)}`] : []),
+    tempfile: (/** @type {Record<string, string>} */ a) => [a.state === 'directory' ? 'mktemp -d' : 'mktemp'],
+    uri: (/** @type {Record<string, string>} */ a) => (a.url ? [`curl ${a.method && a.method !== 'GET' ? `-X ${quote(a.method)} ` : ''}${a.dest ? `-o ${quote(a.dest)} ` : ''}${quote(a.url)}`] : []),
+    async_status: looked, wait_for_connection: looked, fail: looked, add_host: looked, group_by: looked, set_fact: looked, set_stats: looked, pause: looked, include_vars: looked, validate_argument_spec: looked,
     ping: looked, setup: looked, gather_facts: looked, stat: looked, debug: looked, find: looked, slurp: looked, getent: looked, assert: looked, wait_for: looked, service_facts: looked, package_facts: looked,
   });
   PARTS.command = PARTS.raw = PARTS.shell;
@@ -226,7 +263,7 @@
 
   /** そのコマンドが、オプションの値などから動かすもの。fill は、変数を値に置き換えるもの @param {any} x @returns {string[]} */
   function runs({ fill = (/** @type {string} */ t) => [t], ...x }) {
-    return programs(x).flatMap(({ text }) => fill(text)).filter((t) => /\s/.test(t.trim()));
+    return programs(x).flatMap(({ text, same }) => fill(text).filter((t) => same || /\s/.test(t.trim())));
   }
   // 値がプログラムになるオプションの、辞書での印。prog は、ファイルの名前を渡して動かす。filter は、標準入力に渡すだけ
   const STARTS = /^(?:prog|filter)$/;
@@ -251,6 +288,8 @@
       if (/^config(?: set)?$/.test(sub) && words.length > 1) out.push(gitRuns(words[0].value, words[1].value));
     }
     if (name === 'rsync') out.push(...vals(/^(?:-e|--rsync-path)$/).filter((v) => !/^(?:rsh|ssh|rsync)$/.test(v)));
+    // restic の、つなぐのに使うプログラムと、ssh に渡すオプション（restic 0.16 で確かめた）
+    if (name === 'restic') for (const v of vals(/^-o$/)) { const m = /^(?:sftp\.command|rclone\.program|sftp\.args(?==.*?ProxyCommand))=([\s\S]+)$/i.exec(v); if (m) out.push(m[1].replace(/^[\s\S]*?ProxyCommand[=\s]\s*/i, '').replace(/^(['"])([\s\S]*)\1$/, '$2')); }
     if (name === 'tar') for (const v of vals(/^--checkpoint-action$/)) { const m = /^exec=([\s\S]+)$/.exec(v); if (m) out.push(m[1]); }
     if (name === 'tar') out.push(...vals(/^-F$/));
     const play = name === 'ansible' ? playOf(info) : '';

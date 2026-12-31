@@ -160,6 +160,7 @@
   const NPM_COMMON = '--ignore-scripts | パッケージに書いてあるスクリプトを動かさない\n--dry-run | 変えずに、することだけを表示する\n-w --workspace =名前 | ワークスペース {v} に対して行う';
   add('npm', {
     cat: 'dev',
+    early: true,
     noman: true,
     sum: 'Node.js のパッケージを入れたり、package.json に書いたコマンドを動かしたりする',
     args: '',
@@ -210,21 +211,23 @@
 
   const REV = '* -r --revision =リビジョン | リビジョン {v} に対して行う（始め:終わり、HEAD、{日時} も書ける）';
   const DEPTH = '--depth =深さ{empty:指定したものだけ;files:すぐ下のファイルまで;immediates:すぐ下まで;infinity:いちばん下まで} | 対象を{v}にする';
-  const MSG = '* -m --message =説明 | 説明を {v} にする\n-F --file =ファイル:path | 説明を {v} から読む';
+  const ED = '--editor-cmd =コマンド:prog | エディターとして {v} を使う', DIFF = '--diff-cmd =コマンド:prog | 違いを {v} で表示する', DIFF3 = '--diff3-cmd =コマンド:prog | 違いを {v} でまとめる';
+  const MSG = `* -m --message =説明 | 説明を {v} にする\n-F --file =ファイル:path | 説明を {v} から読む\n${ED}`;
   add('svn', {
     cat: 'dev',
+    early: true,
     noman: true,
     globalAnywhere: true,
     sum: 'Subversion（SVN）で、ファイルの変更を記録し、サーバーとやり取りする',
     args: '',
     opts: '--username =ユーザー | ユーザー {v} としてつなぐ\n--password =パスワード | パスワード {v} でつなぐ\n--non-interactive | 対話しない\n--no-auth-cache | ユーザーとパスワードを保存しない\n--version | 版を表示する',
     subs: {
-      log: { sum: '変更の履歴を表示する', args: 'ファイルかURL:path*', opts: `${REV}\n* -l --limit =件数:num | {v} 件まで調べる\n* -v --verbose | 変わったファイルの一覧も表示する\n* --diff | 変更の中身も表示する\n* --search =文字:pattern | 変更した人、日時、説明が {v} に合うものだけを表示する\n-c --change =リビジョン | リビジョン {v} の変更だけを表示する\n-q --quiet | 説明を表示しない\n--stop-on-copy | コピー（ブランチを作った所）より前にさかのぼらない\n-g --use-merge-history | マージした変更の履歴も表示する\n--xml | XML で表示する`, say: (x) => `${x.args.length ? `${x.join(x.args)} の` : ''}変更の履歴を${x.has('-c') ? `、リビジョン ${x.val('-c')} だけ` : x.has('-r') ? `、${x.val('-r')} のリビジョンについて` : ''}${x.has('-l') ? `、新しい順に ${x.val('-l')} 件まで` : ''}${x.has('--diff') ? '、変更の中身も付けて' : x.has('-v') ? '、変わったファイルの一覧も付けて' : ''}表示する` },
-      'diff di': { sum: '変更の中身を表示する', args: 'ファイルかURL:path*', opts: `${REV}\n* -c --change =リビジョン | リビジョン {v} の変更を表示する\n* --summarize | 変わったファイルの一覧だけを表示する\n--old =場所:path | 古いほうを {v} にする\n--new =場所:path | 新しいほうを {v} にする\n-x --extensions =設定 | 比べ方の設定 {v} を使う（-w で空白の違いを無視する）\n--git | Git 形式で表示する`, say: (x) => `${x.args.length ? `${x.join(x.args)} の` : ''}${x.has('-c') ? `リビジョン ${x.val('-c')} での` : x.has('-r') ? `${x.val('-r')} のリビジョンの間での` : 'まだ送っていない'}${x.has('--summarize') ? '変更があるファイルの一覧' : '変更の中身'}を表示する` },
+      log: { sum: '変更の履歴を表示する', args: 'ファイルかURL:path*', opts: `${REV}\n${DIFF}\n* -l --limit =件数:num | {v} 件まで調べる\n* -v --verbose | 変わったファイルの一覧も表示する\n* --diff | 変更の中身も表示する\n* --search =文字:pattern | 変更した人、日時、説明が {v} に合うものだけを表示する\n-c --change =リビジョン | リビジョン {v} の変更だけを表示する\n-q --quiet | 説明を表示しない\n--stop-on-copy | コピー（ブランチを作った所）より前にさかのぼらない\n-g --use-merge-history | マージした変更の履歴も表示する\n--xml | XML で表示する`, say: (x) => `${x.args.length ? `${x.join(x.args)} の` : ''}変更の履歴を${x.has('-c') ? `、リビジョン ${x.val('-c')} だけ` : x.has('-r') ? `、${x.val('-r')} のリビジョンについて` : ''}${x.has('-l') ? `、新しい順に ${x.val('-l')} 件まで` : ''}${x.has('--diff') ? '、変更の中身も付けて' : x.has('-v') ? '、変わったファイルの一覧も付けて' : ''}表示する` },
+      'diff di': { sum: '変更の中身を表示する', args: 'ファイルかURL:path*', opts: `${REV}\n${DIFF}\n* -c --change =リビジョン | リビジョン {v} の変更を表示する\n* --summarize | 変わったファイルの一覧だけを表示する\n--old =場所:path | 古いほうを {v} にする\n--new =場所:path | 新しいほうを {v} にする\n-x --extensions =設定 | 比べ方の設定 {v} を使う（-w で空白の違いを無視する）\n--git | Git 形式で表示する`, say: (x) => `${x.args.length ? `${x.join(x.args)} の` : ''}${x.has('-c') ? `リビジョン ${x.val('-c')} での` : x.has('-r') ? `${x.val('-r')} のリビジョンの間での` : 'まだ送っていない'}${x.has('--summarize') ? '変更があるファイルの一覧' : '変更の中身'}を表示する` },
       'blame praise annotate ann': { sum: '行ごとに、最後に変えたリビジョンと人を表示する', given: ['{*} の行ごとに、最後に変えたリビジョンと人を表示する'], args: 'ファイル:path+', opts: `${REV}\n* -v --verbose | 日時も表示する\n-g --use-merge-history | マージした元の変更までたどる\n--force | テキストでないファイルも扱う` },
       info: { sum: '作業している場所の URL や、リビジョンの番号を表示する', given: ['{*} の URL や、リビジョンの番号を表示する'], args: '対象:path*', opts: `${REV}\n--show-item =項目 | 項目 {v} だけを表示する（revision、url など）\n-R --recursive | 中のものもすべて表示する\n--xml | XML で表示する` },
       'status stat st': { sum: '変更したファイルの一覧を表示する', given: ['{*} の中で、変更したファイルの一覧を表示する'], args: '対象:path*', opts: '* -u --show-updates | サーバー側の新しい変更があるかも調べる\n* -q --quiet | 管理していないファイルを表示しない\n-v --verbose | 変更していないものも詳しく表示する\n--no-ignore | 無視しているファイルも表示する' },
-      'update up': { sum: 'サーバーの変更を手元に取り込む', args: '対象:path*', opts: `${REV}\n--accept =方法 | ぶつかったときの直し方を {v} にする\n--set-depth =深さ | 手元に置く深さを {v} に変える\n--force | 管理していないファイルがあっても進める\n-q --quiet | 途中の知らせを表示しない`, say: (x) => (x.has('-r') ? `手元のファイルをリビジョン ${x.val('-r')} の状態にする` : null) },
+      'update up': { sum: 'サーバーの変更を手元に取り込む', args: '対象:path*', opts: `${REV}\n${DIFF3}\n--accept =方法 | ぶつかったときの直し方を {v} にする\n--set-depth =深さ | 手元に置く深さを {v} に変える\n--force | 管理していないファイルがあっても進める\n-q --quiet | 途中の知らせを表示しない`, say: (x) => (x.has('-r') ? `手元のファイルをリビジョン ${x.val('-r')} の状態にする` : null) },
       'checkout co': { sum: 'サーバーから、手元に一式を取ってくる', given: ['{1} から、手元に一式を取ってくる', '{1} から、手元の {2} に一式を取ってくる'], args: 'URL:url 場所:path?', opts: `${REV}\n${DEPTH}\n--force | 同じ名前のファイルがあっても進める\n-q --quiet | 途中の知らせを表示しない` },
       'commit ci': { sum: '手元の変更をサーバーに送って記録する', given: ['{*} の変更をサーバーに送って記録する'], args: '対象:path*', opts: `${MSG}\n--no-unlock | ロックを外さない\n-q --quiet | 途中の知らせを表示しない` },
       add: { sum: 'ファイルを管理の対象に加える（次の commit で送られる）', args: 'ファイル:path+', opts: `* --force | もう加えてあるものは飛ばして進める\n--no-ignore | 無視しているファイルも加える\n--parents | 途中のディレクトリも加える\n${DEPTH}` },
@@ -232,8 +235,8 @@
       revert: { sum: '手元の変更を捨てて、取ってきたときの状態に戻す', given: ['{*} の変更を捨てて、取ってきたときの状態に戻す'], args: '対象:path+', opts: '* -R --recursive | 中のものもすべて戻す\n--remove-added | 加えたファイルも消す' },
       cat: { sum: 'サーバーにあるファイルの中身を表示する', given: ['サーバーにある {*} の中身を表示する'], args: 'ファイルかURL:path+', opts: REV },
       'list ls': { sum: 'サーバーにあるファイルの一覧を表示する', given: ['サーバーの {*} にあるファイルの一覧を表示する'], args: 'URL:path*', opts: `${REV}\n* -v --verbose | 大きさや、最後に変えた人も表示する\n* -R --recursive | 中のものもすべて表示する` },
-      'switch sw': { sum: '手元の作業を別のブランチの URL に切り替える', given: ['手元の作業を {1} に切り替える'], args: 'URL:url 場所:path?', opts: `${REV}\n--ignore-ancestry | 元が同じでなくても切り替える` },
-      merge: { sum: '別のブランチの変更を手元に取り込む', given: ['{*} の変更を手元に取り込む'], args: '元:path* ', opts: `${REV}\n* -c --change =リビジョン | リビジョン {v} の変更だけを取り込む\n* --dry-run | 取り込まずに、試すだけにする\n--accept =方法 | ぶつかったときの直し方を {v} にする\n--record-only | 取り込んだという記録だけを付ける` },
+      'switch sw': { sum: '手元の作業を別のブランチの URL に切り替える', given: ['手元の作業を {1} に切り替える'], args: 'URL:url 場所:path?', opts: `${REV}\n${DIFF3}\n--ignore-ancestry | 元が同じでなくても切り替える` },
+      merge: { sum: '別のブランチの変更を手元に取り込む', given: ['{*} の変更を手元に取り込む'], args: '元:path* ', opts: `${REV}\n${DIFF3}\n* -c --change =リビジョン | リビジョン {v} の変更だけを取り込む\n* --dry-run | 取り込まずに、試すだけにする\n--accept =方法 | ぶつかったときの直し方を {v} にする\n--record-only | 取り込んだという記録だけを付ける` },
       resolve: { sum: 'ぶつかった所を直したことにする', given: ['{*} の、ぶつかった所を直したことにする'], args: '対象:path*', opts: '* --accept =方法{working:今の手元の内容;mine-full:自分の内容;theirs-full:相手の内容;base:変える前の内容} | {v}を採る\n-R --recursive | 中のものも、すべて含める' },
       'copy cp': { sum: 'コピーする（ブランチやタグを作るときにも使う）', args: 'コピー元:path+ コピー先:path', opts: `${REV}\n${MSG}\n--parents | 途中のディレクトリも作る`, say: (x) => (x.args.length === 2 ? `${x.arg(0)} を ${x.arg(1)} へコピーする` : null) },
       'move mv rename ren': { sum: '移動する。名前も変えられる', args: '移動元:path+ 移動先:path', opts: MSG, say: (x) => (x.args.length === 2 ? `${x.arg(0)} を ${x.arg(1)} へ移動する` : null) },
@@ -294,6 +297,7 @@
   const kTry = (x) => (x.has('--dry-run') && x.raw('--dry-run') !== 'none' ? '（--dry-run なので、試すだけ）' : '');
   add('kubectl', { also: '-n --context',
     cat: 'dev',
+    early: true,
     noman: true,
     globalAnywhere: true,
     sum: 'Kubernetes（コンテナをまとめて動かす仕組み）の状態を調べたり、設定を変えたりする',
@@ -684,7 +688,7 @@
   const HELM_G = '* -n --namespace =名前空間 | 名前空間 {v} の中で行う\n--kube-context =名前 | 接続先を {v} にする\n--kubeconfig =ファイル:path | 接続先の設定を {v} から読む\n--debug | 途中でしていることも、細かく表示する';
   const HELM_V = '* -f --values =ファイル:path | 設定の値を {v} から読む\n* --set =名前=値 | 値を {v} にする\n--set-string =名前=値 | 値を文字として {v} にする\n--set-file =名前=ファイル | 値をファイルの中身にする（{v}）\n--set-json =名前=値 | 値を JSON で {v} にする\n* --version =版 | 版 {v} を使う\n--repo =場所 | {v} から取ってくる';
   const HELM_DO = `${HELM_V}\n* --create-namespace | 名前空間がなければ作る\n* --wait | 動き出すまで待つ\n--wait-for-jobs | 1 回だけの作業（Job）が終わるまで待つ\n* --atomic | 失敗したら、元に戻す\n* --timeout =時間:duration | 長くても {v} まで待つ\n* --dry-run [=方法] | 実際には変えずに試す\n--description =文 | 説明の文を {v} にする\n-o --output =形式 | {v} の形式で表示する`;
-  add('helm', { also: '-n --kube-context --dry-run -f --set --version --wait --atomic --timeout --create-namespace --reuse-values --reset-values --force --keep-history', cat: 'dev', noman: true, globalAnywhere: true, sum: 'Kubernetes に、アプリをまとめて入れる', args: '', opts: HELM_G, subs: {
+  add('helm', { early: true, also: '-n --kube-context --dry-run -f --set --version --wait --atomic --timeout --create-namespace --reuse-values --reset-values --force --keep-history', cat: 'dev', noman: true, globalAnywhere: true, sum: 'Kubernetes に、アプリをまとめて入れる', args: '', opts: HELM_G, subs: {
     install: { sum: 'アプリを入れる', given: ['アプリを {1} の名前で入れる', 'チャート {2} のアプリを、{1} の名前で入れる'], args: '名前 チャート:path?', opts: `${HELM_DO}\n-g --generate-name | 名前を自動で決める` },
     upgrade: { sum: '入れたアプリを新しくする', args: '名前 チャート:path', opts: `* -i --install | まだ入れていなければ、入れる\n--reuse-values | 前の値を引き継ぐ\n--reset-values | 値をチャートの既定の値に戻す\n--force | 作り直して置き換える\n--cleanup-on-fail | 失敗したら、作ったものを消す\n--history-max =数:num | 記録を {v} 回分まで残す\n${HELM_DO}`, say: (x) => (x.args.length === 2 ? `${x.has('-i') ? `アプリ ${x.arg(0)} がまだなければ入れ、もうあれば新しくする` : `アプリ ${x.arg(0)} を新しくする`}（チャート（入れるものをまとめたもの） ${x.arg(1)} を使う）` : null) },
     'uninstall delete del un': { sum: '入れたアプリを消す', given: ['入れたアプリ {*} を消す'], args: '名前+', opts: '--keep-history | 記録は残す\n--wait | 消え終わるまで待つ\n--dry-run | 実際には変えずに試す' },
@@ -706,7 +710,7 @@
   const GH_WEB = '* -w --web | ブラウザで開く';
   const GH_TEXT = '* -t --title =題 | 題を {v} にする\n* -b --body =文 | 本文を {v} にする\n* -F --body-file =ファイル:path | 本文を {v} から読む\n* -l --label =名前 | ラベル {v} を付ける\n-a --assignee =ユーザー | 担当を {v} にする（@me で自分）\n-m --milestone =名前 | マイルストーンを {v} にする\n-p --project =名前 | プロジェクト {v} に加える';
   const GH_FIND = '* -s --state =状態{open:開いている;closed:閉じた;merged:取り込んだ;all:すべての} | {v}ものを表示する\n* -L --limit =件数:num | {v} 件まで表示する\n* -l --label =名前 | ラベル {v} が付いたものだけを表示する\n* -A --author =ユーザー | {v} が作ったものだけを表示する\n-a --assignee =ユーザー | 担当が {v} のものだけを表示する\n-S --search =言葉 | {v} で探す';
-  add('gh', { cat: 'dev', subMan: (n) => `gh-${n}`, sum: 'GitHub のプルリクエストや issue などを、調べたり、作ったり、変えたりする', args: '', opts: '', subs: {
+  add('gh', { cat: 'dev', early: true, subMan: (n) => `gh-${n}`, sum: 'GitHub のプルリクエストや issue などを、調べたり、作ったり、変えたりする', args: '', opts: '', subs: {
     auth: { sum: 'GitHub にログインしたり、ログインの状態を調べたりする', args: '', subs: { login: { sum: 'GitHub にログインする', args: '', opts: '-w --web | ブラウザでログインする\n--with-token | トークンを標準入力から読む\n-h --hostname =ホスト:host | {v} にログインする' }, status: 'ログインの状態を表示する', logout: 'ログアウトする', token: '使っているトークンを表示する' } },
     repo: { sum: 'リポジトリを、調べたり、取ってきたり、作ったり、消したりする', args: '', subs: {
       clone: { sum: 'リポジトリを手元にコピーする', given: ['リポジトリ {1} を手元にコピーする', 'リポジトリ {1} を、手元の {2} にコピーする'], args: 'リポジトリ 場所:path?' },
