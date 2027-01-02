@@ -1,6 +1,6 @@
 <!doctype html>
 <!-- data-page は app.js の PAGE と同じ数にする。要素の id か、読み込むファイルを足すか消したら、両方を 1 増やす -->
-<html lang="ja" data-page="10">
+<html lang="ja" data-page="11">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -116,6 +116,7 @@
       <div class="script-name">
         <label>名前 <input type="text" id="script-name" spellcheck="false" autocomplete="off" autocapitalize="off"></label>
         <button type="button" id="script-remove" class="head-button" hidden>この 1 本を消す</button>
+        <label class="switch wrap-switch" title="外すと、長い行を折り返さずに 1 行で出し、横に動かして見られるようにします"><input type="checkbox" id="script-wrap" autocomplete="off" checked>長い行を折り返す</label>
       </div>
       <div id="script-area" class="script-area">
         <div id="script-editors" class="script-editors"></div>

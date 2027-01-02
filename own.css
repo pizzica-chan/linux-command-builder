@@ -3,6 +3,7 @@
 /* 「cron」のタブ */
 .cron-main { display: grid; gap: 16px; }
 .cron-main[hidden] { display: none; }
+@media (min-width: 1400px) { .cron-main { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; } }
 .cron-main textarea { min-height: 5.2em; }
 .cron-examples { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
 .cron-examples .hint { margin: 0; }
@@ -41,7 +42,17 @@
 
 /* いくつものスクリプトを名前で切り替える */
 .script-name { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 10px 0 8px; font-size: 0.9rem; color: var(--muted); }
-.script-name input { width: 15em; max-width: 60vw; font-family: var(--mono); }
+.script-name input[type="text"] { width: 15em; max-width: 60vw; font-family: var(--mono); }
+
+/* 長い行を折り返さないとき。欄を横に動かしても、行番号は左に残す */
+.wrap-switch { margin-left: auto; color: var(--text); }
+.nowrap { scroll-padding-left: 4em; }
+.nowrap .script-editor { width: max-content; min-width: 100%; }
+.nowrap .editor-view, .nowrap .editor textarea { white-space: pre; overflow-wrap: normal; }
+.nowrap .editor textarea { min-width: 100%; }
+.nowrap .editor-view { overflow: visible; }
+.nowrap .ln::before { position: sticky; left: 0; z-index: 1; display: inline-block; box-sizing: border-box; width: 3.4em; margin-left: -3.4em; padding-right: 0.6em; background: var(--bg); color: color-mix(in srgb, var(--muted) 70%, var(--bg)); opacity: 1; }
+.nowrap .ln.hl::before { background: var(--hover); color: var(--muted); }
 
 /* つながりの図 */
 .script-map ul { list-style: none; margin: 0; padding: 0; }

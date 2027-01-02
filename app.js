@@ -3,7 +3,7 @@
   'use strict';
 
   // 前の版の index.html と組み合わさったときは動かさない。そのときは index.html の最後の所が読み込み直す
-  const PAGE = '10';
+  const PAGE = '11';
   if (document.documentElement.dataset.page !== PAGE) return;
 
   /** @type {(id: string) => any} */
@@ -1000,7 +1000,6 @@
     $('tab-command').hidden = tab !== 'command';
     $('tab-script').hidden = tab !== 'script';
     $('tab-cron').hidden = tab !== 'cron';
-    document.body.classList.toggle('wide', tab === 'script');
     for (const r of radios('tab')) r.checked = r.value === tab;
     try { sessionStorage.setItem(TAB, tab); } catch (_) { /* 覚えられなくても困らない */ }
     if (tab === 'script') window.ScriptApp.shown();

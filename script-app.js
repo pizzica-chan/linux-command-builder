@@ -78,10 +78,35 @@
     file.marked = [];
     autosize(file);
   }
+  // 長い行を折り返すか。選んだほうを、次に開いたときも使う
+  const WRAP = `${window.Own.ID}-script-wrap`;
+  let wrap = true;
+  try { wrap = localStorage.getItem(WRAP) !== 'off'; } catch (_) { /* 読めないブラウザでは、いつも折り返しで始める */ }
+  /** @param {boolean} on */
+  function setWrap(on) {
+    wrap = on;
+    /** @type {HTMLInputElement} */ ($('script-wrap')).checked = on;
+    const box = $('script-editors');
+    box.classList.toggle('nowrap', !on);
+    box.scrollLeft = 0;
+    if (completer) completer.close();
+    if (files[active]) autosize(files[active]);
+  }
   function autosize(file) {
     const { input, el } = file;
     const top = el.parentElement ? el.parentElement.scrollTop : 0;
     input.style.height = 'auto';
+    // 折り返さないときは、いちばん長い行に合わせて広げる。欄が横に動く（own.css の nowrap）
+    input.style.width = '';
+    if (!wrap && el.parentElement) {
+      const side = el.parentElement.scrollLeft;
+      // 欄の幅より短いときに、横のスクロールバーが出ないように、中身だけの幅を測る
+      input.style.minWidth = '0';
+      input.style.width = '0';
+      input.style.width = `${input.scrollWidth + 24}px`;
+      input.style.minWidth = '';
+      el.parentElement.scrollLeft = side;
+    }
     input.style.height = `${input.scrollHeight + input.offsetHeight - input.clientHeight}px`;
     if (el.parentElement && el.parentElement.scrollTop !== top) el.parentElement.scrollTop = top;
   }
@@ -630,6 +655,11 @@
       toast('すべて消しました', () => { files = before; active = at; changed(true); });
     });
     for (const id of ['script-examples', 'script-examples-empty']) $(id).append(...EXAMPLES.map((e) => h('button', { type: 'button', class: 'chip', text: e.name, onclick: () => useExample(e) })));
+    setWrap(wrap);
+    $('script-wrap').addEventListener('change', (e) => {
+      setWrap(/** @type {HTMLInputElement} */ (e.target).checked);
+      try { if (wrap) localStorage.removeItem(WRAP); else localStorage.setItem(WRAP, 'off'); } catch (_) { /* 保存できなくても、開いている間は切り替わる */ }
+    });
     completer = window.CompleteApp.start({
       area: $('script-editors'), input: () => files[active].input, host: $('script-area'), button: $('script-complete'), id: 'script-complete-box', script: true, place: placeList,
       find: (src, at) => window.CommandComplete.complete(src, at, { script: true, zsh: Flow.zshName(files[active]) }),

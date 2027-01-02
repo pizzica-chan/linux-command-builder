@@ -259,6 +259,15 @@ for (const t of ['if', 'if true; then', 'case $x in', 'case $x in a)', 'for', 'w
   is('補完で起きたエラー', x.errors, []);
 }
 
+{
+  const wrap = a.$('script-wrap');
+  const box = a.$('script-editors');
+  const had = [wrap.checked, box.classList.contains('nowrap')];
+  wrap.click();
+  const off = [box.classList.contains('nowrap'), a.area().style.width !== ''];
+  wrap.click();
+  is('長い行を折り返すかを選べる', [had, off, box.classList.contains('nowrap'), a.area().style.width], [[true, false], [true, true], false, '']);
+}
 is('エラーが出ていない', [...a.errors, ...c.errors], []);
 a.type('setopt auto_cd\n{ make } always { rm -f a }\n');
 ok('zsh の書き方として読んだことを出す', /zsh の書き方として読みました/.test(a.$('script-summary').textContent));
