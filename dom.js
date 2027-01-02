@@ -181,37 +181,37 @@
       toast('カードの幅を、はじめの幅に戻しました', () => { for (const { x, at } of was) x.set(at); });
     },
   });
-  // 左右に並べた 2 枚のカードの間に、幅を変えるためのつまみを入れる。選んだ割合は、次に開いたときも使う。
-  // 並べ方と、はじめの割合（--at）は style.css にある
-  /** @param {HTMLElement} host 2 枚のカードだけが入っている要素 @param {string} key 覚えておく名前 */
-  function splitter(host, key) {
+  // ドラッグか ← → で動かすつまみ。set に渡した割合や幅は、次に開いたときも使う
+  /**
+   * @param {{ key: string, name: string, title: string, edge: () => number, valueAt: (x: number) => number, show: (at: number | null) => void, good: (at: number) => boolean }} what
+   * edge は今の端の位置、valueAt はその端を x に動かしたときの値、show は画面に当てる（null なら、はじめの値に戻す）
+   * @returns {HTMLElement}
+   */
+  function gripFor({ key, name, title, edge, valueAt, show, good }) {
     const KEY = `${window.Own.ID}-split-${key}`;
-    const [left, right] = /** @type {HTMLElement[]} */ ([...host.children]);
-    const bar = h('div', { class: 'splitter', role: 'separator', tabindex: 0, 'aria-orientation': 'vertical', 'aria-label': 'カードの幅を変える', 'aria-valuemin': 0, 'aria-valuemax': 100, title: 'ドラッグすると、左右の幅が変わります。ダブルクリックするか、上の「幅を元に戻す」で、はじめの幅に戻ります' }, h('i'));
-    left.after(bar);
+    const bar = h('div', { class: 'splitter', role: 'separator', tabindex: 0, 'aria-orientation': 'vertical', 'aria-label': name, title: `${title}。ダブルクリックするか、上の「幅を元に戻す」で、はじめの幅に戻ります` }, h('i'));
     const tools = document.querySelector('.site-header .head-tools');
     if (tools && !unsplit.isConnected) tools.prepend(unsplit);
-    host.classList.add('split');
-    /** @param {number | null} at null なら、はじめの割合に戻す @param {boolean} [keep] */
-    const set = (at, keep = true) => {
-      mine.at = at;
-      unsplit.hidden = [...splits.values()].every((x) => x.at === null);
-      if (at === null) host.style.removeProperty('--at'); else host.style.setProperty('--at', String(at));
-      if (at === null) bar.removeAttribute('aria-valuenow'); else bar.setAttribute('aria-valuenow', String(Math.round(at * 100)));
-      if (!keep) return;
-      try { if (at === null) localStorage.removeItem(KEY); else localStorage.setItem(KEY, String(at)); } catch (_) { /* 保存できなくても、開いている間は変わる */ }
-    };
-    const mine = { at: /** @type {number | null} */ (null), set };
-    splits.set(key, mine);
-    // 左の幅を x（画面の中の位置）までにしたときの割合。どちらのカードも、狭くなりすぎないようにする
-    const ratio = (/** @type {number} */ x) => {
-      const from = left.getBoundingClientRect().left;
-      const all = right.getBoundingClientRect().right - from;
-      return Math.round(Math.max(280, Math.min(x - from, all - 296)) / all * 1000) / 1000;
-    };
-    const edge = () => left.getBoundingClientRect().right;
+    // ページの両端のように、2 つのつまみで同じものを動かすときは、値を 1 つにする
+    if (!splits.has(key)) {
+      const mine = {
+        at: /** @type {number | null} */ (null),
+        set: (/** @type {number | null} */ at, keep = true) => {
+          mine.at = at;
+          unsplit.hidden = [...splits.values()].every((x) => x.at === null);
+          show(at);
+          if (!keep) return;
+          try { if (at === null) localStorage.removeItem(KEY); else localStorage.setItem(KEY, String(at)); } catch (_) { /* 保存できなくても、開いている間は変わる */ }
+        },
+      };
+      splits.set(key, mine);
+      let saved = NaN;
+      try { saved = Number(localStorage.getItem(KEY) || NaN); } catch (_) { /* 読めないブラウザでは、はじめの幅で出す */ }
+      mine.set(good(saved) ? saved : null, false);
+    }
+    const { set } = /** @type {any} */ (splits.get(key));
     /** @type {number | null} */
-    let grip = null; // つかんだ所と、左のカードの端との差
+    let grip = null; // つかんだ所と、端との差
     /** @type {number | null} */
     let now = null;
     bar.addEventListener('pointerdown', (/** @type {PointerEvent} */ e) => {
@@ -224,7 +224,7 @@
       bar.classList.add('moving');
       document.body.classList.add('splitting');
     });
-    bar.addEventListener('pointermove', (/** @type {PointerEvent} */ e) => { if (grip !== null) { now = ratio(e.clientX - grip); set(now, false); } });
+    bar.addEventListener('pointermove', (/** @type {PointerEvent} */ e) => { if (grip !== null) { now = valueAt(e.clientX - grip); set(now, false); } });
     const end = () => {
       if (grip === null) return;
       grip = null;
@@ -235,14 +235,55 @@
     for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) bar.addEventListener(k, end);
     bar.addEventListener('dblclick', () => set(null));
     bar.addEventListener('keydown', (/** @type {KeyboardEvent} */ e) => {
-      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') set(ratio(edge() + (e.key === 'ArrowLeft' ? -24 : 24)));
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') set(valueAt(edge() + (e.key === 'ArrowLeft' ? -24 : 24)));
       else if (e.key === 'Enter') set(null);
       else return;
       e.preventDefault();
     });
-    let saved = NaN;
-    try { saved = Number(localStorage.getItem(KEY) || NaN); } catch (_) { /* 読めないブラウザでは、はじめの割合で出す */ }
-    if (saved > 0 && saved < 1) set(saved, false);
+    return bar;
+  }
+
+  // 左右に並べた 2 枚のカードの間に、幅を変えるためのつまみを入れる。並べ方と、はじめの割合（--at）は style.css にある
+  /** @param {HTMLElement} host 2 枚のカードだけが入っている要素 @param {string} key 覚えておく名前 */
+  function splitter(host, key) {
+    const [left, right] = /** @type {HTMLElement[]} */ ([...host.children]);
+    left.after(gripFor({
+      key, name: 'カードの幅を変える', title: 'ドラッグすると、左右の幅が変わります', good: (at) => at > 0 && at < 1,
+      edge: () => left.getBoundingClientRect().right,
+      // どちらのカードも、狭くなりすぎないようにする
+      valueAt: (x) => {
+        const from = left.getBoundingClientRect().left;
+        const all = right.getBoundingClientRect().right - from;
+        return Math.round(Math.max(280, Math.min(x - from, all - 296)) / all * 1000) / 1000;
+      },
+      show: (at) => { if (at === null) host.style.removeProperty('--at'); else host.style.setProperty('--at', String(at)); },
+    }));
+    host.classList.add('split');
+  }
+
+  // ページの左右の端に、全体の幅を変えるつまみを入れる。ページはいつも真ん中にあるので、片方を動かすと、もう片方も同じだけ動く
+  function pageEdges() {
+    const ROOT = document.documentElement;
+    const USUAL = 2400; // style.css の --page のはじめの値
+    const MIN = 820;
+    const FULL = 99999; // 端まで広げたとき。ウィンドウを広げても、端まで使う
+    const key = 'page';
+    const room = () => ROOT.clientWidth;
+    const width = () => { const one = splits.get(key); return Math.min(room(), (one && one.at) || USUAL); };
+    // 並べるカードの数は、ウィンドウではなく、ページの幅で決める
+    const fit = () => { const w = Math.min(window.innerWidth, (splits.get(key) || { at: null }).at || USUAL); ROOT.classList.toggle('page-wide', w >= 1400); ROOT.classList.toggle('page-huge', w >= 2000); };
+    const side = (/** @type {number} */ way) => {
+      const bar = gripFor({
+        key, name: way < 0 ? 'ページの幅を変える（左の端）' : 'ページの幅を変える（右の端）', title: 'ドラッグすると、ページ全体の幅が変わります', good: (at) => at >= MIN,
+        edge: () => (room() + way * width()) / 2,
+        valueAt: (x) => { const w = Math.max(MIN, Math.round(way * (2 * x - room()))); return w >= room() - 8 ? FULL : w; },
+        show: (at) => { if (at === null) ROOT.style.removeProperty('--page'); else ROOT.style.setProperty('--page', `${at}px`); fit(); },
+      });
+      bar.classList.add('page-edge', way < 0 ? 'left' : 'right');
+      return bar;
+    };
+    document.body.append(side(-1), side(1));
+    window.addEventListener('resize', fit);
   }
 
   // 分かれた先を並べる。幅が足りずに折り返したときは、下の段へ、左の幹線からつなぐ。
@@ -337,5 +378,5 @@
     });
   }
 
-  window.Dom = { paintText, stepList, rowList, alertEls, esc, rich, h, isTouch, toast, copy, EFFECTS, LEVELS, effectBadge, usageBadge, branches, splitter, tokenKinds, badMarks, setSubs, subClass, subMarks, markSubs };
+  window.Dom = { paintText, stepList, rowList, alertEls, esc, rich, h, isTouch, toast, copy, EFFECTS, LEVELS, effectBadge, usageBadge, branches, splitter, pageEdges, tokenKinds, badMarks, setSubs, subClass, subMarks, markSubs };
 })();

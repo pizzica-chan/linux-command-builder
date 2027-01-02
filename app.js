@@ -1182,6 +1182,7 @@
   setupTools();
   setupTabs();
   for (const [id, key] of [['board', 'command'], ['tab-script', 'script'], ['script-result', 'flow'], ['tab-cron', 'cron']]) window.Dom.splitter($(id), key);
+  window.Dom.pageEdges();
   // 開いているタブのアドレス欄に共有 URL を貼ったときは、ページが読み込み直されないので、ここで読み込む
   window.addEventListener('hashchange', () => { const t = fromHash(); if (t !== null) { load(t); showTab('command'); } });
   const first = fromHash();

@@ -206,6 +206,12 @@ for (const [q, want] of [['圧縮', 'gzip'], ['ポート', 'ss'], ['ファイル
   ok('矢印キーで幅が変わり、「元に戻す」が出る', !back.hidden && board.style.getPropertyValue('--at') !== '');
   back.click();
   ok('はじめの幅に戻る', back.hidden && !board.style.getPropertyValue('--at'));
+  const edges = [...b.d.querySelectorAll('.page-edge')];
+  const page = () => b.d.documentElement.style.getPropertyValue('--page');
+  edges[0].dispatchEvent(new b.w.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+  ok('ページの端のつまみで、全体の幅が変わる', edges.length === 2 && page() !== '' && !back.hidden);
+  back.click();
+  ok('ページの幅も、はじめに戻る', back.hidden && page() === '');
   is('使用例：エラーなし', b.errors, []);
 }
 a.fill(a.key('pick'), 'log を見る');

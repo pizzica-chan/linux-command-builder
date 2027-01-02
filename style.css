@@ -81,7 +81,8 @@ body {
 }
 
 /* 横幅に余裕があれば広く使う。とても広い画面では、視線の動きが大きくなりすぎないように止める */
-.site-header, .main { max-width: 2400px; margin: 0 auto; padding: 0 clamp(16px, 2vw, 40px); }
+:root { --page: 2400px; --side: clamp(16px, 2vw, 40px); }
+.site-header, .main { max-width: var(--page); margin: 0 auto; padding: 0 var(--side); }
 .head-row {
   display: flex;
   flex-wrap: wrap;
@@ -566,10 +567,8 @@ details.more > summary { cursor: pointer; font-size: 0.92rem; color: var(--accen
   margin-bottom: 40px;
 }
 /* とても広いときは、まとめを、流れの図の左に置く */
-@media (min-width: 2000px) {
-  #script-result { grid-template-columns: minmax(0, 2fr) minmax(0, 5fr); align-items: start; }
-  .script-summary { position: sticky; top: 8px; max-height: calc(100vh - 16px); overflow-y: auto; }
-}
+.page-huge #script-result { align-items: start; }
+.page-huge .script-summary { position: sticky; top: 8px; max-height: calc(100vh - 16px); overflow-y: auto; }
 .script-main.dropping { outline: 3px dashed var(--accent); outline-offset: 4px; border-radius: 10px; }
 .script-out, #script-result { display: grid; gap: 16px; min-width: 0; }
 .chip.add { border-style: dashed; font-family: inherit; color: var(--accent); }
@@ -803,15 +802,23 @@ details.more > summary { cursor: pointer; font-size: 0.92rem; color: var(--accen
   .board { --at: 0.5; }
   .script-main { --at: 0.38; }
 }
-@media (min-width: 1400px) { .board { --at: 0.4; } }
-@media (min-width: 2000px) {
-  #script-result { --at: 0.28; }
-  #script-result.split { grid-template-columns: clamp(280px, 100% * var(--at), 100% - 296px) 16px minmax(0, 1fr); column-gap: 0; }
-  #script-result.split > .splitter { display: block; }
-}
+/* page-wide と page-huge は、ページの幅が 1400px か 2000px より広いときに付く（dom.js の pageEdges） */
+.page-wide .board { --at: 0.4; }
+#script-result { --at: 0.28; }
+.page-huge #script-result.split { grid-template-columns: clamp(280px, 100% * var(--at), 100% - 296px) 16px minmax(0, 1fr); column-gap: 0; }
+.page-huge #script-result.split > .splitter { display: block; }
 .splitter { align-self: stretch; cursor: col-resize; touch-action: none; border-radius: 6px; }
+/* 選んでいることは、背景とつまみの色で分かる。透明の枠は、色を使わない表示（ハイコントラスト）で見える */
+.splitter:focus-visible { outline: 2px solid transparent; }
 .splitter:hover, .splitter:focus-visible, .splitter.moving { background: var(--accent-weak); }
 /* つまみ。長いページのどこを見ていても、つかめるようにする */
 .splitter i { display: block; position: sticky; top: calc(50vh - 22px); width: 4px; height: 44px; margin: 8px auto; border-radius: 2px; background: var(--muted); opacity: 0.45; }
 .splitter:hover i, .splitter:focus-visible i, .splitter.moving i { background: var(--accent); opacity: 1; }
 body.splitting { cursor: col-resize; user-select: none; -webkit-user-select: none; }
+/* ページの左右の端。余白の中の、カードに近い側に置く */
+@media (min-width: 821px) {
+  .page-edge { display: block; position: fixed; top: 0; bottom: 0; width: 16px; }
+  .page-edge.left { left: calc(max(0px, (100% - var(--page)) / 2) + var(--side) - 16px); }
+  .page-edge.right { right: calc(max(0px, (100% - var(--page)) / 2) + var(--side) - 16px); }
+  .page-edge i { margin: 0 auto; }
+}
