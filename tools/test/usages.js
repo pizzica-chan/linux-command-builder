@@ -26,6 +26,10 @@ for (const raw of U.LIST.split('\n')) {
   if (now.errors.length) wrong(raw, now.errors[0].message);
   if (!c || !c.info.spec) { wrong(raw, '辞書にないコマンド'); continue; }
   for (const i of c.info.items) if (/unknown|misplaced/.test(i.type)) wrong(raw, `読めないもの: ${i.word ? i.word.text : i.name}`);
+  // コピーして使う人のために、パスワードをコマンドに書く例は出さない
+  if (now.warnings.some((/** @type {any} */ w) => /パスワードをコマンドに書くと/.test(w.text))) wrong(raw, 'パスワードをコマンドに書いている');
+  // 何も変えないのに「危険」と出るものは、注意のほうが間違っている
+  if (U.levelOf(cmd) === 'danger' && globalThis.CommandEffect.summary(now.commands, now.asts).level === 'read') wrong(raw, '変更は見つからないのに、危険と出る');
   const warn = now.warnings.find((/** @type {any} */ w) => w.level === 'pitfall');
   if (warn && !SOFT.test(cmd)) wrong(raw, warn.text);
 }
@@ -70,6 +74,9 @@ is('オプションの例', U.one([tar], opt(tar, '-C')), 'tar -xzvf backup.tar.
 is('今の入力と同じ例は出さない', U.one([tar], opt(tar, '-C'), 'tar -xzvf backup.tar.gz -C /tmp') !== 'tar -xzvf backup.tar.gz -C /tmp', true);
 is('サブコマンドの前に書くオプション', U.one([COMMANDS.get('git')], opt(COMMANDS.get('git'), '-C')), 'git -C ~/app status');
 is('中身が同じコマンドの例を借りる', U.one([COMMANDS.get('docker-compose').subMap.get('down')]), 'docker-compose down');
+is('fgrep は、正規表現の例を借りない', U.of(COMMANDS.get('fgrep')).some((u) => /\^#| -[a-z]*[EPG]/.test(u.cmd)), false);
+is('zfgrep に -E は付けない', U.of(COMMANDS.get('zfgrep')).some((u) => / -[a-z]*[EPG]/.test(u.cmd)), false);
+for (const [cmd, level] of [['mkfs -t ext4 /dev/sdb1', 'danger'], ['shred -u secret.txt', 'danger'], ['terraform destroy', 'danger'], ['nvme sanitize-log /dev/nvme0n1', 'read'], ['tar -xf app.tar.gz', 'change'], ['ls -la', 'read']]) is(`判定: ${cmd}`, U.levelOf(cmd), level);
 is('egrep に -P は付けない', U.of(COMMANDS.get('egrep')).some((u) => /-P/.test(u.cmd)), false);
 
 if (process.argv[2] === '--todo') console.log(todo.join('\n'));

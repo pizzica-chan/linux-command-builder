@@ -205,9 +205,9 @@ interface Explained {
 
 /** ある位置にあるものの種類。color は、style.css の tok- のあとに付く名前 */
 /** 使用例。cmd はコマンド、text はその要約、opts は使っているオプション */
-interface CommandUsage { cmd: string; text: string; opts: Set<any> }
+interface CommandUsage { cmd: string; text: string; opts: Set<any>; level: EffectLevel | 'danger' }
 
-interface Kind extends Span { label: string; color: string; text: string; /** 使用例のコマンド */ example?: string }
+interface Kind extends Span { label: string; color: string; text: string; /** 使用例のコマンドと、それに付ける判定 */ example?: string; level?: EffectLevel | 'danger' }
 
 interface ScriptCall extends Span {
   /** case の値と同じ名前の関数を動かすもの */
@@ -375,6 +375,7 @@ interface Window {
   CommandUsages: {
     LIST: string;
     pathOf(spec: any): string;
+    levelOf(cmd: string, now?: Explained): EffectLevel | 'danger';
     of(spec: any): CommandUsage[];
     some(spec: any, max: number): CommandUsage[];
     ofOption(specs: any[], opt: any, not?: string): CommandUsage[];
@@ -414,6 +415,8 @@ interface Window {
     EFFECTS: Record<EffectLevel, [string, string]>;
     LEVELS: Record<WarningLevel, string>;
     effectBadge(level: EffectLevel, always?: boolean): HTMLElement | null;
+    usageBadge(level: EffectLevel | 'danger'): HTMLElement | null;
+    branches(list: any[], name?: string): HTMLElement;
     tokenKinds(now: Explained, n: number): string[];
     badMarks(errors: { start: number, end: number, incomplete?: boolean }[], n: number): boolean[];
     setSubs(view: string, list: { src: string; subs: SubRange[] }[]): void;

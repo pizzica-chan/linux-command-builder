@@ -107,7 +107,7 @@
     { on: 'cryptsetup', when: (x) => /^(?:luksKillSlot|luksRemoveKey)\b/.test(x.text), level: 'caution', say: KEYS },
     { on: 'mdadm', when: (x) => x.has('--zero-superblock'), level: 'danger', say: 'RAID の情報が消えて、組み立て直せなくなります。先に、どの RAID でも使っていないことを、mdadm --examine で確かめてください' },
     { on: 'btrfs', when: (x) => /^su\w* d\w*/.test(x.text), level: 'danger', say: 'サブボリュームの中のデータは、元に戻せません。先に btrfs subvolume list で、名前が合っているか確かめてください' },
-    { on: 'nvme', when: (x) => /^(?:format|sanitize|write-zeroes|delete-ns)\b/.test(x.text), level: 'danger', say: LOST },
+    { on: 'nvme', when: (x) => /^(?:format|sanitize|write-zeroes|delete-ns)(?![\w-])/.test(x.text), level: 'danger', say: LOST },
     { on: 'bcache', when: (x) => /^make\b/.test(x.text), level: 'danger', say: LOST },
     { on: 'make-bcache', level: 'danger', say: LOST },
     { on: 'dmsetup', when: (x) => /^remove_all\b/.test(x.text), level: 'danger', say: 'LVM や暗号化したディスクなど、使っているものまで外れて、マシンが動かなくなることがあります' },

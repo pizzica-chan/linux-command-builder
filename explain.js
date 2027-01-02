@@ -1350,6 +1350,13 @@
     if (info.unknownSub) return `${C(info.nameWord.text)} の ${C(info.unknownSub.text)} を実行する（このサブコマンドの説明はまだありません）`;
     if (info.name === '[' || info.name === 'test') { const t = testText(testWords(info), false); return t ? `${t}かを調べる`.replace('であるかを', 'かを') : info.spec.sum; }
     if (info.spec.style === 'find') return root.CommandDict.failOf(info) || findSentence(info);
+    if (info.astray && !info.astray.sure && !info.astray.skipped) {
+      const { astray } = info;
+      info.astray = undefined;
+      const then = mainText(info, node, env);
+      info.astray = astray;
+      return `${C(astray.name)} がないオプションなら、エラーになる。新しい版で足されたオプションなら、${then}`;
+    }
     if (info.astray && !info.astray.sure) return `${C(info.astray.name)} がないオプションなら、すぐ後ろの ${C(info.astray.skipped)} が値として読み飛ばされるので、エラーになる。新しい版で足されたオプションなら、${C(info.astray.skipped)} を動かす`;
     const x = sayHelper(info, node, env);
     const tells = root.CommandDict.onlyTells(info);

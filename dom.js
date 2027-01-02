@@ -166,6 +166,29 @@
   /** @param {EffectLevel} level @param {boolean} [always] */
   const effectBadge = (level, always = false) => (level !== 'read' || always ? h('span', { class: `badge small ${level}`, text: EFFECTS[level][0] }) : null);
 
+  // 使用例に付ける印。危険な例は、変更の印ではなく「危険」と出す
+  /** @param {EffectLevel | 'danger'} level */
+  const usageBadge = (level) => (level === 'danger' ? h('span', { class: 'badge small danger', text: LEVELS.danger }) : effectBadge(level));
+
+  // 分かれた先を並べる。幅が足りずに折り返したときは、下の段へ、左の幹線からつなぐ。
+  // 上の段のすぐ下に線を引くと、上の枝のあとに続くように見えるため
+  /** @param {any[]} list @param {string} [name] */
+  function branches(list, name = '') {
+    const el = h('div', { class: `branches ${name}`.trim() }, list);
+    if (typeof ResizeObserver === 'undefined') return el;
+    const draw = () => {
+      const kids = /** @type {HTMLElement[]} */ ([...el.children]);
+      if (!kids.length) return;
+      const top = kids[0].offsetTop;
+      for (const k of kids) { k.classList.toggle('low', k.offsetTop > top); k.style.setProperty('--from', `${k.offsetLeft}px`); }
+      const last = kids[kids.length - 1];
+      el.classList.toggle('rows', last.offsetTop > top);
+      el.style.setProperty('--rail', `${last.offsetTop}px`);
+    };
+    new ResizeObserver(() => requestAnimationFrame(draw)).observe(el);
+    return el;
+  }
+
   const LEVELS = { danger: '危険', caution: '注意', pitfall: '書き方' };
 
   // ---------- 入力欄の色分け ----------
@@ -239,5 +262,5 @@
     });
   }
 
-  window.Dom = { paintText, stepList, rowList, alertEls, esc, rich, h, isTouch, toast, copy, EFFECTS, LEVELS, effectBadge, tokenKinds, badMarks, setSubs, subClass, subMarks, markSubs };
+  window.Dom = { paintText, stepList, rowList, alertEls, esc, rich, h, isTouch, toast, copy, EFFECTS, LEVELS, effectBadge, usageBadge, branches, tokenKinds, badMarks, setSubs, subClass, subMarks, markSubs };
 })();

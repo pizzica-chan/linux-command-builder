@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const { h, rich, isTouch } = window.Dom;
+  const { h, rich, isTouch, usageBadge } = window.Dom;
   const { strings } = window.CommandComplete;
   // 一度に並べる数。これより多いときは、続けて打って絞ってもらう
   const MAX = 200;
@@ -84,7 +84,7 @@
       input.setAttribute('aria-activedescendant', row.id);
       const { usage: about } = open.r.items[open.pick];
       const example = about ? window.CommandUsages.one(about.specs, about.opt) : '';
-      usage.replaceChildren(...(example ? [h('span', { text: '例' }), h('code', { text: example })] : []));
+      usage.replaceChildren(...(example ? [h('span', { text: '例' }), h('code', { text: example }), usageBadge(window.CommandUsages.levelOf(example))].filter(Boolean) : []));
       usage.hidden = !example;
       // 例が出て一覧の高さが変わっても、入力欄に重ならないようにする
       if (place) place(box, list, open.at);

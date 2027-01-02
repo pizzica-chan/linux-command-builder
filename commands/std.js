@@ -30,15 +30,15 @@
 
   // ---------- 圧縮したファイルをそのまま調べる ----------
 
-  const G = (/** @type {any} */ x) => (x.has('-e', '-f') ? 'ファイル:path*' : 'パターン:pattern ファイル:path*');
-  // how は、決まった探し方をするもの（拡張正規表現の「拡張正規表現 」と、そのままの文字の「文字 」）
-  const zgrep = (/** @type {string} */ kind, how = '') => ({ cat: 'text', noman: true, say: (/** @type {any} */ x) => { const pats = x.has('-e') ? x.vals('-e') : [x.arg(0)]; const files = x.has('-e') ? x.args : x.args.slice(1); return (x.has('-e') || how) && files.length ? `${kind} で圧縮した ${x.join(files)} の中から、${how}${x.join(pats)}${pats.length > 1 ? ' のどれか' : ''} ${how === '文字 ' ? 'を含む' : 'に合う'}行を探して表示する` : null; }, sum: `${kind} で圧縮したファイルの中から、パターンに合う行を探して表示する`, args: G, given: [null, `${kind} で圧縮した {2} の中から、{1} に合う行を探して表示する`, null], opts: '* -i | 大文字と小文字を区別しない\n* -n | 行番号も表示する\n* -v | 合わない行を表示する\n* -c | 合う行の数だけを表示する\n* -l | 合う行のあるファイルの名前だけを表示する\n* -E | 拡張正規表現を使う\n-F | 記号も、そのままの文字として探す\n-h | ファイルの名前を付けない\n-H | ファイルの名前を付ける\n-o | 合った部分だけを表示する\n-w | 語全体が合うものだけを探す\n-q | 何も表示せず、見つかったかどうかだけを返す\n-e =パターン:pattern | {v} を探す\n-A =行数:num | 合った行のあとの {v} 行も表示する\n-B =行数:num | 合った行の前の {v} 行も表示する\n-C =行数:num | 合った行の前後の {v} 行も表示する' });
-  add('zegrep', { ...zgrep('gzip', '拡張正規表現 '), sum: 'gzip で圧縮したファイルの中から、拡張正規表現に合う行を探して表示する' });
-  add('zfgrep', { ...zgrep('gzip', '文字 '), sum: 'gzip で圧縮したファイルの中から、決まった文字のある行を探して表示する' });
+  const G = (/** @type {any} */ x) => (x.has('-e', '-f') ? '調べるファイル:path*' : 'パターン:pattern 調べるファイル:path*');
+  // 要約は grep と同じ。own は、決まった探し方をするもの（拡張正規表現の -E と、そのままの文字の -F）
+  const zgrep = (/** @type {string} */ kind, own = '') => ({ cat: 'text', noman: true, onlyOne: [['-E', '-F']], ...(own ? root.CommandDict.grepKin.CLASH : {}), say: (/** @type {any} */ x) => root.CommandDict.grepKin.say(x, kind), sum: `${kind} で圧縮したファイルの中から、パターンに合う行を探して表示する`, args: G, opts: '* -i | 大文字と小文字を区別しない\n* -n | 行番号も表示する\n* -v | 合わない行を表示する\n* -c | 合う行の数だけを表示する\n* -l | 合う行のあるファイルの名前だけを表示する\n* -E | 拡張正規表現を使う\n-F | 記号も、そのままの文字として探す\n-h | ファイルの名前を付けない\n-H | ファイルの名前を付ける\n-o | 合った部分だけを表示する\n-w | 語全体が合うものだけを探す\n-q | 何も表示せず、見つかったかどうかだけを返す\n-e =パターン:pattern | {v} を探す\n-A =行数:num | 合った行のあとの {v} 行も表示する\n-B =行数:num | 合った行の前の {v} 行も表示する\n-C =行数:num | 合った行の前後の {v} 行も表示する' });
+  add('zegrep', { ...zgrep('gzip', '-E'), sum: 'gzip で圧縮したファイルの中から、拡張正規表現に合う行を探して表示する' });
+  add('zfgrep', { ...zgrep('gzip', '-F'), sum: 'gzip で圧縮したファイルの中から、決まった文字のある行を探して表示する' });
   for (const [name, kind] of [['bz', 'bzip2'], ['xz', 'xz']]) {
     add(`${name}grep`, zgrep(kind));
-    add(`${name}egrep`, { ...zgrep(kind, '拡張正規表現 '), sum: `${kind} で圧縮したファイルの中から、拡張正規表現に合う行を探して表示する` });
-    add(`${name}fgrep`, { ...zgrep(kind, '文字 '), sum: `${kind} で圧縮したファイルの中から、決まった文字のある行を探して表示する` });
+    add(`${name}egrep`, { ...zgrep(kind, '-E'), sum: `${kind} で圧縮したファイルの中から、拡張正規表現に合う行を探して表示する` });
+    add(`${name}fgrep`, { ...zgrep(kind, '-F'), sum: `${kind} で圧縮したファイルの中から、決まった文字のある行を探して表示する` });
   }
   add('zstdgrep', zgrep('zstd'));
   const pager = (kind) => ({ cat: 'view', noman: true, sum: `${kind} で圧縮したファイルの中身を、展開せずに 1 画面ずつ表示する`, args: 'ファイル:path+', given: [`${kind} で圧縮した {*} の中身を、1 画面ずつ表示する`], opts: '' });

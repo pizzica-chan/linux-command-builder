@@ -2,15 +2,16 @@
 (function () {
   'use strict';
 
-  const { h, rich } = window.Dom;
+  const { h, rich, usageBadge } = window.Dom;
 
-  /** @typedef {{ el: Element, base: number, from: number, to: number, kind: { label: string, color: string, text: string, example?: string } }} Found */
+  /** @typedef {{ el: Element, base: number, from: number, to: number, kind: { label: string, color: string, text: string, example?: string, level?: EffectLevel | 'danger' } }} Found */
 
   const name = h('b', {});
   const text = h('span', {});
   // 使用例。種類を調べる側（kinds.js）が example を返したときだけ出す
   const sample = h('code', {});
-  const usage = h('div', { class: 'kind-usage', hidden: true }, h('span', { text: '例' }), sample);
+  const mark = h('span', {});
+  const usage = h('div', { class: 'kind-usage', hidden: true }, h('span', { text: '例' }), sample, mark);
   const tip = h('div', { class: 'kind-tip', 'aria-hidden': 'true', hidden: true }, name, text, usage);
   const marks = h('div', { class: 'kind-marks', 'aria-hidden': 'true' });
   // 枠と説明を入れておく、大きさのない要素。画面ではなく、文字と同じ所に置く。
@@ -143,6 +144,7 @@
     text.innerHTML = rich(f.kind.text);
     text.hidden = !f.kind.text;
     sample.textContent = f.kind.example || '';
+    mark.replaceChildren(...[f.kind.example && usageBadge(f.kind.level || 'read')].filter((x) => x instanceof Node));
     usage.hidden = !f.kind.example;
     const home = f.el.closest('.editor') || document.body;
     if (layer.parentElement !== home) home.append(layer);

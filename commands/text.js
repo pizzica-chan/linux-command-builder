@@ -200,6 +200,7 @@
   const anyOf = (/** @type {string[]} */ list) => { const { MANY, SOME } = root.CommandValues; return list.length > MANY ? `${list.slice(0, SOME).join(' か ')} など ${list.length} 個のどれか` : list.join(' か '); };
   const GREP = {
     also: '-w -m',
+    onlyOne: [['-E', '-F', '-P', '-G']],
     cat: 'text',
     sum: 'パターンに合う行を探して表示する',
     args: (x) => (x.has('-e', '-f') ? '調べるファイル:path*' : 'パターン:pattern 調べるファイル:path*'),
@@ -252,19 +253,22 @@
     --label =名前 | 標準入力から読んだものの名前を {v} として表示する
     --no-ignore-case | 大文字と小文字を区別する（書かなくても同じ。前に書いた -i を取り消す）
     `,
-    say: (x) => {
+    // packed は、圧縮したファイルを調べるもの（zfgrep など）の、圧縮の種類
+    say: (x, packed = '') => {
       const pat = x.has('-e') ? anyOf(x.vals('-e')) : x.has('-f') ? `${x.val('-f')} に書いたパターン` : x.role('パターン')[0] || 'パターン';
       const files = x.role('調べるファイル');
       const but = [...x.vals('--exclude'), ...x.vals('--exclude-dir')];
       const only = `${x.has('--include') ? `、名前が ${x.vals('--include').join(' か ')} に合うファイル` : 'すべてのファイル'}${but.length ? `（${x.join(but)} を除く）` : ''}`;
-      const from = files.length ? `${x.join(files)}${x.has('-r', '-R') ? ` の中の${only}` : ''} から` : x.has('-r', '-R') ? `今いるディレクトリの中の${only}から` : `${x.input}受け取ったものから`;
+      // fgrep や zfgrep は、いつも -F で探す
+      const fixed = x.has('-F') || /fgrep$/.test(x.name);
+      const from = files.length ? `${packed ? `${packed} で圧縮した ` : ''}${x.join(files)}${x.has('-r', '-R') ? ` の中の${only}` : ''} から` : x.has('-r', '-R') ? `今いるディレクトリの中の${only}から` : `${x.input}受け取ったものから`;
       // 記号のない文字だけのパターンは「含む」、正規表現は「合う」と書く
-      const plain = x.has('-F') || !x.has('-f') && !x.has('-P') && (x.has('-e') ? x.opts('-e').map((/** @type {any} */ o) => o.value) : [x.word('パターン')]).every((/** @type {any} */ v) => v && !v.dynamic && /^[^\\^$.*+?()[\]{}|]+$/.test(v.value));
+      const plain = fixed || !x.has('-f') && !x.has('-P') && (x.has('-e') ? x.opts('-e').map((/** @type {any} */ o) => o.value) : [x.word('パターン')]).every((/** @type {any} */ v) => v && !v.dynamic && /^[^\\^$.*+?()[\]{}|]+$/.test(v.value));
       const has = plain && !x.has('-x');
-      const cond = `${pat} ${x.has('-x') ? (x.has('-F') ? 'と同じ' : 'に全体が合う') : has ? 'を含む' : 'に合う'}`;
+      const cond = `${pat} ${x.has('-x') ? (fixed ? 'と同じ' : 'に全体が合う') : has ? 'を含む' : 'に合う'}`;
       const cs = x.has('-i') ? '（大文字と小文字は区別しない）' : '';
-      const w = x.has('-e', '-f', '-F', '-P', '-w', '-x') || x.rawArg(0) === undefined || x.texts[0].dynamic ? '' : x.rawArg(0);
-      const easy = grepLines(w, x.has('-E') || x.name === 'egrep', x.code);
+      const w = fixed || x.has('-e', '-f', '-P', '-w', '-x') || x.rawArg(0) === undefined || x.texts[0].dynamic ? '' : x.rawArg(0);
+      const easy = grepLines(w, x.has('-E') || /egrep$/.test(x.name), x.code);
       // 空のパターンは、どの行にも合う。grep -c '' は、行を数えるときの決まった書き方
       const every = pat === x.code("''") || pat === x.code('""');
       const line = every && !x.has('-v', '-x', '-w', '-f') ? 'すべての行' : easy ? `${easy}${x.has('-v') ? '以外' : ''}${cs}` : `${x.has('-v') ? cond.replace(/を含む$/, 'を含まない').replace(/合う$/, '合わない').replace(/と同じ$/, 'と同じではない') : cond}行${cs}`;
@@ -272,15 +276,19 @@
       if (x.has('-l')) return `${from}、${line}があるファイルを探して、そのファイルの名前を表示する`;
       if (x.has('-L')) return `${from}、${line}がないファイルを探して、そのファイルの名前を表示する`;
       if (x.has('-c')) return `${from}、${line}を数えて表示する`;
-      if (x.has('-o')) return `${from}、${pat} ${x.has('-F') ? 'と同じ' : 'に合う'}部分${cs}だけを取り出す`;
+      if (x.has('-o')) return `${from}、${pat} ${fixed ? 'と同じ' : 'に合う'}部分${cs}だけを取り出す`;
       const around = x.val('-C') ? `前後 ${x.val('-C')} 行も` : [x.val('-B') && `前の ${x.val('-B')} 行も`, x.val('-A') && `あとの ${x.val('-A')} 行も`].filter(Boolean).join('、');
       return `${from}、${line}を選んで${x.has('-n') ? '、行番号付きで' : ''}表示する${around ? `（${around}）` : ''}`;
     },
   };
   add('grep', GREP);
-  add('egrep', { ...GREP, sum: '拡張正規表現のパターンに合う行を探して表示する（grep -E と同じ。今は grep -E を使う）', man: 'grep' });
-  add('fgrep', { ...GREP, sum: 'その文字を含む行を探して表示する（grep -F と同じ。今は grep -F を使う）', man: 'grep' });
-  add('zgrep', { ...GREP, sum: 'gzip で圧縮したファイルの中から、パターンに合う行を探して表示する', man: 'grep' });
+  // 探し方は 1 つだけ選べる。egrep と fgrep は、もう選んであるので、ほかのものを重ねるとエラーになる（grep 3.11 で確かめた）
+  // ほかの所の変数は使わない（brief.js が、関数だけを写して使うため）
+  const CLASH = { fail: (/** @type {any} */ info, /** @type {any} */ C) => { const own = /egrep$/.test(info.name) ? '-E' : '-F'; const o = info.opts.find((/** @type {any} */ x) => /^-[EFPG]$/.test(x.key) && x.key !== own); return o ? `${C(info.nameWord.text)} は ${C(own)} を付けて動くので、${C(o.name)} を重ねるとエラーになり、何もしない` : ''; } };
+  add('egrep', { ...GREP, ...CLASH, sum: '拡張正規表現のパターンに合う行を探して表示する（grep -E と同じ。今は grep -E を使う）', man: 'grep' });
+  add('fgrep', { ...GREP, ...CLASH, sum: 'その文字を含む行を探して表示する（grep -F と同じ。今は grep -F を使う）', man: 'grep' });
+  root.CommandDict.grepKin = { say: GREP.say, CLASH };
+  add('zgrep', { ...GREP, say: (/** @type {any} */ x) => GREP.say(x, 'gzip'), sum: 'gzip で圧縮したファイルの中から、パターンに合う行を探して表示する', man: 'grep' });
 
   // -e をいくつも書いたとき。{ と } を別の -e に分けて書いてあれば、つないで読む
   const sedParts = (/** @type {any} */ x) => {

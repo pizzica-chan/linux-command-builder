@@ -12,7 +12,7 @@
   const { COMMANDS, CATEGORIES, descOf, sumOf } = window.CommandDict;
   const B = window.CommandBuilder;
   const EXAMPLES = window.CommandExamples;
-  const { esc, rich, h, isTouch, toast, copy, EFFECTS, effectBadge, tokenKinds, badMarks, setSubs, subMarks, paintText, stepList, rowList, alertEls } = window.Dom;
+  const { esc, rich, h, isTouch, toast, copy, EFFECTS, effectBadge, usageBadge, tokenKinds, badMarks, setSubs, subMarks, paintText, stepList, rowList, alertEls } = window.Dom;
 
   const inputEl = $('command');
   const viewEl = $('command-view');
@@ -542,8 +542,8 @@
   // 使用例。見にくくならないように、「例」を押したときだけ出す。開いているものの名前を覚えておく
   const usageOpen = new Set();
   const usageButton = (/** @type {CommandUsage} */ u) => h('button', { type: 'button', class: 'pick example', title: '押すと、上の欄のコマンドをこの例に替えます', onclick: () => chooseExample({ name: u.cmd, cmd: u.cmd }) },
-    h('code', { text: u.cmd }), h('span', { html: rich(u.text) }));
-  const usageList = (/** @type {CommandUsage[]} */ list) => h('div', { class: 'pick-list usage-list' }, list.map(usageButton));
+    h('code', { text: u.cmd }), h('span', {}, usageBadge(u.level), h('span', { html: rich(u.text) })));
+  const usageList = (/** @type {CommandUsage[]} */ list) => h('div', { class: 'usage-list' }, h('p', { class: 'hint', text: '選ぶと、上のコマンドが、まるごとこの例に替わります' }), h('div', { class: 'pick-list' }, list.map(usageButton)));
   // コマンドの使用例。名前だけを書いたところなら、はじめから開いておく
   function usageFields(cmd) {
     const { info } = cmd;
@@ -582,11 +582,13 @@
         h('span', {}, h('span', { class: 'option-name', text: names }), h('span', { class: 'option-desc', text: descOf(opt) }))));
     const usages = window.CommandUsages.ofOption([B.specOf(current.info), spec], opt).slice(0, 2);
     if (usages.length) {
-      const shown = usageOpen.has(key);
+      // docker build と podman build の -t のように、名前が同じでも、別のコマンドのものは分ける
+      const mine = [current.info.name, ...current.info.path.map((/** @type {any} */ x) => x.name), opt.key].join(' ');
+      const shown = usageOpen.has(mine);
       const list = shown ? usageList(usages) : null;
       const toggle = h('button', {
         type: 'button', class: 'usage-button', text: '例', 'aria-expanded': String(shown), 'aria-label': `${opt.names[0]} の使用例`, 'data-key': `usage ${key}`,
-        onclick: () => { if (shown) usageOpen.delete(key); else usageOpen.add(key); renderBuild(); },
+        onclick: () => { if (shown) usageOpen.delete(mine); else usageOpen.add(mine); renderBuild(); },
       });
       box.append(toggle);
       box.classList.add('has-usage');

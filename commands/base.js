@@ -367,7 +367,7 @@
     const own = TRIAL_SUBS[info.name || ''];
     if (own && !own.test(info.path.map((s) => s.name).join(' '))) return null;
     // kubectl の --dry-run=none は、付けないのと同じ
-    return info.opts.find((o) => o.opt && (TRIAL.test(o.opt.desc || '') || o.opt.names.includes('--assume-no') && ASKS.test(info.path.map((s) => s.name).join(' '))) && o.value !== 'none' && !/^(?:false|f|no|n|off|0)$/i.test(o.extraValue || '')) || null;
+    return info.opts.find((o) => o.opt && (TRIAL.test(o.opt.desc || '') || o.opt.names.includes('--assume-no') && ASKS.test(info.path.map((s) => s.name).join(' '))) && o.value !== 'none') || null;
   }
 
   // o は、name のオプションか。docker compose -f a.yml logs の -f のように、上の段のオプションなら、下の段の同じ名前のもの（logs の -f）とは数えない
@@ -410,6 +410,10 @@
       if (steps) return `${C(at)} に ${C(name)} というオプションはないので、エラーになり、何もしない${after}`;
       if (sure) return `${C(name)} をサブコマンドより前に書くと、すぐ後ろの ${C(skipped)} が値として読み飛ばされるので、エラーになり、何もしない${after}`;
     }
+    // rsync の --dry-run=false のように、試すだけにするオプションに値を付けたもの。試すとも、試さずにするとも言えない。
+    // rsync、git、make、patch、dpkg、cargo は、エラーになって止まることを確かめた。npm と apt は、command-info.js の SWITCHES で読む
+    const trial = trialOf(info);
+    if (trial && trial.extraValue !== undefined && !trial.spills) return `${C(trial.name)} は値を取らないのに、${C(`=${trial.extraValue}`)} が付いているので、エラーになり、何もしない`;
     // --no-hard のようにないオプションや、--forc のようにどれのことか決まらないもの（command-info.js が見分ける）
     const bad = info.items.find((i) => i.none || i.vague || i.cut);
     if (bad) return bad.cut ? `${C(bad.name)} というオプションはないので、エラーになり、何もしない（${C(bad.cut)} は、短く書けない）` : bad.none ? `${C(bad.name)} というオプションはないので、エラーになり、何もしない` : `${C(bad.name)} は、${C(bad.vague[0])} とも ${C(bad.vague[1])} とも読めるので、エラーになり、何もしない`;

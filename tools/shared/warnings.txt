@@ -2148,6 +2148,8 @@ bash	flashrom -w a.bin	危険 起動
 bash	flashrom -r a.bin	なし
 bash	nvme format /dev/nvme0n1	危険 消す
 bash	nvme list	なし
+bash	nvme sanitize -a 2 /dev/nvme0n1	危険 消す
+bash	nvme sanitize-log /dev/nvme0n1	なし
 bash	ddrescue a.img /dev/sdb m.log	危険 消す
 bash	ddrescue /dev/sdb a.img m.log	なし
 bash	mkfs.vfat -n NAME /dev/sdb1	危険 消す

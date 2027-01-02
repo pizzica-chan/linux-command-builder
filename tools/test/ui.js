@@ -191,6 +191,12 @@ for (const [q, want] of [['圧縮', 'gzip'], ['ポート', 'ss'], ['ファイル
   const want = b.box('-x').querySelector('.usage-list code').textContent;
   b.box('-x').querySelector('.usage-list .pick').click();
   is('使用例を選ぶと、上の欄に入る', b.cmd(), want);
+  b.type('mkfs');
+  ok('危険な例には、危険の印を付ける', [...b.d.querySelectorAll('#build details.usage .pick')].every((x) => x.querySelector('.badge.danger')));
+  b.type('docker build -t a .');
+  b.box('-t').querySelector('.usage-button').click();
+  b.type('podman build -t a .');
+  ok('例を開いたかどうかは、コマンドごとに覚える', !b.box('-t').querySelector('.usage-list'));
   is('使用例：エラーなし', b.errors, []);
 }
 a.fill(a.key('pick'), 'log を見る');

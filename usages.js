@@ -20,7 +20,7 @@
     [/^[ef]grep$/, 'grep'],
   ];
   // egrep と fgrep は、調べ方を選ぶオプションを重ねると、エラーになるか、意味が変わる
-  const UNFIT = /^[ef]grep (?:.* )?-\w*[EFP]/;
+  const UNFIT = /^[ef]grep (?:.* )?-\w*[EFPG]/;
 
   const LIST = String.raw`
 # ファイルと文字
@@ -340,7 +340,6 @@ zegrep -l ERROR *.gz
 zfgrep -l ERROR *.gz
 zgrep -E 'ERROR|WARN' app.log.gz
 zegrep -E 'ERROR|WARN' app.log.gz
-zfgrep -E 'ERROR|WARN' app.log.gz
 bzgrep -n ERROR app.log.bz2
 bzegrep -n ERROR app.log.bz2
 bzfgrep -n ERROR app.log.bz2
@@ -358,7 +357,6 @@ bzegrep -l ERROR *.bz2
 bzfgrep -l ERROR *.bz2
 bzgrep -E 'ERROR|WARN' app.log.bz2
 bzegrep -E 'ERROR|WARN' app.log.bz2
-bzfgrep -E 'ERROR|WARN' app.log.bz2
 xzgrep -n ERROR app.log.xz
 xzegrep -n ERROR app.log.xz
 xzfgrep -n ERROR app.log.xz
@@ -376,7 +374,6 @@ xzegrep -l ERROR *.xz
 xzfgrep -l ERROR *.xz
 xzgrep -E 'ERROR|WARN' app.log.xz
 xzegrep -E 'ERROR|WARN' app.log.xz
-xzfgrep -E 'ERROR|WARN' app.log.xz
 zstdgrep -n ERROR app.log.zst
 zstdgrep -i error app.log.zst
 zstdgrep -v DEBUG app.log.zst
@@ -2070,7 +2067,7 @@ rfkill block wifi
 rfkill unblock wifi
 rfkill -o DEVICE,SOFT
 ipmitool sdr
-ipmitool -I lanplus -H 10.0.0.5 -U admin -P secret power status
+ipmitool -I lanplus -H 10.0.0.5 -U admin -a power status
 fwupdmgr update
 fwupdmgr -y update
 fwupdmgr --force install firmware.cab
@@ -2191,7 +2188,7 @@ curl -X DELETE https://example.com/api/items/5
 curl -H 'Accept: application/json' https://example.com/api
 curl -d 'name=app' https://example.com/api/items
 curl -H 'Content-Type: application/json' -d '{"name":"app"}' https://example.com/api/items
-curl -u user:pass https://example.com/private
+curl -u user https://example.com/private
 curl -k https://localhost:8443/
 curl -F 'file=@photo.jpg' https://example.com/upload
 curl -A 'Mozilla/5.0' https://example.com/
@@ -2454,7 +2451,7 @@ sshfs -p 2222 user@server:/data /mnt
 sshfs -o reconnect user@server:/data /mnt
 sshpass -f pass.txt ssh user@server
 sshpass -e ssh user@server
-sshpass -p 'secret' ssh user@server
+sshpass -f ~/.ssh/pass.txt ssh user@server
 dhclient eth0
 dhclient -v eth0
 dhclient -r eth0
@@ -3418,7 +3415,7 @@ pulumi up -y
 pulumi up --skip-preview
 pulumi new aws-typescript
 pulumi config set region ap-northeast-1
-pulumi config set --secret dbPassword secret
+pulumi config set --secret dbPassword
 cdk deploy --all
 cdk deploy MyStack --require-approval never
 cdk --profile dev deploy
@@ -3620,10 +3617,10 @@ redis-cli -h cache.example.com -p 6379 info
 valkey-cli -h cache.example.com -p 6379 info
 redis-cli -n 1 get user:5
 valkey-cli -n 1 get user:5
-redis-cli -a secret ping
-valkey-cli -a secret ping
-redis-cli --user app -a secret ping
-valkey-cli --user app -a secret ping
+redis-cli --askpass ping
+valkey-cli --askpass ping
+redis-cli --user app --askpass ping
+valkey-cli --user app --askpass ping
 redis-cli -c -h node1 get user:5
 valkey-cli -c -h node1 get user:5
 redis-cli --tls -h cache.example.com ping
@@ -3639,33 +3636,33 @@ redis-benchmark -q
 redis-benchmark -h cache.example.com -p 6379 -c 50 -n 10000
 redis-benchmark -t get,set -q
 mongosh mydb
-mongosh --host db.example.com --port 27017 -u app -p secret --authenticationDatabase admin
+mongosh --host db.example.com --port 27017 -u app --authenticationDatabase admin
 mongosh --eval 'db.users.countDocuments()' mydb
 mongosh -f script.js
 mongosh --json=relaxed --eval 'db.stats()' mydb
 mongosh --tls --host db.example.com
 mongodump -d mydb -o backup/
 mongodump -d mydb -c users -q '{"age": {"$gt": 20}}'
-mongodump --host db.example.com --port 27017 -u app -p secret --authenticationDatabase admin
+mongodump --host db.example.com --port 27017 -u app --authenticationDatabase admin
 mongodump --uri='mongodb://localhost/mydb' --gzip --archive=mydb.gz
 mongorestore backup/
 mongorestore --drop backup/
 mongorestore -d mydb -c users backup/mydb/users.bson
-mongorestore --host db.example.com --port 27017 -u app -p secret --authenticationDatabase admin backup/
+mongorestore --host db.example.com --port 27017 -u app --authenticationDatabase admin backup/
 mongorestore --uri='mongodb://localhost' --nsInclude='mydb.*' backup/
 mongoexport -d mydb -c users -o users.json
 mongoexport -d mydb -c users --type=csv -f name,age -o users.csv
 mongoexport -d mydb -c users -q '{"age": 20}'
-mongoexport --host db.example.com --port 27017 -u app -p secret --authenticationDatabase admin -d mydb -c users
+mongoexport --host db.example.com --port 27017 -u app --authenticationDatabase admin -d mydb -c users
 mongoexport --uri='mongodb://localhost/mydb' -c users
 mongoimport -d mydb -c users --file=users.json
 mongoimport -d mydb -c users --type=csv --headerline --file=users.csv
 mongoimport -d mydb -c users --drop --jsonArray --file=users.json
-mongoimport --host db.example.com --port 27017 -u app -p secret --authenticationDatabase admin -d mydb -c users users.json
+mongoimport --host db.example.com --port 27017 -u app --authenticationDatabase admin -d mydb -c users users.json
 mongoimport --uri='mongodb://localhost/mydb' -c users users.json
-sqlplus scott/tiger@orcl
-sqlplus -s scott/tiger@orcl @report.sql
-sqlplus -M 'CSV ON' scott/tiger@orcl @report.sql
+sqlplus scott@orcl
+sqlplus -s scott@orcl @report.sql
+sqlplus -M 'CSV ON' scott@orcl @report.sql
 exp scott/tiger@orcl file=scott.dmp owner=scott
 imp scott/tiger@orcl file=scott.dmp full=y
 sqlldr scott/tiger@orcl control=load.ctl
@@ -4315,7 +4312,7 @@ gh browse 12
 gh browse -R cli/cli
 gh secret set API_KEY
 gh variable set API_KEY
-gh secret set API_KEY -b value
+gh secret set API_KEY < api_key.txt
 gh variable set API_KEY -b value
 gh secret delete API_KEY
 gh variable delete API_KEY
@@ -4666,7 +4663,7 @@ psql -d mydb --csv -c 'SELECT * FROM users' > users.csv
 psql -d mydb -x -c 'SELECT * FROM users'
 psql -d mydb -v ON_ERROR_STOP=1 -f migrate.sql
 pg_isready -h db.example.com -p 5432
-sqlplus -L scott/tiger@orcl
+sqlplus -L scott@orcl
 mongosh --quiet --eval 'db.stats()' mydb
 mongorestore --gzip --archive=mydb.gz
 mongorestore --dryRun -v backup/
@@ -4800,7 +4797,7 @@ zselect -t 100
 `;
 
   /** @typedef {{ cmd: string, name: string }} Line */
-  /** @typedef {{ cmd: string, text: string, opts: Set<any> }} Usage */
+  /** level は、変更が起きるか。危険の注意が出るものは danger @typedef {{ cmd: string, text: string, opts: Set<any>, level: EffectLevel | 'danger' }} Usage */
 
   /** @type {Map<string, Line[]> | null} */
   let index = null;
@@ -4832,6 +4829,19 @@ zselect -t 100
     return spec.name;
   }
 
+  // 例に付ける判定。「危険」の注意が出るものは danger、ほかは、変更が起きるか
+  /** @type {Map<string, EffectLevel | 'danger'>} */
+  const levels = new Map();
+  /** @param {string} cmd @param {Explained} [now] 読んだ結果があれば @returns {EffectLevel | 'danger'} */
+  function levelOf(cmd, now = root.CommandExplain.explain(cmd)) {
+    let level = levels.get(cmd);
+    if (!level) {
+      level = now.warnings.some((/** @type {any} */ w) => w.level === 'danger') ? 'danger' : root.CommandEffect.summary(now.commands, now.asts).level;
+      levels.set(cmd, level);
+    }
+    return level;
+  }
+
   /** @type {Map<any, Usage[]>} */
   const made = new Map();
   /** コマンドかサブコマンド（辞書の中身）の例。なければ空
@@ -4854,7 +4864,9 @@ zselect -t 100
       const hit = now.commands.find((/** @type {any} */ c) => c.info.name === name && (c.info.sub || c.info.spec) === spec || c.info.name === name && spec.subMap && [c.info.spec, ...c.info.path].includes(spec));
       if (!hit) continue;
       // パイプの後ろの例でも、つないだもの全体の要約を出す
-      list.push({ cmd, text: now.steps.map((/** @type {any} */ s) => s.text).join('。'), opts: new Set(hit.info.opts.map((/** @type {any} */ o) => o.opt).filter(Boolean)) });
+      // fgrep で ^# を探すような、記号の意味がなくなる例は借りない
+      if (/^fgrep/.test(cmd) && /[\^$*|\\[]/.test(hit.info.operands.length ? hit.info.operands[0].word.value : '')) continue;
+      list.push({ cmd, level: levelOf(cmd, now), text: now.steps.map((/** @type {any} */ s) => s.text).join('。'), opts: new Set(hit.info.opts.map((/** @type {any} */ o) => o.opt).filter(Boolean)) });
     }
     made.set(spec, list);
     return list;
@@ -4894,5 +4906,5 @@ zselect -t 100
     return list.length ? list[0].cmd : '';
   }
 
-  root.CommandUsages = { of, some, ofOption, one, pathOf, LIST };
+  root.CommandUsages = { of, some, ofOption, one, levelOf, pathOf, LIST };
 })(typeof window !== 'undefined' ? window : globalThis);

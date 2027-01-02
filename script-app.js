@@ -389,7 +389,7 @@
           x.test && x.test.length ? h('div', { class: 'test' }, flowEl(x.test, model, trail)) : null,
           x.blocks.length ? flowEl(x.blocks, model, trail) : h('p', { class: 'skip', text: '何もしないで次へ' }),
           x.fall ? h('p', { class: 'skip', text: x.fall === 'next' ? '続けて、すぐ下の場合の中身も実行する' : '続けて、残りの場合も調べる' }) : null);
-        return h('div', { class: 'node' }, link(h('div', { class: 'fork' }, ask, h('div', { class: `branches n${Math.min(b.branches.length, 3)}` }, b.branches.map(branch)),
+        return h('div', { class: 'node' }, link(h('div', { class: 'fork' }, ask, window.Dom.branches(b.branches.map(branch), `n${Math.min(b.branches.length, 3)}`),
           b.also ? h('p', { class: 'hint', text: '「はい」の側が失敗したときは、「いいえ」の側も動きます' }) : null, io, backTag), model, b));
       }
       default: return h('div', { class: 'node' });

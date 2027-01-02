@@ -498,7 +498,7 @@ zipgrep -x '*.txt' foo a.zip	read	`foo` の中の `a.zip` から、行全体が 
 ipcrm -a shm	change	自分が消せる共有メモリ、メッセージキュー、セマフォを、すべて消す	pitfall `-a` のあとの種類は、空白を空けずに `-ashm` と書きます。空けると、エラーになります
 ipcrm --all=shm	change	自分が消せる共有メモリを、すべて消す	
 pr +2:5 a.txt	read	`a.txt` の `2` ページ目から `5` ページ目までを、見出しとページの区切りを付けて表示する	
-zegrep -e foo a.gz	read	gzip で圧縮した `a.gz` の中から、拡張正規表現 `foo` に合う行を探して表示する	
+zegrep -e foo a.gz	read	gzip で圧縮した `a.gz` から、`foo` を含む行を選んで表示する	
 ./a.sh $X b c	maybe	`./a.sh` を実行する（引数は `$X`、`b`、`c`）	
 sqlite3 -readonly a.db 'DELETE FROM t'	read	SQLite のファイル `a.db` で `DELETE FROM t` を実行する	pitfall 読むだけの形（`-readonly`）で開いているので、書き込む SQL は失敗します
 [[ $a == $b ]]	-	`$a` が `$b` と同じ文字かを調べる	
@@ -684,8 +684,8 @@ ln -s -t dir a	change	`a` を指すシンボリックリンクを `dir` の中�
 make CC=gcc all	maybe	Makefile に書いた `all` の手順を実行する（変数 `CC=gcc` を渡す）	
 cmake --target -t a	change	CMakeLists.txt から、プログラムを作る手順を用意する	
 nstat -n	change	ネットワークの細かい統計を表示せずに、次に差を出すための記録だけを新しくする	
-bzegrep foo a.bz2	read	bzip2 で圧縮した `a.bz2` の中から、拡張正規表現 `foo` に合う行を探して表示する	
-bzfgrep foo a.bz2	read	bzip2 で圧縮した `a.bz2` の中から、文字 `foo` を含む行を探して表示する	
+bzegrep foo a.bz2	read	bzip2 で圧縮した `a.bz2` から、`foo` を含む行を選んで表示する	
+bzfgrep foo a.bz2	read	bzip2 で圧縮した `a.bz2` から、`foo` を含む行を選んで表示する	
 find . \( -name a -o -name b \) -delete	change	`.` の中から、名前が `a` か `b` に合うものを探して、消す（元に戻せない）	danger 見つけたものを消します。元に戻せません。先に `-delete` を外して、対象を確かめてください
 find . -name a -prune -o -type f -print	read	`.` の中から、名前が `a` に合うものの中は調べずに、すべてのファイルを探して、名前を表示する	
 find . -name a -print -quit	read	`.` の中から、名前が `a` に合うものを探して、名前を表示する（1 つ見つけたら終わる）	
@@ -10994,14 +10994,14 @@ gh pr --squash merge 1	read	`--squash` をサブコマンドより前に書く�
 gh repo --yes delete o/r	read	`--yes` をサブコマンドより前に書くと、すぐ後ろの `delete` が値として読み飛ばされるので、エラーになり、何もしない（`delete` のあとに書く）	
 gh --repo=o/r pr list	read	プルリクエストの一覧を表示する（リポジトリ `o/r` の中で行う）	
 gh -L 5 pr list	read	プルリクエストの一覧を表示する（`5` 件まで表示する）	
-gh --hostname example.com pr list	maybe	プルリクエストの一覧を表示する	
-gh --hostname example.com repo delete o/r --yes	change	リポジトリ `o/r` を消す（確かめずに進める）	danger 課題やプルリクエストも一緒に消えます
+gh --hostname example.com pr list	maybe	`--hostname` がないオプションなら、エラーになる。新しい版で足されたオプションなら、プルリクエストの一覧を表示する	
+gh --hostname example.com repo delete o/r --yes	maybe	`--hostname` がないオプションなら、エラーになる。新しい版で足されたオプションなら、リポジトリ `o/r` を消す（確かめずに進める）	danger 課題やプルリクエストも一緒に消えます
 gh --yes=true repo delete o/r	change	リポジトリ `o/r` を消す（確かめずに進める）	danger 課題やプルリクエストも一緒に消えます
 kubectl --force delete pod a	read	`--force` をサブコマンドより前に書くと、すぐ後ろの `delete` が値として読み飛ばされるので、エラーになり、何もしない（`delete` のあとに書く）	
 kubectl --token x delete pod a	change	Kubernetes の Pod `a` を消す	caution 接続先が合っているか、先に `kubectl config current-context` で確かめてください
 kubectl --warnings-as-errors delete pod a	change	Kubernetes の Pod `a` を消す	caution 接続先が合っているか、先に `kubectl config current-context` で確かめてください
 kubectl --unknown delete pod a	maybe	`--unknown` がないオプションなら、すぐ後ろの `delete` が値として読み飛ばされるので、エラーになる。新しい版で足されたオプションなら、`delete` を動かす	caution 接続先が合っているか、先に `kubectl config current-context` で確かめてください
-kubectl --unknown x delete pod a	change	Kubernetes の Pod `a` を消す	caution 接続先が合っているか、先に `kubectl config current-context` で確かめてください
+kubectl --unknown x delete pod a	maybe	`--unknown` がないオプションなら、エラーになる。新しい版で足されたオプションなら、Kubernetes の Pod `a` を消す	caution 接続先が合っているか、先に `kubectl config current-context` で確かめてください
 helm --wait upgrade r c	read	`--wait` をサブコマンドより前に書くと、すぐ後ろの `upgrade` が値として読み飛ばされるので、エラーになり、何もしない（`upgrade` のあとに書く）	
 helm --wait --debug upgrade r c	change	アプリ `r` を新しくする（チャート（入れるものをまとめたもの）`c` を使う。動き出すまで待つ）	
 helm --registry-config x uninstall r	change	入れたアプリ `r` を消す	caution アプリが止まります。データが消えることもあります
@@ -11019,7 +11019,7 @@ podman --connection prod ps	read	動いているコンテナの一覧を表示�
 podman --connection=prod ps	read	動いているコンテナの一覧を表示する	
 podman --connection log rm -f a	change	コンテナ `a` を消す（動いていても、止めて消す）	
 podman --url unix:///tmp/x ps	read	動いているコンテナの一覧を表示する	
-docker --foo x rm a	change	コンテナ `a` を消す	
+docker --foo x rm a	maybe	`--foo` がないオプションなら、エラーになる。新しい版で足されたオプションなら、コンテナ `a` を消す	
 cargo --color never build	change	Rust のプログラムを作る	
 borg --repo=repo list	read	バックアップの一覧を表示する	
 ansible all -m cron -a "name=x job=\"rm -rf /tmp/a\""	change	`all` のマシンで、部品 `cron` を使う（`name=x job="rm -rf /tmp/a"`）	danger ディレクトリを中身ごと消します。ごみ箱には入らず、元に戻せません。先に ls で、消えるものを確かめてください
@@ -11058,7 +11058,7 @@ gh -- pr list	read	`--` より後ろの `pr` は、サブコマンドとして�
 gh pr -- merge 1	read	`--` より後ろの `merge` は、サブコマンドとして読まれないので、エラーになるか、使い方を表示するだけで、何もしない	
 gh --squash x pr merge	change	プルリクエスト `x` を取り込む（1 つのコミットにまとめて取り込む）	
 gh --web -R o/r pr merge 1	read	`--web` をサブコマンドより前に書くと、すぐ後ろの `-R` が値として読み飛ばされるので、エラーになり、何もしない	
-gh -z x pr list	maybe	プルリクエストの一覧を表示する	
+gh -z x pr list	maybe	`-z` がないオプションなら、エラーになる。新しい版で足されたオプションなら、プルリクエストの一覧を表示する	
 gh repo delete o/r -h	read	`gh` の使い方を表示する	
 gh repo delete o/r --yes=false	change	リポジトリ `o/r` を消す	danger 課題やプルリクエストも一緒に消えます
 kubectl --force --grace-period=0 delete pod x	change	Kubernetes の Pod `x` を、後始末を待たずに消す	caution 接続先が合っているか、先に `kubectl config current-context` で確かめてください
@@ -11136,3 +11136,19 @@ docker compose -f a.yml logs	read	ログを表示する（設定ファイルと�
 docker compose -v logs	read	ログを表示する	
 docker -c ctx run -c 5 alpine	change	イメージ `alpine` から新しいコンテナを作って、動かす	
 nerdctl --tls rm x	change	コンテナ `x` を消す	
+fgrep -v '^#' app.conf	read	`app.conf` から、`^#` を含まない行を選んで表示する	
+fgrep -E 'a|b' x	read	`fgrep` は `-F` を付けて動くので、`-E` を重ねるとエラーになり、何もしない	
+zfgrep -v '^#' a.gz	read	gzip で圧縮した `a.gz` から、`^#` を含まない行を選んで表示する	
+zfgrep -E 'a|b' a.gz	read	`zfgrep` は `-F` を付けて動くので、`-E` を重ねるとエラーになり、何もしない	
+zegrep -v '^#' a.gz	read	gzip で圧縮した `a.gz` から、`#` で始まる行以外を選んで表示する	
+gh --foo=bar pr merge 1	maybe	`--foo` がないオプションなら、エラーになる。新しい版で足されたオプションなら、プルリクエスト `1` を取り込む	
+gh --foo bar pr merge 1	maybe	`--foo` がないオプションなら、エラーになる。新しい版で足されたオプションなら、プルリクエスト `1` を取り込む	
+gh pr --foo=bar merge 1	maybe	`--foo` がないオプションなら、エラーになる。新しい版で足されたオプションなら、プルリクエスト `1` を取り込む	
+docker --foo=bar rm a	maybe	`--foo` がないオプションなら、エラーになる。新しい版で足されたオプションなら、コンテナ `a` を消す	
+npm publish --dry-run=0	read	実際にはせずに、`0` のパッケージを公開するとどうなるかを調べる	pitfall `--dry-run` は値を取らないオプションです。`=0` の `0` は、値ではなく、別の引数として読まれます
+npm install --dry-run=0 x	read	実際にはせずに、パッケージ `0`、`x` を入れるとどうなるかを調べる	pitfall `--dry-run` は値を取らないオプションです。`=0` の `0` は、値ではなく、別の引数として読まれます
+rsync -a --dry-run=false a b	read	`--dry-run` は値を取らないのに、`=false` が付いているので、エラーになり、何もしない	
+rsync -a --dry-run=1 a b	read	`--dry-run` は値を取らないのに、`=1` が付いているので、エラーになり、何もしない	
+git clean -f --dry-run=false	read	`--dry-run` は値を取らないのに、`=false` が付いているので、エラーになり、何もしない	
+apt-get install --dry-run=false x	change	パッケージ `x` を入れる（もう入っていれば新しくする）	
+nvme sanitize-log /dev/nvme0n1	read	`/dev/nvme0n1` の中身を消す処理の、進み具合を表示する	

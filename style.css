@@ -286,6 +286,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 .kind-usage { display: flex; align-items: baseline; gap: 8px; margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--border); }
 .kind-usage[hidden] { display: none; }
 .kind-usage > span { flex-shrink: 0; color: var(--muted); font-size: 0.78rem; }
+.kind-usage > span:empty { display: none; }
 .kind-usage code { padding: 0; background: none; font-size: 0.82rem; }
 .kind-marks i { position: absolute; border: 1.5px solid var(--accent); border-radius: 3px; }
 /* コマンド置換の範囲。始まりと終わりの記号は、濃い色で囲む */
@@ -668,7 +669,11 @@ body.wide .site-header { max-width: 1500px; }
 .ask-head .badge { margin-top: 2px; }
 .test { margin: 8px 0 0; padding: 8px; border-radius: 8px; background: var(--bg); }
 /* 分かれた先は、幅があれば横に並べる */
-.branches { display: flex; flex-wrap: wrap; gap: 14px 12px; margin-top: 14px; }
+.branches { position: relative; display: flex; flex-wrap: wrap; gap: 14px 12px; margin-top: 14px; }
+/* 折り返したとき（dom.js の branches）。下の段へは、左の幹線からつなぐ */
+.branches.rows { row-gap: 28px; padding-left: 14px; }
+.branches.rows::before { content: ''; position: absolute; left: 3px; top: -14px; height: calc(var(--rail) + 1px); border-left: 2px solid var(--muted); }
+.branches > .branch.low::before { top: -16px; left: calc(2px - var(--from)); width: calc(var(--from) + 20px); height: 13px; border: solid var(--muted); border-width: 2px 2px 0 0; }
 .branch { position: relative; flex: 1 1 250px; min-width: 0; padding: 8px 8px 10px; border: 1px solid var(--border); border-top: 3px solid var(--ok); border-radius: 8px; background: var(--bg); }
 .branch.no { border-top-color: var(--muted); }
 /* することのない側は狭くして、ある側に幅を譲る */
@@ -760,3 +765,26 @@ body.wide .site-header { max-width: 1500px; }
   details.more > summary { padding: 8px 0; }
   .icon-button { padding: 4px 12px; }
 }
+
+/* 使用例。「組み立てる」の欄では、「例」を押すと開く。押せることが分かるように、いつも枠と矢印を付ける。Tab キーの候補では、選んでいるものの例を 1 行だけ出す */
+.option.has-usage { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; align-items: start; }
+.option.has-usage > :not(.option-head, .usage-button) { grid-column: 1 / -1; }
+.usage-button { padding: 1px 9px; border-color: var(--accent); color: var(--accent); font-size: 0.82rem; white-space: nowrap; }
+.usage-button::after { content: ''; display: inline-block; margin: 0 0 2px 6px; border: 4px solid transparent; border-top-color: currentColor; border-bottom-width: 0; vertical-align: middle; }
+.usage-button[aria-expanded="true"] { background: var(--accent); color: var(--surface); }
+.usage-button[aria-expanded="true"]::after { transform: rotate(180deg); }
+.usage-list { margin: 4px 0 0; }
+.usage-list .hint { margin: 0 0 4px; font-size: 0.8rem; }
+.option .usage-list { margin: 0 0 6px 20px; }
+.usage-list .pick { display: block; padding: 5px 8px; }
+.usage-list .pick > code { display: block; color: var(--text); overflow-wrap: anywhere; }
+.usage-list .pick span code { color: inherit; }
+/* 印の色は変えない */
+.usage-list .pick span:not(.badge) { color: var(--muted); font-size: 0.82rem; }
+.usage-list .pick .badge, .complete-usage .badge, .kind-usage .badge { margin-right: 6px; font-size: 0.72rem; }
+.complete-usage { display: flex; align-items: baseline; gap: 8px; margin: 0; padding: 4px 10px; border-top: 1px solid var(--border); font-size: 0.82rem; }
+.complete-usage[hidden] { display: none; }
+.complete-usage > span:not(.badge) { color: var(--muted); }
+.complete-usage > span { flex-shrink: 0; }
+.complete-usage code { padding: 0; background: none; overflow-wrap: anywhere; }
+@media (max-width: 820px) { .usage-button { min-width: 48px; min-height: 32px; } }

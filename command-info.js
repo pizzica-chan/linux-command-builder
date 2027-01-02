@@ -153,6 +153,12 @@
       if (it.word && it.word.swapped) { it.start = it.word.start; it.end = it.word.end; }
       if (it.valueSpan && it.valueWord && it.valueWord.swapped) it.valueSpan = { start: it.valueWord.start, end: it.valueWord.end };
     }
+    // gh --foo=bar pr merge 1 のように、サブコマンドより前に、説明も名前もないオプションがあるもの。ないオプションなら、gh も docker もエラーになる
+    if (info.sub && !info.astray && info.spec && info.spec.early && /^(?:cobra|steps)$/.test(info.spec.early)) {
+      const last = info.items.filter((/** @type {any} */ i) => i.type === 'sub').pop();
+      const odd = last && info.items.find((/** @type {any} */ i) => i.type === 'unknown' && i.reason === 'opt' && !(i.man && i.man.known) && !i.help && i.start < last.start);
+      if (odd) info.astray = { name: odd.name, skipped: '', home: '', word: odd.word, sure: false };
+    }
     if (/** @type {any} */ (info.spec).slotTable) fillSlots(info);
     assignRoles(info);
     if (info.spec.evalWords) nestJoined(info);
@@ -281,8 +287,8 @@
   }
 
   // --rm=false のように、値を取らないオプションに =false などを付けると、付けないのと同じになるコマンド。nopt は、--dry-run false のように空けて書いても、同じに読む（npm 10 で確かめた）
-  const SWITCH_OFF = { go: /^(?:false|f|0)$/i, mysql: /^(?:false|off|0)$/i, nopt: /^false$/ };
-  const SWITCHES = { ...Object.fromEntries('terraform vault consul crictl shfmt go'.split(' ').map((n) => [n, 'go'])), npm: 'nopt', pnpm: 'nopt', ...Object.fromEntries('mysql mysqldump mysqladmin mysqlcheck mysqlimport mysqlshow mysqlbinlog mariadb mariadb-dump'.split(' ').map((n) => [n, 'mysql'])) };
+  const SWITCH_OFF = { go: /^(?:false|f|0)$/i, mysql: /^(?:false|off|0)$/i, nopt: /^false$/, apt: /^(?:false|no|without|off|disable|0)$/i };
+  const SWITCHES = { ...Object.fromEntries('terraform vault consul crictl shfmt go'.split(' ').map((n) => [n, 'go'])), npm: 'nopt', pnpm: 'nopt', apt: 'apt', 'apt-get': 'apt', ...Object.fromEntries('mysql mysqldump mysqladmin mysqlcheck mysqlimport mysqlshow mysqlbinlog mariadb mariadb-dump'.split(' ').map((n) => [n, 'mysql'])) };
   // Cobra で作ったもの（辞書の shortEq）は、どれも go と同じ
   const switchOf = (/** @type {any} */ info) => SWITCHES[info.name] || (info.spec.shortEq ? 'go' : '');
 
@@ -886,7 +892,12 @@
         if (f.spec.negate) undo(info, o);
         if (eq > 0) {
           if (f.opt.arg) setValue(o, v.slice(eq + 1), plainTo(w, eq) ? w.text.slice(eq + 1) : v.slice(eq + 1), plainTo(w, eq) ? w.start + eq + 1 : w.start, w.end, w, true);
-          else if (!kind || kind === 'nopt' && !/^(?:true|false)$/.test(set)) o.extraValue = set;
+          else if (kind === 'nopt' && !/^(?:true|false)$/.test(set)) {
+            // npm の --dry-run=0 は、--dry-run を付けて、0 を別の引数として書いたのと同じ（npm 10 で確かめた）
+            o.extraValue = set;
+            o.spills = true;
+            if (set && plainTo(w, v.length)) addOperand(ctx, { ...w, start: w.start + eq + 1, text: set, value: set, parts: w.parts.map((/** @type {any} */ p) => ({ ...p, start: w.start + eq + 1, value: set, text: set })) });
+          } else if (!kind || kind === 'apt' && !/^(?:true|yes|with|on|enable|1)$/i.test(set)) o.extraValue = set;
         } else if (f.opt.arg && (!f.opt.arg.optional || wantsNext(spec, name, ctx))) takeNext(ctx, o);
         return;
       }
