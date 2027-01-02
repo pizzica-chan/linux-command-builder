@@ -26,7 +26,9 @@
     const count = h('p', { class: 'complete-count', role: 'status' });
     const list = h('ul', { class: 'complete-list', id: `${id}-list`, role: 'listbox', 'aria-label': '候補' });
     const foot = h('p', { class: 'complete-foot' });
-    const box = h('div', { class: 'complete', hidden: true }, count, list, foot);
+    // 選んでいる候補の使用例。どれを選んでいるときも、ここの 1 行だけに出す
+    const usage = h('p', { class: 'complete-usage', hidden: true });
+    const box = h('div', { class: 'complete', hidden: true }, count, list, usage, foot);
     host.append(box);
     if (place) {
       const again = () => { if (open) place(box, list, open.at); };
@@ -64,6 +66,7 @@
       list.scrollTop = 0;
       foot.textContent = `${items.length && r.note ? `${r.note}。` : ''}${isTouch() ? (items.length ? '押すと入ります' : '') : items.length ? 'Tab か ↑↓ で選んで、Enter で入れます。Esc で閉じます' : 'Esc を押してから Tab を押すと、次の欄へ移れます'}`;
       foot.hidden = !foot.textContent;
+      usage.hidden = true;
       box.hidden = false;
       if (place) place(box, list, at);
       input.removeAttribute('aria-activedescendant');
@@ -79,6 +82,12 @@
       row.setAttribute('aria-selected', 'true');
       if (row.scrollIntoView) row.scrollIntoView({ block: 'nearest' });
       input.setAttribute('aria-activedescendant', row.id);
+      const { usage: about } = open.r.items[open.pick];
+      const example = about ? window.CommandUsages.one(about.specs, about.opt) : '';
+      usage.replaceChildren(...(example ? [h('span', { text: '例' }), h('code', { text: example })] : []));
+      usage.hidden = !example;
+      // 例が出て一覧の高さが変わっても、入力欄に重ならないようにする
+      if (place) place(box, list, open.at);
     }
 
     /** @param {number} from @param {number} to @param {string} text */

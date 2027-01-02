@@ -50,6 +50,17 @@ is('登録したエイリアス', at('«gs -s', { aliases: new Map([['gs', 'git 
 
 is('何の大きさなのかも書く', (() => { const k = kindAt(explain('traceroute example.com 60'), 24); return k && k.text; })(), 'パケットの大きさ（バイト）');
 
+// 使用例
+const example = (/** @type {string} */ marked) => { const k = kindAt(explain(marked.replace('«', '')), marked.indexOf('«')); return k && k.example; };
+is('オプションの使用例', example('tar -xf a.tar «-C /opt'), 'tar -xzvf backup.tar.gz -C /tmp');
+is('オプションの値の使用例', example('tar -xf a.tar -C «/opt'), 'tar -xzvf backup.tar.gz -C /tmp');
+is('まとめて書いたオプションは、その文字の例', /-\w*t/.test(example('tar -«tf a.tar') || ''), true);
+is('サブコマンドの使用例', example('git «clone x'), 'git clone https://github.com/git/git.git');
+is('サブコマンドのあるときは、コマンドの名前には例を付けない', example('«git clone x'), undefined);
+is('引数には例を付けない', example('ls «src'), undefined);
+is('今の入力と同じ例は出さない', example('«rmdir empty_dir') === 'rmdir empty_dir', false);
+is('中で動くコマンドの使用例', (example('sudo «ls') || '').slice(0, 2), 'ls');
+
 // 説明の文に出てくる短いコード
 const of = (/** @type {string} */ src, /** @type {string} */ code) => { const k = kindOf([explain(src)], code); return k && k.label; };
 is('変数は $ なしでも分かる', of('for h in web1; do echo $h; done', 'h'), '変数');

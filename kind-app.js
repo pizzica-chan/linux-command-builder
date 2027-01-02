@@ -4,11 +4,14 @@
 
   const { h, rich } = window.Dom;
 
-  /** @typedef {{ el: Element, base: number, from: number, to: number, kind: { label: string, color: string, text: string } }} Found */
+  /** @typedef {{ el: Element, base: number, from: number, to: number, kind: { label: string, color: string, text: string, example?: string } }} Found */
 
   const name = h('b', {});
   const text = h('span', {});
-  const tip = h('div', { class: 'kind-tip', 'aria-hidden': 'true', hidden: true }, name, text);
+  // 使用例。種類を調べる側（kinds.js）が example を返したときだけ出す
+  const sample = h('code', {});
+  const usage = h('div', { class: 'kind-usage', hidden: true }, h('span', { text: '例' }), sample);
+  const tip = h('div', { class: 'kind-tip', 'aria-hidden': 'true', hidden: true }, name, text, usage);
   const marks = h('div', { class: 'kind-marks', 'aria-hidden': 'true' });
   // 枠と説明を入れておく、大きさのない要素。画面ではなく、文字と同じ所に置く。
   // 画面に固定すると、iPhone でキーボードが出て画面がずれたときに、文字から離れてしまう
@@ -139,6 +142,8 @@
     name.textContent = f.kind.label;
     text.innerHTML = rich(f.kind.text);
     text.hidden = !f.kind.text;
+    sample.textContent = f.kind.example || '';
+    usage.hidden = !f.kind.example;
     const home = f.el.closest('.editor') || document.body;
     if (layer.parentElement !== home) home.append(layer);
     tip.hidden = false;

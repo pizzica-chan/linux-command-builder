@@ -65,12 +65,16 @@
   const NAMES = { read: 0, unset: 0, mapfile: 0, readarray: 0, getopts: 1 };
 
   /** @typedef {{ start: number, end: number, kind: string, text: string, more: string }} Piece */
+  // 使用例を出す所。specs は、usages.js の one に渡すもの
+  /** @typedef {{ start: number, end: number, specs: any[], opt: any }} Use */
 
-  /** @param {Explained} now @returns {{ pieces: Piece[], at: Int32Array, rows: (Row & { up: any })[], rowAt: Int32Array, byName: Map<string, Piece[]> }} */
+  /** @param {Explained} now @returns {{ pieces: Piece[], at: Int32Array, rows: (Row & { up: any })[], rowAt: Int32Array, byName: Map<string, Piece[]>, uses: Use[], src: string }} */
   function build(now) {
     const { src } = now;
     /** @type {Piece[]} */
     const pieces = [];
+    /** @type {Use[]} */
+    const uses = [];
     const at = new Int32Array(src.length).fill(-1);
     // エイリアスの後ろに書いた引数は、置き換えたあとの文で読んで、もとの入力の中の場所に戻す
     /** @type {{ from: number, to: number, length: number }[] | null} */
@@ -92,6 +96,9 @@
       pieces.push({ start: s, end: e, kind, text: note, more });
       at.fill(pieces.length - 1, s, e);
     };
+
+    /** @param {Span} own @param {any[]} specs @param {any} [opt] */
+    const use = (own, specs, opt = null) => { const p = home(own.start, own.end); if (p) uses.push({ ...p, specs, opt }); };
 
     // from と to は、語の一部だけを調べるときの範囲。text は、文字の部分の説明。code は、中身をコマンドとして実行する文字列のとき
     /** @param {ShellPart} p @param {number} from @param {number} to @param {string} text @param {boolean} [code] */
@@ -250,11 +257,16 @@
         test(list);
         return;
       }
+      // git のように、後ろのサブコマンドですることが決まるものは、サブコマンドのほうに例を出す
+      if (info.spec && !info.alias && !info.func && !info.sub) use(n, [info.spec]);
       if (info.alias) for (const x of info.nested) again(x);
       for (const it of info.items) {
         const w = it.word;
         switch (it.type) {
-          case 'sub': case 'unknownsub': word(w, 'sub'); break;
+          case 'sub': case 'unknownsub':
+            word(w, 'sub');
+            if (it.type === 'sub' && it.spec === info.sub) use(w, [info.sub]);
+            break;
           case 'arg': {
             if (it.role && it.role.kind === 'assign') { assign(w); break; }
             const k = info.operands.findIndex((o) => o.word === w);
@@ -268,6 +280,11 @@
             // --name=値 の = までを、オプションの名前とみなす。--yes=true のように、値を取らないものは、全体
             put(it.start, it.apart ? it.end : it.off || it.extraValue || !it.valueSpan && w && text[it.end] === '=' ? w.end : it.valueSpan && text[it.end] === '=' ? it.end + 1 : it.end, 'opt');
             if (it.valueSpan) word(it.valueWord || w, 'optval', '', { clip: it.valueSpan });
+            if (it.opt) {
+              const specs = [info.sub || info.spec, it.spec];
+              use(it, specs, it.opt);
+              if (it.valueSpan) use(it.valueSpan, specs, it.opt);
+            }
             break;
           case 'unknown': case 'num': case 'signal': case 'plus': case 'plusword': case 'plusoff': case 'optvar':
             if (it.reason === 'func') { word(w, 'arg'); break; }
@@ -329,7 +346,7 @@
       if (at[p.start] !== k) return;
       for (const t of names(src.slice(p.start, p.end), p.kind)) { const list = byName.get(t); if (list) list.push(p); else byName.set(t, [p]); }
     });
-    return { pieces, at, rows, rowAt, byName };
+    return { pieces, at, rows, rowAt, byName, uses, src };
   }
 
   /** @type {WeakMap<Explained, ReturnType<typeof build>>} */
@@ -353,7 +370,17 @@
     }
     // 「変数: 変数 host の値」のように、同じ言葉を繰り返さない
     if (text.startsWith(`${label} `)) text = text.slice(label.length + 1);
-    return { start: p.start, end: p.end, label, color, text: [text, p.more].filter(Boolean).join('。') };
+    return { start: p.start, end: p.end, label, color, text: [text, p.more].filter(Boolean).join('。'), ...usage(d, p) };
+  }
+
+  // コマンド、サブコマンド、オプションと、その値には、使用例を付ける。今の入力と同じ例は、付けない
+  /** @param {ReturnType<typeof build>} d @param {Piece} p @returns {{ example?: string }} */
+  function usage(d, p) {
+    if (!/^(?:cmd|sub|opt|optval)$/.test(p.kind)) return {};
+    // -xzf のように 1 語にまとめたものや、中で動くコマンドでは、いちばん狭い範囲のものを使う
+    const hit = d.uses.filter((u) => u.start <= p.start && u.end >= p.end).sort((a, b) => (a.end - a.start) - (b.end - b.start))[0];
+    const example = hit && root.CommandUsages.one(hit.specs, hit.opt, d.src.trim());
+    return example ? { example } : {};
   }
 
   // 位置 at にあるものの種類。空白など、何でもない所では null

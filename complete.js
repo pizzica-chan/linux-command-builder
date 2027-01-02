@@ -163,9 +163,12 @@
     return s;
   }
 
-  /** @typedef {{ text: string, show: string, desc: string, tail: string }} Candidate */
+  /** @typedef {{ text: string, show: string, desc: string, tail: string, usage?: { specs: any[], opt?: any } }} Candidate */
   /** @param {string} text @param {string} desc @param {string} [tail] @param {string} [show] @returns {Candidate} */
   const item = (text, desc, tail = ' ', show = text) => ({ text, show, desc, tail });
+  // 選んだときに使用例を出せるように、何の候補かを付ける。specs と opt は、usages.js の one に渡すもの
+  /** @param {Candidate} x @param {any[]} specs @param {any} [opt] @returns {Candidate} */
+  const about = (x, specs, opt) => Object.defineProperty(x, 'usage', { value: { specs, opt }, enumerable: false });
 
   /** @param {number} start @param {string} prefix @param {Candidate[]} items @param {string} [note] @param {string[]} [names] 共通の始まりを調べる名前（一覧で 1 行にまとめたとき） */
   const answer = (start, prefix, items, note = '', names) => {
@@ -238,7 +241,7 @@
     for (const name of made) if (name.startsWith(prefix)) own.add(name);
     const first = [...own].sort().map((name) => item(name, 'このスクリプトの中で作っている関数'));
     for (const [name, body] of aliases) if (name.startsWith(prefix) && !own.has(name)) { own.add(name); list.push(item(name, `${script ? 'このスクリプトの中で作っている' : '登録した'}エイリアス（${body}）`)); }
-    for (const [name, spec] of COMMANDS) if (name.startsWith(prefix) && !own.has(name)) list.push(item(name, sumOf(spec)));
+    for (const [name, spec] of COMMANDS) if (name.startsWith(prefix) && !own.has(name)) list.push(about(item(name, sumOf(spec)), [spec]));
     return [...first, ...list.sort((a, b) => (a.text < b.text ? -1 : 1))];
   }
 
@@ -248,7 +251,7 @@
     const rows = new Map();
     for (const [name, sub] of spec.subMap || []) if (name.startsWith(prefix)) { if (!rows.has(sub)) rows.set(sub, []); rows.get(sub).push(name); }
     return {
-      items: [...rows].map(([sub, names]) => item(names[0], sub.sum, ' ', names.join('、'))).sort((a, b) => (a.text < b.text ? -1 : 1)),
+      items: [...rows].map(([sub, names]) => about(item(names[0], sub.sum, ' ', names.join('、')), [sub])).sort((a, b) => (a.text < b.text ? -1 : 1)),
       names: [...rows.values()].flat(),
     };
   }
@@ -279,7 +282,7 @@
         if (!hit.length) continue;
         names.push(...hit);
         const value = o.arg ? (o.arg.optional ? ` [${o.arg.name}]` : ` ${o.arg.name}`) : '';
-        items.push(item(hit[0], descOf(o), optTail(s, o, hit[0]), `${hit.join(' ')}${value}`));
+        items.push(about(item(hit[0], descOf(o), optTail(s, o, hit[0]), `${hit.join(' ')}${value}`), [spec, s], o));
       }
     }
     // 辞書に説明がなく、名前だけが分かっているもの

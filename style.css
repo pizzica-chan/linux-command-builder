@@ -282,6 +282,11 @@ button:disabled { opacity: 0.45; cursor: default; }
 }
 .kind-tip b { display: inline-block; padding: 0 7px; border: 1px solid currentColor; border-radius: 999px; font-size: 0.78rem; line-height: 1.6; }
 .kind-tip b + span { margin-left: 8px; }
+/* 使用例。説明とは行を分ける */
+.kind-usage { display: flex; align-items: baseline; gap: 8px; margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--border); }
+.kind-usage[hidden] { display: none; }
+.kind-usage > span { flex-shrink: 0; color: var(--muted); font-size: 0.78rem; }
+.kind-usage code { padding: 0; background: none; font-size: 0.82rem; }
 .kind-marks i { position: absolute; border: 1.5px solid var(--accent); border-radius: 3px; }
 /* コマンド置換の範囲。始まりと終わりの記号は、濃い色で囲む */
 .sub1 { background: var(--sub1-bg); }

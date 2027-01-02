@@ -204,7 +204,10 @@ interface Explained {
 // ---------- flow.js の部品 ----------
 
 /** ある位置にあるものの種類。color は、style.css の tok- のあとに付く名前 */
-interface Kind extends Span { label: string; color: string; text: string }
+/** 使用例。cmd はコマンド、text はその要約、opts は使っているオプション */
+interface CommandUsage { cmd: string; text: string; opts: Set<any> }
+
+interface Kind extends Span { label: string; color: string; text: string; /** 使用例のコマンド */ example?: string }
 
 interface ScriptCall extends Span {
   /** case の値と同じ名前の関数を動かすもの */
@@ -369,6 +372,14 @@ interface Window {
   CompleteApp: { start(options: CompleteOptions): { close(): void } };
   CommandBuilder: Record<string, (...args: any[]) => any>;
   CommandExamples: { name: string; cat: string; cmd: string; [more: string]: any }[];
+  CommandUsages: {
+    LIST: string;
+    pathOf(spec: any): string;
+    of(spec: any): CommandUsage[];
+    some(spec: any, max: number): CommandUsage[];
+    ofOption(specs: any[], opt: any, not?: string): CommandUsage[];
+    one(specs: any[], opt?: any, not?: string): string;
+  };
   ScriptFlow: {
     zshName(file: { name: string; text: string }): true | undefined;
     build(files: { name: string; text: string }[]): FlowProject;

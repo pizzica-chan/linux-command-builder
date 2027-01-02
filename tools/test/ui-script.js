@@ -181,7 +181,7 @@ for (const t of ['if', 'if true; then', 'case $x in', 'case $x in a)', 'for', 'w
   const x = open();
   x.tab('script');
   x.type('#!/bin/bash\nH=web1\n\nfor h in web1 web2; do\n  scp "$H" "$h":/tmp/\ndone\n');
-  const tip = () => { const t = x.d.querySelector('.kind-tip'); return t && !t.hidden ? [t.firstChild.textContent, t.lastChild.textContent] : null; };
+  const tip = () => { const t = x.d.querySelector('.kind-tip'); return t && !t.hidden ? [t.firstChild.textContent, t.children[1].textContent] : null; };
   const press = (el, at, line = 0) => {
     for (const type of ['pointerdown', 'click']) el.dispatchEvent(Object.assign(new x.w.MouseEvent(type, { bubbles: true, clientX: at * 10 + 5, clientY: line * 20 + 5 }), { pointerType: 'touch' }));
     return tip();

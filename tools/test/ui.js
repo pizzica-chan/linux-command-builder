@@ -171,6 +171,28 @@ for (const [q, want] of [['圧縮', 'gzip'], ['ポート', 'ss'], ['ファイル
   const names = [...a.d.querySelectorAll('.pick:not(.example) code')].map((x) => x.textContent);
   ok(`「${q}」で ${want} が見つかる（${names.slice(0, 6)}）`, names.slice(0, 8).includes(want));
 }
+// 使用例
+{
+  const b = open();
+  const list = () => b.d.querySelector('#build details.usage');
+  b.type('tar');
+  ok('名前だけなら、使用例を開いておく', list() && list().open && list().querySelectorAll('.usage-list .pick').length > 1);
+  b.type('tar -x');
+  ok('オプションを書いたら、使用例をたたんでおく', list() && !list().open);
+  const button = () => b.box('-x').querySelector('.usage-button');
+  ok('オプションの例は、押すまで出さない', button() && !b.box('-x').querySelector('.usage-list'));
+  button().click();
+  const pick = b.box('-x').querySelector('.usage-list .pick');
+  ok('「例」を押すと、使用例が出る', pick && /^tar /.test(pick.querySelector('code').textContent));
+  is('開いていることを伝える', button().getAttribute('aria-expanded'), 'true');
+  button().click();
+  ok('もう一度押すと、たたむ', !b.box('-x').querySelector('.usage-list'));
+  button().click();
+  const want = b.box('-x').querySelector('.usage-list code').textContent;
+  b.box('-x').querySelector('.usage-list .pick').click();
+  is('使用例を選ぶと、上の欄に入る', b.cmd(), want);
+  is('使用例：エラーなし', b.errors, []);
+}
 a.fill(a.key('pick'), 'log を見る');
 a.d.querySelector('.pick.example').click();
 ok('例を入れる', a.cmd().length > 5);
@@ -477,13 +499,20 @@ is('置換でない $( )', colored(a.d.body, '.edge'), []);
 // ---------- マウスを乗せた所の種類 ----------
 {
   const x = open();
-  const tip = () => { const t = x.d.querySelector('.kind-tip'); return t && !t.hidden ? [t.firstChild.textContent, t.lastChild.hidden ? '' : t.lastChild.textContent] : null; };
+  const tip = () => { const t = x.d.querySelector('.kind-tip'); return t && !t.hidden ? [t.firstChild.textContent, t.children[1].hidden ? '' : t.children[1].textContent] : null; };
   const send = (el, type, at, init = {}) => { const e = new x.w.MouseEvent(type, { bubbles: true, clientX: at * 10 + 5, clientY: 5 }); Object.assign(e, { pointerType: 'mouse' }, init); el.dispatchEvent(e); };
   const frame = () => new Promise((r) => { x.w.requestAnimationFrame(() => setTimeout(r, 0)); });
   const over = async (el, at, init) => { send(el, 'pointermove', at, init); await frame(); return tip(); };
   const t = x.$('command');
   x.type('for h in web1; do ssh "$h" ls -l; done');
   is('コマンド', await over(t, 19), ['コマンド', '別のマシンに安全につないで、操作する']);
+  {
+    const usage = x.d.querySelector('.kind-tip .kind-usage');
+    ok('吹き出しに、使用例を 1 つ出す', !usage.hidden && /^ssh /.test(usage.querySelector('code').textContent));
+    await over(t, 4);
+    ok('例のないものには、使用例の行を出さない', usage.hidden);
+    await over(t, 19);
+  }
   is('枠は、その語の幅', x.d.querySelector('.kind-marks i').getAttribute('style'), 'left:179px;top:-1px;width:32px;height:22px');
   is('入力欄の文字と同じ所に置く', x.d.querySelector('.kind-layer').parentElement.className, 'editor command-editor');
   {

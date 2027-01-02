@@ -3,7 +3,7 @@
   'use strict';
 
   // 前の版の index.html と組み合わさったときは動かさない。そのときは index.html の最後の所が読み込み直す
-  const PAGE = '9';
+  const PAGE = '10';
   if (document.documentElement.dataset.page !== PAGE) return;
 
   /** @type {(id: string) => any} */
@@ -391,7 +391,7 @@
       if (!spec && !info.func && !cmd.parent && !info.nameWord.dynamic && !window.CommandAliases.problem(info.nameWord.text, 'ls')) box.append(h('div', { class: 'now-tools' }, h('button', { type: 'button', text: 'エイリアスとして登録する', 'data-key': 'add-alias', onclick: () => window.AliasApp.open(info.nameWord.text) })));
       return box;
     }
-    box.append(...subFields(cmd), ...argFields(cmd), ...optionFields(cmd), ...otherItems(cmd));
+    box.append(...[...subFields(cmd), usageFields(cmd), ...argFields(cmd), ...optionFields(cmd), ...otherItems(cmd)].filter(Boolean));
     if (B.innerFrom(cmd) !== undefined && !info.nestOff && !info.nested.length && !info.sub) {
       const first = B.beforeInner(cmd);
       box.append(first ? h('p', { class: 'hint', text: `先に「${first}」を書くと、中で動かすコマンドを選べます。` }) : h('div', { class: 'now-tools' }, h('button', { type: 'button', text: '中で動かすコマンドを選ぶ', 'data-key': 'inner', onclick: () => openPicker('inner') })));
@@ -539,6 +539,24 @@
 
   const itemsOf = (opt) => current.info.opts.filter((o) => o.opt === opt);
 
+  // 使用例。見にくくならないように、「例」を押したときだけ出す。開いているものの名前を覚えておく
+  const usageOpen = new Set();
+  const usageButton = (/** @type {CommandUsage} */ u) => h('button', { type: 'button', class: 'pick example', title: '押すと、上の欄のコマンドをこの例に替えます', onclick: () => chooseExample({ name: u.cmd, cmd: u.cmd }) },
+    h('code', { text: u.cmd }), h('span', { html: rich(u.text) }));
+  const usageList = (/** @type {CommandUsage[]} */ list) => h('div', { class: 'pick-list usage-list' }, list.map(usageButton));
+  // コマンドの使用例。名前だけを書いたところなら、はじめから開いておく
+  function usageFields(cmd) {
+    const { info } = cmd;
+    const spec = B.specOf(info);
+    const list = window.CommandUsages.some(spec, 5);
+    if (!list.length) return null;
+    const key = `cmd ${window.CommandUsages.pathOf(spec)}`;
+    const bare = !info.opts.length && !info.operands.length;
+    return h('details', { class: 'more usage', open: usageOpen.has(key) || bare && !usageOpen.has(`${key} closed`), ontoggle: (e) => {
+      if (e.target.open) { usageOpen.add(key); usageOpen.delete(`${key} closed`); } else { usageOpen.delete(key); usageOpen.add(`${key} closed`); }
+    } }, h('summary', { text: `使用例（${list.length}）`, 'data-key': `usage ${key}` }), usageList(list));
+  }
+
   function optionRow(spec, opt) {
     const key = `opt ${spec.name} ${opt.key}`;
     const items = itemsOf(opt);
@@ -562,6 +580,18 @@
           },
         }),
         h('span', {}, h('span', { class: 'option-name', text: names }), h('span', { class: 'option-desc', text: descOf(opt) }))));
+    const usages = window.CommandUsages.ofOption([B.specOf(current.info), spec], opt).slice(0, 2);
+    if (usages.length) {
+      const shown = usageOpen.has(key);
+      const list = shown ? usageList(usages) : null;
+      const toggle = h('button', {
+        type: 'button', class: 'usage-button', text: '例', 'aria-expanded': String(shown), 'aria-label': `${opt.names[0]} の使用例`, 'data-key': `usage ${key}`,
+        onclick: () => { if (shown) usageOpen.delete(key); else usageOpen.add(key); renderBuild(); },
+      });
+      box.append(toggle);
+      box.classList.add('has-usage');
+      if (list) box.append(list);
+    }
     if (!open || !opt.arg || opt.arg.kind === 'cmd') {
       if (open && opt.arg && opt.arg.kind === 'cmd' && !items.length) box.append(cmdInput(key, spec, opt));
       return box;
