@@ -374,13 +374,13 @@
   }
 
   // コマンド、サブコマンド、オプションと、その値には、使用例を付ける。今の入力と同じ例は、付けない
-  /** @param {ReturnType<typeof build>} d @param {Piece} p @returns {{ example?: string, level?: EffectLevel | 'danger' }} */
+  /** @param {ReturnType<typeof build>} d @param {Piece} p @returns {{ example?: string, level?: EffectLevel | 'danger', say?: string }} */
   function usage(d, p) {
     if (!/^(?:cmd|sub|opt|optval)$/.test(p.kind)) return {};
     // -xzf のように 1 語にまとめたものや、中で動くコマンドでは、いちばん狭い範囲のものを使う
     const hit = d.uses.filter((u) => u.start <= p.start && u.end >= p.end).sort((a, b) => (a.end - a.start) - (b.end - b.start))[0];
     const example = hit && root.CommandUsages.one(hit.specs, hit.opt, d.src.trim());
-    return example ? { example, level: root.CommandUsages.levelOf(example) } : {};
+    return example ? { example, level: root.CommandUsages.levelOf(example), say: root.CommandUsages.textOf(example) } : {};
   }
 
   // 位置 at にあるものの種類。空白など、何でもない所では null

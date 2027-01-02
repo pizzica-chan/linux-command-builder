@@ -243,6 +243,23 @@
     return bar;
   }
 
+  // 上の欄のコマンドを、例に替える前の確認。「替える」を押したときだけ yes を呼ぶ
+  /** @param {{ now: string, cmd: string, text: string }} what 今のコマンド、例、例の説明 @param {() => void} yes */
+  function askSwap({ now, cmd, text }, yes) {
+    const shut = () => { if (box.close) box.close(); else box.removeAttribute('open'); box.remove(); };
+    const go = h('button', { type: 'button', class: 'swap-go', text: '替える', onclick: () => { shut(); yes(); } });
+    const box = h('dialog', { class: 'swap', 'aria-labelledby': 'swap-title', onclose: () => box.remove(), onclick: (/** @type {MouseEvent} */ e) => { if (e.target === box) shut(); } },
+      h('div', {},
+        h('h2', { id: 'swap-title', text: '上のコマンドを、この例に替えますか？' }),
+        h('dl', {},
+          h('dt', { text: '今のコマンド' }), h('dd', {}, h('code', { text: now })),
+          h('dt', { text: '例' }), h('dd', {}, h('code', { text: cmd }), h('p', { html: rich(text) }))),
+        h('div', { class: 'swap-tools' }, h('button', { type: 'button', text: 'やめる', onclick: shut }), go)));
+    document.body.append(box);
+    if (box.showModal) box.showModal(); else box.setAttribute('open', '');
+    go.focus();
+  }
+
   // 左右に並べた 2 枚のカードの間に、幅を変えるためのつまみを入れる。並べ方と、はじめの割合（--at）は style.css にある
   /** @param {HTMLElement} host 2 枚のカードだけが入っている要素 @param {string} key 覚えておく名前 */
   function splitter(host, key) {
@@ -378,5 +395,5 @@
     });
   }
 
-  window.Dom = { paintText, stepList, rowList, alertEls, esc, rich, h, isTouch, toast, copy, EFFECTS, LEVELS, effectBadge, usageBadge, branches, splitter, pageEdges, tokenKinds, badMarks, setSubs, subClass, subMarks, markSubs };
+  window.Dom = { paintText, stepList, rowList, alertEls, esc, rich, h, isTouch, toast, copy, EFFECTS, LEVELS, effectBadge, usageBadge, branches, splitter, pageEdges, askSwap, tokenKinds, badMarks, setSubs, subClass, subMarks, markSubs };
 })();

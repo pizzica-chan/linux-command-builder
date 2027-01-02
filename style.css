@@ -285,11 +285,14 @@ button:disabled { opacity: 0.45; cursor: default; }
 .kind-tip b { display: inline-block; padding: 0 7px; border: 1px solid currentColor; border-radius: 999px; font-size: 0.78rem; line-height: 1.6; }
 .kind-tip b + span { margin-left: 8px; }
 /* 使用例。説明とは行を分ける */
-.kind-usage { display: flex; align-items: baseline; gap: 8px; margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--border); }
+.kind-usage { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--border); }
 .kind-usage[hidden] { display: none; }
 .kind-usage > span { flex-shrink: 0; color: var(--muted); font-size: 0.78rem; }
 .kind-usage > span:empty { display: none; }
-.kind-usage code { padding: 0; background: none; font-size: 0.82rem; }
+.kind-usage > code { flex: 0 1 auto; min-width: 0; max-width: calc(100% - 2em); padding: 0; background: none; font-size: 0.82rem; }
+/* 例が何をするか。コマンドの下に、幅いっぱいで出す */
+.kind-usage p { flex-basis: 100%; margin: 0; }
+.kind-usage p code { font-size: 0.95em; }
 .kind-marks i { position: absolute; border: 1.5px solid var(--accent); border-radius: 3px; }
 /* コマンド置換の範囲。始まりと終わりの記号は、濃い色で囲む */
 .sub1 { background: var(--sub1-bg); }
@@ -822,3 +825,26 @@ body.splitting { cursor: col-resize; user-select: none; -webkit-user-select: non
   .page-edge.right { right: calc(max(0px, (100% - var(--page)) / 2) + var(--side) - 16px); }
   .page-edge i { margin: 0 auto; }
 }
+
+/* 長い行を折り返さないとき。欄を横に動かしても、行番号は左に残す */
+.wrap-switch { margin-left: auto; color: var(--text); }
+.nowrap { scroll-padding-left: 4em; }
+.nowrap .script-editor { width: max-content; min-width: 100%; }
+.nowrap .editor-view, .nowrap .editor textarea { white-space: pre; overflow-wrap: normal; }
+.nowrap .editor textarea { min-width: 100%; }
+.nowrap .editor-view { overflow: visible; }
+.nowrap .ln::before { position: sticky; left: 0; z-index: 1; display: inline-block; box-sizing: border-box; width: 3.4em; margin-left: -3.4em; padding-right: 0.6em; background: var(--bg); color: color-mix(in srgb, var(--muted) 70%, var(--bg)); opacity: 1; }
+.nowrap .ln.hl::before { background: var(--hover); color: var(--muted); }
+
+/* 例に替える前の確認 */
+.swap { width: min(560px, calc(100vw - 24px)); max-height: calc(100vh - 24px); padding: 0; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); }
+.swap::backdrop { background: rgb(0 0 0 / 40%); }
+.swap > div { padding: 16px; }
+.swap h2 { margin: 0 0 10px; font-size: 1.05rem; }
+.swap dl { margin: 0; }
+.swap dt { color: var(--muted); font-size: 0.85rem; }
+.swap dd { margin: 2px 0 12px; }
+.swap dd > code { display: block; max-height: 30vh; padding: 6px 8px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.swap dd p { margin: 6px 0 0; font-size: 0.9rem; }
+.swap-tools { display: flex; justify-content: flex-end; gap: 8px; }
+.swap-go { border-color: var(--accent); background: var(--accent); color: var(--surface); }

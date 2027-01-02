@@ -4841,6 +4841,18 @@ zselect -t 100
     }
     return level;
   }
+  // 例が何をするかの説明。パイプでつないだ例では、全体の要約
+  /** @type {Map<string, string>} */
+  const texts = new Map();
+  /** @param {string} cmd @param {Explained} [now] 読んだ結果があれば @returns {string} */
+  function textOf(cmd, now = undefined) {
+    let text = texts.get(cmd);
+    if (text === undefined) {
+      text = (now || root.CommandExplain.explain(cmd)).steps.map((/** @type {any} */ s) => s.text).join('。');
+      texts.set(cmd, text);
+    }
+    return text;
+  }
 
   /** @type {Map<any, Usage[]>} */
   const made = new Map();
@@ -4866,7 +4878,7 @@ zselect -t 100
       // パイプの後ろの例でも、つないだもの全体の要約を出す
       // fgrep で ^# を探すような、記号の意味がなくなる例は借りない
       if (/^fgrep/.test(cmd) && /[\^$*|\\[]/.test(hit.info.operands.length ? hit.info.operands[0].word.value : '')) continue;
-      list.push({ cmd, level: levelOf(cmd, now), text: now.steps.map((/** @type {any} */ s) => s.text).join('。'), opts: new Set(hit.info.opts.map((/** @type {any} */ o) => o.opt).filter(Boolean)) });
+      list.push({ cmd, level: levelOf(cmd, now), text: textOf(cmd, now), opts: new Set(hit.info.opts.map((/** @type {any} */ o) => o.opt).filter(Boolean)) });
     }
     made.set(spec, list);
     return list;
@@ -4906,5 +4918,5 @@ zselect -t 100
     return list.length ? list[0].cmd : '';
   }
 
-  root.CommandUsages = { of, some, ofOption, one, levelOf, pathOf, LIST };
+  root.CommandUsages = { of, some, ofOption, one, levelOf, textOf, pathOf, LIST };
 })(typeof window !== 'undefined' ? window : globalThis);

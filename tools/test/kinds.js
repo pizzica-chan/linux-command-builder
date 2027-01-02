@@ -57,6 +57,7 @@ is('オプションの値の使用例', example('tar -xf a.tar -C «/opt'), 'tar
 is('まとめて書いたオプションは、その文字の例', /-\w*t/.test(example('tar -«tf a.tar') || ''), true);
 is('サブコマンドの使用例', example('git «clone x'), 'git clone https://github.com/git/git.git');
 is('サブコマンドのあるときは、コマンドの名前には例を付けない', example('«git clone x'), undefined);
+is('使用例には、何をするかの説明を付ける', (() => { const k = kindAt(explain('find /tmp'), 0); return k && [k.example, (k.say || '').replace(/[\x01\x02]/g, '')]; })(), ["find . -type f -name '*.log'", '. の中から、名前が *.log に合うファイルを探して、名前を表示する']);
 is('引数には例を付けない', example('ls «src'), undefined);
 is('今の入力と同じ例は出さない', example('«rmdir empty_dir') === 'rmdir empty_dir', false);
 is('中で動くコマンドの使用例', (example('sudo «ls') || '').slice(0, 2), 'ls');

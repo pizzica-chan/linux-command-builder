@@ -189,7 +189,15 @@ for (const [q, want] of [['圧縮', 'gzip'], ['ポート', 'ss'], ['ファイル
   ok('もう一度押すと、たたむ', !b.box('-x').querySelector('.usage-list'));
   button().click();
   const want = b.box('-x').querySelector('.usage-list code').textContent;
+  const held = b.cmd();
+  const swap = () => b.d.querySelector('dialog.swap');
   b.box('-x').querySelector('.usage-list .pick').click();
+  ok('例に替える前に確かめる', swap() && swap().textContent.includes(want) && swap().textContent.includes(held) && b.cmd() === held);
+  b.press('やめる', 'dialog.swap');
+  ok('やめると、替わらない', !swap() && b.cmd() === held);
+  b.box('-x').querySelector('.usage-list .pick').click();
+  b.press('替える', 'dialog.swap');
+  ok('替えたら、確認を閉じる', !swap());
   is('使用例を選ぶと、上の欄に入る', b.cmd(), want);
   b.type('mkfs');
   ok('危険な例には、危険の印を付ける', [...b.d.querySelectorAll('#build details.usage .pick')].every((x) => x.querySelector('.badge.danger')));

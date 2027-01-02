@@ -541,9 +541,9 @@
 
   // 使用例。見にくくならないように、「例」を押したときだけ出す。開いているものの名前を覚えておく
   const usageOpen = new Set();
-  const usageButton = (/** @type {CommandUsage} */ u) => h('button', { type: 'button', class: 'pick example', title: '押すと、上の欄のコマンドをこの例に替えます', onclick: () => chooseExample({ name: u.cmd, cmd: u.cmd }) },
+  const usageButton = (/** @type {CommandUsage} */ u) => h('button', { type: 'button', class: 'pick example', title: '押すと、上の欄のコマンドをこの例に替えるかを確認します', onclick: () => window.Dom.askSwap({ now: inputEl.value, cmd: u.cmd, text: u.text }, () => chooseExample({ name: u.cmd, cmd: u.cmd })) },
     h('code', { text: u.cmd }), h('span', {}, usageBadge(u.level), h('span', { html: rich(u.text) })));
-  const usageList = (/** @type {CommandUsage[]} */ list) => h('div', { class: 'usage-list' }, h('p', { class: 'hint', text: '選ぶと、上のコマンドが、まるごとこの例に替わります' }), h('div', { class: 'pick-list' }, list.map(usageButton)));
+  const usageList = (/** @type {CommandUsage[]} */ list) => h('div', { class: 'usage-list' }, h('p', { class: 'hint', text: '選ぶと、確認のあとで、上のコマンドが、まるごとこの例に替わります' }), h('div', { class: 'pick-list' }, list.map(usageButton)));
   // コマンドの使用例。名前だけを書いたところなら、はじめから開いておく
   function usageFields(cmd) {
     const { info } = cmd;
