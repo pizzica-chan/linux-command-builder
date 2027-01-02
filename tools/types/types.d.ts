@@ -417,6 +417,7 @@ interface Window {
     effectBadge(level: EffectLevel, always?: boolean): HTMLElement | null;
     usageBadge(level: EffectLevel | 'danger'): HTMLElement | null;
     branches(list: any[], name?: string): HTMLElement;
+    splitter(host: HTMLElement, key: string): void;
     tokenKinds(now: Explained, n: number): string[];
     badMarks(errors: { start: number, end: number, incomplete?: boolean }[], n: number): boolean[];
     setSubs(view: string, list: { src: string; subs: SubRange[] }[]): void;

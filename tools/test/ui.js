@@ -197,6 +197,15 @@ for (const [q, want] of [['圧縮', 'gzip'], ['ポート', 'ss'], ['ファイル
   b.box('-t').querySelector('.usage-button').click();
   b.type('podman build -t a .');
   ok('例を開いたかどうかは、コマンドごとに覚える', !b.box('-t').querySelector('.usage-list'));
+  const bar = b.d.querySelector('#board > .splitter');
+  const back = b.d.querySelector('.unsplit');
+  const board = b.$('board');
+  const press = (key) => bar.dispatchEvent(new b.w.KeyboardEvent('keydown', { key, bubbles: true }));
+  ok('カードの幅は、変えるまで「元に戻す」を出さない', back.hidden && !board.style.getPropertyValue('--at'));
+  press('ArrowRight');
+  ok('矢印キーで幅が変わり、「元に戻す」が出る', !back.hidden && board.style.getPropertyValue('--at') !== '');
+  back.click();
+  ok('はじめの幅に戻る', back.hidden && !board.style.getPropertyValue('--at'));
   is('使用例：エラーなし', b.errors, []);
 }
 a.fill(a.key('pick'), 'log を見る');
@@ -452,7 +461,7 @@ is('置換でない $( )', colored(a.d.body, '.edge'), []);
   const tab = (init) => key('Tab', init);
   x.type('gre');
   is('Tab で補う', [tab(), x.cmd(), rows()], [true, 'grep ', null]);
-  x.press('元に戻す', '.head-tools');
+  x.press('元に戻す', '#tab-command .head-tools');
   is('元に戻す', x.cmd(), 'gre');
   x.type('git ch');
   is('共通の所まで補って、候補を出す', [tab(), x.cmd(), rows().includes('checkout')], [true, 'git che', true]);

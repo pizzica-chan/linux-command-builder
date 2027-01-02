@@ -170,6 +170,81 @@
   /** @param {EffectLevel | 'danger'} level */
   const usageBadge = (level) => (level === 'danger' ? h('span', { class: 'badge small danger', text: LEVELS.danger }) : effectBadge(level));
 
+  // 幅を変えたカードの並び。「幅を元に戻す」で、まとめてはじめの幅に戻す
+  /** @type {Map<string, { at: number | null, set: (at: number | null) => void }>} */
+  const splits = new Map();
+  const unsplit = h('button', {
+    type: 'button', class: 'unsplit', text: '幅を元に戻す', title: 'カードの幅を、どのタブも、はじめの幅に戻します', hidden: true,
+    onclick: () => {
+      const was = [...splits.values()].map((x) => ({ x, at: x.at }));
+      for (const { x } of was) x.set(null);
+      toast('カードの幅を、はじめの幅に戻しました', () => { for (const { x, at } of was) x.set(at); });
+    },
+  });
+  // 左右に並べた 2 枚のカードの間に、幅を変えるためのつまみを入れる。選んだ割合は、次に開いたときも使う。
+  // 並べ方と、はじめの割合（--at）は style.css にある
+  /** @param {HTMLElement} host 2 枚のカードだけが入っている要素 @param {string} key 覚えておく名前 */
+  function splitter(host, key) {
+    const KEY = `${window.Own.ID}-split-${key}`;
+    const [left, right] = /** @type {HTMLElement[]} */ ([...host.children]);
+    const bar = h('div', { class: 'splitter', role: 'separator', tabindex: 0, 'aria-orientation': 'vertical', 'aria-label': 'カードの幅を変える', 'aria-valuemin': 0, 'aria-valuemax': 100, title: 'ドラッグすると、左右の幅が変わります。ダブルクリックするか、上の「幅を元に戻す」で、はじめの幅に戻ります' }, h('i'));
+    left.after(bar);
+    const tools = document.querySelector('.site-header .head-tools');
+    if (tools && !unsplit.isConnected) tools.prepend(unsplit);
+    host.classList.add('split');
+    /** @param {number | null} at null なら、はじめの割合に戻す @param {boolean} [keep] */
+    const set = (at, keep = true) => {
+      mine.at = at;
+      unsplit.hidden = [...splits.values()].every((x) => x.at === null);
+      if (at === null) host.style.removeProperty('--at'); else host.style.setProperty('--at', String(at));
+      if (at === null) bar.removeAttribute('aria-valuenow'); else bar.setAttribute('aria-valuenow', String(Math.round(at * 100)));
+      if (!keep) return;
+      try { if (at === null) localStorage.removeItem(KEY); else localStorage.setItem(KEY, String(at)); } catch (_) { /* 保存できなくても、開いている間は変わる */ }
+    };
+    const mine = { at: /** @type {number | null} */ (null), set };
+    splits.set(key, mine);
+    // 左の幅を x（画面の中の位置）までにしたときの割合。どちらのカードも、狭くなりすぎないようにする
+    const ratio = (/** @type {number} */ x) => {
+      const from = left.getBoundingClientRect().left;
+      const all = right.getBoundingClientRect().right - from;
+      return Math.round(Math.max(280, Math.min(x - from, all - 296)) / all * 1000) / 1000;
+    };
+    const edge = () => left.getBoundingClientRect().right;
+    /** @type {number | null} */
+    let grip = null; // つかんだ所と、左のカードの端との差
+    /** @type {number | null} */
+    let now = null;
+    bar.addEventListener('pointerdown', (/** @type {PointerEvent} */ e) => {
+      if (e.button) return;
+      e.preventDefault();
+      bar.focus({ preventScroll: true });
+      bar.setPointerCapture(e.pointerId);
+      grip = e.clientX - edge();
+      now = null;
+      bar.classList.add('moving');
+      document.body.classList.add('splitting');
+    });
+    bar.addEventListener('pointermove', (/** @type {PointerEvent} */ e) => { if (grip !== null) { now = ratio(e.clientX - grip); set(now, false); } });
+    const end = () => {
+      if (grip === null) return;
+      grip = null;
+      bar.classList.remove('moving');
+      document.body.classList.remove('splitting');
+      if (now !== null) set(now);
+    };
+    for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) bar.addEventListener(k, end);
+    bar.addEventListener('dblclick', () => set(null));
+    bar.addEventListener('keydown', (/** @type {KeyboardEvent} */ e) => {
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') set(ratio(edge() + (e.key === 'ArrowLeft' ? -24 : 24)));
+      else if (e.key === 'Enter') set(null);
+      else return;
+      e.preventDefault();
+    });
+    let saved = NaN;
+    try { saved = Number(localStorage.getItem(KEY) || NaN); } catch (_) { /* 読めないブラウザでは、はじめの割合で出す */ }
+    if (saved > 0 && saved < 1) set(saved, false);
+  }
+
   // 分かれた先を並べる。幅が足りずに折り返したときは、下の段へ、左の幹線からつなぐ。
   // 上の段のすぐ下に線を引くと、上の枝のあとに続くように見えるため
   /** @param {any[]} list @param {string} [name] */
@@ -262,5 +337,5 @@
     });
   }
 
-  window.Dom = { paintText, stepList, rowList, alertEls, esc, rich, h, isTouch, toast, copy, EFFECTS, LEVELS, effectBadge, usageBadge, branches, tokenKinds, badMarks, setSubs, subClass, subMarks, markSubs };
+  window.Dom = { paintText, stepList, rowList, alertEls, esc, rich, h, isTouch, toast, copy, EFFECTS, LEVELS, effectBadge, usageBadge, branches, splitter, tokenKinds, badMarks, setSubs, subClass, subMarks, markSubs };
 })();
